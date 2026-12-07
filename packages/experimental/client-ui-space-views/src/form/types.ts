@@ -1,6 +1,6 @@
 /**
  * Form submission values shared by the host controller and the browser view.
- * @module @moonweaveai/dsh-experimental-client-ui-space-views/types
+ * @module @moonweaveai/cantilune-experimental-client-ui-space-views/types
  */
 
 /** Who may submit a saved form. `public-link` still requires a signed-in member. */
@@ -99,7 +99,7 @@ export type FormClientResult =
   | { readonly ok: false; readonly code: 'form/invalid'; readonly reason: FormInvalidReason }
   | { readonly ok: false; readonly code: Exclude<FormFailureCode, 'form/invalid'> }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call had no verified Space member. */
     'form/unauthenticated': {}

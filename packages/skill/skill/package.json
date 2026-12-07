@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-skill",
+  "name": "@moonweaveai/cantilune-skill",
   "description": "Agent skill provider registry for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,16 +30,16 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*"
   }
 }

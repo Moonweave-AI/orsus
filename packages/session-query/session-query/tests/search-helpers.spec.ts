@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   SessionId,
   SessionSeq,
-} from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
 import {
   buildSessionEventRecords,
   buildSessionEventSearchDocuments,
@@ -19,10 +19,10 @@ import {
   materializeSessionEventResultFilters,
   materializeSessionResultFilters,
   type SessionQueryErrorCode,
-} from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-query'
 import { TestSessionQueryEngine } from './test-service.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

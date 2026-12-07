@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-messages",
+  "name": "@moonweaveai/cantilune-experimental-messages",
   "description": "Experimental local message stream: authorized import, durable journal, and read-only query tools",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,15 +35,15 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-feed-collector": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-feed-collector": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "silk-wasm": "3.7.1"
   },
@@ -51,15 +51,15 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   }
 }

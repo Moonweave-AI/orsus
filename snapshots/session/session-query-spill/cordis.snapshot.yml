@@ -1,28 +1,28 @@
 # Keyless session-query snapshot patch: replay plus the filesystem spill
 # settings inherited by this scenario. The ACP row re-pins the recorded flash model.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: agent-default-model
-  name: '@moonweaveai/dsh-agent-default-model'
+  name: '@moonweaveai/cantilune-agent-default-model'
   config:
     provider: cantilune-official
     model: cantilune-v4-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -31,7 +31,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -46,12 +46,12 @@
               - id: deepseek-v4-pro
 
 - id: spill-local
-  name: '@moonweaveai/dsh-spill-local'
+  name: '@moonweaveai/cantilune-spill-local'
   config:
     root: !!js process.env.DSH_SNAPSHOT_SPILL_ROOT ?? './.spill'
 
 - id: spill-policy
-  name: '@moonweaveai/dsh-spill-policy'
+  name: '@moonweaveai/cantilune-spill-policy'
   config:
     maxInlineTokens: 200
 
@@ -59,10 +59,10 @@
 # supplies replay plus deterministic private spill storage and its byte limit.
 - insert:
     - id: tool-session-query
-      name: '@moonweaveai/dsh-tool-session-query'
+      name: '@moonweaveai/cantilune-tool-session-query'
 
 - id: timeout-policy
-  name: '@moonweaveai/dsh-tool-call-timeout-policy'
+  name: '@moonweaveai/cantilune-tool-call-timeout-policy'
 
 - insert:
     - id: snapshot-spill-locators

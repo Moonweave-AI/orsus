@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-subagent'
+import type {} from '@moonweaveai/cantilune-subagent'
 
 export const name = 'subagent-settlement-marker'
 

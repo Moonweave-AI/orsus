@@ -5,33 +5,33 @@
 /:
   en: 19af08decd02015b
   zh: 0aa0ad75105e4e3c
-/moonweaveai-dsh-host-product-telemetry-otel:
-  en: e94812cb4084ac1b
-  zh: 70a33d583c8d3b6a
-/moonweaveai-dsh-host-product-telemetry-otel/summary:
+/moonweaveai-cantilune-host-product-telemetry-otel:
+  en: b992a317815a1793
+  zh: 9e1a407271bfb9cb
+/moonweaveai-cantilune-host-product-telemetry-otel/summary:
   en: a969cf533f6649b5
   zh: 8401a4263f70a8e0
-/moonweaveai-dsh-host-product-telemetry-otel/table-of-contents:
+/moonweaveai-cantilune-host-product-telemetry-otel/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9aa34fb1dc95d8cf
-/moonweaveai-dsh-host-product-telemetry-otel/use-this-package:
+/moonweaveai-cantilune-host-product-telemetry-otel/use-this-package:
   en: c7fc72a0da54989a
   zh: 2d9e719f360da43f
-/moonweaveai-dsh-host-product-telemetry-otel/understand-the-implementation:
+/moonweaveai-cantilune-host-product-telemetry-otel/understand-the-implementation:
   en: dde663af2ea10783
   zh: fde20282265177c3
-/moonweaveai-dsh-host-product-telemetry-otel/further-exploration:
+/moonweaveai-cantilune-host-product-telemetry-otel/further-exploration:
   en: 6bfb5e8a723ff0a9
   zh: fffc6b02e2c1a3cb
-/moonweaveai-dsh-host-product-telemetry-otel/model-experience:
+/moonweaveai-cantilune-host-product-telemetry-otel/model-experience:
   en: 3bb64ed6517622aa
   zh: 46aa16e88d40bb88
-/moonweaveai-dsh-host-product-telemetry-otel/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-host-product-telemetry-otel/model-experience/kv-cache-effect:
   en: b287f8e34f3634d1
   zh: cd441f253ec0124b
-/moonweaveai-dsh-host-product-telemetry-otel/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-host-product-telemetry-otel/known-limitations-and-deferred-work:
   en: 20b9ab75cb7e66a1
   zh: a7dc4f4656eaf839
-/moonweaveai-dsh-host-product-telemetry-otel/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-host-product-telemetry-otel/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

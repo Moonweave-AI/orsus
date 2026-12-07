@@ -5,11 +5,11 @@
  * contract in ./contract.ts; sources register through ctx.inputTriggers alone.
  */
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import { InputTriggerService } from './service.ts'
 import type { MenuViewInjected } from './slots.ts'
 import { MenuView } from './MenuView.tsx'
@@ -38,7 +38,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The candidate menu's copy: group titles keyed by source name, the pending row, and the listbox aria. */
     'slash.menu': MenuKey

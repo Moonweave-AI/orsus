@@ -2,7 +2,7 @@
 /** The task preview edits Estimate and Start through the stored property values. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/dsh-space/types'
+import { STANDARD_TASK_PROPERTY_IDS } from '@moonweaveai/cantilune-space/types'
 import { StandardTaskField } from '../src/client/SpaceTaskPeek.tsx'
 import type { SpaceScreen } from '../src/client/store-types.ts'
 

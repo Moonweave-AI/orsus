@@ -4,7 +4,7 @@
  * one JSON object per line (`id`, `history`, `date`, `question`, `accept`). `history` lists the sessions as
  * text, oldest first. License: MIT for the benchmark code and data as stated by the maintainers. No data ships
  * in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/longmemeval-s
+ * @module @moonweaveai/cantilune-experimental-bench/suites/longmemeval-s
  */
 
 import { z } from 'zod'

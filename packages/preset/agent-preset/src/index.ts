@@ -2,8 +2,8 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import { EntryGroup } from '@moonweaveai/cordis-plugin-loader'
 import z from '@moonweaveai/schemastery'
-import type { PresetDefinition } from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
+import type { PresetDefinition } from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
 
 /** Definition submitted to the preset registry. */
 export type Config = PresetDefinition

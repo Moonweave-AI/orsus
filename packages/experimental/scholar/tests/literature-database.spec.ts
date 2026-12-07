@@ -1,7 +1,7 @@
 /** Space literature database writer: one row per paper through the workspace action service. */
 
 import { describe, expect, it } from 'vitest'
-import { EntityId, type ActResult, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId, type ActResult, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { LITERATURE_COLUMNS, createLiteratureDatabase, type DatabaseStore } from '../src/literature/database.ts'
 import { LiteratureError } from '../src/literature/errors.ts'
 import type { PaperAnalysis } from '../src/literature/types.ts'

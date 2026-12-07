@@ -2,7 +2,7 @@
  * Concrete agent-loop plugin: creates scoped ReactLoopAgents, publishes them
  * through the agent/session registries, and owns their ordered teardown.
  *
- * @module @moonweaveai/dsh-agent-loop
+ * @module @moonweaveai/cantilune-agent-loop
  */
 import type { Volatile } from '@moonweaveai/cosmokit'
 
@@ -10,7 +10,7 @@ import { Context, FiberState, Service } from '@moonweaveai/cordis'
 import { randomUUID } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type {
   Agent,
   AgentFactory,
@@ -21,16 +21,16 @@ import type {
   ResumeAgentOptions,
   SessionStartSource,
   TurnBoundaryProjection,
-} from '@moonweaveai/dsh-agent'
-import { errorChain, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import { interruptedTurnClosers, SessionLogOffset, SessionPreparation, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionHeader, SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
-import type { SessionHandle, SessionPersistence } from '@moonweaveai/dsh-session-persistence'
+} from '@moonweaveai/cantilune-agent'
+import { errorChain, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import { interruptedTurnClosers, SessionLogOffset, SessionPreparation, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
+import type { SessionHandle, SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
 import { ReactLoopAgent } from './agent.ts'
 import { inboxProjectionDefinition } from './inbox.ts'
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'

@@ -1,11 +1,11 @@
 /**
  * Routing stage of the duty admission pipeline: matching trigger events to
  * candidate residents and duties.
- * @module @moonweaveai/dsh-experimental-duty/routing
+ * @module @moonweaveai/cantilune-experimental-duty/routing
  */
 
-import type { DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { DutySpec, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import { dutyScheduleRuleKey } from './sources/schedule.ts'
 import type { TriggerEvent } from './types.ts'
 

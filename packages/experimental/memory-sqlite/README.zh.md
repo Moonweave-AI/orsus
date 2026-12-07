@@ -3,7 +3,7 @@ description: "面向配置 resident 记忆存储、召回、整合与可选向�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-memory-sqlite
+# @moonweaveai/cantilune-experimental-memory-sqlite
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 `ctx.memoryExtractionEvidence` 在一次读取中核验同一常驻 Agent 的片段和提取回执。它用传入的提取输入比对原始输入摘要及片段各字段，包括按顺序存放的承诺候选。核验不会读取当前事实，也不会修改记录。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-memory-sqlite'
+- name: '@moonweaveai/cantilune-experimental-memory-sqlite'
   config:
     consolidationCron: '0 3 * * *'
     untrustedRecallWeight: 0.3

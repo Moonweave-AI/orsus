@@ -3,7 +3,7 @@ description: "Target-neutral 对话装配与浏览器 shell：事件和视图注
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-conversation
+# @moonweaveai/cantilune-client-ui-conversation
 
 [English](README.md) | 中文
 
@@ -159,9 +159,9 @@ interface ComposerChainProps {
 业务包仅可在一个 Remote waterfall request pending 期间安装 entry：
 
 ```tsx
-import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { ChainSelect, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ChainSelect, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 interface Request {
   readonly sessionId: SessionId

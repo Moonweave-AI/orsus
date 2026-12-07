@@ -1,9 +1,9 @@
 /**
  * The skill source: the winning skills of `ctx.skills`, whatever provider supplies them.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/skills
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/skills
  */
 
-import type { SkillCatalogSnapshot, SkillSummary, SkillViewOptions } from '@moonweaveai/dsh-skill'
+import type { SkillCatalogSnapshot, SkillSummary, SkillViewOptions } from '@moonweaveai/cantilune-skill'
 import { CapabilityError } from '../errors.ts'
 import { capabilityEntryId } from '../ids.ts'
 import type { CapabilityEntry, CapabilitySource } from '../types.ts'

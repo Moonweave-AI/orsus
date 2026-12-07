@@ -1,9 +1,9 @@
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createAssistantMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
-import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
-import { scrubSessionSnapshot } from '@moonweaveai/dsh-session-snapshot'
+import { createAssistantMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/cantilune-llm-replay'
+import { scrubSessionSnapshot } from '@moonweaveai/cantilune-session-snapshot'
 import {
   canonicalSessionFixture,
   inspectSessionFixtureLayouts,

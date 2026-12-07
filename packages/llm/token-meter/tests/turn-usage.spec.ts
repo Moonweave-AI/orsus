@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { StreamChunk, TokenUsage } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { StreamChunk, TokenUsage } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import { deriveTurnTokenUsage } from '../src/turn-usage.ts'
 
 function event(seq: number, type: string, data: unknown): SessionEvent {

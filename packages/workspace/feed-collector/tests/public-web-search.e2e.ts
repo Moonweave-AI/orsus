@@ -1,9 +1,9 @@
 /** Live no-key Desktop search against the already running bundled SearXNG service. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
-import WebRuntime from '@moonweaveai/dsh-web'
-import { SearxngSearchProvider } from '@moonweaveai/dsh-web-search-searxng'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import WebRuntime from '@moonweaveai/cantilune-web'
+import { SearxngSearchProvider } from '@moonweaveai/cantilune-web-search-searxng'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 

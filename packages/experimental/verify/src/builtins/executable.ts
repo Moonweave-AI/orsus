@@ -1,7 +1,7 @@
 /**
  * `executable` verifier: runs a test, type check, or simulation command in the Session's environment and
  * compares its exit code with the expected one.
- * @module @moonweaveai/dsh-experimental-verify/builtins/executable
+ * @module @moonweaveai/cantilune-experimental-verify/builtins/executable
  */
 
 import { z } from 'zod'

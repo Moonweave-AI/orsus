@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SurfaceIntent } from '@moonweaveai/dsh-session'
+import { createSystemMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SurfaceIntent } from '@moonweaveai/cantilune-session'
 import { SystemPromptProjection } from '../src/runtime-context.ts'
 import type { SystemPromptCommit, SystemPromptDecisionInput } from '../src/runtime-context.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
-    'test-compaction': { kind: 'test-compaction' } & import('@moonweaveai/dsh-llm').ContextFormed
+    'test-compaction': { kind: 'test-compaction' } & import('@moonweaveai/cantilune-llm').ContextFormed
   }
 }
 

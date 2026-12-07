@@ -1,9 +1,9 @@
 /** Fixed Escape routing into the current Conversation turn's scoped cancellation. */
-import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
-import type { Shortcuts } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { UiSession } from '@moonweaveai/dsh-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { Shortcuts } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { UiSession } from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import { StopSequence } from './stop-sequence.ts'
 
 /**

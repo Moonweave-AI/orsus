@@ -1,7 +1,7 @@
 /** Fixtures of the work page specs: entities, a translator, and a fake workspace store. */
 import { vi, type Mock } from 'vitest'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { ContainerProps } from '../src/client/containers.tsx'
 import { en } from '../src/client/locales.ts'
 import type { BlockEntity, MilestoneEntity, ProjectEntity, TaskEntity } from '../src/client/types.ts'

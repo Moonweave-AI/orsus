@@ -3,7 +3,7 @@ description: "Navigate current project facts through bounded relationships, exac
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-project-graph
+# @moonweaveai/cantilune-project-graph
 
 English | [中文](README.zh.md)
 
@@ -72,7 +72,7 @@ The [projection](src/projection.ts) derives relations, the [service](src/index.t
 
 #### What the model sees
 
-Nothing directly. `@moonweaveai/dsh-cantilune-tools` exposes bounded authorized graph results in the Session tool log.
+Nothing directly. `@moonweaveai/cantilune-cantilune-tools` exposes bounded authorized graph results in the Session tool log.
 
 #### Token effect
 

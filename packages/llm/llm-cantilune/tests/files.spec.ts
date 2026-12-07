@@ -1,9 +1,9 @@
 /** Messages file-reference admission, bounded recovery and request-wide inline fallback. */
-import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
-import { createAssistantMessage, createToolResultMessage, LlmError, ToolCallId } from '@moonweaveai/dsh-llm'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
+import { createAssistantMessage, createToolResultMessage, LlmError, ToolCallId } from '@moonweaveai/cantilune-llm'
 import { CantiluneFileId } from '../src/file-id.ts'
 import { CantiluneFileStore } from '../src/file-store.ts'
 import { resolveAdapterOptions } from '../src/config.ts'

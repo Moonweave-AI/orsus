@@ -1,6 +1,6 @@
 /** Normalize HTTP and in-band Messages errors into provider-neutral failures. */
 
-import { isContextWindowExceededError, isQuotaExceededError, LlmError, ProviderRequestId } from '@moonweaveai/dsh-llm'
+import { isContextWindowExceededError, isQuotaExceededError, LlmError, ProviderRequestId } from '@moonweaveai/cantilune-llm'
 
 /** Read only provider error fields used by bounded Files recovery.
  * @param raw - decoded HTTP error response.

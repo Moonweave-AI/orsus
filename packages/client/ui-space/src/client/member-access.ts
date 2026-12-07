@@ -1,5 +1,5 @@
 /** Authorized Space member state for Client surfaces that retain protected content. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import type { SpaceLocalOwnerBinding, SpaceMemberAccess, UiSpaceMemberAccess } from './member-peer.ts'
 import type { SpaceScreenStore } from './store.ts'
 

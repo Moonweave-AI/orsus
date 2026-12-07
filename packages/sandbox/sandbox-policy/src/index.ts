@@ -17,21 +17,21 @@
  * reads session state once at each operation boundary; executors and providers
  * remain session-free.
  *
- * @module @moonweaveai/dsh-sandbox-policy
+ * @module @moonweaveai/cantilune-sandbox-policy
  */
 
 import { isAbsolute } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-agent'
-import { resolveReadDeny } from '@moonweaveai/dsh-sandbox'
+import type {} from '@moonweaveai/cantilune-agent'
+import { resolveReadDeny } from '@moonweaveai/cantilune-sandbox'
 import type {
   HostSecretProtectionStatus, SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest,
-} from '@moonweaveai/dsh-sandbox'
-import type { Session } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-system-prompt'
+} from '@moonweaveai/cantilune-sandbox'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import { hostSecretReadDeny } from './host-secrets.ts'
 
 export { SANDBOX_MODES, setSandboxMode } from './session-mode.ts'
@@ -104,7 +104,7 @@ const sandboxModeStateSchema = zod.union([
 ]).nullable()
 
 type SandboxModeState = zod.infer<typeof sandboxModeStateSchema>
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Last logged sandbox-mode override, or null before one (deployment default applies at resolve time). */
     sandboxMode: SandboxModeState

@@ -1,6 +1,6 @@
 /**
  * Structured Stage 2 plugin market listing types for domain packs, environment images, and `capability_request` wiring.
- * @module @moonweaveai/dsh-experimental-plugin-market-bundle/types
+ * @module @moonweaveai/cantilune-experimental-plugin-market-bundle/types
  */
 
 /** Convenience reference names of the nine built-in Stage 2 domain packs. */
@@ -114,7 +114,7 @@ export interface Stage2PackMarketEntry {
   readonly name: Stage2PackName
   /** Entry kind, always `'pack'`. */
   readonly kind: 'pack'
-  /** Workspace npm package name (`@moonweaveai/dsh-experimental-pack-<domain>`). */
+  /** Workspace npm package name (`@moonweaveai/cantilune-experimental-pack-<domain>`). */
   readonly packageName: string
   /** Official publisher scope (`@moonweaveai`). */
   readonly publisher: string

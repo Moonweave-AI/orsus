@@ -1,7 +1,7 @@
 /**
  * The team or channel a rule is bound to. The binding is catalog metadata: it names who the rule works
  * for and does not change which events match or where actions run.
- * @module @moonweaveai/dsh-experimental-automations/binding
+ * @module @moonweaveai/cantilune-experimental-automations/binding
  */
 
 import { z } from 'zod'

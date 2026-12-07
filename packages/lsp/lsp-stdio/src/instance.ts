@@ -4,16 +4,16 @@
  * instance owns one `(provider id, canonical workspace)` process. Queries serialize through a single
  * queue so a cancellation that fails to stop the server can terminate it without killing unrelated
  * work; distinct instances run in parallel.
- * @module @moonweaveai/dsh-lsp-stdio/instance
+ * @module @moonweaveai/cantilune-lsp-stdio/instance
  */
 
-import { LspError } from '@moonweaveai/dsh-lsp'
+import { LspError } from '@moonweaveai/cantilune-lsp'
 import type {
   LspOperation,
   LspProviderQuery,
   LspQueryResult,
-} from '@moonweaveai/dsh-lsp'
-import { deadline } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-lsp'
+import { deadline } from '@moonweaveai/cantilune-timeout'
 import { abortable, abortError } from './abort.ts'
 import { LspConnection } from './connection.ts'
 import type { ConnectionSpawner, ConnectionSpec, ConnectionWriter } from './connection.ts'

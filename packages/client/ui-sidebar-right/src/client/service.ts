@@ -34,12 +34,12 @@
  * forwards the seats' reports; callers use the service's navigation methods.
  */
 import { sidebarTargetFromElement, type SidebarRightTarget } from './focus.ts'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/dsh-client-ui-dockkit'
-import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@moonweaveai/dsh-client-ui-dockkit'
-import type { BoundActions } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { BoundActions } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './contract/params.ts'
 import { pageAddress } from './contract/seed.ts'
 import type { SidebarRightTabClaim, SidebarRightTabRegistry } from './tab-registry.ts'

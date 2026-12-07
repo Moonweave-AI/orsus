@@ -1,23 +1,23 @@
 /**
  * Caller identity, workspace authorization, and visible lineage projection.
  *
- * @module @moonweaveai/dsh-tool-session-query/workspace-access
+ * @module @moonweaveai/cantilune-tool-session-query/workspace-access
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import {
   type SessionHeader,
   type SessionId as SessionIdValue,
-} from '@moonweaveai/dsh-session'
-import type { TurnBoundaryProjection } from '@moonweaveai/dsh-agent'
+} from '@moonweaveai/cantilune-session'
+import type { TurnBoundaryProjection } from '@moonweaveai/cantilune-agent'
 import type {
   SessionLineageNode,
   SessionRecord,
-} from '@moonweaveai/dsh-session-query'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-session-query'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-session-projection'
 import { serviceBoundary } from './service-boundary.ts'
 
 interface Caller {

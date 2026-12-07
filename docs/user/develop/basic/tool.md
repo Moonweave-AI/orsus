@@ -10,7 +10,7 @@ Replace `scratch-plugin/src/my-plugin.ts` with:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 
 export const name = 'greet-tool'
 export const inject = ['tools']

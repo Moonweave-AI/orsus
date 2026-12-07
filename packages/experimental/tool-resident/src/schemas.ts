@@ -1,7 +1,7 @@
 /** Model-visible charter field schemas. */
 
-import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS } from '@moonweaveai/dsh-experimental-resident'
-import type { ParameterSchemaSpec } from '@moonweaveai/dsh-tools'
+import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS } from '@moonweaveai/cantilune-experimental-resident'
+import type { ParameterSchemaSpec } from '@moonweaveai/cantilune-tools'
 
 const text = { type: 'string' } as const
 const integer = { type: 'integer' } as const

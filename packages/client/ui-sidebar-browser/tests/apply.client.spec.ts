@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /** Browser type, Slot, locale, and HMR disposal through the real registries. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ShortcutRegistry } from '@moonweaveai/dsh-client-shortcuts/src/client/registry.ts'
-import type { ShortcutCommand, ShortcutPlatform } from '@moonweaveai/dsh-client-shortcuts/client'
+import { ShortcutRegistry } from '@moonweaveai/cantilune-client-shortcuts/src/client/registry.ts'
+import type { ShortcutCommand, ShortcutPlatform } from '@moonweaveai/cantilune-client-shortcuts/client'
 import { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { SidebarRightTabRegistry } from '@moonweaveai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { SidebarRightTabRegistry } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { BrowserBody } from '../src/client/view/BrowserBody.tsx'
 import { BrowserTitle } from '../src/client/view/BrowserTitle.tsx'
 import type { BrowserInjected } from '../src/client/browser/BrowserController.ts'
@@ -13,7 +13,7 @@ import { BROWSER_ID, BROWSER_KIND } from '../src/client/definition.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { createBrowserStore } from '../src/client/browser/store.ts'
-import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
 import type { DesktopBrowserBridge, DesktopBrowserLeaseId } from '../src/types.ts'
 
 const contexts: Context[] = []

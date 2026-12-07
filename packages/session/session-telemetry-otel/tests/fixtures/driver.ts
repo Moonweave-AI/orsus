@@ -10,9 +10,9 @@ import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { gunzipSync } from 'node:zlib'
-import { resolveConfigPath } from '@moonweaveai/dsh-app-boot'
-import { recordFeedback } from '@moonweaveai/dsh-command-feedback'
-import { runFixtureTurn } from '@moonweaveai/dsh-loader-smoke'
+import { resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
+import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
+import { runFixtureTurn } from '@moonweaveai/cantilune-loader-smoke'
 import { bootProductionProfile } from '../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

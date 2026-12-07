@@ -1,9 +1,9 @@
 /**
  * Safety guard refusing requests to stamp, seal, or certify real engineering or architectural designs.
- * @module @moonweaveai/dsh-experimental-pack-build/safety/guard
+ * @module @moonweaveai/cantilune-experimental-pack-build/safety/guard
  */
 
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
 import type { ResolvedConfig } from '../config.ts'
 import { PackBuildError } from '../errors.ts'
 

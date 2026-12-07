@@ -210,7 +210,9 @@ export function reachesPayload(member: ReleaseMember, path: string): boolean {
 function lastTaggedVersion(family: ReleaseFamily, member: ReleaseMember): string | undefined {
   const prefix = family.tagPrefixFor(member)
   const versions = capture('git', ['tag', '--list', `${prefix}*`])
-    .split('\n').filter(line => line !== '').map(tag => tag.slice(prefix.length))
+    .split('\n')
+    .filter(tag => tag !== '' && (prefix !== 'v' || /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag)))
+    .map(tag => tag.slice(prefix.length))
   if (versions.length === 0) return undefined
   return versions.reduce((newest, candidate) => compareVersions(candidate, newest) > 0 ? candidate : newest)
 }
@@ -358,7 +360,7 @@ function main(): void {
     },
     allowPositionals: true,
   })
-  if (values.family === undefined) throw new Error('usage: bump.ts --family <dsh|vendor> [version]')
+  if (values.family === undefined) throw new Error('usage: bump.ts --family <cantilune|vendor> [version]')
 
   const family = releaseFamily(values.family)
   const root = process.cwd()
@@ -367,11 +369,11 @@ function main(): void {
 
   let planned: PlannedVersion[]
   let sharedVersion: string | undefined
-  if (family.id === 'dsh') {
+  if (family.id === 'cantilune') {
     const request = positionals[0]
-    if (request === undefined) throw new Error('usage: release:dsh <major|minor|patch|x.y.z>')
+    if (request === undefined) throw new Error('usage: release:cantilune <major|minor|patch|x.y.z>')
     if (values.prerelease !== undefined) {
-      throw new Error('release:dsh takes the prerelease in its version argument, as in 0.0.1-rc.1')
+      throw new Error('release:cantilune takes the prerelease in its version argument, as in 0.3.0-beta.1')
     }
     const shared = planShared(family, root, members, request)
     planned = shared.planned

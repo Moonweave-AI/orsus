@@ -1,9 +1,9 @@
 /**
  * Cantilune Fetch API provider: page Markdown through one direct request, without
  * a model request.
- * @module @moonweaveai/dsh-web-cantilune-api/fetch
+ * @module @moonweaveai/cantilune-web-cantilune-api/fetch
  */
-import type { WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/dsh-web'
+import type { WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/cantilune-web'
 import { CANTILUNE_WEB_API_GUIDANCE } from './search.ts'
 import {
   dispatchCantiluneWeb, hasCantiluneWebCredential, invalidResponse, isRecord,

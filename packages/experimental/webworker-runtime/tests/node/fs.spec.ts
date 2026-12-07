@@ -8,12 +8,12 @@
  * imports can create two slots, leaving the bridge with no mounted filesystem.
  */
 import { expect, test } from 'vitest'
-import { MemoryVfs } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/memory.ts'
-import { setActiveVfs } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/active.ts'
-import * as fs from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs.ts'
-import * as fsp from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs/promises.ts'
-import { promisify } from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/util.ts'
-import type { VfsBigIntStats, VfsMutationSink, VfsStats } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/types.ts'
+import { MemoryVfs } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/memory.ts'
+import { setActiveVfs } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/active.ts'
+import * as fs from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs.ts'
+import * as fsp from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs/promises.ts'
+import { promisify } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/util.ts'
+import type { VfsBigIntStats, VfsMutationSink, VfsStats } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/types.ts'
 
 let flushes = 0
 const sink: VfsMutationSink = {

@@ -69,7 +69,7 @@ function styleInjectionModule(
  * Everything else under @moonweaveai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@moonweaveai\/dsh-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/dsh-token-meter\/client$|@moonweaveai\/dsh-permission-presets\/client$|@moonweaveai\/dsh-space\/(?:types|references)$|@moonweaveai\/dsh-native-command\/types$|@moonweaveai\/dsh-host-open-in-app\/shared$|@moonweaveai\/dsh-plugin-manager\/registry$|@moonweaveai\/dsh-agent-preset-registry\/display$|@moonweaveai\/dsh-api-workspace-controller\/default-workspace$|@moonweaveai\/dsh-spill-policy\/notice$|@moonweaveai\/dsh-experimental-automations\/types$)/
+export const INLINE_SAFE = /^(?:@moonweaveai\/cantilune-(?:entity-ref|file-reference|session|llm|tools|brand|deque|output-retention|typert-protocol|util-crypto|util-values|util-workspace-path)(?:\/|$)|@moonweaveai\/cantilune-token-meter\/client$|@moonweaveai\/cantilune-permission-presets\/client$|@moonweaveai\/cantilune-space\/(?:types|references)$|@moonweaveai\/cantilune-native-command\/types$|@moonweaveai\/cantilune-host-open-in-app\/shared$|@moonweaveai\/cantilune-plugin-manager\/registry$|@moonweaveai\/cantilune-agent-preset-registry\/display$|@moonweaveai\/cantilune-api-workspace-controller\/default-workspace$|@moonweaveai\/cantilune-spill-policy\/notice$|@moonweaveai\/cantilune-experimental-automations\/types$)/
 
 /**
  * Vendored framework libraries: rescoped into @moonweaveai, so the gate below
@@ -80,7 +80,7 @@ export const INLINE_SAFE = /^(?:@moonweaveai\/dsh-(?:entity-ref|file-reference|s
 const VENDORED_LIBRARY = /^@moonweaveai\/(cosmokit|schemastery)(\/|$)/
 
 /** Generated descriptor/codec contribution with no shared runtime identity. */
-const GENERATED_REMOTE = /^@moonweaveai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
+const GENERATED_REMOTE = /^@moonweaveai\/cantilune-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 
 /**
  * Workspace mode replaces an empty config array with the root defaults. A
@@ -370,6 +370,7 @@ interface PackageManifest {
   readonly dependencies?: Record<string, string>
   readonly peerDependencies?: Record<string, string>
   readonly optionalDependencies?: Record<string, string>
+  readonly cantilune?: { readonly client?: { readonly external?: unknown } }
   readonly dsh?: { readonly client?: { readonly external?: unknown } }
 }
 
@@ -440,7 +441,7 @@ function clientExternals(manifest: PackageManifest): ReadonlySet<string> {
   return new Set([
     ...PLATFORM_MODULES,
     ...PRELOADED_CLIENT_EXTERNALS,
-    ...requestedExternals(manifest.name, manifest.dsh?.client ?? {}),
+    ...requestedExternals(manifest.name, manifest.cantilune?.client ?? manifest.dsh?.client ?? {}),
   ])
 }
 

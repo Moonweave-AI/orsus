@@ -9,7 +9,7 @@ const { contribution, registerViews, mount } = vi.hoisted(() => ({
   mount: vi.fn(),
 }))
 
-vi.mock('@moonweaveai/dsh-experimental-client-ui-space-views/remote', () => ({ default: contribution }))
+vi.mock('@moonweaveai/cantilune-experimental-client-ui-space-views/remote', () => ({ default: contribution }))
 vi.mock('../src/client/views.ts', () => ({
   inject: ['slots', 'locale', 'uiSpaceMemberAccess'],
   registerViews,

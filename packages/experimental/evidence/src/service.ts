@@ -1,10 +1,10 @@
 /**
  * `ctx.evidence`: claim ledger over the `evidence` storage domain.
- * @module @moonweaveai/dsh-experimental-evidence/service
+ * @module @moonweaveai/cantilune-experimental-evidence/service
  */
 
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import type { z } from 'zod'
 import { formatBibTeX, formatCslJson } from './bibliography.ts'
 import { EvidenceError } from './errors.ts'

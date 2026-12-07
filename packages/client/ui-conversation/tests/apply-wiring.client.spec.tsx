@@ -2,11 +2,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@moonweaveai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { apply, inject, type ViewTab } from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { apply, inject, type ViewTab } from '@moonweaveai/cantilune-client-ui-conversation/client'
 
 usePinnedBrowserLanguages('zh-CN')
 

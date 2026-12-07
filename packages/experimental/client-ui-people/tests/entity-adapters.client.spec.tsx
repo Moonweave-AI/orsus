@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Polymorphic entity adapters for person, agent, team, and role in client-ui-people. */
 import { describe, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type {
   EntityAdapter,
   EntityRegistryService,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { EntitySurfaceRef } from '@moonweaveai/dsh-client-ui-primitives'
-import type { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { EntitySurfaceRef } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { registerPeopleEntityAdapters } from '../src/client/entity-adapters.ts'
 import { apply, PANEL_ID, PEOPLE_PEEK } from '../src/client/index.ts'
 import { en, type PeopleKey, type PeopleT } from '../src/client/locales.ts'

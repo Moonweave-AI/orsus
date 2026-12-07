@@ -1,12 +1,12 @@
 /**
  * `ctx.evolve`: evaluator-guided program evolution engine with environment-persisted MAP-Elites
  * population store, deterministic measurement harness, hard budget enforcement, and evidence lineage recording.
- * @module @moonweaveai/dsh-experimental-evolve/service
+ * @module @moonweaveai/cantilune-experimental-evolve/service
  */
 
-import { hashContent, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
-import type { VerifierService } from '@moonweaveai/dsh-experimental-verify'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { hashContent, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import type { VerifierService } from '@moonweaveai/cantilune-experimental-verify'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { EvolveError } from './errors.ts'
 import {
   recordCandidateEvidence,

@@ -1,7 +1,7 @@
 /**
  * Shared loader and suite builder of the proactive suites that read a locally provided dataset copy: one JSON object
  * per line in a file of the configured dataset directory, validated at load and mapped to the three actions.
- * @module @moonweaveai/dsh-experimental-bench/suites/dataset-suite
+ * @module @moonweaveai/cantilune-experimental-bench/suites/dataset-suite
  */
 
 import { createHash } from 'node:crypto'

@@ -3,7 +3,7 @@ description: "面向 Web GUI 的工作区文件服务：有界文件读取、按
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-api-workspace-files
+# @moonweaveai/cantilune-api-workspace-files
 
 [English](README.md) | 中文
 

@@ -1,10 +1,10 @@
 /** V2 content admission refuses entire generations without publishing a valid prefix. */
 
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
-import { SessionFormatUnsupportedError } from '@moonweaveai/dsh-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatUnsupportedError } from '@moonweaveai/cantilune-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'

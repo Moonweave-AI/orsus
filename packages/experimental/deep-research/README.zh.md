@@ -3,7 +3,7 @@ description: "深度研究工作流引擎与引用验证器：子问题规划、
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-deep-research
+# @moonweaveai/cantilune-experimental-deep-research
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选用
 
-当研究结论必须由原文摘录支撑、经过多个独立来源交叉验证，并在呈现前通过引用验证器检查时选用本包。加载本插件前需先挂载 `@moonweaveai/dsh-experimental-evidence`；按需挂载 `@moonweaveai/dsh-experimental-verify`、`@moonweaveai/dsh-web` 与 `@moonweaveai/dsh-experimental-scholar`，以便 `ctx.deepResearch` 使用在线检索、抓取与验证器注册。无论 `ctx.verifiers` 在本插件之前还是之后挂载，`'citation'` 验证器都会自动注册并在卸载时干净移除。
+当研究结论必须由原文摘录支撑、经过多个独立来源交叉验证，并在呈现前通过引用验证器检查时选用本包。加载本插件前需先挂载 `@moonweaveai/cantilune-experimental-evidence`；按需挂载 `@moonweaveai/cantilune-experimental-verify`、`@moonweaveai/cantilune-web` 与 `@moonweaveai/cantilune-experimental-scholar`，以便 `ctx.deepResearch` 使用在线检索、抓取与验证器注册。无论 `ctx.verifiers` 在本插件之前还是之后挂载，`'citation'` 验证器都会自动注册并在卸载时干净移除。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-deep-research'
+- name: '@moonweaveai/cantilune-experimental-deep-research'
   config:
     maxSubQuestions: 6
     maxDepth: 2
@@ -65,9 +65,9 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-deep-research'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-experimental-deep-research'
 
 declare const ctx: Context
 

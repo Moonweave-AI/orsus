@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon } from './parts.tsx'
 import { actions, storeResultError, useDo, useT, useWork, type Id, type Project, type Task } from './model.tsx'

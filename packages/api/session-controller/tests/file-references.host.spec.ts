@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { FileReferenceCandidate } from '@moonweaveai/dsh-file-reference/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { FileReferenceCandidate } from '@moonweaveai/cantilune-file-reference/types'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionFileReferences } from '../src/file-references.ts'
 

@@ -2,10 +2,10 @@
 import type { Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { isVolatile } from '@moonweaveai/cosmokit'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type { LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { catalogModelFields, cantiluneConfigFields, modelListingEndpoint, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
-import type { Config as ProtocolConfig, CantiluneCatalogModel, Options as ProtocolOptions, ResolvedCantiluneOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { catalogModelFields, cantiluneConfigFields, modelListingEndpoint, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import type { Config as ProtocolConfig, CantiluneCatalogModel, Options as ProtocolOptions, ResolvedCantiluneOptions } from '@moonweaveai/cantilune-llm-cantilune'
 
 /** Default deadline of one model-listing request and of a first-use wait. */
 export const DEFAULT_MODELS_TIMEOUT_MS = 5_000

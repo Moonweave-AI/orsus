@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/dsh-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
 import { openCliFeedDescriptors, runFeedCommand } from '../src/feed-adapters.ts'
 import { FeedAuthRequiredError, feedPageActorKey } from '../src/feed-descriptor.ts'
 import { feedPageFixture } from './feed-page-fixture.ts'

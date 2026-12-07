@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { readProfileManifest } from '@moonweaveai/dsh-app-boot'
+import { readProfileManifest } from '@moonweaveai/cantilune-app-boot'
 import { startHttpMcpFixture } from '../../../../../../packages/mcp/mcp-client/tests/http-fixture.ts'
 
 interface Observation {
@@ -36,7 +36,7 @@ it('configures MCP on a live profile, restores it on restart, and removes its to
   await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: '@test/creator-mcp', version: '1.0.0',
     dsh: { bundle: { patch: './cordis.patch.yml' } } }))
   await writeFile(join(bundle, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'demo',
-    name: '@moonweaveai/dsh-mcp-client', config: { serverName: 'demo', transport: 'streamable-http',
+    name: '@moonweaveai/cantilune-mcp-client', config: { serverName: 'demo', transport: 'streamable-http',
       url: mcp.url, failOnStartupError: true },
   }] }]))
   const patch = join(root, 'test.patch.yml')
@@ -88,7 +88,7 @@ it('configures MCP on a live profile, restores it on restart, and removes its to
   expect(initial.other).toContain('mcp__demo__ping')
   expect(JSON.stringify(initial.ping)).toContain('pong')
   const saved = readProfileManifest('dsh', join(root, 'home/profiles/web'))
-  expect(saved.dsh?.profile?.bundles).toContain('@test/creator-mcp')
+  expect((saved.cantilune ?? saved.dsh)?.profile?.bundles).toContain('@test/creator-mcp')
   expect(saved.dependencies).toHaveProperty('@test/creator-mcp')
   await first.stop()
   const second = await start()

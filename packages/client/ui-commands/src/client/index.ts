@@ -6,15 +6,15 @@
  * per-session resolution.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions } from '@moonweaveai/dsh-api-session-controller/client'
+import type { ISessions } from '@moonweaveai/cantilune-api-session-controller/client'
 // Type-only: pulls the 'conversation.input.overlay' SlotMap declaration (the
 // key's owner) into this program so the overlay registration below typechecks
 // against the real declaration — no runtime edge to ui-conversation.
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import { CommandUiRuntime } from './service.ts'
 import type { PopupSelectInjected } from './PopupSelectView.tsx'
 import { PopupSelectView } from './PopupSelectView.tsx'
@@ -38,7 +38,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The menu rows' and the popupSelect shell's copy. */
     command: CommandKey

@@ -3,7 +3,7 @@ description: "Resident agent registry for maintainers composing durable agent id
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-resident
+# @moonweaveai/cantilune-experimental-resident
 
 English | [中文](README.zh.md)
 
@@ -31,7 +31,7 @@ An approved charter can select a provider/model route, a system prompt, skills, 
 
 A charter's optional `environment` section (`mode` of `own`, `project`, `host`, or `ephemeral`, plus a request with provider, image, resources, egress, and idle limits) selects the resident's environment. The ordinary thread emits the `resident/charter-attach` event when opening its Agent (`@mode serial`; the listener receives the Agent, charter and resident readers, `claim()`, and `onDispose()`). The `environment-binding` row of `dsh-experimental-environment` listens, binds the section, and logs `environment/bound`; amending the section rebinds at the next turn boundary. A charter with an `environment` section fails the thread start when no listener calls `claim()`. Resident owns the section type (`CharterEnvironment`) and does not depend on the environment package. The field is protected, so a change needs approval. A charter without the section leaves the Agent unbound by the `environment-binding` default. The optional `heartbeat` section (`CharterHeartbeat`: interval, jitter, time zone, active and quiet hours, checklist, and idle budget share) configures the ticks of `dsh-experimental-heartbeat`; resident validates and stores it, never reads it at runtime, and a change needs approval.
 
-`capabilities.skills` is the list of skills the resident may load, and an empty list admits none. The one exception is a charter whose `pluginPermissions` names `@moonweaveai/dsh-tool-skill`: an empty list then admits every skill the Agent can see.
+`capabilities.skills` is the list of skills the resident may load, and an empty list admits none. The one exception is a charter whose `pluginPermissions` names `@moonweaveai/cantilune-tool-skill`: an empty list then admits every skill the Agent can see.
 
 A charter's `role` is optional. `resident:identity` renders the titles returned by the first `registerRoleTitles` source that answers for the resident, otherwise the charter's `role`: `Role: "<title>"` for one, `Roles: [...]` for none or several.
 
@@ -42,7 +42,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-resident'
+- name: '@moonweaveai/cantilune-experimental-resident'
   config:
     maxResidents: 24
 ```
@@ -68,7 +68,7 @@ The restriction does not cover files outside those paths (for example `~/.ssh`, 
 
 ### Knowledge questions
 
-`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/dsh-experimental-client-ui-knowledge`.
+`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/cantilune-experimental-client-ui-knowledge`.
 
 This package does not answer questions, search Sessions, recall memory, or create pages.
 
@@ -132,7 +132,7 @@ An amendment resolves only the references in fields it changes, so a skill that 
 
 The registry does not know presets, skills, Space, or the approval inbox. Providers that own those answer through `registerCharterResolver`; a `CharterResolver` implements only the checks it owns (`hasPreset`, `hasSkill`, `hasScope`, `hasHuman`, `verifyApproval`). An object exists when any resolver implementing the check confirms it; approval verdicts must all be `accepted`. While no resolver implements a check a call needs, or when a resolver throws, the call rejects with `CharterVerificationFailed` instead of guessing, and nothing is written.
 
-`@moonweaveai/dsh-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
+`@moonweaveai/cantilune-experimental-resident/types` exports the browser-safe types (`ResidentId`, `Charter`, `DutySpec`, `AutonomyLevel`, `ActionClass`, `MemberRef`, `ResidentView`) for client packages.
 
 <a id="work-threads"></a>
 ### Work threads
@@ -147,7 +147,7 @@ A work thread closes after `threadIdleCloseMinutes` without an `openThread` call
 
 During unload, new and queued opens reject with `ResidentThreadsClosed`. The plugin drains thread operations already in flight before it closes storage. The Agents it owns stop. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.
 
-A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/dsh-util-time`.
+A Host or test that needs another time source loads `createResidentPlugin({ clock })`, which builds the same plugin over a `Clock` from `@moonweaveai/cantilune-util-time`.
 
 -----
 

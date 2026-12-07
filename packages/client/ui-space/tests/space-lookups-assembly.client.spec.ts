@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Space setup lookups and Teams reads through the assembled Client. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-client-resources/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
-import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import type { ModelCatalog } from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { PermissionCatalog } from '@moonweaveai/cantilune-permission-presets/client'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { createClientTest, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
 import { en } from '../src/client/locales.ts'
 import { teamAddress } from '../src/client/team-resource.ts'
 import { api } from './space-api.ts'
@@ -17,7 +17,7 @@ import { injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
 
 function ok<T>(value: T) { return { ok: true as const, value } }
 

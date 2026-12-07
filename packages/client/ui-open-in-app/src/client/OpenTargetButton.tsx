@@ -3,9 +3,9 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconFolderOpenOutlineRegular, IconRightUpOutlineRegular, Menu, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { OpenInAppPathFailure } from './open-path.ts'
 import { useOpenFailureToast } from './open-failure-toast.tsx'
 import type { NS } from './locales.ts'

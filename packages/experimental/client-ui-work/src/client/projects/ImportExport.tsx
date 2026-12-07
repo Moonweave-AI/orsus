@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Copy, Download, FileUp, TriangleAlert } from 'lucide-react'
-import { Dialog, PropertyPill, QuietArea, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Dialog, PropertyPill, QuietArea, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { discardLabels } from './Flows.tsx'
 import { STATUSES } from './parts.tsx'

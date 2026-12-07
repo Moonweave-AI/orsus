@@ -3,7 +3,7 @@ description: "Render and look service and tools: mermaid, graphviz, d2, vega-lit
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-render
+# @moonweaveai/cantilune-experimental-render
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this plugin where Agents use isolated environments with the required rende
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-render'
+- name: '@moonweaveai/cantilune-experimental-render'
   config:
     world: binding
 ```
@@ -56,8 +56,8 @@ Unknown keys, a malformed or escaping `outputDir`, a template with an unknown pl
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-render'
-import type { RenderWorld } from '@moonweaveai/dsh-experimental-render'
+import type {} from '@moonweaveai/cantilune-experimental-render'
+import type { RenderWorld } from '@moonweaveai/cantilune-experimental-render'
 
 declare const ctx: Context
 declare function environmentSeams(): RenderWorld

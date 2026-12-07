@@ -1,14 +1,14 @@
 /** The loop logs tool changes as developer messages and carries session tool history to the runtime. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import LlmRuntime, { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import LlmRuntime, { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
 const contexts: Context[] = []

@@ -1,6 +1,6 @@
 /**
  * Read-only view of the ledger subset one export covers, with identifiers for linked nodes.
- * @module @moonweaveai/dsh-experimental-evidence/snapshot
+ * @module @moonweaveai/cantilune-experimental-evidence/snapshot
  */
 
 import { EvidenceError } from './errors.ts'

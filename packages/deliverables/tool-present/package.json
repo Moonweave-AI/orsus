@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-tool-present",
+  "name": "@moonweaveai/cantilune-tool-present",
   "description": "Explicit workspace file delivery declarations for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -38,27 +38,27 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-fs-local": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   }
 }

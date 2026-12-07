@@ -8,16 +8,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import BrowserUseRegistry from '@moonweaveai/dsh-browser-use'
-import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
-import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import BrowserUseRegistry from '@moonweaveai/cantilune-browser-use'
+import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import * as Provider from '../src/index.ts'
 import { resetFixture, screenshotBase64 } from './fixtures/stagehand.ts'
 
@@ -75,22 +75,22 @@ it('loads browser tools from cordis.yml, logs browser results, and admits the sc
   resetFixture()
   root = await mkdtemp(join(tmpdir(), 'dsh-stagehand-composition-'))
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-llm', LlmRuntime],
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-    ['@moonweaveai/dsh-tools', ToolRuntime],
-    ['@moonweaveai/dsh-agent', AgentRegistry],
-    ['@moonweaveai/dsh-agent-loop', AgentLoop],
-    ['@moonweaveai/dsh-attachment-local', LocalAttachmentStore],
-    ['@moonweaveai/dsh-browser-use', BrowserUseRegistry],
-    ['@moonweaveai/dsh-experimental-browser-use-stagehand-native', Provider],
+    ['@moonweaveai/cantilune-llm', LlmRuntime],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+    ['@moonweaveai/cantilune-tools', ToolRuntime],
+    ['@moonweaveai/cantilune-agent', AgentRegistry],
+    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
+    ['@moonweaveai/cantilune-attachment-local', LocalAttachmentStore],
+    ['@moonweaveai/cantilune-browser-use', BrowserUseRegistry],
+    ['@moonweaveai/cantilune-experimental-browser-use-stagehand-native', Provider],
   ])
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
-    ...name === '@moonweaveai/dsh-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
-    ...name === '@moonweaveai/dsh-experimental-browser-use-stagehand-native' ? ['  config:', '    mode: launch', '    model:', '      modelName: openai/gpt-5.4-mini', '      apiKey: fixture-model-key'] : [],
+    ...name === '@moonweaveai/cantilune-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
+    ...name === '@moonweaveai/cantilune-experimental-browser-use-stagehand-native' ? ['  config:', '    mode: launch', '    model:', '      modelName: openai/gpt-5.4-mini', '      apiKey: fixture-model-key'] : [],
   ]).join('\n') + '\n')
   const context = ctx = new Context()
   context.baseUrl = pathToFileURL(root).href + '/'

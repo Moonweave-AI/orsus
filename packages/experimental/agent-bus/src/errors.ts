@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the agent bus.
- * @module @moonweaveai/dsh-experimental-agent-bus/errors
+ * @module @moonweaveai/cantilune-experimental-agent-bus/errors
  */
 
 /** Every bus failure code. Switch on `code`. */

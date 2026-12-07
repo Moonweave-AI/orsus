@@ -5,60 +5,60 @@
 /:
   en: ab82ac4bcc012854
   zh: 3e2a2326e66f4bc3
-/moonweaveai-dsh-skill:
-  en: f3066370df98697e
-  zh: 1c0f4c78eae3f856
-/moonweaveai-dsh-skill/summary:
+/moonweaveai-cantilune-skill:
+  en: 5d6df92b18a27d86
+  zh: 8f530339e51545c9
+/moonweaveai-cantilune-skill/summary:
   en: dac8069f518e183c
   zh: 2e4f2983030f9270
-/moonweaveai-dsh-skill/table-of-contents:
+/moonweaveai-cantilune-skill/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-skill/use-this-package:
+/moonweaveai-cantilune-skill/use-this-package:
   en: cb13ae81a3e0ae68
   zh: e709d66f4b6b4dd5
-/moonweaveai-dsh-skill/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-skill/use-this-package/when-to-choose-it:
   en: ce05cda6706f18b7
   zh: 3262ebdaf645cb9a
-/moonweaveai-dsh-skill/use-this-package/mount-and-configure:
+/moonweaveai-cantilune-skill/use-this-package/mount-and-configure:
   en: 5ec43d4c3c46ff94
   zh: 24fbcaee58b6d2ee
-/moonweaveai-dsh-skill/use-this-package/what-the-registry-gives-you:
+/moonweaveai-cantilune-skill/use-this-package/what-the-registry-gives-you:
   en: 43a68b0237e98c6b
   zh: 55df768b43a3595c
-/moonweaveai-dsh-skill/use-this-package/observable-success-and-failures:
+/moonweaveai-cantilune-skill/use-this-package/observable-success-and-failures:
   en: b7331b6a9c0d5bb2
   zh: 3ea0785c3a8c7330
-/moonweaveai-dsh-skill/understand-the-implementation:
+/moonweaveai-cantilune-skill/understand-the-implementation:
   en: 89be1dad151abb04
   zh: 9a1915c4d55bb9d2
-/moonweaveai-dsh-skill/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-skill/understand-the-implementation/design-concept:
   en: c0fb1850f00f24b1
   zh: 226883ab5635435d
-/moonweaveai-dsh-skill/understand-the-implementation/source-map:
+/moonweaveai-cantilune-skill/understand-the-implementation/source-map:
   en: c7f6f2ecb227c68b
   zh: b2e924975aec9692
-/moonweaveai-dsh-skill/understand-the-implementation/catalog-collection:
+/moonweaveai-cantilune-skill/understand-the-implementation/catalog-collection:
   en: 58a9b57dc504b69f
   zh: 8fe8011247bc3f2b
-/moonweaveai-dsh-skill/understand-the-implementation/loading-and-staleness:
+/moonweaveai-cantilune-skill/understand-the-implementation/loading-and-staleness:
   en: e855d39692737103
   zh: 396aa887a78989ec
-/moonweaveai-dsh-skill/understand-the-implementation/invalidation:
+/moonweaveai-cantilune-skill/understand-the-implementation/invalidation:
   en: d73258316127f5b5
   zh: ddc6690f88922782
-/moonweaveai-dsh-skill/further-exploration:
+/moonweaveai-cantilune-skill/further-exploration:
   en: c387aecd1b193e69
   zh: 1b0202ff14e5c208
-/moonweaveai-dsh-skill/model-experience:
+/moonweaveai-cantilune-skill/model-experience:
   en: 84f7d6e986f88425
   zh: 0fdc2326d8efb13e
-/moonweaveai-dsh-skill/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-skill/model-experience/kv-cache-effect:
   en: 628a45ff9f6b0e74
   zh: fda70b0eed2df1d7
-/moonweaveai-dsh-skill/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-skill/known-limitations-and-deferred-work:
   en: be353d028b43d61a
   zh: ffcd67731ae5f9b7
-/moonweaveai-dsh-skill/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-skill/known-limitations-and-deferred-work/dev-note:
   en: 259ce6914314397d
   zh: d500b1f988a83999

@@ -3,7 +3,7 @@ description: "Goal surface for the Web GUI: the composer-context strip that show
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-goal
+# @moonweaveai/cantilune-client-ui-goal
 
 English | [中文](README.zh.md)
 

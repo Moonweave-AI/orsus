@@ -25,7 +25,7 @@ export interface ProcessGroupData {
   readonly summary: ProcessActivitySummary
 }
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface ConversationGroupDataMap {
     chat: ProcessGroupData
   }

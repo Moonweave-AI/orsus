@@ -1,12 +1,12 @@
 /** Model-facing v7 workspace domain tools: workspace_list, workspace_get, workspace_act, workspace_activity, and prompt guidance. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import { WORKSPACE_DOMAIN_PLUGIN } from '../src/index.ts'
 import { registerNotes, setup, type Host } from './harness.ts'
 
@@ -81,7 +81,7 @@ describe('workspace-domain model tools', () => {
     expect(section?.text).toContain('workspace_act')
     expect(section?.text).toContain('workspace_batch')
     expect(section?.text).toContain('workspace_schema')
-    expect(section?.text).toContain('dsh://<kind>/<id>')
+    expect(section?.text).toContain('cantilune://<kind>/<id>')
     expect(section?.text).toContain('note')
   })
 
@@ -321,7 +321,7 @@ describe('workspace-domain model tools', () => {
 
     await run(human, 'workspace_act', {
       action: 'createTask',
-      input: { name: 'Ship', description: 'Details', projectId: 'dsh://project/p-1', priority: 'urgent', status: 'completed', due: '2026-12-06' },
+      input: { name: 'Ship', description: 'Details', projectId: 'cantilune://project/p-1', priority: 'urgent', status: 'completed', due: '2026-12-06' },
     })
     await run(human, 'workspace_act', {
       action: 'editGoal',

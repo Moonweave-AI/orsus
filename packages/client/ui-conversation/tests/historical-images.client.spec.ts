@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { SessionFace } from '@moonweaveai/dsh-api-session-controller/client'
-import { RemoteError, SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { SessionFace } from '@moonweaveai/cantilune-api-session-controller/client'
+import { RemoteError, SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
 import { HistoricalImageCache } from '../src/client/conversation/historical-images.ts'
 
 describe('HistoricalImageCache', () => {

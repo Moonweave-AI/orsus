@@ -1,8 +1,8 @@
 /** Deterministic projected source shared by reference snapshot and Loader tests. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
 
 export const name = 'session-reference-source-fixture'
 export const inject = ['sessions']

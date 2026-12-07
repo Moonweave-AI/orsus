@@ -1,22 +1,22 @@
 /** Web subagent catalog, navigation, and addressed-session composer owner. */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { SubagentCatalogAction, SubagentHeaderLineage, type SubagentCatalogInjected } from './SubagentHeaderLineage.tsx'
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
 import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
 import { en, NS, zh, type SubagentKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Subagent catalog and read-only composer copy. */
     'subagent': SubagentKey

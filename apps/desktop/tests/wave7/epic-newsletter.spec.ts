@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Epic subscriptions use delivered MIME messages authenticated by Gmail, with native newsletter membership evidence. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/dsh-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
 import { FeedAuthRequiredError, feedPageActorKey } from '../../src/feed-descriptor.ts'
 import { openCliFeedDescriptors, runFeedCommand } from '../../src/feed-adapters.ts'
 import { epicNewsletterFeed } from '../../src/feed-sources/wave7/ebay-epic-native.ts'

@@ -1,11 +1,11 @@
 /**
  * Branded opaque identifiers for evolved candidates, runs, and diversity niches.
- * @module @moonweaveai/dsh-experimental-evolve/ids
+ * @module @moonweaveai/cantilune-experimental-evolve/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import type { ContentHash } from '@moonweaveai/dsh-experimental-evidence'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import type { ContentHash } from '@moonweaveai/cantilune-experimental-evidence'
 
 /** Opaque identifier of one candidate in the population store. */
 export type CandidateId = Branded<'CandidateId'>

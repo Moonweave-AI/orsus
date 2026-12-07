@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by the automation service.
- * @module @moonweaveai/dsh-experimental-automations/errors
+ * @module @moonweaveai/cantilune-experimental-automations/errors
  */
 
 import type { AutomationId } from './types.ts'

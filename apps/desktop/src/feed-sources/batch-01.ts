@@ -1,5 +1,5 @@
 /** Additional read-only flows for Chinese social sources. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type LocalFeedReader, type OpenCliFeedDescriptor } from '../feed-descriptor.ts'
 import { capture, date, decimal, json, list, record, text } from './wave4/d01-transport.ts'
 

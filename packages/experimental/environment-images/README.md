@@ -3,7 +3,7 @@ description: "Environment images: multi-architecture recipes for env-core, env-g
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-images
+# @moonweaveai/cantilune-experimental-environment-images
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ Mount this plugin on any deployment that runs isolated environments from the ima
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-images'
+- name: '@moonweaveai/cantilune-experimental-environment-images'
   config:
     catalogPath: /abs/path/to/packages/experimental/environment-images/images/images.json
     registry: registry.example.com/team   # serves the catalog references
@@ -56,8 +56,8 @@ Unknown keys, a relative `catalogPath`, a registry with a trailing slash, empty 
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-images'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-images'
 
 declare const ctx: Context
 

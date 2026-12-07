@@ -1,4 +1,4 @@
-/** Durable attachment vocabulary. @module @moonweaveai/dsh-attachment/types */
+/** Durable attachment vocabulary. @module @moonweaveai/cantilune-attachment/types */
 
 import type { AttachmentId, ImageVariantId } from './brand.ts'
 

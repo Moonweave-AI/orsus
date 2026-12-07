@@ -1,7 +1,7 @@
 /** Released V3 plugin-source conversion and declared message traversal. */
 
-import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/dsh-session-format'
+import { SessionFormatError, isSessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
 
 /**
  * Visit only messages carried by first-party event payloads.
@@ -41,9 +41,17 @@ const RENAMED_PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'tools-code-mode': 'ptc-mode',
   'tools-ptc': 'ptc-mode',
   'dsh-compaction-basic': 'compact-basic',
+  '@moonweaveai/cantilune-system-prompt': 'runtime-context',
   '@moonweaveai/dsh-system-prompt': 'runtime-context',
   '@deepseek-ai/dsh-system-prompt': 'runtime-context',
 })
+
+/** Released system-prompt package names whose V3 `role: 'system'` messages lift to `system-prompt`. */
+const SYSTEM_PROMPT_PLUGINS: ReadonlySet<string> = new Set([
+  '@moonweaveai/cantilune-system-prompt',
+  '@moonweaveai/dsh-system-prompt',
+  '@deepseek-ai/dsh-system-prompt',
+])
 
 /** First-party V3 plugin identities that intentionally keep their current kind. */
 const RELEASED_SAME_NAME_PRODUCERS: ReadonlySet<string> = new Set([
@@ -58,7 +66,7 @@ const RELEASED_SAME_NAME_PRODUCERS: ReadonlySet<string> = new Set([
 
 /** Resolve the current producer kind for one released V3 plugin string. */
 function producerKind(plugin: string, role: SessionFormatJsonValue | undefined): string {
-  if ((plugin === '@moonweaveai/dsh-system-prompt' || plugin === '@deepseek-ai/dsh-system-prompt') && role === 'system') {
+  if (SYSTEM_PROMPT_PLUGINS.has(plugin) && role === 'system') {
     return 'system-prompt'
   }
   const renamed = Object.hasOwn(RENAMED_PRODUCERS, plugin) ? RENAMED_PRODUCERS[plugin] : undefined

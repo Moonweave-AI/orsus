@@ -1,11 +1,11 @@
 /**
  * Model-visible request vocabulary of the `environment` tool: the actions, their action classes, the explicit
  * `resolveRequest` step that turns raw arguments into one tagged request, and the change diff shown for approval.
- * @module @moonweaveai/dsh-experimental-tool-environment/request
+ * @module @moonweaveai/cantilune-experimental-tool-environment/request
  */
 
-import { isDigestPinnedImageRef, type EnvironmentRecord } from '@moonweaveai/dsh-experimental-environment'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { isDigestPinnedImageRef, type EnvironmentRecord } from '@moonweaveai/cantilune-experimental-environment'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { EnvironmentToolError } from './errors.ts'
 
 /** Every value of the tool's `action` parameter. */

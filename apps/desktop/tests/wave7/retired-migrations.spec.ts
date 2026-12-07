@@ -1,8 +1,8 @@
 /** Archived rankings retain their declared period through collection, search, and summary reads. */
 import { runInNewContext } from 'node:vm'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { JSDOM } from 'jsdom'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import FeedController from '../../../../packages/workspace/feed-collector/src/index.ts'

@@ -2,7 +2,7 @@
  * Pack evaluator contract: a domain pack declares its evaluation in `eval/manifest.json` (suite id, tasks file,
  * thresholds, cost estimate) and a grader in code; {@link loadPackSuite} turns that into a {@link BenchSuite}, and
  * {@link evaluatePack} runs it through `ctx.bench` and checks the thresholds.
- * @module @moonweaveai/dsh-experimental-bench/pack
+ * @module @moonweaveai/cantilune-experimental-bench/pack
  */
 
 import { readFile } from 'node:fs/promises'

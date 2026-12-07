@@ -3,13 +3,13 @@
  * provisioning any environment, enforces the remaining benchmark cap, executes one suite at a time, writes a JSON
  * dashboard export, and optionally adopts each complete run as baseline (`setBaseline`) or compares it against the
  * stored baseline (`gate`).
- * @module @moonweaveai/dsh-experimental-bench/launcher
+ * @module @moonweaveai/cantilune-experimental-bench/launcher
  */
 
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { z } from 'zod'
 import { BenchError } from './errors.ts'
 import type {

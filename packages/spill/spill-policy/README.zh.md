@@ -3,7 +3,7 @@ description: "工具结果保留：文字和图片共享 token 预算，并通�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-spill-policy
+# @moonweaveai/cantilune-spill-policy
 
 [English](README.md) | 中文
 
@@ -32,8 +32,8 @@ kind: "package-reference"
 挂载 spill 后端，并以估算 token 数设置 `maxInlineTokens`：
 
 ```yaml
-- name: '@moonweaveai/dsh-spill-local'
-- name: '@moonweaveai/dsh-spill-policy'
+- name: '@moonweaveai/cantilune-spill-local'
+- name: '@moonweaveai/cantilune-spill-policy'
   config:
     maxInlineTokens: 12500
 ```

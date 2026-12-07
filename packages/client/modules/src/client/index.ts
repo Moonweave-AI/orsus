@@ -8,7 +8,7 @@
  * its bootstrap export, which constructs the system and retains the same
  * exports for this package's graph row. The plugin face enrolls the module
  * system attached to its own Loader as `ctx.modules`.
- * @module @moonweaveai/dsh-client-modules/client
+ * @module @moonweaveai/cantilune-client-modules/client
  */
 import type { Context } from '@moonweaveai/cordis'
 import type { Loader } from '@moonweaveai/cordis-plugin-loader'

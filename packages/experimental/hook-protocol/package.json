@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-hook-protocol",
+  "name": "@moonweaveai/cantilune-hook-protocol",
   "description": "Shared Claude Code / Codex hook wire protocol: matcher engine, stdin/exit-code/stdout codec, multi-hook merge, and hook/* session events",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,13 +27,13 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

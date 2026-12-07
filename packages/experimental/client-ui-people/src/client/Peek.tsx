@@ -2,8 +2,8 @@
 /** Side peek of one person, agent, or vacant role of the organization. */
 import { useState, type ReactNode } from 'react'
 import { MessageSquare } from 'lucide-react'
-import { IconEllipsisOutlineRegular, IconNetworkOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import { IconEllipsisOutlineRegular, IconNetworkOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
 import { Activity } from './Activity.tsx'
 import { PurgeDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
 import { outcomeErrorText, type OrgController, type OrgModel, type Outcome } from './controller.ts'

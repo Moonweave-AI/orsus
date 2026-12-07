@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createScope } from '@moonweaveai/dsh-scope'
-import { assembleContextFor } from '@moonweaveai/dsh-agent'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import { assembleContextFor } from '@moonweaveai/cantilune-agent'
 import { entryListProblem } from '../src/index.ts'
 import { currentKey, harness, declare, contribution, agentOn, liveRegistries, plugin } from './harness.ts'
 import { omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import AgentPresets from '../src/index.ts'
 import { managedDefinition, managedPresetSchema } from '../src/managed.ts'
 import type { Context } from '@moonweaveai/cordis'
@@ -280,8 +280,8 @@ it('uses the shipped file search configuration and preserves separate file capab
   const definition = managedDefinition({ id: 'personal-00112233445566778899aabbccddeeff', name: 'Research',
     description: '', instructions: '', tools: ['read', 'search'] })
   expect(definition.plugins).toEqual([
-    { id: 'tool-fs', name: '@moonweaveai/dsh-tool-fs', config: { read: true, readImage: true, write: false, edit: false } },
-    { id: 'tool-fs-search', name: '@moonweaveai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
+    { id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs', config: { read: true, readImage: true, write: false, edit: false } },
+    { id: 'tool-fs-search', name: '@moonweaveai/cantilune-tool-fs-search', config: { sampleOverCapGlobResults: false } },
   ])
 })
 
@@ -446,7 +446,7 @@ it('refuses to inherit a revision owned by a different registry', async () => {
 
 it('validates malformed child YAML at the declaring plugin and retains diagnostics', async () => {
   const ctx = await setup()
-  const { default: Preset } = await import('@moonweaveai/dsh-agent-preset')
+  const { default: Preset } = await import('@moonweaveai/cantilune-agent-preset')
   ctx.loader.builtins.preset = Preset
   await ctx.loader.root.update([{ id: 'invalid', name: 'cordis:preset', config: { id: 'invalid', plugins: [1] } }])
   expect((await ctx.agentPresets.resolve('invalid')).broken).toContain('not a plugin row')

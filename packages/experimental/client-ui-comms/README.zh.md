@@ -3,7 +3,7 @@ description: "通信类型的网页：消息、收件箱和会话面板，数据
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-comms
+# @moonweaveai/cantilune-experimental-client-ui-comms
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 Web 配置中于工作区存储和侧栏之后挂载本包。组织配置已挂载它。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-client-ui-comms'
+- name: '@moonweaveai/cantilune-experimental-client-ui-comms'
 ```
 
 它注册 `comms-messages` 和 `comms-inbox` 两个主面板及侧栏入口，并把会话面板挂载到会话头部的 `conversation.session.header.utilities` 位置。

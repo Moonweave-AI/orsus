@@ -1,9 +1,9 @@
 /**
  * API key access for the Zotero client.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/credential
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/credential
  */
 
-import { credentialRef, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialRef, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import { ZoteroError } from './errors.ts'
 import type { ZoteroKeyReader } from './types.ts'
 

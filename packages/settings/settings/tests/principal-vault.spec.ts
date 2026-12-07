@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/dsh-app-boot'
-import ConfigEditor from '@moonweaveai/dsh-config-editor'
-import DefaultModel from '@moonweaveai/dsh-agent-default-model'
+import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import ConfigEditor from '@moonweaveai/cantilune-config-editor'
+import DefaultModel from '@moonweaveai/cantilune-agent-default-model'
 import Settings from '../src/index.ts'
 
 async function principalSettingsFixture() {

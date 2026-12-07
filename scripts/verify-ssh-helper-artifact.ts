@@ -83,15 +83,15 @@ export async function runArtifactDriver(config: string, report: string, sandbox:
  */
 export function artifactComposition(connection: { id: string; name: string; config: object }, workspace: string): string {
   const rows = [
-    { id: 'projections', name: '@moonweaveai/dsh-session-projection' },
-    { id: 'policy', name: '@moonweaveai/dsh-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
+    { id: 'projections', name: '@moonweaveai/cantilune-session-projection' },
+    { id: 'policy', name: '@moonweaveai/cantilune-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
     connection,
-    { id: 'fs', name: '@moonweaveai/dsh-fs-remote-helper' },
-    { id: 'subprocess', name: '@moonweaveai/dsh-subprocess-remote-helper' },
-    { id: 'sandbox', name: '@moonweaveai/dsh-sandbox-remote-helper' },
+    { id: 'fs', name: '@moonweaveai/cantilune-fs-remote-helper' },
+    { id: 'subprocess', name: '@moonweaveai/cantilune-subprocess-remote-helper' },
+    { id: 'sandbox', name: '@moonweaveai/cantilune-sandbox-remote-helper' },
   ]
   return rows.map(row => `- ${JSON.stringify(row)}`).join('\n')
-    + '\n- id: ptc\n  name: "@moonweaveai/dsh-ptc-runtime-node"\n  inject: [ssh]\n  config:\n    launch: !!js ctx.ssh.ptcLaunch\n'
+    + '\n- id: ptc\n  name: "@moonweaveai/cantilune-ptc-runtime-node"\n  inject: [ssh]\n  config:\n    launch: !!js ctx.ssh.ptcLaunch\n'
 }
 
 /**

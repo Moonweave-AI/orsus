@@ -1,6 +1,6 @@
 /** Durable acceptance notifications and per-consumer acknowledgments. @module dsh-space/acceptance-outbox-records */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identity shared by one committed acceptance decision and its notification. */
 export type AcceptanceEventId = Branded<'AcceptanceEventId'>

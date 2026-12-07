@@ -1,11 +1,11 @@
 /**
  * Browser-safe vocabulary of the workspace domain: branded ids, the action `Result`, entity patches, activity entries,
  * and the `ctx.workspaceDomain` Service Definition. Nothing here imports a Host package.
- * @module @moonweaveai/dsh-experimental-workspace-domain/types
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Id of one entity of any registered kind. */
 export type EntityId = Branded<'WorkspaceEntityId'>

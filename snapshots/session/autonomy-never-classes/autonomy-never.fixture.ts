@@ -1,7 +1,7 @@
 /** Gate the Stage 2 action classes of a resident Session: routine classes run, never classes are refused. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
 import type { Stage2ActionClass } from '../../../packages/experimental/autonomy/src/index.ts'
 import {

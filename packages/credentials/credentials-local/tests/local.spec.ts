@@ -3,9 +3,9 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/dsh-launch-environment'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/cantilune-launch-environment'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
 import { LocalCredentialProvider, resolveSpec } from '../src/index.ts'
 
 function writeCredentials(file: string, text: string): Promise<void> {

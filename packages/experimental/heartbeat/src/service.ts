@@ -1,10 +1,10 @@
 /**
  * Heartbeat service: gates ticks, builds the agenda and light context, dispatches ticks through duty admission,
  * and resolves each tick when its turn ends.
- * @module @moonweaveai/dsh-experimental-heartbeat/service
+ * @module @moonweaveai/cantilune-experimental-heartbeat/service
  */
 
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
 import {
   deriveTopicKey,
   TriggerEventId,
@@ -16,13 +16,13 @@ import {
   type HeartbeatGateVerdict,
   type HeartbeatLedger,
   type TriggerEvent,
-} from '@moonweaveai/dsh-experimental-duty'
-import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { Charter, DutySpec, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService, ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-duty'
+import type { MemoryService } from '@moonweaveai/cantilune-experimental-memory'
+import type { Charter, DutySpec, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService, ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { HEARTBEAT_EVENT_PREFIX, idleAllowance, idleSpend, isExhausted } from './budget.ts'
 import { countByClass, renderTickContext, type ClassifiedItem } from './context.ts'
 import { HeartbeatError } from './errors.ts'

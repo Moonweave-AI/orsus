@@ -4,21 +4,21 @@
  * compaction calls, then binds fresh live sessions to parent/child scripts by
  * first-call order. Throw and hang cases require an explicit override because
  * a session log cannot reconstruct them alone.
- * @module @moonweaveai/dsh-llm-replay
+ * @module @moonweaveai/cantilune-llm-replay
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter as pathDelimiter } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-compaction'
-import type {} from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionEvent } from '@moonweaveai/dsh-session'
-import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-compaction'
+import type {} from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/cantilune-session'
 import {
   createSessionFormatCatalogWithChildren,
   SessionFormatUnsupportedMigrationError,
   sessionFormatCatalog,
-} from '@moonweaveai/dsh-session-format-catalog'
+} from '@moonweaveai/cantilune-session-format-catalog'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -33,9 +33,9 @@ import type {
   SystemPromptUpdate,
   TokenUsage,
   ToolUpdate,
-} from '@moonweaveai/dsh-llm'
-import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@moonweaveai/dsh-llm'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-llm'
+import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@moonweaveai/cantilune-llm'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 /**
  * Provider ids whose replayed responses settle the official Cantilune request extensions.

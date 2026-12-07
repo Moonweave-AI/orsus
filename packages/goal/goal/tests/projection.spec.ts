@@ -10,18 +10,18 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
-import type { Agent, AgentStatus } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
-import type { Session } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import GoalService, { GoalId, applyGoalProjection, foldGoal, goalProjectionDefinition } from '@moonweaveai/dsh-goal'
-import type { GoalProjection, GoalProjectionState, GoalRef } from '@moonweaveai/dsh-goal'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentStatus } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/cantilune-session'
+import type { Session } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import GoalService, { GoalId, applyGoalProjection, foldGoal, goalProjectionDefinition } from '@moonweaveai/cantilune-goal'
+import type { GoalProjection, GoalProjectionState, GoalRef } from '@moonweaveai/cantilune-goal'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

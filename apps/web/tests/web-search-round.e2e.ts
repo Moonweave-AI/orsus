@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import { WEB_SEARCH_MAX_RESULTS } from '@moonweaveai/dsh-tool-web'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { WEB_SEARCH_MAX_RESULTS } from '@moonweaveai/cantilune-tool-web'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,

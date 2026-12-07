@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-web",
+  "name": "@moonweaveai/cantilune-web",
   "description": "Abstract web access capability seam (ctx.web) for the Cantilune — search/fetch provider registry, registration-order-independent selection, request/result vocabulary, and the WebError taxonomy",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,14 +29,14 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

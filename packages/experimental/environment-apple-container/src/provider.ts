@@ -1,7 +1,7 @@
 /**
  * `apple-container` environment provider: runs one Linux VM per container on macOS 26+
  * Apple silicon via the `container` CLI and connects over `vsock` (when available) or `exec-stdio`.
- * @module @moonweaveai/dsh-experimental-environment-apple-container/provider
+ * @module @moonweaveai/cantilune-experimental-environment-apple-container/provider
  */
 
 import {
@@ -18,7 +18,7 @@ import {
   type ProbeResult,
   type ProviderCreateResult,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   ExecStdioTransport,
@@ -30,7 +30,7 @@ import {
   type RemoteHelperConnection as HelperConnection,
   type RemoteHelperConnectionConfig,
   type VsockDialer,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { join } from 'node:path'
 import {
   buildCreateArgs,

@@ -2,30 +2,30 @@
  * Client plugin for the Session right-sidebar workbench.
  * Registers the Antigravity-style `Start` guide replacement (`sidebar.right.tab.guide`),
  * `Review`, `Open File`, and `Side Question` tab types, and the Document Preview `Edit` action.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { JobsSnapshot } from '@moonweaveai/dsh-api-job-controller/client'
-import type {} from '@moonweaveai/dsh-api-job-controller/client'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
-import type {} from '@moonweaveai/dsh-api-workspace-files/client'
-import type {} from '@moonweaveai/dsh-api-workspace-files/remote'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import type {} from '@moonweaveai/dsh-client-shortcuts/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { JobsSnapshot } from '@moonweaveai/cantilune-api-job-controller/client'
+import type {} from '@moonweaveai/cantilune-api-job-controller/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type {} from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type {} from '@moonweaveai/cantilune-api-workspace-files/client'
+import type {} from '@moonweaveai/cantilune-api-workspace-files/remote'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
 import { EnvironmentContext } from './EnvironmentContext.tsx'
 import { OverviewLauncher, type OverviewLauncherInjected } from './OverviewLauncher.tsx'
@@ -76,18 +76,18 @@ export {
 } from './WorkspaceFilesTab.tsx'
 
 /** Tab implementation id for Git Review. */
-export const REVIEW_TAB_ID = '@moonweaveai/dsh-experimental-client-ui-session-workbench/review'
+export const REVIEW_TAB_ID = '@moonweaveai/cantilune-experimental-client-ui-session-workbench/review'
 /** Tab implementation id for Workspace Files editor. */
-export const FILES_TAB_ID = '@moonweaveai/dsh-experimental-client-ui-session-workbench/files'
+export const FILES_TAB_ID = '@moonweaveai/cantilune-experimental-client-ui-session-workbench/files'
 /** Tab implementation id for parallel Side Question chat. */
-export const SIDE_CHAT_TAB_ID = '@moonweaveai/dsh-experimental-client-ui-session-workbench/side-chat'
+export const SIDE_CHAT_TAB_ID = '@moonweaveai/cantilune-experimental-client-ui-session-workbench/side-chat'
 
 /** Tab kind of the Terminal tab that the environment line is drawn above. */
 const TERMINAL_TAB_KIND = 'terminal'
 const CUSTOMIZE_PANEL = 'customize' as MainPanelId
 const EMPTY_JOBS: ObservableSnapshot<JobsSnapshot> = createSnapshotStore<JobsSnapshot>({ rows: {}, observed: {} })
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Session right-sidebar workbench copy. */
     sessionWorkbench: WorkbenchLocaleKey
@@ -99,7 +99,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-sidebar-right/client' {
+declare module '@moonweaveai/cantilune-client-ui-sidebar-right/client' {
   interface SidebarRightTabParamsMap {
     /** Optional initial filter query or file path when opening the Workspace Files tab. */
     files: { readonly query?: string; readonly path?: string }
@@ -110,7 +110,7 @@ declare module '@moonweaveai/dsh-client-ui-sidebar-right/client' {
   }
 }
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     workbenchSideChat: unknown
   }

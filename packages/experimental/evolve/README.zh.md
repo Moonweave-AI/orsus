@@ -3,7 +3,7 @@ description: "评估器引导的程序演化引擎，包含持久化在环境中
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-evolve
+# @moonweaveai/cantilune-experimental-evolve
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选用
 
-当算法或计算核需要由可复现证据支撑的自动化迭代优化，而非临时计时基准时选用本包。加载本插件前先挂载 `@moonweaveai/dsh-experimental-evidence`（及其存储域）；同时挂载 `@moonweaveai/dsh-experimental-verify` 可自动注册 `evolve-stability` 验证器。所有命令与文件读写均通过 `ctx.subprocess` 和 `ctx.fs` 执行，因此由绑定的环境负责运行，不存在仅主机回退。
+当算法或计算核需要由可复现证据支撑的自动化迭代优化，而非临时计时基准时选用本包。加载本插件前先挂载 `@moonweaveai/cantilune-experimental-evidence`（及其存储域）；同时挂载 `@moonweaveai/cantilune-experimental-verify` 可自动注册 `evolve-stability` 验证器。所有命令与文件读写均通过 `ctx.subprocess` 和 `ctx.fs` 执行，因此由绑定的环境负责运行，不存在仅主机回退。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-evolve'
+- name: '@moonweaveai/cantilune-experimental-evolve'
   config:
     maxGenerations: 10
     maxEvaluations: 50
@@ -80,9 +80,9 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-evolve'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-experimental-evolve'
 
 declare const ctx: Context
 

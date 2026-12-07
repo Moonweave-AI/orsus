@@ -1,6 +1,6 @@
 /**
  * Europe PMC full-text reading: JATS XML to sections, display equations, and figure and table captions.
- * @module @moonweaveai/dsh-experimental-scholar/literature/jats
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/jats
  */
 
 import { createHash } from 'node:crypto'

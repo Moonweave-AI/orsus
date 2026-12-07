@@ -3,7 +3,7 @@ description: "Local per-platform sandbox backends for users and maintainers choo
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-sandbox-local
+# @moonweaveai/cantilune-sandbox-local
 
 English | [中文](README.zh.md)
 
@@ -37,7 +37,7 @@ Load the sandbox service and mount the provider; the defaults below are the sele
 
 ```yaml
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
 ```
 
 | Field | Default | Meaning |

@@ -18,9 +18,9 @@ A thin spill storage seam plus a default spill policy plugin, in a new `packages
 
 | Package | Role |
 |---|---|
-| `@moonweaveai/dsh-spill` | Interface: `ctx.spillStore`, vocabulary types, no storage implementation. |
-| `@moonweaveai/dsh-spill-local` | Local backend: private, session-scoped file storage on the host filesystem. |
-| `@moonweaveai/dsh-spill-policy` | Tool-result policy plugin: wraps final text results after dispatch and replaces oversized results with a retained preview plus a spill locator. |
+| `@moonweaveai/cantilune-spill` | Interface: `ctx.spillStore`, vocabulary types, no storage implementation. |
+| `@moonweaveai/cantilune-spill-local` | Local backend: private, session-scoped file storage on the host filesystem. |
+| `@moonweaveai/cantilune-spill-policy` | Tool-result policy plugin: wraps final text results after dispatch and replaces oversized results with a retained preview plus a spill locator. |
 
 The tool-result Consumer is `dsh-spill-policy`, which consumes final tool results through the `tools/post-execute` waterfall. The model follows the backend-supplied retrieval hint for the returned locator. [Session-reference spill reuse](../../../../packages/context/session-reference/README.md) adds a direct storage consumer with separate preview, source-description, and failure semantics; it does not change the tool-result policy.
 
@@ -90,15 +90,15 @@ With `dsh-spill-policy` configured, a large formatted fetch result is automatica
 
 ```yaml
 - id: web-fetch-http
-  name: '@moonweaveai/dsh-web-fetch-http'
+  name: '@moonweaveai/cantilune-web-fetch-http'
   config:
     maxBodyChars: 500000
 
 - id: spill-local
-  name: '@moonweaveai/dsh-spill-local'
+  name: '@moonweaveai/cantilune-spill-local'
 
 - id: spill-policy
-  name: '@moonweaveai/dsh-spill-policy'
+  name: '@moonweaveai/cantilune-spill-policy'
   config:
     maxInlineTokens: 12500
 ```
@@ -109,9 +109,9 @@ This separation is important. `web-fetch-http` still owns resource caps (`maxRes
 
 Retention is separate from spill storage:
 
-- `@moonweaveai/dsh-output-retention` owns preview mechanics (`TextRetainer`, `ItemRetainer`, and omitted metadata).
-- `@moonweaveai/dsh-spill` owns saving final text and returning a locator plus retrieval hint.
-- `@moonweaveai/dsh-spill-policy` applies the default final-result policy in the tool pipeline, composing the two.
+- `@moonweaveai/cantilune-output-retention` owns preview mechanics (`TextRetainer`, `ItemRetainer`, and omitted metadata).
+- `@moonweaveai/cantilune-spill` owns saving final text and returning a locator plus retrieval hint.
+- `@moonweaveai/cantilune-spill-policy` applies the default final-result policy in the tool pipeline, composing the two.
 
 The final-result policy cannot replace tool-owned early spill. Some useful content is not present in final `ToolExecutionResult.content`:
 

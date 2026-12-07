@@ -1,23 +1,23 @@
 /**
  * Point-in-time cutoff (`frame.asOf`) utilities, `agent.inject()` activation context, and
  * `tools/pre-execute` / `tools/post-execute` waterfall hooks enforcing `CUTOFF_VIOLATION` and dropping undated results.
- * @module @moonweaveai/dsh-experimental-research-loop/cutoff
+ * @module @moonweaveai/cantilune-experimental-research-loop/cutoff
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { PostToolDecision, PreToolDecision } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { PostToolDecision, PreToolDecision } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { ResearchLoopSettings } from './config.ts'
 import { ResearchLoopError } from './errors.ts'
 import type { CampaignId } from './ids.ts'
 import type { CampaignRecord } from './types.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
-    /** Logged point-in-time cutoff (`frame.asOf`) injected at activation by `@moonweaveai/dsh-experimental-research-loop`. */
+    /** Logged point-in-time cutoff (`frame.asOf`) injected at activation by `@moonweaveai/cantilune-experimental-research-loop`. */
     'research-loop-cutoff': {
       readonly kind: 'research-loop-cutoff'
       readonly campaignId: CampaignId

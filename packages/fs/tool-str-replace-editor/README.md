@@ -3,7 +3,7 @@ description: "The standalone str_replace_editor tool over ctx.fs for users and m
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-str-replace-editor
+# @moonweaveai/cantilune-tool-str-replace-editor
 
 English | [中文](README.zh.md)
 
@@ -34,9 +34,9 @@ Mount the tool alongside a `ctx.fs` backend (and, for guarded mutations, the pol
 A backend, optionally the policy plugin, then the tool; the editor composes with any terminal surface.
 
 ```yaml
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-fs-observation-policy'
-- name: '@moonweaveai/dsh-tool-str-replace-editor'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-fs-observation-policy'
+- name: '@moonweaveai/cantilune-tool-str-replace-editor'
 ```
 
 ### Configuration

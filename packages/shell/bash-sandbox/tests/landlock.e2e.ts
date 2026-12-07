@@ -6,12 +6,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { launcherPath } from '@moonweaveai/node-addon-system/landlock-run'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
-import { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { SandboxBashExecutor } from '@moonweaveai/dsh-bash-sandbox'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
+import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {
@@ -30,7 +30,7 @@ function start(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spe
  * REAL `SandboxBashExecutor`, driven through the executor's public run/start
  * paths. Verifies the WORLD (files exist or don't) plus the stamped result
  * facts; the backend-only confinement proofs live with
- * `@moonweaveai/dsh-sandbox-local`.
+ * `@moonweaveai/cantilune-sandbox-local`.
  *
  * Self-skips when the running kernel does not enforce Landlock. CI builds the launcher from
  * `native/system` before running this file.

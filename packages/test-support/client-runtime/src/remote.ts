@@ -4,7 +4,7 @@ import type { Context } from '@moonweaveai/cordis'
 // Value re-export for spec-side failure construction: the api-remotes facade
 // cannot carry it — its src top-level imports owner /remote lib artifacts, so a
 // value import from a spec would load the unbuilt assembly chain.
-export { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+export { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 
 /**
  * Remote service test double for the forwarded-event path. Feature specs need

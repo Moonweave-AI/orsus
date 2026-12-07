@@ -1,6 +1,6 @@
 /** Local usage charts for the signed-in account page. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import {
   PLOT, axisLabels, axisTicks, axisTop, callSeries, combined, messageSeries, percents, plotX, plotY, rankedChats,

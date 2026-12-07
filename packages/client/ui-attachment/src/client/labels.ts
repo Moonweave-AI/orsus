@@ -1,8 +1,8 @@
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { AttachmentRailLabels } from '../AttachmentRail.tsx'
 import type { DropOverlayLabels } from '../DropOverlay.tsx'
 import type { FileCardLabels } from '../FileCard.tsx'
-import type { ImageLightboxLabels } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ImageLightboxLabels } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { MessageImageLabels } from '../MessageImage.tsx'
 
 /**

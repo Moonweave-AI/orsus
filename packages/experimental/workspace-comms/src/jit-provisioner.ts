@@ -3,52 +3,52 @@
  * Admits core Space/research tools plus semantically matched Stage 2 and domain-pack tools
  * through `ctx.residentToolPolicy.admit(...)` for the duration of an active turn, releasing
  * all admission leases when the turn settles or the agent disposes.
- * @module @moonweaveai/dsh-experimental-workspace-comms/jit-provisioner
+ * @module @moonweaveai/cantilune-experimental-workspace-comms/jit-provisioner
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session/types'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 
 const ALWAYS_ON_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/dsh-experimental-workspace-domain',
-  '@moonweaveai/dsh-experimental-workspace-comms',
-  '@moonweaveai/dsh-feed-collector',
-  '@moonweaveai/dsh-experimental-scholar',
-  '@moonweaveai/dsh-experimental-evidence',
-  '@moonweaveai/dsh-experimental-capability-catalog',
-  '@moonweaveai/dsh-tool-web',
-  '@moonweaveai/dsh-tool-fs',
-  '@moonweaveai/dsh-tool-fs-search',
-  '@moonweaveai/dsh-tool-bash',
-  '@moonweaveai/dsh-tool-pwsh',
-  '@moonweaveai/dsh-tool-todo',
-  '@moonweaveai/dsh-tool-jobs',
-  '@moonweaveai/dsh-tool-schedule',
-  '@moonweaveai/dsh-tool-goal',
-  '@moonweaveai/dsh-tool-subagent',
-  '@moonweaveai/dsh-tool-subagent-control',
-  '@moonweaveai/dsh-tool-workflow',
-  '@moonweaveai/dsh-tool-skill',
+  '@moonweaveai/cantilune-experimental-workspace-domain',
+  '@moonweaveai/cantilune-experimental-workspace-comms',
+  '@moonweaveai/cantilune-feed-collector',
+  '@moonweaveai/cantilune-experimental-scholar',
+  '@moonweaveai/cantilune-experimental-evidence',
+  '@moonweaveai/cantilune-experimental-capability-catalog',
+  '@moonweaveai/cantilune-tool-web',
+  '@moonweaveai/cantilune-tool-fs',
+  '@moonweaveai/cantilune-tool-fs-search',
+  '@moonweaveai/cantilune-tool-bash',
+  '@moonweaveai/cantilune-tool-pwsh',
+  '@moonweaveai/cantilune-tool-todo',
+  '@moonweaveai/cantilune-tool-jobs',
+  '@moonweaveai/cantilune-tool-schedule',
+  '@moonweaveai/cantilune-tool-goal',
+  '@moonweaveai/cantilune-tool-subagent',
+  '@moonweaveai/cantilune-tool-subagent-control',
+  '@moonweaveai/cantilune-tool-workflow',
+  '@moonweaveai/cantilune-tool-skill',
 ])
 
 const DEMAND_PAGED_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/dsh-cua',
-  '@moonweaveai/dsh-experimental-computer-use-env',
-  '@moonweaveai/dsh-experimental-deep-research',
-  '@moonweaveai/dsh-experimental-research-loop',
-  '@moonweaveai/dsh-experimental-evolve',
-  '@moonweaveai/dsh-experimental-verify',
-  '@moonweaveai/dsh-experimental-render',
-  '@moonweaveai/dsh-experimental-browser-use-env',
-  '@moonweaveai/dsh-experimental-tool-environment',
+  '@moonweaveai/cantilune-cua',
+  '@moonweaveai/cantilune-experimental-computer-use-env',
+  '@moonweaveai/cantilune-experimental-deep-research',
+  '@moonweaveai/cantilune-experimental-research-loop',
+  '@moonweaveai/cantilune-experimental-evolve',
+  '@moonweaveai/cantilune-experimental-verify',
+  '@moonweaveai/cantilune-experimental-render',
+  '@moonweaveai/cantilune-experimental-browser-use-env',
+  '@moonweaveai/cantilune-experimental-tool-environment',
 ])
 
-const DOMAIN_PACK_PREFIX = '@moonweaveai/dsh-experimental-pack-'
+const DOMAIN_PACK_PREFIX = '@moonweaveai/cantilune-experimental-pack-'
 
 interface CapabilityCatalogFace {
   find?(query: { readonly text?: string; readonly limit?: number }): readonly {

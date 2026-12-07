@@ -10,7 +10,7 @@ import {
   type RegistryIndex,
 } from './benchmark-npm-resolution.ts'
 
-const DSH_PACKAGE = '@moonweaveai/dsh'
+const DSH_PACKAGE = '@moonweaveai/cantilune'
 const CORDIS_PACKAGE = '@moonweaveai/cordis'
 const NESTED_DSH_ALIAS = 'dsh-previous'
 const NESTED_DSH_PATH = `node_modules/${NESTED_DSH_ALIAS}`

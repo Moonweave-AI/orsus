@@ -3,7 +3,7 @@ description: "The stdio JSON-RPC serving plugin for deployments that let out-of-
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-sdk-jsonrpc-server
+# @moonweaveai/cantilune-sdk-jsonrpc-server
 
 English | [中文](README.zh.md)
 

@@ -1,5 +1,5 @@
 # Retain the full Space controller contract so replay verifies saveView.
 - id: spill-policy
-  name: '@moonweaveai/dsh-spill-policy'
+  name: '@moonweaveai/cantilune-spill-policy'
   config:
     maxInlineTokens: 64000

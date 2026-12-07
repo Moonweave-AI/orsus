@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import AgentRegistry, { emitAgentEvent } from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, type ContentBlock, type ImageBlock } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/dsh-scope'
-import { JobId } from '@moonweaveai/dsh-jobs'
-import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
-import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@moonweaveai/dsh-jobs'
-import * as ToolJobs from '@moonweaveai/dsh-tool-jobs'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { emitAgentEvent } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, type ContentBlock, type ImageBlock } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/cantilune-scope'
+import { JobId } from '@moonweaveai/cantilune-jobs'
+import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
+import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@moonweaveai/cantilune-jobs'
+import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
 import { publicJob, renderModelDelta, statusLine } from '../src/render.ts'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     'test-task': 'test-task'
   }

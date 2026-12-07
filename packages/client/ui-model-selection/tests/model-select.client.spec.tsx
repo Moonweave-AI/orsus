@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteError, SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ModelSelection } from '@moonweaveai/dsh-api-remotes/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { RemoteError, SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ModelSelection } from '@moonweaveai/cantilune-api-remotes/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import type { ComponentProps } from 'react'
 import type { ModelDirectoryState } from '../src/client/directory.ts'
 import { ModelSelect } from '../src/client/ModelSelect.tsx'
 import { en, zh } from '../src/client/locales.ts'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 
 // The seat's key domain is model ∪ common; the stub mirrors the real lookup
 // chain: package dictionary, then common vocabulary, then the key.

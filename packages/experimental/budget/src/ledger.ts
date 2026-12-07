@@ -1,10 +1,10 @@
 /**
  * Pure breaker and cap arithmetic. Spend is summed from entries; the account
  * row is not updated when a breaker trips.
- * @module @moonweaveai/dsh-experimental-budget/ledger
+ * @module @moonweaveai/cantilune-experimental-budget/ledger
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { BudgetError } from './errors.ts'
 import type {
   BudgetAccount, BudgetEntry, BudgetEntryReason, BudgetLimitState, BudgetOwner, ResidentAccountTerms,

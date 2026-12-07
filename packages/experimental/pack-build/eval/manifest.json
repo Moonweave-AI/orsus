@@ -8,7 +8,7 @@
     "model": "cantilune-official/cantilune-v4-flash",
     "packVersion": "0.2.1-rc.2",
     "patches": [
-      "@moonweaveai/dsh-experimental-pack-build/cordis.patch.yml"
+      "@moonweaveai/cantilune-experimental-pack-build/cordis.patch.yml"
     ]
   },
   "tasks": "tasks.json",

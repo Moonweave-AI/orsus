@@ -1,12 +1,12 @@
 # Keyless replay layer for the ordinary SDK snapshot composition.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official

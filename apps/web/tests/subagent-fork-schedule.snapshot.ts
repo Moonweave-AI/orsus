@@ -3,17 +3,17 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
-import type { Session } from '@moonweaveai/dsh-session'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/cantilune-llm-replay'
+import type { Session } from '@moonweaveai/cantilune-session'
 import {
   fixtureContext, normalizeSessionSnapshots, normalizedSystemPrompts, normalizedToolSchemas,
   formatSystemPromptSnapshot, parseToolSchemasSnapshot, redactSessionSnapshotIds, refreshFixtureReplacements,
   scrubSessionSnapshot, stabilizeFixtureMessageIds, stabilizeRefreshLog, tokenizeSessionFixtureCwd,
-} from '@moonweaveai/dsh-session-snapshot'
-import type {} from '@moonweaveai/dsh-api-session-controller'
-import type {} from '@moonweaveai/dsh-schedule'
-import type {} from '@moonweaveai/dsh-subagent'
+} from '@moonweaveai/cantilune-session-snapshot'
+import type {} from '@moonweaveai/cantilune-api-session-controller'
+import type {} from '@moonweaveai/cantilune-schedule'
+import type {} from '@moonweaveai/cantilune-subagent'
 import {
   fixtureUserPrompts, launchWebScaffold, normalizeWebSessionVolatiles, rawSessionLog, readPersistedEvents,
   recordedSessionFixturePath, selectedSessionFixture, webSnapshotMode,

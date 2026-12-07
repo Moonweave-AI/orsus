@@ -1,7 +1,7 @@
 /**
  * Content pins of installed bundles: the commit a profile's `pnpm-lock.yaml` records for a git dependency, compared
  * with the commit a caller approved.
- * @module @moonweaveai/dsh-plugin-manager/pin
+ * @module @moonweaveai/cantilune-plugin-manager/pin
  */
 
 import { existsSync, readFileSync } from 'node:fs'

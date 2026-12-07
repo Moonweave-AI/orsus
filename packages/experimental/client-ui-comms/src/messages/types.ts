@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { EntityBase, KindView, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityBase, KindView, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../kinds.ts'
 import type { CommsMessagesKey } from './locales.ts'
 

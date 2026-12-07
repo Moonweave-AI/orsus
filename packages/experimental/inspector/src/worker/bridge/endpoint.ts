@@ -238,7 +238,7 @@ export class InspectorEndpoint {
       type: 'page',
       title: 'Cantilune Host',
       description: 'Experimental cross-realm Inspector target',
-      url: 'dsh://host',
+      url: 'cantilune://host',
       webSocketDebuggerUrl: this.cdpUrl(),
       devtoolsFrontendUrl: `devtools://devtools/bundled/devtools_app.html?ws=${this.config.host}:${this.boundPort()}/devtools/page/${this.config.targetId}&panel=elements&noJavaScriptCompletion=true`,
     }

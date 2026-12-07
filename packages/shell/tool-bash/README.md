@@ -3,7 +3,7 @@ description: "The model-facing bash tool for users and maintainers choosing, con
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-bash
+# @moonweaveai/cantilune-tool-bash
 
 English | [中文](README.zh.md)
 
@@ -34,13 +34,13 @@ Load this plugin in any composition where the agent should run bash commands: it
 The common path is an executor provider, the environment registry, and this tool; add the job runtime when the agent may run commands in the background.
 
 ```yaml
-- name: '@moonweaveai/dsh-bash-local'
-- name: '@moonweaveai/dsh-shell-env'
-- name: '@moonweaveai/dsh-tool-bash'
+- name: '@moonweaveai/cantilune-bash-local'
+- name: '@moonweaveai/cantilune-shell-env'
+- name: '@moonweaveai/cantilune-tool-bash'
 
 # Optional: background jobs
-- name: '@moonweaveai/dsh-jobs-local'
-- name: '@moonweaveai/dsh-tool-jobs'
+- name: '@moonweaveai/cantilune-jobs-local'
+- name: '@moonweaveai/cantilune-tool-jobs'
 ```
 
 The config fields govern the background surface.
@@ -73,7 +73,7 @@ When a command runs without [Harness secret read protection](../../sandbox/sandb
 
 ### What can go wrong
 
-A composition with no executor provider never activates the tool. Background calls without the job runtime fail with `background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs`, and `sandbox_permissions` without a sandboxing executor fails with `sandbox_permissions is not available in this composition (no sandboxing executor to escalate)`. `enableRunInBackground: false` removes the parameter and rejects a forced background call at execution time.
+A composition with no executor provider never activates the tool. Background calls without the job runtime fail with `background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs`, and `sandbox_permissions` without a sandboxing executor fails with `sandbox_permissions is not available in this composition (no sandboxing executor to escalate)`. `enableRunInBackground: false` removes the parameter and rejects a forced background call at execution time.
 
 -----
 
@@ -198,7 +198,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 
 #### What the model sees
 
-Validation and policy failures are normalized as `Error: <message>`. This package's stable messages are `invalid command: expected a non-empty string`, `invalid description: expected a non-empty string`, `invalid timeoutMs: expected a positive number, got <value>`, the escalation pairing failures, `run_in_background is disabled for this deployment (enableRunInBackground: false)`, `background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs`, `sandbox_permissions is not available in this composition (no sandboxing executor to escalate)`, the approval availability/rejection/cancellation variants, and `tool call aborted`.
+Validation and policy failures are normalized as `Error: <message>`. This package's stable messages are `invalid command: expected a non-empty string`, `invalid description: expected a non-empty string`, `invalid timeoutMs: expected a positive number, got <value>`, the escalation pairing failures, `run_in_background is disabled for this deployment (enableRunInBackground: false)`, `background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs`, `sandbox_permissions is not available in this composition (no sandboxing executor to escalate)`, the approval availability/rejection/cancellation variants, and `tool call aborted`.
 
 #### Token effect
 

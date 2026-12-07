@@ -1,14 +1,14 @@
 /** Owns the message Remote contribution and one reconnecting health observation for the page. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-experimental-api-messages/remote'
-import { RemoteStreamCarrierError } from '@moonweaveai/dsh-api-gateway/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
-import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-experimental-api-messages/remote'
+import { RemoteStreamCarrierError } from '@moonweaveai/cantilune-api-gateway/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import type { CaptureSnapshot, NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 import { Page, type CaptureView } from './Page.tsx'
 import type { QQActions } from './QQSection.tsx'
 import type { DataActions } from './DataSection.tsx'
@@ -16,7 +16,7 @@ import { importArchive } from './import.ts'
 import { downloads } from './download.ts'
 import { en, zh, type Key } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.messages': Key }
 }
 
@@ -31,7 +31,7 @@ export function registerPage(
 ): void {
   ctx.effect(() => ctx.locale.register('settings.messages', { en, zh }))
   ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-    name: 'plugins.row.config', key: '@moonweaveai/dsh-experimental-messages-profile#messages', locale: 'settings.messages',
+    name: 'plugins.row.config', key: '@moonweaveai/cantilune-experimental-messages-profile#messages', locale: 'settings.messages',
     inject: () => ({ hooks: { capture: state }, sync, qq, data,
       authorizeCredentials: authorization.storage, authorizeSource: authorization.source }),
   }, Page))

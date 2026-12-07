@@ -1,21 +1,40 @@
 /**
  * Shared filesystem path helpers for Cantilune user data.
  *
- * @module @moonweaveai/dsh-home-paths
+ * @module @moonweaveai/cantilune-home-paths
  */
 
+import { existsSync } from 'node:fs'
 import { opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 /** Directory name for the default Cantilune home under the OS home. */
-export const DSH_HOME_DIR_NAME = '.dsh'
+export const CANTILUNE_HOME_DIR_NAME = '.cantilune'
+
+/** Compatibility alias for {@link CANTILUNE_HOME_DIR_NAME}. */
+export const DSH_HOME_DIR_NAME = CANTILUNE_HOME_DIR_NAME
+
+/** Legacy directory name for an existing pre-rename home under the OS home. */
+export const LEGACY_DSH_HOME_DIR_NAME = '.dsh'
 
 /** Stable user-facing display form for the default Cantilune home. */
-export const DEFAULT_DSH_HOME_DISPLAY = `~/${DSH_HOME_DIR_NAME}`
+export const DEFAULT_CANTILUNE_HOME_DISPLAY = `~/${CANTILUNE_HOME_DIR_NAME}`
+
+/** Compatibility alias for {@link DEFAULT_CANTILUNE_HOME_DISPLAY}. */
+export const DEFAULT_DSH_HOME_DISPLAY = DEFAULT_CANTILUNE_HOME_DISPLAY
+
+/** Stable user-facing display form for the legacy `~/.dsh` home. */
+export const LEGACY_DSH_HOME_DISPLAY = `~/${LEGACY_DSH_HOME_DIR_NAME}`
 
 /** Environment variable that overrides the default Cantilune home. */
-export const DSH_HOME_ENV = 'DSH_HOME'
+export const CANTILUNE_HOME_ENV = 'CANTILUNE_HOME'
+
+/** Compatibility alias for {@link CANTILUNE_HOME_ENV}. */
+export const DSH_HOME_ENV = CANTILUNE_HOME_ENV
+
+/** Legacy environment variable accepted as a fallback for {@link CANTILUNE_HOME_ENV}. */
+export const LEGACY_DSH_HOME_ENV = 'DSH_HOME'
 
 /** Directory name for the default shared agent configuration root under the OS home. */
 export const AGENTS_HOME_DIR_NAME = '.agents'
@@ -24,7 +43,13 @@ export const AGENTS_HOME_DIR_NAME = '.agents'
 export const DEFAULT_AGENTS_HOME_DISPLAY = `~/${AGENTS_HOME_DIR_NAME}`
 
 /** Environment variable that overrides the default shared agent configuration root. */
-export const AGENTS_HOME_ENV = 'DSH_AGENTS_HOME'
+export const CANTILUNE_AGENTS_HOME_ENV = 'CANTILUNE_AGENTS_HOME'
+
+/** Compatibility alias for {@link CANTILUNE_AGENTS_HOME_ENV}. */
+export const AGENTS_HOME_ENV = CANTILUNE_AGENTS_HOME_ENV
+
+/** Legacy environment variable accepted as a fallback for {@link CANTILUNE_AGENTS_HOME_ENV}. */
+export const LEGACY_AGENTS_HOME_ENV = 'DSH_AGENTS_HOME'
 
 /**
  * Give a native filesystem watcher one canonical spelling of a path, even
@@ -64,11 +89,29 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
 }
 
 /**
+ * Resolve the default Cantilune home (`~/.cantilune`) under `homeDir`.
+ * @param homeDir - operating-system home directory; defaults to `os.homedir()`.
+ * @returns the absolute default Cantilune home path.
+ */
+export function defaultCantiluneHome(homeDir: string = homedir()): string {
+  return join(homeDir, CANTILUNE_HOME_DIR_NAME)
+}
+
+/**
+ * Resolve the legacy `.dsh` home (`~/.dsh`) under `homeDir`.
+ * @param homeDir - operating-system home directory; defaults to `os.homedir()`.
+ * @returns the absolute legacy home path.
+ */
+export function legacyDshHome(homeDir: string = homedir()): string {
+  return join(homeDir, LEGACY_DSH_HOME_DIR_NAME)
+}
+
+/**
  * Resolve the default Cantilune home using Node's platform path rules.
  * @returns the absolute default harness home path.
  */
 export function defaultDshHome(): string {
-  return join(homedir(), DSH_HOME_DIR_NAME)
+  return defaultCantiluneHome()
 }
 
 /**
@@ -90,23 +133,17 @@ export function expandHomePath(path: string): string {
   return path
 }
 
-/**
- * Resolve one user-data root from an explicit path, an environment override, and a default.
- * @param configured - explicit path, which has highest precedence.
- * @param env - environment mapping to read.
- * @param envName - environment variable that overrides the default.
- * @param fallback - default root, used when neither the explicit path nor the environment provides one.
- * @returns the normalized absolute root.
- */
-function resolveRoot(
-  configured: string | undefined,
-  env: Record<string, string | undefined>,
-  envName: string,
-  fallback: () => string,
-): string {
-  const fromEnv = env[envName]
-  const selected = configured ?? (fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : fallback())
-  return resolve(expandHomePath(selected))
+/** Return `value` when it contains non-whitespace characters, otherwise `undefined`. */
+function nonBlank(value: string | undefined): string | undefined {
+  return value !== undefined && value.trim().length > 0 ? value : undefined
+}
+
+/** Resolve the OS home directory corresponding to an environment mapping. */
+function envHomeDir(env: Record<string, string | undefined>): string {
+  if (env === process.env) return homedir()
+  /* v8 ignore next -- platform-specific home environment variable */
+  const envHome = (process.platform === 'win32' ? env['USERPROFILE'] : env['HOME'])?.trim()
+  return envHome !== undefined && envHome.length > 0 ? envHome : homedir()
 }
 
 /**
@@ -124,32 +161,45 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
 /**
  * Resolve the single-root Cantilune home.
  *
- * Precedence, highest first: an explicit configured path, `$DSH_HOME`, then
- * `~/.dsh`. The harness keeps all user data under one root. An empty or
- * whitespace-only `$DSH_HOME` is treated as unset, so a blank override never
- * resolves the home to the current working directory.
+ * Precedence, highest first: an explicit configured path, `$CANTILUNE_HOME`,
+ * `$DSH_HOME`, then `~/.cantilune` — falling back to `~/.dsh` when
+ * `~/.cantilune` does not exist and `~/.dsh` does. Empty or whitespace-only
+ * overrides are treated as unset, so a blank override never resolves the home
+ * to the current working directory.
  * @param configured - explicit harness-home override, which has highest precedence.
- * @param env - environment mapping used to read `DSH_HOME`.
+ * @param env - environment mapping used to read `CANTILUNE_HOME`, `DSH_HOME`, and the OS home.
  * @returns the normalized absolute harness home path.
  */
 export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
-  return resolveRoot(configured, env, DSH_HOME_ENV, defaultDshHome)
+  const explicit = configured ?? nonBlank(env[CANTILUNE_HOME_ENV]) ?? nonBlank(env[LEGACY_DSH_HOME_ENV])
+  if (explicit !== undefined) return resolve(expandHomePath(explicit))
+  const osHome = envHomeDir(env)
+  const primary = defaultCantiluneHome(osHome)
+  const legacy = legacyDshHome(osHome)
+  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
 }
+
+/** Compatibility alias for {@link resolveDshHome}. */
+export const resolveCantiluneHome = resolveDshHome
 
 /**
  * Resolve the shared agent configuration root.
  *
- * Precedence, highest first: an explicit configured path, `$DSH_AGENTS_HOME`,
- * then `~/.agents`. The root holds configuration shared with other agent tools,
- * so it stays independent of the Cantilune home. An empty or
- * whitespace-only `$DSH_AGENTS_HOME` is treated as unset, so a blank override
- * never resolves the root to the current working directory.
+ * Precedence, highest first: an explicit configured path, `$CANTILUNE_AGENTS_HOME`,
+ * `$DSH_AGENTS_HOME`, then `~/.agents`. The root holds configuration shared with
+ * other agent tools, so it stays independent of the Cantilune home. Empty or
+ * whitespace-only overrides are treated as unset, so a blank override never
+ * resolves the root to the current working directory.
  * @param configured - explicit shared-root override, which has highest precedence.
- * @param env - environment mapping used to read `DSH_AGENTS_HOME`.
+ * @param env - environment mapping used to read `CANTILUNE_AGENTS_HOME` and `DSH_AGENTS_HOME`.
  * @returns the normalized absolute shared agent configuration root.
  */
 export function resolveAgentsHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
-  return resolveRoot(configured, env, AGENTS_HOME_ENV, defaultAgentsHome)
+  const selected = configured
+    ?? nonBlank(env[CANTILUNE_AGENTS_HOME_ENV])
+    ?? nonBlank(env[LEGACY_AGENTS_HOME_ENV])
+    ?? defaultAgentsHome()
+  return resolve(expandHomePath(selected))
 }
 
 /**
@@ -160,6 +210,9 @@ export function resolveAgentsHome(configured?: string, env: Record<string, strin
 export function dshHomePath(...segments: string[]): string {
   return join(resolveDshHome(), ...segments)
 }
+
+/** Compatibility alias for {@link dshHomePath}. */
+export const cantiluneHomePath = dshHomePath
 
 /**
  * Join path segments onto the resolved Harness home's `cache` directory without creating it; no arguments returns the directory itself.
@@ -172,26 +225,35 @@ export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {
   return join(resolveDshHome(optionsOrSegment.dshHome), 'cache', ...segments)
 }
 
+/** Compatibility alias for {@link dshCachePath}. */
+export const cantiluneCachePath = dshCachePath
+
 /**
  * Describe a resolved harness home symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default home is labelled
- * `~/.dsh`, and any configured home is labelled `$DSH_HOME`.
+ * `~/.cantilune`, the legacy home is labelled `~/.dsh`, and any configured home
+ * is labelled `$CANTILUNE_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
- * @returns `~/.dsh` for the default home, otherwise `$DSH_HOME`.
+ * @returns `~/.cantilune` for the default home, `~/.dsh` for the legacy home, otherwise `$CANTILUNE_HOME`.
  */
 export function dshHomeDisplay(resolvedHome: string): string {
-  return rootDisplay(resolvedHome, defaultDshHome(), DEFAULT_DSH_HOME_DISPLAY, DSH_HOME_ENV)
+  if (resolvedHome === resolve(defaultCantiluneHome())) return DEFAULT_CANTILUNE_HOME_DISPLAY
+  if (resolvedHome === resolve(legacyDshHome())) return LEGACY_DSH_HOME_DISPLAY
+  return `$${CANTILUNE_HOME_ENV}`
 }
+
+/** Compatibility alias for {@link dshHomeDisplay}. */
+export const cantiluneHomeDisplay = dshHomeDisplay
 
 /**
  * Describe a resolved shared agent configuration root symbolically for user-facing display.
  *
  * It never returns an absolute machine path: the default root is labelled
- * `~/.agents`, and any configured root is labelled `$DSH_AGENTS_HOME`.
+ * `~/.agents`, and any configured root is labelled `$CANTILUNE_AGENTS_HOME`.
  * @param resolvedHome - the absolute path returned by {@link resolveAgentsHome}.
- * @returns `~/.agents` for the default root, otherwise `$DSH_AGENTS_HOME`.
+ * @returns `~/.agents` for the default root, otherwise `$CANTILUNE_AGENTS_HOME`.
  */
 export function agentsHomeDisplay(resolvedHome: string): string {
-  return rootDisplay(resolvedHome, defaultAgentsHome(), DEFAULT_AGENTS_HOME_DISPLAY, AGENTS_HOME_ENV)
+  return rootDisplay(resolvedHome, defaultAgentsHome(), DEFAULT_AGENTS_HOME_DISPLAY, CANTILUNE_AGENTS_HOME_ENV)
 }

@@ -3,7 +3,7 @@ description: "The shared dsh core: model access, tools, durable sessions, and sa
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-base
+# @moonweaveai/cantilune-base
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ You get the dsh core automatically: the shipped `web`, `headless`, `sdk`, and `a
 
 ### A minimal custom profile
 
-To build a profile on the shared core, create a profile with a `package.json` that names `@moonweaveai/dsh-base` first:
+To build a profile on the shared core, create a profile with a `package.json` that names `@moonweaveai/cantilune-base` first:
 
 ```json
 {
@@ -37,7 +37,7 @@ To build a profile on the shared core, create a profile with a `package.json` th
   "private": true,
   "dsh": {
     "profile": {
-      "bundles": ["@moonweaveai/dsh-base"]
+      "bundles": ["@moonweaveai/cantilune-base"]
     }
   }
 }
@@ -56,7 +56,7 @@ The built-in `working_directory` tool changes the directory for subsequent opera
 ```yaml
 - insert:
     - id: tool-str-replace-editor
-      name: '@moonweaveai/dsh-tool-str-replace-editor'
+      name: '@moonweaveai/cantilune-tool-str-replace-editor'
       config:
         maxOutputChars: 16000
 ```
@@ -87,7 +87,7 @@ A patch replaces the targeted row's whole `config` rather than merging into it. 
 
 ### Platform gating
 
-The patch gates the two shell stacks by platform on its own rows: `bash-sandbox` and `tool-bash` carry `disabled: !!js process.platform === 'win32'`, and their twins `pwsh-sandbox` and `tool-pwsh` mount on win32 only with the inverted expression. The permission surface stays identical to POSIX: the sandbox policy executes the same file-effect policy through the Windows ACL restricted-token runner (`dsh-sandbox-local` → `@moonweaveai/dsh-sandbox-windows-acl`), and `fs-sandbox` keeps fencing `ctx.fs` writes — mounting `dsh-fs-local` alongside it would double-register `ctx.fs` and fail the load.
+The patch gates the two shell stacks by platform on its own rows: `bash-sandbox` and `tool-bash` carry `disabled: !!js process.platform === 'win32'`, and their twins `pwsh-sandbox` and `tool-pwsh` mount on win32 only with the inverted expression. The permission surface stays identical to POSIX: the sandbox policy executes the same file-effect policy through the Windows ACL restricted-token runner (`dsh-sandbox-local` → `@moonweaveai/cantilune-sandbox-windows-acl`), and `fs-sandbox` keeps fencing `ctx.fs` writes — mounting `dsh-fs-local` alongside it would double-register `ctx.fs` and fail the load.
 
 ### Source map
 
@@ -132,7 +132,7 @@ These limits tell you when the core needs extra care or where an override must g
 
 - **Overrides replace whole settings blocks** — a patch entry replaces the target's entire configuration, so your override must restate every setting you want to keep; nothing merges automatically.
 - **Per-surface settings belong to the surface's bundle** — a default that differs between the web GUI and headless mode lives in that surface's bundle, not in the shared core.
-- **Windows temp grants are private per-session subdirectories** — `workspace-write` confines writes to the workspace plus the session's own temp subdirectory (`<temp>\dsh-<hash>`, TMP/TEMP rewritten for confined children); `read-only` grants nothing. See `@moonweaveai/dsh-sandbox-windows-acl`.
+- **Windows temp grants are private per-session subdirectories** — `workspace-write` confines writes to the workspace plus the session's own temp subdirectory (`<temp>\dsh-<hash>`, TMP/TEMP rewritten for confined children); `read-only` grants nothing. See `@moonweaveai/cantilune-sandbox-windows-acl`.
 - **Adding the plain filesystem provider on top of the sandboxed one fails the profile** — the two register the same service, so the profile refuses to load; use one or the other.
 
 <a id="dev-note"></a>

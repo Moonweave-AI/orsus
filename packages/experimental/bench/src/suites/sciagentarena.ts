@@ -4,7 +4,7 @@
  * (`id`, `field`, `question`, `points`). The loader was written without a copy of the release, so the row
  * format is the normalized export the owner produces. License: not verified here; the owner records it before
  * the first download. No data ships in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/sciagentarena
+ * @module @moonweaveai/cantilune-experimental-bench/suites/sciagentarena
  */
 
 import { z } from 'zod'

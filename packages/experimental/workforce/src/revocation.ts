@@ -2,15 +2,15 @@
  * Removal of a resident's access, independent of the lifecycle that decides it. Offboarding delegates here, and a
  * direct archive calls the same operations with its own human approval. Every step is replayable, so a caller that
  * crashed repeats the whole operation.
- * @module @moonweaveai/dsh-experimental-workforce/revocation
+ * @module @moonweaveai/cantilune-experimental-workforce/revocation
  */
 
-import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus'
-import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
-import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { OffboardingFenceOwner, ResidentControlService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import type { ApprovalRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
+import type { AgentBusService } from '@moonweaveai/cantilune-experimental-agent-bus'
+import type { DutyService } from '@moonweaveai/cantilune-experimental-duty'
+import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { OffboardingFenceOwner, ResidentControlService, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import type { ApprovalRef, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
 import type { WorkforceAdmission } from './admission.ts'
 import type { ResidentCredentialGrants } from './credential-grants.ts'
 import { WorkforceError } from './errors.ts'

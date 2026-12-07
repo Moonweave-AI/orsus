@@ -8,16 +8,16 @@
  * while starting in the directory selected by the subagent service. This plugin uses named
  * exports only; a default would hide its loader metadata (see
  * `docs/postmortem/0001-acp-default-export-drops-inject.md`).
- * @module @moonweaveai/dsh-subagent-dsh-sdk
+ * @module @moonweaveai/cantilune-subagent-dsh-sdk
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import z from '@moonweaveai/schemastery'
-import type { AgentOptions } from '@moonweaveai/dsh-agent'
-import type { SubagentCapabilities, SubagentProvider, ResolvedSubagentStartRequest } from '@moonweaveai/dsh-subagent'
-import { assertPositiveFinite, NO_START_CAPABILITIES, assertUsableCwd } from '@moonweaveai/dsh-subagent'
+import type { AgentOptions } from '@moonweaveai/cantilune-agent'
+import type { SubagentCapabilities, SubagentProvider, ResolvedSubagentStartRequest } from '@moonweaveai/cantilune-subagent'
+import { assertPositiveFinite, NO_START_CAPABILITIES, assertUsableCwd } from '@moonweaveai/cantilune-subagent'
 import {
   DEFAULT_DISPOSE_EOF_GRACE_MS,
   DEFAULT_DISPOSE_GRACE_MS,

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-pack-systems",
+  "name": "@moonweaveai/cantilune-experimental-pack-systems",
   "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -39,47 +39,47 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-experimental-bench": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-autonomy": {
+    "@moonweaveai/cantilune-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-evidence": {
+    "@moonweaveai/cantilune-experimental-evidence": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-resident": {
+    "@moonweaveai/cantilune-experimental-resident": {
       "optional": true
     },
-    "@moonweaveai/dsh-skill": {
+    "@moonweaveai/cantilune-skill": {
       "optional": true
     }
   },
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

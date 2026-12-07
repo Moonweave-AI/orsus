@@ -7,15 +7,15 @@
  * live in the injected callbacks, not here.
  */
 import { useState } from 'react'
-import type { SessionActivity } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { SessionActivity } from '@moonweaveai/cantilune-api-workspace-controller/client'
 // Type-only: the family keys each provider merges; a key this program did not compile takes the generic line.
-import type {} from '@moonweaveai/dsh-agent/types'
-import type {} from '@moonweaveai/dsh-jobs/view'
-import type {} from '@moonweaveai/dsh-schedule/client'
-import type {} from '@moonweaveai/dsh-subagent/client'
+import type {} from '@moonweaveai/cantilune-agent/types'
+import type {} from '@moonweaveai/cantilune-jobs/view'
+import type {} from '@moonweaveai/cantilune-schedule/client'
+import type {} from '@moonweaveai/cantilune-subagent/client'
 import {
   Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
   SessionMenuItemProps, SessionRowActionProps,

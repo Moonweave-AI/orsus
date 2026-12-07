@@ -2,9 +2,9 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SettingsDescribeFace } from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SettingsDescribeFace } from '@moonweaveai/cantilune-client-ui-settings/client'
 
 /** Browser state of the Host-owned settings document. */
 export interface SettingsDocumentState {

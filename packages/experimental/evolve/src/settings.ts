@@ -2,7 +2,7 @@
  * Resolved deployment settings of the evolution engine. `resolveSettings` turns validated plugin
  * configuration into the typed settings read by the measurement harness, population store, and loop,
  * failing loudly at load on incomplete or invalid values.
- * @module @moonweaveai/dsh-experimental-evolve/settings
+ * @module @moonweaveai/cantilune-experimental-evolve/settings
  */
 
 import type { Command, ModelRoute } from './ports.ts'

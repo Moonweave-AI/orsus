@@ -11,9 +11,9 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import type { ScheduleCatalogEntry } from '@moonweaveai/dsh-schedule/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ScheduleCatalogEntry } from '@moonweaveai/cantilune-schedule/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { createCatalogSource, type CatalogInjected, type CatalogSnapshot } from './catalog-source.ts'
 
 /** Per-Session source factory handed to the Session-header catalog occupant. */

@@ -10,10 +10,10 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { Shortcuts, ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { Shortcuts, ShortcutCommand } from '@moonweaveai/cantilune-client-shortcuts/client'
 import { AssistantConversation, AssistantLauncher, AssistantTitle, type AssistantConversationInjected, type AssistantLauncherInjected } from '../src/client/assistant.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
@@ -30,7 +30,7 @@ import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
 import { en, zh } from '../src/client/locales.ts'
-import { RightPanelCoordinator } from '@moonweaveai/dsh-client-ui-layout/src/client/right-panel.ts'
+import { RightPanelCoordinator } from '@moonweaveai/cantilune-client-ui-layout/src/client/right-panel.ts'
 
 const SHORTCUT_CATALOG: readonly never[] = []
 
@@ -263,8 +263,8 @@ describe('ui-sidebar-right apply', () => {
       ['rightbar.session', undefined, 'sidebarRight', RightbarSeat],
       ['shell.overlay', undefined, 'sidebarRight', SidebarRightChrome],
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
-      ['sidebar.right.pane.tab', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
-      ['sidebar.right.pane.tab.title', '@moonweaveai/dsh-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
+      ['sidebar.right.pane.tab', '@moonweaveai/cantilune-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
+      ['sidebar.right.pane.tab.title', '@moonweaveai/cantilune-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
       ['shell.topbar', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])

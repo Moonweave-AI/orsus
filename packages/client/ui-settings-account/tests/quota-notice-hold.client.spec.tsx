@@ -3,20 +3,20 @@
  * The account takeover inside the shipped composition: the frame-wide notice
  * chain, the account settings page, and the one shared native Platform host.
  */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen } from '@testing-library/react'
-import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
-import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
-import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
+import { SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import type { SessionLiveEventEntry, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
+import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
 import {
   apply as applyConversation, inject as injectConversation,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { apply as applyChat, inject as injectChat } from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { apply as applyChat, inject as injectChat } from '@moonweaveai/cantilune-client-ui-chat/client'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 import { AccountSection, type AccountSectionInjected, type AccountSnapshot } from '../src/client/AccountSection.tsx'

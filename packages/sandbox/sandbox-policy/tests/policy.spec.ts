@@ -9,12 +9,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import { isReadDenied } from '@moonweaveai/dsh-sandbox'
-import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/dsh-system-prompt'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import { isReadDenied } from '@moonweaveai/cantilune-sandbox'
+import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
 
 async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string } = {}) {
   const ctx = new Context()

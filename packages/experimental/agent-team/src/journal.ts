@@ -1,8 +1,8 @@
 /** Serialized Team transactions over the exact live Lead Session log. */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionEventMap, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEventMap, SessionId } from '@moonweaveai/cantilune-session'
 import type { TeamEventType, TeamState } from './projection.ts'
 
 type AppendTeamEvent = <T extends TeamEventType>(

@@ -1,9 +1,9 @@
 /**
  * The plugin market source: every configured market index, read through `ctx.pluginMarket`.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/market
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/market
  */
 
-import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/dsh-plugin-market'
+import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/cantilune-plugin-market'
 import { CapabilityError } from '../errors.ts'
 import { capabilityEntryId } from '../ids.ts'
 import type { CapabilityEntry, CapabilitySource, RejectedItem } from '../types.ts'

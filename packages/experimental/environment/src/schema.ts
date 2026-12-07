@@ -1,11 +1,11 @@
 /**
  * Durable Zod schemas and storage domain specification for the `environment` domain
  * (tables `environments`, `environment_leases`, and `environment_snapshots`).
- * @module @moonweaveai/dsh-experimental-environment/schema
+ * @module @moonweaveai/cantilune-experimental-environment/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import {
   ENVIRONMENT_STATES,
   EnvironmentId,

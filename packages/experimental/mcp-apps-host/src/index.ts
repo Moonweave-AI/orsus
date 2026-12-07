@@ -1,7 +1,7 @@
 /**
  * Host half of MCP Apps: stores UI resources that MCP tool results carry and forwards
  * app-initiated tool calls through the Session's normal tool pipeline.
- * @module @moonweaveai/dsh-experimental-mcp-apps-host
+ * @module @moonweaveai/cantilune-experimental-mcp-apps-host
  */
 
 import { randomUUID } from 'node:crypto'
@@ -9,18 +9,18 @@ import { createRequire } from 'node:module'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-api-session-controller'
-import type {} from '@moonweaveai/dsh-attachment'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { FileAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-api-session-controller'
+import type {} from '@moonweaveai/cantilune-attachment'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { scanUiResources } from './ui-resource.ts'
 import type {
   McpAppCallOutcome,

@@ -175,10 +175,10 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
         }
         const client = new Context()
         for (const id of [
-          '@moonweaveai/dsh-typert-registry',
-          '@moonweaveai/dsh-client-connection',
-          '@moonweaveai/dsh-api-gateway',
-          '@moonweaveai/dsh-api-remotes',
+          '@moonweaveai/cantilune-typert-registry',
+          '@moonweaveai/cantilune-client-connection',
+          '@moonweaveai/cantilune-api-gateway',
+          '@moonweaveai/cantilune-api-remotes',
         ]) {
           const plugin = instantiate(id)
           await client.plugin({ inject: plugin.inject, apply: plugin.apply })

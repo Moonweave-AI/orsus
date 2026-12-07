@@ -15,8 +15,8 @@ import type {
   CordisDynamicPluginId,
   CordisDynamicPluginRunId,
   DynamicCordisPackage,
-} from '@moonweaveai/dsh-api-remotes/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { dynamicCordisContext } from '../src/client/guard.ts'
 import type { DynamicCordisSlotLedgerRow } from '../src/client/guard.ts'
 

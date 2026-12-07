@@ -1,4 +1,4 @@
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { describe, expect, it, vi } from 'vitest'
 import { CapabilityCatalog, CapabilityEntryId, CapabilityError, type CapabilitySource, type SourceReading } from '../src/index.ts'
 import { entry, RANKING, scripted } from './support.ts'

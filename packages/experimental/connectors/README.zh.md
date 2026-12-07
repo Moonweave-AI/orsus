@@ -3,7 +3,7 @@ description: "邮件与日历连接器：Gmail 与 Google Calendar、Microsoft G
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-connectors
+# @moonweaveai/cantilune-experimental-connectors
 
 [English](README.md) | 中文
 
@@ -33,11 +33,11 @@ kind: "package-reference"
 根插件拥有 `connector_cursor` 存储域、`connectors` 服务、工具和可选的推送监听器。每个提供方是单独的插件。它们都按名称从 `ctx.credentials` 读取 OAuth 令牌和应用密码。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-connectors'
+- name: '@moonweaveai/cantilune-experimental-connectors'
   config:
     listener: true
     listenPort: 8788
-- name: '@moonweaveai/dsh-experimental-connectors/google'
+- name: '@moonweaveai/cantilune-experimental-connectors/google'
   config:
     enabled: true
     instance: work-google
@@ -71,7 +71,7 @@ kind: "package-reference"
 | `microsoft` | Graph 的邮件与日历变更通知。 | 验证令牌握手、`clientState` 检查、订阅续订、delta 链接，以及遇到 410 时的有界重新同步。 |
 | `imap-caldav` | IMAP IDLE 与带同步令牌的 CalDAV 轮询。 | 每个 `UIDVALIDITY` 一套 UID 游标；有效性变化或同步令牌失效时运行有界重新同步。IDLE 在服务器断开之前重启。 |
 
-IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。`@moonweaveai/dsh-experimental-connectors/imap-caldav-provider` 子路径附带基于 `imapflow`、`nodemailer` 和 `tsdav` 的纯 JavaScript 提供方实现；自定义部署也可以挂载其他提供方。
+IMAP、SMTP 和 CalDAV 协议位于带类型的 `ImapCaldavTransports` 接口之后，以 `ctx.imapCaldavTransports` 提供。`@moonweaveai/cantilune-experimental-connectors/imap-caldav-provider` 子路径附带基于 `imapflow`、`nodemailer` 和 `tsdav` 的纯 JavaScript 提供方实现；自定义部署也可以挂载其他提供方。
 
 ### 工具
 

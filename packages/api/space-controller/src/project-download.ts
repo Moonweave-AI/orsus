@@ -1,7 +1,7 @@
 /** Bounded transfer frames for an explicitly authorized, unchanged project file. */
 import { createHash } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import type { SpaceProjectDownloadFrame } from './types.ts'
 
 // Bound each source read and decoded frame independently of the complete file size.

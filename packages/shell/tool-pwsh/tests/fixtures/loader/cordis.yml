@@ -1,36 +1,36 @@
 # Minimal tool-pwsh composition: real app boot path, real pwsh executor, real
 # foreground + background tool calls; driven by the package's loader.spec.ts.
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
 
 - id: fs
-  name: '@moonweaveai/dsh-fs-local'
+  name: '@moonweaveai/cantilune-fs-local'
 
 - id: session-projections
-  name: '@moonweaveai/dsh-session-projection'
+  name: '@moonweaveai/cantilune-session-projection'
 
 - id: working-directory
-  name: '@moonweaveai/dsh-working-directory'
+  name: '@moonweaveai/cantilune-working-directory'
 
 - id: tools
-  name: '@moonweaveai/dsh-tools'
+  name: '@moonweaveai/cantilune-tools'
 
 - id: subprocess
-  name: '@moonweaveai/dsh-subprocess-local'
+  name: '@moonweaveai/cantilune-subprocess-local'
 
 - id: bash
-  name: '@moonweaveai/dsh-pwsh-local'
+  name: '@moonweaveai/cantilune-pwsh-local'
   config:
     graceMs: 200
 
 - id: shell-env
-  name: '@moonweaveai/dsh-shell-env'
+  name: '@moonweaveai/cantilune-shell-env'
 
 - id: tasks
-  name: '@moonweaveai/dsh-jobs-local'
+  name: '@moonweaveai/cantilune-jobs-local'
 
 - id: tool-jobs
-  name: '@moonweaveai/dsh-tool-jobs'
+  name: '@moonweaveai/cantilune-tool-jobs'
 
 - id: tool-pwsh
-  name: '@moonweaveai/dsh-tool-pwsh'
+  name: '@moonweaveai/cantilune-tool-pwsh'

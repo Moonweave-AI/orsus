@@ -2,9 +2,9 @@
 
 import clsx from 'clsx'
 import { useRef } from 'react'
-import { StateDot } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
 } from '../contract/slots.ts'

@@ -1,12 +1,12 @@
 /**
  * Channel vocabulary: durable records, the adapter protocol, the typed mail transport and HTTP client that the
  * shipped adapters consume, and the `ctx.channels` service interface.
- * @module @moonweaveai/dsh-experimental-channels/types
+ * @module @moonweaveai/cantilune-experimental-channels/types
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { AdmissionDecision } from '@moonweaveai/dsh-experimental-duty/types'
-import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { AdmissionDecision } from '@moonweaveai/cantilune-experimental-duty/types'
+import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
 import type { ChannelThreadId, ExternalPrincipalId, PrincipalRole } from './ids.ts'
 
 export type { ChannelThreadId, ExternalPrincipalId, PrincipalRole } from './ids.ts'

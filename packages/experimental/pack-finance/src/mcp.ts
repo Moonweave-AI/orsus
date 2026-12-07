@@ -4,12 +4,12 @@
  * A-share and Hong Kong data, credential-gateway Tushare/Polygon/Databento queries, and CCXT public
  * market-data endpoints only. Every tool requires and enforces `asOf` (or fails loud with
  * `CUTOFF_VIOLATION` / `FINANCE_AS_OF_UNSUPPORTED`), and refuses trading credentials at load.
- * @module @moonweaveai/dsh-experimental-pack-finance/mcp
+ * @module @moonweaveai/cantilune-experimental-pack-finance/mcp
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { resolveFinanceConfig } from './config.ts'

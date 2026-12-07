@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-web-search-searxng",
+  "name": "@moonweaveai/cantilune-web-search-searxng",
   "description": "SearXNG-backed search provider for the Cantilune web capability seam (ctx.web)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,15 +27,15 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-web": "workspace:*",
+    "@moonweaveai/cantilune-web": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-web": "workspace:*",
+    "@moonweaveai/cantilune-web": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-http-proxy": "workspace:*"
+    "@moonweaveai/cantilune-http-proxy": "workspace:*"
   }
 }

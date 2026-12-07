@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the user model.
- * @module @moonweaveai/dsh-experimental-user-model/errors
+ * @module @moonweaveai/cantilune-experimental-user-model/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable failure taxonomy of the user model. Every code leaves stored items unchanged.

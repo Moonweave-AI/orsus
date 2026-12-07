@@ -2,7 +2,7 @@
  * Resident threads: one Session per `(resident, topic key)`,
  * found live, resumed from its stored Session, or created; idle work threads
  * close through the Clock port.
- * @module @moonweaveai/dsh-experimental-resident/src/threads
+ * @module @moonweaveai/cantilune-experimental-resident/src/threads
  */
 
 import { isResidentAdmissionFrozen } from './controls.ts'
@@ -11,20 +11,20 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/dsh-agent'
+import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
-import type {} from '@moonweaveai/dsh-agent-default-model'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-agent-default-model'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/cantilune-session'
+import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import './charter-attachment.ts'
 import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'

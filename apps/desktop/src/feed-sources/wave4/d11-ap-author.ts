@@ -1,5 +1,5 @@
 /** AP News reporter profiles and canonical public article reads. */
-import { AP_HOME } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { AP_HOME } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { FeedPublicVerificationRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const origin = new URL(AP_HOME).origin

@@ -1,13 +1,13 @@
 /**
- * Backtest validity and leakage checker for `@moonweaveai/dsh-experimental-pack-finance`.
+ * Backtest validity and leakage checker for `@moonweaveai/cantilune-experimental-pack-finance`.
  * Checks lookahead bias (feature or filing timestamp after decision timestamp, or post-cutoff observations,
  * or full-sample preprocessing leakage), survivorship bias (delisted tickers omitted from universe or rows),
  * and transaction, slippage, and short-borrow cost accounting. Registers as the `finance-backtest` verifier
- * on `ctx.verifiers` and also bridges cleanly to `@moonweaveai/dsh-experimental-verify`'s `data` verifier.
- * @module @moonweaveai/dsh-experimental-pack-finance/backtest/validity
+ * on `ctx.verifiers` and also bridges cleanly to `@moonweaveai/cantilune-experimental-verify`'s `data` verifier.
+ * @module @moonweaveai/cantilune-experimental-pack-finance/backtest/validity
  */
 
-import type { DataArtifact, Finding, Verdict, Verifier } from '@moonweaveai/dsh-experimental-verify'
+import type { DataArtifact, Finding, Verdict, Verifier } from '@moonweaveai/cantilune-experimental-verify'
 import { z } from 'zod'
 import type { FinanceBacktestDefaults } from '../config.ts'
 
@@ -337,7 +337,7 @@ export function checkBacktestValidity(
 
 /**
  * Convert a {@link FinanceBacktestArtifact} into an inline {@link DataArtifact} accepted directly by
- * `@moonweaveai/dsh-experimental-verify`'s built-in `data` verifier (`lookahead` + `survivorship`).
+ * `@moonweaveai/cantilune-experimental-verify`'s built-in `data` verifier (`lookahead` + `survivorship`).
  * @param artifact - validated backtest artifact.
  * @returns `DataArtifact` ready for `ctx.verifiers.verify('data', ...)`.
  */

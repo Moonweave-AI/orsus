@@ -1,8 +1,8 @@
 /** Turn/Step intervals preserve original log rows, sticky ancestry, and live stream identities. */
 
-import { MutableSessionEventSource, type SessionEventLikeEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session/types'
-import type { LlmAttemptId, MessageId, ToolCallId } from '@moonweaveai/dsh-llm'
+import { MutableSessionEventSource, type SessionEventLikeEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { LlmAttemptId, MessageId, ToolCallId } from '@moonweaveai/cantilune-llm'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { SessionLogModel } from '../src/client/views/session-log/model.ts'
 import { InspectorTableHierarchy } from '../src/client/views/table-model.ts'

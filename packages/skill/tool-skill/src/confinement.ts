@@ -3,18 +3,18 @@
  * confinement, and denial classification the `bash` tool applies, through the shared `ctx.sandbox`,
  * `ctx.sandboxPolicy`, and `ctx.approval` services.
  *
- * @module @moonweaveai/dsh-tool-skill/confinement
+ * @module @moonweaveai/cantilune-tool-skill/confinement
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import {
   SandboxReadDenyUnenforceableError, SandboxUnavailableError, approveEscalation, classifyRunnerFailure,
   matchesSignature, validateEscalationArgs,
-} from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
 
 /** The argv to spawn and the classifier for its result. */
 export interface HostConfinement {

@@ -1,10 +1,10 @@
 /** The browser entry binds the generated Remote contribution to the mount lifecycle. */
 import { Context, Service } from '@moonweaveai/cordis'
 import { expect, it, vi } from 'vitest'
-import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
+import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
 
-const contribution: TypertRemoteContribution = { package: '@moonweaveai/dsh-experimental-mcp-apps-host', descriptors: [] }
-vi.mock('@moonweaveai/dsh-experimental-mcp-apps-host/remote', () => ({ default: contribution }))
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-mcp-apps-host', descriptors: [] }
+vi.mock('@moonweaveai/cantilune-experimental-mcp-apps-host/remote', () => ({ default: contribution }))
 
 it('mounts the generated contribution through the plugin lifecycle', async () => {
   const { apply, inject, SANDBOX_TOKENS } = await import('../src/client/index.ts')

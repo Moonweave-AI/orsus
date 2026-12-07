@@ -1,7 +1,7 @@
 /**
  * Fabrication release checks: Gerber and Excellon drill layer completeness validation and
  * BOM part, footprint, duplicate-designator, and quantity consistency validation.
- * @module @moonweaveai/dsh-experimental-pack-hardware/kicad/fab
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/kicad/fab
  */
 
 import { basename } from 'node:path'

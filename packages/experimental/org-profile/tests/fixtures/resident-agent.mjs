@@ -2,7 +2,7 @@
 
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LlmAdapter, ToolCallId } from '@moonweaveai/dsh-llm'
+import { LlmAdapter, ToolCallId } from '@moonweaveai/cantilune-llm'
 
 /** Cordis plugin name. */
 export const name = 'org-profile-fixture'

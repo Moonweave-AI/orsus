@@ -1,6 +1,6 @@
 /**
  * Failures of the design pack, each carrying a stable machine-readable code.
- * @module @moonweaveai/dsh-experimental-pack-design/errors
+ * @module @moonweaveai/cantilune-experimental-pack-design/errors
  */
 
 /** Stable codes of {@link PackDesignError}. */

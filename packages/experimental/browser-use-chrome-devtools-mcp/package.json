@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp",
+  "name": "@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp",
   "description": "Experimental per-Session Chromium browser tools through chrome-devtools-mcp",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,29 +29,29 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/cantilune-experimental-browser-use-runtime": "workspace:*",
     "chrome-devtools-mcp": "1.9.0"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-browser-use": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-browser-use": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-browser-use": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-browser-use": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   }
 }

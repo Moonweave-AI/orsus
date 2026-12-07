@@ -4,16 +4,16 @@
  * The `comment` kind: ledger comments on doc and task pages and stored comments on goals as the lab's `Comment`, the
  * `attachment` kind, and their actions. Goals are not Space pages, so their comments and every attachment live in the
  * knowledge domain; the id of a goal is not checked here.
- * @module @moonweaveai/dsh-experimental-workspace-knowledge/comments
+ * @module @moonweaveai/cantilune-experimental-workspace-knowledge/comments
  */
 
 import { randomUUID } from 'node:crypto'
-import { scopedKey } from '@moonweaveai/dsh-storage-domain'
+import { scopedKey } from '@moonweaveai/cantilune-storage-domain'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary,
   type InferObject, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { AttachmentRow, CommentAnchorRow, GoalCommentRow } from './schema.ts'
 
@@ -141,7 +141,7 @@ function summarizeComment(commentEntity: WorkspaceEntity): EntitySummary {
     ...(subtitle === undefined ? {} : { subtitle }),
     ...(commentEntity['resolved'] === true ? { badge: 'resolved' } : {}),
     icon: 'comment',
-    href: `dsh://${COMMENT_KIND}/${String(commentEntity.id)}`,
+    href: `cantilune://${COMMENT_KIND}/${String(commentEntity.id)}`,
   }
 }
 
@@ -156,7 +156,7 @@ function summarizeAttachment(attEntity: WorkspaceEntity): EntitySummary {
     title,
     ...(badge === undefined ? {} : { badge }),
     icon: 'attachment',
-    href: `dsh://${ATTACHMENT_KIND}/${String(attEntity.id)}`,
+    href: `cantilune://${ATTACHMENT_KIND}/${String(attEntity.id)}`,
   }
 }
 
@@ -218,7 +218,13 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const stripped = raw.startsWith(`dsh://${ATTACHMENT_KIND}/`) ? raw.slice(`dsh://${ATTACHMENT_KIND}/`.length) : raw
+        const canonicalPrefix = `cantilune://${ATTACHMENT_KIND}/`
+        const legacyPrefix = `dsh://${ATTACHMENT_KIND}/`
+        const stripped = raw.startsWith(canonicalPrefix)
+          ? raw.slice(canonicalPrefix.length)
+          : raw.startsWith(legacyPrefix)
+            ? raw.slice(legacyPrefix.length)
+            : raw
         const direct = getAttachment(ports, actor.spaceId, stripped)
         if (direct !== undefined && visible(direct, actor)) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizeAttachment(attachmentEntity(direct)) }

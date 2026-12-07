@@ -1,10 +1,10 @@
 /**
  * Configuration vocabulary for the replay-aware basic compaction backend.
  *
- * @module @moonweaveai/dsh-compaction-basic/types
+ * @module @moonweaveai/cantilune-compaction-basic/types
  */
 
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
+import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
 
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {

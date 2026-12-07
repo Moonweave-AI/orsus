@@ -1,7 +1,7 @@
 /**
  * Workflow templates: ComfyUI API-format graphs stored as data files, validated at load, and instantiated with
  * request values. A template never contains executable code; its only dynamic parts are `{"$param": name}` values.
- * @module @moonweaveai/dsh-experimental-media-comfyui/template
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/template
  */
 
 import { readdir, readFile, stat } from 'node:fs/promises'

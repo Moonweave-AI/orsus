@@ -1,16 +1,16 @@
 /**
  * Deterministic clock for tests of time-driven behavior (idle close, quiet
  * hours, cooldowns, heartbeats). The clock implements the shared {@link Clock}
- * port of `@moonweaveai/dsh-util-time`, owns its own timer queue, and never
+ * port of `@moonweaveai/cantilune-util-time`, owns its own timer queue, and never
  * patches `globalThis`; code under test accepts a `clock: Clock` option and
  * schedules through it, so a test passes the fake and production passes
  * `systemClock`.
- * @module @moonweaveai/dsh-agent-loop-testkit/src/fake-clock
+ * @module @moonweaveai/cantilune-agent-loop-testkit/src/fake-clock
  */
 
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { MAX_CLOCK_DELAY_MS, normalizeTimerDelay } from '@moonweaveai/dsh-util-time'
-import type { Clock, ClockCallback, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { MAX_CLOCK_DELAY_MS, normalizeTimerDelay } from '@moonweaveai/cantilune-util-time'
+import type { Clock, ClockCallback, TimerHandle } from '@moonweaveai/cantilune-util-time'
 
 /**
  * Opaque handle of one timer scheduled on a {@link FakeClock}. Consumers pass it

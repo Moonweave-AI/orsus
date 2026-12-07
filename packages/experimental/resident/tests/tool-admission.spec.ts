@@ -1,9 +1,9 @@
 /** The seat's admission bookkeeping refuses whatever it cannot attribute to a live, open grant of a bound Session. */
 
 import { describe, expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { ToolDefinition, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type { ToolDefinition, ToolExecution } from '@moonweaveai/cantilune-tools'
 import { ResidentId } from '../src/types.ts'
 import { ResidentToolPolicySeat, type ResidentAdmissionRestrictions } from '../src/tool-policy.ts'
 

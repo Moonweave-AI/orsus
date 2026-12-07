@@ -40,17 +40,17 @@
  */
 import type {
   HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SlotHookFactory,
-} from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-slots'
 // Type-only: pull the owner SlotMap merges into programs that resolve the
 // runtime shares below.
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type { SessionSearchResultItem } from '@moonweaveai/dsh-api-session-controller/client'
-import type { RemoteHostFacts } from '@moonweaveai/dsh-api-remotes/client'
-import type { SessionActivity, WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { SessionSearchResultItem } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { RemoteHostFacts } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionActivity, WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
@@ -123,7 +123,7 @@ export interface SessionRowScheduleOwnerProps {
   readonly sessionId: SessionId
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotMap {
     /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
     'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }

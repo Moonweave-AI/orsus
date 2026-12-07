@@ -28,7 +28,7 @@ describe('real Loader composition', () => {
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
       '- name: fixture-dependencies',
-      "- name: '@moonweaveai/dsh-webhook'",
+      "- name: '@moonweaveai/cantilune-webhook'",
       '- name: fixture-rule',
       '',
     ].join('\n'))
@@ -65,7 +65,7 @@ describe('real Loader composition', () => {
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
       ['fixture-dependencies', dependencies],
-      ['@moonweaveai/dsh-webhook', WebhookRuntime],
+      ['@moonweaveai/cantilune-webhook', WebhookRuntime],
       ['fixture-rule', rule],
     ])
     context.loader.internal = {

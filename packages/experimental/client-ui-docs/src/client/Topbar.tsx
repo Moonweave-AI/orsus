@@ -4,8 +4,8 @@
  */
 import type { ReactNode } from 'react'
 import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import css from './Docs.module.css'

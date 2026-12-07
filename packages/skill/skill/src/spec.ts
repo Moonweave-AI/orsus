@@ -4,7 +4,7 @@
  * The parser covers the specification's `name`, `description`, `license`, `compatibility`, `metadata`, and
  * `allowed-tools` fields. Invocation controls and `whenToUse` are Cantilune fields owned by their providers.
  *
- * @module @moonweaveai/dsh-skill/spec
+ * @module @moonweaveai/cantilune-skill/spec
  */
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

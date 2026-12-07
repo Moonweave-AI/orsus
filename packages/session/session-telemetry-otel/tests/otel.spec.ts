@@ -1,4 +1,4 @@
-import OTel from '@moonweaveai/dsh-otel'
+import OTel from '@moonweaveai/cantilune-otel'
 /**
  * OTel backend unit tier: wire assertions against a scripted `node:http`
  * mock collector through the SDK's REAL pipeline (BatchLogRecordProcessor →
@@ -14,13 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { Context } from '@moonweaveai/cordis'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { recordFeedback } from '@moonweaveai/dsh-command-feedback'
-import { createAssistantMessage } from '@moonweaveai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import MessageFeedbackService from '@moonweaveai/dsh-message-feedback'
-import * as JsonlPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
+import { createAssistantMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import MessageFeedbackService from '@moonweaveai/cantilune-message-feedback'
+import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import OpenTelemetrySessionBackend, { Config, DEFAULT_TELEMETRY_MODE, SessionTelemetryMode } from '../src/index.ts'
 
 interface Capture {
@@ -171,8 +171,8 @@ describe('OpenTelemetrySessionBackend wire', () => {
     expect(resource).toContainEqual({ key: 'user.id', value: { stringValue: getOrCreateAnonymousUserId() } })
 
     const records = allRecords(captures)
-    const ledger = records.filter(r => r.scope === '@moonweaveai/dsh-session-telemetry-otel')
-    const ops = records.filter(r => r.scope === '@moonweaveai/dsh-session-telemetry-otel/ops')
+    const ledger = records.filter(r => r.scope === '@moonweaveai/cantilune-session-telemetry-otel')
+    const ops = records.filter(r => r.scope === '@moonweaveai/cantilune-session-telemetry-otel/ops')
 
     const start = ledger.find(r => r.record.attributes?.some(a => a.key === 'event.type' && a.value.stringValue === 'turn/start'))
     expect(start).toBeDefined()

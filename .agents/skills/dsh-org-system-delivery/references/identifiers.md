@@ -1,6 +1,6 @@
 # Settled identifiers
 
-These names were settled on 2026-11-08 (work package P0-4). Use them exactly; changing one is a design decision that parks the work package. Storage domain and table names are snake_case (`^[a-z][a-z0-9_]*$`, enforced by `defineDomain`), and storage transactions never span domains: records that must change atomically share one domain. All packages are published as `@moonweaveai/dsh-experimental-<name>` under `packages/experimental/<name>`.
+These names were settled on 2026-11-08 (work package P0-4). Use them exactly; changing one is a design decision that parks the work package. Storage domain and table names are snake_case (`^[a-z][a-z0-9_]*$`, enforced by `defineDomain`), and storage transactions never span domains: records that must change atomically share one domain. All packages are published as `@moonweaveai/cantilune-experimental-<name>` under `packages/experimental/<name>`.
 
 ## Packages and services
 

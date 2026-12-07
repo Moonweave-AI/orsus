@@ -2,9 +2,9 @@
  * The web-search settings section: the SearXNG instance origin.
  */
 
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import { SettingsForm, SettingsValueField } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import { SettingsForm, SettingsValueField } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { WebSearchCardFace } from './web-search-card-controller.ts'
 

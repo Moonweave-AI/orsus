@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.bench`.
- * @module @moonweaveai/dsh-experimental-bench/errors
+ * @module @moonweaveai/cantilune-experimental-bench/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { BenchRunId } from './ids.ts'
 
 /**

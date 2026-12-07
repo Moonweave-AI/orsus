@@ -3,7 +3,7 @@ description: "Mail and calendar connectors for Gmail and Google Calendar, Micros
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-connectors
+# @moonweaveai/cantilune-experimental-connectors
 
 English | [中文](README.zh.md)
 
@@ -33,11 +33,11 @@ Choose this package when a resident should react to new mail or calendar changes
 The root plugin owns the `connector_cursor` storage domain, the `connectors` service, the tools, and an optional push listener. Each provider is a separate plugin. All of them read OAuth tokens and app passwords from `ctx.credentials` by name.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-connectors'
+- name: '@moonweaveai/cantilune-experimental-connectors'
   config:
     listener: true
     listenPort: 8788
-- name: '@moonweaveai/dsh-experimental-connectors/google'
+- name: '@moonweaveai/cantilune-experimental-connectors/google'
   config:
     enabled: true
     instance: work-google
@@ -71,7 +71,7 @@ Every provider plugin accepts `enabled` (default `false`), `instance`, `renewBef
 | `microsoft` | Graph change notifications for mail and calendar. | The validation-token handshake, `clientState` check, subscription renewal, delta links, and a bounded resync on 410. |
 | `imap-caldav` | IMAP IDLE and CalDAV polling with sync tokens. | UID cursors per `UIDVALIDITY`; a changed validity or an invalid sync token runs a bounded resync. IDLE restarts before the server drops it. |
 
-The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. The `@moonweaveai/dsh-experimental-connectors/imap-caldav-provider` subpath ships the pure-JavaScript provider over `imapflow`, `nodemailer`, and `tsdav`; custom deployments may mount a different provider.
+The IMAP, SMTP, and CalDAV protocols sit behind the typed `ImapCaldavTransports` interface, provided as `ctx.imapCaldavTransports`. The `@moonweaveai/cantilune-experimental-connectors/imap-caldav-provider` subpath ships the pure-JavaScript provider over `imapflow`, `nodemailer`, and `tsdav`; custom deployments may mount a different provider.
 
 ### Tools
 

@@ -1,9 +1,9 @@
 /** Request conversion and durable replay validation. */
 import { describe, expect, it, vi } from 'vitest'
-import { createDeveloperMessage, createUserMessage, createAssistantMessage, createMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '@moonweaveai/dsh-llm'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
+import { createDeveloperMessage, createUserMessage, createAssistantMessage, createMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '@moonweaveai/cantilune-llm'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
 import { resolveAdapterOptions } from '../src/config.ts'
 import { modelInfo } from '../src/model-info.ts'
 import type { Options as Config } from '../src/config.ts'

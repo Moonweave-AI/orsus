@@ -3,13 +3,13 @@ description: "An immutable snapshot of this run's environment that remembers whi
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-launch-environment
+# @moonweaveai/cantilune-launch-environment
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Use `@moonweaveai/dsh-launch-environment` to resolve launch-time environment values without trusting the flattened `process.env`. It freezes inherited process values, the invocation directory's `.env`, and the Harness home's `.env`, then returns the winning value and its source in a fixed trust order. Callers can exclude layers for sensitive lookups; an omitted layer stays unreachable regardless of later ordering changes. The snapshot is immutable, but every layer is still copied into `process.env`, so it does not isolate subprocesses. Import it as a library; it cannot be mounted from `cordis.yml`.
+Use `@moonweaveai/cantilune-launch-environment` to resolve launch-time environment values without trusting the flattened `process.env`. It freezes inherited process values, the invocation directory's `.env`, and the Harness home's `.env`, then returns the winning value and its source in a fixed trust order. Callers can exclude layers for sensitive lookups; an omitted layer stays unreachable regardless of later ordering changes. The snapshot is immutable, but every layer is still copied into `process.env`, so it does not isolate subprocesses. Import it as a library; it cannot be mounted from `cordis.yml`.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Resolve user-facing values through the snapshot instead of `process.env` wheneve
 ### Resolving a value
 
 ```ts
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
 
 declare const ctx: import('@moonweaveai/cordis').Context
 const endpoint = launchEnvironmentOf(ctx).get('CANTILUNE_BASE_URL')?.value

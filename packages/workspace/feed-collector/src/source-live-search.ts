@@ -1,5 +1,5 @@
 /** Keyless per-source live search adapters and universal site-scoped live search fallback for catalog sources. */
-import type { WebRuntime } from '@moonweaveai/dsh-web'
+import type { WebRuntime } from '@moonweaveai/cantilune-web'
 import { resolveCatalogSearchSpecByName, type CatalogSourceSearchSpec } from './catalog-search-registry.ts'
 import { buildExcerpt, decodeHtmlEntities, enrichFeedItem, formatDuration, looksLikeHtml, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import { parseFeed } from './parse.ts'

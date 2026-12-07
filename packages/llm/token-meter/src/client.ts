@@ -1,7 +1,7 @@
 /**
  * Client-namespace projection of token-meter's browser-safe contracts and folds.
  *
- * @module @moonweaveai/dsh-token-meter/client
+ * @module @moonweaveai/cantilune-token-meter/client
  */
 
 export type * from './projection.ts'

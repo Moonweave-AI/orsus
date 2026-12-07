@@ -1,7 +1,7 @@
 /** Suspend a sensitive call of an unattended activation, approve it in the inbox, and run it exactly once. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
 import {

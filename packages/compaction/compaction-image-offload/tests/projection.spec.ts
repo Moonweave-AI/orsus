@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, ImageBlock } from '@moonweaveai/dsh-llm'
-import { deriveEventMessage, foldSurface, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session'
+import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, ImageBlock } from '@moonweaveai/cantilune-llm'
+import { deriveEventMessage, foldSurface, Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session'
 import { imageOffloadProjection } from '../src/projection.ts'
 
 function createSession(...args: Parameters<typeof Session.create>): Session {

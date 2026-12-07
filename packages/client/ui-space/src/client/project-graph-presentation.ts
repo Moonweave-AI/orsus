@@ -1,7 +1,7 @@
 /** Theme-neutral chart data and localized metadata for bounded project queries. */
-import type { ProjectGraphEdgeKind, ProjectGraphNode, ProjectGraphNodeKind, ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
-import type { SpaceContentReference } from '@moonweaveai/dsh-space/references'
-import type { DataObject, DataReference } from '@moonweaveai/dsh-data-tree/types'
+import type { ProjectGraphEdgeKind, ProjectGraphNode, ProjectGraphNodeKind, ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
+import type { SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import type { DataObject, DataReference } from '@moonweaveai/cantilune-data-tree/types'
 import type { ProjectForceModel } from './project-force-graph.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 

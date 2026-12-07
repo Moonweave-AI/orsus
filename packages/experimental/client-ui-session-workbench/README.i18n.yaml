@@ -5,39 +5,39 @@
 /:
   en: 1d64cbfbfb7b68c4
   zh: 7ab814a1f83b3681
-/moonweaveai-dsh-experimental-client-ui-session-workbench:
-  en: ba371523b1cc6cb8
-  zh: 180aa6d1f9b82cc6
-/moonweaveai-dsh-experimental-client-ui-session-workbench/summary:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench:
+  en: e833f29c635b7b08
+  zh: 891920b99b5aad61
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/summary:
   en: b14ccea7d27539a7
   zh: 9e136fda51fc7982
-/moonweaveai-dsh-experimental-client-ui-session-workbench/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-client-ui-session-workbench/use-this-package:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-client-ui-session-workbench/use-this-package/host-http-routes:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/use-this-package/host-http-routes:
   en: 87f6ebc04b73cd6a
   zh: 6c2f941e0b44b258
-/moonweaveai-dsh-experimental-client-ui-session-workbench/use-this-package/client-slots-and-tabs:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/use-this-package/client-slots-and-tabs:
   en: d1d0ab91a12fb3d2
   zh: df23646080589ef4
-/moonweaveai-dsh-experimental-client-ui-session-workbench/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/understand-the-implementation:
   en: 205406fbd97aa052
   zh: 3ebcefde2bbcee3a
-/moonweaveai-dsh-experimental-client-ui-session-workbench/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/further-exploration:
   en: 6ac678cfbb1f6a4d
   zh: 9c0d36e2e58aeda2
-/moonweaveai-dsh-experimental-client-ui-session-workbench/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/model-experience:
   en: a48a32f92a2656c8
   zh: 0f2e3db65ee1161b
-/moonweaveai-dsh-experimental-client-ui-session-workbench/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/model-experience/kv-cache-effect:
   en: fab11903bb90d5f4
   zh: 7c79507b59ad8b50
-/moonweaveai-dsh-experimental-client-ui-session-workbench/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/known-limitations-and-deferred-work:
   en: 38fc3d5fac1011b6
   zh: 51a56a5062a44b86
-/moonweaveai-dsh-experimental-client-ui-session-workbench/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-session-workbench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

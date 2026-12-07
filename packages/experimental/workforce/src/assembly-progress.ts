@@ -1,11 +1,11 @@
 /**
  * Read-only declaration of the committed `role_template` domain. Admission reads which persona page an unfinished
  * assembly created. Both tables stay declared, and template rows are kept without validation or rewriting.
- * @module @moonweaveai/dsh-experimental-workforce/assembly-progress
+ * @module @moonweaveai/cantilune-experimental-workforce/assembly-progress
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 
 const text = z.string().min(1)
 

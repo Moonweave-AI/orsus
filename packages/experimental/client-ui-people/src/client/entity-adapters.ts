@@ -1,11 +1,11 @@
 /**
  * Polymorphic entity adapters for `person`, `agent`, `team`, and `role` backed by `ctx.workspaceStore`.
- * @module @moonweaveai/dsh-experimental-client-ui-people/client/entity-adapters
+ * @module @moonweaveai/cantilune-experimental-client-ui-people/client/entity-adapters
  */
 
-import type { EntityAdapter, EntityRegistryService, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { EntityStatusTone } from '@moonweaveai/dsh-client-ui-primitives'
-import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityAdapter, EntityRegistryService, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { EntityStatusTone } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { PeopleT } from './locales.ts'
 import { ROLE_PEEK_PREFIX } from './Peek.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'

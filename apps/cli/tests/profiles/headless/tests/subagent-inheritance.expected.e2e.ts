@@ -12,11 +12,11 @@ import {
   normalizeSessionSnapshot,
   normalizeSessionSnapshots,
   type NormalizeContext,
-} from '@moonweaveai/dsh-session-snapshot'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
-import { createMessage, createUserMessage, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+} from '@moonweaveai/cantilune-session-snapshot'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { createMessage, createUserMessage, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
 
 const fixtureDir = fileURLToPath(new URL('./expected/subagent-inheritance', import.meta.url))
@@ -125,7 +125,7 @@ describe('parent-only override inheritance snapshot', () => {
         const logs = await Promise.all(files.map(async file => readFile(join(sessionsDir, file), 'utf8')))
         const headerOf = (content: string): Record<string, unknown> =>
           JSON.parse(content.split('\n')[0] ?? '{}') as Record<string, unknown>
-        const parent = logs.find(content => content.includes('"subagent-inheritance-parent"'))
+        const parent = logs.find(content => headerOf(content).id === sessionId)
         const child = logs.find(content => typeof headerOf(content).parentSession === 'string')
         if (parent === undefined || child === undefined) throw new Error('missing persisted parent or child log')
 

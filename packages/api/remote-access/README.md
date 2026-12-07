@@ -3,7 +3,7 @@ description: "Method-level Remote access control for non-owner Peers: role-based
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-api-remote-access
+# @moonweaveai/cantilune-api-remote-access
 
 English | [中文](README.zh.md)
 

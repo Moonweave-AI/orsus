@@ -9,7 +9,7 @@
  * the same AST walk as docs/cordis-catalog, so this data and the rendered
  * docs cannot diverge.
  *
- * @module @moonweaveai/dsh-cordis-client-runner/client/api-catalog
+ * @module @moonweaveai/cantilune-cordis-client-runner/client/api-catalog
  */
 
 /* jscpd:ignore-start */

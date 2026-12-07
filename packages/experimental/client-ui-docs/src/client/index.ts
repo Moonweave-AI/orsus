@@ -1,14 +1,14 @@
 /** Browser entry of the Docs page: registers the main panel, its top-bar actions and path, and the page opener the Space tree uses. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { createDerivedStore } from '@moonweaveai/dsh-client-store'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { EntityBase, KindView, Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import { createDerivedStore } from '@moonweaveai/cantilune-client-store'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { EntityBase, KindView, Source } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { DocsController } from './controller.ts'
 import { Docs } from './Docs.tsx'
 import { DocsSidebar } from './DocsSidebar.tsx'
@@ -19,7 +19,7 @@ import { DOCS_PANEL, DocsTopbar } from './Topbar.tsx'
 import { flatten, buildTree } from './tree.ts'
 import type { Person } from './types.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Docs page copy. */
     docs: DocsKey

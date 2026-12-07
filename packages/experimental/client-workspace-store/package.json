@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-client-workspace-store",
+  "name": "@moonweaveai/cantilune-experimental-client-workspace-store",
   "description": "Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -25,11 +25,11 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-ui-space"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-ui-space"
       ],
       "platform": "web"
     }
@@ -44,13 +44,13 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-ui-space": "workspace:*",
-    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "files": [
     "lib/index.js",

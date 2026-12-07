@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import type { CredentialProvider, CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialProvider, CredentialRecord } from '@moonweaveai/cantilune-credentials'
 
 /** Mutable credential-record double for Connection authentication tests. */
 export class RecordCredentials {

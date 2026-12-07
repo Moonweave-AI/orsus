@@ -1,7 +1,7 @@
 /** Real composition: resident, duty and heartbeat plugins over a host with a scripted model. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDutyPlugin, Config as DutyConfig } from '@moonweaveai/dsh-experimental-duty'
-import { DutyId, TopicKey, type DutySpec } from '@moonweaveai/dsh-experimental-resident/types'
+import { createDutyPlugin, Config as DutyConfig } from '@moonweaveai/cantilune-experimental-duty'
+import { DutyId, TopicKey, type DutySpec } from '@moonweaveai/cantilune-experimental-resident/types'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'

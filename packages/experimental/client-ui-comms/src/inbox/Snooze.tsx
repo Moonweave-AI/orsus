@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, lab, IconAlarmClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Dialog, lab, IconAlarmClockOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import { snoozePresets, type InboxTranslate } from './model.ts'
 import css from './Inbox.module.css'
 

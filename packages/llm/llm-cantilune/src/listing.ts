@@ -1,7 +1,7 @@
 /** Cantilune `GET /models` listing: one authenticated request and per-entry decoding. */
-import { APP_IDENTITY, attributionHeaders, LlmError } from '@moonweaveai/dsh-llm'
-import type { ModelModality } from '@moonweaveai/dsh-llm'
-import { timeoutOf } from '@moonweaveai/dsh-timeout'
+import { APP_IDENTITY, attributionHeaders, LlmError } from '@moonweaveai/cantilune-llm'
+import type { ModelModality } from '@moonweaveai/cantilune-llm'
+import { timeoutOf } from '@moonweaveai/cantilune-timeout'
 
 const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
 

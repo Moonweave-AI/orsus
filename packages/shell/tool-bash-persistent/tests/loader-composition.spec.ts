@@ -1,5 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,20 +7,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import TerminalSessionService from '@moonweaveai/dsh-terminal'
-import * as TerminalLocal from '@moonweaveai/dsh-terminal-bash'
-import SandboxProvider from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import * as ToolBashPersistent from '@moonweaveai/dsh-tool-bash-persistent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import TerminalSessionService from '@moonweaveai/cantilune-terminal'
+import * as TerminalLocal from '@moonweaveai/cantilune-terminal-bash'
+import SandboxProvider from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import * as ToolBashPersistent from '@moonweaveai/cantilune-tool-bash-persistent'
 
 let root: string | undefined
 let context: Context | undefined
@@ -74,18 +74,18 @@ suite('persistent Bash through a real cordis.yml Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-persistent-bash-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/dsh-agent'",
-      "- name: '@moonweaveai/dsh-system-prompt'",
-      "- name: '@moonweaveai/dsh-tools'",
-      "- name: '@moonweaveai/dsh-terminal'",
-      "- name: '@moonweaveai/dsh-test-sandbox'",
-      "- name: '@moonweaveai/dsh-session-projection'",
-      "- name: '@moonweaveai/dsh-sandbox-policy'",
+      "- name: '@moonweaveai/cantilune-agent'",
+      "- name: '@moonweaveai/cantilune-system-prompt'",
+      "- name: '@moonweaveai/cantilune-tools'",
+      "- name: '@moonweaveai/cantilune-terminal'",
+      "- name: '@moonweaveai/cantilune-test-sandbox'",
+      "- name: '@moonweaveai/cantilune-session-projection'",
+      "- name: '@moonweaveai/cantilune-sandbox-policy'",
       '  config:',
       '    mode: danger-full-access',
       `    workspaceRoot: ${JSON.stringify(root)}`,
-      "- name: '@moonweaveai/dsh-subprocess-local'",
-      "- name: '@moonweaveai/dsh-terminal-bash'",
+      "- name: '@moonweaveai/cantilune-subprocess-local'",
+      "- name: '@moonweaveai/cantilune-terminal-bash'",
       '  config:',
       '    pollIntervalMs: 10',
       '    exactProbeAfterMs: 20',
@@ -97,7 +97,7 @@ suite('persistent Bash through a real cordis.yml Loader composition', () => {
       '    scrollbackLines: 20000',
       '    timeoutMs: 2000',
       '    disposeGraceMs: 500',
-      "- name: '@moonweaveai/dsh-tool-bash-persistent'",
+      "- name: '@moonweaveai/cantilune-tool-bash-persistent'",
       '  config:',
       '    timeoutMs: 5000',
       '',
@@ -110,16 +110,16 @@ suite('persistent Bash through a real cordis.yml Loader composition', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-agent', AgentRegistry],
-      ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-      ['@moonweaveai/dsh-tools', ToolRuntime],
-      ['@moonweaveai/dsh-terminal', TerminalSessionService],
-      ['@moonweaveai/dsh-test-sandbox', PassthroughSandbox],
-      ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-      ['@moonweaveai/dsh-sandbox-policy', SandboxPolicyService],
-      ['@moonweaveai/dsh-subprocess-local', LocalSubprocessRuntime],
-      ['@moonweaveai/dsh-terminal-bash', TerminalLocal],
-      ['@moonweaveai/dsh-tool-bash-persistent', ToolBashPersistent],
+      ['@moonweaveai/cantilune-agent', AgentRegistry],
+      ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+      ['@moonweaveai/cantilune-tools', ToolRuntime],
+      ['@moonweaveai/cantilune-terminal', TerminalSessionService],
+      ['@moonweaveai/cantilune-test-sandbox', PassthroughSandbox],
+      ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+      ['@moonweaveai/cantilune-sandbox-policy', SandboxPolicyService],
+      ['@moonweaveai/cantilune-subprocess-local', LocalSubprocessRuntime],
+      ['@moonweaveai/cantilune-terminal-bash', TerminalLocal],
+      ['@moonweaveai/cantilune-tool-bash-persistent', ToolBashPersistent],
     ])
     context.loader.internal = {
       version: 'v2',

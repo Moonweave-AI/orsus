@@ -1,8 +1,8 @@
 /** Sidebar entry to the live command palette and its effective keyboard binding. */
-import { IconSearchOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import { IconSearchOutlineRegular, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
 import css from './SidebarCommand.module.css'
 
 type Props = PropsRuntime<'sidebar.command'> & PropsLocale<'command-palette'> & InjectFace<{

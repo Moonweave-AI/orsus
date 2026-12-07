@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
+import type { SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
 
 /** Cross-file state shared with the vi.mock factory (hoisting contract). */
 const mockState = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ const mockState = vi.hoisted(() => ({
   disposeFailure: undefined as Error | undefined,
 }))
 
-vi.mock('@moonweaveai/dsh-sandbox-windows-acl', () => {
+vi.mock('@moonweaveai/cantilune-sandbox-windows-acl', () => {
   class MockAclWriteGrant {
     readonly writeSid: string
     readonly added: Array<{ path: string; standing: boolean }> = []

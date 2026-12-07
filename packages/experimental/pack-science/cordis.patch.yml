@@ -3,11 +3,11 @@
 # Lab instrument control stays out of scope; every connector exposed by this pack is read-only.
 - insert:
     - id: science-evidence
-      name: '@moonweaveai/dsh-experimental-evidence'
+      name: '@moonweaveai/cantilune-experimental-evidence'
       disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: science-verify
-      name: '@moonweaveai/dsh-experimental-verify'
+      name: '@moonweaveai/cantilune-experimental-verify'
       disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         leanCommand:
@@ -24,7 +24,7 @@
           - python
 
     - id: pack-science
-      name: '@moonweaveai/dsh-experimental-pack-science'
+      name: '@moonweaveai/cantilune-experimental-pack-science'
       config:
         contact: science-pack@cantilune.invalid
         userAgent: cantilune-pack-science/0.2.1-rc.2
@@ -32,13 +32,13 @@
         cacheRoot: /cache
 
     - id: science-connectors-mcp
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       disabled: !!js "!process.env.DSH_SCIENCE_MCP_CONFIG"
       config:
         serverName: science-connectors
         transport: stdio
         command: node
         args:
-          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-pack-science/package.json')), 'lib', 'mcp-server.js')"
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/cantilune-experimental-pack-science/package.json')), 'lib', 'mcp-server.js')"
         placement: host
         failOnStartupError: false

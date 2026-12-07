@@ -1,6 +1,6 @@
 /**
  * The payment guarantee of the commerce pack: the agent browser profile stores no payment method.
- * @module @moonweaveai/dsh-experimental-pack-life/commerce/policy
+ * @module @moonweaveai/cantilune-experimental-pack-life/commerce/policy
  */
 
 import { PackLifeError } from '../errors.ts'

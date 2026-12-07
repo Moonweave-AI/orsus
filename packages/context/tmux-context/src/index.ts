@@ -15,18 +15,18 @@
  * absent `ctx.shell`, or a failed query is a no-op, never an error: an executor
  * rejection is contained and logged as a warning so the turn continues.
  *
- * @module @moonweaveai/dsh-tmux-context
+ * @module @moonweaveai/cantilune-tmux-context
  */
 
 import type { Context, LoggerService } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
-import type { PreStepDecision } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type { ShellExecutor, ShellRunResult } from '@moonweaveai/dsh-shell'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import type { PreStepDecision } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type { ShellExecutor, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /** Location attribution; readers preserve the content without this producer.
      * Its projection uses the kind to avoid repeated injection.
@@ -216,7 +216,7 @@ type TmuxContextState = zod.infer<typeof tmuxContextStateSchema>
  * @param config - durable refresh scheduling configuration.
  * @throws when the refresh interval is invalid.
  */
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** The stable state block of this plugin's latest durable injection, or null. */
     tmuxContext: TmuxContextState

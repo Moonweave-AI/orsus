@@ -3,7 +3,7 @@ description: "Envelopes, threads, and delivery limits between resident agents, c
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-agent-bus
+# @moonweaveai/cantilune-experimental-agent-bus
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ English | [中文](README.zh.md)
 Mount this package with `ctx.residents`, `ctx.humanInbox`, and `ctx.storageDomain`. Circle membership and coordinator lookup come from a registered directory. When `ctx.org` is mounted, the plugin registers one that expands circle roles and open assignments; it names no coordinator or owner.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-agent-bus'
+- name: '@moonweaveai/cantilune-experimental-agent-bus'
   config:
     maxHop: 6
     perThreadTokenBudget: 200000

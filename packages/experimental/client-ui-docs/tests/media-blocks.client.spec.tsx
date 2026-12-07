@@ -2,7 +2,7 @@
 /** Image and video blocks of a page: empty URL entry, rendered media, captions, clearing and the image lightbox. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import { NotionSpecialBlock } from '../src/client/NotionBlocks.tsx'
 import { en } from '../src/client/locales.ts'
 import type { Block } from '../src/client/markdown.ts'

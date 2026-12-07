@@ -1,10 +1,10 @@
 /**
  * Document parsing: the result of the `parse_document` tool of the `env-docparse-*` images, and the evidence hook that
  * records each parsed document by content hash.
- * @module @moonweaveai/dsh-experimental-environment-images/document-parsing
+ * @module @moonweaveai/cantilune-experimental-environment-images/document-parsing
  */
 
-import { ContentHash, type EvidenceService, type SourceRecord } from '@moonweaveai/dsh-experimental-evidence'
+import { ContentHash, type EvidenceService, type SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
 import { z } from 'zod'
 import { invalid, schemaFailure } from './errors.ts'
 

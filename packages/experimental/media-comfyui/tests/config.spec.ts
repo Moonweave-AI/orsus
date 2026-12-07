@@ -1,5 +1,5 @@
 import { PassThrough, Writable } from 'node:stream'
-import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { relayChannelOpener } from '../src/channel.ts'
 import { Config, resolveConfig, type ConfigInput } from '../src/config.ts'

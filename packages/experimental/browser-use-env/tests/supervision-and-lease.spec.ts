@@ -6,17 +6,17 @@ import { request as httpRequest } from 'node:http'
 import { writeFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import {
   browserScopeKey,
   Config,

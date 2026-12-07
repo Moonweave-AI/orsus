@@ -1,15 +1,15 @@
 /** The unchanged sandbox-local → bash-sandbox → subprocess stack over the Worker Node layer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SandboxBashExecutor } from '@moonweaveai/dsh-bash-sandbox'
-import LocalSandboxProvider from '@moonweaveai/dsh-sandbox-local'
-import { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import { SandboxBashExecutor } from '@moonweaveai/cantilune-bash-sandbox'
+import LocalSandboxProvider from '@moonweaveai/cantilune-sandbox-local'
+import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 import { MemoryVfs } from '../../src/storage/memory.ts'
 import { setActiveVfs } from '../../src/storage/active.ts'
 import { processAlive, signalProcess } from '../../src/node/process-table.ts'
-import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
+import type { ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {

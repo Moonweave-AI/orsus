@@ -9,17 +9,17 @@
  * results.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useDisclosure } from '@moonweaveai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/dsh-client-ui-chat/client'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 // Export discipline: packages/client/AGENTS.md.
 import { AskQuestionRow, askQuestionToolview } from '../src/client/tool/toolviews/ask-question-row.tsx'
 import type { UserQuestionPanels } from '../src/client/contract/slots.ts'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { zh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { zh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 
 afterEach(cleanup)
 

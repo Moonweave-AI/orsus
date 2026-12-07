@@ -3,23 +3,23 @@
  * a fake clock, a fake trigger source, and an in-memory storage domain for
  * agent-loop and resident-agent tests. Callers retain ownership of their
  * contexts, adapters, optional plugins, agents, and teardown.
- * @module @moonweaveai/dsh-agent-loop-testkit
+ * @module @moonweaveai/cantilune-agent-loop-testkit
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent, AgentOptions, Inbox, InboxTarget } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
-import type { SessionHeader, SessionId, UserMessage } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import type { Config as SystemPromptConfig } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import type { Config as ToolRuntimeConfig } from '@moonweaveai/dsh-tools'
-import FsLocal from '@moonweaveai/dsh-fs-local'
-import WorkingDirectory from '@moonweaveai/dsh-working-directory'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentOptions, Inbox, InboxTarget } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/cantilune-session'
+import type { SessionHeader, SessionId, UserMessage } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import type { Config as SystemPromptConfig } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import type { Config as ToolRuntimeConfig } from '@moonweaveai/cantilune-tools'
+import FsLocal from '@moonweaveai/cantilune-fs-local'
+import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
 
 export { createInboxStub, unsupportedInbox } from './inbox.ts'
 export { provideWorkingDirectoryFixture } from './working-directory-fixture.ts'

@@ -5,57 +5,57 @@
 /:
   en: bea16365bc3196b2
   zh: ba6b3c899a0f20b2
-/moonweaveai-dsh-host-directory-picker-browse:
-  en: 5b9ced238226bf6f
-  zh: d3fc963f944882c1
-/moonweaveai-dsh-host-directory-picker-browse/summary:
+/moonweaveai-cantilune-host-directory-picker-browse:
+  en: 9edfdf45c1d3e607
+  zh: 82e69c4d74060654
+/moonweaveai-cantilune-host-directory-picker-browse/summary:
   en: 49d1427956180353
   zh: 15955b505310295a
-/moonweaveai-dsh-host-directory-picker-browse/table-of-contents:
+/moonweaveai-cantilune-host-directory-picker-browse/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-host-directory-picker-browse/use-this-package:
+/moonweaveai-cantilune-host-directory-picker-browse/use-this-package:
   en: 943e692ce514daf6
   zh: 917f508c4c612eae
-/moonweaveai-dsh-host-directory-picker-browse/use-this-package/listing-a-directory:
+/moonweaveai-cantilune-host-directory-picker-browse/use-this-package/listing-a-directory:
   en: fc4fc8e16e37df02
   zh: d609eeb57557e5cb
-/moonweaveai-dsh-host-directory-picker-browse/use-this-package/creating-a-directory:
+/moonweaveai-cantilune-host-directory-picker-browse/use-this-package/creating-a-directory:
   en: 71acb6e2f9b6176d
   zh: 64e0bd932507dfe9
-/moonweaveai-dsh-host-directory-picker-browse/use-this-package/observable-failures:
+/moonweaveai-cantilune-host-directory-picker-browse/use-this-package/observable-failures:
   en: 3f136f768deaab29
   zh: 39eef7ad16271cdb
-/moonweaveai-dsh-host-directory-picker-browse/use-this-package/configuration:
+/moonweaveai-cantilune-host-directory-picker-browse/use-this-package/configuration:
   en: 48955c000232b632
   zh: 6ca1fc8e43bf9ec3
-/moonweaveai-dsh-host-directory-picker-browse/understand-the-implementation:
+/moonweaveai-cantilune-host-directory-picker-browse/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
-/moonweaveai-dsh-host-directory-picker-browse/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-host-directory-picker-browse/understand-the-implementation/design-concept:
   en: cec8eab00b0484b9
   zh: 213a5cf9f61bd0e0
-/moonweaveai-dsh-host-directory-picker-browse/understand-the-implementation/the-fully-qualified-fence:
+/moonweaveai-cantilune-host-directory-picker-browse/understand-the-implementation/the-fully-qualified-fence:
   en: b547791a9cd9d9f0
   zh: fd62beb4b2cac303
-/moonweaveai-dsh-host-directory-picker-browse/understand-the-implementation/abort-and-probing:
+/moonweaveai-cantilune-host-directory-picker-browse/understand-the-implementation/abort-and-probing:
   en: adffb1740e726f22
   zh: edfe4a1f3141a1b5
-/moonweaveai-dsh-host-directory-picker-browse/understand-the-implementation/source-map:
+/moonweaveai-cantilune-host-directory-picker-browse/understand-the-implementation/source-map:
   en: 014babc8e5a26317
   zh: b1a1039dd3dd48a9
-/moonweaveai-dsh-host-directory-picker-browse/further-exploration:
+/moonweaveai-cantilune-host-directory-picker-browse/further-exploration:
   en: c53664faf7a08871
   zh: af3853ffbf273a44
-/moonweaveai-dsh-host-directory-picker-browse/model-experience:
+/moonweaveai-cantilune-host-directory-picker-browse/model-experience:
   en: cdbb9c75fbb91bb5
   zh: 35047dda1956f0ac
-/moonweaveai-dsh-host-directory-picker-browse/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-host-directory-picker-browse/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-host-directory-picker-browse/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-host-directory-picker-browse/known-limitations-and-deferred-work:
   en: 45c0c8ff249e6119
   zh: d7e4ff77f5978fba
-/moonweaveai-dsh-host-directory-picker-browse/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-host-directory-picker-browse/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

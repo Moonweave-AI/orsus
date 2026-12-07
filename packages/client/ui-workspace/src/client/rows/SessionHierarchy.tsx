@@ -1,8 +1,8 @@
 /** Domain paths reuse ordinary Session rows, including selection, attention, and row actions. */
 import { useEffect, useMemo, useState, useRef, type CSSProperties, type ReactNode } from 'react'
 import { IconAgentPresetOutlineRegular, IconChevronRightOutlineRegular, IconDeliverDocRegular,
-  IconFolderCloseRegular, IconWorkspaceTreeOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+  IconFolderCloseRegular, IconWorkspaceTreeOutlineRegular, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { SessionHierarchyGroup, SessionHierarchyState } from '../session-hierarchy.ts'
 import type { SessionNode } from '../tree.ts'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'

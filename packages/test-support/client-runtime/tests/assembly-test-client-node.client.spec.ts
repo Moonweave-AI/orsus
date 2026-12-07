@@ -1,12 +1,12 @@
 /** TestClient without a DOM: the api roster boots and connects; mount is refused; flush degrades to a microtask flush. */
-import type { ClientTransportHooks } from '@moonweaveai/dsh-client-connection/client'
-import { RemoteMock } from '@moonweaveai/dsh-remote-mock'
+import type { ClientTransportHooks } from '@moonweaveai/cantilune-client-connection/client'
+import { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TestClient, remoteDefaultResponses, webApp } from '../src/assembly/index.ts'
 
 /** The Gateway client and what it injects: the Typert registry and the Connection. */
-const API_ROSTER = webApp.closure(['@moonweaveai/dsh-api-gateway'])
-const TYPERT_ONLY = webApp.pick(['@moonweaveai/dsh-typert-registry'])
+const API_ROSTER = webApp.closure(['@moonweaveai/cantilune-api-gateway'])
+const TYPERT_ONLY = webApp.pick(['@moonweaveai/cantilune-typert-registry'])
 const globals = globalThis as { __DSH_TRANSPORT__?: ClientTransportHooks }
 
 describe('TestClient (node environment)', () => {
@@ -40,7 +40,7 @@ describe('TestClient (node environment)', () => {
 
   it('rethrows a row that fails to apply and lets the next client boot', async () => {
     const failing = { apply(): void { throw new Error('apply boom') } }
-    await expect(TestClient.start({ roster: TYPERT_ONLY, provide: { '@moonweaveai/dsh-typert-registry': failing } }, RemoteMock.create()))
+    await expect(TestClient.start({ roster: TYPERT_ONLY, provide: { '@moonweaveai/cantilune-typert-registry': failing } }, RemoteMock.create()))
       .rejects.toThrow(/apply boom|typert-registry/)
     const mock = RemoteMock.create().load(remoteDefaultResponses)
     const client = await TestClient.start({ roster: API_ROSTER }, mock)
@@ -48,7 +48,7 @@ describe('TestClient (node environment)', () => {
     expect(client.connection.state.getSnapshot()).toBe('connected')
   })
 
-  it.each(['@moonweaveai/dsh-api-remotes', '@moonweaveai/dsh-api-remote-access'])(
+  it.each(['@moonweaveai/cantilune-api-remotes', '@moonweaveai/cantilune-api-remote-access'])(
     'refuses a provide entry for the %s row, whose generated Remote mount the tier replaces',
     async (name) => {
       const roster = webApp.closure([name])
@@ -59,7 +59,7 @@ describe('TestClient (node environment)', () => {
 
   it('drops the remote-access row and answers every access question with true', async () => {
     const mock = RemoteMock.create().load(remoteDefaultResponses)
-    const client = await TestClient.start({ roster: webApp.closure(['@moonweaveai/dsh-api-remote-access']) }, mock)
+    const client = await TestClient.start({ roster: webApp.closure(['@moonweaveai/cantilune-api-remote-access']) }, mock)
     onTestFinished(() => client.dispose())
     expect(client.ctx.get('remoteAccess')?.source('session', 's1', 'session/fork').getSnapshot()).toBe(true)
     // The dropped row never mounts its namespace, so no access stream opens.

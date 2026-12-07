@@ -4,12 +4,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   NodeKey, RenderEntry,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import type { PendingSubmission } from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { PendingSubmission } from '@moonweaveai/cantilune-api-session-controller/client'
 import {
   Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatScrollPosition, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
 import { findMessageNode, type ChatMessageDestination } from '../navigation.ts'
@@ -18,7 +18,7 @@ import { TurnNavigator } from './TurnNavigator.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
 import { selectChatOrigin } from './chat-origin.ts'
-import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/dsh-util-workspace-path'
+import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/cantilune-util-workspace-path'
 import css from './ChatView.module.css'
 
 /** Host/OS refusal text for the file-open dialog; empty throws keep a locale fallback. */

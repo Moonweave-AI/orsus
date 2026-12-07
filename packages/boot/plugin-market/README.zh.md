@@ -3,7 +3,7 @@ description: "读取用户配置的插件市场索引的 Host 服务，提供安
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-plugin-market
+# @moonweaveai/cantilune-plugin-market
 
 [English](README.md) | 中文
 

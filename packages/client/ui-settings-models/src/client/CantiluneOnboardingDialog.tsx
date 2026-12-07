@@ -5,11 +5,11 @@
  * official Cantilune route. The step reuses that page's credential editor in
  * the onboarding plugin's shared modal, so the key is entered once.
  */
-import type { TrackProductEvent } from '@moonweaveai/dsh-client-product-analytics/client'
+import type { TrackProductEvent } from '@moonweaveai/cantilune-client-product-analytics/client'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { InjectFace, PropsRuntime, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { InjectFace, PropsRuntime, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import type { ModelsSettingsState, ModelsSettingsStore } from './store.ts'
 import { onboardingReadiness } from './store.ts'
 import type { ModelsOperations } from './operations.ts'

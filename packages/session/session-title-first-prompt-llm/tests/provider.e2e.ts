@@ -1,12 +1,12 @@
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionTitleService from '@moonweaveai/dsh-session-title'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as FirstMessageTitleProvider from '@moonweaveai/dsh-session-title-first-prompt-llm'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionTitleService from '@moonweaveai/cantilune-session-title'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as FirstMessageTitleProvider from '@moonweaveai/cantilune-session-title-first-prompt-llm'
 
 const contexts: Context[] = []
 

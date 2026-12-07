@@ -313,7 +313,7 @@ describe('release pack CLI', () => {
     write(join(root, 'apps/web/dist/index.html'), '<main></main>')
     writeClientBuildRecord(root, officialClientBuildEnvironment(root, { DSH_CLIENT_COMMIT_HASH: commit }))
 
-    const result = await runPack(root, ['--family', 'dsh', '--concurrency', '8'])
+    const result = await runPack(root, ['--family', 'cantilune', '--concurrency', '8'])
 
     expect(result.status).not.toBe(0)
     expect(result.stderr, result.diagnostics).toContain('@moonweaveai/zebra publishes source file package/src/index.ts')
@@ -322,14 +322,14 @@ describe('release pack CLI', () => {
   })
 
   it.each(['dependencies', 'optionalDependencies', 'peerDependencies'])(
-    'rejects nonexact DSH %s in the produced tarball before recording publication', async (section) => {
+    'rejects nonexact cantilune %s in the produced tarball before recording publication', async (section) => {
       const root = fixture()
-      packageFixture(root, 'packages/util/probe', '@moonweaveai/dsh-probe', { [section]: { '@moonweaveai/dsh-library': '^1.2.3' } })
+      packageFixture(root, 'packages/util/probe', '@moonweaveai/cantilune-probe', { [section]: { '@moonweaveai/cantilune-library': '^1.2.3' } })
       write(join(root, 'apps/web/dist/index.html'), '<main></main>')
       writeClientBuildRecord(root, officialClientBuildEnvironment(root, { DSH_CLIENT_COMMIT_HASH: commit }))
-      const result = await runPack(root, ['--family', 'dsh'])
+      const result = await runPack(root, ['--family', 'cantilune'])
       expect(result.status).not.toBe(0)
-      expect(result.stderr, result.diagnostics).toContain(`packed ${section}.@moonweaveai/dsh-library must equal 1.2.3`)
+      expect(result.stderr, result.diagnostics).toContain(`packed ${section}.@moonweaveai/cantilune-library must equal 1.2.3`)
       expect(existsSync(join(root, 'packed', PUBLISH_ORDER_FILE))).toBe(false)
     },
   )

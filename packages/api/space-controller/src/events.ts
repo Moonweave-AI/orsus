@@ -2,10 +2,10 @@
  * Session log records for space context and page use.
  * These ignorable audit records identify page use and work-set selection.
  * Model-visible text remains in user messages and tool results for replay.
- * @module @moonweaveai/dsh-api-space-controller/src/events
+ * @module @moonweaveai/cantilune-api-space-controller/src/events
  */
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * The space, task, and work set bound to a session.

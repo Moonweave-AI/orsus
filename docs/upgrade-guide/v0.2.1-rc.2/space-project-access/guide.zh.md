@@ -11,7 +11,7 @@ description: "工作空间项目列表和文件纳入操作要求明确的已授
 
 工作空间 `project` 和 `adopt` Remote 请求现在必须传入 `actorId`。直接项目访问要求当前空间所有者或管理员身份，以及由本主机提供的活跃挂载。共享已纳入的页面不会授予相邻源文件的访问权限。仅关联或浏览项目无需纳入文件。
 
-`saveProject` 现在将每次保存记录为 Data Tree 编辑，因此主机必须挂载 `@moonweaveai/dsh-data-files`，其文件与历史预算同样生效。包含反斜杠或保留名称 `.cantilune-data-trash-` 的路径会被拒绝。无法完成或无法确认的保存可能返回 `space-project/save-failed`。
+`saveProject` 现在将每次保存记录为 Data Tree 编辑，因此主机必须挂载 `@moonweaveai/cantilune-data-files`，其文件与历史预算同样生效。包含反斜杠或保留名称 `.cantilune-data-trash-` 的路径会被拒绝。无法完成或无法确认的保存可能返回 `space-project/save-failed`。
 
 ## 迁移
 

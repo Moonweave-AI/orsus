@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-pack-algorithms",
+  "name": "@moonweaveai/cantilune-experimental-pack-algorithms",
   "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -39,58 +39,58 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-experimental-evolve": "workspace:*",
-    "@moonweaveai/dsh-experimental-render": "workspace:*",
-    "@moonweaveai/dsh-experimental-verify": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
+    "@moonweaveai/cantilune-experimental-render": "workspace:*",
+    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-bench": "workspace:*",
-    "@moonweaveai/dsh-experimental-evolve": "workspace:*",
-    "@moonweaveai/dsh-experimental-render": "workspace:*",
-    "@moonweaveai/dsh-experimental-verify": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
+    "@moonweaveai/cantilune-experimental-render": "workspace:*",
+    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-bench": {
+    "@moonweaveai/cantilune-experimental-bench": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-evolve": {
+    "@moonweaveai/cantilune-experimental-evolve": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-render": {
+    "@moonweaveai/cantilune-experimental-render": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-verify": {
+    "@moonweaveai/cantilune-experimental-verify": {
       "optional": true
     },
-    "@moonweaveai/dsh-skill": {
+    "@moonweaveai/cantilune-skill": {
       "optional": true
     },
-    "@moonweaveai/dsh-tools": {
+    "@moonweaveai/cantilune-tools": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-bench": "workspace:*",
-    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
-    "@moonweaveai/dsh-experimental-evolve": "workspace:*",
-    "@moonweaveai/dsh-experimental-render": "workspace:*",
-    "@moonweaveai/dsh-experimental-verify": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-bench": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evolve": "workspace:*",
+    "@moonweaveai/cantilune-experimental-render": "workspace:*",
+    "@moonweaveai/cantilune-experimental-verify": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   },
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

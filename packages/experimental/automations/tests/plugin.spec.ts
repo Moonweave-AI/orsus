@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/dsh-experimental-autonomy'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/cantilune-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
 import {
   apply, Config, createAutomationsPlugin, createSpacePort, fromMention, fromRecordEvent, inject, name,
   type AutomationRun, type AutomationsService,

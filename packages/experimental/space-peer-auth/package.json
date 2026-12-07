@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-space-peer-auth",
+  "name": "@moonweaveai/cantilune-experimental-space-peer-auth",
   "description": "Space-authenticated Connection peers for resident profile RPCs",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -53,42 +53,42 @@
   "dependencies": {
     "@node-saml/node-saml": "5.2.0",
     "@xmldom/xmldom": "^0.8.15",
-    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*"
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*"
   },
   "devDependencies": {
     "selfsigned": "^4.0.1",
     "xml-crypto": "^6.4.0",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-client-ui-space": "workspace:*",
-    "@moonweaveai/dsh-experimental-inspector": "workspace:*",
-    "@moonweaveai/dsh-experimental-webworker-runtime": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
-    "@moonweaveai/dsh-web-app": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*"
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
+    "@moonweaveai/cantilune-experimental-inspector": "workspace:*",
+    "@moonweaveai/cantilune-experimental-webworker-runtime": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-web-app": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-connection"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-connection"
       ],
       "platform": "web"
     }

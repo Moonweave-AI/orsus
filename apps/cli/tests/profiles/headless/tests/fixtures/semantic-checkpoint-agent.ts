@@ -4,7 +4,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 /** Fixture plugin name. */
 export const name = 'semantic-checkpoint-agent'

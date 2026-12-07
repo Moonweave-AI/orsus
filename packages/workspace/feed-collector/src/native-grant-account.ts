@@ -1,6 +1,6 @@
 /** Credential storage, attempt ownership, and read cancellation shared by the native feed accounts. */
 import { randomBytes } from 'node:crypto'
-import type { CredentialKey, CredentialProvider, CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialKey, CredentialProvider, CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import type { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 

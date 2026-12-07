@@ -4,9 +4,9 @@ import type { Context } from '@moonweaveai/cordis'
 import { fileURLToPath } from 'node:url'
 import { connect } from 'node:net'
 import type { Duplex } from 'node:stream'
-import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
-import type {} from '@moonweaveai/dsh-client-connection'
-import type {} from '@moonweaveai/dsh-cmdline'
+import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/cantilune-client-connection'
+import type {} from '@moonweaveai/cantilune-cmdline'
 import { resolveInspectorOptions, startInspector, type InspectorHandle, type InspectorOptions } from './bridge/controller.ts'
 import type { InspectorClientBootstrap } from '../shared/bridge/messages/control.ts'
 import { createInspectorService } from '../shared/service.ts'
@@ -86,7 +86,7 @@ export async function apply(ctx: Context, config: HostPluginConfig): Promise<voi
         table.push({ kind: 'global', name: '__DSH_INSPECTOR__', value: handle.endpoint.client })
       }))
       const assets = serveStatic(fileURLToPath(new URL('./lib/devtools/',
-        import.meta.resolve('@moonweaveai/dsh-experimental-inspector/package.json'))), {
+        import.meta.resolve('@moonweaveai/cantilune-experimental-inspector/package.json'))), {
         index: false, redirect: false, fallthrough: true,
         setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff') },
       })

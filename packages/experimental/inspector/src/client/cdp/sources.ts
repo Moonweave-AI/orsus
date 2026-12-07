@@ -1,6 +1,6 @@
 /** Browser-side catalog for the Inspector Client bundle and its source map. */
 
-import { bytesToBase64 } from '@moonweaveai/dsh-util-crypto'
+import { bytesToBase64 } from '@moonweaveai/cantilune-util-crypto'
 import type {
   ClientScriptDescriptor,
   ClientSourceCommand,
@@ -11,7 +11,7 @@ import type {
 import { inspectorId } from '../../shared/identity.ts'
 import type { RuntimeScriptKey } from '../../shared/cdp/ids.ts'
 
-const PACKAGE_ID = '@moonweaveai/dsh-experimental-inspector'
+const PACKAGE_ID = '@moonweaveai/cantilune-experimental-inspector'
 const CLIENT_SCRIPT_KEY = inspectorId<'RuntimeScriptKey'>('client-bundle', 'scriptKey')
 
 /**

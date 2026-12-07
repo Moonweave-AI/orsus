@@ -8,14 +8,14 @@ import { mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import * as Taint from '../../src/index.ts'
 import { mountFileTools } from '../support/files.ts'
 import { bootHost, observations, prompt, recordingTool, type HostOptions } from '../support/harness.ts'
-import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
-import type { WorkingDirectoryService } from '@moonweaveai/dsh-working-directory'
+import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
+import type { WorkingDirectoryService } from '@moonweaveai/cantilune-working-directory'
 
 type Script = NonNullable<HostOptions['script']>
 

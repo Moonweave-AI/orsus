@@ -2,17 +2,17 @@
  * Model-facing whole-list replacement. Each call appends a `todo/write` snapshot to the calling
  * agent's session; replay is last-write-wins, and UIs render from session events. A non-agent
  * caller has no owning list and is rejected. Named exports preserve loader injection metadata.
- * @module @moonweaveai/dsh-tool-todo
+ * @module @moonweaveai/cantilune-tool-todo
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 import type { TodoItem } from './types.ts'
 // Type-only: resolves the required ctx.sessionProjections service declaration.
-import type {} from '@moonweaveai/dsh-session-projection'
+import type {} from '@moonweaveai/cantilune-session-projection'
 // The `todos` projection-key declaration lives in src/types.ts (its one home);
 // this re-export projects the type face onto the package root AND keeps the
 // module edge in the emitted index.d.ts, so aggregate programs consuming the
@@ -210,5 +210,5 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => ({ card: 'generic', title: 'Update todo list', kind: 'other', rawInput: args.todos }),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-todo', effect: 'write' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-todo', effect: 'write' })
 }

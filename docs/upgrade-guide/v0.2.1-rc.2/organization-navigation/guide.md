@@ -15,7 +15,7 @@ The Teams panel keeps its panel id `teams` and its projects and tasks, and is no
 
 ## Migration
 
-1. Enable `@moonweaveai/dsh-experimental-org-system-profile` to get the organization pages; without it the sidebar lists only the pages whose plugins are mounted.
+1. Enable `@moonweaveai/cantilune-experimental-org-system-profile` to get the organization pages; without it the sidebar lists only the pages whose plugins are mounted.
 2. Create agents on the organization page instead of from the People page. Set human responsibilities by calling the API-only `teams.saveHuman` Remote method until an Organization replacement exists; the client has no screen for it.
 3. Replace custom code that registers `sidebar.panellist` entries named `org-chart`, `org-residents`, `workforce`, or `teams` expecting a flat row; they now render inside Workspace or Team features. A `schedules` entry renders under Team features. An id outside the layout in `packages/client/ui-sidebar/src/client/navigation.ts` still renders as its own row after the grouped entries.
 4. Confirm the migration: open the Web profile, open Projects & tasks, switch between its tabs, and return to the originating page from a detail view.

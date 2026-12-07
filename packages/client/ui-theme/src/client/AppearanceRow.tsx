@@ -7,11 +7,11 @@
  */
 import clsx from 'clsx'
 import type { CSSProperties } from 'react'
-import { IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
+import { IconCheckOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
 import { DEFAULT_ACCENT, THEME_ACCENTS, THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
 import { accentSwatch } from '../appearance-tokens.ts'
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
 import type { createAppearanceRowStore } from './settings-store.ts'
 import css from './AppearanceRow.module.css'
 

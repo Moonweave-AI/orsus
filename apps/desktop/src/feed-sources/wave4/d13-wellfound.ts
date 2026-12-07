@@ -1,6 +1,6 @@
 /** Candidate recommendations and alert-enabled saved-search results from Wellfound’s Jobs pages. */
 import { isDeepStrictEqual } from 'node:util'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { capture, date, record, text } from './d01-transport.ts'
 

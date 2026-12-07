@@ -1,11 +1,11 @@
 import { registerNativeGraphSources } from './native-graph-sources.ts'
 import { installPlanningTool, promptPlanning } from './project-planning.ts'
 import { json as jsonValue } from 'zod'
-import { ProjectGraphError } from '@moonweaveai/dsh-project-graph'
-import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptions, ProjectGraphResult, ProjectGraphExpandRequest, ProjectGraphInspectRequest, ProjectGraphPathRequest, ProjectGraphChangesRequest, ProjectGraphCheckpointRequest } from '@moonweaveai/dsh-project-graph'
+import { ProjectGraphError } from '@moonweaveai/cantilune-project-graph'
+import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptions, ProjectGraphResult, ProjectGraphExpandRequest, ProjectGraphInspectRequest, ProjectGraphPathRequest, ProjectGraphChangesRequest, ProjectGraphCheckpointRequest } from '@moonweaveai/cantilune-project-graph'
 /**
  * Host Remote for product spaces: pages, mount files, agents, and @-mention replies.
- * @module @moonweaveai/dsh-api-space-controller
+ * @module @moonweaveai/cantilune-api-space-controller
  */
 
 import { createHash } from 'node:crypto'
@@ -13,54 +13,54 @@ import { watch, type FSWatcher } from 'node:fs'
 import { realpath, rm, stat } from 'node:fs/promises'
 import { homedir, hostname, platform } from 'node:os'
 import { posix, relative, sep } from 'node:path'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-session-persistence'
-import type {} from '@moonweaveai/dsh-session-turn-outline/types'
-import type { SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller'
-import type {} from '@moonweaveai/dsh-goal'
-import type {} from '@moonweaveai/dsh-shell'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-client-file-upload'
-import type {} from '@moonweaveai/dsh-subagent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-session-persistence'
+import type {} from '@moonweaveai/cantilune-session-turn-outline/types'
+import type { SessionPromptRequest } from '@moonweaveai/cantilune-api-session-controller'
+import type {} from '@moonweaveai/cantilune-goal'
+import type {} from '@moonweaveai/cantilune-shell'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-client-file-upload'
+import type {} from '@moonweaveai/cantilune-subagent'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-tools'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session/types'
-import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
-import type { RemoteErrorDetailsMap } from '@moonweaveai/dsh-typert-protocol'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session/types'
+import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, principalOf } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteErrorDetailsMap } from '@moonweaveai/cantilune-typert-protocol'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface TypertRemoteEventSelection {
     /** Durable space changes the desktop client refreshes from. */
     'space/changed': true
   }
 }
-import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
+import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/cantilune-workspace'
 import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
-import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, pageMutationRevision, transitionTask } from '@moonweaveai/dsh-space'
-import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/dsh-space/types'
-import type { CommentMentioned } from '@moonweaveai/dsh-space'
-import { contentReferenceLink, spaceContentReference } from '@moonweaveai/dsh-space/references'
-import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/dsh-space/references'
-import { teamMembers } from '@moonweaveai/dsh-space/types'
+import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, pageMutationRevision, transitionTask } from '@moonweaveai/cantilune-space'
+import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/cantilune-space/types'
+import type { CommentMentioned } from '@moonweaveai/cantilune-space'
+import { contentReferenceLink, spaceContentReference } from '@moonweaveai/cantilune-space/references'
+import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import { teamMembers } from '@moonweaveai/cantilune-space/types'
 import type { BulkTaskRequest, BulkTaskResult, PropertyOptionMergeRequest, PropertyOptionRemoveRequest, PropertyOptionResult,
-  PropertyOptionSaveRequest, StopAttemptRequest, TaskActivityPage, TaskOutcomeFacts } from '@moonweaveai/dsh-space/types'
-import type { TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/dsh-space/types'
+  PropertyOptionSaveRequest, StopAttemptRequest, TaskActivityPage, TaskOutcomeFacts } from '@moonweaveai/cantilune-space/types'
+import type { TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/cantilune-space/types'
 import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult, PropertyDefinitionRequest,
   RemovePropertyDefinitionRequest, AcceptanceRecord, CitationRecord, CredentialRecord,
   PageRevisionsPage, AgentRecord, DatabaseRecord, PageRecord, ProseBlock, RevisionRecord, RunRecord,
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
-  TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
+  TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/cantilune-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
   resolveInside, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
 import { recordProjectSave, type ProjectSaveRecord } from './project-save.ts'
 import { intersectPreset } from './gates.ts'
 import { installDirectoryRunTools, installSpaceTools } from './execution.ts'
-import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/dsh-data-tree/types'
-import { createNativeAgencyExecution, createNativeTeamExecution } from '@moonweaveai/dsh-cantilune-tools'
-import type { CantiluneExecution, CantiluneOperation, NativeAgencyContext, ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
+import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/cantilune-data-tree/types'
+import { createNativeAgencyExecution, createNativeTeamExecution } from '@moonweaveai/cantilune-cantilune-tools'
+import type { CantiluneExecution, CantiluneOperation, NativeAgencyContext, ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
 import { nativeSessionCapabilities } from './native.ts'
 import { createOperationAudit } from './operation-audit.ts'
 import { forwardedExecution, ordinaryConversationExecution, registerConversationAuthorization, residentPersonaSpaceId } from './conversation-native.ts'
@@ -83,16 +83,16 @@ import type { ReplyRuntime } from './reply.ts'
 import { CommentReplyBridge } from './reply.ts'
 import { sessionReplyRuntime } from './session-reply.ts'
 import './events.ts'
-import type {} from '@moonweaveai/dsh-web'
-import { renderWebBody } from '@moonweaveai/dsh-tool-web'
+import type {} from '@moonweaveai/cantilune-web'
+import { renderWebBody } from '@moonweaveai/cantilune-tool-web'
 import { refreshExternalPage } from './external.ts'
 import { previewOfficeFile } from './office.ts'
 import { downloadProjectFile } from './project-download.ts'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { SpaceProjectDownloadFrame } from './types.ts'
 import type { SpaceProjectOpenRequest, SpaceProjectOpenValue } from './types.ts'
 import { documentInputText, embeddedInputResources, proseSelectionText } from './input.ts'
-import type {} from '@moonweaveai/dsh-office-to-pdf'
+import type {} from '@moonweaveai/cantilune-office-to-pdf'
 import type {
   SpaceReviewState, SpaceProjectExecutionState,
   SpaceReferenceCandidatesRequest, SpaceReferenceCandidatesValue, SpaceReferenceCandidate,
@@ -2574,7 +2574,7 @@ export class SpaceController extends TypertRemoteService {
    * @param sessionId - Existing execution identity.
    * @param message - Durable continuation instruction from the owning project or reviewer.
    */
-  async continueExecution(sessionId: string, message: import('@moonweaveai/dsh-llm').UserMessage): Promise<void> {
+  async continueExecution(sessionId: string, message: import('@moonweaveai/cantilune-llm').UserMessage): Promise<void> {
     await this.executionSessions.continue(sessionId, message)
   }
 

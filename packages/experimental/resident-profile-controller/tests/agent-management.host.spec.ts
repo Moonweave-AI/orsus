@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import { boot } from './lifecycle-harness.ts'
 

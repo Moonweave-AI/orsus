@@ -1,13 +1,13 @@
 /**
  * Core service provided by the systems pack (`ctx.systemsPack`): coordinates IaC plan review, OpenTelemetry trace
  * incident analysis, autonomy safety classification, role/duty templates, and optional evidence ledger recording.
- * @module @moonweaveai/dsh-experimental-pack-systems/service
+ * @module @moonweaveai/cantilune-experimental-pack-systems/service
  */
 
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/dsh-experimental-autonomy'
-import type { ClaimId, ContentHash, EvidenceActor, EvidenceActorId, EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { ClaimId, ContentHash, EvidenceActor, EvidenceActorId, EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { ResolvedConfig } from './config.ts'
 import { reviewIacPlan } from './iac/analyzer.ts'
 import type { IacEvidenceClaimDraft, IacPlanReviewResult } from './iac/types.ts'

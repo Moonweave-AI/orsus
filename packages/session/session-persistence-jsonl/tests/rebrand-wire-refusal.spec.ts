@@ -3,15 +3,15 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { SessionFormatUnsupportedError } from '@moonweaveai/dsh-session-persistence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionFormatUnsupportedError } from '@moonweaveai/cantilune-session-persistence'
 import * as JsonlSessionPersistence from '../src/index.ts'
 import { generationLogPath } from '../src/format.ts'
 import { expect, it, vi } from 'vitest'
 
 // Keep the actual storage admission path but supply the event vocabulary predating the provider event rename.
-vi.mock('@moonweaveai/dsh-session', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonweaveai/dsh-session')>()
+vi.mock('@moonweaveai/cantilune-session', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session')>()
   return { ...actual, KNOWN_SESSION_EVENT_TYPES: new Set([...actual.KNOWN_SESSION_EVENT_TYPES].filter(type =>
     type !== 'session-log-cantilune/delivery-accepted' && type !== 'web/cantilune-search-llm-request')) }
 })

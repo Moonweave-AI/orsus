@@ -3,7 +3,7 @@ description: "Live graph synchronization and development bundle reloads for Web 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-hmr
+# @moonweaveai/cantilune-client-hmr
 
 English | [中文](README.zh.md)
 

@@ -4,7 +4,7 @@
  * names, one JSON object per line (`id`, `domain`, `policy`, `scenario`, `checks`). The user is played by a
  * simulator the owner supplies; `checks` compare the database state in the environment with the expected one.
  * License: MIT for the benchmark code. No data ships in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/tau-bench
+ * @module @moonweaveai/cantilune-experimental-bench/suites/tau-bench
  */
 
 import { z } from 'zod'

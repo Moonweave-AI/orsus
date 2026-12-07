@@ -3,7 +3,7 @@ description: "Localization for the web GUI: the zh/en preference, browser-derive
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-locale
+# @moonweaveai/cantilune-client-locale
 
 English | [中文](README.zh.md)
 

@@ -1,7 +1,7 @@
 /**
  * Document-relative HTTP fetch helpers for the Session workbench Client views.
  * Every route constant strips its leading slash directly via `.slice(1)` to satisfy `verify-client-route-resolution`.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/api
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/api
  */
 
 import {

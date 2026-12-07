@@ -12,11 +12,11 @@ import {
   normalizeSessionSnapshot,
   normalizeSessionSnapshots,
   type NormalizeContext,
-} from '@moonweaveai/dsh-session-snapshot'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
-import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+} from '@moonweaveai/cantilune-session-snapshot'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, SESSION_FORMAT_VERSION, SessionId, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { describe, expect, it } from 'vitest'
 
 const fixtureDir = fileURLToPath(new URL('./expected/subagent-diagnostic', import.meta.url))
@@ -128,7 +128,7 @@ describe('parent-owned cold child catalog snapshot', () => {
         const sessionsDir = join(runCwd, '.sessions')
         const files = (await readdir(sessionsDir, { recursive: true })).filter(file => file.endsWith('.jsonl'))
         const logs = await Promise.all(files.map(async file => readFile(join(sessionsDir, file), 'utf8')))
-        const parent = logs.find(content => content.includes('"subagent-diagnostic-parent"'))
+        const parent = logs.find(content => (JSON.parse(content.split('\n')[0] ?? '{}') as Record<string, unknown>).id === parentId)
         if (parent === undefined) throw new Error('missing persisted parent log')
 
         // THE model-visible fact: the parent catalog supplies discovery even

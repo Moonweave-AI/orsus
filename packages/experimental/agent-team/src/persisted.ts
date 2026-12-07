@@ -1,7 +1,7 @@
 /** Short-lived read-handle access to persisted Team member Sessions. */
 
-import type { SessionEvent, SessionHeader, SessionId , SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
+import type { SessionEvent, SessionHeader, SessionId , SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
 
 /** One persisted Session's detached header and complete committed event log. */
 export interface PersistedSessionView {

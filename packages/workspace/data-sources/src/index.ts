@@ -1,8 +1,8 @@
 /** Authoritative Data Tree adapters for space content and Session references. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-data-tree'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-session-query'
+import type {} from '@moonweaveai/cantilune-data-tree'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-session-query'
 import { spaceAdapter, spaceRetentionRoots, spaceBacklinks } from './space.ts'
 import { sessionAdapter } from './session.ts'
 

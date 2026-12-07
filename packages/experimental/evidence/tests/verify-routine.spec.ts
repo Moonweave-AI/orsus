@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import {
   REDACTED,
   SourceId,

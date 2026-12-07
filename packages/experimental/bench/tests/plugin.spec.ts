@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   apply, benchResultDomainSpec, benchResultKey, benchRunDomainSpec, BenchRunId, Config, inject, name, resolveSettings, TraceConfig,
   type BenchRunRecord, type SettingsInput,

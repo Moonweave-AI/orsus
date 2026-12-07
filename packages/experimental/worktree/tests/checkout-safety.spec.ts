@@ -2,7 +2,7 @@ import { access, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
 import { contents, filterCommand, git, harness, repository, testAgent } from './harness.ts'
 
 let ctx: Context | undefined

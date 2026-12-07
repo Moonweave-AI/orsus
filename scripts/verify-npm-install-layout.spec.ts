@@ -11,29 +11,29 @@ function validLayout(): NpmPackageLock {
   return {
     lockfileVersion: 3,
     packages: {
-      '': { dependencies: { '@moonweaveai/dsh': '0.2.0', 'dsh-previous': 'npm:@moonweaveai/dsh@0.1.0' } },
+      '': { dependencies: { '@moonweaveai/cantilune': '0.2.0', 'dsh-previous': 'npm:@moonweaveai/cantilune@0.1.0' } },
       'node_modules/@moonweaveai/cordis': { version: '4.0.1' },
-      'node_modules/@moonweaveai/dsh': {
+      'node_modules/@moonweaveai/cantilune': {
         version: '0.2.0',
-        dependencies: { '@moonweaveai/dsh-child': '^0.2.0' },
+        dependencies: { '@moonweaveai/cantilune-child': '^0.2.0' },
         peerDependencies: { '@moonweaveai/cordis': '^4.0.1' },
       },
-      'node_modules/@moonweaveai/dsh-child': {
+      'node_modules/@moonweaveai/cantilune-child': {
         version: '0.2.0',
-        dependencies: { '@moonweaveai/dsh-leaf': '^0.2.0' },
+        dependencies: { '@moonweaveai/cantilune-leaf': '^0.2.0' },
       },
-      'node_modules/@moonweaveai/dsh-leaf': { version: '0.2.0' },
+      'node_modules/@moonweaveai/cantilune-leaf': { version: '0.2.0' },
       'node_modules/dsh-previous': {
-        name: '@moonweaveai/dsh',
+        name: '@moonweaveai/cantilune',
         version: '0.1.0',
-        dependencies: { '@moonweaveai/dsh-child': '^0.1.0' },
+        dependencies: { '@moonweaveai/cantilune-child': '^0.1.0' },
         peerDependencies: { '@moonweaveai/cordis': '^4.0.1' },
       },
-      'node_modules/dsh-previous/node_modules/@moonweaveai/dsh-child': {
+      'node_modules/dsh-previous/node_modules/@moonweaveai/cantilune-child': {
         version: '0.1.0',
-        dependencies: { '@moonweaveai/dsh-leaf': '^0.1.0' },
+        dependencies: { '@moonweaveai/cantilune-leaf': '^0.1.0' },
       },
-      'node_modules/dsh-previous/node_modules/@moonweaveai/dsh-leaf': { version: '0.1.0' },
+      'node_modules/dsh-previous/node_modules/@moonweaveai/cantilune-leaf': { version: '0.1.0' },
     },
   }
 }
@@ -41,14 +41,14 @@ function validLayout(): NpmPackageLock {
 describe('npm install layout verifier', () => {
   it('creates two incompatible versions of every DSH package', () => {
     const index: RegistryIndex = new Map([
-      ['@moonweaveai/dsh', new Map([['0.1.1-rc.2', {
-        name: '@moonweaveai/dsh',
+      ['@moonweaveai/cantilune', new Map([['0.1.1-rc.2', {
+        name: '@moonweaveai/cantilune',
         version: '0.1.1-rc.2',
-        dependencies: { '@moonweaveai/dsh-child': '^0.1.1-rc.2' },
+        dependencies: { '@moonweaveai/cantilune-child': '^0.1.1-rc.2' },
         peerDependencies: { '@moonweaveai/cordis': '^4.0.1' },
       }]])],
-      ['@moonweaveai/dsh-child', new Map([['0.1.1-rc.2', {
-        name: '@moonweaveai/dsh-child',
+      ['@moonweaveai/cantilune-child', new Map([['0.1.1-rc.2', {
+        name: '@moonweaveai/cantilune-child',
         version: '0.1.1-rc.2',
       }]])],
       ['@moonweaveai/cordis', new Map([['4.0.1', {
@@ -59,15 +59,15 @@ describe('npm install layout verifier', () => {
 
     const dual = buildDualDshRegistry(index, '0.1.1-rc.2')
 
-    expect([...dual.get('@moonweaveai/dsh')?.keys() ?? []]).toEqual(['0.1.0', '0.2.0'])
-    expect(dual.get('@moonweaveai/dsh')?.get('0.1.0')).toMatchObject({
+    expect([...dual.get('@moonweaveai/cantilune')?.keys() ?? []]).toEqual(['0.1.0', '0.2.0'])
+    expect(dual.get('@moonweaveai/cantilune')?.get('0.1.0')).toMatchObject({
       version: '0.1.0',
-      dependencies: { '@moonweaveai/dsh-child': '^0.1.0' },
+      dependencies: { '@moonweaveai/cantilune-child': '^0.1.0' },
       peerDependencies: { '@moonweaveai/cordis': '^4.0.1' },
     })
-    expect(dual.get('@moonweaveai/dsh')?.get('0.2.0')).toMatchObject({
+    expect(dual.get('@moonweaveai/cantilune')?.get('0.2.0')).toMatchObject({
       version: '0.2.0',
-      dependencies: { '@moonweaveai/dsh-child': '^0.2.0' },
+      dependencies: { '@moonweaveai/cantilune-child': '^0.2.0' },
     })
     expect(dual.get('@moonweaveai/cordis')).toBe(index.get('@moonweaveai/cordis'))
   })
@@ -95,11 +95,11 @@ describe('npm install layout verifier', () => {
   it('rejects an internal edge that crosses release versions', () => {
     const layout = validLayout()
     const packages = { ...layout.packages }
-    Reflect.deleteProperty(packages, 'node_modules/dsh-previous/node_modules/@moonweaveai/dsh-leaf')
+    Reflect.deleteProperty(packages, 'node_modules/dsh-previous/node_modules/@moonweaveai/cantilune-leaf')
 
     expect(() => assertDualDshInstallLayout({ ...layout, packages })).toThrow(
-      'node_modules/dsh-previous/node_modules/@moonweaveai/dsh-child: dependencies '
-      + '@moonweaveai/dsh-leaf resolves to node_modules/@moonweaveai/dsh-leaf@0.2.0, expected 0.1.0',
+      'node_modules/dsh-previous/node_modules/@moonweaveai/cantilune-child: dependencies '
+      + '@moonweaveai/cantilune-leaf resolves to node_modules/@moonweaveai/cantilune-leaf@0.2.0, expected 0.1.0',
     )
   })
 

@@ -1,6 +1,6 @@
 /** Controllable workspace store for registration tests: publish kind caches and observe loads and actions. */
 import { vi } from 'vitest'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /**
  * Create the store surface the Home registration reads at mount time.

@@ -1,6 +1,6 @@
 /** Running Turn clock isolated from the transcript's render cycle. */
 import { memo, useEffect, useState } from 'react'
-import { TextShimmer } from '@moonweaveai/dsh-client-ui-primitives'
+import { TextShimmer } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatRunDuration, LIVE_RUN_CLOCK_INTERVAL_MS } from './message-chrome.ts'
 import { CantiluneStatusMark } from './CantiluneStatusMark.tsx'

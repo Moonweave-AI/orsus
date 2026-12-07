@@ -5,15 +5,15 @@
  * only contributes entries, so no SlotMap merge lives here. Live state
  * arrives through the `hooks` compartment (the framework standard kit binds
  * `feedback` into `useFeedback` and `dialog` into `useDialog`).
- * @module @moonweaveai/dsh-client-ui-message-feedback/client/slots
+ * @module @moonweaveai/cantilune-client-ui-message-feedback/client/slots
  */
 
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRuntime,
-} from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { MessageId } from '@moonweaveai/dsh-api-remotes/client'
-import type { MessageFeedbackItem, MessageFeedbackRating } from '@moonweaveai/dsh-message-feedback/types'
+} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { MessageId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { MessageFeedbackItem, MessageFeedbackRating } from '@moonweaveai/cantilune-message-feedback/types'
 // Type-only: pulls this package's LocaleNamespaceMap merge (the 'feedback' seat).
 import type {} from './locales.ts'
 import type { MessageFeedbackActionResult, MessageFeedbackView } from './controller.ts'

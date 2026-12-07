@@ -1,7 +1,7 @@
 /**
  * Vocabulary shared by charter validation: protected fields, autonomy caps,
  * issue records, and approval verdicts.
- * @module @moonweaveai/dsh-experimental-resident/src/charter-types
+ * @module @moonweaveai/cantilune-experimental-resident/src/charter-types
  */
 
 import type { ActionClass, AutonomyLevel, CharterDraft } from './types.ts'

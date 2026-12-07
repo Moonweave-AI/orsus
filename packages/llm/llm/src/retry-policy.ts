@@ -4,11 +4,11 @@
  * Adapters expose one resolved policy per registered provider route; the
  * optional dsh-llm-retry plugin executes it on the agent's failed-step extension point.
  *
- * @module @moonweaveai/dsh-llm/retry-policy
+ * @module @moonweaveai/cantilune-llm/retry-policy
  */
 
 import z from '@moonweaveai/schemastery'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import { EMPTY_RESPONSE_CODE } from './error.ts'
 
 const DEFAULT_MAX_RETRIES = 5

@@ -5,14 +5,14 @@
  * validates records and emits changes exactly as it does over SQLite, without
  * touching disk. Records are held as JSON text, so values that would not
  * survive a durable medium (dates, `undefined`) fail the same way here.
- * @module @moonweaveai/dsh-agent-loop-testkit/src/memory-storage
+ * @module @moonweaveai/cantilune-agent-loop-testkit/src/memory-storage
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import Storage, { StorageError, storageBackendServiceKey } from '@moonweaveai/dsh-storage'
-import type { KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
-import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
-import type { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import Storage, { StorageError, storageBackendServiceKey } from '@moonweaveai/cantilune-storage'
+import type { KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/cantilune-storage'
+import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
+import type { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 
 interface UnitMedium {
   readonly version: number

@@ -8,13 +8,13 @@ import {
   decodeSeqRanges,
   SessionLogOffset,
   type SessionEvent,
-} from '@moonweaveai/dsh-session'
-import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/dsh-session'
-import { sessionFormatCatalog } from '@moonweaveai/dsh-session-format-catalog'
-import { SessionFormatEventCollector, type SessionFormatArtifactDecoder, type SessionFormatCodec } from '@moonweaveai/dsh-session-format'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '@moonweaveai/dsh-session-format-v0-to-v1'
-import { releasedV2SessionFormatCodec } from '@moonweaveai/dsh-session-format-v1-to-v2'
-import { releasedV3SessionFormatCodec } from '@moonweaveai/dsh-session-format-v2-to-v3'
+} from '@moonweaveai/cantilune-session'
+import type { SessionLogOffset as SessionLogOffsetType } from '@moonweaveai/cantilune-session'
+import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+import { SessionFormatEventCollector, type SessionFormatArtifactDecoder, type SessionFormatCodec } from '@moonweaveai/cantilune-session-format'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v0-to-v1'
+import { releasedV2SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v1-to-v2'
+import { releasedV3SessionFormatCodec } from '@moonweaveai/cantilune-session-format-v2-to-v3'
 
 const historicalCodecs: readonly SessionFormatCodec[] = [
   releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, releasedV2SessionFormatCodec,

@@ -5,57 +5,57 @@
 /:
   en: bd6e5fc50f07893f
   zh: 0ee146674eb01770
-/moonweaveai-dsh-client-web:
-  en: 025f97ba90869936
-  zh: ad75c7768c638f6b
-/moonweaveai-dsh-client-web/summary:
+/moonweaveai-cantilune-client-web:
+  en: 943e8342f31d078e
+  zh: a7db03e047c6e3b1
+/moonweaveai-cantilune-client-web/summary:
   en: 646bd0a246789400
   zh: d875dc0d37f46338
-/moonweaveai-dsh-client-web/table-of-contents:
+/moonweaveai-cantilune-client-web/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-web/use-this-package:
+/moonweaveai-cantilune-client-web/use-this-package:
   en: 8778e166024b9628
   zh: 777d6923db199337
-/moonweaveai-dsh-client-web/use-this-package/what-boot-looks-like:
+/moonweaveai-cantilune-client-web/use-this-package/what-boot-looks-like:
   en: f3b01aa878764e5c
   zh: f02eab65d441bfe0
-/moonweaveai-dsh-client-web/use-this-package/the-boot-page:
+/moonweaveai-cantilune-client-web/use-this-package/the-boot-page:
   en: 1757ef1631612ff5
   zh: d2d3fd0313908c12
-/moonweaveai-dsh-client-web/use-this-package/the-shared-module-table:
+/moonweaveai-cantilune-client-web/use-this-package/the-shared-module-table:
   en: 33b256e108a7bd6a
   zh: 3b2b1368721803b7
-/moonweaveai-dsh-client-web/use-this-package/configuration:
+/moonweaveai-cantilune-client-web/use-this-package/configuration:
   en: 942959cb40ee31a1
   zh: 9c86ac2cf6a13976
-/moonweaveai-dsh-client-web/understand-the-implementation:
+/moonweaveai-cantilune-client-web/understand-the-implementation:
   en: 9556ca6438410146
   zh: 8a60572cb4caa04a
-/moonweaveai-dsh-client-web/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-client-web/understand-the-implementation/design-concept:
   en: e18ec3ae51dcdc3f
   zh: e454da2038979aec
-/moonweaveai-dsh-client-web/understand-the-implementation/two-stage-boot:
+/moonweaveai-cantilune-client-web/understand-the-implementation/two-stage-boot:
   en: fb3cab79c1505627
   zh: 875897afe593aeb3
-/moonweaveai-dsh-client-web/understand-the-implementation/boot-page-mechanics:
+/moonweaveai-cantilune-client-web/understand-the-implementation/boot-page-mechanics:
   en: 83f9195138da9a82
   zh: 135d7da735fb870a
-/moonweaveai-dsh-client-web/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-web/understand-the-implementation/source-map:
   en: 1fe37d3730368e32
   zh: 74c2d6980ce82e21
-/moonweaveai-dsh-client-web/further-exploration:
+/moonweaveai-cantilune-client-web/further-exploration:
   en: f2da70a33bba9086
   zh: a775f6fe309150ea
-/moonweaveai-dsh-client-web/model-experience:
+/moonweaveai-cantilune-client-web/model-experience:
   en: ec17334dcce181f3
   zh: bc8bc6e25ecbf9e8
-/moonweaveai-dsh-client-web/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-web/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-web/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-web/known-limitations-and-deferred-work:
   en: f498ba05d4ea96d5
   zh: c3e57dd8ca9b5bda
-/moonweaveai-dsh-client-web/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-web/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

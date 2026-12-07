@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { MEDIA_TOOL_NAMES, createMediaTools } from '../src/index.ts'
 import { mountMedia, sessionOf, type MountedMedia } from './support.ts'
 

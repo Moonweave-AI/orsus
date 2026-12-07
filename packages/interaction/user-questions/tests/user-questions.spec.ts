@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
 import UserQuestionService, {
   TIMED_WAIT_PARAMETER,
   UserQuestionError,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '@moonweaveai/dsh-user-questions'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-user-questions'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 
 interface QuestionAnswerer {
   ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>

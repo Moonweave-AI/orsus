@@ -1,16 +1,16 @@
 /**
  * Schema-dump entry: inspect the composed profile without applying its plugins.
  * Imports and lazy schema builders execute trusted module code.
- * @module @moonweaveai/dsh/dump-config-schema
+ * @module @moonweaveai/cantilune/dump-config-schema
  */
 
 /* v8 ignore file -- built-bin acceptance drives schema collection and output. */
 
-import { generateConfigSchema, type ConfigSchemaDump } from '@moonweaveai/dsh-app-boot'
+import { generateConfigSchema, type ConfigSchemaDump } from '@moonweaveai/cantilune-app-boot'
 import { collectConfigDumpLayers } from './dump-config.ts'
 import { INSTALL_ANCHOR, prepareProfile } from './profile-boot.ts'
 
-const NAME = 'dsh'
+const NAME = 'cantilune'
 
 /**
  * Print one JSON Schema document; incomplete collection or projection sets exitCode to 1.

@@ -3,7 +3,7 @@ description: "Session-log snapshot support for keyless profile tests: manifests,
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-session-snapshot
+# @moonweaveai/cantilune-session-snapshot
 
 English | [中文](README.zh.md)
 
@@ -38,7 +38,7 @@ import {
   defineAcpSnapshotSuite,
   type Scenario,
   type SnapshotSuiteOptions,
-} from '@moonweaveai/dsh-session-snapshot'
+} from '@moonweaveai/cantilune-session-snapshot'
 
 function snapshotMode(value: string | undefined): SnapshotSuiteOptions['mode'] {
   switch (value) {

@@ -1,9 +1,9 @@
 /** Types for the global command palette. */
 
 import type { ReactNode } from 'react'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { UiHomeCaptureTask } from '@moonweaveai/dsh-experimental-client-ui-home-inbox/client'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { UiHomeCaptureTask } from '@moonweaveai/cantilune-experimental-client-ui-home-inbox/client'
 
 /** Palette sections in display order. */
 export const PALETTE_SECTIONS = ['navigate', 'create', 'commands', 'search'] as const

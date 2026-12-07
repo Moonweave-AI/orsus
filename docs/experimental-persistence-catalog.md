@@ -13,6 +13,6 @@ Shared Session event declarations and resolved schemas appear in the [Session pe
 
 | Record | Owner | Purpose | Payload and source |
 |---|---|---|---|
-| `plugin:taint/observed` | `@moonweaveai/dsh-experimental-taint` | A tool result or producer lowered the Session's taint level; the record carries labels, never content. | <code>TaintObservedRecord</code> · [`packages/experimental/taint/src/types.ts`](../packages/experimental/taint/src/types.ts) |
-| `plugin:translator/request` | `@moonweaveai/dsh-experimental-translator` | Provider-independent translation input, retained before dispatch. | <code>TranslationRequestRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |
-| `plugin:translator/result` | `@moonweaveai/dsh-experimental-translator` | Successful translation, retained before it is returned to the consumer. | <code>TranslationResultRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |
+| `plugin:taint/observed` | `@moonweaveai/cantilune-experimental-taint` | A tool result or producer lowered the Session's taint level; the record carries labels, never content. | <code>TaintObservedRecord</code> · [`packages/experimental/taint/src/types.ts`](../packages/experimental/taint/src/types.ts) |
+| `plugin:translator/request` | `@moonweaveai/cantilune-experimental-translator` | Provider-independent translation input, retained before dispatch. | <code>TranslationRequestRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |
+| `plugin:translator/result` | `@moonweaveai/cantilune-experimental-translator` | Successful translation, retained before it is returned to the consumer. | <code>TranslationResultRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |

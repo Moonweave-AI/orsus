@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { PromptAssembly, TOOL_ORDER_REST } from '@moonweaveai/dsh-system-prompt'
-import type { ToolSchema } from '@moonweaveai/dsh-llm'
+import SystemPrompt, { PromptAssembly, TOOL_ORDER_REST } from '@moonweaveai/cantilune-system-prompt'
+import type { ToolSchema } from '@moonweaveai/cantilune-llm'
 
 function tool(name: string, description = name): ToolSchema {
   return { name, description, parameters: { type: 'object', properties: {} } }

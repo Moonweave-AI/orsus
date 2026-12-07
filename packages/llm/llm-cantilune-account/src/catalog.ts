@@ -1,9 +1,9 @@
 /** Credential-scoped `/models` cache with single-flight loads, background refresh, and last-known-good retention. */
 import { createHash } from 'node:crypto'
-import { deadline } from '@moonweaveai/dsh-timeout'
+import { deadline } from '@moonweaveai/cantilune-timeout'
 import type { CatalogSettings } from './config.ts'
-import { LISTING_TIMEOUT } from '@moonweaveai/dsh-llm-cantilune'
-import type { ModelListing } from '@moonweaveai/dsh-llm-cantilune'
+import { LISTING_TIMEOUT } from '@moonweaveai/cantilune-llm-cantilune'
+import type { ModelListing } from '@moonweaveai/cantilune-llm-cantilune'
 
 /** Host-owned inputs of one catalog instance. */
 export interface CatalogDependencies {

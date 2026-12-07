@@ -1,6 +1,6 @@
 /**
  * Id helpers of the work kinds.
- * @module @moonweaveai/dsh-experimental-workspace-work/ids
+ * @module @moonweaveai/cantilune-experimental-workspace-work/ids
  */
 
 import { randomUUID } from 'node:crypto'

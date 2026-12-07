@@ -1,7 +1,7 @@
 /**
  * Cordis host service (`ctx.entityRefs`) for extensible entity-reference prefix rules, URI parsing/formatting,
  * and lossless prose reference scanning.
- * @module @moonweaveai/dsh-entity-ref
+ * @module @moonweaveai/cantilune-entity-ref
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
@@ -20,6 +20,7 @@ import {
 export {
   DEFAULT_ENTITY_PREFIX_RULES,
   ENTITY_URI_SCHEME,
+  LEGACY_ENTITY_URI_SCHEME,
   entityRefKey,
   extractEntityRefs,
   formatEntityMarkdownLink,
@@ -84,7 +85,7 @@ export class EntityRefRegistry extends Service {
   }
 
   /**
-   * Scan text using all registered prefix rules alongside `dsh://` URIs, Markdown links, and wikilinks.
+   * Scan text using all registered prefix rules alongside `cantilune://` (and legacy `dsh://`) URIs, Markdown links, and wikilinks.
    * @param text - prose or Markdown document.
    * @returns lossless non-overlapping matches.
    */
@@ -102,7 +103,7 @@ export class EntityRefRegistry extends Service {
   }
 
   /**
-   * Parse one `dsh://<kind>/<id>` URI.
+   * Parse one `cantilune://<kind>/<id>` (or legacy `dsh://`) URI.
    * @param raw - raw URI string.
    * @returns parsed components, or undefined when invalid.
    */
@@ -111,7 +112,7 @@ export class EntityRefRegistry extends Service {
   }
 
   /**
-   * Format one canonical `dsh://<kind>/<id>` URI.
+   * Format one canonical `cantilune://<kind>/<id>` URI.
    * @param ref - entity target fields.
    * @returns canonical URI string.
    */

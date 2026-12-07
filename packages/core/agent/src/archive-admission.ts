@@ -4,12 +4,12 @@
  * archived with its work. Installed by the registry's constructor, so it
  * answers for every Agent the registry publishes.
  *
- * @module @moonweaveai/dsh-agent
+ * @module @moonweaveai/cantilune-agent
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { SessionActivity } from '@moonweaveai/dsh-workspace'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
 import type { Agent } from './types.ts'
 
 /**

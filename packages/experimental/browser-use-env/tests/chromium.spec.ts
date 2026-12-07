@@ -2,7 +2,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { BrowserEnvironmentError } from '../src/errors.ts'
 import { EnvironmentBrowser } from '../src/chromium.ts'
 import { PROFILE_POLICY } from '../src/policy.ts'

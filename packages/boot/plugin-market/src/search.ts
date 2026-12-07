@@ -1,8 +1,8 @@
 /** Filtering, fuzzy text matching, and ordering of one validated index's plugins. */
 import MiniSearch from 'minisearch'
-import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
-import type { MarketDeclaration, MarketIndex, MarketPlugin } from '@moonweaveai/dsh-plugin-market-index'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
+import type { MarketDeclaration, MarketIndex, MarketPlugin } from '@moonweaveai/cantilune-plugin-market-index'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { MarketQuery } from './types.ts'
 
 /**

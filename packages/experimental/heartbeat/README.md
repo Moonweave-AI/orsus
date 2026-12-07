@@ -3,7 +3,7 @@ description: "Heartbeat v2 for resident agents: a charter heartbeat section, lig
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-heartbeat
+# @moonweaveai/cantilune-experimental-heartbeat
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ A resident wakes on its own schedule, looks at a short agenda, and speaks only w
 
 ### When to choose it
 
-Choose this package to give residents a routine that costs little when nothing happens. Load it after `@moonweaveai/dsh-experimental-duty`, `@moonweaveai/dsh-experimental-resident`, and `@moonweaveai/dsh-storage-domain`. It reads memory when `@moonweaveai/dsh-experimental-memory` is mounted. A resident runs ticks only when its charter has a `heartbeat` section and a duty with a `heartbeat` trigger whose topic key template is `{topicHint}`.
+Choose this package to give residents a routine that costs little when nothing happens. Load it after `@moonweaveai/cantilune-experimental-duty`, `@moonweaveai/cantilune-experimental-resident`, and `@moonweaveai/cantilune-storage-domain`. It reads memory when `@moonweaveai/cantilune-experimental-memory` is mounted. A resident runs ticks only when its charter has a `heartbeat` section and a duty with a `heartbeat` trigger whose topic key template is `{topicHint}`.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-heartbeat'
+- name: '@moonweaveai/cantilune-experimental-heartbeat'
   config:
     intervalMinutes: 30
     jitterMinutes: 5
@@ -80,7 +80,7 @@ Every field is optional and an empty `heartbeat: {}` turns the routine on with t
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import '@moonweaveai/dsh-experimental-heartbeat'
+import '@moonweaveai/cantilune-experimental-heartbeat'
 
 declare const ctx: Context
 

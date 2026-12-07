@@ -3,7 +3,7 @@ description: "The sandbox-consuming Bash executor for deployments and maintainer
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-bash-sandbox
+# @moonweaveai/cantilune-bash-sandbox
 
 English | [中文](README.zh.md)
 
@@ -45,14 +45,14 @@ The executor takes no sandbox configuration of its own: the default mode and wor
 
 ```yaml
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'
+  name: '@moonweaveai/cantilune-sandbox-policy'
   config:
     mode: read-only
     workspaceRoot: !!js process.cwd() # fallback for calls without a session cwd
 - id: bash
-  name: '@moonweaveai/dsh-bash-sandbox'
+  name: '@moonweaveai/cantilune-bash-sandbox'
 ```
 
 ### Denials are result facts

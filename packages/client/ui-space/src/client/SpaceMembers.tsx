@@ -4,10 +4,10 @@ import {
   Button, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
   IconCopyOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
   type MenuEntry,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { SpaceJoin } from './SpaceJoin.tsx'
 import flowCss from './SpaceManagementFlows.module.css'
 import type { SpaceActions } from './store.ts'

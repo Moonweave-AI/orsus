@@ -1,8 +1,8 @@
 /** Explicit Teams discussion references reuse the normal composer and its permission-checked codec. */
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { SessionInput } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
-import { teamTasks } from '@moonweaveai/dsh-space/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionInput } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import { teamTasks } from '@moonweaveai/cantilune-space/types'
 import { contentReferenceMention } from './conversation-references.ts'
 import type { TeamAssistantSelection } from './SpaceTeamContext.tsx'
 import type { SpaceScreen } from './store.ts'

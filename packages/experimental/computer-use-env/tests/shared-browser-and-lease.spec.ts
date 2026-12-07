@@ -4,24 +4,24 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
 import {
   Config as BrowserConfig,
   createBrowserEnvironmentPlugin,
   residentProfileDir,
-} from '@moonweaveai/dsh-experimental-browser-use-env'
+} from '@moonweaveai/cantilune-experimental-browser-use-env'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { createRig as createBrowserRig, type Rig as BrowserRig } from '../../browser-use-env/tests/support/harness.ts'
 import { fakeWorld as fakeBrowserWorld, type FakeWorld as FakeBrowserWorld } from '../../browser-use-env/tests/support/fake-world.ts'
 import { Config, createComputerEnvironmentPlugin, isBrowserSelector } from '../src/index.ts'

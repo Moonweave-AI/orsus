@@ -1,12 +1,12 @@
 /** Shared test harness: real Cordis context with evidence ledger, optional verifier registry, and deterministic fake environment ports. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import * as verifyPlugin from '@moonweaveai/dsh-experimental-verify'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/dsh-util-time'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import * as verifyPlugin from '@moonweaveai/cantilune-experimental-verify'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { systemClock, type Clock, type ClockCallback, type TimerHandle } from '@moonweaveai/cantilune-util-time'
 import {
   Config,
   EvolveError,

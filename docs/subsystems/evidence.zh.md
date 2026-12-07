@@ -2,7 +2,7 @@
 
 [English](evidence.md) | 中文
 
-证据子系统（`ctx.evidence`，由 [`@moonweaveai/dsh-experimental-evidence`](../../packages/experimental/evidence/README.zh.md) 提供）记录每条主张的来历。主张引用来源，来源记录读了什么、在哪里读到，`result` 主张还需要一个持有完整可复现元组的运行。账本背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
+证据子系统（`ctx.evidence`，由 [`@moonweaveai/cantilune-experimental-evidence`](../../packages/experimental/evidence/README.zh.md) 提供）记录每条主张的来历。主张引用来源，来源记录读了什么、在哪里读到，`result` 主张还需要一个持有完整可复现元组的运行。账本背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
 <a id="records-and-storage-domain"></a>
 ## 记录与存储域

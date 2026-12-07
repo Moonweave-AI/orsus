@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { DynamicCordisLivePackage } from '@moonweaveai/dsh-cordis-client-runner/client'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+import type { DynamicCordisLivePackage } from '@moonweaveai/cantilune-cordis-client-runner/client'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import type {
   CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId,
   DynamicCordisInventoryRow,

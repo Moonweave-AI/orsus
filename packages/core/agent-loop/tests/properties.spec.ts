@@ -11,16 +11,16 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import { createUserMessage, LlmAdapter } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import { createUserMessage, LlmAdapter } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
 
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import fc from 'fast-check'
 
 /** A never-exhausting adapter: every model call returns the same short reply. */

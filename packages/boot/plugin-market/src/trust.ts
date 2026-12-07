@@ -1,8 +1,8 @@
 /** Publisher signature verification and the risk tags derived from verified permissions. */
 import { verify } from 'node:crypto'
-import type { DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
-import type { MarketVersion } from '@moonweaveai/dsh-plugin-market-index'
-import type { PublisherKeys } from '@moonweaveai/dsh-plugin-manager/signature'
+import type { DshPermissionsManifest } from '@moonweaveai/cantilune-package-manifest'
+import type { MarketVersion } from '@moonweaveai/cantilune-plugin-market-index'
+import type { PublisherKeys } from '@moonweaveai/cantilune-plugin-manager/signature'
 import type { MarketRiskTag, MarketTrust } from './types.ts'
 
 /**

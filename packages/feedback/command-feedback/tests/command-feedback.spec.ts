@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent, AgentStatus } from '@moonweaveai/dsh-agent'
-import CommandRuntime from '@moonweaveai/dsh-commands'
-import SessionStore, { foldSurface, Session, SessionId } from '@moonweaveai/dsh-session'
-import * as commandFeedback from '@moonweaveai/dsh-command-feedback'
-import type { FeedbackRecord } from '@moonweaveai/dsh-command-feedback/types'
-import { remoteMethods } from '@moonweaveai/dsh-typert-protocol'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentStatus } from '@moonweaveai/cantilune-agent'
+import CommandRuntime from '@moonweaveai/cantilune-commands'
+import SessionStore, { foldSurface, Session, SessionId } from '@moonweaveai/cantilune-session'
+import * as commandFeedback from '@moonweaveai/cantilune-command-feedback'
+import type { FeedbackRecord } from '@moonweaveai/cantilune-command-feedback/types'
+import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 const { USER_ID, getOrCreateAnonymousUserId } = vi.hoisted(() => {
   const USER_ID = '01234567-89ab-4cde-8f01-23456789abcd'
   return { USER_ID, getOrCreateAnonymousUserId: vi.fn(() => USER_ID) }
 })
 
-vi.mock('@moonweaveai/dsh-anonymous-user-id', () => ({
+vi.mock('@moonweaveai/cantilune-anonymous-user-id', () => ({
   getOrCreateAnonymousUserId,
 }))
 
@@ -85,7 +85,7 @@ function feedbackTexts(session: Session): (string | undefined)[] {
   return feedbackRecords(session).map(record => record.text)
 }
 
-describe('@moonweaveai/dsh-command-feedback registration', () => {
+describe('@moonweaveai/cantilune-command-feedback registration', () => {
   it('registers one global command with Loader-safe exports and disposes it', async () => {
     const test = await harness()
     expect(commandFeedback.name).toBe('command-feedback')
@@ -95,7 +95,7 @@ describe('@moonweaveai/dsh-command-feedback registration', () => {
     expect(loader.unwrapExports(commandFeedback)).toBe(commandFeedback)
 
     expect(test.ctx.commands.list(test.agent)).toContainEqual({
-      definitionId: '@moonweaveai/dsh-command-feedback',
+      definitionId: '@moonweaveai/cantilune-command-feedback',
       name: 'feedback',
       description: 'Record feedback about this session',
       input: { hint: '<text>' },

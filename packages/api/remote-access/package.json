@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-remote-access",
+  "name": "@moonweaveai/cantilune-api-remote-access",
   "description": "Method-level Remote access control for non-owner Peers and the per-Peer access snapshot",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -37,14 +37,14 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "external": [
-        "@moonweaveai/dsh-api-gateway/client"
+        "@moonweaveai/cantilune-api-gateway/client"
       ],
       "inject": [
-        "@moonweaveai/dsh-api-gateway",
-        "@moonweaveai/dsh-client-ui-renderer"
+        "@moonweaveai/cantilune-api-gateway",
+        "@moonweaveai/cantilune-client-ui-renderer"
       ],
       "platform": "web"
     }
@@ -65,7 +65,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
     "zod": "4.4.3"
   },
   "peerDependencies": {
@@ -73,11 +73,11 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*"
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*"
   }
 }

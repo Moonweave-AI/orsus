@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type {
   SessionAreaProps, StandardSourceBinding,
-} from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-slots'
 
 /**
  * Render the selected Session body or its empty branch.

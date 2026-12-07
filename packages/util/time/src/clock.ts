@@ -2,9 +2,9 @@
  * Clock port: the one seam through which time-driven code reads the current
  * instant and schedules timers, so tests substitute a deterministic clock
  * without patching `globalThis`. {@link systemClock} is the platform
- * implementation; `createFakeClock` in `@moonweaveai/dsh-agent-loop-testkit`
+ * implementation; `createFakeClock` in `@moonweaveai/cantilune-agent-loop-testkit`
  * implements the same {@link Clock} contract.
- * @module @moonweaveai/dsh-util-time/src/clock
+ * @module @moonweaveai/cantilune-util-time/src/clock
  */
 
 /**

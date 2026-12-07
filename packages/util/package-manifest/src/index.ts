@@ -1,6 +1,6 @@
 /**
  * Public package manifest and plugin display types, and the pure permission helpers.
- * @module @moonweaveai/dsh-package-manifest
+ * @module @moonweaveai/cantilune-package-manifest
  */
 
 export type {

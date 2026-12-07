@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
-import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '@moonweaveai/dsh-llm'
+import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '@moonweaveai/cantilune-llm'
 import type {
   AlwaysRetryPolicyConfig,
   BackoffConfig,
@@ -10,16 +10,16 @@ import type {
   ResolvedRetryPolicy,
   RetryPolicyConfig,
   StreamChunk,
-} from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session'
-import type { LlmRetryEventData } from '@moonweaveai/dsh-llm-retry/types'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent, RequestErrorAction } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
+} from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session'
+import type { LlmRetryEventData } from '@moonweaveai/cantilune-llm-retry/types'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent, RequestErrorAction } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
 import * as retry from '../src/index.ts'
 
 type ScriptEntry = Error | Iterable<StreamChunk> | AsyncIterable<StreamChunk>

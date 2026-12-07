@@ -1,6 +1,6 @@
 # Paging and unavailable-service guidance through the shipped Office viewer.
 - id: workspace-files
-  name: '@moonweaveai/dsh-api-workspace-files'
+  name: '@moonweaveai/cantilune-api-workspace-files'
   config:
     maxLines: 64
 - id: office-to-pdf

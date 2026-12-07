@@ -2,13 +2,13 @@
 # wires evidence, render/look, evolve for parameter search, and the build pack plugin itself.
 - insert:
     - id: pack-build-evidence
-      name: '@moonweaveai/dsh-experimental-evidence'
+      name: '@moonweaveai/cantilune-experimental-evidence'
       disabled: !!js "Boolean(ctx.get('evidence'))"
     - id: pack-build-render
-      name: '@moonweaveai/dsh-experimental-render'
+      name: '@moonweaveai/cantilune-experimental-render'
       disabled: !!js "Boolean(ctx.get('render'))"
     - id: pack-build-evolve
-      name: '@moonweaveai/dsh-experimental-evolve'
+      name: '@moonweaveai/cantilune-experimental-evolve'
       disabled: !!js "Boolean(ctx.get('evolve'))"
     - id: pack-build
-      name: '@moonweaveai/dsh-experimental-pack-build'
+      name: '@moonweaveai/cantilune-experimental-pack-build'

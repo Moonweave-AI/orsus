@@ -9,18 +9,18 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { TestRemote } from '@moonweaveai/dsh-client-test-runtime'
-import { remoteDefaultResponses } from '@moonweaveai/dsh-client-test-runtime/src/assembly/remote-default-responses.ts'
-import { RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { CommandDecoration, PopupSelectSpec } from '@moonweaveai/dsh-client-ui-commands/client'
-import { PopupSelectController } from '@moonweaveai/dsh-client-ui-commands/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
+import { remoteDefaultResponses } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/remote-default-responses.ts'
+import { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { CommandDecoration, PopupSelectSpec } from '@moonweaveai/cantilune-client-ui-commands/client'
+import { PopupSelectController } from '@moonweaveai/cantilune-client-ui-commands/client'
 import type {
   PermissionCatalog, PermissionSelection,
-} from '@moonweaveai/dsh-permission-presets/client'
+} from '@moonweaveai/cantilune-permission-presets/client'
 import {
   PermissionRow, type PermissionRowInjected,
 } from '../src/client/PermissionRow.tsx'

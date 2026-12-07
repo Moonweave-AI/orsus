@@ -1,25 +1,25 @@
-import { createUserMessage, createMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import { createUserMessage, createMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { Session, SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { Session, SessionEvent, SessionHeader, SessionId as SessionIdType } from '@moonweaveai/cantilune-session'
 import SessionPersistence, {
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '@moonweaveai/dsh-session-persistence'
+} from '@moonweaveai/cantilune-session-persistence'
 import type {
   SessionAccess,
   SessionHandle,
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
-} from '@moonweaveai/dsh-session-persistence'
-import { type SessionQueryErrorCode } from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-persistence'
+import { type SessionQueryErrorCode } from '@moonweaveai/cantilune-session-query'
 import { TestSessionQueryEngine } from './test-service.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

@@ -7,21 +7,21 @@
  * Registrations outlive producer and controller fibers. Agent or service
  * disposal cancels live work and awaits compliant producers; a throwing
  * teardown cancel force-fails only the record and reports a possible orphan.
- * @module @moonweaveai/dsh-jobs-local
+ * @module @moonweaveai/cantilune-jobs-local
  */
 
 import { randomUUID } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ScopedLayers, scopeOf } from '@moonweaveai/dsh-scope'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { deadline, timeoutOf } from '@moonweaveai/dsh-timeout'
-import { JobRegistry, JobId } from '@moonweaveai/dsh-jobs'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ScopedLayers, scopeOf } from '@moonweaveai/cantilune-scope'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { JobRegistry, JobId } from '@moonweaveai/cantilune-jobs'
 import type {
   JobAppendOptions, JobContentBlock, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
   JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus, JobToolCall, JobView,
-} from '@moonweaveai/dsh-jobs'
+} from '@moonweaveai/cantilune-jobs'
 export { startFileWatchJob } from './file-watch.ts'
 export type { FileWatcher, FileWatchOpen, FileWatchSpec } from './file-watch.ts'
 import { JobEventHub, JobLayer } from './events.ts'
@@ -127,7 +127,7 @@ function isTerminal(status: JobStatus): boolean {
 
 /**
  * The in-memory `jobs` registry. See the Service Definition contract in
- * `@moonweaveai/dsh-jobs` for the ownership, isolation, and lifecycle
+ * `@moonweaveai/cantilune-jobs` for the ownership, isolation, and lifecycle
  * semantics this implementation honors.
  */
 export class LocalJobRegistry extends JobRegistry {
@@ -210,7 +210,7 @@ export class LocalJobRegistry extends JobRegistry {
   start(spec: JobSpec): JobId {
     const owner = this.resolveOwner(spec.owner)
     if (!this.servesOwner(owner)) {
-      throw new Error('background jobs unavailable: no job controller serves this agent (load @moonweaveai/dsh-tool-jobs in its composition)')
+      throw new Error('background jobs unavailable: no job controller serves this agent (load @moonweaveai/cantilune-tool-jobs in its composition)')
     }
     if (spec.kind.length === 0) throw new Error('invalid job kind: expected a non-empty string')
     if (spec.label.length === 0) throw new Error('invalid job label: expected a non-empty string')
@@ -366,7 +366,7 @@ export class LocalJobRegistry extends JobRegistry {
     if (session === undefined) return undefined
     const agents = this.selfCtx.get('agents')
     if (agents === undefined) {
-      throw new Error('background job ownership requires the agent registry (load @moonweaveai/dsh-agent)')
+      throw new Error('background job ownership requires the agent registry (load @moonweaveai/cantilune-agent)')
     }
     const owner = agents.get(session)
     if (owner === undefined) {

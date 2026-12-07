@@ -1,10 +1,10 @@
 /** Session events, Remote request values, and projection state of the MCP Apps host. */
 
-import type {} from '@moonweaveai/dsh-typert-protocol'
-import type { FileAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type {} from '@moonweaveai/cantilune-typert-protocol'
+import type { FileAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Content type that marks an MCP resource as an MCP Apps HTML document. */
 export type McpAppMimeType = 'text/html;profile=mcp-app'
@@ -73,7 +73,7 @@ export interface McpAppCallRecord {
   suppressed?: number
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /** An MCP tool result carried an MCP Apps HTML resource, stored as a durable attachment. */
     'mcp-apps/resource': McpAppResourceRecord
@@ -88,7 +88,7 @@ export interface McpAppsProjectionState {
   resources: McpAppResourceRecord[]
 }
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** UI resources received in this Session, for Remote reads. */
     mcpApps: McpAppsProjectionState
@@ -156,7 +156,7 @@ export type McpAppCallResult =
   | { ok: true; result: McpAppCallToolResult }
   | { ok: false; code: McpAppRefusalCode; message: string }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The app or its stored document could not be read; the message omits storage details. */
     'mcpApps/unavailable': Record<string, never>

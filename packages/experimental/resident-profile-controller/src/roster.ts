@@ -1,14 +1,14 @@
 /**
  * Organization members as the viewer may see them: humans and agents with zero or more current roles.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/roster
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/roster
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-budget'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-org'
-import type { MemberRef, ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/cantilune-experimental-budget'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-org'
+import type { MemberRef, ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-space'
 import type { RosterRole } from './types.ts'
 
 /**

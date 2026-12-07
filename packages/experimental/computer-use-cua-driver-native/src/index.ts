@@ -1,17 +1,17 @@
 /**
  * Computer use through the in-process Cua Driver native SDK and its own tools.
- * @module @moonweaveai/dsh-experimental-computer-use-cua-driver-native
+ * @module @moonweaveai/cantilune-experimental-computer-use-cua-driver-native
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
-import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
+import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
+import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
 import { z } from 'zod'
 import type { CuaDriver as NativeDriver } from '@trycua/cua-driver'
-import type {} from '@moonweaveai/dsh-computer-use'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-computer-use'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-tools'
 
 /** Cordis plugin identity for the native Cua Driver provider. */
 export const name = 'experimental-computer-use-cua-driver-native'
@@ -117,7 +117,7 @@ export async function apply(ctx: Context): Promise<void> {
       inner.tools.register(definition)
       const isRead = /^(?:get_|list_|screenshot|snapshot|read_)/.test(tool.name)
       inner.tools.attestEffect(definition, {
-        plugin: '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
+        plugin: '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
         effect: isRead ? 'read' : 'write',
       })
     }

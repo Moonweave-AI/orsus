@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** Graph source navigation through the Space panel's Client injection and Remote connection. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { SpaceProjectFileValue, SpaceResolvedContentReference } from '@moonweaveai/dsh-api-space-controller/types'
-import type { DataObject, DataReference, DataResult } from '@moonweaveai/dsh-data-tree/types'
-import { usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
-import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { SpaceProjectFileValue, SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { DataObject, DataReference, DataResult } from '@moonweaveai/cantilune-data-tree/types'
+import { usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
 import { en } from '../src/client/locales.ts'
 import { projectScope, projectTabKey } from '../src/client/project.ts'
 import { api } from './space-api.ts'
@@ -16,7 +16,7 @@ import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
 const source: DataReference = {
   target: { sourceKind: 'files', scopeId: 'mounted-source', objectId: 'stable-file' }, selection: { mode: 'current' },
 }

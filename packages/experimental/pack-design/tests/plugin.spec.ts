@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import type { ToolClassifier } from '@moonweaveai/dsh-experimental-autonomy'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolClassifier } from '@moonweaveai/cantilune-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { describe, expect, it } from 'vitest'
 import {
   apply,

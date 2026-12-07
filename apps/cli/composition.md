@@ -8,301 +8,301 @@ The dsh-base bundle patch shared by the web, headless, sdk, and acp profiles; th
 ```mermaid
 flowchart LR
   cfg["packages/bundle/base/cordis.patch.yml<br/>cordis.yml"]
-  plugin_dsh_base_tool_plugin_manager["tool-plugin-manager<br/>@moonweaveai/dsh-plugin-manager/tools"]
+  plugin_dsh_base_tool_plugin_manager["tool-plugin-manager<br/>@moonweaveai/cantilune-plugin-manager/tools"]
   cfg --> plugin_dsh_base_tool_plugin_manager
-  plugin_dsh_base_plugin_manager["plugin-manager<br/>@moonweaveai/dsh-plugin-manager"]
+  plugin_dsh_base_plugin_manager["plugin-manager<br/>@moonweaveai/cantilune-plugin-manager"]
   cfg --> plugin_dsh_base_plugin_manager
   plugin_dsh_base_timer["timer<br/>@moonweaveai/cordis-plugin-timer"]
   cfg --> plugin_dsh_base_timer
-  plugin_dsh_base_hmr["hmr<br/>@moonweaveai/dsh-hmr"]
+  plugin_dsh_base_hmr["hmr<br/>@moonweaveai/cantilune-hmr"]
   cfg --> plugin_dsh_base_hmr
-  plugin_dsh_base_llm["llm<br/>@moonweaveai/dsh-llm"]
+  plugin_dsh_base_llm["llm<br/>@moonweaveai/cantilune-llm"]
   cfg --> plugin_dsh_base_llm
-  plugin_dsh_base_cantilune_llm_api_extensions["cantilune-llm-api-extensions<br/>@moonweaveai/dsh-cantilune-llm-api-extensions"]
+  plugin_dsh_base_cantilune_llm_api_extensions["cantilune-llm-api-extensions<br/>@moonweaveai/cantilune-cantilune-llm-api-extensions"]
   cfg --> plugin_dsh_base_cantilune_llm_api_extensions
-  plugin_dsh_base_session["session<br/>@moonweaveai/dsh-session"]
+  plugin_dsh_base_session["session<br/>@moonweaveai/cantilune-session"]
   cfg --> plugin_dsh_base_session
-  plugin_dsh_base_session_log_cantilune["session-log-cantilune<br/>@moonweaveai/dsh-session-log-cantilune"]
+  plugin_dsh_base_session_log_cantilune["session-log-cantilune<br/>@moonweaveai/cantilune-session-log-cantilune"]
   cfg --> plugin_dsh_base_session_log_cantilune
-  plugin_dsh_base_typert["typert<br/>@moonweaveai/dsh-typert-registry"]
+  plugin_dsh_base_typert["typert<br/>@moonweaveai/cantilune-typert-registry"]
   cfg --> plugin_dsh_base_typert
-  plugin_dsh_base_typert_loader["typert-loader<br/>@moonweaveai/dsh-typert-loader"]
+  plugin_dsh_base_typert_loader["typert-loader<br/>@moonweaveai/cantilune-typert-loader"]
   cfg --> plugin_dsh_base_typert_loader
-  plugin_dsh_base_typert_gateway["typert-gateway<br/>@moonweaveai/dsh-api-gateway"]
+  plugin_dsh_base_typert_gateway["typert-gateway<br/>@moonweaveai/cantilune-api-gateway"]
   cfg --> plugin_dsh_base_typert_gateway
-  plugin_dsh_base_remote_access["remote-access<br/>@moonweaveai/dsh-api-remote-access"]
+  plugin_dsh_base_remote_access["remote-access<br/>@moonweaveai/cantilune-api-remote-access"]
   cfg --> plugin_dsh_base_remote_access
-  plugin_dsh_base_session_title["session-title<br/>@moonweaveai/dsh-session-title"]
+  plugin_dsh_base_session_title["session-title<br/>@moonweaveai/cantilune-session-title"]
   cfg --> plugin_dsh_base_session_title
-  plugin_dsh_base_session_title_llm["session-title-llm<br/>@moonweaveai/dsh-session-title-first-prompt-llm"]
+  plugin_dsh_base_session_title_llm["session-title-llm<br/>@moonweaveai/cantilune-session-title-first-prompt-llm"]
   cfg --> plugin_dsh_base_session_title_llm
-  plugin_dsh_base_user_questions["user-questions<br/>@moonweaveai/dsh-user-questions"]
+  plugin_dsh_base_user_questions["user-questions<br/>@moonweaveai/cantilune-user-questions"]
   cfg --> plugin_dsh_base_user_questions
-  plugin_dsh_base_agent["agent<br/>@moonweaveai/dsh-agent"]
+  plugin_dsh_base_agent["agent<br/>@moonweaveai/cantilune-agent"]
   cfg --> plugin_dsh_base_agent
-  plugin_dsh_base_plugin_package_inventory_cantilune["plugin-package-inventory-cantilune<br/>@moonweaveai/dsh-plugin-package-inventory-cantilune"]
+  plugin_dsh_base_plugin_package_inventory_cantilune["plugin-package-inventory-cantilune<br/>@moonweaveai/cantilune-plugin-package-inventory-cantilune"]
   cfg --> plugin_dsh_base_plugin_package_inventory_cantilune
-  plugin_dsh_base_agent_default_model["agent-default-model<br/>@moonweaveai/dsh-agent-default-model"]
+  plugin_dsh_base_agent_default_model["agent-default-model<br/>@moonweaveai/cantilune-agent-default-model"]
   cfg --> plugin_dsh_base_agent_default_model
-  plugin_dsh_base_jobs["jobs<br/>@moonweaveai/dsh-jobs-local"]
+  plugin_dsh_base_jobs["jobs<br/>@moonweaveai/cantilune-jobs-local"]
   cfg --> plugin_dsh_base_jobs
-  plugin_dsh_base_llm_retry["llm-retry<br/>@moonweaveai/dsh-llm-retry"]
+  plugin_dsh_base_llm_retry["llm-retry<br/>@moonweaveai/cantilune-llm-retry"]
   cfg --> plugin_dsh_base_llm_retry
-  plugin_dsh_base_config_editor["config-editor<br/>@moonweaveai/dsh-config-editor"]
+  plugin_dsh_base_config_editor["config-editor<br/>@moonweaveai/cantilune-config-editor"]
   cfg --> plugin_dsh_base_config_editor
-  plugin_dsh_base_settings["settings<br/>@moonweaveai/dsh-settings"]
+  plugin_dsh_base_settings["settings<br/>@moonweaveai/cantilune-settings"]
   cfg --> plugin_dsh_base_settings
-  plugin_dsh_base_authorization["authorization<br/>@moonweaveai/dsh-authorization"]
+  plugin_dsh_base_authorization["authorization<br/>@moonweaveai/cantilune-authorization"]
   cfg --> plugin_dsh_base_authorization
-  plugin_dsh_base_cantilune_account["cantilune-account<br/>@moonweaveai/dsh-cantilune-account-platform"]
+  plugin_dsh_base_cantilune_account["cantilune-account<br/>@moonweaveai/cantilune-cantilune-account-platform"]
   cfg --> plugin_dsh_base_cantilune_account
-  plugin_dsh_base_credentials["credentials<br/>@moonweaveai/dsh-credentials-local"]
+  plugin_dsh_base_credentials["credentials<br/>@moonweaveai/cantilune-credentials-local"]
   cfg --> plugin_dsh_base_credentials
-  plugin_dsh_base_llm_pi_ai["llm-pi-ai<br/>@moonweaveai/dsh-llm-pi-ai"]
+  plugin_dsh_base_llm_pi_ai["llm-pi-ai<br/>@moonweaveai/cantilune-llm-pi-ai"]
   cfg --> plugin_dsh_base_llm_pi_ai
-  plugin_dsh_base_session_persistence_jsonl["session-persistence-jsonl<br/>@moonweaveai/dsh-session-persistence-jsonl"]
+  plugin_dsh_base_session_persistence_jsonl["session-persistence-jsonl<br/>@moonweaveai/cantilune-session-persistence-jsonl"]
   cfg --> plugin_dsh_base_session_persistence_jsonl
-  plugin_dsh_base_attachment_local["attachment-local<br/>@moonweaveai/dsh-attachment-local"]
+  plugin_dsh_base_attachment_local["attachment-local<br/>@moonweaveai/cantilune-attachment-local"]
   cfg --> plugin_dsh_base_attachment_local
-  plugin_dsh_base_session_query_sqlite["session-query-sqlite<br/>@moonweaveai/dsh-session-query-sqlite"]
+  plugin_dsh_base_session_query_sqlite["session-query-sqlite<br/>@moonweaveai/cantilune-session-query-sqlite"]
   cfg --> plugin_dsh_base_session_query_sqlite
-  plugin_dsh_base_working_directory["working-directory<br/>@moonweaveai/dsh-working-directory"]
+  plugin_dsh_base_working_directory["working-directory<br/>@moonweaveai/cantilune-working-directory"]
   cfg --> plugin_dsh_base_working_directory
-  plugin_dsh_base_tool_working_directory["tool-working-directory<br/>@moonweaveai/dsh-tool-working-directory"]
+  plugin_dsh_base_tool_working_directory["tool-working-directory<br/>@moonweaveai/cantilune-tool-working-directory"]
   cfg --> plugin_dsh_base_tool_working_directory
-  plugin_dsh_base_session_projection["session-projection<br/>@moonweaveai/dsh-session-projection"]
+  plugin_dsh_base_session_projection["session-projection<br/>@moonweaveai/cantilune-session-projection"]
   cfg --> plugin_dsh_base_session_projection
-  plugin_dsh_base_storage["storage<br/>@moonweaveai/dsh-storage"]
+  plugin_dsh_base_storage["storage<br/>@moonweaveai/cantilune-storage"]
   cfg --> plugin_dsh_base_storage
-  plugin_dsh_base_storage_json["storage-json<br/>@moonweaveai/dsh-storage-json"]
+  plugin_dsh_base_storage_json["storage-json<br/>@moonweaveai/cantilune-storage-json"]
   cfg --> plugin_dsh_base_storage_json
-  plugin_dsh_base_storage_domain["storage-domain<br/>@moonweaveai/dsh-storage-domain"]
+  plugin_dsh_base_storage_domain["storage-domain<br/>@moonweaveai/cantilune-storage-domain"]
   cfg --> plugin_dsh_base_storage_domain
-  plugin_dsh_base_session_projection_cache["session-projection-cache<br/>@moonweaveai/dsh-session-projection-cache"]
+  plugin_dsh_base_session_projection_cache["session-projection-cache<br/>@moonweaveai/cantilune-session-projection-cache"]
   cfg --> plugin_dsh_base_session_projection_cache
-  plugin_dsh_base_otel["otel<br/>@moonweaveai/dsh-otel"]
+  plugin_dsh_base_otel["otel<br/>@moonweaveai/cantilune-otel"]
   cfg --> plugin_dsh_base_otel
-  plugin_dsh_base_session_telemetry_otel["session-telemetry-otel<br/>@moonweaveai/dsh-session-telemetry-otel"]
+  plugin_dsh_base_session_telemetry_otel["session-telemetry-otel<br/>@moonweaveai/cantilune-session-telemetry-otel"]
   cfg --> plugin_dsh_base_session_telemetry_otel
-  plugin_dsh_base_subprocess["subprocess<br/>@moonweaveai/dsh-subprocess-local"]
+  plugin_dsh_base_subprocess["subprocess<br/>@moonweaveai/cantilune-subprocess-local"]
   cfg --> plugin_dsh_base_subprocess
-  plugin_dsh_base_sandbox["sandbox<br/>@moonweaveai/dsh-sandbox-local"]
+  plugin_dsh_base_sandbox["sandbox<br/>@moonweaveai/cantilune-sandbox-local"]
   cfg --> plugin_dsh_base_sandbox
-  plugin_dsh_base_sandbox_policy["sandbox-policy<br/>@moonweaveai/dsh-sandbox-policy"]
+  plugin_dsh_base_sandbox_policy["sandbox-policy<br/>@moonweaveai/cantilune-sandbox-policy"]
   cfg --> plugin_dsh_base_sandbox_policy
-  plugin_dsh_base_bash_sandbox["bash-sandbox<br/>@moonweaveai/dsh-bash-sandbox"]
+  plugin_dsh_base_bash_sandbox["bash-sandbox<br/>@moonweaveai/cantilune-bash-sandbox"]
   cfg --> plugin_dsh_base_bash_sandbox
-  plugin_dsh_base_pwsh_sandbox["pwsh-sandbox<br/>@moonweaveai/dsh-pwsh-sandbox"]
+  plugin_dsh_base_pwsh_sandbox["pwsh-sandbox<br/>@moonweaveai/cantilune-pwsh-sandbox"]
   cfg --> plugin_dsh_base_pwsh_sandbox
-  plugin_dsh_base_approval["approval<br/>@moonweaveai/dsh-user-approval"]
+  plugin_dsh_base_approval["approval<br/>@moonweaveai/cantilune-user-approval"]
   cfg --> plugin_dsh_base_approval
-  plugin_dsh_base_permission["permission<br/>@moonweaveai/dsh-permission-presets"]
+  plugin_dsh_base_permission["permission<br/>@moonweaveai/cantilune-permission-presets"]
   cfg --> plugin_dsh_base_permission
-  plugin_dsh_base_shell_env["shell-env<br/>@moonweaveai/dsh-shell-env"]
+  plugin_dsh_base_shell_env["shell-env<br/>@moonweaveai/cantilune-shell-env"]
   cfg --> plugin_dsh_base_shell_env
-  plugin_dsh_base_tool_bash["tool-bash<br/>@moonweaveai/dsh-tool-bash"]
+  plugin_dsh_base_tool_bash["tool-bash<br/>@moonweaveai/cantilune-tool-bash"]
   cfg --> plugin_dsh_base_tool_bash
-  plugin_dsh_base_tool_pwsh["tool-pwsh<br/>@moonweaveai/dsh-tool-pwsh"]
+  plugin_dsh_base_tool_pwsh["tool-pwsh<br/>@moonweaveai/cantilune-tool-pwsh"]
   cfg --> plugin_dsh_base_tool_pwsh
-  plugin_dsh_base_tool_jobs["tool-jobs<br/>@moonweaveai/dsh-tool-jobs"]
+  plugin_dsh_base_tool_jobs["tool-jobs<br/>@moonweaveai/cantilune-tool-jobs"]
   cfg --> plugin_dsh_base_tool_jobs
-  plugin_dsh_base_fs_observation_policy["fs-observation-policy<br/>@moonweaveai/dsh-fs-observation-policy"]
+  plugin_dsh_base_fs_observation_policy["fs-observation-policy<br/>@moonweaveai/cantilune-fs-observation-policy"]
   cfg --> plugin_dsh_base_fs_observation_policy
-  plugin_dsh_base_tool_fs["tool-fs<br/>@moonweaveai/dsh-tool-fs"]
+  plugin_dsh_base_tool_fs["tool-fs<br/>@moonweaveai/cantilune-tool-fs"]
   cfg --> plugin_dsh_base_tool_fs
-  plugin_dsh_base_tool_fs_search["tool-fs-search<br/>@moonweaveai/dsh-tool-fs-search"]
+  plugin_dsh_base_tool_fs_search["tool-fs-search<br/>@moonweaveai/cantilune-tool-fs-search"]
   cfg --> plugin_dsh_base_tool_fs_search
-  plugin_dsh_base_agent_instructions["agent-instructions<br/>@moonweaveai/dsh-agent-instructions"]
+  plugin_dsh_base_agent_instructions["agent-instructions<br/>@moonweaveai/cantilune-agent-instructions"]
   cfg --> plugin_dsh_base_agent_instructions
-  plugin_dsh_base_skill["skill<br/>@moonweaveai/dsh-skill"]
+  plugin_dsh_base_skill["skill<br/>@moonweaveai/cantilune-skill"]
   cfg --> plugin_dsh_base_skill
-  plugin_dsh_base_skill_filesystem["skill-filesystem<br/>@moonweaveai/dsh-skill-filesystem"]
+  plugin_dsh_base_skill_filesystem["skill-filesystem<br/>@moonweaveai/cantilune-skill-filesystem"]
   cfg --> plugin_dsh_base_skill_filesystem
-  plugin_dsh_base_tool_skill["tool-skill<br/>@moonweaveai/dsh-tool-skill"]
+  plugin_dsh_base_tool_skill["tool-skill<br/>@moonweaveai/cantilune-tool-skill"]
   cfg --> plugin_dsh_base_tool_skill
-  plugin_dsh_base_commands["commands<br/>@moonweaveai/dsh-commands"]
+  plugin_dsh_base_commands["commands<br/>@moonweaveai/cantilune-commands"]
   cfg --> plugin_dsh_base_commands
-  plugin_dsh_base_command_feedback["command-feedback<br/>@moonweaveai/dsh-command-feedback"]
+  plugin_dsh_base_command_feedback["command-feedback<br/>@moonweaveai/cantilune-command-feedback"]
   cfg --> plugin_dsh_base_command_feedback
-  plugin_dsh_base_goal["goal<br/>@moonweaveai/dsh-goal"]
+  plugin_dsh_base_goal["goal<br/>@moonweaveai/cantilune-goal"]
   cfg --> plugin_dsh_base_goal
-  plugin_dsh_base_goal_round_driver["goal-round-driver<br/>@moonweaveai/dsh-goal-round-driver"]
+  plugin_dsh_base_goal_round_driver["goal-round-driver<br/>@moonweaveai/cantilune-goal-round-driver"]
   cfg --> plugin_dsh_base_goal_round_driver
-  plugin_dsh_base_command_goal["command-goal<br/>@moonweaveai/dsh-command-goal"]
+  plugin_dsh_base_command_goal["command-goal<br/>@moonweaveai/cantilune-command-goal"]
   cfg --> plugin_dsh_base_command_goal
-  plugin_dsh_base_plan_mode["plan-mode<br/>@moonweaveai/dsh-plan-mode"]
+  plugin_dsh_base_plan_mode["plan-mode<br/>@moonweaveai/cantilune-plan-mode"]
   cfg --> plugin_dsh_base_plan_mode
-  plugin_dsh_base_token_meter["token-meter<br/>@moonweaveai/dsh-token-meter"]
+  plugin_dsh_base_token_meter["token-meter<br/>@moonweaveai/cantilune-token-meter"]
   cfg --> plugin_dsh_base_token_meter
-  plugin_dsh_base_compaction_basic["compaction-basic<br/>@moonweaveai/dsh-compaction-basic"]
+  plugin_dsh_base_compaction_basic["compaction-basic<br/>@moonweaveai/cantilune-compaction-basic"]
   cfg --> plugin_dsh_base_compaction_basic
-  plugin_dsh_base_command_compact["command-compact<br/>@moonweaveai/dsh-command-compact"]
+  plugin_dsh_base_command_compact["command-compact<br/>@moonweaveai/cantilune-command-compact"]
   cfg --> plugin_dsh_base_command_compact
-  plugin_dsh_base_subagent["subagent<br/>@moonweaveai/dsh-subagent"]
+  plugin_dsh_base_subagent["subagent<br/>@moonweaveai/cantilune-subagent"]
   cfg --> plugin_dsh_base_subagent
-  plugin_dsh_base_subagent_spawn_in_process["subagent-spawn-in-process<br/>@moonweaveai/dsh-subagent-spawn-in-process"]
+  plugin_dsh_base_subagent_spawn_in_process["subagent-spawn-in-process<br/>@moonweaveai/cantilune-subagent-spawn-in-process"]
   cfg --> plugin_dsh_base_subagent_spawn_in_process
-  plugin_dsh_base_subagent_fork_in_process["subagent-fork-in-process<br/>@moonweaveai/dsh-subagent-fork-in-process"]
+  plugin_dsh_base_subagent_fork_in_process["subagent-fork-in-process<br/>@moonweaveai/cantilune-subagent-fork-in-process"]
   cfg --> plugin_dsh_base_subagent_fork_in_process
-  plugin_dsh_base_tool_subagent_control["tool-subagent-control<br/>@moonweaveai/dsh-tool-subagent-control"]
+  plugin_dsh_base_tool_subagent_control["tool-subagent-control<br/>@moonweaveai/cantilune-tool-subagent-control"]
   cfg --> plugin_dsh_base_tool_subagent_control
-  plugin_dsh_base_tool_subagent_list_agents["tool-subagent-list-agents<br/>@moonweaveai/dsh-tool-subagent-control/list-agents"]
+  plugin_dsh_base_tool_subagent_list_agents["tool-subagent-list-agents<br/>@moonweaveai/cantilune-tool-subagent-control/list-agents"]
   cfg --> plugin_dsh_base_tool_subagent_list_agents
-  plugin_dsh_base_tool_subagent["tool-subagent<br/>@moonweaveai/dsh-tool-subagent"]
+  plugin_dsh_base_tool_subagent["tool-subagent<br/>@moonweaveai/cantilune-tool-subagent"]
   cfg --> plugin_dsh_base_tool_subagent
-  plugin_dsh_base_tool_subagent_fork["tool-subagent-fork<br/>@moonweaveai/dsh-tool-subagent"]
+  plugin_dsh_base_tool_subagent_fork["tool-subagent-fork<br/>@moonweaveai/cantilune-tool-subagent"]
   cfg --> plugin_dsh_base_tool_subagent_fork
-  plugin_dsh_base_ptc_runtime["ptc-runtime<br/>@moonweaveai/dsh-ptc-runtime-node"]
+  plugin_dsh_base_ptc_runtime["ptc-runtime<br/>@moonweaveai/cantilune-ptc-runtime-node"]
   cfg --> plugin_dsh_base_ptc_runtime
-  plugin_dsh_base_workflow_ptc["workflow-ptc<br/>@moonweaveai/dsh-workflow-ptc"]
+  plugin_dsh_base_workflow_ptc["workflow-ptc<br/>@moonweaveai/cantilune-workflow-ptc"]
   cfg --> plugin_dsh_base_workflow_ptc
-  plugin_dsh_base_tool_workflow["tool-workflow<br/>@moonweaveai/dsh-tool-workflow"]
+  plugin_dsh_base_tool_workflow["tool-workflow<br/>@moonweaveai/cantilune-tool-workflow"]
   cfg --> plugin_dsh_base_tool_workflow
-  plugin_dsh_base_timeout_policy["timeout-policy<br/>@moonweaveai/dsh-tool-call-timeout-policy"]
+  plugin_dsh_base_timeout_policy["timeout-policy<br/>@moonweaveai/cantilune-tool-call-timeout-policy"]
   cfg --> plugin_dsh_base_timeout_policy
-  plugin_dsh_base_spill_local["spill-local<br/>@moonweaveai/dsh-spill-local"]
+  plugin_dsh_base_spill_local["spill-local<br/>@moonweaveai/cantilune-spill-local"]
   cfg --> plugin_dsh_base_spill_local
-  plugin_dsh_base_spill_policy["spill-policy<br/>@moonweaveai/dsh-spill-policy"]
+  plugin_dsh_base_spill_policy["spill-policy<br/>@moonweaveai/cantilune-spill-policy"]
   cfg --> plugin_dsh_base_spill_policy
-  plugin_dsh_base_session_checkpoint_policy["session-checkpoint-policy<br/>@moonweaveai/dsh-session-checkpoint-policy"]
+  plugin_dsh_base_session_checkpoint_policy["session-checkpoint-policy<br/>@moonweaveai/cantilune-session-checkpoint-policy"]
   cfg --> plugin_dsh_base_session_checkpoint_policy
-  plugin_dsh_base_tool_result_pruner["tool-result-pruner<br/>@moonweaveai/dsh-compaction-tool-result-pruner"]
+  plugin_dsh_base_tool_result_pruner["tool-result-pruner<br/>@moonweaveai/cantilune-compaction-tool-result-pruner"]
   cfg --> plugin_dsh_base_tool_result_pruner
-  plugin_dsh_base_image_offload["image-offload<br/>@moonweaveai/dsh-compaction-image-offload"]
+  plugin_dsh_base_image_offload["image-offload<br/>@moonweaveai/cantilune-compaction-image-offload"]
   cfg --> plugin_dsh_base_image_offload
-  plugin_dsh_base_tool_todo["tool-todo<br/>@moonweaveai/dsh-tool-todo"]
+  plugin_dsh_base_tool_todo["tool-todo<br/>@moonweaveai/cantilune-tool-todo"]
   cfg --> plugin_dsh_base_tool_todo
-  plugin_dsh_base_tool_goal["tool-goal<br/>@moonweaveai/dsh-tool-goal"]
+  plugin_dsh_base_tool_goal["tool-goal<br/>@moonweaveai/cantilune-tool-goal"]
   cfg --> plugin_dsh_base_tool_goal
-  plugin_dsh_base_repeat_tool_reminder["repeat-tool-reminder<br/>@moonweaveai/dsh-repeat-tool-reminder"]
+  plugin_dsh_base_repeat_tool_reminder["repeat-tool-reminder<br/>@moonweaveai/cantilune-repeat-tool-reminder"]
   cfg --> plugin_dsh_base_repeat_tool_reminder
-  plugin_dsh_base_web["web<br/>@moonweaveai/dsh-web"]
+  plugin_dsh_base_web["web<br/>@moonweaveai/cantilune-web"]
   cfg --> plugin_dsh_base_web
-  plugin_dsh_base_web_search_searxng["web-search-searxng<br/>@moonweaveai/dsh-web-search-searxng"]
+  plugin_dsh_base_web_search_searxng["web-search-searxng<br/>@moonweaveai/cantilune-web-search-searxng"]
   cfg --> plugin_dsh_base_web_search_searxng
-  plugin_dsh_base_web_cantilune_api["web-cantilune-api<br/>@moonweaveai/dsh-web-cantilune-api"]
+  plugin_dsh_base_web_cantilune_api["web-cantilune-api<br/>@moonweaveai/cantilune-web-cantilune-api"]
   cfg --> plugin_dsh_base_web_cantilune_api
-  plugin_dsh_base_web_fetch_http["web-fetch-http<br/>@moonweaveai/dsh-web-fetch-http"]
+  plugin_dsh_base_web_fetch_http["web-fetch-http<br/>@moonweaveai/cantilune-web-fetch-http"]
   cfg --> plugin_dsh_base_web_fetch_http
-  plugin_dsh_base_tool_web["tool-web<br/>@moonweaveai/dsh-tool-web"]
+  plugin_dsh_base_tool_web["tool-web<br/>@moonweaveai/cantilune-tool-web"]
   cfg --> plugin_dsh_base_tool_web
-  plugin_dsh_base_mcp_resources["mcp-resources<br/>@moonweaveai/dsh-mcp-resources"]
+  plugin_dsh_base_mcp_resources["mcp-resources<br/>@moonweaveai/cantilune-mcp-resources"]
   cfg --> plugin_dsh_base_mcp_resources
-  plugin_dsh_base_mcp_prober["mcp-prober<br/>@moonweaveai/dsh-mcp-client/prober"]
+  plugin_dsh_base_mcp_prober["mcp-prober<br/>@moonweaveai/cantilune-mcp-client/prober"]
   cfg --> plugin_dsh_base_mcp_prober
-  plugin_dsh_base_tools["tools<br/>@moonweaveai/dsh-tools"]
+  plugin_dsh_base_tools["tools<br/>@moonweaveai/cantilune-tools"]
   cfg --> plugin_dsh_base_tools
-  plugin_dsh_base_system_prompt["system-prompt<br/>@moonweaveai/dsh-system-prompt"]
+  plugin_dsh_base_system_prompt["system-prompt<br/>@moonweaveai/cantilune-system-prompt"]
   cfg --> plugin_dsh_base_system_prompt
-  plugin_dsh_base_agent_loop["agent-loop<br/>@moonweaveai/dsh-agent-loop"]
+  plugin_dsh_base_agent_loop["agent-loop<br/>@moonweaveai/cantilune-agent-loop"]
   cfg --> plugin_dsh_base_agent_loop
-  plugin_dsh_base_fs_sandbox["fs-sandbox<br/>@moonweaveai/dsh-fs-sandbox"]
+  plugin_dsh_base_fs_sandbox["fs-sandbox<br/>@moonweaveai/cantilune-fs-sandbox"]
   cfg --> plugin_dsh_base_fs_sandbox
-  plugin_dsh_base_llm_cantilune["llm-cantilune<br/>@moonweaveai/dsh-llm-cantilune-api-key"]
+  plugin_dsh_base_llm_cantilune["llm-cantilune<br/>@moonweaveai/cantilune-llm-cantilune-api-key"]
   cfg --> plugin_dsh_base_llm_cantilune
-  plugin_dsh_base_llm_cantilune_account["llm-cantilune-account<br/>@moonweaveai/dsh-llm-cantilune-account"]
+  plugin_dsh_base_llm_cantilune_account["llm-cantilune-account<br/>@moonweaveai/cantilune-llm-cantilune-account"]
   cfg --> plugin_dsh_base_llm_cantilune_account
 ```
 
 | Plugin id | Package / module |
 | --- | --- |
-| `tool-plugin-manager` | `@moonweaveai/dsh-plugin-manager/tools` |
-| `plugin-manager` | `@moonweaveai/dsh-plugin-manager` |
+| `tool-plugin-manager` | `@moonweaveai/cantilune-plugin-manager/tools` |
+| `plugin-manager` | `@moonweaveai/cantilune-plugin-manager` |
 | `timer` | `@moonweaveai/cordis-plugin-timer` |
-| `hmr` | `@moonweaveai/dsh-hmr` |
-| `llm` | `@moonweaveai/dsh-llm` |
-| `cantilune-llm-api-extensions` | `@moonweaveai/dsh-cantilune-llm-api-extensions` |
-| `session` | `@moonweaveai/dsh-session` |
-| `session-log-cantilune` | `@moonweaveai/dsh-session-log-cantilune` |
-| `typert` | `@moonweaveai/dsh-typert-registry` |
-| `typert-loader` | `@moonweaveai/dsh-typert-loader` |
-| `typert-gateway` | `@moonweaveai/dsh-api-gateway` |
-| `remote-access` | `@moonweaveai/dsh-api-remote-access` |
-| `session-title` | `@moonweaveai/dsh-session-title` |
-| `session-title-llm` | `@moonweaveai/dsh-session-title-first-prompt-llm` |
-| `user-questions` | `@moonweaveai/dsh-user-questions` |
-| `agent` | `@moonweaveai/dsh-agent` |
-| `plugin-package-inventory-cantilune` | `@moonweaveai/dsh-plugin-package-inventory-cantilune` |
-| `agent-default-model` | `@moonweaveai/dsh-agent-default-model` |
-| `jobs` | `@moonweaveai/dsh-jobs-local` |
-| `llm-retry` | `@moonweaveai/dsh-llm-retry` |
-| `config-editor` | `@moonweaveai/dsh-config-editor` |
-| `settings` | `@moonweaveai/dsh-settings` |
-| `authorization` | `@moonweaveai/dsh-authorization` |
-| `cantilune-account` | `@moonweaveai/dsh-cantilune-account-platform` |
-| `credentials` | `@moonweaveai/dsh-credentials-local` |
-| `llm-pi-ai` | `@moonweaveai/dsh-llm-pi-ai` |
-| `session-persistence-jsonl` | `@moonweaveai/dsh-session-persistence-jsonl` |
-| `attachment-local` | `@moonweaveai/dsh-attachment-local` |
-| `session-query-sqlite` | `@moonweaveai/dsh-session-query-sqlite` |
-| `working-directory` | `@moonweaveai/dsh-working-directory` |
-| `tool-working-directory` | `@moonweaveai/dsh-tool-working-directory` |
-| `session-projection` | `@moonweaveai/dsh-session-projection` |
-| `storage` | `@moonweaveai/dsh-storage` |
-| `storage-json` | `@moonweaveai/dsh-storage-json` |
-| `storage-domain` | `@moonweaveai/dsh-storage-domain` |
-| `session-projection-cache` | `@moonweaveai/dsh-session-projection-cache` |
-| `otel` | `@moonweaveai/dsh-otel` |
-| `session-telemetry-otel` | `@moonweaveai/dsh-session-telemetry-otel` |
-| `subprocess` | `@moonweaveai/dsh-subprocess-local` |
-| `sandbox` | `@moonweaveai/dsh-sandbox-local` |
-| `sandbox-policy` | `@moonweaveai/dsh-sandbox-policy` |
-| `bash-sandbox` | `@moonweaveai/dsh-bash-sandbox` |
-| `pwsh-sandbox` | `@moonweaveai/dsh-pwsh-sandbox` |
-| `approval` | `@moonweaveai/dsh-user-approval` |
-| `permission` | `@moonweaveai/dsh-permission-presets` |
-| `shell-env` | `@moonweaveai/dsh-shell-env` |
-| `tool-bash` | `@moonweaveai/dsh-tool-bash` |
-| `tool-pwsh` | `@moonweaveai/dsh-tool-pwsh` |
-| `tool-jobs` | `@moonweaveai/dsh-tool-jobs` |
-| `fs-observation-policy` | `@moonweaveai/dsh-fs-observation-policy` |
-| `tool-fs` | `@moonweaveai/dsh-tool-fs` |
-| `tool-fs-search` | `@moonweaveai/dsh-tool-fs-search` |
-| `agent-instructions` | `@moonweaveai/dsh-agent-instructions` |
-| `skill` | `@moonweaveai/dsh-skill` |
-| `skill-filesystem` | `@moonweaveai/dsh-skill-filesystem` |
-| `tool-skill` | `@moonweaveai/dsh-tool-skill` |
-| `commands` | `@moonweaveai/dsh-commands` |
-| `command-feedback` | `@moonweaveai/dsh-command-feedback` |
-| `goal` | `@moonweaveai/dsh-goal` |
-| `goal-round-driver` | `@moonweaveai/dsh-goal-round-driver` |
-| `command-goal` | `@moonweaveai/dsh-command-goal` |
-| `plan-mode` | `@moonweaveai/dsh-plan-mode` |
-| `token-meter` | `@moonweaveai/dsh-token-meter` |
-| `compaction-basic` | `@moonweaveai/dsh-compaction-basic` |
-| `command-compact` | `@moonweaveai/dsh-command-compact` |
-| `subagent` | `@moonweaveai/dsh-subagent` |
-| `subagent-spawn-in-process` | `@moonweaveai/dsh-subagent-spawn-in-process` |
-| `subagent-fork-in-process` | `@moonweaveai/dsh-subagent-fork-in-process` |
-| `tool-subagent-control` | `@moonweaveai/dsh-tool-subagent-control` |
-| `tool-subagent-list-agents` | `@moonweaveai/dsh-tool-subagent-control/list-agents` |
-| `tool-subagent` | `@moonweaveai/dsh-tool-subagent` |
-| `tool-subagent-fork` | `@moonweaveai/dsh-tool-subagent` |
-| `ptc-runtime` | `@moonweaveai/dsh-ptc-runtime-node` |
-| `workflow-ptc` | `@moonweaveai/dsh-workflow-ptc` |
-| `tool-workflow` | `@moonweaveai/dsh-tool-workflow` |
-| `timeout-policy` | `@moonweaveai/dsh-tool-call-timeout-policy` |
-| `spill-local` | `@moonweaveai/dsh-spill-local` |
-| `spill-policy` | `@moonweaveai/dsh-spill-policy` |
-| `session-checkpoint-policy` | `@moonweaveai/dsh-session-checkpoint-policy` |
-| `tool-result-pruner` | `@moonweaveai/dsh-compaction-tool-result-pruner` |
-| `image-offload` | `@moonweaveai/dsh-compaction-image-offload` |
-| `tool-todo` | `@moonweaveai/dsh-tool-todo` |
-| `tool-goal` | `@moonweaveai/dsh-tool-goal` |
-| `repeat-tool-reminder` | `@moonweaveai/dsh-repeat-tool-reminder` |
-| `web` | `@moonweaveai/dsh-web` |
-| `web-search-searxng` | `@moonweaveai/dsh-web-search-searxng` |
-| `web-cantilune-api` | `@moonweaveai/dsh-web-cantilune-api` |
-| `web-fetch-http` | `@moonweaveai/dsh-web-fetch-http` |
-| `tool-web` | `@moonweaveai/dsh-tool-web` |
-| `mcp-resources` | `@moonweaveai/dsh-mcp-resources` |
-| `mcp-prober` | `@moonweaveai/dsh-mcp-client/prober` |
-| `tools` | `@moonweaveai/dsh-tools` |
-| `system-prompt` | `@moonweaveai/dsh-system-prompt` |
-| `agent-loop` | `@moonweaveai/dsh-agent-loop` |
-| `fs-sandbox` | `@moonweaveai/dsh-fs-sandbox` |
-| `llm-cantilune` | `@moonweaveai/dsh-llm-cantilune-api-key` |
-| `llm-cantilune-account` | `@moonweaveai/dsh-llm-cantilune-account` |
+| `hmr` | `@moonweaveai/cantilune-hmr` |
+| `llm` | `@moonweaveai/cantilune-llm` |
+| `cantilune-llm-api-extensions` | `@moonweaveai/cantilune-cantilune-llm-api-extensions` |
+| `session` | `@moonweaveai/cantilune-session` |
+| `session-log-cantilune` | `@moonweaveai/cantilune-session-log-cantilune` |
+| `typert` | `@moonweaveai/cantilune-typert-registry` |
+| `typert-loader` | `@moonweaveai/cantilune-typert-loader` |
+| `typert-gateway` | `@moonweaveai/cantilune-api-gateway` |
+| `remote-access` | `@moonweaveai/cantilune-api-remote-access` |
+| `session-title` | `@moonweaveai/cantilune-session-title` |
+| `session-title-llm` | `@moonweaveai/cantilune-session-title-first-prompt-llm` |
+| `user-questions` | `@moonweaveai/cantilune-user-questions` |
+| `agent` | `@moonweaveai/cantilune-agent` |
+| `plugin-package-inventory-cantilune` | `@moonweaveai/cantilune-plugin-package-inventory-cantilune` |
+| `agent-default-model` | `@moonweaveai/cantilune-agent-default-model` |
+| `jobs` | `@moonweaveai/cantilune-jobs-local` |
+| `llm-retry` | `@moonweaveai/cantilune-llm-retry` |
+| `config-editor` | `@moonweaveai/cantilune-config-editor` |
+| `settings` | `@moonweaveai/cantilune-settings` |
+| `authorization` | `@moonweaveai/cantilune-authorization` |
+| `cantilune-account` | `@moonweaveai/cantilune-cantilune-account-platform` |
+| `credentials` | `@moonweaveai/cantilune-credentials-local` |
+| `llm-pi-ai` | `@moonweaveai/cantilune-llm-pi-ai` |
+| `session-persistence-jsonl` | `@moonweaveai/cantilune-session-persistence-jsonl` |
+| `attachment-local` | `@moonweaveai/cantilune-attachment-local` |
+| `session-query-sqlite` | `@moonweaveai/cantilune-session-query-sqlite` |
+| `working-directory` | `@moonweaveai/cantilune-working-directory` |
+| `tool-working-directory` | `@moonweaveai/cantilune-tool-working-directory` |
+| `session-projection` | `@moonweaveai/cantilune-session-projection` |
+| `storage` | `@moonweaveai/cantilune-storage` |
+| `storage-json` | `@moonweaveai/cantilune-storage-json` |
+| `storage-domain` | `@moonweaveai/cantilune-storage-domain` |
+| `session-projection-cache` | `@moonweaveai/cantilune-session-projection-cache` |
+| `otel` | `@moonweaveai/cantilune-otel` |
+| `session-telemetry-otel` | `@moonweaveai/cantilune-session-telemetry-otel` |
+| `subprocess` | `@moonweaveai/cantilune-subprocess-local` |
+| `sandbox` | `@moonweaveai/cantilune-sandbox-local` |
+| `sandbox-policy` | `@moonweaveai/cantilune-sandbox-policy` |
+| `bash-sandbox` | `@moonweaveai/cantilune-bash-sandbox` |
+| `pwsh-sandbox` | `@moonweaveai/cantilune-pwsh-sandbox` |
+| `approval` | `@moonweaveai/cantilune-user-approval` |
+| `permission` | `@moonweaveai/cantilune-permission-presets` |
+| `shell-env` | `@moonweaveai/cantilune-shell-env` |
+| `tool-bash` | `@moonweaveai/cantilune-tool-bash` |
+| `tool-pwsh` | `@moonweaveai/cantilune-tool-pwsh` |
+| `tool-jobs` | `@moonweaveai/cantilune-tool-jobs` |
+| `fs-observation-policy` | `@moonweaveai/cantilune-fs-observation-policy` |
+| `tool-fs` | `@moonweaveai/cantilune-tool-fs` |
+| `tool-fs-search` | `@moonweaveai/cantilune-tool-fs-search` |
+| `agent-instructions` | `@moonweaveai/cantilune-agent-instructions` |
+| `skill` | `@moonweaveai/cantilune-skill` |
+| `skill-filesystem` | `@moonweaveai/cantilune-skill-filesystem` |
+| `tool-skill` | `@moonweaveai/cantilune-tool-skill` |
+| `commands` | `@moonweaveai/cantilune-commands` |
+| `command-feedback` | `@moonweaveai/cantilune-command-feedback` |
+| `goal` | `@moonweaveai/cantilune-goal` |
+| `goal-round-driver` | `@moonweaveai/cantilune-goal-round-driver` |
+| `command-goal` | `@moonweaveai/cantilune-command-goal` |
+| `plan-mode` | `@moonweaveai/cantilune-plan-mode` |
+| `token-meter` | `@moonweaveai/cantilune-token-meter` |
+| `compaction-basic` | `@moonweaveai/cantilune-compaction-basic` |
+| `command-compact` | `@moonweaveai/cantilune-command-compact` |
+| `subagent` | `@moonweaveai/cantilune-subagent` |
+| `subagent-spawn-in-process` | `@moonweaveai/cantilune-subagent-spawn-in-process` |
+| `subagent-fork-in-process` | `@moonweaveai/cantilune-subagent-fork-in-process` |
+| `tool-subagent-control` | `@moonweaveai/cantilune-tool-subagent-control` |
+| `tool-subagent-list-agents` | `@moonweaveai/cantilune-tool-subagent-control/list-agents` |
+| `tool-subagent` | `@moonweaveai/cantilune-tool-subagent` |
+| `tool-subagent-fork` | `@moonweaveai/cantilune-tool-subagent` |
+| `ptc-runtime` | `@moonweaveai/cantilune-ptc-runtime-node` |
+| `workflow-ptc` | `@moonweaveai/cantilune-workflow-ptc` |
+| `tool-workflow` | `@moonweaveai/cantilune-tool-workflow` |
+| `timeout-policy` | `@moonweaveai/cantilune-tool-call-timeout-policy` |
+| `spill-local` | `@moonweaveai/cantilune-spill-local` |
+| `spill-policy` | `@moonweaveai/cantilune-spill-policy` |
+| `session-checkpoint-policy` | `@moonweaveai/cantilune-session-checkpoint-policy` |
+| `tool-result-pruner` | `@moonweaveai/cantilune-compaction-tool-result-pruner` |
+| `image-offload` | `@moonweaveai/cantilune-compaction-image-offload` |
+| `tool-todo` | `@moonweaveai/cantilune-tool-todo` |
+| `tool-goal` | `@moonweaveai/cantilune-tool-goal` |
+| `repeat-tool-reminder` | `@moonweaveai/cantilune-repeat-tool-reminder` |
+| `web` | `@moonweaveai/cantilune-web` |
+| `web-search-searxng` | `@moonweaveai/cantilune-web-search-searxng` |
+| `web-cantilune-api` | `@moonweaveai/cantilune-web-cantilune-api` |
+| `web-fetch-http` | `@moonweaveai/cantilune-web-fetch-http` |
+| `tool-web` | `@moonweaveai/cantilune-tool-web` |
+| `mcp-resources` | `@moonweaveai/cantilune-mcp-resources` |
+| `mcp-prober` | `@moonweaveai/cantilune-mcp-client/prober` |
+| `tools` | `@moonweaveai/cantilune-tools` |
+| `system-prompt` | `@moonweaveai/cantilune-system-prompt` |
+| `agent-loop` | `@moonweaveai/cantilune-agent-loop` |
+| `fs-sandbox` | `@moonweaveai/cantilune-fs-sandbox` |
+| `llm-cantilune` | `@moonweaveai/cantilune-llm-cantilune-api-key` |
+| `llm-cantilune-account` | `@moonweaveai/cantilune-llm-cantilune-account` |
 
 Source config: [`packages/bundle/base/cordis.patch.yml`](../../packages/bundle/base/cordis.patch.yml).
 

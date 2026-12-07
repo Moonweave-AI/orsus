@@ -5,39 +5,39 @@
 /:
   en: de9b542ca3feb799
   zh: db500f5ca17045d2
-/moonweaveai-dsh-client-ui-permission-presets:
-  en: 560a83d9c67a6b28
-  zh: 1607081b3cb354b8
-/moonweaveai-dsh-client-ui-permission-presets/summary:
+/moonweaveai-cantilune-client-ui-permission-presets:
+  en: 71f81a0d75329ca3
+  zh: b7560b350e5c585e
+/moonweaveai-cantilune-client-ui-permission-presets/summary:
   en: 5df775137520ac5f
   zh: 8af37b0dfa3f11f7
-/moonweaveai-dsh-client-ui-permission-presets/table-of-contents:
+/moonweaveai-cantilune-client-ui-permission-presets/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-permission-presets/use-this-package:
+/moonweaveai-cantilune-client-ui-permission-presets/use-this-package:
   en: 363bc9622b11f17e
   zh: 5be58e88a02d29f6
-/moonweaveai-dsh-client-ui-permission-presets/use-this-package/the-picker:
+/moonweaveai-cantilune-client-ui-permission-presets/use-this-package/the-picker:
   en: 3d182a02946d371b
   zh: 2d8d28be5e2ed4ef
-/moonweaveai-dsh-client-ui-permission-presets/use-this-package/the-settings-row:
+/moonweaveai-cantilune-client-ui-permission-presets/use-this-package/the-settings-row:
   en: 5067f6aa12496225
   zh: cfa6796684f97535
-/moonweaveai-dsh-client-ui-permission-presets/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-permission-presets/understand-the-implementation:
   en: 9041519605a51c19
   zh: 0ee8c58d8fe3615e
-/moonweaveai-dsh-client-ui-permission-presets/further-exploration:
+/moonweaveai-cantilune-client-ui-permission-presets/further-exploration:
   en: 9bdbdea03d0e2a96
   zh: cc3bf480a0706ef2
-/moonweaveai-dsh-client-ui-permission-presets/model-experience:
+/moonweaveai-cantilune-client-ui-permission-presets/model-experience:
   en: 114f37b90a58cffa
   zh: dc99a48a72c975e6
-/moonweaveai-dsh-client-ui-permission-presets/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-permission-presets/model-experience/kv-cache-effect:
   en: f25206808c8d84c5
   zh: 4fcbc876952d240d
-/moonweaveai-dsh-client-ui-permission-presets/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-permission-presets/known-limitations-and-deferred-work:
   en: 528e937f9ab4dd46
   zh: 10f7f671d93b3444
-/moonweaveai-dsh-client-ui-permission-presets/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-permission-presets/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

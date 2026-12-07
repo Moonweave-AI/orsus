@@ -4,9 +4,9 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, readPersistedEvents,
   seedSession, watchConsole, webSnapshotMode, type WebScaffold,

@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { describe, expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { wave4D07DetailRoutes, wave4D07Inputs, wave4D07Routes, wave4D07SearchRoutes } from '../../src/platform-batches/wave4/d07.ts'

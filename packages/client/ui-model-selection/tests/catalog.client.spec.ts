@@ -1,5 +1,5 @@
-import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import type { ModelCatalog } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 import { describe, expect, it, vi } from 'vitest'
 import { ModelCatalogDirectory } from '../src/client/catalog.ts'
 

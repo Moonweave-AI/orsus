@@ -1,14 +1,14 @@
 /**
  * Human-facing `/goal` command over the persisted same-session goal domain.
- * @module @moonweaveai/dsh-command-goal
+ * @module @moonweaveai/cantilune-command-goal
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { CommandDefinitionId } from '@moonweaveai/dsh-commands/brand'
-import type { CommandInvocation, CommandResult } from '@moonweaveai/dsh-commands'
-import { GoalError } from '@moonweaveai/dsh-goal'
-import type { GoalPhase, GoalRef, GoalView } from '@moonweaveai/dsh-goal'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
+import type { CommandInvocation, CommandResult } from '@moonweaveai/cantilune-commands'
+import { GoalError } from '@moonweaveai/cantilune-goal'
+import type { GoalPhase, GoalRef, GoalView } from '@moonweaveai/cantilune-goal'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 
 export const name = 'command-goal'
 export const inject = ['commands', 'goals']
@@ -189,7 +189,7 @@ function executeGoalCommand(ctx: Context, invocation: CommandInvocation): Comman
 /** Register the Codex-shaped `/goal` command for every composed command adapter. */
 export function apply(ctx: Context): void {
   ctx.commands.register({
-    definitionId: CommandDefinitionId('@moonweaveai/dsh-command-goal'),
+    definitionId: CommandDefinitionId('@moonweaveai/cantilune-command-goal'),
     name: 'goal',
     description: 'Set or view the goal for a long-running task',
     input: { hint: '[<objective>|clear|edit <objective>|pause|resume]', attachments: true },

@@ -1,6 +1,6 @@
 import type { PreparationField } from './form.ts'
 /** Typed dictionaries for the message configuration plugin. */
-import type { CaptureState, QQHealth } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import type { CaptureState, QQHealth } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 import type { SourceField } from './source-form.ts'
 import type { Field } from './form.ts'
 import type { QQField } from './qq-form.ts'

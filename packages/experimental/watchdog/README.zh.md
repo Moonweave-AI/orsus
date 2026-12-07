@@ -3,7 +3,7 @@ description: "常驻工作的独立看门狗：单独的监视进程检测 Host 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-watchdog
+# @moonweaveai/cantilune-experimental-watchdog
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 在启用了 Connection、Gateway 和 SessionQuery 的 Host profile 中挂载插件。将 32 个随机字节编码为小写十六进制，放入 `DSH_WATCHDOG_TOKEN`。在 `DSH_WATCHDOG_TOKEN_EXPIRES_AT` 中设置未来 24 天内的 Unix 毫秒到期时间。卸载 Host 的看门狗插件会立即撤销当前凭据。轮换时，用新令牌启动 Host 插件和监视器，并在 Host 上设置新到期时间。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-watchdog'
+- name: '@moonweaveai/cantilune-experimental-watchdog'
   config:
     externalSendTools: [send_email]
 ```
@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ### 运行监视器
 
-监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `dsh` 启动的独立进程。它挂载 `@moonweaveai/dsh-experimental-watchdog/monitor`，不注入任何 Host 服务。
+监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `dsh` 启动的独立进程。它挂载 `@moonweaveai/cantilune-experimental-watchdog/monitor`，不注入任何 Host 服务。
 
 | 字段 | 默认值 | 规则 |
 |---|---|---|

@@ -2,12 +2,12 @@
  * Unified read-only MCP stdio server over {@link ScienceConnectorsService}: exposes NCBI Entrez, UniProt,
  * RCSB PDB, AlphaFold DB, ChEMBL, Reactome, ClinicalTrials.gov, and Galaxy read-only tools, returning
  * SHA-256 content hashes and structured evidence descriptors compatible with `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-pack-science/mcp
+ * @module @moonweaveai/cantilune-experimental-pack-science/mcp
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { resolveScienceConfig } from './config.ts'

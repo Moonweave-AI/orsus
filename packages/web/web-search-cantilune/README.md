@@ -3,7 +3,7 @@ description: "The Cantilune-backed search provider for ctx.web: how deployments 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-cantilune
+# @moonweaveai/cantilune-web-search-cantilune
 
 English | [中文](README.zh.md)
 
@@ -36,8 +36,8 @@ Choose this backend when a deployment wants Cantilune's native server-side web s
 Load the web service and the provider; the key resolves from `ctx.credentials` when that service is mounted, otherwise from the process environment. The auxiliary search call has its own endpoint setting and uses the Anthropic-compatible base `https://api.deepseek.com/anthropic/v1`, with `/messages` appended. It reads `$CANTILUNE_SEARCH_BASE_URL`, independently of the conversation adapter’s `$CANTILUNE_BASE_URL`.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-search-cantilune'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-search-cantilune'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
     baseURL: https://gateway.internal/anthropic/v1

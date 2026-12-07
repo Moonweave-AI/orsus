@@ -56,7 +56,7 @@ export default defineConfig([
     dts: false,
     clean: false,
     codeSplitting: false,
-    deps: { alwaysBundle: ['@moonweaveai/dsh-atomic-write'] },
+    deps: { alwaysBundle: ['@moonweaveai/cantilune-atomic-write'] },
   },
   {
     ...nodeEntryBundle,

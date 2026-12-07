@@ -15,8 +15,8 @@
   en: 05fd227f99ee535a
   zh: 60d7d62bc0026973
 /cantilune-desktop/application-overview:
-  en: 451078def85336e5
-  zh: 099f736ed4708bd8
+  en: 3488c46b41da93de
+  zh: f78dd9669c894a0c
 /cantilune-desktop/terminal-command:
   en: 5f2d25a1d8472647
   zh: 2acb5c5d7d1917e2
@@ -27,14 +27,14 @@
   en: 3724c53da4f7647b
   zh: 76ae549d43c99bb4
 /cantilune-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 61d20c22b3793671
-  zh: 709639cbaef9a9c2
+  en: 5f594881031b418b
+  zh: 3fe115fbcd4d1533
 /cantilune-desktop/bundled-command-runtime:
   en: 372297005b57a08b
   zh: 074a635ac17e4362
 /cantilune-desktop/installation-ownership:
-  en: 22153a298a6662e1
-  zh: 3600803c8c9d0274
+  en: ce9f49a0ca7a113b
+  zh: 798638faf7211b3a
 /cantilune-desktop/installation-ownership/runtime-and-plugin-activation:
   en: ef722f55c6c6bed7
   zh: d8473a7306e997db
@@ -42,8 +42,8 @@
   en: 98cf848762482d48
   zh: 74f9100a39ec8c2f
 /cantilune-desktop/develop:
-  en: 18604256300ceaae
-  zh: 125bf265538ea6a6
+  en: a09fcff8ac9f3cc6
+  zh: 9d91c5581fd8d910
 /cantilune-desktop/develop/startup-onboarding:
   en: fdb1f53270326fa0
   zh: 5680a12c69768c1d
@@ -60,8 +60,8 @@
   en: bb12ffed1f765feb
   zh: 2c31b2b7c4f06e32
 /cantilune-desktop/updates/local-desktop-settings:
-  en: 05532cf73651e04f
-  zh: 22f356db58e329f3
+  en: dc6bff96c0accde6
+  zh: 1801a9683f13bbba
 /cantilune-desktop/updates/mandatory-update-policy:
   en: 79f5eedb1b04b537
   zh: e311988026f4a7ae

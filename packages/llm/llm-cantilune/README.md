@@ -3,7 +3,7 @@ description: "Configure DeepSeek Messages, reasoning, and image input."
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune
+# @moonweaveai/cantilune-llm-cantilune
 
 English | [中文](README.zh.md)
 
@@ -39,7 +39,7 @@ Choose this adapter for DeepSeek's official API or a Messages-compatible gateway
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-llm-cantilune-api-key'
+- name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     apiKeyEnv: CANTILUNE_API_KEY  # credential reference, resolved per request
     reasoningEffort: high        # optional; off | low | high | max

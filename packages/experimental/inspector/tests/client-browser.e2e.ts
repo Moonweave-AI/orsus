@@ -294,7 +294,7 @@ function browserFixture(bootstrap: InspectorHandle['endpoint']['client']): strin
   const boot = {
     rev: 'browser-test',
     entries: [{
-      id: '@moonweaveai/dsh-experimental-inspector',
+      id: '@moonweaveai/cantilune-experimental-inspector',
       url: '/client.js?rev=browser-test',
       rev: 'browser-test',
     }],

@@ -1,11 +1,11 @@
 /**
  * Structured remote error helpers for resident profile controller operations.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/errors
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/errors
  */
 
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { FactId } from '@moonweaveai/dsh-experimental-memory'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { FactId } from '@moonweaveai/cantilune-experimental-memory'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
 import type { AgentCapabilityName, AgentLifecycleRefusal } from './types.ts'
 
 /**

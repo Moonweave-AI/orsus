@@ -2,9 +2,9 @@
 
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import type { HumanInboxItem, InboxChange, InboxChangeListener, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import type { HumanInboxItem, InboxChange, InboxChangeListener, NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
 import { z } from 'zod'
 import * as plugin from '../src/index.ts'
 import { WorkspaceActionForbidden, WorkspaceActionInvalid, EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceChange, type WorkspaceDomainService } from '../src/index.ts'

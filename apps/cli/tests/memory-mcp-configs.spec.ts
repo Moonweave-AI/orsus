@@ -10,10 +10,10 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type { PatchOptions } from '@moonweaveai/cordis-plugin-include'
-import { boot, loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import * as McpClient from '@moonweaveai/dsh-mcp-client/src/index.ts'
+import { boot, loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import * as McpClient from '@moonweaveai/cantilune-mcp-client/src/index.ts'
 
 interface ExampleContract {
   file: string
@@ -87,7 +87,7 @@ describe('third-party memory MCP example overlays', () => {
     const row = insertedRow(loadOverlayPatches('memory-mcp-config-test', file))
 
     expect(row.id).toBe(contract.id)
-    expect(row.name).toBe('@moonweaveai/dsh-mcp-client')
+    expect(row.name).toBe('@moonweaveai/cantilune-mcp-client')
     expect(row.config?.serverName).toBe(contract.serverName)
     expect(row.config?.transport).toBe(contract.transport)
     expect(source.split('\n', 1)[0]).toContain(contract.pin)

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-otel",
+  "name": "@moonweaveai/cantilune-otel",
   "description": "Cordis service for independent ordinary-event, Session-log, span, and metric OTLP channels",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -42,10 +42,10 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*"
   }
 }

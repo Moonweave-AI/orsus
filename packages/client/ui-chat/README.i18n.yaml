@@ -5,48 +5,48 @@
 /:
   en: d88f75fc0178ba53
   zh: 52bc7ae9551ab1cf
-/moonweaveai-dsh-client-ui-chat:
-  en: 6bd7854d9ec1ca5b
-  zh: 0fd33196aa79c094
-/moonweaveai-dsh-client-ui-chat/summary:
+/moonweaveai-cantilune-client-ui-chat:
+  en: 3f97342b74b41494
+  zh: 3301c2eef21da79d
+/moonweaveai-cantilune-client-ui-chat/summary:
   en: fba5b2fb8080e2dd
   zh: 32c337123b7dfbcb
-/moonweaveai-dsh-client-ui-chat/table-of-contents:
+/moonweaveai-cantilune-client-ui-chat/table-of-contents:
   en: 41cd21266011d571
   zh: 3172d1a2acbb27b7
-/moonweaveai-dsh-client-ui-chat/reference-previews:
+/moonweaveai-cantilune-client-ui-chat/reference-previews:
   en: 943620ed8a4677be
   zh: 10a9615518420fa6
-/moonweaveai-dsh-client-ui-chat/hidden-chat-rows:
+/moonweaveai-cantilune-client-ui-chat/hidden-chat-rows:
   en: cbf1f0a2205046a5
   zh: 2e59d0815351349f
-/moonweaveai-dsh-client-ui-chat/command-and-failure-rows:
+/moonweaveai-cantilune-client-ui-chat/command-and-failure-rows:
   en: 41dcd70e14ebe9cc
   zh: ededead572b59037
-/moonweaveai-dsh-client-ui-chat/turn-token-usage:
+/moonweaveai-cantilune-client-ui-chat/turn-token-usage:
   en: bb20da372b144302
   zh: 75a8c5ab7ec8d665
-/moonweaveai-dsh-client-ui-chat/completed-turn-footer:
+/moonweaveai-cantilune-client-ui-chat/completed-turn-footer:
   en: 2d41d8e35bd441a1
   zh: f9d9484c3c6fff2f
-/moonweaveai-dsh-client-ui-chat/turn-process-folding:
+/moonweaveai-cantilune-client-ui-chat/turn-process-folding:
   en: 4cd7c81d70d2f365
   zh: 18eca6d16e44b6c2
-/moonweaveai-dsh-client-ui-chat/grouped-rendering:
+/moonweaveai-cantilune-client-ui-chat/grouped-rendering:
   en: 8212d16dae3d807f
   zh: 33405ba0945838d0
-/moonweaveai-dsh-client-ui-chat/scroll-ownership:
+/moonweaveai-cantilune-client-ui-chat/scroll-ownership:
   en: 284737900cb75668
   zh: 12e0844082ff79ce
-/moonweaveai-dsh-client-ui-chat/model-experience:
+/moonweaveai-cantilune-client-ui-chat/model-experience:
   en: c17b4dd43a61c569
   zh: f7414309810c3a08
-/moonweaveai-dsh-client-ui-chat/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-chat/model-experience/kv-cache-effect:
   en: 15a7151ff9268f15
   zh: 6eae68c718be579b
-/moonweaveai-dsh-client-ui-chat/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-chat/known-limitations-and-deferred-work:
   en: 811787a5d2feaa90
   zh: 3f1697bbc1fc7691
-/moonweaveai-dsh-client-ui-chat/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-chat/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

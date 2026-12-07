@@ -3,7 +3,7 @@
 # from replay.override.json.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: plugin-package-inventory-cantilune
@@ -13,13 +13,13 @@
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -31,7 +31,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -52,7 +52,7 @@
 
 - insert:
     - id: render
-      name: '@moonweaveai/dsh-experimental-render'
+      name: '@moonweaveai/cantilune-experimental-render'
       config:
         world: realm
         renderers:

@@ -1,6 +1,6 @@
 import {
   createSnapshotStore, type SnapshotStore,
-} from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-client-store'
 
 /**
  * Create the browser-wide default for expanded JSON strings.

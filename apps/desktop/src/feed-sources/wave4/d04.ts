@@ -1,6 +1,6 @@
 /** Desktop session feeds and native item operations for Chinese developer communities. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedSourceOptions, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { d02OschinaFeeds } from './d02-oschina.ts'
 import { ctoBlogFollowing } from './d04-51cto-blog.ts'

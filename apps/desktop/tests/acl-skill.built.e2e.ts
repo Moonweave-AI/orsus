@@ -44,7 +44,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { Context } = await import(pathToFileURL(require.resolve('@moonweaveai/cordis')));
-const { default: SkillRegistry } = await import(pathToFileURL(require.resolve('@moonweaveai/dsh-skill')));
+const { default: SkillRegistry } = await import(pathToFileURL(require.resolve('@moonweaveai/cantilune-skill')));
 const { registerAclDiagnosisSkill, ACL_DIAGNOSIS_SKILL } = await import(pathToFileURL(join(archive, 'lib/index.js')));
 const ctx = new Context();
 try {

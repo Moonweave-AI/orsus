@@ -6,15 +6,15 @@
  * `ctx.autonomy` and `tools/pre-execute`, registers the `finance-backtest` validity verifier on
  * `ctx.verifiers`, loads four bundled finance Agent Skills on `ctx.skills`, and exports research-only
  * role and duty templates.
- * @module @moonweaveai/dsh-experimental-pack-finance
+ * @module @moonweaveai/cantilune-experimental-pack-finance
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-verify'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-verify'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import {
   checkBacktestValidity,
   createFinanceBacktestVerifier,
@@ -233,7 +233,7 @@ function start(ctx: Context, config: ConfigInput, options: FinancePackPluginOpti
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-finance', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-pack-finance', effect: 'read' })
       }
     }, 'pack-finance.tools')
   })

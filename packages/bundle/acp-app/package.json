@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-acp-app",
+  "name": "@moonweaveai/cantilune-acp-app",
   "description": "The dsh ACP profile bundle: automation-only JSON-RPC stdio and process lifecycle over dsh-base",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,14 +28,14 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-acp": "workspace:*",
-    "@moonweaveai/dsh-cmdline": "workspace:*",
+    "@moonweaveai/cantilune-acp": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*",
     "commander": "^15.0.0"
   },
   "peerDependencies": {

@@ -10,12 +10,12 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import * as storageJson from '@moonweaveai/dsh-storage-json'
-import * as storageDomain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
-import * as work from '@moonweaveai/dsh-experimental-workspace-work'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as storageJson from '@moonweaveai/cantilune-storage-json'
+import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
+import * as work from '@moonweaveai/cantilune-experimental-workspace-work'
 import { DEMO_BLOCKS, DEMO_LABELS, DEMO_MILESTONES, DEMO_PROJECTS, DEMO_TASKS, DEMO_TASK_LABELS } from './seed-work-demo.data.ts'
 
 /** Fixed test password of the demo owner in an isolated home. */
@@ -29,12 +29,12 @@ const DAY_MS = 86_400_000
  * @param defaultHome - the product default home that must never be seeded.
  * @returns the absolute home directory.
  */
-export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.dsh')): string {
+export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.cantilune')): string {
   const at = argv.indexOf('--home')
   const value = at < 0 ? undefined : argv[at + 1]
   if (value === undefined || value === '') throw new Error('seed-work-demo: pass --home <isolated directory>')
   const home = resolve(value)
-  if (home === resolve(defaultHome)) throw new Error('seed-work-demo: refusing to seed the default home; pass an isolated directory')
+  if (home === resolve(defaultHome) || home === resolve(homedir(), '.dsh')) throw new Error('seed-work-demo: refusing to seed the default home; pass an isolated directory')
   return home
 }
 

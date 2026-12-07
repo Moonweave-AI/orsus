@@ -32,7 +32,8 @@ from ._resources import validate_downloads, validate_resources, office_launch_ar
 
 PACKAGE_METADATA_FILENAME = "cantilune-runtime.json"
 
-RUNTIME_MODE_ENV_VAR = "DSH_RUNTIME_MODE"
+RUNTIME_MODE_ENV_VAR = "CANTILUNE_RUNTIME_MODE"
+LEGACY_RUNTIME_MODE_ENV_VAR = "DSH_RUNTIME_MODE"
 
 _PLATFORM_TAGS = {"linux": "linux", "darwin": "macos", "win32": "win"}
 _ARCH_TAGS = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}
@@ -107,7 +108,11 @@ def resolve_bundled_launch_args(mode: str | None = None) -> tuple[str, ...]:
     raises FileNotFoundError when the selected carrier is unavailable and
     ValueError for an unknown mode value.
     """
-    selected = mode if mode is not None else os.environ.get(RUNTIME_MODE_ENV_VAR)
+    selected = (
+        mode
+        if mode is not None
+        else os.environ.get(RUNTIME_MODE_ENV_VAR) or os.environ.get(LEGACY_RUNTIME_MODE_ENV_VAR)
+    )
     if selected is None or selected == "exe":
         return (str(bundled_runtime_path()),)
     if selected == "node":
@@ -194,11 +199,11 @@ def resolve_office_launch_args() -> tuple[str, str]:
 
 
 def main() -> None:
-    """Launch the CLI with explicit DSH_HOME; wait on Windows, replace the process on POSIX."""
-    if not os.environ.get("DSH_HOME", "").strip():
+    """Launch the CLI with explicit CANTILUNE_HOME or DSH_HOME; wait on Windows, replace the process on POSIX."""
+    if not (os.environ.get("CANTILUNE_HOME", "").strip() or os.environ.get("DSH_HOME", "").strip()):
         print(
-            "dsh: the Python runtime command requires an explicit DSH_HOME; "
-            "it never uses ~/.dsh implicitly",
+            "cantilune: the Python runtime command requires an explicit CANTILUNE_HOME (or DSH_HOME); "
+            "it never uses ~/.cantilune implicitly",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -210,6 +215,7 @@ def main() -> None:
 
 
 __all__ = [
+    "LEGACY_RUNTIME_MODE_ENV_VAR",
     "PACKAGE_METADATA_FILENAME",
     "RUNTIME_MODE_ENV_VAR",
     "bundled_package_dir",

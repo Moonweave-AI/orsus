@@ -1,8 +1,8 @@
 /** In-app Inbox notification preference when the Inbox capability is mounted. */
 import { useRef, useState } from 'react'
-import { Switch } from '@moonweaveai/dsh-client-ui-primitives'
-import type { ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Switch } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './GeneralSection.module.css'
 
 type InboxNotifications = { inboxNotificationsEnabled?: boolean }

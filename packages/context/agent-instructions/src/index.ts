@@ -6,21 +6,21 @@
  * Plugin lifecycle reads use the optional `ctx.fs` provider, so providerless products
  * mount it as a no-op.
  *
- * @module @moonweaveai/dsh-agent-instructions
+ * @module @moonweaveai/cantilune-agent-instructions
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import { isDeepStrictEqual } from 'node:util'
-import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { FileSystem, FsTarget } from '@moonweaveai/dsh-fs'
-import { isReadDenied } from '@moonweaveai/dsh-sandbox'
-import type { SandboxReadDeny } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type { Session, UserMessage } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/dsh-tools'
+import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { FileSystem, FsTarget } from '@moonweaveai/cantilune-fs'
+import { isReadDenied } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxReadDeny } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type { Session, UserMessage } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
 import { Config, resolveConfig, workspaceBaselineIdentity, type ResolvedConfig } from './config.ts'
 import { findProjectRoot, loadBaselineInstructionSet } from './files.ts'
 import { trimmedInstructionDigest } from './digest.ts'

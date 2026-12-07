@@ -2,7 +2,7 @@
 /** The sidebar document tree, its saved folding, and the Space landing against the real registry. */
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceRootCrumb } from '../src/client/SpaceSidebar.tsx'
 import { SpaceSidebar } from '../src/client/SpaceSidebar.tsx'

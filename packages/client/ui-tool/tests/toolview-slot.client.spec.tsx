@@ -1,21 +1,21 @@
 // @vitest-environment jsdom
 
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
-import type { ISession } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+import type { ISession } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 import {
   apply as applyChat, inject as injectChat, type ToolResultNode,
-} from '@moonweaveai/dsh-client-ui-chat/client'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import { SlotTestRuntime, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { apply as applyConversation, inject as injectConversation } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { apply as applyTool, inject as injectTool } from '@moonweaveai/dsh-client-ui-tool/client'
-import type { ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import { SlotTestRuntime, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { apply as applyConversation, inject as injectConversation } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { apply as applyTool, inject as injectTool } from '@moonweaveai/cantilune-client-ui-tool/client'
+import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import { toolSessionEvents } from './tool-fixtures.client.ts'
 
 const SID = 's1' as SessionId

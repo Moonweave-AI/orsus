@@ -1,9 +1,9 @@
-import { SessionFormatError, sessionFormatCount, sessionFormatSafeInteger } from '@moonweaveai/dsh-session-format'
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import { SessionFormatError, sessionFormatCount, sessionFormatSafeInteger } from '@moonweaveai/cantilune-session-format'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import type {
   SessionFormatEvent,
   SessionFormatJsonValue,
-} from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session-format'
 import { assertReleasedV0Keys, releasedV0Record } from './validation-helpers.ts'
 
 type JsonRecord = Record<string, SessionFormatJsonValue>

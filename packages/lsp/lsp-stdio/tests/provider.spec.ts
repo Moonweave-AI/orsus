@@ -3,12 +3,12 @@ import { chmod, mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import Lsp, { type LspQueryRequest } from '@moonweaveai/dsh-lsp'
-import * as LspLocal from '@moonweaveai/dsh-lsp-stdio'
-import type { Config, LspLocalServerConfig } from '@moonweaveai/dsh-lsp-stdio'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import Lsp, { type LspQueryRequest } from '@moonweaveai/cantilune-lsp'
+import * as LspLocal from '@moonweaveai/cantilune-lsp-stdio'
+import type { Config, LspLocalServerConfig } from '@moonweaveai/cantilune-lsp-stdio'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 
 let root: string
 let ws: string

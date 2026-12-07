@@ -1,15 +1,15 @@
 /**
  * Durable and model-facing Schedule value types.
- * @module @moonweaveai/dsh-schedule
+ * @module @moonweaveai/cantilune-schedule
  */
 
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-session/types'
 // Type-only: the Workspace registry's archive-admission family map this plugin merges `schedule` into.
-import type {} from '@moonweaveai/dsh-workspace/types'
+import type {} from '@moonweaveai/cantilune-workspace/types'
 
 /** Stable globally unique reminder identity. */
 export type ScheduleId = Branded<'ScheduleId'>
@@ -433,14 +433,14 @@ export type ScheduleDeleteResult =
 /** Canonical `schedule_delete` value. */
 export type ScheduleDeleteValue = ScheduleDeleteResult | ScheduleToolError
 
-declare module '@moonweaveai/dsh-workspace/types' {
+declare module '@moonweaveai/cantilune-workspace/types' {
   interface SessionActivityKindMap {
     /** A scheduled follow-up for this session is still active. */
     schedule: true
   }
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * Versioned Schedule mutation. The owning package validates the complete
@@ -488,7 +488,7 @@ export interface ScheduleFormCreateRequest {
   readonly reminder?: ScheduleReminderTargets
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The caller or target Session is ineligible for the reminder form. */
     'schedule/form-unavailable': Record<string, never>

@@ -13,7 +13,7 @@ English | [中文](guide.zh.md)
 
 ## Migration
 
-1. Load `@moonweaveai/dsh-project-graph` before `space-controller` in custom profiles. Shipped Desktop and Web profiles already include it.
+1. Load `@moonweaveai/cantilune-project-graph` before `space-controller` in custom profiles. Shipped Desktop and Web profiles already include it.
 2. Prefer `project_graph_overview`, `project_graph_expand`, `project_graph_inspect`, `project_graph_path` and `project_graph_changes`. Supply the actual `spaceId` and `projectId`; do not reuse old cursors.
 3. Read plan versions from `summary`, exact data references from node `reference`, and relations from `source`, `target`, `kind` and `details`. `DEPENDS_ON` points from dependent to prerequisite. Merge repeated nodes by `id` across pages.
 4. Use `maxBytes` for new queries. Legacy `maxChars` supplies a conservative UTF-8 byte limit. Read `truncated` and `nextCursor`; refresh on stale cursors or `requiresRefresh`.

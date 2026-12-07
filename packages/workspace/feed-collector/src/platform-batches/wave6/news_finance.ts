@@ -1,5 +1,5 @@
 /** Public Tencent security quotes for a selected security and retained search results. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'

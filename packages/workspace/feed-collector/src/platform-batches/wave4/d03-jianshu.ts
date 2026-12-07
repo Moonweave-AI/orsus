@@ -1,5 +1,5 @@
 /** Selected public Jianshu author subscriptions. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { inputSources } from '../wave2/b06.ts'
 import { optionalRecord as record } from '../../value-readers.ts'

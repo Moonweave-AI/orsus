@@ -25,17 +25,17 @@ import {
   type Mock,
   vi,
 } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import * as claudeCode from '../src/index.ts'
 import {
   claudeSpawnSpec,
@@ -361,7 +361,7 @@ describe('task admission and package contracts', () => {
       '^1.31.0',
     )
     expect(manifest.dependencies).toHaveProperty('zod', '4.4.3')
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/dsh-subagent-codex')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-codex')
 
     const sdkRoot = dirname(fileURLToPath(
       import.meta.resolve('@anthropic-ai/claude-agent-sdk'),
@@ -394,12 +394,12 @@ describe('task admission and package contracts', () => {
 
     const parsed = yaml.load(readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'))
     expect(parsed).toEqual([{ insert: [
-      { id: 'subagent-claude-code', name: '@moonweaveai/dsh-subagent-claude-code' },
-      { id: 'tool-subagent-claude-code', name: '@moonweaveai/dsh-tool-subagent', config: {
+      { id: 'subagent-claude-code', name: '@moonweaveai/cantilune-subagent-claude-code' },
+      { id: 'tool-subagent-claude-code', name: '@moonweaveai/cantilune-tool-subagent', config: {
         provider: 'claude-code', toolName: 'subagent_claude_code', maxDepth: 'provider-managed',
       } },
     ] }])
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/dsh-tool-subagent', 'workspace:*')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-tool-subagent', 'workspace:*')
   })
 
   it('preserves text sequences and rejects empty, blank, and non-text tasks', () => {

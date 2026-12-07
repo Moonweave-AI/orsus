@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-skill-filesystem",
+  "name": "@moonweaveai/cantilune-skill-filesystem",
   "description": "Local filesystem skill provider for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,11 +29,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-commands": "workspace:*"
+    "@moonweaveai/cantilune-commands": "workspace:*"
   },
   "dependencies": {
     "chokidar": "5.0.0",
@@ -41,12 +41,12 @@
     "yaml": "^2.4.2"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*"
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*"
   }
 }

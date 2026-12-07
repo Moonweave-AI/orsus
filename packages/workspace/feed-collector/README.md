@@ -2,7 +2,7 @@
 description: "Read public and connected feeds, search retained snapshots or a supported platform, and open item content."
 kind: "package-reference"
 ---
-# @moonweaveai/dsh-feed-collector
+# @moonweaveai/cantilune-feed-collector
 
 English | [中文](README.zh.md)
 

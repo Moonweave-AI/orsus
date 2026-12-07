@@ -4,8 +4,8 @@ import {
   Avatar, Toast, Menu, MenuItemButton,
   IconChevronDownOutlineRegular, IconEllipsisOutlineMedium,
   IconSettingsOutlineMedium,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
 import { pickAccountOAuthProps, SignInDialog } from './SignInDialog.tsx'

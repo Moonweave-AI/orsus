@@ -1,6 +1,6 @@
 /** Inline recovery action for a rejected Platform credential. */
-import { Button, IconWarningTriangleOutlineMedium } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, IconWarningTriangleOutlineMedium } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import css from './AccountExpiryNotice.module.css'
 

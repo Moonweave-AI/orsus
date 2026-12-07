@@ -1,11 +1,11 @@
 /**
  * Session event declaration of the heartbeat plugin.
- * @module @moonweaveai/dsh-experimental-heartbeat/session-events
+ * @module @moonweaveai/cantilune-experimental-heartbeat/session-events
  */
 
 import type { HeartbeatTickData } from './types.ts'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * A heartbeat tick that ran in this thread ended. Ignorable: the record is a log entry and no model request

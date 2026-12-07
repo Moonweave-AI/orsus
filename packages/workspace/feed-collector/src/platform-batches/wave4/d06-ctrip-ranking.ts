@@ -1,5 +1,5 @@
 /** Public destination attractions in the selected Ctrip city's native ranking order. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { parse } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'

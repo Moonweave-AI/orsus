@@ -1,8 +1,8 @@
 /** Shared test harness for the evidence ledger: a real Cordis context over an in-memory storage domain. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   Config,
   ContentHash,

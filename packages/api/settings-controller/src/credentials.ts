@@ -2,14 +2,14 @@
  * Host owner of the `credentials` Remote namespace: the reference half of
  * `ctx.credentials` as a browser configuration page reads and writes it.
  *
- * @module @moonweaveai/dsh-api-settings-controller/src/credentials.ts
+ * @module @moonweaveai/cantilune-api-settings-controller/src/credentials.ts
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type { CredentialProvider } from '@moonweaveai/dsh-credentials'
-import type { CredentialInfo } from '@moonweaveai/dsh-credentials/types'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type { CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import type { CredentialInfo } from '@moonweaveai/cantilune-credentials/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
 import { z } from 'zod'
 
 /**
@@ -123,7 +123,7 @@ export class CredentialsController extends TypertRemoteService {
     if (credentials === undefined) {
       throw new RemoteError(
         'gateway/internal',
-        'credentials service is absent: this deployment does not mount a credential provider (e.g. @moonweaveai/dsh-credentials-local) in its composition',
+        'credentials service is absent: this deployment does not mount a credential provider (e.g. @moonweaveai/cantilune-credentials-local) in its composition',
         {},
       )
     }

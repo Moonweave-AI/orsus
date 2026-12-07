@@ -1,9 +1,9 @@
 /**
  * Validated plugin market index records.
- * @module @moonweaveai/dsh-plugin-market-index/types
+ * @module @moonweaveai/cantilune-plugin-market-index/types
  */
 
-import type { DshPermissionsManifest, DshPermissionsSignature, LocalizedText } from '@moonweaveai/dsh-package-manifest'
+import type { DshPermissionsManifest, DshPermissionsSignature, LocalizedText } from '@moonweaveai/cantilune-package-manifest'
 
 /** A market-declared category or label: an opaque id's display title. */
 export interface MarketDeclaration {
@@ -59,7 +59,9 @@ export type MarketSource =
 
 /** Runtime requirements of one version. */
 export interface MarketEngines {
-  /** SemVer range of DSH versions the version runs on; absent means any DSH version. */
+  /** SemVer range of Cantilune versions the version runs on; absent means any Cantilune version. */
+  readonly cantilune?: string
+  /** Legacy SemVer range of DSH versions the version runs on; absent means any version. */
   readonly dsh?: string
   /** Node.js platform ids the version runs on, such as `darwin`, `linux` and `win32`; absent means every platform. */
   readonly os?: readonly string[]

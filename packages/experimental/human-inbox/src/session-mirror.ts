@@ -1,17 +1,17 @@
 /**
  * Non-claiming mirrors of approval and question requests that ordinary Sessions answer in their own UI.
- * @module @moonweaveai/dsh-experimental-human-inbox/session-mirror
+ * @module @moonweaveai/cantilune-experimental-human-inbox/session-mirror
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
-import type {} from '@moonweaveai/dsh-user-questions/types'
+import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
+import type {} from '@moonweaveai/cantilune-user-questions/types'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'

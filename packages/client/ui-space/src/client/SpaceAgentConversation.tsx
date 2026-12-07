@@ -1,13 +1,13 @@
 /** Retained standard Conversation occurrence for one person's AI member conversation. */
 import { useEffect, useState } from 'react'
-import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import type { SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { Button, StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceAgentConversation.module.css'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotMap {
     /** Independent Session lifetime inside the AI member page. */
     'space.agent.conversation': { kind: 'single'; scope: 'root'; owner: { sessionId: string } }
@@ -16,7 +16,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** AI member page's embedded transcript and composer. */
     spaceAgentConversation: unknown

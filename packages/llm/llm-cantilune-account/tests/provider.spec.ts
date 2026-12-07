@@ -3,9 +3,9 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import * as ApiKey from '@moonweaveai/dsh-llm-cantilune-api-key'
+import LlmRuntime, { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import * as ApiKey from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import * as Account from '../src/index.ts'
 
 const MESSAGES = { output_modalities: ['text'], api_capabilities: { anthropic_messages: {} } }

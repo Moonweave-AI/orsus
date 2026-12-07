@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import type { Context } from '@moonweaveai/cordis'
-import * as modulesClient from '@moonweaveai/dsh-client-modules/client'
+import * as modulesClient from '@moonweaveai/cantilune-client-modules/client'
 import type {
   ClientBundleRegistration, ClientModuleCreateOptions, ClientModuleLoaderTarget, DshWindow,
   WebBootEntry,
-} from '@moonweaveai/dsh-client-modules/client'
+} from '@moonweaveai/cantilune-client-modules/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppWebEntry } from '../src/boot.ts'
 
-const MODULES_ID = '@moonweaveai/dsh-client-modules'
+const MODULES_ID = '@moonweaveai/cantilune-client-modules'
 const PROVIDER_CLIENT_ID = 'provider/client'
 const RUNTIME_CLIENT_ID = 'runtime/client'
 const win = globalThis as DshWindow

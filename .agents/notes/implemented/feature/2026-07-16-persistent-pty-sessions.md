@@ -106,14 +106,14 @@ The example composition remains opt-in and safe by default:
 
 ```yaml
 plugins:
-  '@moonweaveai/dsh-sandbox-local':
-  '@moonweaveai/dsh-sandbox-policy':
+  '@moonweaveai/cantilune-sandbox-local':
+  '@moonweaveai/cantilune-sandbox-policy':
     config:
       mode: workspace-write
       workspaceRoot: .
-  '@moonweaveai/dsh-terminal':
-  '@moonweaveai/dsh-subprocess-local':
-  '@moonweaveai/dsh-terminal-bash':
+  '@moonweaveai/cantilune-terminal':
+  '@moonweaveai/cantilune-subprocess-local':
+  '@moonweaveai/cantilune-terminal-bash':
     config:
       scrollbackLines: 10000
       scrollbackMaxBytes: 4194304
@@ -124,7 +124,7 @@ plugins:
       handoffGraceMs: 500
       timeoutMs: 30000
       disposeGraceMs: 3000
-  '@moonweaveai/dsh-tool-terminal':
+  '@moonweaveai/cantilune-tool-terminal':
     config:
       enableRunInBackground: true
       maxResultBytes: 262144

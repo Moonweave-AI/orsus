@@ -1,7 +1,7 @@
 /** Account Remote delegation preserves provider results, failures, and stream lifetime. */
 import { Context } from '@moonweaveai/cordis'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountUserId } from '@moonweaveai/cantilune-cantilune-account/types'
 import type { AccountView, SignInAttemptId } from '../src/types.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import AccountController from '../src/index.ts'

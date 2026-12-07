@@ -1,9 +1,9 @@
 /**
  * Branded identifiers of the deep-research workflow and independence grouping.
- * @module @moonweaveai/dsh-experimental-deep-research/ids
+ * @module @moonweaveai/cantilune-experimental-deep-research/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one deep-research execution run. */
 export type ResearchRunId = Branded<'ResearchRunId'>

@@ -3,14 +3,14 @@
  * following the member's stored preference. The text enters the system prompt,
  * which the session log records, so the model-visible change is reconstructable.
  *
- * @module @moonweaveai/dsh-reply-language
+ * @module @moonweaveai/cantilune-reply-language
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-member-preferences'
-import { observeActiveAccountUserId, resolveVerifiedSpaceMemberId } from '@moonweaveai/dsh-member-preferences/member-identity'
-import type { MemberPreferencesView } from '@moonweaveai/dsh-member-preferences/types'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-member-preferences'
+import { observeActiveAccountUserId, resolveVerifiedSpaceMemberId } from '@moonweaveai/cantilune-member-preferences/member-identity'
+import type { MemberPreferencesView } from '@moonweaveai/cantilune-member-preferences/types'
 import z from '@moonweaveai/schemastery'
 
 /** Cordis plugin name. */

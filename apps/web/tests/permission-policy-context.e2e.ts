@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { canonicalPath } from '@moonweaveai/dsh-sandbox'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { WebTerminalId } from '@moonweaveai/dsh-api-terminal-controller/types'
-import type {} from '@moonweaveai/dsh-api-terminal-controller'
+import { canonicalPath } from '@moonweaveai/cantilune-sandbox'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { WebTerminalId } from '@moonweaveai/cantilune-api-terminal-controller/types'
+import type {} from '@moonweaveai/cantilune-api-terminal-controller'
 import {
   assertFinalWorkspaceSnapshot, assertFixtureInventory, fixtureUserPrompts, launchWebScaffold, recordFixture,
   watchConsole, webSnapshotMode, type WebScaffold,

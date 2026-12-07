@@ -1,6 +1,6 @@
 /**
  * Single-flight open shared by provider instances that connect to a helper.
- * @module @moonweaveai/dsh-experimental-environment/single-flight-open
+ * @module @moonweaveai/cantilune-experimental-environment/single-flight-open
  */
 import { abortErrorOf } from './capacity.ts'
 

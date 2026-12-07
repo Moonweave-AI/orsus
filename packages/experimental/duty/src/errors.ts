@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the duty service and admission pipeline.
- * @module @moonweaveai/dsh-experimental-duty/errors
+ * @module @moonweaveai/cantilune-experimental-duty/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { DutyId, ResidentId, TriggerEventId } from './types.ts'
 
 /**

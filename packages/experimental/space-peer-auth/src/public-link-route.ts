@@ -2,7 +2,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
-import { spacePublicDocuments } from '@moonweaveai/dsh-space'
+import { spacePublicDocuments } from '@moonweaveai/cantilune-space'
 
 /** Exact prefix served by the Space document publication adapter. */
 export const publicDocumentPath = '/public-document'

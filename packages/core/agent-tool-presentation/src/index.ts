@@ -15,14 +15,14 @@
  * This row therefore waits for it rather than assuming it: a preset selecting
  * PTC mode against a deployment that composes no runtime fails at mount, named
  * in the preset's own activation audit, instead of at the first prompt.
- * @module @moonweaveai/dsh-agent-tool-presentation
+ * @module @moonweaveai/cantilune-agent-tool-presentation
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { ToolPresentationMode } from '@moonweaveai/dsh-tools'
+import type { ToolPresentationMode } from '@moonweaveai/cantilune-tools'
 // Type-only: brings the `ctx.tools` Context merge into this program.
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-tools'
 
 /** Cordis plugin name. */
 export const name = 'tool-presentation'

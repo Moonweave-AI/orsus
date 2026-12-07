@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId, createMessage } from '@moonweaveai/dsh-llm'
-import type { MessageSource } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionForkError, SessionId, SessionLogOffset, SessionSeq, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SurfaceEvent, TurnEndReason } from '@moonweaveai/dsh-session'
+import { createUserMessage, ToolCallId, createMessage } from '@moonweaveai/cantilune-llm'
+import type { MessageSource } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionForkError, SessionId, SessionLogOffset, SessionSeq, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SurfaceEvent, TurnEndReason } from '@moonweaveai/cantilune-session'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     'test/log-only': { value: string }
     /** Stands in for a plugin's open/close bracket (`compaction/start`). */

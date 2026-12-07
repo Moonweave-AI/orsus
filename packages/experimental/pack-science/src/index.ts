@@ -2,15 +2,15 @@
  * Science pack: Cordis plugin mounting `ctx.scienceConnectors`, registering the `science-hash` verifier on
  * `ctx.verifiers`, bundling four scientific Agent Skills on `ctx.skills`, classifying connector tools as
  * read-only on `ctx.autonomy`, and exporting reusable role and duty templates.
- * @module @moonweaveai/dsh-experimental-pack-science
+ * @module @moonweaveai/cantilune-experimental-pack-science
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-verify'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-verify'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveScienceConfig, type ConfigInput } from './config.ts'
 import { ScienceConnectorsServiceImpl } from './connectors.ts'
 import type { SleepFn } from './http.ts'
@@ -146,7 +146,7 @@ function start(ctx: Context, config: ConfigInput, options: SciencePackPluginOpti
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-science', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-pack-science', effect: 'read' })
       }
     }, 'pack-science.tools')
   })

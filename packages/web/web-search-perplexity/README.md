@@ -3,7 +3,7 @@ description: "The Perplexity-backed search provider for ctx.web: how deployments
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-perplexity
+# @moonweaveai/cantilune-web-search-perplexity
 
 English | [中文](README.zh.md)
 
@@ -36,8 +36,8 @@ Choose this backend when a deployment holds a Perplexity API key and wants a mod
 Load the web service and the provider; the API key falls back to `$PERPLEXITY_API_KEY` from the launch environment, and all other settings have safe defaults.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-search-perplexity'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-search-perplexity'
   config:
     apiKey: !!js process.env.PERPLEXITY_API_KEY
 ```

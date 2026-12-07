@@ -9,9 +9,9 @@
  * ui-settings-general too.
  */
 
-import type {} from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotMap {
     /** Optional sidebar account launcher; opens the shell-owned settings panel. */
     'settings.launcher': { kind: 'single'; scope: 'root'; owner: SettingsLauncherOwnerProps }

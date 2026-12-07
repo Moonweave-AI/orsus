@@ -2,13 +2,13 @@
  * Evaluation suite of the algorithms pack: synchronous manifest loader (zero top-level `await`) and
  * deterministic keyless grader covering LiveCodeBench, ALE-Bench, internal instruction-count optimization,
  * and SAT/SMT/MIP solver modeling tasks.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/suite
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/suite
  */
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { BenchTask, Grade, GradeInput, PackEvalManifest, PackSuite } from '@moonweaveai/dsh-experimental-bench'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { BenchTask, Grade, GradeInput, PackEvalManifest, PackSuite } from '@moonweaveai/cantilune-experimental-bench'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import { AlgorithmsPackError } from './errors.ts'
 import { validateSolverModel, verifyDimacsModel, type SolverModelFormat } from './solvers.ts'
@@ -293,7 +293,7 @@ export function loadAlgorithmsSuiteSync(
   }
 }
 
-/** Default synchronous export loaded by `@moonweaveai/dsh-experimental-bench` without top-level `await`. */
+/** Default synchronous export loaded by `@moonweaveai/cantilune-experimental-bench` without top-level `await`. */
 const algorithmsSuite: PackSuite = loadAlgorithmsSuiteSync()
 
 export default algorithmsSuite

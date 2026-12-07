@@ -5,15 +5,15 @@
 
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { DirectoryPickerError } from '@moonweaveai/dsh-host-directory-picker'
+import { DirectoryPickerError } from '@moonweaveai/cantilune-host-directory-picker'
 import type {
   DirectoryPickerCapabilities, DirectoryPickerErrorCode,
-} from '@moonweaveai/dsh-host-directory-picker'
+} from '@moonweaveai/cantilune-host-directory-picker'
 // The seam owns the listing declaration; the generator requires the reference
 // site to name that package rather than this package's re-export of it.
-import type { DirectoryListing } from '@moonweaveai/dsh-host-directory-picker/types'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type { RemoteErrorCode } from '@moonweaveai/dsh-typert-protocol'
+import type { DirectoryListing } from '@moonweaveai/cantilune-host-directory-picker/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteErrorCode } from '@moonweaveai/cantilune-typert-protocol'
 
 const createDirectoryRequestSchema = z.object({
   path: z.string(),

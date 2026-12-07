@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { FileSystem } from '@moonweaveai/dsh-fs'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { FileSystem } from '@moonweaveai/cantilune-fs'
+import type { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config,
   createEnvironmentPlugin,

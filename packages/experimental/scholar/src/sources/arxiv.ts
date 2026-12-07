@@ -1,6 +1,6 @@
 /**
  * arXiv adapter: Atom API search and lookup on `export.arxiv.org`, plus the source-archive URL on `arxiv.org`.
- * @module @moonweaveai/dsh-experimental-scholar/sources/arxiv
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/arxiv
  */
 
 import { z } from 'zod'

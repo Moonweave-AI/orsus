@@ -1,12 +1,12 @@
 - id: spill-local
-  name: '@moonweaveai/dsh-spill-local'
+  name: '@moonweaveai/cantilune-spill-local'
   config:
     root: !!js process.env.DSH_SNAPSHOT_SPILL_ROOT ?? './.spill'
     cleanupPeriodDays: 0
 
 - insert:
     - id: session-reference
-      name: '@moonweaveai/dsh-session-reference'
+      name: '@moonweaveai/cantilune-session-reference'
       config:
         maxReferenceBytes: 360
     - id: reference-source-fixture

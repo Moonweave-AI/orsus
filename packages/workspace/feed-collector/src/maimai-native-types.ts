@@ -1,5 +1,5 @@
 /** Browser-safe views for owner-driven Maimai phone verification; provider grants remain Host-only. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Opaque local OTP transaction identifier returned to the owner. */
 export type MaimaiNativeAuthorizationState = Branded<'MaimaiNativeAuthorizationState'>

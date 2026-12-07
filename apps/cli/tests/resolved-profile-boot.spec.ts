@@ -4,17 +4,17 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
 import {
   boot, composeEntries, createRuntimeResolution,
   PluginPackages, type Profile,
-} from '@moonweaveai/dsh-app-boot'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
+} from '@moonweaveai/cantilune-app-boot'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProfile } from '../src/profile-boot.ts'
 
-vi.mock('@moonweaveai/dsh-app-boot', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@moonweaveai/dsh-app-boot')>()
+vi.mock('@moonweaveai/cantilune-app-boot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@moonweaveai/cantilune-app-boot')>()
   return {
     ...actual,
     boot: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('@moonweaveai/dsh-app-boot', async (importOriginal) => {
     installFailLoud: vi.fn(),
   }
 })
-vi.mock('@moonweaveai/dsh-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
+vi.mock('@moonweaveai/cantilune-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
 
 const homes: string[] = []
 afterEach(() => {

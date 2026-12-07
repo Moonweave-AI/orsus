@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

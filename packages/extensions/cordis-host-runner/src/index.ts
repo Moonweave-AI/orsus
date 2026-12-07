@@ -1,22 +1,22 @@
 /**
  * Dynamic Cordis Plugin service: immutable package definitions, one active run
  * per Plugin, human-approved Client activation, and Host/Client invocation.
- * @module @moonweaveai/dsh-cordis-host-runner
+ * @module @moonweaveai/cantilune-cordis-host-runner
  */
 
 import { Context } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'cordis-host-runner': { kind: 'cordis-host-runner' }
   }
 }
 
-import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { isPlugin, normalizeHandler } from './guard.ts'
 import { CordisInspectRegistryService } from './inspect-registry.ts'
 import { missingServices, startHostHalf } from './lifecycle.ts'

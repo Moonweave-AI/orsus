@@ -1,8 +1,8 @@
 /** Argument-free Cordis tool prefix shared by its three card families. */
 import type { ReactNode } from 'react'
-import { DisclosureRow } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
+import { DisclosureRow } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
 
 /* v8 ignore next -- Non-expandable rows never invoke DisclosureRow's required toggle callback. */
 const noop = (): void => undefined

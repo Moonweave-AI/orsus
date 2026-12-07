@@ -1,12 +1,12 @@
 /**
  * Watchdog monitor plugin: the independent process that watches the Host through its SDK
  * unary endpoints. It needs no Host services and reads no Session, credential, or storage data.
- * @module @moonweaveai/dsh-experimental-watchdog/monitor
+ * @module @moonweaveai/cantilune-experimental-watchdog/monitor
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { createWatchdogHostClient } from './host-client.ts'
 import { WatchdogConfigError } from './errors.ts'

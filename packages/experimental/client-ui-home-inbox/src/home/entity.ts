@@ -1,7 +1,7 @@
 /**
  * Browser-safe vocabulary of the `home` workspace kind: one read-only aggregate entity per member, and the inputs of the
  * Home actions. The file has no value imports, so the Host and the browser bundle share it.
- * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/home/entity
+ * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox/home/entity
  */
 
 /** Name of the Home aggregate kind on the workspace domain. */
@@ -48,7 +48,7 @@ export type HomeNeed = {
   readonly channelId?: string
   /** Originating Work Session or subagent Session id when the request came from a Session tool call. */
   readonly sessionId?: string
-  /** Canonical navigation URI (`dsh://group/...`, `dsh://session/...`, or `dsh://inbox/...`). */
+  /** Canonical navigation URI (`cantilune://group/...`, `cantilune://session/...`, or `cantilune://inbox/...`). */
   readonly targetHref?: string
   /** False for an approval, which a member decides and never postpones. */
   readonly snoozable: boolean

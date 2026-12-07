@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-shell-env",
+  "name": "@moonweaveai/cantilune-shell-env",
   "description": "Tool-independent managed DSH_* shell environment registry",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,21 +30,21 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   }
 }

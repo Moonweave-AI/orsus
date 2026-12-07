@@ -1,13 +1,13 @@
 /**
  * Deployment configuration shared by every connector module: the schema loaded from `cordis.yml`, explicit
  * resolution with the defaults, and the validators the provider modules reuse.
- * @module @moonweaveai/dsh-experimental-connectors/config
+ * @module @moonweaveai/cantilune-experimental-connectors/config
  */
 
-import { credentialRef, type CredentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialRef, type CredentialRef } from '@moonweaveai/cantilune-credentials'
 import { isIP } from 'node:net'
 import z from '@moonweaveai/schemastery'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { ConnectorError } from './errors.ts'
 
 /** Settings of the connectors service as written in `cordis.yml`; omitted settings take the defaults in {@link resolveConnectorsConfig}. */

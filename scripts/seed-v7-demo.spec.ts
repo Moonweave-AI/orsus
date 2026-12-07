@@ -55,7 +55,7 @@ describe('seed-v7-demo', () => {
     const desktopManifest = JSON.parse(readFileSync(join(dir, 'profiles', 'desktop', 'package.json'), 'utf8')) as {
       dsh: { profile: { bundles: string[] } }
     }
-    expect(desktopManifest.dsh.profile.bundles).toContain('@moonweaveai/dsh-experimental-org-system-profile')
+    expect(desktopManifest.dsh.profile.bundles).toContain('@moonweaveai/cantilune-experimental-org-system-profile')
     expect(existsSync(join(dir, 'profiles', 'web', 'package.json'))).toBe(true)
 
     const patch = readFileSync(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')

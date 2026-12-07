@@ -13,10 +13,10 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
-import { bootInjections, orderByModuleGraph } from '@moonweaveai/dsh-client-modules'
-import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@moonweaveai/dsh-client-modules/client'
-import type { RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import { AppWebEntry } from '@moonweaveai/dsh-client-web'
+import { bootInjections, orderByModuleGraph } from '@moonweaveai/cantilune-client-modules'
+import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
+import type { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { AppWebEntry } from '@moonweaveai/cantilune-client-web'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
@@ -61,8 +61,8 @@ const workspacePackageManifests = new Map(globSync('packages/*/*/package.json', 
   return [pkg.name, path]
 }))
 const appBoot = await import(
-  pathToFileURL(webBundleResolver.resolve('@moonweaveai/dsh-app-boot')).href,
-) as typeof import('@moonweaveai/dsh-app-boot')
+  pathToFileURL(webBundleResolver.resolve('@moonweaveai/cantilune-app-boot')).href,
+) as typeof import('@moonweaveai/cantilune-app-boot')
 
 function resolvePackageManifest(specifier: string): string | undefined {
   return workspacePackageManifests.get(specifier)
@@ -84,7 +84,11 @@ const comboReference = (ids: readonly string[], rev: string): string =>
 /** Derive the assembled browser graph from the same bundle patches and package declarations as `dsh web`. */
 function loadAssembledPlugins(): readonly AssembledPlugin[] {
   const entries = appBoot.composeEntries(BUNDLE_LAYERS.map((layer) => {
-    const declared = (JSON.parse(readFileSync(layer.manifest, 'utf8')) as { dsh: { bundle: { patch: string | string[] } } }).dsh.bundle
+    const manifest = JSON.parse(readFileSync(layer.manifest, 'utf8')) as {
+      cantilune?: { bundle: { patch: string | string[] } }
+      dsh?: { bundle: { patch: string | string[] } }
+    }
+    const declared = (manifest.cantilune ?? manifest.dsh)!.bundle
     return appBoot.bundlePatchPaths(layer.dir, declared).flatMap(patch => appBoot.loadOverlayPatches('assembled boot', patch))
   }))
   const plugins = new Map<string, AssembledPlugin>()
@@ -118,7 +122,7 @@ function loadAssembledPlugins(): readonly AssembledPlugin[] {
 
 const PLUGINS = loadAssembledPlugins()
 
-const BOOTSTRAP_IDS = ['@moonweaveai/dsh-client-modules'] as const
+const BOOTSTRAP_IDS = ['@moonweaveai/cantilune-client-modules'] as const
 
 /** Build the fixture graph after applying per-scenario package exclusions. */
 function bootGraph(plugins: readonly AssembledPlugin[]): WebBootGraph {

@@ -1,9 +1,9 @@
 /** Unknown producer attribution survives the native codec and detached Session reader. */
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
-import { SessionFormatEventCollector } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent } from '@moonweaveai/dsh-session-format'
+import { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
+import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
 import { releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'unknown-attribution', createdAt: 1, isSeeded: false, delegationDepth: 0 }

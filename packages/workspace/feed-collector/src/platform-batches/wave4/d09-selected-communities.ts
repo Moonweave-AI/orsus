@@ -1,6 +1,6 @@
 /** Public discussions and list activity on explicitly selected communities. */
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { ParsedFeedItem } from '../../types.ts'

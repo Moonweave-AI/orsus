@@ -1,15 +1,15 @@
 /**
  * Browser-safe human inbox vocabulary: branded ids, item records, audit
  * entries, and the `ctx.humanInbox` Service Definition.
- * @module @moonweaveai/dsh-experimental-human-inbox/types
+ * @module @moonweaveai/cantilune-experimental-human-inbox/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
-import type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { FactId } from '@moonweaveai/cantilune-experimental-memory/types'
+import type { MemberRef, PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { AskUserQuestionAnswer } from '@moonweaveai/cantilune-user-questions/types'
 import type { AuditStreamService } from './audit-stream-types.ts'
 
 /**
@@ -18,8 +18,8 @@ import type { AuditStreamService } from './audit-stream-types.ts'
  */
 export type InboxActivationId = Branded<'AutonomyActivationId'>
 
-export type { MemberRef, PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
-export type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
+export type { MemberRef, PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
+export type { FactId } from '@moonweaveai/cantilune-experimental-memory/types'
 export * from './audit-stream-types.ts'
 
 /** Identifies one inbox item. */
@@ -531,7 +531,7 @@ export interface HumanInboxService {
    * Repetition is harmless; settlement wakes approval waiters as rejected.
    * @param resident - author whose pending approval, draft, requisition and proposal to revoke.
    */
-  revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+  revokeResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
 
   /**
    * Expire every open decision whose trigger belongs to a request process that no longer runs, and retain its audit.

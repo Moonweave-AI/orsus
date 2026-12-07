@@ -1,6 +1,6 @@
 /** Reviewed workload constants of the organization benchmarks; importing this module has no side effects. */
 
-import type { CronWindow } from '@moonweaveai/dsh-experimental-resident/types'
+import type { CronWindow } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Trigger events delivered per admission sample. */
 export const ADMISSION_EVENT_COUNT = 1000

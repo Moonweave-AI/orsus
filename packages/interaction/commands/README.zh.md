@@ -3,7 +3,7 @@ description: "交互式 UI 的面向用户斜杠命令注册表：插件拥有�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-commands
+# @moonweaveai/cantilune-commands
 
 [English](README.md) | 中文
 

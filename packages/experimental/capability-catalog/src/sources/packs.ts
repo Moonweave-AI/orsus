@@ -1,6 +1,6 @@
 /**
  * The domain pack source: pack directories laid out as `packages/experimental/pack-<name>`.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/packs
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/packs
  */
 
 import { readFile } from 'node:fs/promises'

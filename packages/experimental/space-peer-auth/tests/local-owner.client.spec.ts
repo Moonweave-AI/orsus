@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { installConnection, type ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
+import { installConnection, type ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
 import { apply, inject } from '../src/client/index.ts'
 import { createLocalOwnerBinding, type LocalOwnerRemote } from '../src/client/local-owner.ts'
 import type { SpaceLocalOwnerResult } from '../src/protocol.ts'
 
 const contribution = vi.hoisted(() => ({ package: 'fixture-space-peer', descriptors: [] }))
-vi.mock('@moonweaveai/dsh-experimental-space-peer-auth/remote', () => ({ default: contribution }))
+vi.mock('@moonweaveai/cantilune-experimental-space-peer-auth/remote', () => ({ default: contribution }))
 
 const owner: SpaceLocalOwnerResult = { owner: { spaceId: 'space-1' as never, principalId: 'principal-1' as never } }
 const roots: Context[] = []

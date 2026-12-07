@@ -1,11 +1,11 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   EnvironmentError,
   ImageRef,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,

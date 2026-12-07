@@ -1,6 +1,6 @@
 /** Shared bounded search and read projections for retained feed snapshots. */
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { detectMediaType } from './media-extract.ts'
 import type {
   FeedFlow, FeedIndexProvider, FeedItemRef, FeedItemResult, FeedReadResult, FeedSearchHit, FeedSearchRequest,

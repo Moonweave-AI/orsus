@@ -1,5 +1,5 @@
 /** Pure summaries over persisted graph and command results. */
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Summarize navigation without copying node titles or evidence into the tool card.
  * @param value - Recorded operation output.

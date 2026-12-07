@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-spill",
+  "name": "@moonweaveai/cantilune-spill",
   "description": "Abstract spill storage seam (ctx.spillStore) for the Cantilune — save oversized tool text and return a retrieval locator",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,15 +27,15 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

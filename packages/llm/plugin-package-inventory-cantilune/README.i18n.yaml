@@ -5,39 +5,39 @@
 /:
   en: e10b56fe6b85f93b
   zh: 7e5d4b03db35a436
-/moonweaveai-dsh-plugin-package-inventory-cantilune:
-  en: e82046e89bffcbf1
-  zh: 5ba544431d9c42ed
-/moonweaveai-dsh-plugin-package-inventory-cantilune/summary:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune:
+  en: f2eb94024a96c610
+  zh: d6f95dc1accb0de8
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/summary:
   en: 35d2b454f305eff6
   zh: f8a52f0826234e12
-/moonweaveai-dsh-plugin-package-inventory-cantilune/table-of-contents:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/table-of-contents:
   en: 13227fb47b30946f
   zh: 97fe1dca5445d22a
-/moonweaveai-dsh-plugin-package-inventory-cantilune/configuration:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/configuration:
   en: dea20f16d15856af
   zh: 6548dc9da63375e5
-/moonweaveai-dsh-plugin-package-inventory-cantilune/collection:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/collection:
   en: fd0ce77b11c992ad
   zh: 455fe92e68f7456a
-/moonweaveai-dsh-plugin-package-inventory-cantilune/model-experience:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata:
   en: 8404d42a8da26f33
   zh: b02b147c99b2d7eb
-/moonweaveai-dsh-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/what-the-model-sees:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/what-the-model-sees:
   en: 4bd17508e6d1b4f2
   zh: 1b9af6cb52fca0b7
-/moonweaveai-dsh-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/token-effect:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/token-effect:
   en: 0f65cf393a8ea010
   zh: ed89ff386373899d
-/moonweaveai-dsh-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/kv-cache-effect:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/model-experience/package-inventory-metadata/kv-cache-effect:
   en: 6dc3e97d0281180a
   zh: 7abe4d4b128ef32d
-/moonweaveai-dsh-plugin-package-inventory-cantilune/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/known-limitations-and-deferred-work:
   en: cf2f28daf83bb4a8
   zh: 3e18c67cea5e0ece
-/moonweaveai-dsh-plugin-package-inventory-cantilune/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-plugin-package-inventory-cantilune/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

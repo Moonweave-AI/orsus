@@ -3,7 +3,7 @@ description: "Benchmark runner: fixed task suites run in fresh ephemeral environ
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-bench
+# @moonweaveai/cantilune-experimental-bench
 
 English | [中文](README.zh.md)
 
@@ -27,19 +27,19 @@ Measures an agent preset against fixed task suites and refuses to spend or regre
 
 ### When to choose it
 
-Choose this package for nightly or pre-merge measurement: the same suite, run on one model and pack version, compared with a baseline run of the same suite and model. Mount `@moonweaveai/dsh-experimental-environment` (with a container provider and its storage domain) first. The package registers no model tools. It also needs the Host's Agent registry, agent presets, environment bindings, Session query, and remote-helper services for the default runner, and an environment provider whose helper opens process streams (see Known Limitations).
+Choose this package for nightly or pre-merge measurement: the same suite, run on one model and pack version, compared with a baseline run of the same suite and model. Mount `@moonweaveai/cantilune-experimental-environment` (with a container provider and its storage domain) first. The package registers no model tools. It also needs the Host's Agent registry, agent presets, environment bindings, Session query, and remote-helper services for the default runner, and an environment provider whose helper opens process streams (see Known Limitations).
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-bench'
+- name: '@moonweaveai/cantilune-experimental-bench'
   config:
     costCapUsd: 25
     capWindowHours: 24
     regressionTolerance: 0.03
     providers: [docker]
     suites:
-      - '@moonweaveai/dsh-experimental-bench-suite-example'
+      - '@moonweaveai/cantilune-experimental-bench-suite-example'
 ```
 
 | Field | Default | Meaning |
@@ -67,7 +67,7 @@ The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-exper
 ### Declaring a suite
 
 ```ts
-import { defineSuite, type BenchTask } from '@moonweaveai/dsh-experimental-bench'
+import { defineSuite, type BenchTask } from '@moonweaveai/cantilune-experimental-bench'
 
 declare function readTasks(limit: number | undefined): Promise<readonly BenchTask[]>
 
@@ -90,7 +90,7 @@ export default defineSuite({
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-bench'
+import type {} from '@moonweaveai/cantilune-experimental-bench'
 
 declare const ctx: Context
 
@@ -126,7 +126,7 @@ Outputs without a golden answer use a rubric: data that `parseRubric` validates 
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/dsh-experimental-bench'
+import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/cantilune-experimental-bench'
 
 declare const ctx: Context
 declare const runId: BenchRunId
@@ -146,7 +146,7 @@ A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and 
 
 Three suite families measure when a resident should interrupt its human. They score `notify-now`, `digest`, and `silent` decisions: precision and recall of `notify-now`, a confusion matrix, and whether exit criterion X7 holds (precision at least 0.8 and recall at least 0.6).
 
-| Suite module under `@moonweaveai/dsh-experimental-bench/suites/` | Who decides | Cost |
+| Suite module under `@moonweaveai/cantilune-experimental-bench/suites/` | Who decides | Cost |
 |---|---|---|
 | `proactive-internal-policy` | The intervention policy, with no model call | 0 USD |
 | `proactive-internal` | A model acting as the resident, through the configured runner | At most `PROACTIVE_COST_PER_TASK_USD` (0.05 USD) per scenario |
@@ -164,9 +164,9 @@ A model run lists `suites/proactive-internal`, keeps the `bound-session` runner,
 
 ### External benchmark suites
 
-Seventeen suite modules under `@moonweaveai/dsh-experimental-bench/suites/` measure the agent on published benchmarks: `swe-bench-verified`, `osworld-verified` (Linux tasks), `webarena`, `online-mind2web`, `tau-bench`, `agentdojo`, `mle-bench-lite`, `paperbench` (code development), `scienceagentbench`, `sciagentarena`, `sci-agent-exam`, `browsecomp-plus`, `longmemeval-s`, `locomo`, `memoprobench`, `livecodebench`, and `verilogeval`. A domain pack's own set is not a module here: the pack ships `eval/manifest.json` and `loadPackSuite` turns it into a suite. WebArena stands for the WebArena or BrowserGym choice, LiveCodeBench for LiveCodeBench or ALE-Bench, and VerilogEval for VerilogEval or RTLLM.
+Seventeen suite modules under `@moonweaveai/cantilune-experimental-bench/suites/` measure the agent on published benchmarks: `swe-bench-verified`, `osworld-verified` (Linux tasks), `webarena`, `online-mind2web`, `tau-bench`, `agentdojo`, `mle-bench-lite`, `paperbench` (code development), `scienceagentbench`, `sciagentarena`, `sci-agent-exam`, `browsecomp-plus`, `longmemeval-s`, `locomo`, `memoprobench`, `livecodebench`, and `verilogeval`. A domain pack's own set is not a module here: the pack ships `eval/manifest.json` and `loadPackSuite` turns it into a suite. WebArena stands for the WebArena or BrowserGym choice, LiveCodeBench for LiveCodeBench or ALE-Bench, and VerilogEval for VerilogEval or RTLLM.
 
-No dataset ships in the package. Each module's default export is a suite factory: list the module in `suites`, name the local copy in `datasets.<suite id>`, and set `suiteOptions.<suite id>`. The copy is one normalized JSON Lines file, `<suite id>.jsonl`, whose strict row format is in the module header. `convertDatasetRelease` and `convertDatasetReleaseFile` (`@moonweaveai/dsh-experimental-bench/datasets/converters`) convert downloaded JSON, JSONL, or container-object releases for all nineteen dataset-backed suites into that normalized file while enforcing a pinned input SHA-256 (`BENCH_DATASET_HASH_MISMATCH` on mismatch) and an explicit owner license confirmation gate (`confirmedLicenses` for unverified licenses, plus `allowNonCommercial: true` for non-commercial datasets such as `locomo` and `proagentbench`, failing with `BENCH_DATASET_LICENSE_UNCONFIRMED` otherwise). Options are validated when the plugin loads, so a misconfigured suite stops the load.
+No dataset ships in the package. Each module's default export is a suite factory: list the module in `suites`, name the local copy in `datasets.<suite id>`, and set `suiteOptions.<suite id>`. The copy is one normalized JSON Lines file, `<suite id>.jsonl`, whose strict row format is in the module header. `convertDatasetRelease` and `convertDatasetReleaseFile` (`@moonweaveai/cantilune-experimental-bench/datasets/converters`) convert downloaded JSON, JSONL, or container-object releases for all nineteen dataset-backed suites into that normalized file while enforcing a pinned input SHA-256 (`BENCH_DATASET_HASH_MISMATCH` on mismatch) and an explicit owner license confirmation gate (`confirmedLicenses` for unverified licenses, plus `allowNonCommercial: true` for non-commercial datasets such as `locomo` and `proagentbench`, failing with `BENCH_DATASET_LICENSE_UNCONFIRMED` otherwise). Options are validated when the plugin loads, so a misconfigured suite stops the load.
 
 | `suiteOptions` field | Default | Meaning |
 |---|---|---|

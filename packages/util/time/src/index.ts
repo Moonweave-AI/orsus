@@ -3,7 +3,7 @@
  * and zone validation for the wire boundaries that accept a caller's zone.
  * Zone validation canonicalizes only and owns no failure vocabulary — each
  * boundary declares and throws its own refusal. This library formats no time.
- * @module @moonweaveai/dsh-util-time
+ * @module @moonweaveai/cantilune-util-time
  */
 
 export { ClockError, MAX_CLOCK_DELAY_MS, normalizeTimerDelay, systemClock } from './clock.ts'

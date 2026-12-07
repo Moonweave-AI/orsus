@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-objectives",
+  "name": "@moonweaveai/cantilune-experimental-objectives",
   "description": "Objective tree: objectives, participants, and key results whose values follow bound records",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -31,27 +31,27 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-experimental-org": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-storage-json": "workspace:*",
-    "@moonweaveai/dsh-storage-sqlite": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-org": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage-json": "workspace:*",
+    "@moonweaveai/cantilune-storage-sqlite": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

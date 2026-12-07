@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { ToolCallId, createToolResultMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
+import { ToolCallId, createToolResultMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionSeq } from '@moonweaveai/cantilune-session'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { CallSeqs } from '../src/index.ts'
 
 function session(id: string): Session {

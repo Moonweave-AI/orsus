@@ -1,6 +1,6 @@
 /** Shared route names for Space-scoped unary Remote calls. */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Resident profile endpoints that require a verified Space peer. */
 export const residentProfileEndpoints = [

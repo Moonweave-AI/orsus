@@ -2,8 +2,8 @@ import { readdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import {
   bootEgressHarness,
   MemoryCredentials,

@@ -2,22 +2,22 @@
  * Workflow VM hooks, child callbacks, ordinary concurrency limits and result serialization.
  * PTC owns process confinement and cancellation. Fatal hook and provider failures propagate
  * through combinators; ordinary child failures and stage errors become per-item nulls.
- * @module @moonweaveai/dsh-workflow-ptc/runtime
+ * @module @moonweaveai/cantilune-workflow-ptc/runtime
  */
 
 import * as vm from 'node:vm'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { assertObjectJsonSchema, JsonSchemaError } from '@moonweaveai/dsh-tools'
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
-import { isFatalWorkflowError, WorkflowError } from '@moonweaveai/dsh-workflow'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { assertObjectJsonSchema, JsonSchemaError } from '@moonweaveai/cantilune-tools'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import { isFatalWorkflowError, WorkflowError } from '@moonweaveai/cantilune-workflow'
 import type {
   WorkflowAgentEndInfo,
   WorkflowAgentInfo,
   WorkflowMeta,
   WorkflowResult,
-} from '@moonweaveai/dsh-workflow'
+} from '@moonweaveai/cantilune-workflow'
 import { materializeFromRealm, MaterializeError, renderThrown } from './realm.ts'
 import type { ChildHandle, ChildPort, WorkerLimits } from './types.ts'
 

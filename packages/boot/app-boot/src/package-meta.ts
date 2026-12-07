@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ModuleLoader } from '@moonweaveai/cordis-plugin-loader'
-import type { LocalizedText, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
+import type { LocalizedText, PluginLocalizedMeta } from '@moonweaveai/cantilune-package-manifest'
 import { barePackageName } from './profile-resolution/resolver.ts'
 import { realModuleFile } from './profile-resolution/legacy-links.ts'
 

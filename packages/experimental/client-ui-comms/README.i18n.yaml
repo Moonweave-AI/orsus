@@ -5,33 +5,33 @@
 /:
   en: ba91c9d3c5a9d9b9
   zh: 12714e548539ec59
-/moonweaveai-dsh-experimental-client-ui-comms:
-  en: 42ad7d840aa44094
-  zh: a370e3fab11770c8
-/moonweaveai-dsh-experimental-client-ui-comms/summary:
+/moonweaveai-cantilune-experimental-client-ui-comms:
+  en: 0724786a44dfffe8
+  zh: e3a1b43bd2889836
+/moonweaveai-cantilune-experimental-client-ui-comms/summary:
   en: 00ee1297e1860a80
   zh: 0a1a4c491dbb1e5e
-/moonweaveai-dsh-experimental-client-ui-comms/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-comms/table-of-contents:
   en: d152484eb41ac6b4
   zh: 01e3cf191d4bd47d
-/moonweaveai-dsh-experimental-client-ui-comms/use-this-package:
+/moonweaveai-cantilune-experimental-client-ui-comms/use-this-package:
   en: a4934d91ecd1abeb
   zh: 1395cee43f605ec8
-/moonweaveai-dsh-experimental-client-ui-comms/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-comms/understand-the-implementation:
   en: 2ccd2bfae146f6f4
   zh: e0b791d5cbf6475a
-/moonweaveai-dsh-experimental-client-ui-comms/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-comms/further-exploration:
   en: 87ec47a5521ab63f
   zh: 932cae66813f198b
-/moonweaveai-dsh-experimental-client-ui-comms/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-comms/model-experience:
   en: ed8130e9fd786d4e
   zh: 32aa5105c4d6ab92
-/moonweaveai-dsh-experimental-client-ui-comms/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-comms/model-experience/kv-cache-effect:
   en: cd2448be9a692fce
   zh: 1b8f0fe57d2f4442
-/moonweaveai-dsh-experimental-client-ui-comms/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-comms/known-limitations-and-deferred-work:
   en: 050d44083019e5e9
   zh: 6be77e97bb9ebdf9
-/moonweaveai-dsh-experimental-client-ui-comms/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-comms/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

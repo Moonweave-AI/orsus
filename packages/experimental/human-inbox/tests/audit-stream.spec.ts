@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   AuditStreamInvalid, AuditStreamRewriteRefused, Config, InboxClosed, argumentsHashOf, auditKey, inboxItemDomainSpec,
   type AuditStreamService, type InboxActivationId, type NewAuditStreamRecord, type ToolSuspension,

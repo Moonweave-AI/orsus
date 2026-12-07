@@ -31,7 +31,7 @@ import { pathToFileURL } from 'node:url'
 import type { Page } from 'playwright'
 import { expect } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
+import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import { entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import yaml from 'js-yaml'
@@ -56,37 +56,37 @@ import {
   stabilizeRefreshLog,
   writesCurrentSessionFixtures,
   type NormalizeContext,
-} from '@moonweaveai/dsh-session-snapshot'
-import type { Profile, ProfileContext } from '@moonweaveai/dsh-app-boot'
-import { dshHomePath } from '@moonweaveai/dsh-home-paths'
-import { LlmAdapter } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-session-snapshot'
+import type { Profile, ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import { dshHomePath } from '@moonweaveai/cantilune-home-paths'
+import { LlmAdapter } from '@moonweaveai/cantilune-llm'
 import type {
   LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, RetryPolicyConfig, StreamChunk,
-} from '@moonweaveai/dsh-llm'
-import type { ReplayHandle, ReplayProviderConfig } from '@moonweaveai/dsh-llm-replay'
+} from '@moonweaveai/cantilune-llm'
+import type { ReplayHandle, ReplayProviderConfig } from '@moonweaveai/cantilune-llm-replay'
 import {
   installLlmReplay,
   parseSessionLog,
   prepareSessionSnapshotFixtureForComparison,
-} from '@moonweaveai/dsh-llm-replay'
-import type { SessionFormatEvent } from '@moonweaveai/dsh-session-format'
-import { sessionFormatCatalog } from '@moonweaveai/dsh-session-format-catalog'
+} from '@moonweaveai/cantilune-llm-replay'
+import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
+import { sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
 import {
   SESSION_FORMAT_VERSION,
   SessionId,
   type Session,
   type SessionEvent,
   type SessionHeader,
-} from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+} from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 // Empty type imports carry the webServer/agents/sessionPersistence Context merges.
-import type {} from '@moonweaveai/dsh-host-webserver'
-import type {} from '@moonweaveai/dsh-agent'
-import { provideCmdline } from '@moonweaveai/dsh-cmdline'
+import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/cantilune-agent'
+import { provideCmdline } from '@moonweaveai/cantilune-cmdline'
 import { startPrefixProxy, type PrefixProxy } from './prefix-proxy.ts'
 import { REPO_ROOT, requireBuilt, requireDist } from './support.ts'
 
-type AppBoot = typeof import('@moonweaveai/dsh-app-boot')
+type AppBoot = typeof import('@moonweaveai/cantilune-app-boot')
 let builtAppBoot: AppBoot | undefined
 
 /**
@@ -97,7 +97,7 @@ let builtAppBoot: AppBoot | undefined
  * helpers this module also exports load without one.
  */
 function appBoot(): AppBoot {
-  builtAppBoot ??= requireBuilt('@moonweaveai/dsh-app-boot') as AppBoot
+  builtAppBoot ??= requireBuilt('@moonweaveai/cantilune-app-boot') as AppBoot
   return builtAppBoot
 }
 
@@ -108,7 +108,7 @@ function appBoot(): AppBoot {
 // import {
 //   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE,
 //   WELCOME_NOTICE_VERSION, WELCOME_NOTICE_COPY,
-// } from '@moonweaveai/dsh-client-ui-settings-models'
+// } from '@moonweaveai/cantilune-client-ui-settings-models'
 export const WELCOME_NOTICE_SETTINGS_NAMESPACE = 'ui-settings-general'
 /** The installed bundle carrying the scaffold's deployment defaults; the plugin manager lists it beside fixture bundles. */
 export const SCAFFOLD_DEFAULTS_BUNDLE = 'dsh-web-scaffold-defaults'
@@ -198,7 +198,11 @@ export function recordedSessionFixturePath(path: string, version: number): strin
 /** The shipped composition under test: the dsh-base and dsh-web-app bundle patches over the empty profile root. */
 const BASE_PATCH_PATH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE_DIR = join(REPO_ROOT, 'packages/bundle/web-app')
-const WEB_BUNDLE_PATCH = (JSON.parse(readFileSync(join(WEB_BUNDLE_DIR, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }).dsh.bundle
+const WEB_BUNDLE_MANIFEST = JSON.parse(readFileSync(join(WEB_BUNDLE_DIR, 'package.json'), 'utf8')) as {
+  cantilune?: { bundle: { patch: string[] } }
+  dsh?: { bundle: { patch: string[] } }
+}
+const WEB_BUNDLE_PATCH = (WEB_BUNDLE_MANIFEST.cantilune ?? WEB_BUNDLE_MANIFEST.dsh)!.bundle
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 
@@ -444,7 +448,7 @@ export interface LaunchOptions {
   /** Preset selection default and additional declarative definitions for this scenario. */
   agentPresets?: {
     default: string
-    definitions?: import('@moonweaveai/dsh-agent-preset-registry').PresetDefinition[]
+    definitions?: import('@moonweaveai/cantilune-agent-preset-registry').PresetDefinition[]
   }
   /**
    * Patch the telemetry exporter URL while preserving the shipped enabled
@@ -693,7 +697,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       },
     },
     // The bundle's web-runtime row resolves the same built dist under test
-    // (apps/web IS @moonweaveai/dsh-web-frontend); native browser opening and the
+    // (apps/web IS @moonweaveai/cantilune-web-frontend); native browser opening and the
     // URL line are disabled because this scaffold owns its Playwright browser.
     // Preserve the composed surface-context choice because a patch replaces
     // the row's complete config.
@@ -718,8 +722,8 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // disable+insert pair.
     { id: 'directory-picker', disabled: true },
     { insert: [
-      { id: 'directory-picker-browse', name: '@moonweaveai/dsh-host-directory-picker-browse' },
-      { id: 'ui-directory-picker-browse', name: '@moonweaveai/dsh-client-ui-directory-picker-browse' },
+      { id: 'directory-picker-browse', name: '@moonweaveai/cantilune-host-directory-picker-browse' },
+      { id: 'ui-directory-picker-browse', name: '@moonweaveai/cantilune-client-ui-directory-picker-browse' },
     ] },
     // Ordinary scenarios exclude host-dependent application discovery. The
     // Open In scenario supplies launch facts that suppress every native probe.
@@ -727,7 +731,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'ui-open-in-app', disabled: options.openInAppEnvironment === undefined },
     ...options.agentPresets === undefined ? [] : [
       { id: 'agent-preset-registry', config: { default: options.agentPresets.default } },
-      { insert: (options.agentPresets.definitions ?? []).map(config => ({ id: `preset-${config.id}`, name: '@moonweaveai/dsh-agent-preset', config })) },
+      { insert: (options.agentPresets.definitions ?? []).map(config => ({ id: `preset-${config.id}`, name: '@moonweaveai/cantilune-agent-preset', config })) },
     ],
     ...options.toolsMode === undefined ? [] : [{ id: 'tools', config: { mode: options.toolsMode } }],
     ...options.cantiluneSearch === undefined
@@ -825,7 +829,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       // A real profile: the shipped web bundles plus each fixture package,
       // installed the way `dsh plugin add` leaves them.
       const dependencies: Record<string, string> = {}
-      const bundles = ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app', ...options.profile?.bundles ?? []]
+      const bundles = ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', ...options.profile?.bundles ?? []]
       for (const entry of options.profile?.packages ?? []) {
         const manifest = JSON.parse(await readFile(join(entry.dir, 'package.json'), 'utf8')) as { name: string }
         dependencies[manifest.name] = `file:${entry.dir}`

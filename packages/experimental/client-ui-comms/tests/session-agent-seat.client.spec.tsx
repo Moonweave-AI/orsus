@@ -3,11 +3,11 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act as reactAct, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { KindView, StoreResult, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { KindView, StoreResult, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { en } from '../src/session/locales.ts'
 import {

@@ -3,24 +3,24 @@
  * QueueDock rendering and operations: authoritative rows, inline editing,
  * collapse state, removal, QueueDock Steer, failure notices, and live retirement.
  */
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type {
   SessionListState, SessionSnapshot, UseProjection,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import type { UserMessage } from '@moonweaveai/dsh-llm/types'
-import type { MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { UserMessage } from '@moonweaveai/cantilune-llm/types'
+import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, makeTranslate,
-} from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
 import { QueueDock, queueDockEntry, type QueueDockInjected, type QueueDockProps } from '../src/client/queue/QueueDock.tsx'

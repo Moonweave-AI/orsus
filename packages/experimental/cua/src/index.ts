@@ -2,15 +2,15 @@
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
 import { tmpdir } from 'node:os'
-import { withFileLock } from '@moonweaveai/dsh-atomic-write'
+import { withFileLock } from '@moonweaveai/cantilune-atomic-write'
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import { admitEncodedImages } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
+import { admitEncodedImages } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelFactory } from './native-client.ts'
 import { ApplicationAuthorizationResult, ApplicationAccess } from './application-access.ts'
@@ -19,12 +19,12 @@ import type { CuaAppHandle, CuaOperation } from './types.ts'
 import { AppResult, cuaToolParameters, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
 import { CuaCoordinates } from './coordinates.ts'
 export { CuaCoordinates } from './coordinates.ts'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-subprocess'
-import type {} from '@moonweaveai/dsh-computer-use'
-import type {} from '@moonweaveai/dsh-ptc-runtime'
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-subprocess'
+import type {} from '@moonweaveai/cantilune-computer-use'
+import type {} from '@moonweaveai/cantilune-ptc-runtime'
+import type {} from '@moonweaveai/cantilune-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 
 
@@ -341,7 +341,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     }
     yield ctx.tools.register(cuaTool)
     yield ctx.tools.attestEffect(cuaTool, {
-      plugin: '@moonweaveai/dsh-cua',
+      plugin: '@moonweaveai/cantilune-cua',
       effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
     })
     ctx.inject(['autonomy' as never], (scope: Context) => {

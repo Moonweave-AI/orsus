@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-gateway",
+  "name": "@moonweaveai/cantilune-api-gateway",
   "description": "Typert Remote Host dispatcher and Client API endpoint",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,11 +36,11 @@
     },
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-typert-registry",
-        "@moonweaveai/dsh-client-connection"
+        "@moonweaveai/cantilune-typert-registry",
+        "@moonweaveai/cantilune-client-connection"
       ],
       "platform": "web",
       "immediately": true
@@ -60,24 +60,24 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-deque": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-deque": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-cmdline": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-remote-mock": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-remote-mock": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-util-crypto": "workspace:*",
     "@types/ws": "^8.18.1",
     "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3"

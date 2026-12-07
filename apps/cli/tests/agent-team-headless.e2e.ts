@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
 import { describe, expect, it } from 'vitest'
-import { resolveExampleLaunch } from '@moonweaveai/dsh-loader-smoke'
+import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
 
 const dshBinScript = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 const tsconfigPath = fileURLToPath(new URL('../../../tsconfig.json', import.meta.url))
@@ -28,14 +28,14 @@ describe('dsh run with Agent Teams enabled', () => {
         name: 'dsh-profile-headless',
         private: true,
         dependencies: {
-          '@moonweaveai/dsh-experimental-agent-team-profile': 'workspace:^',
+          '@moonweaveai/cantilune-experimental-agent-team-profile': 'workspace:^',
         },
         dsh: {
           profile: {
             bundles: [
-              '@moonweaveai/dsh-base',
-              '@moonweaveai/dsh-headless',
-              '@moonweaveai/dsh-experimental-agent-team-profile',
+              '@moonweaveai/cantilune-base',
+              '@moonweaveai/cantilune-headless',
+              '@moonweaveai/cantilune-experimental-agent-team-profile',
             ],
           },
         },

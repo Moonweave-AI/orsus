@@ -3,7 +3,7 @@ description: "Managed remote-helper subprocess and terminal behavior for Bash, L
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subprocess-remote-helper
+# @moonweaveai/cantilune-subprocess-remote-helper
 
 English | [中文](README.zh.md)
 

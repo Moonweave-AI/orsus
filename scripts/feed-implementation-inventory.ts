@@ -288,7 +288,7 @@ const sources = feedCatalog.map((source) => {
       ...(addedFlowKeys.has(key) && { addedSinceBaseline: true }),
       ...(scopeNote && { scopeNote }),
       ...(conditionalWechat && { conditionalNative: { provider: 'wechatMessageFeedProvider', platform: 'darwin',
-        bundle: '@moonweaveai/dsh-experimental-messages-profile', codeImplemented: true, defaultMounted: false,
+        bundle: '@moonweaveai/cantilune-experimental-messages-profile', codeImplemented: true, defaultMounted: false,
         authorization: 'configured-local-source-and-native-grants', realAccountAcceptance: 'pending' } }),
       ...(target && { research: target }), ...(allReviews.length > 0 && { findings: allReviews }),
     }

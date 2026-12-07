@@ -132,7 +132,7 @@ describe('catalog and local closure', () => {
     expect(selection.workspaceNames).toEqual(expect.arrayContaining(selection.members.map(member => member.name)))
     // A vendor package keeps its own version line, so a run must not assume one shared version.
     expect(packages.get('@moonweaveai/cordis')?.manifest.version)
-      .not.toBe(packages.get('@moonweaveai/dsh-brand')?.manifest.version)
+      .not.toBe(packages.get('@moonweaveai/cantilune-brand')?.manifest.version)
     // Nothing in this closure is built for another platform, on any host.
     expect(selection.foreignTargets).toEqual([])
   })
@@ -354,7 +354,7 @@ describe('registry HTTP', () => {
     const destination = temporaryDirectory('dsh-local-registry-miss-')
     const { artifact } = fabricate({ destination, name: '@scope/local', version: '1.0.0', source: 'export default 1\n' })
     const url = await servingRun({
-      destination, artifacts: [artifact], workspaceNames: ['@scope/local', '@moonweaveai/dsh-private-thing'],
+      destination, artifacts: [artifact], workspaceNames: ['@scope/local', '@moonweaveai/cantilune-private-thing'],
     })
     const owned = await fetch(`${url}@moonweaveai%2fdsh-private-thing`)
     expect(owned.status).toBe(404)

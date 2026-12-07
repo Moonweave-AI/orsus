@@ -2,7 +2,7 @@
  * HTTPS sign-in host for Google and GitHub.
  * Client secrets stay here; the desktop receives a short-lived ticket on its loopback callback.
  */
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 
 import { providerAuthorizationUrl } from './authorize-url.ts'
 import { newResetCode, resetDigest, resetPolicy, sendResetMail } from './password-recovery.ts'

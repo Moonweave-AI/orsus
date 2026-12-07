@@ -3,9 +3,9 @@ import { Duplex, PassThrough, type Readable, type Writable } from 'node:stream'
 import type { Socket } from 'node:net'
 import { Context, Service } from '@moonweaveai/cordis'
 import schema from '@moonweaveai/schemastery'
-import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
-import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputMode, SubprocessSpawnSpec, SubprocessTerminalHandle, SubprocessTerminalEnvironment, SubprocessTerminalSignal, SubprocessTerminalSpawnSpec } from '@moonweaveai/dsh-subprocess'
-import { OutputCollector } from '@moonweaveai/dsh-subprocess-local/output'
+import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputMode, SubprocessSpawnSpec, SubprocessTerminalHandle, SubprocessTerminalEnvironment, SubprocessTerminalSignal, SubprocessTerminalSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { OutputCollector } from '@moonweaveai/cantilune-subprocess-local/output'
 import {
   RemoteHelperProviderBinding,
   remoteHelperProviderConfigSchema,
@@ -22,7 +22,7 @@ import {
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
   type SshProcessId,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 
 /** Configuration selecting the remote-helper connection backing this subprocess provider. */

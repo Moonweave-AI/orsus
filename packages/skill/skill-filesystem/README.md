@@ -3,7 +3,7 @@ description: "The local filesystem skill provider for users and maintainers auth
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-skill-filesystem
+# @moonweaveai/cantilune-skill-filesystem
 
 English | [中文](README.zh.md)
 
@@ -61,8 +61,8 @@ The project root is the nearest ancestor containing `.git`; without one, the cur
 Load the plugin alongside the skill registry; it requires `ctx.skills`.
 
 ```yaml
-- name: '@moonweaveai/dsh-skill'
-- name: '@moonweaveai/dsh-skill-filesystem'
+- name: '@moonweaveai/cantilune-skill'
+- name: '@moonweaveai/cantilune-skill-filesystem'
 ```
 
 | Field | Default | Meaning |

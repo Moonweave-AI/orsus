@@ -27,8 +27,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Select } from '@moonweaveai/dsh-client-ui-primitives'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { Select } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
 import { EditorFooter } from './EditorFooter.tsx'

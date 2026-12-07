@@ -2,14 +2,14 @@
  * Same-process ports through which `ctx.evolve` interacts with the Session's environment and proposer model:
  * a process runner over `ctx.subprocess`, a file store over `ctx.fs`, and a diff proposer over `ctx.subagents`.
  * Every command and file access routes through these ports so the bound environment owns execution with no host-only fallback.
- * @module @moonweaveai/dsh-experimental-evolve/ports
+ * @module @moonweaveai/cantilune-experimental-evolve/ports
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { FsError, type FileSystem } from '@moonweaveai/dsh-fs'
-import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/dsh-subagent'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { FsError, type FileSystem } from '@moonweaveai/cantilune-fs'
+import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/cantilune-subagent'
+import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
 import { z } from 'zod'
 import { EvolveError } from './errors.ts'
 import type { CandidateId, NicheKey } from './ids.ts'

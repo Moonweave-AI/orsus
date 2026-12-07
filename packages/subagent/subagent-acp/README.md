@@ -3,7 +3,7 @@ description: "The out-of-process ACP subagent backend for users and maintainers 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent-acp
+# @moonweaveai/cantilune-subagent-acp
 
 English | [中文](README.zh.md)
 
@@ -49,7 +49,7 @@ A Cantilune child uses the product launcher and an explicit absolute `DSH_HOME`.
 
 ```yaml
 - id: subagent-acp
-  name: '@moonweaveai/dsh-subagent-acp'
+  name: '@moonweaveai/cantilune-subagent-acp'
   config:
     providerName: acp
     command: dsh

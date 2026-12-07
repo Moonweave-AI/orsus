@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-hmr",
+  "name": "@moonweaveai/cantilune-client-hmr",
   "description": "Web client graph synchronization and rebuilt-bundle reload transport",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,10 +26,10 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-modules"
+        "@moonweaveai/cantilune-client-modules"
       ],
       "platform": "web",
       "immediately": true
@@ -44,8 +44,8 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-client-modules": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-client-modules": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "eventsource-parser": "^3.1.0"
   },

@@ -1,6 +1,6 @@
 /** Engadget's published Best of 2026 product awards and category synopses. */
 import { createHash } from 'node:crypto'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { parse } from 'parse5'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'

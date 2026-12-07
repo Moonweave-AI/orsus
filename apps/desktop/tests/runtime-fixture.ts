@@ -30,18 +30,18 @@ export function writePackage(modules: string, name: string, fields: Record<strin
  * @returns Sealed runtime metadata.
  */
 export function runtimeFixture(root: string, version = '1.0.0', nodeVersion = '24.17.0'): DesktopRuntimeDescriptor {
-  const names = ['@moonweaveai/dsh', '@moonweaveai/dsh-desktop-host', '@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app', '@moonweaveai/cordis']
+  const names = ['@moonweaveai/cantilune', '@moonweaveai/cantilune-desktop-host', '@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', '@moonweaveai/cordis']
   for (const name of names) {
-    const bundle = name === '@moonweaveai/dsh-base' || name === '@moonweaveai/dsh-web-app'
+    const bundle = name === '@moonweaveai/cantilune-base' || name === '@moonweaveai/cantilune-web-app'
     const path = writePackage(join(root, 'node_modules'), name, {
       version,
-      ...(name === '@moonweaveai/dsh' ? { dependencies: Object.fromEntries(names.slice(1).map(dependency => [dependency, version])) } : {}),
+      ...(name === '@moonweaveai/cantilune' ? { dependencies: Object.fromEntries(names.slice(1).map(dependency => [dependency, version])) } : {}),
       ...(bundle ? { dsh: { bundle: { patch: './bundle.yml' } } } : {}),
     })
     if (bundle) writeFileSync(join(path, 'bundle.yml'), '[]\n')
   }
   for (const file of DESKTOP_HOST_RUNTIME_FILES) {
-    const path = join(root, 'node_modules', '@moonweaveai/dsh-desktop-host', file)
+    const path = join(root, 'node_modules', '@moonweaveai/cantilune-desktop-host', file)
     mkdirSync(join(path, '..'), { recursive: true })
     writeFileSync(path, '')
   }

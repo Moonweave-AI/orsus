@@ -2,13 +2,13 @@
 
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
-import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/dsh-subagent'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
+import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { PARENT_ID, syntheticHistory, TIME_ZERO, WORKLOAD } from './workload.ts'
 
@@ -101,8 +101,8 @@ async function run(root: string, mode: string): Promise<CatalogReport | { seeded
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@moonweaveai/dsh-subagent', '@moonweaveai/dsh-session-query',
-  '@moonweaveai/dsh-session-persistence-jsonl',
+  '@moonweaveai/cantilune-subagent', '@moonweaveai/cantilune-session-query',
+  '@moonweaveai/cantilune-session-persistence-jsonl',
 ].map(name => [name, import.meta.resolve(name)])))
 const [root, mode] = process.argv.slice(2)
 if (root === undefined || (mode !== 'seed' && mode !== 'catalog')) {

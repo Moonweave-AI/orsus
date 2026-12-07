@@ -1,6 +1,6 @@
 /**
  * Typed English and Chinese copy dictionaries for the Session right-sidebar workbench.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/locales
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/locales
  */
 
 /** Copy namespace registered on `ctx.locale`. */

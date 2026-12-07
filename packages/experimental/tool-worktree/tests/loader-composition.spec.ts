@@ -8,19 +8,19 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import LlmRuntime, { ToolCallId } from '@moonweaveai/dsh-llm'
-import LocalSandbox from '@moonweaveai/dsh-sandbox-local'
-import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
-import WorktreeService from '@moonweaveai/dsh-experimental-worktree'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import LlmRuntime, { ToolCallId } from '@moonweaveai/cantilune-llm'
+import LocalSandbox from '@moonweaveai/cantilune-sandbox-local'
+import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
+import WorktreeService from '@moonweaveai/cantilune-experimental-worktree'
 import * as ToolWorktree from '../src/index.ts'
 
 const exec = promisify(execFile)
@@ -51,25 +51,25 @@ describe('worktree tool through real Loader composition', () => {
     const baseCommit = (await git('rev-parse', 'HEAD')).stdout.trim()
 
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-agent', AgentRegistry],
-      ['@moonweaveai/dsh-session', SessionStore],
-      ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-      ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-      ['@moonweaveai/dsh-llm', LlmRuntime],
-      ['@moonweaveai/dsh-tools', ToolRuntime],
-      ['@moonweaveai/dsh-fs-local', LocalFileSystem],
-      ['@moonweaveai/dsh-subprocess-local', LocalSubprocessRuntime],
-      ['@moonweaveai/dsh-sandbox-local', LocalSandbox],
-      ['@moonweaveai/dsh-sandbox-policy', SandboxPolicyService],
-      ['@moonweaveai/dsh-working-directory', WorkingDirectoryService],
-      ['@moonweaveai/dsh-experimental-worktree', WorktreeService],
-      ['@moonweaveai/dsh-experimental-tool-worktree', ToolWorktree],
-      ['@moonweaveai/dsh-agent-loop', AgentLoop],
+      ['@moonweaveai/cantilune-agent', AgentRegistry],
+      ['@moonweaveai/cantilune-session', SessionStore],
+      ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+      ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+      ['@moonweaveai/cantilune-llm', LlmRuntime],
+      ['@moonweaveai/cantilune-tools', ToolRuntime],
+      ['@moonweaveai/cantilune-fs-local', LocalFileSystem],
+      ['@moonweaveai/cantilune-subprocess-local', LocalSubprocessRuntime],
+      ['@moonweaveai/cantilune-sandbox-local', LocalSandbox],
+      ['@moonweaveai/cantilune-sandbox-policy', SandboxPolicyService],
+      ['@moonweaveai/cantilune-working-directory', WorkingDirectoryService],
+      ['@moonweaveai/cantilune-experimental-worktree', WorktreeService],
+      ['@moonweaveai/cantilune-experimental-tool-worktree', ToolWorktree],
+      ['@moonweaveai/cantilune-agent-loop', AgentLoop],
     ])
     const config = [...modules.keys()].flatMap(name => [
       `- name: 'cordis:${name}'`,
-      ...name === '@moonweaveai/dsh-sandbox-policy' ? ['  config:', '    mode: danger-full-access'] : [],
-      ...name === '@moonweaveai/dsh-agent-loop' ? ['  config:', '    agents: []'] : [],
+      ...name === '@moonweaveai/cantilune-sandbox-policy' ? ['  config:', '    mode: danger-full-access'] : [],
+      ...name === '@moonweaveai/cantilune-agent-loop' ? ['  config:', '    agents: []'] : [],
     ]).join('\n') + '\n'
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, config)
@@ -99,7 +99,7 @@ describe('worktree tool through real Loader composition', () => {
     expect(failure.isError).toBe(true)
     expect(failure.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')).toContain('requires a calling agent')
     expect(context.tools.get('create_worktree')!.presentCall!({ name: 'named' })).toEqual({ card: 'generic', title: 'create_worktree', rawInput: { name: 'named' } })
-    const entry = [...context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/dsh-experimental-tool-worktree')
+    const entry = [...context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/cantilune-experimental-tool-worktree')
     await entry!.fiber!.dispose()
     expect(context.tools.schemas().some(tool => tool.name === 'create_worktree')).toBe(false)
   })

@@ -3,7 +3,7 @@ description: "Work area of the workspace domain: projects, tasks, milestones, sa
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-workspace-work
+# @moonweaveai/cantilune-experimental-workspace-work
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ The work area registers the `project`, `task`, `milestone`, `view`, and `block` 
 Mount the package after `ctx.workspaceDomain` and `ctx.storageDomain`. The organization profile mounts it. It has no configuration fields.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-workspace-work'
+- name: '@moonweaveai/cantilune-experimental-workspace-work'
 ```
 
 ### Kinds and actions

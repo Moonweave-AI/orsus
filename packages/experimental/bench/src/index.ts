@@ -3,21 +3,21 @@
  * grader, and cost estimate; each task runs in a fresh ephemeral environment through an Agent bound to it. Results
  * are stored per run, task, model, and pack version with cost and duration, exported as JSON, gated against a stored
  * baseline, and refused when the estimate exceeds the remaining cost cap.
- * @module @moonweaveai/dsh-experimental-bench
+ * @module @moonweaveai/cantilune-experimental-bench
  */
 
 import { stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-session-query'
-import type {} from '@moonweaveai/dsh-experimental-heartbeat'
-import type {} from '@moonweaveai/dsh-experimental-intervention'
-import type {} from '@moonweaveai/dsh-experimental-media'
-import type {} from '@moonweaveai/dsh-user-approval'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-session-query'
+import type {} from '@moonweaveai/cantilune-experimental-heartbeat'
+import type {} from '@moonweaveai/cantilune-experimental-intervention'
+import type {} from '@moonweaveai/cantilune-experimental-media'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
-import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
+import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
 import { ArtifactStore, prepareArtifactDirectory } from './artifacts.ts'
 import { createBoundSessionRunner } from './bound-session.ts'
 import { BenchError } from './errors.ts'
@@ -89,7 +89,7 @@ export const name = 'bench'
 /** Services required before `ctx.bench` mounts. */
 export const inject = ['storageDomain', 'environments']
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-bench`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-bench`. */
 export interface Config {
   /** USD the owner ledger allows bench runs to spend inside one cap window; no default, the owner sets it. */
   costCapUsd: number

@@ -3,17 +3,17 @@
  * posts Resident `assistant/message` replies, surfaces `turn/end` errors / `turn/error`
  * notices so threads never hang silently, and publishes live `typingAgents` state on
  * `group` entities while a Resident is thinking.
- * @module @moonweaveai/dsh-experimental-workspace-comms/chat-reply-bridge
+ * @module @moonweaveai/cantilune-experimental-workspace-comms/chat-reply-bridge
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/dsh-agent'
-import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { InboxChange } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { ChannelId, SpaceChat, type ChatRef } from '@moonweaveai/dsh-experimental-space-chat'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/cantilune-agent'
+import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { InboxChange } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { ChannelId, SpaceChat, type ChatRef } from '@moonweaveai/cantilune-experimental-space-chat'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import { bumpPatch, isRetired, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { isPassReply, maskQuotedAndCode } from './floor-controller.ts'

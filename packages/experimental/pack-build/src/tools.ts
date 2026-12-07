@@ -1,10 +1,10 @@
 /**
  * Model tools of the build domain pack: `build_ifc_query`, `build_check_compliance`, and `build_check_dimensions`.
- * @module @moonweaveai/dsh-experimental-pack-build/tools
+ * @module @moonweaveai/cantilune-experimental-pack-build/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { PackBuildError } from './errors.ts'
 import type { CadConstraintRule, CadPartSpec } from './cad/checker.ts'
 import type { IfcEditSpec } from './ifc/types.ts'

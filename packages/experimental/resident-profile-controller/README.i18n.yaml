@@ -5,42 +5,42 @@
 /:
   en: 702706af6eca9192
   zh: cf66e582c2e6ba84
-/moonweaveai-dsh-experimental-resident-profile-controller:
-  en: 27e3c43c9b58d5aa
-  zh: eee18525cdbd7b12
-/moonweaveai-dsh-experimental-resident-profile-controller/summary:
+/moonweaveai-cantilune-experimental-resident-profile-controller:
+  en: da37266ec10f633f
+  zh: 08911db1ddf63b08
+/moonweaveai-cantilune-experimental-resident-profile-controller/summary:
   en: a18e3bbb3524a326
   zh: f8aa943a3b9d48f4
-/moonweaveai-dsh-experimental-resident-profile-controller/table-of-contents:
+/moonweaveai-cantilune-experimental-resident-profile-controller/table-of-contents:
   en: 23386452a66b2fbd
   zh: 71f91fdbc8b50adf
-/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package:
+/moonweaveai-cantilune-experimental-resident-profile-controller/use-this-package:
   en: 2ddefac446ffcaa8
   zh: e0f0a8326354cb91
-/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-resident-profile-controller/use-this-package/minimal-configuration:
   en: ddf6848b83e90888
   zh: 07a933461e44820d
-/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/manage-agents:
+/moonweaveai-cantilune-experimental-resident-profile-controller/use-this-package/manage-agents:
   en: 5e88d2df5ca3530c
   zh: 84be4e26830180cd
-/moonweaveai-dsh-experimental-resident-profile-controller/use-this-package/agent-defaults:
-  en: 8c0090800e01a7c7
-  zh: 12cf472a9fc230f7
-/moonweaveai-dsh-experimental-resident-profile-controller/understand-the-implementation:
-  en: 76e8cc7bac0e0d9a
-  zh: 34240630414048dc
-/moonweaveai-dsh-experimental-resident-profile-controller/further-exploration:
+/moonweaveai-cantilune-experimental-resident-profile-controller/use-this-package/agent-defaults:
+  en: 3b14ee40961fff88
+  zh: fdd8a3c36b6db9e8
+/moonweaveai-cantilune-experimental-resident-profile-controller/understand-the-implementation:
+  en: 68135c4ad2a77e10
+  zh: 94fe232164dc4be4
+/moonweaveai-cantilune-experimental-resident-profile-controller/further-exploration:
   en: b6c78e6ebbc98940
   zh: 1bffed5c11217d21
-/moonweaveai-dsh-experimental-resident-profile-controller/model-experience:
+/moonweaveai-cantilune-experimental-resident-profile-controller/model-experience:
   en: 0313124aabd42ab9
   zh: 603eba65c5d86490
-/moonweaveai-dsh-experimental-resident-profile-controller/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-resident-profile-controller/model-experience/kv-cache-effect:
   en: 8f10b499ffa72fc5
   zh: 39ee7b9d0148e567
-/moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-resident-profile-controller/known-limitations-and-deferred-work:
   en: 6a644840deb48d79
   zh: 3861597c83da8746
-/moonweaveai-dsh-experimental-resident-profile-controller/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-resident-profile-controller/known-limitations-and-deferred-work/dev-note:
   en: b836f01bd0bceb4a
   zh: 8b999d990ef7ce29

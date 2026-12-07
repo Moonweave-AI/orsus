@@ -1,16 +1,16 @@
 /** Real Loader/native adapters with fixture-owned credentials and a bounded loopback wire. */
 import type { ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
-import { boot } from '@moonweaveai/dsh-app-boot'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/dsh-session'
-import * as JsonlPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SqliteSessionQuery from '@moonweaveai/dsh-session-query-sqlite'
-import * as Official from '@moonweaveai/dsh-llm-cantilune-api-key'
-import * as Account from '@moonweaveai/dsh-llm-cantilune-account'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import * as SessionLogCantilune from '@moonweaveai/dsh-session-log-cantilune'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
+import { boot } from '@moonweaveai/cantilune-app-boot'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
+import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SqliteSessionQuery from '@moonweaveai/cantilune-session-query-sqlite'
+import * as Official from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import * as Account from '@moonweaveai/cantilune-llm-cantilune-account'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import * as SessionLogCantilune from '@moonweaveai/cantilune-session-log-cantilune'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -126,30 +126,30 @@ export async function paidFixture(cleanups: Array<() => Promise<void>>, options:
   const configPath = join(root, 'cordis.yml'), storedRoot = join(root, 'sessions')
   let translator = options.translator ?? {}, withNativeOwners = true
   const rows = () => [
-    { id: 'llm', name: '@moonweaveai/dsh-llm' },
-    { id: 'session', name: '@moonweaveai/dsh-session' },
-    { id: 'storage', name: '@moonweaveai/dsh-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
-    { id: 'official-custom-id', name: options.officialName ?? '@moonweaveai/dsh-llm-cantilune-api-key', disabled: !withNativeOwners, config: {
+    { id: 'llm', name: '@moonweaveai/cantilune-llm' },
+    { id: 'session', name: '@moonweaveai/cantilune-session' },
+    { id: 'storage', name: '@moonweaveai/cantilune-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
+    { id: 'official-custom-id', name: options.officialName ?? '@moonweaveai/cantilune-llm-cantilune-api-key', disabled: !withNativeOwners, config: {
       baseURL, apiKeyEnv: 'PAID_TRANSLATION_FIXTURE_KEY', models: options.officialModels ?? [{ id: 'deepseek-flash', name: 'Flash version-independent name' }],
     } },
-    { id: 'account-custom-id', name: '@moonweaveai/dsh-llm-cantilune-account', disabled: !withNativeOwners, config: { baseURL } },
-    { id: 'translator', name: '@moonweaveai/dsh-experimental-translator', config: translator },
+    { id: 'account-custom-id', name: '@moonweaveai/cantilune-llm-cantilune-account', disabled: !withNativeOwners, config: { baseURL } },
+    { id: 'translator', name: '@moonweaveai/cantilune-experimental-translator', config: translator },
     ...options.withSessionQuery === true ? [
-      { id: 'query', name: '@moonweaveai/dsh-session-query-sqlite', config: { path: join(root, 'query.sqlite'), openAt: 'never' } },
+      { id: 'query', name: '@moonweaveai/cantilune-session-query-sqlite', config: { path: join(root, 'query.sqlite'), openAt: 'never' } },
     ] : [],
     ...options.withSessionLog === true ? [
-      { id: 'cantilune-llm-api-extensions', name: '@moonweaveai/dsh-cantilune-llm-api-extensions' },
-      { id: 'session-log-cantilune', name: '@moonweaveai/dsh-session-log-cantilune' },
+      { id: 'cantilune-llm-api-extensions', name: '@moonweaveai/cantilune-cantilune-llm-api-extensions' },
+      { id: 'session-log-cantilune', name: '@moonweaveai/cantilune-session-log-cantilune' },
     ] : [],
   ]
   await writeFile(configPath, JSON.stringify(rows()))
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-llm', LlmRuntime], ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-persistence-jsonl', JsonlPersistence], ['@moonweaveai/dsh-session-query-sqlite', SqliteSessionQuery],
-    [options.officialName ?? '@moonweaveai/dsh-llm-cantilune-api-key', Official],
-    ['@moonweaveai/dsh-llm-cantilune-account', Account], ['@moonweaveai/dsh-experimental-translator', Translator],
-    ['@moonweaveai/dsh-cantilune-llm-api-extensions', CantiluneLlmApiExtensionRegistry],
-    ['@moonweaveai/dsh-session-log-cantilune', SessionLogCantilune],
+    ['@moonweaveai/cantilune-llm', LlmRuntime], ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlPersistence], ['@moonweaveai/cantilune-session-query-sqlite', SqliteSessionQuery],
+    [options.officialName ?? '@moonweaveai/cantilune-llm-cantilune-api-key', Official],
+    ['@moonweaveai/cantilune-llm-cantilune-account', Account], ['@moonweaveai/cantilune-experimental-translator', Translator],
+    ['@moonweaveai/cantilune-cantilune-llm-api-extensions', CantiluneLlmApiExtensionRegistry],
+    ['@moonweaveai/cantilune-session-log-cantilune', SessionLogCantilune],
   ])
   const start = () => boot('paid-translator-composition', configPath, [], (host) => {
     const sourceModules: ModuleLoaderV2 = {

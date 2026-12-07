@@ -1,9 +1,9 @@
 /**
  * Records, inputs, export values, and the `ctx.evidence` service interface.
- * @module @moonweaveai/dsh-experimental-evidence/types
+ * @module @moonweaveai/cantilune-experimental-evidence/types
  */
 
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type {
   ClaimId,
   ClaimKind,

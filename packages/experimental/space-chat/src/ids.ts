@@ -1,6 +1,6 @@
 /** Chat file identities shared by Host and browser. */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies a selected file within its stored chat message. */
 export type ChatAttachmentId = Branded<'ChatAttachmentId'>

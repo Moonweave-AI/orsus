@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
 import { BenchError, BenchRunId } from '../src/index.ts'
 import { disposeHosts, host, ScriptedRunner, twoTaskSuite, untilAborted, malformedSuite, malformedTasks, type Host } from './support.ts'
 

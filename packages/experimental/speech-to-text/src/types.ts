@@ -1,5 +1,5 @@
 /** Provider-neutral speech transcription inputs and registration metadata. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Configured identity of one transcription provider. */
 export type SpeechProviderId = Branded<'SpeechProviderId'>

@@ -1,4 +1,4 @@
-import * as Protocol from '@moonweaveai/dsh-llm-cantilune'
+import * as Protocol from '@moonweaveai/cantilune-llm-cantilune'
 /**
  * Real Messages round trips use the official root and require credentials.
  * System-update checks additionally require CANTILUNE_IN_HISTORY_MODEL.
@@ -12,15 +12,15 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, LoggerLevel } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import LocalAttachments from '@moonweaveai/dsh-attachment-local'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import LlmRuntime, { BlockAssembler, createAssistantMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Message } from '@moonweaveai/dsh-llm'
-import * as PluginPackageInventoryCantilune from '@moonweaveai/dsh-plugin-package-inventory-cantilune'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as SessionLogCantilune from '@moonweaveai/dsh-session-log-cantilune'
-import * as Messages from '@moonweaveai/dsh-llm-cantilune-api-key'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import LocalAttachments from '@moonweaveai/cantilune-attachment-local'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import LlmRuntime, { BlockAssembler, createAssistantMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Message } from '@moonweaveai/cantilune-llm'
+import * as PluginPackageInventoryCantilune from '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as SessionLogCantilune from '@moonweaveai/cantilune-session-log-cantilune'
+import * as Messages from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { CantiluneFilesClient } from '../src/files-api.ts'
 import { MESSAGES_FILES_BETA } from '../src/messages-api.ts'
 import { assemble as baseAssemble, options as baseOptions, user, sourceModuleLoader } from './helpers.ts'
@@ -159,13 +159,13 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('Cantilune Messages real API', (
     // Select the source module while Loader owns its active package entry.
     ctx.loader.internal = sourceModuleLoader(async (specifier) => {
       if (specifier === unversionedModule) return import(specifier)
-      if (specifier !== '@moonweaveai/dsh-plugin-package-inventory-cantilune') throw new Error(`unexpected Loader import: ${specifier}`)
+      if (specifier !== '@moonweaveai/cantilune-plugin-package-inventory-cantilune') throw new Error(`unexpected Loader import: ${specifier}`)
       return PluginPackageInventoryCantilune
     })
-    await ctx.loader.create({ name: '@moonweaveai/dsh-plugin-package-inventory-cantilune' })
+    await ctx.loader.create({ name: '@moonweaveai/cantilune-plugin-package-inventory-cantilune' })
     await ctx.loader.create({ name: unversionedModule })
     await ctx.loader.await()
-    const packagePath = createRequire(import.meta.url).resolve('@moonweaveai/dsh-plugin-package-inventory-cantilune/package.json')
+    const packagePath = createRequire(import.meta.url).resolve('@moonweaveai/cantilune-plugin-package-inventory-cantilune/package.json')
     const packageIdentity = JSON.parse(await readFile(packagePath, 'utf8')) as { name: string; version: string }
     const session = ctx.sessions.create(SessionId(`real-messages-extensions-${randomUUID()}`))
     session.append('turn/start', { turn: 1 })

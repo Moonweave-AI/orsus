@@ -9,16 +9,16 @@
  * presenter, which projects ctx.theme snapshots onto document.body.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-theme/client'
-import { resolveSlotLabel, type HostObservable, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-theme/client'
+import { resolveSlotLabel, type HostObservable, type SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
 import type { MainPanelId, PanelInfo } from './service.ts'
 import type {
   DialogTrail, EntityChipProps, EntityEmbedCardProps, EntitySurfaceRef, RightPanelHost,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { AppFrame } from './AppFrame.tsx'
 import { BreadcrumbRegistry, type IBreadcrumbs } from './breadcrumbs.ts'
 import { RightPanelCoordinator, type IRightPanel } from './right-panel.ts'
@@ -27,7 +27,7 @@ import { SIDEBAR_AUTO_COLLAPSE } from './columns.ts'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
 import { NavigationTrail, type DialogTrailTarget } from './navigation-trail.ts'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
 import { en, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
 
@@ -67,7 +67,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Layout keyboard command labels. */
     'shortcuts.layout': keyof typeof zh
@@ -164,9 +164,9 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * the lights or the controls.
      */
     'shell.leading': { kind: 'single'; scope: 'root' }
-    /** Polymorphic inline entity chip renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`). */
+    /** Polymorphic inline entity chip renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`). */
     'entity.chip': { kind: 'single'; scope: 'root'; owner: EntityChipProps }
-    /** Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`). */
+    /** Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`). */
     'entity.embed': { kind: 'single'; scope: 'root'; owner: EntityEmbedCardProps }
   }
 }

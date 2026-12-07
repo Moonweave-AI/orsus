@@ -1,7 +1,7 @@
 /** Official image gallery Factory and default image Slot adapter. */
 import { useMemo } from 'react'
-import type { FactoryComponentPropsOf, PropsRenderFactories } from '@moonweaveai/dsh-client-ui-slots'
-import type { MessageImagesOwnerProps } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { FactoryComponentPropsOf, PropsRenderFactories } from '@moonweaveai/cantilune-client-ui-slots'
+import type { MessageImagesOwnerProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { ImageGallery } from '../MessageImage.tsx'
 import { messageImageLabels } from './labels.ts'
 

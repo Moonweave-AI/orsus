@@ -16,6 +16,6 @@ English | [中文](guide.zh.md)
 
 ## Migration
 
-1. List the humans who decide approvals today. Make each one an organization owner or admin, or add the principal to `fallbackApprovers` of `@moonweaveai/dsh-experimental-human-inbox` in `cordis.yml`.
+1. List the humans who decide approvals today. Make each one an organization owner or admin, or add the principal to `fallbackApprovers` of `@moonweaveai/cantilune-experimental-human-inbox` in `cordis.yml`.
 2. Replace calls that decide a mirrored item with the Session approval card or `approval.request` answerers.
 3. Confirm by deciding an approval as a plain member: the call must fail with `InboxDecisionForbidden`, and as an admin it must succeed.

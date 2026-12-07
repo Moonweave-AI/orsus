@@ -11,16 +11,16 @@
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/dsh-session-turn-outline'
-import { turnOutlineProjectionDefinition } from '@moonweaveai/dsh-session-turn-outline/src/projection.ts'
-import type { TurnOutlineEntry, TurnOutlineState } from '@moonweaveai/dsh-session-turn-outline/types'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
+import { turnOutlineProjectionDefinition } from '@moonweaveai/cantilune-session-turn-outline/src/projection.ts'
+import type { TurnOutlineEntry, TurnOutlineState } from '@moonweaveai/cantilune-session-turn-outline/types'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test-injector': { kind: 'test-injector' } & ContextFormed
   }

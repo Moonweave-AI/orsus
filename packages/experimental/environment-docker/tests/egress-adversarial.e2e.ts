@@ -5,8 +5,8 @@
  * Name resolution and upstream connections are answered by loopback servers, so nothing leaves the machine.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
 import { E2E_SECRET, INJECTION_PAGE, RELAY_PORTS, mountEgressWithRoutes, startCountingServer, type CountingServer } from './support/egress-host.ts'
 import { discoverTargets, openStack, rawGet, type Stack } from './support/runtime.ts'
 

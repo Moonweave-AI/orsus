@@ -21,12 +21,12 @@ import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { performance } from 'node:perf_hooks'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { SqliteStorageBackend } from '@moonweaveai/dsh-storage-sqlite'
-import DataTree from '@moonweaveai/dsh-data-tree'
-import type { DataAccess, DataReference, DataResult, DataTarget } from '@moonweaveai/dsh-data-tree'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { SqliteStorageBackend } from '@moonweaveai/cantilune-storage-sqlite'
+import DataTree from '@moonweaveai/cantilune-data-tree'
+import type { DataAccess, DataReference, DataResult, DataTarget } from '@moonweaveai/cantilune-data-tree'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
 import { spaceAdapter } from '../lib/types/space.js'
 
 const PAGE_BYTES = 1024 * 1024
@@ -196,11 +196,11 @@ async function main(): Promise<void> {
   } }).outputText
   const packageRoots = {
     '@moonweaveai/cordis': '../../../../vendor/cordis',
-    '@moonweaveai/dsh-storage': '../../../storage/storage',
-    '@moonweaveai/dsh-storage-domain': '../../../storage/storage-domain',
-    '@moonweaveai/dsh-storage-sqlite': '../../../storage/storage-sqlite',
-    '@moonweaveai/dsh-data-tree': '../../data-tree',
-    '@moonweaveai/dsh-space': '../../space',
+    '@moonweaveai/cantilune-storage': '../../../storage/storage',
+    '@moonweaveai/cantilune-storage-domain': '../../../storage/storage-domain',
+    '@moonweaveai/cantilune-storage-sqlite': '../../../storage/storage-sqlite',
+    '@moonweaveai/cantilune-data-tree': '../../data-tree',
+    '@moonweaveai/cantilune-space': '../../space',
   }
   for (const [specifier, location] of Object.entries(packageRoots)) {
     const require = createRequire(join(resolve(dirname(import.meta.filename), location), 'package.json'))

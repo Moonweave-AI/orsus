@@ -2,8 +2,8 @@
 /** Member picker over humans and resident agents. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { SpaceMemberRef, SpaceResidentId } from '@moonweaveai/dsh-space/types'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SpaceMemberRef, SpaceResidentId } from '@moonweaveai/cantilune-space/types'
 import { en, zh } from '../src/client/locales.ts'
 import { MemberAvatar } from '../src/member/MemberAvatar.tsx'
 import { MemberPicker, type MemberOption } from '../src/member/MemberPicker.tsx'

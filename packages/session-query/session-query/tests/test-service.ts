@@ -1,4 +1,4 @@
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
 import type {
   SessionEventSearchPage,
   SessionEventSearchRequest,
@@ -6,7 +6,7 @@ import type {
   SessionSearchHit,
   SessionSearchPage,
   SessionSearchRequest,
-} from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-query'
 
 /** Test-only concrete query service for backend-independent behavior. */
 export class TestSessionQueryEngine extends SessionQueryEngine {

@@ -18,15 +18,15 @@
  * durable descriptor, so it neither restores the prior budget nor inherits
  * the parent's current one; the resumed route's defaults apply instead.
  *
- * @module @moonweaveai/dsh-subagent/descriptor
+ * @module @moonweaveai/cantilune-subagent/descriptor
  */
 
-import { snapshotJsonValue } from '@moonweaveai/dsh-util-values'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { ToolRestriction } from '@moonweaveai/dsh-tools'
+import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { ToolRestriction } from '@moonweaveai/cantilune-tools'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * Durable identity and lifecycle mode of a session-backed subagent child,

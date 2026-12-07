@@ -2,15 +2,15 @@
  * Incremental session-log contribution for official Cantilune LLM API requests.
  * Accepted sequence watermarks live in the canonical log, so restart recovery
  * can conservatively resend uncertain tails without maintaining another store.
- * @module @moonweaveai/dsh-session-log-cantilune
+ * @module @moonweaveai/cantilune-session-log-cantilune
  */
 
 import { Buffer } from 'node:buffer'
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type {} from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type {} from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
 import type {
   Session,
   SessionEvent,
@@ -19,8 +19,8 @@ import type {
   SessionSeq as SessionSeqType,
   SessionSeqCursor,
   SurfaceOp,
-} from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   CantiluneSessionLogExtension,
   CantiluneSessionLogWireEvent,

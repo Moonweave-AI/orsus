@@ -1,6 +1,6 @@
 /** Cantilune Files API identifiers. @module dsh-llm-cantilune/file-id */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Opaque identifier returned by the Cantilune Files API. */
 export type CantiluneFileId = Branded<'CantiluneFileId'>

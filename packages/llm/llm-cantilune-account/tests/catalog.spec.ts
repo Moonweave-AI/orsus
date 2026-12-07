@@ -1,9 +1,9 @@
 /** Credential-scoped listing cache: first-use waits, background refresh, retention, and disposal. */
 import { expect, it, vi } from 'vitest'
-import { timeoutOf } from '@moonweaveai/dsh-timeout'
+import { timeoutOf } from '@moonweaveai/cantilune-timeout'
 import { AccountModelCatalog } from '../src/catalog.ts'
-import { LISTING_TIMEOUT } from '@moonweaveai/dsh-llm-cantilune'
-import type { ModelListing } from '@moonweaveai/dsh-llm-cantilune'
+import { LISTING_TIMEOUT } from '@moonweaveai/cantilune-llm-cantilune'
+import type { ModelListing } from '@moonweaveai/cantilune-llm-cantilune'
 
 const listing = (...ids: string[]): ModelListing => ({
   skipped: 0,

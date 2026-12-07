@@ -1,6 +1,6 @@
 /**
  * Image recipes: validation, resolved build inputs, and the deterministic catalog entry.
- * @module @moonweaveai/dsh-experimental-environment-images/recipe
+ * @module @moonweaveai/cantilune-experimental-environment-images/recipe
  */
 
 import { createHash } from 'node:crypto'

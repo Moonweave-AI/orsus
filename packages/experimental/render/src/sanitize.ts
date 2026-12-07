@@ -2,7 +2,7 @@
  * Allowlist sanitizers for SVG and HTML that humans or browsers will open.
  * Both parse with an HTML5 parser, drop every element outside an allowlist, drop active or
  * network-reaching attributes, and serialize the filtered tree, so no regular expression decides what is markup.
- * @module @moonweaveai/dsh-experimental-render/sanitize
+ * @module @moonweaveai/cantilune-experimental-render/sanitize
  */
 
 import { defaultTreeAdapter, html, parseFragment, serialize } from 'parse5'

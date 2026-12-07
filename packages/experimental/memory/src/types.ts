@@ -1,6 +1,6 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { EpisodeId, ExtractionId, FactId, NotesSnapshotId, ProcedureId, ResidentId } from './ids.ts'
 
 export type { EpisodeId, ExtractionId, FactId, NotesSnapshotId, ProcedureId, ResidentId } from './ids.ts'

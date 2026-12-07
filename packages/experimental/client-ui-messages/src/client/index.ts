@@ -1,6 +1,6 @@
 /** Optional message settings and source health Remote contribution for Web and Desktop. */
 import type { Context } from '@moonweaveai/cordis'
-import messageRemote from '@moonweaveai/dsh-experimental-api-messages/remote'
+import messageRemote from '@moonweaveai/cantilune-experimental-api-messages/remote'
 import { mountMessages } from './mount.ts'
 
 /** Services owning the Remote connection, dictionaries, and page contributions. */

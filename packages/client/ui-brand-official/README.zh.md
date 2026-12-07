@@ -3,7 +3,7 @@ description: "面向侧栏的官方 Cantilune 品牌填充，仅在官方构建�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-brand-official
+# @moonweaveai/cantilune-client-ui-brand-official
 
 [English](README.md) | 中文
 

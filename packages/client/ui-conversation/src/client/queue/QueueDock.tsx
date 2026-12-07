@@ -1,16 +1,16 @@
 import type { Context } from '@moonweaveai/cordis'
 import { useEffect, useId, useMemo, useState } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
   FileTypeIcon, fileSizeText, IconEditOutlineRegular, InlineEditor, IconQueueOutlineRegular, IconSendOutlineRegular,
   IconTrashOutlineRegular, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import type { QueueAction } from '@moonweaveai/dsh-api-session-controller/types'
-import type { MessageId } from '@moonweaveai/dsh-llm/brand'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { QueueAction } from '@moonweaveai/cantilune-api-session-controller/types'
+import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
 import type { UserTextFacts } from '../index.ts'
 import { NS } from '../locales.ts'
 import css from './QueueDock.module.css'

@@ -1,5 +1,5 @@
 /** Staged source settings. Saving a source submits every resource limit explicitly. */
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 export const sourceFields = ['id', 'root', 'accountId', 'readerExecutable', 'readerSha256', 'intervalMs', 'timeoutMs', 'checkIntervalMs', 'maxTextBytes', 'batchRows', 'batchBytes', 'mediaMaxBytes', 'mediaMaxPixels', 'mediaFileRoots'] as const
 /** Editable fields of a named WeChat source. */
 export type SourceField = typeof sourceFields[number]

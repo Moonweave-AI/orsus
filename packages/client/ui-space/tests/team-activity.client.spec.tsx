@@ -3,11 +3,11 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
-import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
-import type { TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/dsh-space/types'
+import type { ResourceSnapshot } from '@moonweaveai/cantilune-client-resources/client'
+import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/cantilune-space/types'
 import { SpaceActivityTimeline, SpacePageActivity, SpaceTeamActivity } from '../src/client/SpaceTeamActivity.tsx'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)

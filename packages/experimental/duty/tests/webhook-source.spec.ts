@@ -4,7 +4,7 @@ import WebhookRuntime, {
   WebhookRuleId,
   WebhookSourceId,
   type VerifiedWebhookDelivery,
-} from '@moonweaveai/dsh-webhook'
+} from '@moonweaveai/cantilune-webhook'
 import { describe, expect, it, vi } from 'vitest'
 import { CloudEventError, clusterKeyOf } from '../src/cloud-event.ts'
 import { createDutyWebhookRule, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'

@@ -2,10 +2,10 @@
  * Stage 2 action classes: the routine, sensitive, and never classes a tool may declare beyond the nine classes of a
  * resident charter, `external-send` (a charter class that is also sensitive), and the built-in tool declarations of
  * the tools that exist today.
- * @module @moonweaveai/dsh-experimental-autonomy/action-classes
+ * @module @moonweaveai/cantilune-experimental-autonomy/action-classes
  */
 
-import type { ActionClass } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ActionClass } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Routine classes: they run without a decision within the charter level of their charter class. */
 export const STAGE2_ROUTINE_CLASSES = ['media-generate', 'commerce-stage'] as const

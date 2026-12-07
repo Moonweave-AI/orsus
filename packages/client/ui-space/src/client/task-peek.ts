@@ -1,7 +1,7 @@
 /** Identity, heading path and authorized record of a task shown in the shell side peek. */
-import type { Crumb, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type { Crumb, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen } from './store-types.ts'
 

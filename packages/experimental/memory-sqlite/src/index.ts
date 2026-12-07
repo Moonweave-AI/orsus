@@ -1,14 +1,14 @@
 /**
  * SQLite provider for `ctx.memory`: valid-time facts with their recording time, entities, episode summaries, FTS5
  * recall, nightly consolidation, and an optional vector index. Load it as a plugin; it registers the service.
- * @module @moonweaveai/dsh-experimental-memory-sqlite
+ * @module @moonweaveai/cantilune-experimental-memory-sqlite
  */
 
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute, join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
 import {
   FactId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, TRUST_LEVELS, conflictingGroups, formatActor, isTrustAtLeast,
   packBundle, resolveCompile, resolveRecallQuery, scoreFact, selectEpisodes, selectRecall,
@@ -17,7 +17,7 @@ import {
   type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem, type MemoryNotes,
   type MemoryPage, type MemoryPageRequest, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite,
   type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RecallQuery, type RecallSpec, type ResidentId,
-} from '@moonweaveai/dsh-experimental-memory'
+} from '@moonweaveai/cantilune-experimental-memory'
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'

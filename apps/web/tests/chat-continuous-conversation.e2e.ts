@@ -9,9 +9,9 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, expandAssistantStream, type StreamChunk } from '@moonweaveai/dsh-llm'
-import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/dsh-llm-replay'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import { ToolCallId, expandAssistantStream, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/cantilune-llm-replay'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 import {
   launchWebScaffold,
   watchConsole,

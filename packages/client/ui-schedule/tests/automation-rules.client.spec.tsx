@@ -2,11 +2,11 @@
 /** The Automations page lists a registered rule provider beside the scheduled tasks. */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { allowAllAccess, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/cantilune-schedule/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import {
   AutomationRuleRegistry, type AutomationRuleDetailProps, type AutomationRuleFeed, type AutomationRuleRow,
   type AutomationRuleSource,

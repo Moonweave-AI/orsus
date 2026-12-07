@@ -1,10 +1,10 @@
 /** Required identity is logged by the AgentLoop and scoped to the bound thread. */
 
 import { expect, it } from 'vitest'
-import { assembleContextFor, emitAgentEvent } from '@moonweaveai/dsh-agent'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { CompactionId, compactCheckpointSource } from '@moonweaveai/dsh-compaction'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { assembleContextFor, emitAgentEvent } from '@moonweaveai/cantilune-agent'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { CompactionId, compactCheckpointSource } from '@moonweaveai/cantilune-compaction'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { DutyId, TopicKey } from '../src/index.ts'
 import { registerResidentIdentity } from '../src/context.ts'

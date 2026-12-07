@@ -10,7 +10,7 @@ import {
   createUserMessage,
   freezeMessage,
   MessageId,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 
 describe('message construction', () => {
   it('detaches and freezes developer tool names without copying their definitions', () => {

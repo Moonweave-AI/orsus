@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sandbox",
+  "name": "@moonweaveai/cantilune-sandbox",
   "description": "Abstract process-sandbox seam (ctx.sandbox) for the Cantilune: same-world confinement vocabulary and the SandboxProvider contract",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,15 +28,15 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   }
 }

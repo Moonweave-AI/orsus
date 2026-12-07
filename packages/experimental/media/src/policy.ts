@@ -1,6 +1,6 @@
 /**
  * Deployment refusal policy for requests that depict named private persons.
- * @module @moonweaveai/dsh-experimental-media/policy
+ * @module @moonweaveai/cantilune-experimental-media/policy
  */
 
 const CJK = /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}/u

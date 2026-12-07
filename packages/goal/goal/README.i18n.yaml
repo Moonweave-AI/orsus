@@ -5,69 +5,69 @@
 /:
   en: 6509c63744950c59
   zh: b7d4e056e0591155
-/moonweaveai-dsh-goal:
-  en: a33152cd16aada31
-  zh: 3a4d8c52494a1a59
-/moonweaveai-dsh-goal/summary:
+/moonweaveai-cantilune-goal:
+  en: 7222ac528e1aae8b
+  zh: cbb329828b0f4e0e
+/moonweaveai-cantilune-goal/summary:
   en: 31ad6391c24650bd
   zh: e52f84b741d192b4
-/moonweaveai-dsh-goal/table-of-contents:
+/moonweaveai-cantilune-goal/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-goal/use-this-package:
+/moonweaveai-cantilune-goal/use-this-package:
   en: 95829ddf63e72e3e
   zh: 9bd77a0ce737b2b0
-/moonweaveai-dsh-goal/use-this-package/when-to-use-it:
+/moonweaveai-cantilune-goal/use-this-package/when-to-use-it:
   en: 44fbecf68641514a
   zh: afa1720f5128cf1b
-/moonweaveai-dsh-goal/use-this-package/set-up-the-service:
+/moonweaveai-cantilune-goal/use-this-package/set-up-the-service:
   en: e7b1ea5f1288bf41
   zh: 8670c201c11177d7
-/moonweaveai-dsh-goal/use-this-package/session-projection:
-  en: 3c617ff24393fccb
-  zh: ad1bdbbd8d88fbc3
-/moonweaveai-dsh-goal/use-this-package/drive-the-lifecycle:
+/moonweaveai-cantilune-goal/use-this-package/session-projection:
+  en: 2b91abe90b2c51f5
+  zh: 3d362a4c97fff9fa
+/moonweaveai-cantilune-goal/use-this-package/drive-the-lifecycle:
   en: 622890ced87a44e9
   zh: 6ba1f3f872400452
-/moonweaveai-dsh-goal/use-this-package/what-survives-and-what-does-not:
+/moonweaveai-cantilune-goal/use-this-package/what-survives-and-what-does-not:
   en: e5cd2097500a9027
   zh: 3ecae388f839c944
-/moonweaveai-dsh-goal/use-this-package/observing-a-goal:
+/moonweaveai-cantilune-goal/use-this-package/observing-a-goal:
   en: 3074e4c76de81d22
   zh: 10134afe344dafb3
-/moonweaveai-dsh-goal/understand-the-implementation:
+/moonweaveai-cantilune-goal/understand-the-implementation:
   en: 592af7e68423bd1c
   zh: 9b1f08393db1b14e
-/moonweaveai-dsh-goal/understand-the-implementation/design:
+/moonweaveai-cantilune-goal/understand-the-implementation/design:
   en: 6f19e891ffc79754
   zh: 9599e3b142f1e6b5
-/moonweaveai-dsh-goal/understand-the-implementation/source-map:
+/moonweaveai-cantilune-goal/understand-the-implementation/source-map:
   en: aef62dff93f32796
   zh: dba79da0466218a7
-/moonweaveai-dsh-goal/understand-the-implementation/events-and-attribution:
+/moonweaveai-cantilune-goal/understand-the-implementation/events-and-attribution:
   en: 502cf61dba8b22ca
   zh: 2b6f672bb2ac84ba
-/moonweaveai-dsh-goal/further-exploration:
+/moonweaveai-cantilune-goal/further-exploration:
   en: 90227625b2e33368
   zh: 4ba4a52591de764a
-/moonweaveai-dsh-goal/model-experience:
+/moonweaveai-cantilune-goal/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-goal/model-experience/goal-state-mutations:
+/moonweaveai-cantilune-goal/model-experience/goal-state-mutations:
   en: 6e6274de7991ef9e
   zh: be2048ca18b3cbab
-/moonweaveai-dsh-goal/model-experience/goal-state-mutations/what-the-model-sees:
+/moonweaveai-cantilune-goal/model-experience/goal-state-mutations/what-the-model-sees:
   en: 7f3f6cf3e85ca188
   zh: 758596ce93635eab
-/moonweaveai-dsh-goal/model-experience/goal-state-mutations/token-effect:
+/moonweaveai-cantilune-goal/model-experience/goal-state-mutations/token-effect:
   en: 5c3d2b320679252b
   zh: 67156a0cec8c8e60
-/moonweaveai-dsh-goal/model-experience/goal-state-mutations/kv-cache-effect:
+/moonweaveai-cantilune-goal/model-experience/goal-state-mutations/kv-cache-effect:
   en: 5fcc49f70cf6604d
   zh: 39a3ba8fcdfba009
-/moonweaveai-dsh-goal/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-goal/known-limitations-and-deferred-work:
   en: c116ddcdd86c93df
   zh: aa0430d35e8604ff
-/moonweaveai-dsh-goal/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-goal/known-limitations-and-deferred-work/dev-note:
   en: 0b672d0c3b09cd5d
   zh: 8f5d79353a6e5d63

@@ -5,60 +5,60 @@
 /:
   en: 7a361871c93c1d91
   zh: dd8097d1293fa845
-/moonweaveai-dsh-llm-mock-server:
-  en: 119838848176c1d9
-  zh: 9c9f9b944ea60f73
-/moonweaveai-dsh-llm-mock-server/summary:
+/moonweaveai-cantilune-llm-mock-server:
+  en: cfc438e1a92852da
+  zh: b3dbe25c74c55a5f
+/moonweaveai-cantilune-llm-mock-server/summary:
   en: 09e5664fd0853257
   zh: 4ed9689fcf245a17
-/moonweaveai-dsh-llm-mock-server/table-of-contents:
+/moonweaveai-cantilune-llm-mock-server/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-llm-mock-server/use-this-package:
+/moonweaveai-cantilune-llm-mock-server/use-this-package:
   en: 63ee5ceab28cd036
   zh: d0028db082c0eb66
-/moonweaveai-dsh-llm-mock-server/use-this-package/running-it-standalone:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/running-it-standalone:
   en: d0e61cdbdfb31f04
   zh: ee15e7717cd58253
-/moonweaveai-dsh-llm-mock-server/use-this-package/scripting-behaviors:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/scripting-behaviors:
   en: 6b7a2b230324c945
   zh: b90a504e7eef1ed6
-/moonweaveai-dsh-llm-mock-server/use-this-package/random-mode:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/random-mode:
   en: 8287cedf469f450f
   zh: cdf4509f60441983
-/moonweaveai-dsh-llm-mock-server/use-this-package/timing-and-content-controls:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/timing-and-content-controls:
   en: 82bfb84a4c299dcb
   zh: faa501b565972dbf
-/moonweaveai-dsh-llm-mock-server/use-this-package/named-response-scripts:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/named-response-scripts:
   en: 0b3b5357e6507eff
   zh: 6bccfa5a52c6023c
-/moonweaveai-dsh-llm-mock-server/use-this-package/what-can-go-wrong:
+/moonweaveai-cantilune-llm-mock-server/use-this-package/what-can-go-wrong:
   en: bc4a3253bbc54c49
   zh: ff60af9cd14673f0
-/moonweaveai-dsh-llm-mock-server/understand-the-implementation:
+/moonweaveai-cantilune-llm-mock-server/understand-the-implementation:
   en: 14ffdce5018881ec
   zh: 7701df55150a8704
-/moonweaveai-dsh-llm-mock-server/understand-the-implementation/design:
+/moonweaveai-cantilune-llm-mock-server/understand-the-implementation/design:
   en: 698069086464ff06
   zh: de2f77c03f475d8a
-/moonweaveai-dsh-llm-mock-server/understand-the-implementation/source-map:
+/moonweaveai-cantilune-llm-mock-server/understand-the-implementation/source-map:
   en: 66b46e6caca60d35
   zh: 436c6c625ca7a77c
-/moonweaveai-dsh-llm-mock-server/understand-the-implementation/wire-flow:
+/moonweaveai-cantilune-llm-mock-server/understand-the-implementation/wire-flow:
   en: 34abeb79b2e0cdcd
   zh: d175185e4f1cc190
-/moonweaveai-dsh-llm-mock-server/further-exploration:
+/moonweaveai-cantilune-llm-mock-server/further-exploration:
   en: 79a13f659787f291
   zh: e9068375f5a55211
-/moonweaveai-dsh-llm-mock-server/model-experience:
+/moonweaveai-cantilune-llm-mock-server/model-experience:
   en: cab9e731c97838bd
   zh: 9a540b7a27929ea9
-/moonweaveai-dsh-llm-mock-server/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-llm-mock-server/model-experience/kv-cache-effect:
   en: 59d1d037a1ddde08
   zh: 08a72ec95d5bf454
-/moonweaveai-dsh-llm-mock-server/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-llm-mock-server/known-limitations-and-deferred-work:
   en: 18f98a64f0f67da6
   zh: 1c25839f00452155
-/moonweaveai-dsh-llm-mock-server/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-llm-mock-server/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,17 +1,17 @@
-- name: '@moonweaveai/dsh-llm'
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-projection'
-- name: '@moonweaveai/dsh-system-prompt'
-- name: '@moonweaveai/dsh-tools'
-- name: '@moonweaveai/dsh-agent'
-- name: '@moonweaveai/dsh-agent-loop'
+- name: '@moonweaveai/cantilune-llm'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-projection'
+- name: '@moonweaveai/cantilune-system-prompt'
+- name: '@moonweaveai/cantilune-tools'
+- name: '@moonweaveai/cantilune-agent'
+- name: '@moonweaveai/cantilune-agent-loop'
   config:
     agents: []
-- name: '@moonweaveai/dsh-credentials-local'
+- name: '@moonweaveai/cantilune-credentials-local'
   config:
     path: {{credentials}}
     watch: false
-- name: '@moonweaveai/dsh-llm-cantilune-api-key'
+- name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
     baseURL: {{endpoint}}
@@ -19,6 +19,6 @@
     reasoningEffort: high
     maxTokens: 256000
     streamIdleTimeoutMs: 300000
-- name: '@moonweaveai/dsh-llm-cantilune-account'
+- name: '@moonweaveai/cantilune-llm-cantilune-account'
   config:
     baseURL: {{endpoint}}

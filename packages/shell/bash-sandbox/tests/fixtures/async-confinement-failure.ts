@@ -2,9 +2,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { SandboxProvider, SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import { SandboxProvider, SandboxUnavailableError } from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 
 export const name = 'snapshot-async-confinement-failure'
 

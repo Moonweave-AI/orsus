@@ -12,8 +12,8 @@ import {
   taskkillProcessTree,
   validateSubprocessSpec,
 } from '../src/spawn.ts'
-import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import type { SubprocessHandle, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import { waitWithAbort } from '../src/managed-owner.ts'
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -957,7 +957,7 @@ describe.skipIf(process.platform === 'win32')('tree-survivor escalation (termina
 
   it('service teardown awaits tree survivors, not just handle settlement', async () => {
     const { Context } = await import('@moonweaveai/cordis')
-    const { default: LocalSubprocessRuntime } = await import('@moonweaveai/dsh-subprocess-local')
+    const { default: LocalSubprocessRuntime } = await import('@moonweaveai/cantilune-subprocess-local')
     const ctx = new Context()
     const fiber = await ctx.plugin(LocalSubprocessRuntime)
     ;(ctx.subprocess as InstanceType<typeof LocalSubprocessRuntime>).internals = { spillDir }

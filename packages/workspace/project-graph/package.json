@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-project-graph",
+  "name": "@moonweaveai/cantilune-project-graph",
   "description": "Bounded authorized project relationships and durable metadata observations",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,22 +32,22 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "zod": "4.4.3",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-data-tree": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-data-tree": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*"
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*"
   }
 }

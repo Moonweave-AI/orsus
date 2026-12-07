@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sdk-app",
+  "name": "@moonweaveai/cantilune-sdk-app",
   "description": "The dsh SDK profile bundle: stdio JSON-RPC serving and process lifecycle over dsh-base",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,18 +28,18 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-cmdline": "workspace:*",
-    "@moonweaveai/dsh-sdk-jsonrpc-server": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*",
+    "@moonweaveai/cantilune-sdk-jsonrpc-server": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "commander": "^15.0.0",
-    "@moonweaveai/dsh-skill-office": "workspace:*",
-    "@moonweaveai/dsh-tool-workspace-dependencies": "workspace:*"
+    "@moonweaveai/cantilune-skill-office": "workspace:*",
+    "@moonweaveai/cantilune-tool-workspace-dependencies": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

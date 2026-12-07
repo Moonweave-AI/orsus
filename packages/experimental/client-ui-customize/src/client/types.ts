@@ -1,16 +1,16 @@
 /**
  * Entity vocabulary, slot declarations, and navigation types of the Customize and Automations pages.
- * @module @moonweaveai/dsh-experimental-client-ui-customize/client
+ * @module @moonweaveai/cantilune-experimental-client-ui-customize/client
  */
 
-import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import type { AllowanceEntity } from '@moonweaveai/dsh-experimental-client-ui-people/client'
-import type { AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity } from '@moonweaveai/dsh-experimental-client-ui-work/client'
-import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type { AllowanceEntity } from '@moonweaveai/cantilune-experimental-client-ui-people/client'
+import type { AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity } from '@moonweaveai/cantilune-experimental-client-ui-work/client'
+import type { EntityBase } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 
 export type { AllowanceEntity, AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity }
-export type { ConfigPageForm, PluginActivationOwnerProps, PluginConfigViewProps } from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+export type { ConfigPageForm, PluginActivationOwnerProps, PluginConfigViewProps } from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
 
 /** Logical catalog grouping of a plugin or connector row. */
 export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
@@ -173,7 +173,7 @@ export type EnvironmentSection = {
   }
 }
 
-declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Credential references. */
     credential: CredentialEntity

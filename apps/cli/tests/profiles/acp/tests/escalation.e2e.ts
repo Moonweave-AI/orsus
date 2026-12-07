@@ -12,8 +12,8 @@ import {
   launchAcpTestAgent,
   type AgentUnderTest,
   type LaunchedAcpTestAgent,
-} from '@moonweaveai/dsh-session-snapshot'
-import { bwrapProfileArgs } from '@moonweaveai/dsh-sandbox-local/src/profiles.ts'
+} from '@moonweaveai/cantilune-session-snapshot'
+import { bwrapProfileArgs } from '@moonweaveai/cantilune-sandbox-local/src/profiles.ts'
 import { cleanupAcpExampleTest } from './cleanup.ts'
 
 /**

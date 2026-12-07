@@ -3,7 +3,7 @@ description: "Edit workspace pages, task agreements, database records, and agent
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-space
+# @moonweaveai/cantilune-client-ui-space
 
 English | [中文](README.zh.md)
 
@@ -31,7 +31,7 @@ The Today capture field and command palette call the client action `uiSpaceNewTa
 
 The Space creation wizard reviews the name, icon, accent, purpose, and your owner role before creating the Space. If the Space exists and its identity save fails, retry the save from the confirmation step. The completion screen opens linked folders or Space settings.
 
-Projects & tasks (panel id `work-projects`, owned by `@moonweaveai/dsh-experimental-client-ui-work`) opens from the Work group. The Space, Files, and Sessions sections share the sidebar below the main navigation. Outside Work, the AI launcher opens a retained conversation in the right dock.
+Projects & tasks (panel id `work-projects`, owned by `@moonweaveai/cantilune-experimental-client-ui-work`) opens from the Work group. The Space, Files, and Sessions sections share the sidebar below the main navigation. Outside Work, the AI launcher opens a retained conversation in the right dock.
 
 The compact navigation keeps page trees separate from the reading surface. The shell breadcrumb bar shows the Space and page ancestors above a centered title and body; icons and covers use contextual popovers, while sharing, permissions, history, and comments open from the toolbar. Home opens workspace choices, the current workspace’s tasks and assignments, and its authorized navigation history. Opening a recent record returns to that record; ordinary documents and tasks do not insert an empty database. Search overlays that document with title and body results, page icons, parent paths, and creator, parent, and date filters; closing it preserves the editor and selection. Inbox, templates, and trash have their own destinations; Tasks opens the Home task manager. Destination spaces and named database views are explicit. Operations that require confirmation retain their exact request and original principal across navigation; pending previews appear in order until confirmed or cancelled. Changing the signed-in person invalidates pending confirmations and keeps document drafts available for a new authorized retry. External-page creation stores the source URL and asks the host to fetch it. Mounted-file edits use the mount writer rather than a prose revision. Directory management links a typed folder path, a folder chosen through the native picker, or a registered project that is not linked yet, displaying its name and path. Member rows show the person’s name, saved role description, and role. Owners and administrators can edit human descriptions, and ordinary members can edit their own. A concurrent change preserves the draft and shows the saved description for review. Name changes, password resets, and member removals open centered dialogs. Removal revokes Space access and existing sign-ins. Selecting a breadcrumb opens that ancestor or Space Home. Database title, schema, and row creation share one header row above the saved views. The open revision history refreshes when a restored revision becomes current.
 

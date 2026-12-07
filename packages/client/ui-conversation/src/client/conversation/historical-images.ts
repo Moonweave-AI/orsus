@@ -1,10 +1,10 @@
 /** Session-scoped durable image URL cache shared by Conversation targets. */
 import type { Context } from '@moonweaveai/cordis'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { bytesToBase64 } from '@moonweaveai/dsh-util-crypto'
-import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { bytesToBase64 } from '@moonweaveai/cantilune-util-crypto'
+import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
 
 interface ImageUrlEntry {
   readonly binding: SessionBinding

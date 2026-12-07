@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
 import {
   parseRemoteStreamClientMessage, parseRemoteStreamServerMessage,
-} from '@moonweaveai/dsh-api-gateway/stream-protocol'
+} from '@moonweaveai/cantilune-api-gateway/stream-protocol'
 import { launchWebScaffold, seedSession, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
 

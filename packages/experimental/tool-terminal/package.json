@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-tool-terminal",
+  "name": "@moonweaveai/cantilune-tool-terminal",
   "description": "Six model-facing persistent PTY tools with owner isolation and generic background-job integration",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,36 +30,36 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-terminal": "workspace:*",
-    "@moonweaveai/dsh-output-retention": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-terminal": "workspace:*",
+    "@moonweaveai/cantilune-output-retention": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-terminal": "workspace:*",
-    "@moonweaveai/dsh-terminal-bash": "workspace:*",
-    "@moonweaveai/dsh-output-retention": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-jobs-local": "workspace:*",
-    "@moonweaveai/dsh-tool-jobs": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-terminal": "workspace:*",
+    "@moonweaveai/cantilune-terminal-bash": "workspace:*",
+    "@moonweaveai/cantilune-output-retention": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-jobs-local": "workspace:*",
+    "@moonweaveai/cantilune-tool-jobs": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-working-directory": "workspace:*"
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-working-directory": "workspace:*"
   }
 }

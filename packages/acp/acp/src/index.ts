@@ -6,7 +6,7 @@
  * committed semantic updates, cancellation, and one-shot permission decisions;
  * presentation and human-interaction features stay with the harness's UI modules.
  *
- * @module @moonweaveai/dsh-acp
+ * @module @moonweaveai/cantilune-acp
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -16,8 +16,8 @@ import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import Schema from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { errorChain } from '@moonweaveai/dsh-llm'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { errorChain } from '@moonweaveai/cantilune-llm'
 import {
   agent as createAcpAgentApp,
   methods,
@@ -45,12 +45,12 @@ import {
   type SessionNotification,
   type Stream,
 } from '@agentclientprotocol/sdk'
-import type { ModelSelection } from '@moonweaveai/dsh-agent'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-persistence'
+import type { ModelSelection } from '@moonweaveai/cantilune-agent'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-persistence'
 // Side-effect type import: declaration-merges the approval waterfall answered below.
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
 import { supportsAcpImagePrompts } from './content.ts'
 import { AcpMcpConfigError } from './mcp.ts'
 import { AcpModelConfigError } from './model-control.ts'
@@ -58,7 +58,7 @@ import { AcpSession } from './session.ts'
 
 const DEFAULT_SESSION_LIST_PAGE_SIZE = 100
 /** Process-shared marker identifying approval requests answered by the ACP machine policy channel. */
-const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
 
 function markAcpApprovalOrigin(request: ApprovalRequestEvent): void {
   if (Object.isExtensible(request)) {
@@ -215,7 +215,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
       // No preset composition: the ACP bundle keeps the model-facing rows in
       // the host plane, so this agent reads them from the global layer. A
       // deployment that configures a roster has to join one here first
-      // (@moonweaveai/dsh-agent-preset-registry README, "Composing a child agent").
+      // (@moonweaveai/cantilune-agent-preset-registry README, "Composing a child agent").
       let record: AcpSession
       try {
         record = await AcpSession.create(ctx, {

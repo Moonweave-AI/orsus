@@ -1,6 +1,6 @@
 /** Browser entry for the optional speech Remote contribution and composer control. */
 import type { Context } from '@moonweaveai/cordis'
-import speechRemote from '@moonweaveai/dsh-experimental-api-speech-to-text/remote'
+import speechRemote from '@moonweaveai/cantilune-experimental-api-speech-to-text/remote'
 import { mountVoiceInput } from './mount.ts'
 
 export { inject } from './mount.ts'

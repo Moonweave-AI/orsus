@@ -5,42 +5,42 @@
 /:
   en: 45b939b56733ec0b
   zh: b99b565fda21b911
-/moonweaveai-dsh-client-ui-plan:
-  en: f214ef2c49bc296a
-  zh: 27183340ccad3b61
-/moonweaveai-dsh-client-ui-plan/summary:
+/moonweaveai-cantilune-client-ui-plan:
+  en: 8e95abecf2b24ab5
+  zh: 0689840c668107ed
+/moonweaveai-cantilune-client-ui-plan/summary:
   en: a688fdc0c00edf7a
   zh: bb1fc94bcebc6d8c
-/moonweaveai-dsh-client-ui-plan/table-of-contents:
+/moonweaveai-cantilune-client-ui-plan/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-plan/use-this-package:
+/moonweaveai-cantilune-client-ui-plan/use-this-package:
   en: 976722dd4ef8d815
   zh: cd6e13c144658d50
-/moonweaveai-dsh-client-ui-plan/use-this-package/what-the-chip-shows:
+/moonweaveai-cantilune-client-ui-plan/use-this-package/what-the-chip-shows:
   en: e22d672155f50144
   zh: 453c8438bdc2adfd
-/moonweaveai-dsh-client-ui-plan/use-this-package/reading-submitted-plans:
+/moonweaveai-cantilune-client-ui-plan/use-this-package/reading-submitted-plans:
   en: 7f8cfd02c8c05613
   zh: 043b10127ad424cc
-/moonweaveai-dsh-client-ui-plan/use-this-package/failures:
+/moonweaveai-cantilune-client-ui-plan/use-this-package/failures:
   en: 9722d4e2cf91da9e
   zh: c62e097acd859307
-/moonweaveai-dsh-client-ui-plan/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-plan/understand-the-implementation:
   en: b35651b7a5e116a8
   zh: 34bc94c21e6b129c
-/moonweaveai-dsh-client-ui-plan/further-exploration:
+/moonweaveai-cantilune-client-ui-plan/further-exploration:
   en: 99a206bd903197d6
   zh: 7a36718ced5a1e62
-/moonweaveai-dsh-client-ui-plan/model-experience:
+/moonweaveai-cantilune-client-ui-plan/model-experience:
   en: 4e2dc8a312fc9426
   zh: 5f97abe59b033297
-/moonweaveai-dsh-client-ui-plan/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-plan/model-experience/kv-cache-effect:
   en: 0eeecf007103b9ba
   zh: 4a105d4b5ec85547
-/moonweaveai-dsh-client-ui-plan/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-plan/known-limitations-and-deferred-work:
   en: 637bcde30c503d6c
   zh: b90eeae8e8205c40
-/moonweaveai-dsh-client-ui-plan/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-plan/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,9 +1,9 @@
 /**
  * The `check-your-visual-work` skill: the render, look, fix loop as a skill the skill registry lists next to the tools.
- * @module @moonweaveai/dsh-experimental-render/skill
+ * @module @moonweaveai/cantilune-experimental-render/skill
  */
 
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
 import type { LookSettings } from './types.ts'
 
 /** Name of the shipped skill. */

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { makeBridgeHarness, type BridgeHarness } from './harness.ts'
 
 describe('ACP connection ownership', () => {

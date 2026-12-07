@@ -1,7 +1,7 @@
 /**
  * Browser-safe subagent projection and control vocabulary.
  *
- * @module @moonweaveai/dsh-subagent/client
+ * @module @moonweaveai/cantilune-subagent/client
  */
 
 export type * from './control-types.ts'

@@ -4,9 +4,9 @@
  */
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
-import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
+import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
 import hostedGitInfo from 'hosted-git-info'
-import type { MarketRepository } from '@moonweaveai/dsh-plugin-market-index'
+import type { MarketRepository } from '@moonweaveai/cantilune-plugin-market-index'
 import { exports as resolveExports, type Package } from 'resolve.exports'
 import { PackageFiles } from './files.ts'
 import type { Manifest } from './packages.ts'

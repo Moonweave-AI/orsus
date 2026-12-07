@@ -1,8 +1,8 @@
 /** Ledger service: import limits, dedupe, documents, findings, and the heartbeat agenda. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { LedgerServiceImpl } from '../src/ledger/service.ts'
 import { charge, fixture, resolved } from './helpers.ts'
 import { MemoryStore } from './memory-store.ts'

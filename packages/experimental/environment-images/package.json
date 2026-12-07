@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-environment-images",
+  "name": "@moonweaveai/cantilune-experimental-environment-images",
   "description": "Multi-architecture environment image recipes, digest-pinned image catalog, SBOM manifest, and shared per-owner cache plan",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,19 +34,19 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.2.0",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-evidence": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-evidence": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

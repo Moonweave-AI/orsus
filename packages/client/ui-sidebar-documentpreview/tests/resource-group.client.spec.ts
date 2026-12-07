@@ -1,8 +1,8 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import type { Resources, ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
-import type { WorkspaceFileStat } from '@moonweaveai/dsh-api-workspace-files/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { Resources, ResourceSnapshot } from '@moonweaveai/cantilune-client-resources/client'
+import type { WorkspaceFileStat } from '@moonweaveai/cantilune-api-workspace-files/types'
 import { ResourceGroup } from '../src/client/document/resource-group.ts'
 
 function harness() {

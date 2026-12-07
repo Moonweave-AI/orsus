@@ -1,7 +1,7 @@
 /** Trust stamps that registered sources put on envelopes. */
 
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { setup } from './harness.ts'
 
 describe('agent bus envelope trust', () => {

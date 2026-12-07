@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { browserWorkspace } from '../src/client/electron/workspace.ts'
 
 const SESSION = 'session' as SessionId

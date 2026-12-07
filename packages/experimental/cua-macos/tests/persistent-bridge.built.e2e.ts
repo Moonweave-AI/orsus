@@ -6,23 +6,23 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
-import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
-import FileSystem from '@moonweaveai/dsh-fs-local'
-import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/dsh-llm'
-import NodeRuntime from '@moonweaveai/dsh-ptc-runtime-node'
-import Sandbox from '@moonweaveai/dsh-sandbox-local'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import { SessionId } from '@moonweaveai/dsh-session'
-import Subprocess from '@moonweaveai/dsh-subprocess-local'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
+import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
+import FileSystem from '@moonweaveai/cantilune-fs-local'
+import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import NodeRuntime from '@moonweaveai/cantilune-ptc-runtime-node'
+import Sandbox from '@moonweaveai/cantilune-sandbox-local'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import Subprocess from '@moonweaveai/cantilune-subprocess-local'
 import { expect, it } from 'vitest'
 import * as Cua from '../src/index.ts'
 import { installNativeFixture, startFixtureHost } from './native-fixture.ts'
-import { Request } from '@moonweaveai/dsh-cua/protocol'
+import { Request } from '@moonweaveai/cantilune-cua/protocol'
 
 const bridge = fileURLToPath(new URL('../../cua/lib/bridge.js', import.meta.url))
-const bootstrap = join(dirname(fileURLToPath(import.meta.resolve('@moonweaveai/dsh-ptc-runtime-node/package.json'))), 'lib/persistent-process.js')
+const bootstrap = join(dirname(fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-ptc-runtime-node/package.json'))), 'lib/persistent-process.js')
 
 class VisualAdapter extends LlmAdapter {
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
@@ -69,7 +69,7 @@ it.skipIf(process.platform === 'win32' || !existsSync(bridge) || !existsSync(boo
           return result.value ?? null
         } } }],
       }))
-      expect((await run('await import("@moonweaveai/dsh-cua/bridge")', 'unresolved')).error?.message).toContain('Cannot find package')
+      expect((await run('await import("@moonweaveai/cantilune-cua/bridge")', 'unresolved')).error?.message).toContain('Cannot find package')
       const section = (await ctx.systemPrompt.assemble()).sections.find(value => value.name === 'computer-use:dsh-cua')
       const initialization = section?.text.split('Persistent PTC initialization:\n')[1]
       expect(initialization).toContain('/lib/bridge.js')

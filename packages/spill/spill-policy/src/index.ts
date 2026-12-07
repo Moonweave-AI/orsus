@@ -3,17 +3,17 @@
  * Post-execute policies settle before retention; canonical program values
  * remain intact. Missing recovery storage or image pricing keeps the original
  * content and reports the reason through the logger.
- * @module @moonweaveai/dsh-spill-policy
+ * @module @moonweaveai/cantilune-spill-policy
  */
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { createUserMessage, resolveImageAttachmentAccess } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, ImageBlock, LlmImageRequestPrice, ToolCallId } from '@moonweaveai/dsh-llm'
-import { estimateContent } from '@moonweaveai/dsh-token-meter/estimate'
-import type { SpillRef } from '@moonweaveai/dsh-spill'
-import type { PostToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-attachment'
-import type {} from '@moonweaveai/dsh-fs'
+import { createUserMessage, resolveImageAttachmentAccess } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, ImageBlock, LlmImageRequestPrice, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { estimateContent } from '@moonweaveai/cantilune-token-meter/estimate'
+import type { SpillRef } from '@moonweaveai/cantilune-spill'
+import type { PostToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-attachment'
+import type {} from '@moonweaveai/cantilune-fs'
 import type { SpillPolicyExec } from './types.ts'
 import { formatSpillNotice } from './notice.ts'
 import { retainContent } from './retention.ts'

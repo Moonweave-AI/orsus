@@ -1,10 +1,10 @@
 /**
  * Destroys environments that stayed suspended for `destroyAfterDays`. One timer is armed for the earliest
  * due environment; a delay beyond the clock maximum re-checks at the maximum.
- * @module @moonweaveai/dsh-experimental-environment/destroy-sweeper
+ * @module @moonweaveai/cantilune-experimental-environment/destroy-sweeper
  */
 
-import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/dsh-util-time'
+import { MAX_CLOCK_DELAY_MS, type Clock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
 import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentRecord } from './types.ts'
 

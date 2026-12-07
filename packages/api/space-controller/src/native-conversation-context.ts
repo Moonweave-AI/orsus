@@ -4,18 +4,18 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { ContextSnapshotSection } from '@moonweaveai/dsh-llm'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
-import type { RunRecord } from '@moonweaveai/dsh-space/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { ContextSnapshotSection } from '@moonweaveai/cantilune-llm'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { RunRecord } from '@moonweaveai/cantilune-space/types'
 import type {} from './conversation-native.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /**
      * Host-validated product metadata, without native or filesystem grants.

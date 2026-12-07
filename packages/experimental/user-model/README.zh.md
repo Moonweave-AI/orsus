@@ -3,7 +3,7 @@ description: "ctx.userModel 服务：在常驻智能体记忆中保存所有者�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-user-model
+# @moonweaveai/cantilune-experimental-user-model
 
 [English](README.md) | 中文
 

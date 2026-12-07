@@ -1,10 +1,10 @@
 /**
  * Service Definition of `ctx.autonomyCaps`: a persistent level 1 cap on one resident and its release.
- * @module @moonweaveai/dsh-experimental-autonomy/caps-types
+ * @module @moonweaveai/cantilune-experimental-autonomy/caps-types
  */
 
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { ApprovalRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ApprovalRef, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** One stored cap, keyed by the capped resident. */
 export interface AutonomyCapRecord {

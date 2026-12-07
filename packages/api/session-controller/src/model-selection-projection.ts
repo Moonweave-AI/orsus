@@ -1,8 +1,8 @@
 /** Durable model-selection intent and request-use projection. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 import { z } from 'zod'
 import type {
   ModelSelection,

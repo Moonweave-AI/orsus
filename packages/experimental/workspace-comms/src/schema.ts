@@ -1,11 +1,11 @@
 /**
  * Durable rows of the communication kinds that no other package owns: entity revisions, work sessions, and
  * checkpoints. Groups, messages, Inbox items, and allowances stay in space-chat, human-inbox, and autonomy.
- * @module @moonweaveai/dsh-experimental-workspace-comms/schema
+ * @module @moonweaveai/cantilune-experimental-workspace-comms/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 
 /** Optional per-session Swarm Mode hint persisted alongside a work session. */
 export const sessionSwarmModeSchema = z.object({

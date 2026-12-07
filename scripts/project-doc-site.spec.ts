@@ -439,7 +439,7 @@ describe('docsPages locale routes', () => {
     const catalog = readFileSync(resolve(repositoryRoot, 'docs/tool-catalog.zh.md'), 'utf8')
     expect(catalog.match(/<a id="moonweaveaidsh-tool-todo"><\/a>/g)).toHaveLength(1)
     expect(catalog).toContain(
-      '<a id="moonweaveaidsh-tool-todo"></a>\n\n## `@moonweaveai/dsh-tool-todo`',
+      '<a id="moonweaveaidsh-tool-todo"></a>\n\n## `@moonweaveai/cantilune-tool-todo`',
     )
   })
 

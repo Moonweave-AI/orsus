@@ -1,15 +1,15 @@
 /**
  * Objective records, key result bindings, and the `ctx.objectives` Service Definition.
- * @module @moonweaveai/dsh-experimental-objectives/types
+ * @module @moonweaveai/cantilune-experimental-objectives/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { CircleId } from '@moonweaveai/dsh-experimental-org/types'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { CircleId } from '@moonweaveai/cantilune-experimental-org/types'
+import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { ObjectivesError } from './errors.ts'
 
-export type { CircleId } from '@moonweaveai/dsh-experimental-org/types'
-export type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+export type { CircleId } from '@moonweaveai/cantilune-experimental-org/types'
+export type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Identifies one objective. */
 export type ObjectiveId = Branded<'ObjectiveId'>

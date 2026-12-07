@@ -1,8 +1,8 @@
 /** Pure list model: settings, cell text, filtering, sorting, grouping, and subtask flattening of a saved list view. */
 
 import { clauseHolds, parseClause, type FilterClause } from '../filter-clause.ts'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
-import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import { databaseSystemFields } from '@moonweaveai/cantilune-space/types'
 
 /** Saved view passed to the renderer. */
 export type ListSourceView = SpaceViewOwnerProps['view']

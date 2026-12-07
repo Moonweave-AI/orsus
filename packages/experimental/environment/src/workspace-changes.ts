@@ -1,10 +1,10 @@
 /**
  * Bounded before/after listing of an environment workspace, so a consumer can name the files a period of activity
  * created, changed, or removed without reading file contents.
- * @module @moonweaveai/dsh-experimental-environment/workspace-changes
+ * @module @moonweaveai/cantilune-experimental-environment/workspace-changes
  */
 
-import type { FileSystem } from '@moonweaveai/dsh-fs'
+import type { FileSystem } from '@moonweaveai/cantilune-fs'
 
 /** Limits of one workspace listing. */
 export interface WorkspaceListingLimits {

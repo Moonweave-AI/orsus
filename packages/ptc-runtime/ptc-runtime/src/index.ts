@@ -1,12 +1,12 @@
 /**
  * Service Definition for the PTC execution capability seam that runs one model-written program against host async bindings.
  * Runtimes know nothing about tools or sessions; consumers own those concerns.
- * @module @moonweaveai/dsh-ptc-runtime
+ * @module @moonweaveai/cantilune-ptc-runtime
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type { PtcRunRequest, PtcRunResult, PtcRunSpec } from './types.ts'
-import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
+import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
 
 export type {
   PtcBindingErrorClass,

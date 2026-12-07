@@ -3,7 +3,7 @@ description: "用于在无提供方密钥的情况下测试 LLM（大语言模�
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-llm-mock-server
+# @moonweaveai/cantilune-llm-mock-server
 
 [English](README.md) | 中文
 
@@ -95,7 +95,7 @@ CLI 公开 `--success-text`、`--partial-text`、`--reasoning-text`、`--chunk-s
 库选项 `scripts` 把名称映射到有序响应。携带请求头 `x-dsh-test-script: <name>`（导出为 `MOCK_LLM_SCRIPT_HEADER`）的请求会消费该脚本而不是 `sequence`，因此分诊、情节摘要与事实抽取测试各自获得固定的结构化输出，且不共享同一个游标。响应可以是原样流出的 `{ text }`、以 `JSON.stringify(json)` 流出的 `{ json }`，或运行任一具体协议行为（如 `rate_limit`）的 `{ behavior }`，以便先脚本化一次故障再给出恢复后的回答。每个脚本有自己的游标，耗尽时返回同样的结构化 HTTP 500，除非脚本设置了 `repeatLast`；捕获的请求带有 `scriptName` 与 `scriptIndex`。
 
 ```ts
-import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
 
 const server = await startMockLlmServer({
   sequence: ['success'],
@@ -113,9 +113,9 @@ const header = { [MOCK_LLM_SCRIPT_HEADER]: 'triage' }
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
-import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/dsh-llm-mock-server'
-import type { MockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/cantilune-llm-mock-server'
+import type { MockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
 
 function registerTriageRoute(ctx: Context, server: MockLlmServer): void {
   const connection = resolveAdapterOptions({ baseURL: server.baseURL })

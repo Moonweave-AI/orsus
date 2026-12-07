@@ -1,6 +1,6 @@
 /** Ordering and filtering of the registered global panels. */
 import { describe, expect, it } from 'vitest'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import type { SidebarPanelMetadata } from '../src/client/contract/slots.ts'
 import { arrangeNavigation, AUTOMATIONS_PANEL_ID, CUSTOMIZE_PANEL_ID, hasNavigationRow, NAVIGATION_ORDER } from '../src/client/navigation.ts'
 

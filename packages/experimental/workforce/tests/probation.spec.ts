@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig, createEnvironmentPlugin,
-} from '@moonweaveai/dsh-experimental-environment'
-import { CircleId } from '@moonweaveai/dsh-experimental-org'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+} from '@moonweaveai/cantilune-experimental-environment'
+import { CircleId } from '@moonweaveai/cantilune-experimental-org'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { createFakeProvider, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import {
   Config, apply, inject, name, ProbationConfig, ProbationError, ProbationRunId, RequisitionId, validateProbationConfig,
@@ -84,7 +84,7 @@ describe('probation spawner', () => {
     })
 
     it('refuses to load enabled without environments and mounts nothing when disabled', async () => {
-      await expect(host({ mountEnvironments: false })).rejects.toThrow('mount @moonweaveai/dsh-experimental-environment before Workforce')
+      await expect(host({ mountEnvironments: false })).rejects.toThrow('mount @moonweaveai/cantilune-experimental-environment before Workforce')
       const { ctx } = await host({ probation: { enabled: false } })
       expect(ctx.get('workforceProbation')).toBeUndefined()
     })

@@ -1,8 +1,8 @@
 /** Child LLM route selection for the subagent tool. */
 
-import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { LlmRuntime } from '@moonweaveai/dsh-llm'
-import type { AgentOptions } from '@moonweaveai/dsh-agent'
+import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { LlmRuntime } from '@moonweaveai/cantilune-llm'
+import type { AgentOptions } from '@moonweaveai/cantilune-agent'
 import z from '@moonweaveai/schemastery'
 
 /** One exact child LLM route authorized by a user setting. */

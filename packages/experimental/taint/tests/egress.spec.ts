@@ -2,9 +2,9 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
-import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import { EnvironmentId, EnvironmentLeaseId, type EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as Taint from '../src/index.ts'
 import { bootHost, prompt, recordingTool } from './support/harness.ts'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import { appendHookInvoked, appendHookResult, summarizeStderr, type HookOutput } from '@moonweaveai/dsh-hook-protocol'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { appendHookInvoked, appendHookResult, summarizeStderr, type HookOutput } from '@moonweaveai/cantilune-hook-protocol'
 
 /** A {@link HookOutput} with the required stream fields defaulted. */
 function output(over: Partial<HookOutput> = {}): HookOutput {

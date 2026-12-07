@@ -1,12 +1,12 @@
 /**
  * Human-facing `/compact` command over the backend-independent compaction seam.
- * @module @moonweaveai/dsh-command-compact
+ * @module @moonweaveai/cantilune-command-compact
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { CommandDefinitionId } from '@moonweaveai/dsh-commands/brand'
-import { ManualCompactionError } from '@moonweaveai/dsh-compaction'
-import type { CommandInvocation, CommandResult } from '@moonweaveai/dsh-commands'
+import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
+import { ManualCompactionError } from '@moonweaveai/cantilune-compaction'
+import type { CommandInvocation, CommandResult } from '@moonweaveai/cantilune-commands'
 
 export const name = 'command-compact'
 export const inject = ['commands', 'compaction']
@@ -99,7 +99,7 @@ export function apply(ctx: Context): void {
     // invocation can enter while already-started handler promises quiesce.
     yield async () => { await Promise.allSettled(active) }
     yield ctx.commands.register({
-      definitionId: CommandDefinitionId('@moonweaveai/dsh-command-compact'),
+      definitionId: CommandDefinitionId('@moonweaveai/cantilune-command-compact'),
       name: 'compact',
       description: 'Compact older conversation history',
       handler,

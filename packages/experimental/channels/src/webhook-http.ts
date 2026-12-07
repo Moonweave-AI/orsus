@@ -1,7 +1,7 @@
 /**
  * HTTP intake helpers of the webhook adapters: a bounded body reader, a constant-time secret comparison, and
  * plain-text responses.
- * @module @moonweaveai/dsh-experimental-channels/webhook-http
+ * @module @moonweaveai/cantilune-experimental-channels/webhook-http
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'

@@ -3,15 +3,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import PluginInventoryGateway from '@moonweaveai/dsh-host-plugin-inventory'
-import { readPluginMeta } from '@moonweaveai/dsh-app-boot'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { createScope } from '@moonweaveai/dsh-scope'
-import { SessionId } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import type { ToolExecutionToken } from '@moonweaveai/dsh-tools'
+import PluginInventoryGateway from '@moonweaveai/cantilune-host-plugin-inventory'
+import { readPluginMeta } from '@moonweaveai/cantilune-app-boot'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import type { ToolExecutionToken } from '@moonweaveai/cantilune-tools'
 import CantiluneToolRegistry, { cantiluneToolGroups, installCantiluneTools } from '../src/index.ts'
 import * as spacePlugin from '../src/space-plugin.ts'
 import * as contentPlugin from '../src/content-plugin.ts'
@@ -199,7 +199,7 @@ describe('Cantilune semantic native tools', () => {
       ['work', 'Cantilune tasks and review', 'Cantilune 任务与审核'],
       ['agency', 'Cantilune native execution', 'Cantilune 原生执行'],
     ]) {
-      const meta = readPluginMeta(`@moonweaveai/dsh-cantilune-tools/${group}`, new URL('../package.json', import.meta.url).href)
+      const meta = readPluginMeta(`@moonweaveai/cantilune-cantilune-tools/${group}`, new URL('../package.json', import.meta.url).href)
       expect(meta?.title).toEqual({ en, zh })
       expect(meta?.icon).toMatch(/^data:image\/svg\+xml;base64,/)
       artwork.add(meta?.icon)

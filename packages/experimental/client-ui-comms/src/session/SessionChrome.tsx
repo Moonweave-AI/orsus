@@ -1,14 +1,14 @@
 /** Header seat of the Session chrome: Plan/Output floating panels and distinct Grants and Branches popovers. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChecklistOutlineRegular, lab, useDismissOnOutsidePointer } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { IconChecklistOutlineRegular, lab, useDismissOnOutsidePointer } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type {
   ConversationNode, ConversationSnapshot, RunningToolCall, ToolResultNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { KindView } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionContainer, SessionPluginItem } from './container.ts'
 import { CheckpointList } from './CheckpointList.tsx'

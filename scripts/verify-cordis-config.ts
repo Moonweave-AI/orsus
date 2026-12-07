@@ -24,6 +24,7 @@ export interface PackageManifest {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
+  cantilune?: { bundle?: DshBundleManifest }
   dsh?: { bundle?: DshBundleManifest }
 }
 
@@ -41,7 +42,7 @@ const appOverlayFiles = new Set([
 const metadataFields = ['id', 'name', 'group', 'inject', 'intercept', 'isolate'] as const
 
 /** The adaptive directory-picker chooser package (mounts a backend row at boot). */
-const CHOOSER_PACKAGE = '@moonweaveai/dsh-host-directory-picker-auto'
+const CHOOSER_PACKAGE = '@moonweaveai/cantilune-host-directory-picker-auto'
 
 /**
  * The packages the chooser mounts by runtime string (mirror of its exported
@@ -51,10 +52,10 @@ const CHOOSER_PACKAGE = '@moonweaveai/dsh-host-directory-picker-auto'
  * until a macOS boot.
  */
 const CHOOSER_BACKEND_PACKAGES = [
-  '@moonweaveai/dsh-host-directory-picker-native',
-  '@moonweaveai/dsh-host-directory-picker-browse',
-  '@moonweaveai/dsh-client-ui-directory-picker-browse',
-  '@moonweaveai/dsh-client-ui-directory-picker-native',
+  '@moonweaveai/cantilune-host-directory-picker-native',
+  '@moonweaveai/cantilune-host-directory-picker-browse',
+  '@moonweaveai/cantilune-client-ui-directory-picker-browse',
+  '@moonweaveai/cantilune-client-ui-directory-picker-native',
 ]
 const errors: string[] = []
 const pluginReferences: PluginReference[] = []
@@ -107,10 +108,11 @@ function validateClientHalvesDeclared(): string[] {
   return globSync('packages/client/*/package.json', { cwd: root }).flatMap((manifestPath) => {
     const manifest = readManifest(manifestPath) as PackageManifest & {
       exports?: Record<string, unknown>
+      cantilune?: { client?: unknown }
       dsh?: { client?: unknown }
     }
     const shipsClient = manifest.exports !== undefined && Object.hasOwn(manifest.exports, './client')
-    const declaresClient = manifest.dsh?.client !== undefined
+    const declaresClient = (manifest.cantilune ?? manifest.dsh)?.client !== undefined
     if (shipsClient === declaresClient) return []
     return [shipsClient
       ? `${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`
@@ -142,8 +144,13 @@ function validatePresetPlaneSeparation(): string[] {
   // layer is its host patch followed by one patch file per shipped preset.
   const hostFile = 'packages/bundle/base/cordis.patch.yml'
   const overlayDir = 'packages/bundle/web-app'
-  const overlayManifest = JSON.parse(readFileSync(resolve(root, overlayDir, 'package.json'), 'utf8')) as { dsh: { bundle: DshBundleManifest } }
-  const overlayFiles = bundlePatchFiles(overlayManifest.dsh.bundle).map(file => `${overlayDir}/${file.replace(/^\.\//, '')}`)
+  const overlayManifest = JSON.parse(readFileSync(resolve(root, overlayDir, 'package.json'), 'utf8')) as {
+    cantilune?: { bundle?: DshBundleManifest }
+    dsh?: { bundle?: DshBundleManifest }
+  }
+  const overlayBundle = (overlayManifest.cantilune ?? overlayManifest.dsh)?.bundle
+  if (overlayBundle === undefined) throw new Error(`${overlayDir}/package.json declares no cantilune.bundle`)
+  const overlayFiles = bundlePatchFiles(overlayBundle).map(file => `${overlayDir}/${file.replace(/^\.\//, '')}`)
   const disabled = new Set<string>()
   const overlayRows = new Set<string>()
   for (const file of overlayFiles) {
@@ -270,7 +277,7 @@ function validateAppResolution(): string[] {
   for (const manifestPath of bundleManifests) {
     const bundleDir = manifestPath.replace(/\/package\.json$/, '')
     const manifest = readManifest(manifestPath)
-    const bundle = manifest.dsh?.bundle
+    const bundle = (manifest.cantilune ?? manifest.dsh)?.bundle
     if (bundle === undefined) continue
     const patchFiles = new Set(bundlePatchPaths(resolve(root, bundleDir), bundle)
       .map(file => relative(root, file).replaceAll('\\', '/')))
@@ -376,7 +383,10 @@ function packageTestManifestPath(file: string): string | undefined {
  */
 export function bundleManifestPaths(repoRoot: string = root): string[] {
   return globSync('packages/*/*/package.json', { cwd: repoRoot })
-    .filter(path => readManifest(path, repoRoot).dsh?.bundle?.patch !== undefined)
+    .filter((path) => {
+      const manifest = readManifest(path, repoRoot)
+      return (manifest.cantilune ?? manifest.dsh)?.bundle?.patch !== undefined
+    })
     .map(path => path.replaceAll('\\', '/'))
     .sort()
 }

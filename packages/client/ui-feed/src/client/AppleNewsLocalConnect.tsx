@@ -1,8 +1,8 @@
 /** Explicit owner consent for the separately selected local macOS News store. */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AppleNewsEditorialCacheConnection, AppleNewsNativeConnection, FeedAccountResult } from '@moonweaveai/dsh-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { AppleNewsEditorialCacheConnection, AppleNewsNativeConnection, FeedAccountResult } from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { FeedKey } from './locales.ts'
 import css from './FeedPage.module.css'
 

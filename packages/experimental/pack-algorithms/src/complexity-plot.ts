@@ -1,11 +1,11 @@
 /**
  * Complexity plot specification generator emitting Vega-Lite v5 and standalone SVG `RenderRequest`
  * payloads for `ctx.render`, overlaying empirical scaling measurements against theoretical complexity curves.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/complexity-plot
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/complexity-plot
  */
 
-import type { RenderFormat, RenderRequest } from '@moonweaveai/dsh-experimental-render'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { RenderFormat, RenderRequest } from '@moonweaveai/cantilune-experimental-render'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { AlgorithmsPackError } from './errors.ts'
 
 /** Canonical asymptotic complexity reference classes. */

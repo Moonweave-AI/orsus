@@ -1,18 +1,18 @@
 import {
   ToolCallId, createMessage, createToolResultMessage, createUserMessage,
-} from '@moonweaveai/dsh-llm'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-llm'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
 // Minimal SessionEvent builders for orchestration tests (shape mirrors what the
 // host emits; only the fields the object layer reads).
-import type { ContentBlock } from '@moonweaveai/dsh-llm/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 import type {
   SessionEventEntry,
   SessionPage,
   SessionWireEvent,
 } from '../src/types.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'compact-checkpoint': { kind: 'compact-checkpoint'; compactionId: string }
   }

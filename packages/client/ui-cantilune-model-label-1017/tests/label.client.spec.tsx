@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it, onTestFinished } from 'vitest'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ModelLabelOwner } from '@moonweaveai/dsh-client-ui-model-selection/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ModelLabelOwner } from '@moonweaveai/cantilune-client-ui-model-selection/client'
 import * as HostPlugin from '../src/index.ts'
 import * as LabelPlugin from '../src/client/index.ts'
 

@@ -1,6 +1,6 @@
 /** Released and current delivery markers share one exact-format upload watermark. */
 import { expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
+import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
 import { acceptedThrough } from '../src/index.ts'
 
 it('folds mixed historical and current markers incrementally and after detached restoration', () => {

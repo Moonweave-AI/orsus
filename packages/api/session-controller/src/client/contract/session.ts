@@ -7,11 +7,11 @@
  * must stub); implementation-internal entry points (history staging, wire-frame
  * dispatch) stay on the class, invisible out here.
  */
-import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { AttachmentIdType, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import type { PromptContentPart, QueueAction, SessionRequestId } from '../../types.ts'
 import type { PendingSubmissionAttachment, SessionSnapshot } from './snapshot.ts'
 

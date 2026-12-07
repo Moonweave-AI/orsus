@@ -2,8 +2,8 @@
 
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
-import type {} from '@moonweaveai/dsh-working-directory'
+import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '@moonweaveai/cantilune-experimental-browser-use-runtime/mcp'
+import type {} from '@moonweaveai/cantilune-working-directory'
 
 /** Cordis identity for the Chrome DevTools MCP browser provider. */
 export const name = 'experimental-browser-use-chrome-devtools-mcp'

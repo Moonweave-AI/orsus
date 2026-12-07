@@ -10,7 +10,7 @@ import { connect as netConnect, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import CredentialProvider, {
   type CredentialInfo,
   type CredentialKey,
@@ -19,7 +19,7 @@ import CredentialProvider, {
   type CredentialRecordInfo,
   type CredentialRef,
   type ResolvedCredential,
-} from '@moonweaveai/dsh-credentials'
+} from '@moonweaveai/cantilune-credentials'
 import {
   Config,
   createEnvironmentEgressPlugin,

@@ -1,11 +1,11 @@
 /** Confined model capabilities over a session's space work set. @module dsh-api-space-controller/execution */
 
-import type { ShellRunResult } from '@moonweaveai/dsh-shell'
+import type { ShellRunResult } from '@moonweaveai/cantilune-shell'
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { SpaceBodyValue } from './types.ts'
-import type { TeamMember, TeamDispatchRecord } from '@moonweaveai/dsh-space/types'
+import type { TeamMember, TeamDispatchRecord } from '@moonweaveai/cantilune-space/types'
 
 /** Operations whose implementation resolves the calling session's live work set. */
 export interface SpaceExecution {

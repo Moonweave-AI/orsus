@@ -3,7 +3,7 @@ description: "Browser UI renderer: React bindings for ordinary Slots and reusabl
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-renderer
+# @moonweaveai/cantilune-client-ui-renderer
 
 English | [中文](README.zh.md)
 

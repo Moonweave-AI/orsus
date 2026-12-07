@@ -3,7 +3,7 @@ description: "面向快照测试的无密钥 LLM（大语言模型）回放插�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-replay
+# @moonweaveai/cantilune-llm-replay
 
 [English](README.md) | 中文
 
@@ -35,7 +35,7 @@ kind: "package-reference"
 
 ```yaml
 - id: llm-replay
-  name: '@moonweaveai/dsh-llm-replay'
+  name: '@moonweaveai/cantilune-llm-replay'
   config:
     providers:
       - id: cantilune-official

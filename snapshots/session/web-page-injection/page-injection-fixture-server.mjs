@@ -4,7 +4,7 @@
  * OS-assigned loopback port behind the real address-pinned transport; any other URL or hostname is refused, so the
  * scenario cannot reach the domain the page names.
  */
-import { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
+import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
 import { applyLoopbackServerEffect } from '../loopback-fixture-server.mjs'
 
 /** Model-visible URL retained by the recorded session. */

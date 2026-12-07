@@ -3,7 +3,7 @@ description: "Claim ledger with content-addressed claims and sources, run reprod
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-evidence
+# @moonweaveai/cantilune-experimental-evidence
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Records where every claim came from. Claims and sources are content-addressed, s
 
 ### When to choose it
 
-Choose this package when claims need a durable record of their sources: a literature claim with its page and figure, a measured number with its data, or a result with the run that produced it. Mount `@moonweaveai/dsh-storage-domain` before loading the plugin. When `ctx.tools` is mounted, the plugin also registers the four evidence tools described under [Model tools and verification](#model-tools-and-verification).
+Choose this package when claims need a durable record of their sources: a literature claim with its page and figure, a measured number with its data, or a result with the run that produced it. Mount `@moonweaveai/cantilune-storage-domain` before loading the plugin. When `ctx.tools` is mounted, the plugin also registers the four evidence tools described under [Model tools and verification](#model-tools-and-verification).
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-evidence'
+- name: '@moonweaveai/cantilune-experimental-evidence'
   config:
     maxClaimTextChars: 2000
     maxExcerptChars: 4000
@@ -63,9 +63,9 @@ The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-exper
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { EvidenceActorId, hashContent } from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { EvidenceActorId, hashContent } from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
 
 declare const ctx: Context
 

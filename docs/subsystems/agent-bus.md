@@ -49,19 +49,19 @@ Agent bus Service Definition. The provider stores threads and envelopes and deli
  * @param resident - resident whose current Bus authorization is checked.
  * @returns true when offboarding revoked the resident's access and fresh approval has not restored it.
  */
-isResidentRevoked(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): boolean
+isResidentRevoked(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): boolean
 
 /**
  * Durably deny sends and delivery for a departing resident and remove thread subscriptions.
  * @param resident - identity whose access to revoke; repeating the call is harmless.
  */
-revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+revokeResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
 
 /**
  * Allow newly approved bus work; historical thread subscriptions stay removed.
  * @param resident - identity covered by a new approval verified by the caller.
  */
-restoreResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+restoreResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
 
 /**
  * Persist one handoff envelope under a durable operation key before ownership changes.

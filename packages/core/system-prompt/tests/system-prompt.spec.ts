@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import SystemPrompt, {
   AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
-} from '@moonweaveai/dsh-system-prompt'
-import type { PromptContextOrderName, PromptSectionOrderName } from '@moonweaveai/dsh-system-prompt'
+} from '@moonweaveai/cantilune-system-prompt'
+import type { PromptContextOrderName, PromptSectionOrderName } from '@moonweaveai/cantilune-system-prompt'
 
 /**
  * Every assembly carries the plugin's own built-ins — `harness:identity`

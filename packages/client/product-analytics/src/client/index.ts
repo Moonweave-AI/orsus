@@ -1,7 +1,7 @@
 /** Desktop renderer analytics sender; browser applications have no collection capability. */
 import { Service, type Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-gateway/client'
-export type {} from '@moonweaveai/dsh-client-product-analytics/remote'
+import type {} from '@moonweaveai/cantilune-api-gateway/client'
+export type {} from '@moonweaveai/cantilune-client-product-analytics/remote'
 import type { ProductEvent, ProductEventMap } from '../events.ts'
 export type { ProductEvent, ProductEventMap, TrackProductEvent } from '../events.ts'
 

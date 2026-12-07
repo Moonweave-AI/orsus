@@ -1,6 +1,6 @@
 /** Durable projection fingerprints and metadata checkpoints. Domain records remain authoritative. */
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 
 /** Metadata only: no source bodies, credentials, or retained file bytes. */
 export const projectGraphDomainSpec = defineDomain({ name: 'project_graph', version: 1, tables: {

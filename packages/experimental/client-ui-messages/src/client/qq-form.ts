@@ -1,5 +1,5 @@
 /** Staged managed-provider settings. No credential value is part of profile configuration. */
-import type { QQProviderConfig } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import type { QQProviderConfig } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 /** QQ provider inputs; all network services are bound to loopback by the native owner. */
 export const qqFields = ['account', 'web_port', 'api_port', 'request_timeout_ms', 'download_timeout_ms', 'operation_timeout_ms', 'expanded_bytes', 'archive_entries', 'response_bytes', 'retry_interval_ms', 'history_interval_ms', 'history_pages', 'history_rows'] as const
 /** Editable provider field names. */

@@ -3,13 +3,13 @@ description: "Polymorphic client entity surface core: ctx.entityRegistry, ctx.en
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-entity-surface
+# @moonweaveai/cantilune-client-ui-entity-surface
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`@moonweaveai/dsh-client-ui-entity-surface` owns the browser-side polymorphic entity rendering layer: `ctx.entityRegistry` (microtask-batched hydration with a 120ms anti-flicker skeleton), `ctx.entityRouter` (unified SidePeek vs main-panel navigation), the `entity.chip` and `entity.embed` slot renderers, and unified `[[` and `@` entity autocomplete sources. Release and experimental domain UI plugins register their own adapters without coupling the shell to any domain package.
+`@moonweaveai/cantilune-client-ui-entity-surface` owns the browser-side polymorphic entity rendering layer: `ctx.entityRegistry` (microtask-batched hydration with a 120ms anti-flicker skeleton), `ctx.entityRouter` (unified SidePeek vs main-panel navigation), the `entity.chip` and `entity.embed` slot renderers, and unified `[[` and `@` entity autocomplete sources. Release and experimental domain UI plugins register their own adapters without coupling the shell to any domain package.
 
 ## Table of Contents
 
@@ -51,8 +51,8 @@ Domain UI plugins inject `entityRegistry` (and optionally `entityRouter`) and ca
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [`@moonweaveai/dsh-entity-ref`](../../context/entity-ref/README.md) — shared isomorphic `dsh://` URI codec and scanner.
-- [`@moonweaveai/dsh-client-ui-layout`](../ui-layout/README.md) — shell frame providing `EntitySurfaceContext`.
+- [`@moonweaveai/cantilune-entity-ref`](../../context/entity-ref/README.md) — shared isomorphic `dsh://` URI codec and scanner.
+- [`@moonweaveai/cantilune-client-ui-layout`](../ui-layout/README.md) — shell frame providing `EntitySurfaceContext`.
 
 -----
 

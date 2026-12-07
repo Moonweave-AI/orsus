@@ -1,4 +1,4 @@
-/** Validated deployment configuration and its explicit defaults for `history_recall`. @module @moonweaveai/dsh-tool-recall/config */
+/** Validated deployment configuration and its explicit defaults for `history_recall`. @module @moonweaveai/cantilune-tool-recall/config */
 
 import z from '@moonweaveai/schemastery'
 

@@ -3,17 +3,17 @@
  * slot without defining a service.
  */
 import type { Context } from '@moonweaveai/cordis'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 // Type-only: the 'conversation.view' SlotMap row (declared by the slot's
 // owning package) must be in the program for the register calls to type.
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import { createTrajectoryDurationStore } from './duration-store.ts'
 import { createTrajectoryStringWrappingStore } from './string-wrapping-store.ts'
 import { en, NS, zh } from './locales.ts'

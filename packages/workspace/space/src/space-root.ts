@@ -1,7 +1,7 @@
 /**
  * Single authoritative Space filesystem root resolver (`ctx.spaceRoot`) and bi-directional filesystem touch bus
  * (`space-fs/touched`). Unifies directory resolution across workspace-knowledge, workspace-work, tool-fs, and shell tools.
- * @module @moonweaveai/dsh-space/space-root
+ * @module @moonweaveai/cantilune-space/space-root
  */
 
 import { mkdirSync, realpathSync, watch, type FSWatcher } from 'node:fs'
@@ -9,7 +9,7 @@ import { mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 
 /** Resolved host directory binding for one Space. */
@@ -148,8 +148,8 @@ export function sanitizeSpaceRootSegment(spaceId: string): string {
 }
 
 function defaultDshHome(): string {
-  const envHome = process.env['DSH_HOME']?.trim()
-  return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.dsh')
+  const envHome = process.env['CANTILUNE_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.cantilune')
 }
 
 function readContextService(ctx: Context, key: string): unknown {

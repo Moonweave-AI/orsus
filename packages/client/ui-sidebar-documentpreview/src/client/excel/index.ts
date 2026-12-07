@@ -11,7 +11,7 @@ import { en, zh } from './locales.ts'
  * @param limits - Resolved parser limits.
  */
 export function apply(ctx: Context, limits: Config['excel']): void {
-  const id = '@moonweaveai/dsh-client-ui-sidebar-documentpreview/excel'
+  const id = '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/excel'
   ctx.effect(() => ctx.locale.register('sidebarExcel', { zh, en }))
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'document.spreadsheet', scope: 'root', locale: 'sidebarExcel', inject: () => ({ limits }),

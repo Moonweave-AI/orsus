@@ -1,169 +1,169 @@
 /**
  * The plugins a human can grant to an agent, read from the Host's live tool registry. A plugin id is the one its
  * tool provider attests, which is the id resident tool policy compares with `pluginPermissions`.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/plugin-catalog
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/plugin-catalog
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-app-boot'
-import { MCP_PLUGIN_PREFIX, type PluginPermission } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-app-boot'
+import { MCP_PLUGIN_PREFIX, type PluginPermission } from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-tools'
 import { agentUnavailable } from './errors.ts'
 import { permissionPresets } from './permission-presets.ts'
-import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
+import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
 import type { AgentPluginPermission, AgentPluginView, PluginCatalog, UngrantablePlugin } from './types.ts'
 
-const MCP_CLIENT_MODULE = '@moonweaveai/dsh-mcp-client'
+const MCP_CLIENT_MODULE = '@moonweaveai/cantilune-mcp-client'
 
 /** Built-in and attested tool plugin ids recognized as grantable agent capability packages. */
 export const KNOWN_AGENT_CAPABILITY_PLUGINS: ReadonlySet<string> = new Set([
-  '@moonweaveai/dsh-tool-fs',
-  '@moonweaveai/dsh-tool-fs-search',
-  '@moonweaveai/dsh-tool-str-replace-editor',
-  '@moonweaveai/dsh-tool-working-directory',
-  '@moonweaveai/dsh-tool-bash',
-  '@moonweaveai/dsh-tool-bash-persistent',
-  '@moonweaveai/dsh-tool-pwsh',
-  '@moonweaveai/dsh-tool-pwsh-persistent',
-  '@moonweaveai/dsh-tool-terminal',
-  '@moonweaveai/dsh-tool-ralph',
-  '@moonweaveai/dsh-tool-session-query',
-  '@moonweaveai/dsh-tool-web',
-  '@moonweaveai/dsh-tool-todo',
-  '@moonweaveai/dsh-tool-skill',
-  '@moonweaveai/dsh-tool-workflow',
-  '@moonweaveai/dsh-tool-lsp',
-  '@moonweaveai/dsh-tool-schedule',
-  '@moonweaveai/dsh-tool-subagent',
-  '@moonweaveai/dsh-tool-subagent-control',
-  '@moonweaveai/dsh-tool-jobs',
-  '@moonweaveai/dsh-tool-goal',
-  '@moonweaveai/dsh-tool-present',
-  '@moonweaveai/dsh-feed-collector',
-  '@moonweaveai/dsh-mcp-resources',
-  '@moonweaveai/dsh-experimental-workspace-domain',
-  '@moonweaveai/dsh-experimental-tool-memory',
-  '@moonweaveai/dsh-experimental-tool-agent-bus',
-  '@moonweaveai/dsh-experimental-tool-agent-team',
-  '@moonweaveai/dsh-experimental-tool-worktree',
-  '@moonweaveai/dsh-experimental-tool-environment',
-  '@moonweaveai/dsh-experimental-workspace-knowledge',
-  '@moonweaveai/dsh-api-space-controller',
-  '@moonweaveai/dsh-cua',
-  '@moonweaveai/dsh-browser-use',
-  '@moonweaveai/dsh-experimental-computer-use-env',
-  '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
-  '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
-  '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
-  '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
-  '@moonweaveai/dsh-experimental-browser-use-env',
-  '@moonweaveai/dsh-experimental-render',
-  '@moonweaveai/dsh-experimental-evidence',
-  '@moonweaveai/dsh-experimental-verify',
-  '@moonweaveai/dsh-experimental-scholar',
-  '@moonweaveai/dsh-experimental-deep-research',
-  '@moonweaveai/dsh-experimental-research-loop',
-  '@moonweaveai/dsh-experimental-evolve',
-  '@moonweaveai/dsh-experimental-capability-catalog',
-  '@moonweaveai/dsh-experimental-intervention',
-  '@moonweaveai/dsh-experimental-pack-ai-research',
-  '@moonweaveai/dsh-experimental-pack-science',
-  '@moonweaveai/dsh-experimental-pack-algorithms',
-  '@moonweaveai/dsh-experimental-pack-build',
-  '@moonweaveai/dsh-experimental-pack-hardware',
-  '@moonweaveai/dsh-experimental-pack-finance',
-  '@moonweaveai/dsh-experimental-pack-design',
-  '@moonweaveai/dsh-experimental-pack-life',
-  '@moonweaveai/dsh-experimental-pack-systems',
+  '@moonweaveai/cantilune-tool-fs',
+  '@moonweaveai/cantilune-tool-fs-search',
+  '@moonweaveai/cantilune-tool-str-replace-editor',
+  '@moonweaveai/cantilune-tool-working-directory',
+  '@moonweaveai/cantilune-tool-bash',
+  '@moonweaveai/cantilune-tool-bash-persistent',
+  '@moonweaveai/cantilune-tool-pwsh',
+  '@moonweaveai/cantilune-tool-pwsh-persistent',
+  '@moonweaveai/cantilune-tool-terminal',
+  '@moonweaveai/cantilune-tool-ralph',
+  '@moonweaveai/cantilune-tool-session-query',
+  '@moonweaveai/cantilune-tool-web',
+  '@moonweaveai/cantilune-tool-todo',
+  '@moonweaveai/cantilune-tool-skill',
+  '@moonweaveai/cantilune-tool-workflow',
+  '@moonweaveai/cantilune-tool-lsp',
+  '@moonweaveai/cantilune-tool-schedule',
+  '@moonweaveai/cantilune-tool-subagent',
+  '@moonweaveai/cantilune-tool-subagent-control',
+  '@moonweaveai/cantilune-tool-jobs',
+  '@moonweaveai/cantilune-tool-goal',
+  '@moonweaveai/cantilune-tool-present',
+  '@moonweaveai/cantilune-feed-collector',
+  '@moonweaveai/cantilune-mcp-resources',
+  '@moonweaveai/cantilune-experimental-workspace-domain',
+  '@moonweaveai/cantilune-experimental-tool-memory',
+  '@moonweaveai/cantilune-experimental-tool-agent-bus',
+  '@moonweaveai/cantilune-experimental-tool-agent-team',
+  '@moonweaveai/cantilune-experimental-tool-worktree',
+  '@moonweaveai/cantilune-experimental-tool-environment',
+  '@moonweaveai/cantilune-experimental-workspace-knowledge',
+  '@moonweaveai/cantilune-api-space-controller',
+  '@moonweaveai/cantilune-cua',
+  '@moonweaveai/cantilune-browser-use',
+  '@moonweaveai/cantilune-experimental-computer-use-env',
+  '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
+  '@moonweaveai/cantilune-experimental-browser-use-env',
+  '@moonweaveai/cantilune-experimental-render',
+  '@moonweaveai/cantilune-experimental-evidence',
+  '@moonweaveai/cantilune-experimental-verify',
+  '@moonweaveai/cantilune-experimental-scholar',
+  '@moonweaveai/cantilune-experimental-deep-research',
+  '@moonweaveai/cantilune-experimental-research-loop',
+  '@moonweaveai/cantilune-experimental-evolve',
+  '@moonweaveai/cantilune-experimental-capability-catalog',
+  '@moonweaveai/cantilune-experimental-intervention',
+  '@moonweaveai/cantilune-experimental-pack-ai-research',
+  '@moonweaveai/cantilune-experimental-pack-science',
+  '@moonweaveai/cantilune-experimental-pack-algorithms',
+  '@moonweaveai/cantilune-experimental-pack-build',
+  '@moonweaveai/cantilune-experimental-pack-hardware',
+  '@moonweaveai/cantilune-experimental-pack-finance',
+  '@moonweaveai/cantilune-experimental-pack-design',
+  '@moonweaveai/cantilune-experimental-pack-life',
+  '@moonweaveai/cantilune-experimental-pack-systems',
 ])
 
 const SHELL_PLUGINS: readonly string[] = [
-  '@moonweaveai/dsh-tool-bash',
-  '@moonweaveai/dsh-tool-bash-persistent',
-  '@moonweaveai/dsh-tool-pwsh',
-  '@moonweaveai/dsh-tool-pwsh-persistent',
-  '@moonweaveai/dsh-tool-jobs',
+  '@moonweaveai/cantilune-tool-bash',
+  '@moonweaveai/cantilune-tool-bash-persistent',
+  '@moonweaveai/cantilune-tool-pwsh',
+  '@moonweaveai/cantilune-tool-pwsh-persistent',
+  '@moonweaveai/cantilune-tool-jobs',
 ]
 
 const BROWSER_PLUGINS: readonly string[] = [
-  '@moonweaveai/dsh-cua',
-  '@moonweaveai/dsh-experimental-computer-use-env',
-  '@moonweaveai/dsh-experimental-computer-use-cua-driver-native',
-  '@moonweaveai/dsh-experimental-browser-use-env',
-  '@moonweaveai/dsh-experimental-browser-use-playwright-mcp',
-  '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp',
-  '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
-  '@moonweaveai/dsh-browser-use',
+  '@moonweaveai/cantilune-cua',
+  '@moonweaveai/cantilune-experimental-computer-use-env',
+  '@moonweaveai/cantilune-experimental-computer-use-cua-driver-native',
+  '@moonweaveai/cantilune-experimental-browser-use-env',
+  '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp',
+  '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp',
+  '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
+  '@moonweaveai/cantilune-browser-use',
 ]
 
 const SPACES_WORK_PLUGINS: readonly string[] = [
-  '@moonweaveai/dsh-experimental-workspace-domain',
-  '@moonweaveai/dsh-tool-todo',
-  '@moonweaveai/dsh-tool-goal',
+  '@moonweaveai/cantilune-experimental-workspace-domain',
+  '@moonweaveai/cantilune-tool-todo',
+  '@moonweaveai/cantilune-tool-goal',
 ]
 
 /** Canonical mapping from UI workspace capability aliases to their underlying tool plugin ids. */
 export const CAPABILITY_PLUGIN_MAP: Readonly<Record<string, readonly string[]>> = {
   files: [
-    '@moonweaveai/dsh-tool-fs',
-    '@moonweaveai/dsh-tool-fs-search',
-    '@moonweaveai/dsh-tool-str-replace-editor',
-    '@moonweaveai/dsh-tool-working-directory',
+    '@moonweaveai/cantilune-tool-fs',
+    '@moonweaveai/cantilune-tool-fs-search',
+    '@moonweaveai/cantilune-tool-str-replace-editor',
+    '@moonweaveai/cantilune-tool-working-directory',
   ],
   content: [
-    '@moonweaveai/dsh-experimental-workspace-domain',
-    '@moonweaveai/dsh-api-space-controller',
-    '@moonweaveai/dsh-experimental-workspace-knowledge',
+    '@moonweaveai/cantilune-experimental-workspace-domain',
+    '@moonweaveai/cantilune-api-space-controller',
+    '@moonweaveai/cantilune-experimental-workspace-knowledge',
   ],
   shell: SHELL_PLUGINS,
   terminal: SHELL_PLUGINS,
   feeds: [
-    '@moonweaveai/dsh-feed-collector',
+    '@moonweaveai/cantilune-feed-collector',
   ],
   web: [
-    '@moonweaveai/dsh-tool-web',
-    '@moonweaveai/dsh-feed-collector',
+    '@moonweaveai/cantilune-tool-web',
+    '@moonweaveai/cantilune-feed-collector',
   ],
   subagents: [
-    '@moonweaveai/dsh-tool-subagent',
-    '@moonweaveai/dsh-tool-subagent-control',
-    '@moonweaveai/dsh-experimental-tool-agent-team',
-    '@moonweaveai/dsh-experimental-tool-agent-bus',
+    '@moonweaveai/cantilune-tool-subagent',
+    '@moonweaveai/cantilune-tool-subagent-control',
+    '@moonweaveai/cantilune-experimental-tool-agent-team',
+    '@moonweaveai/cantilune-experimental-tool-agent-bus',
   ],
   spaces: SPACES_WORK_PLUGINS,
   work: SPACES_WORK_PLUGINS,
   skills: [
-    '@moonweaveai/dsh-tool-skill',
+    '@moonweaveai/cantilune-tool-skill',
   ],
   mcp: [
-    '@moonweaveai/dsh-mcp-resources',
+    '@moonweaveai/cantilune-mcp-resources',
   ],
   browser: BROWSER_PLUGINS,
   'cua-browser': BROWSER_PLUGINS,
   environments: [
-    '@moonweaveai/dsh-experimental-tool-environment',
+    '@moonweaveai/cantilune-experimental-tool-environment',
   ],
   'deep-research': [
-    '@moonweaveai/dsh-experimental-deep-research',
-    '@moonweaveai/dsh-experimental-scholar',
+    '@moonweaveai/cantilune-experimental-deep-research',
+    '@moonweaveai/cantilune-experimental-scholar',
   ],
   'research-loop': [
-    '@moonweaveai/dsh-experimental-research-loop',
-    '@moonweaveai/dsh-experimental-evolve',
+    '@moonweaveai/cantilune-experimental-research-loop',
+    '@moonweaveai/cantilune-experimental-evolve',
   ],
   'verify-render': [
-    '@moonweaveai/dsh-experimental-verify',
-    '@moonweaveai/dsh-experimental-render',
-    '@moonweaveai/dsh-experimental-evidence',
+    '@moonweaveai/cantilune-experimental-verify',
+    '@moonweaveai/cantilune-experimental-render',
+    '@moonweaveai/cantilune-experimental-evidence',
   ],
   'capability-catalog': [
-    '@moonweaveai/dsh-experimental-capability-catalog',
-    '@moonweaveai/dsh-experimental-intervention',
+    '@moonweaveai/cantilune-experimental-capability-catalog',
+    '@moonweaveai/cantilune-experimental-intervention',
   ],
   calendar: [
-    '@moonweaveai/dsh-tool-schedule',
+    '@moonweaveai/cantilune-tool-schedule',
   ],
   github: [
     'mcp:github',
@@ -184,7 +184,7 @@ const PERMISSION_ORDER: readonly AgentPluginPermission[] = ['read', 'ask', 'writ
 
 /**
  * Resolve the UI workspace capability alias that owns a tool plugin id, if any.
- * @param pluginId - raw plugin id (such as `@moonweaveai/dsh-tool-fs`).
+ * @param pluginId - raw plugin id (such as `@moonweaveai/cantilune-tool-fs`).
  * @returns capability alias (such as `files`), or `undefined` when unmapped.
  */
 export function capabilityOfPlugin(pluginId: string): string | undefined {

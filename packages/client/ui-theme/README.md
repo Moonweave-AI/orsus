@@ -3,7 +3,7 @@ description: "Theme, font-size, and font-family settings for the dsh web client:
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-theme
+# @moonweaveai/cantilune-client-ui-theme
 
 English | [中文](README.zh.md)
 

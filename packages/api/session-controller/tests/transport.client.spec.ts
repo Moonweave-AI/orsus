@@ -3,12 +3,12 @@ import {
   RemoteStream,
   RemoteStreamCarrierError,
   type RemoteStreamOptions,
-} from '@moonweaveai/dsh-api-gateway/client'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { streamHandle } from '@moonweaveai/dsh-remote-mock'
-import { LlmAttemptId } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session/types'
-import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-api-gateway/client'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { streamHandle } from '@moonweaveai/cantilune-remote-mock'
+import { LlmAttemptId } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session/types'
+import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/cantilune-typert-protocol'
 import {
   createSessionControlStream,
   SessionEventStream,

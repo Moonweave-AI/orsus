@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, type SessionFormatEvent, type SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '@moonweaveai/dsh-session-format-catalog'
-import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '@moonweaveai/dsh-session'
-import { imageOffloadProjection } from '@moonweaveai/dsh-compaction-image-offload/projection'
+import { SessionFormatEventCollector, type SessionFormatEvent, type SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
+import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
+import { imageOffloadProjection } from '@moonweaveai/cantilune-compaction-image-offload/projection'
 import { createSessionFormatV3ToV4 } from '../src/index.ts'
 import { remapV3References } from '../src/references.ts'
 

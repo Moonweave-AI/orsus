@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sandbox-windows-acl",
+  "name": "@moonweaveai/cantilune-sandbox-windows-acl",
   "description": "Windows ACL write-restriction sandbox backend (restricted-token spawn with capability-SID write allowlist) for the Cantilune sandbox seam",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,23 +35,23 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*"
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-lazy-require": "workspace:*",
-    "@moonweaveai/dsh-win32-process": "workspace:*",
+    "@moonweaveai/cantilune-lazy-require": "workspace:*",
+    "@moonweaveai/cantilune-win32-process": "workspace:*",
     "koffi": "3.1.1",
     "yaml": "^2.4.2"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-pwsh-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox-local": "workspace:*",
+    "@moonweaveai/cantilune-pwsh-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*"
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*"
   }
 }

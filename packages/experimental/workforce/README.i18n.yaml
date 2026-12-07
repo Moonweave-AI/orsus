@@ -5,51 +5,51 @@
 /:
   en: 5cc197cd8d36d707
   zh: 4590db99300ef767
-/moonweaveai-dsh-experimental-workforce:
-  en: 3997a86ca9245a34
-  zh: f3a872fa3f8187ae
-/moonweaveai-dsh-experimental-workforce/summary:
+/moonweaveai-cantilune-experimental-workforce:
+  en: 9153f2b3f664b391
+  zh: 040a9d3f5879a659
+/moonweaveai-cantilune-experimental-workforce/summary:
   en: b129afe78cef92df
   zh: f32355da5409455c
-/moonweaveai-dsh-experimental-workforce/table-of-contents:
+/moonweaveai-cantilune-experimental-workforce/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-dsh-experimental-workforce/use-this-package:
+/moonweaveai-cantilune-experimental-workforce/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-workforce/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-workforce/use-this-package/when-to-choose-it:
   en: d714723d60c4f4a6
   zh: 4c60d15eb3aa2903
-/moonweaveai-dsh-experimental-workforce/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-workforce/use-this-package/minimal-configuration:
   en: 3abb7d71c42dd9b8
   zh: 1b9a87958cca4baf
-/moonweaveai-dsh-experimental-workforce/use-this-package/services:
+/moonweaveai-cantilune-experimental-workforce/use-this-package/services:
   en: 3d15d9ccdadf88f8
   zh: 281823c6d3ead31b
-/moonweaveai-dsh-experimental-workforce/understand-the-implementation:
+/moonweaveai-cantilune-experimental-workforce/understand-the-implementation:
   en: 6ec40901adb8ff60
   zh: be426e258693eaf0
-/moonweaveai-dsh-experimental-workforce/further-exploration:
+/moonweaveai-cantilune-experimental-workforce/further-exploration:
   en: 77363d70fbc3856a
   zh: 91e6eb5a40138450
-/moonweaveai-dsh-experimental-workforce/model-experience:
+/moonweaveai-cantilune-experimental-workforce/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads:
+/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads:
   en: ee279f75760b264a
   zh: 5f1b772bbf10340b
-/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/what-the-model-sees:
+/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/what-the-model-sees:
   en: 88cd974896d0e677
   zh: e74dc71fa0a6d25f
-/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/token-effect:
+/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/token-effect:
   en: d76e24712f06bc0d
   zh: b62cff11229de411
-/moonweaveai-dsh-experimental-workforce/model-experience/refused-resident-credential-reads/kv-cache-effect:
+/moonweaveai-cantilune-experimental-workforce/model-experience/refused-resident-credential-reads/kv-cache-effect:
   en: ee7c5a74aeadeb44
   zh: 9e2a6ded074f10ef
-/moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-workforce/known-limitations-and-deferred-work:
   en: 60991ebd24fbb4ac
   zh: fdf11b535fd76a5b
-/moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-workforce/known-limitations-and-deferred-work/dev-note:
   en: aa3722a342c594c7
   zh: 343afa6275f425b7

@@ -1,11 +1,11 @@
 /**
  * Service Definition of `ctx.residentControls`: persistent freezing of one exact resident thread and the
  * verification primitives other packages use to release restrictions they own.
- * @module @moonweaveai/dsh-experimental-resident/src/controls-types
+ * @module @moonweaveai/cantilune-experimental-resident/src/controls-types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { ApprovalRef, PrincipalId, ResidentId, TopicKey } from './types.ts'
 
 /** Identifies the Workforce approval request that owns a resident's offboarding fence. */

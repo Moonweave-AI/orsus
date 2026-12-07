@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId  } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as RepeatToolGuard from '@moonweaveai/dsh-repeat-tool-reminder'
-import type { Config } from '@moonweaveai/dsh-repeat-tool-reminder'
+import { createUserMessage, ToolCallId  } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as RepeatToolGuard from '@moonweaveai/cantilune-repeat-tool-reminder'
+import type { Config } from '@moonweaveai/cantilune-repeat-tool-reminder'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

@@ -2,8 +2,8 @@
 
 import { readFileSync } from 'node:fs'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { Clock, ClockCallback } from '@moonweaveai/dsh-util-time'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Clock, ClockCallback } from '@moonweaveai/cantilune-util-time'
 import {
   Config,
   ScholarError,

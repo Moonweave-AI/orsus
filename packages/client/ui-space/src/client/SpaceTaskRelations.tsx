@@ -1,9 +1,9 @@
 /** Project links and prerequisite relations of Work tasks. */
 import { useState } from 'react'
-import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { teamTasks } from '@moonweaveai/dsh-space/types'
-import type { TeamTask } from '@moonweaveai/dsh-space/types'
+import { Button, StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { teamTasks } from '@moonweaveai/cantilune-space/types'
+import type { TeamTask } from '@moonweaveai/cantilune-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import css from './SpaceTeamWorkbench.module.css'

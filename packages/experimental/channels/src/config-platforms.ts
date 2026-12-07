@@ -1,11 +1,11 @@
 /**
  * Configuration of the WeCom WeChat, QQ, Slack, and Discord adapters: the `cordis.yml` schemas, the load-time
  * validation schemas, and the `resolve()` step that applies each default.
- * @module @moonweaveai/dsh-experimental-channels/config-platforms
+ * @module @moonweaveai/cantilune-experimental-channels/config-platforms
  */
 
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { PrincipalConfig } from './config.ts'

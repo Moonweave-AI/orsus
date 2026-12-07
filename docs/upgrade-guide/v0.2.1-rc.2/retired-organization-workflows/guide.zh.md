@@ -9,7 +9,7 @@ description: "The hiring, probation, scorecard, trial, template, and offboarding
 
 ## 变更
 
-- 移除 `@moonweaveai/dsh-experimental-` 系列包 `task-market`、`tool-workforce`、`rituals` 和 `a2a`。
+- 移除 `@moonweaveai/cantilune-experimental-` 系列包 `task-market`、`tool-workforce`、`rituals` 和 `a2a`。
 - 移除工具 `call_for_proposals`、`award`、`workforce_read`、`workforce_draft_requisition`、`workforce_propose_offboarding` 和 `resident_charter_propose`。保留 `resident_charter_read`。
 - 移除服务 `ctx.taskMarket`、`rituals`、`a2aPeers`、`scorecards`、`experiments`、`probation`、`roleTemplates`、`skillPromotions`、`workforceOffboarding` 和 `workforceOffboardingHost`。`ctx.workforce` 只保留 `record`、`records` 和 `assembling`；`createWorkforcePlugin` 及其他流程导出已移除。
 - Workforce 没有配置键。旧键只记录一条警告，不产生任何作用。`listRoster` 不再返回 `workforceState`。

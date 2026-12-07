@@ -16,7 +16,7 @@ import type { Config } from '../src/index.ts'
 // provisioned CPython 3.12 executable.
 const managedPython = probeManagedPython()
 const PYABS = managedPython.bin ?? ''
-import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcJsonValue, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
 
 const { failNextReadOf, tempDirs, tempFiles } = vi.hoisted(() => ({
   failNextReadOf: { value: undefined as string | undefined },

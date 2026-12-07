@@ -3,7 +3,7 @@ description: "The default POSIX Bash executor for deployments and maintainers ch
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-bash-local
+# @moonweaveai/cantilune-bash-local
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ Load the executor with the budgets you want; every field has a default, so the s
 
 ```yaml
 - id: bash
-  name: '@moonweaveai/dsh-bash-local'
+  name: '@moonweaveai/cantilune-bash-local'
   config:
     cwd: /path/to/workspace
     timeoutMs: 120000

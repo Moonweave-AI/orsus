@@ -2,11 +2,11 @@
  * Build domain pack service provided at `ctx.buildPack`: IFC parsing/querying/editing/validation, rule-based
  * building compliance checking, code-CAD dimension checking, `ctx.evolve` parameter-search hook, professional-seal
  * safety guard, and role/duty template catalog.
- * @module @moonweaveai/dsh-experimental-pack-build/service
+ * @module @moonweaveai/cantilune-experimental-pack-build/service
  */
 
-import type { EvolveRunRequest } from '@moonweaveai/dsh-experimental-evolve'
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type { EvolveRunRequest } from '@moonweaveai/cantilune-experimental-evolve'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
 import type { ResolvedConfig } from './config.ts'
 import { PackBuildError } from './errors.ts'
 import {

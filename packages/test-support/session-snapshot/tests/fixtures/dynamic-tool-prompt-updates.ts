@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { Context } from '@moonweaveai/cordis'
-import type { GenerateOptions } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-system-prompt'
+import type { GenerateOptions } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import { apply as registerDynamicTools } from './dynamic-tool-updates.ts'
 
 export const name = 'snapshot-dynamic-tool-prompt-updates'

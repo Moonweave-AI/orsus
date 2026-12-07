@@ -31,7 +31,7 @@ export default defineConfig([
       {
         // The llm package index registers the model runtime, which this server does not need and which carries decorator syntax; HarnessError lives in one dependency-free module.
         name: 'scholar-harness-error-only',
-        resolveId: (id) => (id === '@moonweaveai/dsh-llm' ? HARNESS_ERROR_MODULE : null),
+        resolveId: (id) => (id === '@moonweaveai/cantilune-llm' ? HARNESS_ERROR_MODULE : null),
       },
     ],
   },

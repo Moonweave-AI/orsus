@@ -3,7 +3,7 @@ description: "Desktop display and computer use inside the environment bound to a
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-computer-use-env
+# @moonweaveai/cantilune-experimental-computer-use-env
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Registers the computer-use provider for Agents that work inside an isolated envi
 
 ### When to choose it
 
-Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains a desktop (`env-gui`) and the Agent must operate graphical applications there instead of on the Host. Mount it after `@moonweaveai/dsh-experimental-environment`, its Agent bindings, `@moonweaveai/dsh-remote-helper`, and `@moonweaveai/dsh-computer-use`. It occupies the single `ctx.computerUse` provider slot, so it replaces the macOS providers in a deployment; it reuses the `cua` request validation, coordinate mapping, and object API of `@moonweaveai/dsh-cua`.
+Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains a desktop (`env-gui`) and the Agent must operate graphical applications there instead of on the Host. Mount it after `@moonweaveai/cantilune-experimental-environment`, its Agent bindings, `@moonweaveai/cantilune-remote-helper`, and `@moonweaveai/cantilune-computer-use`. It occupies the single `ctx.computerUse` provider slot, so it replaces the macOS providers in a deployment; it reuses the `cua` request validation, coordinate mapping, and object API of `@moonweaveai/cantilune-cua`.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-computer-use-env'
+- name: '@moonweaveai/cantilune-experimental-computer-use-env'
   config:
     idleStopMs: 600000
 ```

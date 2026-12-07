@@ -1,9 +1,9 @@
 /**
  * Per-environment counters of instance exits and egress requests, bucketed by minute so memory stays bounded.
- * @module @moonweaveai/dsh-experimental-watchdog/environment-activity
+ * @module @moonweaveai/cantilune-experimental-watchdog/environment-activity
  */
 
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 
 /** Longest window a read may ask for; buckets older than this are dropped. */
 export const MAX_ACTIVITY_WINDOW_MINUTES = 1440

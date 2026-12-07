@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-compaction-image-offload",
+  "name": "@moonweaveai/cantilune-compaction-image-offload",
   "description": "Durable image offload for image-capable routes: replace over-budget request images with placeholders and retry",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,26 +34,26 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-compaction-basic": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-compaction-basic": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   }
 }

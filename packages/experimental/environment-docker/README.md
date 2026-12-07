@@ -3,7 +3,7 @@ description: "Docker-compatible environment provider: runs agent environments as
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-docker
+# @moonweaveai/cantilune-experimental-environment-docker
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Registers the `docker` provider (`isolation: 'container'`) with `ctx.environment
 
 ### When to choose it
 
-Choose this package when an agent needs a persistent computer of its own on a machine that already runs a Docker-compatible Engine, so that its files, processes, and network stay apart from the Host and from other agents. The image must be digest-pinned and carry the helper at `/opt/cantilune/helper` with its SHA-256 beside it, as the `env-core` image of `@moonweaveai/dsh-experimental-environment-images` does. Use `apple-container` on macOS when it is installed; the Engine socket of Docker Desktop, OrbStack, or Colima works for control, but the helper's data streams need a socket directory the Host and the container share, which a virtual-machine Engine on macOS does not provide.
+Choose this package when an agent needs a persistent computer of its own on a machine that already runs a Docker-compatible Engine, so that its files, processes, and network stay apart from the Host and from other agents. The image must be digest-pinned and carry the helper at `/opt/cantilune/helper` with its SHA-256 beside it, as the `env-core` image of `@moonweaveai/cantilune-experimental-environment-images` does. Use `apple-container` on macOS when it is installed; the Engine socket of Docker Desktop, OrbStack, or Colima works for control, but the helper's data streams need a socket directory the Host and the container share, which a virtual-machine Engine on macOS does not provide.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-docker'
+- name: '@moonweaveai/cantilune-experimental-environment-docker'
   config:
     socketPath: /run/user/1000/podman/podman.sock
 ```
@@ -65,14 +65,14 @@ Choose this package when an agent needs a persistent computer of its own on a ma
 | `requestTimeoutMs`, `pullTimeoutMs`, `stopTimeoutSeconds` | `30000`, `600000`, `10` | Deadline of one Engine request, of one pull, and the stop grace period. |
 | `maxFrameBytes`, `maxPending`, `leaseMs` | `4194304`, `32`, `60000` | Helper framing, concurrency, and lease settings. |
 
-The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first and add `docker` to its `providers` list. Unknown keys, a missing socket setting, a `DOCKER_HOST` that is neither a Unix socket nor a Windows named pipe, an explicit or reported Engine API older than `1.41`, a root `user`, relative or reserved paths, an unusable explicit `socketRoot` in `sockets` mode, a repeated `tmpfs` path, and out-of-range numbers fail at load. A socket that is configured but not answering does not fail the load; the probe reports it and `resolve()` lists it in `ENVIRONMENT_PROVIDER_UNAVAILABLE`.
+The plugin requires the `environments` service, so mount `@moonweaveai/cantilune-experimental-environment` first and add `docker` to its `providers` list. Unknown keys, a missing socket setting, a `DOCKER_HOST` that is neither a Unix socket nor a Windows named pipe, an explicit or reported Engine API older than `1.41`, a root `user`, relative or reserved paths, an unusable explicit `socketRoot` in `sockets` mode, a repeated `tmpfs` path, and out-of-range numbers fail at load. A socket that is configured but not answering does not fail the load; the probe reports it and `resolve()` lists it in `ENVIRONMENT_PROVIDER_UNAVAILABLE`.
 
 ### Provisioning an environment
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-images'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-images'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
@@ -99,7 +99,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **Isolation defaults.** Every container is created with `Privileged: false`, a user-defined internal network instead of the host network, `CapDrop: ['ALL']`, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles (never `unconfined`), a read-only root filesystem, private IPC, an init process, a process limit, and memory (without swap) and CPU limits from the spec. Writable space is the spec's named volumes, the default workspace volume, and the configured tmpfs mounts. The Host paths mounted are the per-environment helper socket directory at `/run/cantilune-helper` and, only when egress is attached in `sockets` mode, the egress service's per-environment socket directory (mounted read-only); `socketRoot` is created with mode `0700` and verified with `lstat` (non-symlink, owned by the Host effective UID, inaccessible to other users), each environment helper directory is likewise verified as a non-symlink directory owned by the Host effective UID before being set writable so a mapped rootless user can create sockets while staying unreachable through the root.
 
-**Network.** Each environment owns one `Internal` bridge network, so the container has no default route and no external DNS. The egress service attaches through an `EgressSeam`: it receives the network name and the spec's policy when a container is created or recreated and returns environment variables, hosts entries, mounts, and relays to add plus a release handle. The seam is the `egress` option of `createEnvironmentDockerPlugin`, else the `ctx.egress` service when `@moonweaveai/dsh-experimental-environment-egress` is mounted (read at every attachment, so mount order does not matter). A `network.posture` other than `disabled` without a seam fails `create()` and `reconfigure()` with `ENVIRONMENT_PROVIDER_UNAVAILABLE` before any Engine object changes; the container never runs with open or missing egress. An attachment failure, including `EGRESS_UPSTREAM_ERROR`, fails the creation the same way. No egress listener exists on the Host or the bridge.
+**Network.** Each environment owns one `Internal` bridge network, so the container has no default route and no external DNS. The egress service attaches through an `EgressSeam`: it receives the network name and the spec's policy when a container is created or recreated and returns environment variables, hosts entries, mounts, and relays to add plus a release handle. The seam is the `egress` option of `createEnvironmentDockerPlugin`, else the `ctx.egress` service when `@moonweaveai/cantilune-experimental-environment-egress` is mounted (read at every attachment, so mount order does not matter). A `network.posture` other than `disabled` without a seam fails `create()` and `reconfigure()` with `ENVIRONMENT_PROVIDER_UNAVAILABLE` before any Engine object changes; the container never runs with open or missing egress. An attachment failure, including `EGRESS_UPSTREAM_ERROR`, fails the creation the same way. No egress listener exists on the Host or the bridge.
 
 **Egress relay.** The egress service listens only on Unix sockets in a per-environment directory, which the provider bind-mounts read-only as a directory. A container with egress gets `Cmd` of `relayCommand` plus one route argument per relay (`tcp:<port>=<socket>` or `dns:<port>=<socket>`), so the relay runs as the first process under the init process, listens on the container's own `127.0.0.1`, and forwards to the sockets; `HTTP_PROXY`, `HTTPS_PROXY`, `CANTILUNE_DNS_SERVER`, and the gateway hosts entry point at that loopback. The relay is `egress-relay.mjs` of the `env-core` image, which has no `socat`. Because the bind mount is read-only (`readOnly: true`), container processes can connect to the `0666` sockets while the kernel rejects `unlink`, `symlink`, or `rename` even when container and Host UIDs match, and each container receives only its own directory. This path is the `sockets` mode; `admin-only` uses the tunnel below.
 

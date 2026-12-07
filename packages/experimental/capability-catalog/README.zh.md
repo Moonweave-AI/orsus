@@ -3,7 +3,7 @@ description: "能力目录：把插件市场条目、白名单内的 MCP 注册�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-capability-catalog
+# @moonweaveai/cantilune-experimental-capability-catalog
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-capability-catalog'
+- name: '@moonweaveai/cantilune-experimental-capability-catalog'
   config:
     refreshIntervalSeconds: 3600
     registry:
@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { CapabilityEntryId } from '@moonweaveai/dsh-experimental-capability-catalog'
+import { CapabilityEntryId } from '@moonweaveai/cantilune-experimental-capability-catalog'
 
 declare const ctx: Context
 
@@ -88,7 +88,7 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 
 declare const ctx: Context
 declare const agent: Agent

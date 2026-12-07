@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- Markup and handlers ported from the design lab stay single-expression lines; each assertion follows a lookup in the same expression. */
 /** Pure helpers over the file list of the Space directory. */
 
-import type { EntityOf } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityOf } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { FileKind } from './kinds.ts'
 
 /** File kind alias matching the workspace file entity kind. */

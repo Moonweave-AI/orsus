@@ -3,13 +3,13 @@ description: "Hosted media providers for ctx.media: OpenAI, Google and Black For
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-media-cloud
+# @moonweaveai/cantilune-experimental-media-cloud
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Registers hosted providers with `ctx.media`: `openai` (`gpt-image-1` images and `gpt-4o-mini-tts` speech), `google` (Imagen and Gemini images, Gemini speech) and `bfl` (FLUX images, through `api.bfl.ai` or fal). Each is a plugin at its own subpath. Each call reads its API key from `ctx.credentials`, runs under configured timeout, retry and size limits, and fails with the typed errors of `@moonweaveai/dsh-experimental-media`. The package root exports only the shared transport helpers.
+Registers hosted providers with `ctx.media`: `openai` (`gpt-image-1` images and `gpt-4o-mini-tts` speech), `google` (Imagen and Gemini images, Gemini speech) and `bfl` (FLUX images, through `api.bfl.ai` or fal). Each is a plugin at its own subpath. Each call reads its API key from `ctx.credentials`, runs under configured timeout, retry and size limits, and fails with the typed errors of `@moonweaveai/cantilune-experimental-media`. The package root exports only the shared transport helpers.
 
 ## Table of Contents
 
@@ -27,13 +27,13 @@ Registers hosted providers with `ctx.media`: `openai` (`gpt-image-1` images and 
 
 ### When to choose it
 
-Choose this package when the deployment pays a hosted provider for images or speech. Mount `@moonweaveai/dsh-experimental-media` with `provider` set to the id of one adapter, mount a credential store such as `@moonweaveai/dsh-credentials-local`, and store the provider key under the reference the adapter reads. The adapters run on the Host; an environment never receives the key.
+Choose this package when the deployment pays a hosted provider for images or speech. Mount `@moonweaveai/cantilune-experimental-media` with `provider` set to the id of one adapter, mount a credential store such as `@moonweaveai/cantilune-credentials-local`, and store the provider key under the reference the adapter reads. The adapters run on the Host; an environment never receives the key.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-media-cloud/openai'
-- name: '@moonweaveai/dsh-experimental-media'
+- name: '@moonweaveai/cantilune-experimental-media-cloud/openai'
+- name: '@moonweaveai/cantilune-experimental-media'
   config:
     provider: openai
 ```

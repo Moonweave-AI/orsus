@@ -2,7 +2,7 @@
 
 [English](media.md) | 中文
 
-媒体子系统（`ctx.media`，由 [`@moonweaveai/dsh-experimental-media`](../../packages/experimental/media/README.zh.md) 提供）通过一个已配置的提供方生成和编辑图像、合成语音，把每个输出保存为附件，并把费用记到调用方 resident 名下。
+媒体子系统（`ctx.media`，由 [`@moonweaveai/cantilune-experimental-media`](../../packages/experimental/media/README.zh.md) 提供）通过一个已配置的提供方生成和编辑图像、合成语音，把每个输出保存为附件，并把费用记到调用方 resident 名下。
 
 <a id="operations-and-provider-contract"></a>
 ## 操作与提供方约定
@@ -43,16 +43,16 @@
 
 ## 图库卡片
 
-`tool.call.toolview` 中的本地化媒体卡片从工具结果记录读取图片。单张图片使用 `conversation.images.content`，多张图片使用 `attachment.gallery.content`。`@moonweaveai/dsh-client-ui-deliverables` 的回合尾部卡片也使用这个网格 Factory 展示多张图片。两种卡片都使用经过 Session 授权的图片地址加载器。
+`tool.call.toolview` 中的本地化媒体卡片从工具结果记录读取图片。单张图片使用 `conversation.images.content`，多张图片使用 `attachment.gallery.content`。`@moonweaveai/cantilune-client-ui-deliverables` 的回合尾部卡片也使用这个网格 Factory 展示多张图片。两种卡片都使用经过 Session 授权的图片地址加载器。
 
 <a id="comfyui-provider"></a>
 ## ComfyUI 提供方
 
-[`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。中继进程连接环境内的回环地址。提供方在下载图像前检查输出数量。调用取消时，提供方会尝试删除匹配的待运行任务，并在无法确认取消时记录警告。价格取自 `imageMicros` 设置，默认值为零。
+[`@moonweaveai/cantilune-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.zh.md) 注册 `comfyui` 提供方，它在 GPU 环境内的服务器上运行 ComfyUI 工作流模板。模板文件中的每个 `model` id 对应一个模型；`generateImage` 使用其文生图模板，`editImage` 使用其图生图模板，请求带蒙版时使用其局部重绘模板。提供方上传输入图像、提交工作流、轮询任务历史、下载输出图像，并把服务器的每种失败映射为 `MEDIA_PROVIDER_FAILED`。中继进程连接环境内的回环地址。提供方在下载图像前检查输出数量。调用取消时，提供方会尝试删除匹配的待运行任务，并在无法确认取消时记录警告。价格取自 `imageMicros` 设置，默认值为零。
 
 ## 托管适配器
 
-[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.zh.md) 注册提供方 `openai`、`google` 和 `bfl`（直连或经由 fal），每个都是各自子路径下的插件。适配器从 `ctx.credentials` 读取密钥，并把提供方失败归类为 `MediaError`，使用适配器编写的消息。请求与凭据规则见包参考。
+[`@moonweaveai/cantilune-experimental-media-cloud`](../../packages/experimental/media-cloud/README.zh.md) 注册提供方 `openai`、`google` 和 `bfl`（直连或经由 fal），每个都是各自子路径下的插件。适配器从 `ctx.credentials` 读取密钥，并把提供方失败归类为 `MediaError`，使用适配器编写的消息。请求与凭据规则见包参考。
 
 ## 错误码
 

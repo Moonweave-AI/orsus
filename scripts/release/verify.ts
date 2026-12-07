@@ -55,13 +55,14 @@ function verifyPublishable(members: readonly ReleaseMember[]): void {
  * @param members - the family's members.
  * @param ref - the `GITHUB_REF` value.
  */
-function verifyTag(family: ReleaseFamily, members: readonly ReleaseMember[], ref: string): void {
+export function verifyTag(family: ReleaseFamily, members: readonly ReleaseMember[], ref: string): void {
   const prefix = 'refs/tags/'
   if (!ref.startsWith(prefix)) {
     throw new Error(`publishing release family ${family.id} requires running from a ${family.tagPrefix}* tag, got ${ref || '(no ref)'}`)
   }
   const tag = ref.slice(prefix.length)
-  if (!tag.startsWith(family.tagPrefix)) {
+  const matchesPrefix = tag.startsWith(family.tagPrefix) && (family.tagPrefix !== 'v' || /^v\d+\./.test(tag))
+  if (!matchesPrefix) {
     throw new Error(`tag ${tag} does not belong to release family ${family.id} (expected ${family.tagPrefix}*)`)
   }
   const expected = members.map(member => family.tagFor(member))
@@ -76,7 +77,7 @@ function main(): void {
     options: { family: { type: 'string' } },
     allowPositionals: false,
   })
-  if (values.family === undefined) throw new Error('usage: verify.ts --family <dsh|vendor>')
+  if (values.family === undefined) throw new Error('usage: verify.ts --family <cantilune|vendor>')
 
   const family = releaseFamily(values.family)
   const members = family.members(process.cwd())

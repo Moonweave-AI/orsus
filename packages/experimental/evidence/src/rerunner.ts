@@ -5,7 +5,7 @@
  * remote helper with tuple metadata (`commit`, optional `patchHash`, `seed`, `command`), hashes
  * the produced metrics artifact with SHA-256, and destroys the environment in `finally`.
  * Never falls back to the Host world.
- * @module @moonweaveai/dsh-experimental-evidence/rerunner
+ * @module @moonweaveai/cantilune-experimental-evidence/rerunner
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -14,9 +14,9 @@ import type {
   EnvironmentLease,
   EnvironmentProviderKind,
   EnvironmentService,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import schemastery from '@moonweaveai/schemastery'
 import { z } from 'zod'
 import { EvidenceError } from './errors.ts'
@@ -32,7 +32,7 @@ import { REDACTED } from './redact.ts'
 import type { Run } from './types.ts'
 import type { RerunOutcome, RunRerunner } from './verify-routine.ts'
 
-/** Actor matching `@moonweaveai/dsh-experimental-environment`'s ephemeral actor so crash recovery also destroys leftovers. */
+/** Actor matching `@moonweaveai/cantilune-experimental-environment`'s ephemeral actor so crash recovery also destroys leftovers. */
 const EPHEMERAL_ACTOR: EnvironmentActor = { kind: 'system', id: 'environment-ephemeral' }
 
 const IMAGE_REPOSITORY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/:+-]*$/

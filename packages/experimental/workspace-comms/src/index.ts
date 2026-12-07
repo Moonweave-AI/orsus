@@ -1,19 +1,19 @@
 /**
  * Communication kinds of the workspace domain: groups, messages, work sessions, Inbox items, allowances, and
  * checkpoints, backed by space-chat, human-inbox, and autonomy, plus a thin read-only `person` kind.
- * @module @moonweaveai/dsh-experimental-workspace-comms
+ * @module @moonweaveai/cantilune-experimental-workspace-comms
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-session'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import { installModelSelection, type Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-session'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { installModelSelection, type Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
 import {
   autonomyVectorOf,
   latestSessionModelSelection,
@@ -25,12 +25,12 @@ import {
   type AutonomyMode,
   type ResidentId,
   type ResidentView,
-} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-space-chat'
-import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-user-questions'
+} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-space-chat'
+import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-user-questions'
 import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
 import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
@@ -899,7 +899,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       for (const entry of proactiveTools) {
         yield scope.tools.register(entry.tool)
         yield scope.tools.attestEffect(entry.tool, {
-          plugin: '@moonweaveai/dsh-experimental-workspace-comms',
+          plugin: '@moonweaveai/cantilune-experimental-workspace-comms',
           effect: entry.effect,
         })
       }

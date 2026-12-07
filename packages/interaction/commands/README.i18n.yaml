@@ -5,72 +5,72 @@
 /:
   en: d331b9706513154d
   zh: 20e08461c498d058
-/moonweaveai-dsh-commands:
-  en: 5126019804e524f7
-  zh: ec03c8bedff00502
-/moonweaveai-dsh-commands/summary:
+/moonweaveai-cantilune-commands:
+  en: e07627919de63c44
+  zh: 154c317d434520fb
+/moonweaveai-cantilune-commands/summary:
   en: 534b063e88bcf17e
   zh: 10ac9af2797f6dee
-/moonweaveai-dsh-commands/table-of-contents:
+/moonweaveai-cantilune-commands/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-commands/use-this-package:
+/moonweaveai-cantilune-commands/use-this-package:
   en: 6eee80c31dad122b
   zh: 8f261f844a22ddad
-/moonweaveai-dsh-commands/use-this-package/registering-a-command:
+/moonweaveai-cantilune-commands/use-this-package/registering-a-command:
   en: 81cefbf12580c26a
   zh: 01c49d94aca89a07
-/moonweaveai-dsh-commands/use-this-package/command-syntax:
+/moonweaveai-cantilune-commands/use-this-package/command-syntax:
   en: f9160436da4939e7
   zh: 90af200afaf3bb4c
-/moonweaveai-dsh-commands/use-this-package/agent-scoped-commands:
+/moonweaveai-cantilune-commands/use-this-package/agent-scoped-commands:
   en: b2e46875757e31c8
   zh: 6f97db278fcbc58a
-/moonweaveai-dsh-commands/use-this-package/attachments:
+/moonweaveai-cantilune-commands/use-this-package/attachments:
   en: 5239ef9c245c3a6b
   zh: 34e2f89e4e7f5554
-/moonweaveai-dsh-commands/use-this-package/dispatching-from-an-adapter:
+/moonweaveai-cantilune-commands/use-this-package/dispatching-from-an-adapter:
   en: a5c6aecf74468137
   zh: 5548d846d600d29a
-/moonweaveai-dsh-commands/use-this-package/cancellation:
+/moonweaveai-cantilune-commands/use-this-package/cancellation:
   en: ee26e9855ce39626
   zh: 7c092436d03b84a9
-/moonweaveai-dsh-commands/understand-the-implementation:
+/moonweaveai-cantilune-commands/understand-the-implementation:
   en: 063b49f26f48d628
   zh: 2ec899aa6f01359f
-/moonweaveai-dsh-commands/understand-the-implementation/source-map:
+/moonweaveai-cantilune-commands/understand-the-implementation/source-map:
   en: 1617729234228bb0
   zh: 3bee55cd286212e3
-/moonweaveai-dsh-commands/understand-the-implementation/lifecycle-events:
+/moonweaveai-cantilune-commands/understand-the-implementation/lifecycle-events:
   en: c9fcc06089f8035d
   zh: 74072476994a2093
-/moonweaveai-dsh-commands/understand-the-implementation/scoping:
+/moonweaveai-cantilune-commands/understand-the-implementation/scoping:
   en: d2d9d05bb5efbec4
   zh: 85ab0abcf728c56d
-/moonweaveai-dsh-commands/understand-the-implementation/attachment-admission:
+/moonweaveai-cantilune-commands/understand-the-implementation/attachment-admission:
   en: ee0efa5308dcf1e3
   zh: da5a1d938301426c
-/moonweaveai-dsh-commands/further-exploration:
+/moonweaveai-cantilune-commands/further-exploration:
   en: c221545424b96d68
   zh: f2e2261ac9e59dfa
-/moonweaveai-dsh-commands/model-experience:
+/moonweaveai-cantilune-commands/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-commands/model-experience/direct-human-commands:
+/moonweaveai-cantilune-commands/model-experience/direct-human-commands:
   en: 47824d39a7117a5c
   zh: 05fefe83ee7f8ad6
-/moonweaveai-dsh-commands/model-experience/direct-human-commands/what-the-model-sees:
+/moonweaveai-cantilune-commands/model-experience/direct-human-commands/what-the-model-sees:
   en: a6c574fb3a59ac88
   zh: 8b0a365ea1528844
-/moonweaveai-dsh-commands/model-experience/direct-human-commands/token-effect:
+/moonweaveai-cantilune-commands/model-experience/direct-human-commands/token-effect:
   en: d212d42f4315c80c
   zh: 433dd07e1a167f12
-/moonweaveai-dsh-commands/model-experience/direct-human-commands/kv-cache-effect:
+/moonweaveai-cantilune-commands/model-experience/direct-human-commands/kv-cache-effect:
   en: a0683fff79d40075
   zh: 3d14d36c8a640031
-/moonweaveai-dsh-commands/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-commands/known-limitations-and-deferred-work:
   en: 7e930763024d2644
   zh: 351bbea360cab6d3
-/moonweaveai-dsh-commands/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-commands/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,5 +1,5 @@
 /** Yahoo Finance author updates, ticker news, and public article bodies. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'

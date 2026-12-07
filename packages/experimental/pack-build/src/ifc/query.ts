@@ -1,6 +1,6 @@
 /**
  * Query engine over parsed IFC-SPF documents: filters entities by type, id, GlobalId, name, and resolved property values.
- * @module @moonweaveai/dsh-experimental-pack-build/ifc/query
+ * @module @moonweaveai/cantilune-experimental-pack-build/ifc/query
  */
 
 import { extractIfcPropertyMap, numberAttr, stringAttr } from './parser.ts'

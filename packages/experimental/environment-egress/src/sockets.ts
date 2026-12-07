@@ -1,7 +1,7 @@
 /**
  * Per-environment Unix socket directory of an egress attachment: the forward proxy, DNS forwarder, and credential
  * gateway listen only on sockets in it, and the provider mounts the directory into the environment.
- * @module @moonweaveai/dsh-experimental-environment-egress/sockets
+ * @module @moonweaveai/cantilune-experimental-environment-egress/sockets
  */
 
 import { createHash } from 'node:crypto'

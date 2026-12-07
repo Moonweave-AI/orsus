@@ -1,13 +1,13 @@
 /**
  * Durable schemas and storage domain specification for the duty ledger.
- * @module @moonweaveai/dsh-experimental-duty/schema
+ * @module @moonweaveai/cantilune-experimental-duty/schema
  */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { StorageError } from '@moonweaveai/dsh-storage'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { StorageError } from '@moonweaveai/cantilune-storage'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { DutyId, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
 import { TriggerEventId } from './types.ts'
 import type {
   AdmissionDecision, DirectMessageDecision, DutyLedgerRecord, PauseTarget, StageRecord, StoredPauseRecord,

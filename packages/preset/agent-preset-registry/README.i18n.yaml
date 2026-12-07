@@ -5,45 +5,45 @@
 /:
   en: e984a1ae0ffb6b97
   zh: f1246772a5b47191
-/moonweaveai-dsh-agent-preset-registry:
-  en: a627f37eda4a995c
-  zh: 5e782fee0ac5cdc9
-/moonweaveai-dsh-agent-preset-registry/summary:
+/moonweaveai-cantilune-agent-preset-registry:
+  en: 87ed230f9ff0b7d3
+  zh: c7542e00512cc24f
+/moonweaveai-cantilune-agent-preset-registry/summary:
   en: 63801cad017fe94f
   zh: 56d14e60b4390028
-/moonweaveai-dsh-agent-preset-registry/table-of-contents:
+/moonweaveai-cantilune-agent-preset-registry/table-of-contents:
   en: d152484eb41ac6b4
   zh: b3ad7867f23dad1c
-/moonweaveai-dsh-agent-preset-registry/use-this-package:
+/moonweaveai-cantilune-agent-preset-registry/use-this-package:
   en: ea51eb2a94f4d764
   zh: c60a67cd45f28327
-/moonweaveai-dsh-agent-preset-registry/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-agent-preset-registry/use-this-package/minimal-configuration:
   en: 33f14f2feb636320
   zh: b275018ae0fdb163
-/moonweaveai-dsh-agent-preset-registry/understand-the-implementation:
+/moonweaveai-cantilune-agent-preset-registry/understand-the-implementation:
   en: 7df811c1347b9a94
   zh: 141a7feb5ca597fe
-/moonweaveai-dsh-agent-preset-registry/further-exploration:
+/moonweaveai-cantilune-agent-preset-registry/further-exploration:
   en: bbae8d79844bc481
   zh: 4302107fd1f460e6
-/moonweaveai-dsh-agent-preset-registry/model-experience:
+/moonweaveai-cantilune-agent-preset-registry/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection:
+/moonweaveai-cantilune-agent-preset-registry/model-experience/preset-selection:
   en: 9c05062c86e3d148
   zh: 2e894dd9d93b65ba
-/moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/what-the-model-sees:
+/moonweaveai-cantilune-agent-preset-registry/model-experience/preset-selection/what-the-model-sees:
   en: 78ad4a624dfd247b
   zh: 4df349618898250d
-/moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/token-effect:
+/moonweaveai-cantilune-agent-preset-registry/model-experience/preset-selection/token-effect:
   en: 64a01fa439064230
   zh: 675ea6e504f2b370
-/moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/kv-cache-effect:
+/moonweaveai-cantilune-agent-preset-registry/model-experience/preset-selection/kv-cache-effect:
   en: 5e043b0b4ee03719
   zh: a929e47776e209e0
-/moonweaveai-dsh-agent-preset-registry/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-agent-preset-registry/known-limitations-and-deferred-work:
   en: 8a32adf5c133fca3
   zh: a066085a05e9b103
-/moonweaveai-dsh-agent-preset-registry/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-agent-preset-registry/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

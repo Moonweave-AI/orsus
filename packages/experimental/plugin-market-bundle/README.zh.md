@@ -3,7 +3,7 @@ description: "从插件管理页启用实验性的自定义插件市场，并提
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-experimental-plugin-market-bundle
+# @moonweaveai/cantilune-experimental-plugin-market-bundle
 
 [English](README.md) | 中文
 

@@ -1,5 +1,5 @@
 /** Pure replay-safe render intents for runtime inspection. */
-import type { GenericCallView } from '@moonweaveai/dsh-tools'
+import type { GenericCallView } from '@moonweaveai/cantilune-tools'
 
 /**
  * Render provider-directory inspection.

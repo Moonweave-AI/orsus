@@ -10,8 +10,8 @@ import {
   boot, createRuntimeResolution, initProfile, loadProfileDirectory, PluginPackages, ProfileRuntimeResolution,
   readProfileManifest, readProfilePatches, type ProfileContext,
   ResolutionRestartRequired,
-} from '@moonweaveai/dsh-app-boot'
-import Hmr from '@moonweaveai/dsh-hmr'
+} from '@moonweaveai/cantilune-app-boot'
+import Hmr from '@moonweaveai/cantilune-hmr'
 import type { ChokidarOptions } from 'chokidar'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import PluginManager, { type PluginInstallRequestId } from '../src/index.ts'

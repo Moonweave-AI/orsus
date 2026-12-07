@@ -1,12 +1,12 @@
-/** Content-block structure helpers. @module @moonweaveai/dsh-llm/content */
+/** Content-block structure helpers. @module @moonweaveai/cantilune-llm/content */
 
 import type { ContentBlock, ImageBlock, LlmImageRequestBudget, ToolSchema, ToolUpdate, ToolHistory } from './types.ts'
 import type { RequestMessage } from './types.ts'
 import type { Message } from './message.ts'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef, ImageMediaType, RequestImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-attachment'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 /** Execution-world path that model tools can use to read one normalized attachment. */
 export interface ImageAttachmentAccess {

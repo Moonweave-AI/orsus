@@ -381,7 +381,7 @@ Source: [`packages/experimental/capability-catalog/src/session-events.ts:17`](..
   commandId: CommandId
   kind: 'success' | 'error'
   text?: string
-  sourceEventSeq?: import('@moonweaveai/dsh-session/types').SessionSeq
+  sourceEventSeq?: import('@moonweaveai/cantilune-session/types').SessionSeq
 }
 ```
 
@@ -1046,11 +1046,11 @@ Source: [`packages/session/session-title-llm/src/index.ts:57`](../packages/sessi
 /** Records that the configured endpoint accepted one delivery through `throughSeq`. */
 'session-log-cantilune/delivery-accepted': {
   /** Session identity the accepted delivery carried; inherited fork markers retain the parent's id. */
-  sessionId: import('@moonweaveai/dsh-session/types').SessionId
+  sessionId: import('@moonweaveai/cantilune-session/types').SessionId
   /** Accepted Session format generation; absence identifies version 0. */
   sessionFormatVersion?: number
   /** Last canonical event included in the accepted request. */
-  throughSeq: import('@moonweaveai/dsh-session/types').SessionSeq
+  throughSeq: import('@moonweaveai/cantilune-session/types').SessionSeq
 }
 ```
 
@@ -4336,7 +4336,7 @@ Sources: [`packages/experimental/heartbeat/src/types.ts:16`](../packages/experim
 
 SHA-256: `83da72c6857601c75da11212ef847f57d457b9c99f0a82246dcdff3e26700239`
 
-Sources: [`packages/context/agent-instructions/src/render.ts:53`](../packages/context/agent-instructions/src/render.ts)
+Sources: [`packages/context/agent-instructions/src/render.ts:56`](../packages/context/agent-instructions/src/render.ts)
 
 | Property | Presence | Type |
 |---|---|---|

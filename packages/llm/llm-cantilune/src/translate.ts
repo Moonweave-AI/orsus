@@ -1,7 +1,7 @@
 /** Translate Messages events while preserving block order and cumulative usage. */
 
-import { LlmError, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, FinishReason, StreamChunk, TokenUsage } from '@moonweaveai/dsh-llm'
+import { LlmError, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, FinishReason, StreamChunk, TokenUsage } from '@moonweaveai/cantilune-llm'
 import { object, replayState } from './replay.ts'
 import type { ReplayBlock } from './replay.ts'
 

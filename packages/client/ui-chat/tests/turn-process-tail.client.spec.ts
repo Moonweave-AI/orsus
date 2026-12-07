@@ -1,13 +1,13 @@
 /** Turn-node Locations and Assistant timing across partial windows and transient retirement. */
 import { describe, expect, it } from 'vitest'
-import { createAssistantMessage, createToolResultMessage, LlmAttemptId, ToolCallId } from '@moonweaveai/dsh-llm'
-import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm/assistant-stream'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session/types'
+import { createAssistantMessage, createToolResultMessage, LlmAttemptId, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
 import type {
   SessionAssistantSettlementEntry, SessionEventLikeEntry, SessionLiveEventEntry, SessionTransientEventEntry,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import { ConversationNodeAssembler } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { ChatSnapshot } from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import { ConversationNodeAssembler } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { turnProcessDefinition } from '../src/client/conversation-nodes/turn-process.ts'

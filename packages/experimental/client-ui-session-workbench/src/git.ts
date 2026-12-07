@@ -1,12 +1,12 @@
 /**
  * Authenticated Git status, diff, and staging/discard handlers backed by `ctx.subprocess`.
  * Pure porcelain-v2, numstat, and unified-diff parsers are exported for deterministic unit testing.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/git
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/git
  */
 
 import { readFile, rm, stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { confinePath, PathConfinementError, resolveSessionCwd } from './cwd.ts'
 import type {
   WorkbenchDiffHunk,

@@ -6,16 +6,16 @@
  * type-only.
  */
 
-import type {} from '@moonweaveai/dsh-api-session-controller/remote-events'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-cantilune-account/types'
-import type {} from '@moonweaveai/dsh-permission-presets/types'
-import type {} from '@moonweaveai/dsh-plugin-manager/types'
-import type {} from '@moonweaveai/dsh-plugin-market/types'
-import type {} from '@moonweaveai/dsh-api-space-controller/types'
-import type {} from '@moonweaveai/dsh-member-preferences/types'
-import type {} from '@moonweaveai/dsh-schedule/client'
-import type { TypertForwardableEventEntry } from '@moonweaveai/dsh-typert-protocol'
+import type {} from '@moonweaveai/cantilune-api-session-controller/remote-events'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-cantilune-account/types'
+import type {} from '@moonweaveai/cantilune-permission-presets/types'
+import type {} from '@moonweaveai/cantilune-plugin-manager/types'
+import type {} from '@moonweaveai/cantilune-plugin-market/types'
+import type {} from '@moonweaveai/cantilune-api-space-controller/types'
+import type {} from '@moonweaveai/cantilune-member-preferences/types'
+import type {} from '@moonweaveai/cantilune-schedule/client'
+import type { TypertForwardableEventEntry } from '@moonweaveai/cantilune-typert-protocol'
 
 /**
  * Host events this application forwards without renaming. The explicit mode is

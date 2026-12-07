@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session } from '@moonweaveai/dsh-session'
-import WebRuntime from '@moonweaveai/dsh-web'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Session } from '@moonweaveai/cantilune-session'
+import WebRuntime from '@moonweaveai/cantilune-web'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
 import {
   CantiluneSearchApiProvider,
   CANTILUNE_WEB_API_BASE_URL,
   mapSearchResponse,
   type CantiluneSearchApiOptions,
-} from '@moonweaveai/dsh-web-cantilune-api'
-import * as webApiPlugin from '@moonweaveai/dsh-web-cantilune-api'
+} from '@moonweaveai/cantilune-web-cantilune-api'
+import * as webApiPlugin from '@moonweaveai/cantilune-web-cantilune-api'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
 const searchProvider = (options: CantiluneSearchApiOptions): CantiluneSearchApiProvider =>

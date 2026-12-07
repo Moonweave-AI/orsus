@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/dsh-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
 import { openCliFeedDescriptors, runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError, FeedUnavailableError, feedPageActorKey } from '../../src/feed-descriptor.ts'
 import { matrixRoomFeeds } from '../../src/feed-sources/wave4/d13-matrix.ts'

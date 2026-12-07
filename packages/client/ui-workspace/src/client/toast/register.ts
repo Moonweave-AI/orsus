@@ -1,6 +1,6 @@
 /** Business-owned mappings into the keyed Workspace Toast slot. */
 import type { Context } from '@moonweaveai/cordis'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { RowToastActions, WorkspaceViewStoreHandle } from '../contract/slots.ts'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../contract/toast.ts'
 import { ArchiveToastEntry, ToastEntry, WorkspaceToast } from './Toast.tsx'

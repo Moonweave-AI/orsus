@@ -4,13 +4,13 @@
  * and its `--help` text, then provides the immutable values as
  * {@link WEB_STARTUP_SERVICE}. Ordinary rows inject that service before
  * reading it from lazy config.
- * @module @moonweaveai/dsh-web-app/startup
+ * @module @moonweaveai/cantilune-web-app/startup
  */
 
 import { Command } from 'commander'
 import type { Context } from '@moonweaveai/cordis'
-import { parseCmdline } from '@moonweaveai/dsh-cmdline'
-import { isWildcardHost, type TlsConfig } from '@moonweaveai/dsh-host-webserver'
+import { parseCmdline } from '@moonweaveai/cantilune-cmdline'
+import { isWildcardHost, type TlsConfig } from '@moonweaveai/cantilune-host-webserver'
 import { parsePublicUrl } from './public-url.ts'
 
 /** Stable Cordis plugin name. */
@@ -58,7 +58,7 @@ interface WebOptions {
  */
 function webCommand(): Command {
   return new Command()
-    .name('dsh --profile web')
+    .name('cantilune --profile web')
     .description('Serve the Cantilune browser UI.')
     .helpOption('-h, --help', 'show this help')
     .option('--host <host>', 'bind address: one concrete IPv4 or IPv6 literal of a local interface; wildcard addresses are rejected')
@@ -70,14 +70,14 @@ function webCommand(): Command {
     .option('--tls-key <file>', 'unencrypted PEM private key; requires --tls-cert')
     .addHelpText('after', `
 Examples:
-  dsh --profile web                          serve on the composed host and port
-  dsh --profile web --no-open                serve without opening a browser
-  dsh --profile web --port 8080              serve on another port
-  dsh --profile web --host 10.0.0.7          bind one local interface address
-  dsh --profile web --public-url https://app.example/ui/ --trusted-host app.example
-                                             advertise a prefix-stripping HTTPS proxy entry and admit its authority
-  dsh --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
-                                             serve HTTPS with an existing certificate and key
+  cantilune --profile web                          serve on the composed host and port
+  cantilune --profile web --no-open                serve without opening a browser
+  cantilune --profile web --port 8080              serve on another port
+  cantilune --profile web --host 10.0.0.7          bind one local interface address
+  cantilune --profile web --public-url https://app.example/ui/ --trusted-host app.example
+                                                   advertise a prefix-stripping HTTPS proxy entry and admit its authority
+  cantilune --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
+                                                   serve HTTPS with an existing certificate and key
 `)
 }
 

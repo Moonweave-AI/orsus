@@ -16,12 +16,12 @@
  * aborted on that commit. The slot framework binds the navigation sources for
  * each record's `useTabInfo` reader.
  */
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import type { LayoutState, PaneId, TabId, TabRecord } from '@moonweaveai/dsh-client-ui-dockkit'
-import { findTabPane } from '@moonweaveai/dsh-client-ui-dockkit'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { LayoutState, PaneId, TabId, TabRecord } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { findTabPane } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { SidebarRightNavigationParams } from './contract/params.ts'
 import type { SidebarRightTabActions, SidebarRightTabCommands, SidebarRightTabNavigation, SidebarRightTabPlacement } from './contract/slots.ts'
 import type { SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions, SidebarRightPlacement } from './service.ts'

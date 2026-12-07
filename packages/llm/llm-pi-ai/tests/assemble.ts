@@ -5,9 +5,9 @@
  * one-shot convenience method.
  */
 
-import { BlockAssembler } from '@moonweaveai/dsh-llm'
+import { BlockAssembler } from '@moonweaveai/cantilune-llm'
 import type { Context } from '@moonweaveai/cordis'
-import type { FinishReason, GenerateOptions, Message, TokenUsage } from '@moonweaveai/dsh-llm'
+import type { FinishReason, GenerateOptions, Message, TokenUsage } from '@moonweaveai/cantilune-llm'
 
 export interface AssembledResult {
   message: Message

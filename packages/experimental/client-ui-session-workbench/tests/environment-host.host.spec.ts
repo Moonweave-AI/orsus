@@ -1,6 +1,6 @@
 /** Host tests for the environment-aware Files and Terminal routes over a fake helper connection. */
 import { Context, Service } from '@moonweaveai/cordis'
-import { RemoteOperationError, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { RemoteOperationError, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import {

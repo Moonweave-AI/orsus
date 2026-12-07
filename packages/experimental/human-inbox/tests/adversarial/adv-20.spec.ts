@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia, createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { AuditStreamInvalid, type AuditStreamService, type NewAuditStreamRecord } from '../../src/index.ts'
 import { alice, bootAuditInbox } from '../audit-harness.ts'
 

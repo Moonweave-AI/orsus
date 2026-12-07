@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-brand",
+  "name": "@moonweaveai/cantilune-brand",
   "description": "Stateless branded primitive types for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

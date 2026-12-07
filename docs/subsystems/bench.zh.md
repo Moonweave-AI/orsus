@@ -2,7 +2,7 @@
 
 [English](bench.md) | 中文
 
-基准子系统（`ctx.bench`，由 [`@moonweaveai/dsh-experimental-bench`](../../packages/experimental/bench/README.zh.md) 提供）针对某个智能体预设运行固定的任务套件，按运行、任务、模型和包版本存储每个结果，并把守两项决定：运行若会超出成本上限则不启动；运行的通过率相对已存基线下降超过容差则不通过闸门。[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md) 记录了其背后的决定；目标来自 Cantilune 自己的首次基线，绝不取自公开数字。
+基准子系统（`ctx.bench`，由 [`@moonweaveai/cantilune-experimental-bench`](../../packages/experimental/bench/README.zh.md) 提供）针对某个智能体预设运行固定的任务套件，按运行、任务、模型和包版本存储每个结果，并把守两项决定：运行若会超出成本上限则不启动；运行的通过率相对已存基线下降超过容差则不通过闸门。[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md) 记录了其背后的决定；目标来自 Cantilune 自己的首次基线，绝不取自公开数字。
 
 <a id="suites-and-tasks"></a>
 
@@ -62,7 +62,7 @@
 
 ## 外部基准套件
 
-`@moonweaveai/dsh-experimental-bench/suites/` 下的十七个套件模块加载已发布的基准（SWE-bench Verified、OSWorld-Verified、WebArena、Online-Mind2Web、tau-bench、AgentDojo、MLE-bench Lite、PaperBench 代码开发、ScienceAgentBench、SciAgentArena、SCI-AGENT-EXAM、BrowseComp-Plus、LongMemEval-S、LoCoMo、MemoProBench、LiveCodeBench 和 VerilogEval）；领域包自己的评测集来自 `loadPackSuite`。模块的默认导出是套件工厂：插件用 `datasets.<套件 id>` 的目录和经校验的 `suiteOptions.<套件 id>` 调用它，所以配置错误的套件会使插件加载失败。选项固定数据集（`revision` 或 `sha256`，属于套件版本），设置子集大小和单任务成本，并提供套件声明需要的内容：按摘要固定的 `image`、`gpu` 确认或托管服务的 `endpoints`。缺少需求会以 `BENCH_REQUIREMENT_MISSING` 失败；目录缺失、数据集未固定、校验和或行不符会以 `BENCH_DATASET_INVALID` 失败。
+`@moonweaveai/cantilune-experimental-bench/suites/` 下的十七个套件模块加载已发布的基准（SWE-bench Verified、OSWorld-Verified、WebArena、Online-Mind2Web、tau-bench、AgentDojo、MLE-bench Lite、PaperBench 代码开发、ScienceAgentBench、SciAgentArena、SCI-AGENT-EXAM、BrowseComp-Plus、LongMemEval-S、LoCoMo、MemoProBench、LiveCodeBench 和 VerilogEval）；领域包自己的评测集来自 `loadPackSuite`。模块的默认导出是套件工厂：插件用 `datasets.<套件 id>` 的目录和经校验的 `suiteOptions.<套件 id>` 调用它，所以配置错误的套件会使插件加载失败。选项固定数据集（`revision` 或 `sha256`，属于套件版本），设置子集大小和单任务成本，并提供套件声明需要的内容：按摘要固定的 `image`、`gpu` 确认或托管服务的 `endpoints`。缺少需求会以 `BENCH_REQUIREMENT_MISSING` 失败；目录缺失、数据集未固定、校验和或行不符会以 `BENCH_DATASET_INVALID` 失败。
 
 不内置也不下载任何数据集。加载器为每个套件读取一个规范化的 JSON Lines 文件，每个套件按任务环境中的 shell 命令、规范化答案匹配或要点评分，评分器定义固定。默认子集大小使十七个套件跑一次基线最多 50.50 美元，在 D1 的每月 80 美元上限之内；各套件的估算和记录的数据集许可见[包 README](../../packages/experimental/bench/README.zh.md#external-benchmark-suites)。目标来自第一次基线运行，绝不来自已发布的数字。
 

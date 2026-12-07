@@ -1,8 +1,8 @@
 /** Run one resident heartbeat tick whose learn agenda carries a literature digest, through the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
 import { Config as DutyConfig, createDutyPlugin } from '../../../packages/experimental/duty/src/index.ts'
 import { Config as HeartbeatConfig, createHeartbeatPlugin } from '../../../packages/experimental/heartbeat/src/index.ts'
 import { Config as ResidentConfig, DutyId, ResidentId, apply as resident } from '../../../packages/experimental/resident/src/index.ts'

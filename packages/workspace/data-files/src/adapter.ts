@@ -1,6 +1,6 @@
 /** Mounted project adapter: source bytes remain on disk; identities, observations,
  * retained versions, and mutation intents belong to the data-files domain.
- * @module @moonweaveai/dsh-data-files/adapter
+ * @module @moonweaveai/cantilune-data-files/adapter
  */
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
@@ -8,11 +8,11 @@ import { opendir, rename, writeFile, mkdir, mkdtemp, rm, chmod, link } from 'nod
 import { hostname } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/cantilune-workspace'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 import type { DataAccess, DataAdapter, DataCapabilities, DataContent, DataFailure, DataListOptions, DataObject, DataOperation,
-  DataOperationReceipt, DataPage, DataReadOptions, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree'
+  DataOperationReceipt, DataPage, DataReadOptions, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/cantilune-data-tree'
 import type { Config } from './index.ts'
 import { fileDomainSpec, type FileIdentity, type FileIntent, type FileState, type FileVersion } from './spec.ts'
 import { digest, FileSourceError, hasCode, inspect, readExact, relativeName, tokenOf, verifyParents } from './disk.ts'

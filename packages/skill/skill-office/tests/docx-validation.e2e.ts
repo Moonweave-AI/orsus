@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
-import { parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import type {} from '@moonweaveai/dsh-tools/types'
+import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import type {} from '@moonweaveai/cantilune-tools/types'
 import { expectNoRenderContext, officeModelPatches } from './fixtures/real-office.ts'
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -35,8 +35,8 @@ d.add_paragraph('Q1: 12; Q2: 18')
 d.save('input.docx')
 `], { cwd })
       await writeFile(join(cwd, 'office.patch.json'), JSON.stringify([
-        { insert: [{ id: 'skill-office', name: '@moonweaveai/dsh-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
-        { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/dsh-tool-workspace-dependencies', config: { source: runtime! } }] },
+        { insert: [{ id: 'skill-office', name: '@moonweaveai/cantilune-skill-office', config: { assetRoot: join(repo, 'packages/skill/skill-office/assets') } }] },
+        { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/cantilune-tool-workspace-dependencies', config: { source: runtime! } }] },
         ...officeModelPatches(),
         { id: 'session-persistence-jsonl', config: { root: join(cwd, '.sessions'), compression: 'none' } },
       ]))

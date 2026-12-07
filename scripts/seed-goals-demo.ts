@@ -10,12 +10,12 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import * as StorageJson from '@moonweaveai/dsh-storage-json'
-import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import * as objectives from '@moonweaveai/dsh-experimental-objectives'
-import * as humanInbox from '@moonweaveai/dsh-experimental-human-inbox'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as StorageJson from '@moonweaveai/cantilune-storage-json'
+import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import * as objectives from '@moonweaveai/cantilune-experimental-objectives'
+import * as humanInbox from '@moonweaveai/cantilune-experimental-human-inbox'
 
 const DAY = 86_400_000
 /** Demo-only password of the seeded members; the home is isolated and throwaway. */
@@ -28,10 +28,12 @@ const DEMO_PASSWORD = 'demo-password-1'
  * Throws when `DSH_HOME` is unset or names the default home.
  */
 export function seedHome(env: NodeJS.ProcessEnv): string {
-  const raw = env['DSH_HOME']
-  if (raw === undefined || raw.trim() === '') throw new Error('Set DSH_HOME to an isolated directory; the seed never touches the default home.')
+  const raw = env['CANTILUNE_HOME']?.trim() || env['DSH_HOME']?.trim()
+  if (raw === undefined || raw === '') throw new Error('Set CANTILUNE_HOME or DSH_HOME to an isolated directory; the seed never touches the default home.')
   const home = resolve(raw)
-  if (home === resolve(homedir(), '.dsh') || home === resolve(homedir())) throw new Error(`Refusing to seed the default home ${home}.`)
+  if (home === resolve(homedir(), '.cantilune') || home === resolve(homedir(), '.dsh') || home === resolve(homedir())) {
+    throw new Error(`Refusing to seed the default home ${home}.`)
+  }
   return home
 }
 

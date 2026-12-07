@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import {
   IconChevronDownOutlineRegular, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, IconPinOutlineRegular,
   IconSearchOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { Button, Count, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity, GroupSection, MessageEntity } from './entities.ts'

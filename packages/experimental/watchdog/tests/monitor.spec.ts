@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { Config, apply, createWatchdogMonitorPlugin, inject, name } from '../src/monitor.ts'
 
 const TOKEN = 'a'.repeat(64)

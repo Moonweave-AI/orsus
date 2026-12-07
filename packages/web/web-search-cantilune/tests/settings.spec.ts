@@ -3,8 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import WebRuntime from '@moonweaveai/dsh-web'
-import * as cantilunePlugin from '@moonweaveai/dsh-web-search-cantilune'
+import WebRuntime from '@moonweaveai/cantilune-web'
+import * as cantilunePlugin from '@moonweaveai/cantilune-web-search-cantilune'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {

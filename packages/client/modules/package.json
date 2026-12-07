@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-modules",
+  "name": "@moonweaveai/cantilune-client-modules",
   "description": "Client module system, dual-face: node half composes the __DSH_BOOT__ entry graph (incremental dsh.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,7 +26,7 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "platform": "web",
       "inject": [],
@@ -40,10 +40,10 @@
   "license": "MIT",
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*"
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*"
   },
   "files": [
     "locale/*.json",

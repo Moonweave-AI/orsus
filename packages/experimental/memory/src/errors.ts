@@ -1,6 +1,6 @@
 /** Typed failures that memory providers raise and consumers route on. */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { FactId } from './ids.ts'
 
 /**

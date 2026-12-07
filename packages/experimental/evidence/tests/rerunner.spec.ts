@@ -1,7 +1,7 @@
 /** Production branch-environment rerunner over `ctx.environments` and its remote-helper protocol. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia, createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -9,8 +9,8 @@ import {
   type EnvironmentProvider,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ContentHash,

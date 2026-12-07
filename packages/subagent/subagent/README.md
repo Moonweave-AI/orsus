@@ -3,7 +3,7 @@ description: "The subagent delegation seam for users and maintainers choosing a 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent
+# @moonweaveai/cantilune-subagent
 
 English | [中文](README.zh.md)
 
@@ -34,9 +34,9 @@ This package is the contract every delegation setup shares. You enable it by mou
 Mount the service with a provider and the delegation tool. The provider registers under its configured name; each tool row selects one provider. A minimal setup:
 
 ```yaml
-- name: '@moonweaveai/dsh-subagent'
-- name: '@moonweaveai/dsh-subagent-spawn-in-process'
-- name: '@moonweaveai/dsh-tool-subagent'
+- name: '@moonweaveai/cantilune-subagent'
+- name: '@moonweaveai/cantilune-subagent-spawn-in-process'
+- name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: spawn
     toolName: subagent

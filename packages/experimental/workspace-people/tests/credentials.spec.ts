@@ -1,6 +1,6 @@
 /** The credential inventory kind: names, providers, and the plugins that rely on each secret; never a value. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []

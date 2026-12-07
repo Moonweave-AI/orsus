@@ -3,18 +3,18 @@
  * `web_search_20250305` server tool. Each search costs a model turn, but returns structured
  * result blocks; absence of those blocks is an error rather than a prose-scraping fallback.
  * The wire format and native `fetch` client are provider-private and do not use `ctx.llm`.
- * @module @moonweaveai/dsh-web-search-cantilune/provider
+ * @module @moonweaveai/cantilune-web-search-cantilune/provider
  */
 
-import { WebError } from '@moonweaveai/dsh-web'
+import { WebError } from '@moonweaveai/cantilune-web'
 import type {
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
   WebSearchSource,
-} from '@moonweaveai/dsh-web'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-web'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-session'
 import type {
   AnthropicError,
   AnthropicResponse,
@@ -83,7 +83,7 @@ export interface CantiluneSearchLlmRequest {
   }
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /** Secret-free auxiliary Cantilune search request recorded before dispatch. */
     'web/cantilune-search-llm-request': CantiluneSearchLlmRequest

@@ -6,25 +6,25 @@
  * regression that `read` keeps its text-only contract.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
-import { ToolCallId, LlmAdapter, LlmRuntime } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, Message, StreamChunk } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { RUN_CODE_NAME } from '@moonweaveai/dsh-tools'
-import type { Config as ToolConfig } from '@moonweaveai/dsh-tools'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
-import { AttachmentError, AttachmentId, AttachmentStore } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/dsh-attachment'
-import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import { ToolCallId, LlmAdapter, LlmRuntime } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, Message, StreamChunk } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { RUN_CODE_NAME } from '@moonweaveai/cantilune-tools'
+import type { Config as ToolConfig } from '@moonweaveai/cantilune-tools'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import { AttachmentError, AttachmentId, AttachmentStore } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@moonweaveai/cantilune-attachment'
+import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
 import {
   applyReadImageTool,
   formatImageReadOutput,
@@ -72,7 +72,7 @@ class CatalogAdapter extends LlmAdapter {
 
 /** In-process PTC mode seam fake that invokes the real registry bindings. */
 class FakeRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language = 'typescript'
   readonly isolation = 'fake'

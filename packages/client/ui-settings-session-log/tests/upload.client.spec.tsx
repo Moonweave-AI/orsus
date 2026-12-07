@@ -2,9 +2,9 @@
 /** The switch follows accepted Host state, including refused and delayed saves. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { bindSnapshotSelector } from '@moonweaveai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ConfigForm, ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
+import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ConfigForm, ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
 import type { ComponentProps } from 'react'
 import { UploadRow, UploadToast } from '../src/client/UploadRow.tsx'
 import { UploadPreference, type UploadSettings } from '../src/client/upload-preference.ts'

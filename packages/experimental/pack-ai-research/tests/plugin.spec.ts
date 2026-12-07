@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import type { AutonomyService, ToolClassifier } from '@moonweaveai/dsh-experimental-autonomy'
-import type { SkillRegistration, SkillRegistry } from '@moonweaveai/dsh-skill'
+import type { AutonomyService, ToolClassifier } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { SkillRegistration, SkillRegistry } from '@moonweaveai/cantilune-skill'
 import { describe, expect, it, vi } from 'vitest'
 import {
   AI_RESEARCH_DUTY_TEMPLATES,
@@ -118,12 +118,12 @@ describe('pack-ai-research Cordis plugin and pack anatomy', () => {
     expect(pixi).toContain('jupyterlab')
 
     const patch = readFileSync(fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)), 'utf8')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-pack-ai-research')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-scholar')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-evidence')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-verify')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-research-loop')
-    expect(patch).toContain('@moonweaveai/dsh-experimental-evolve')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-pack-ai-research')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-scholar')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-evidence')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-verify')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-research-loop')
+    expect(patch).toContain('@moonweaveai/cantilune-experimental-evolve')
     expect(patch).toContain('serverName: scholar')
     expect(patch).toContain('serverName: huggingface-hub')
     expect(patch).toContain('serverName: github')

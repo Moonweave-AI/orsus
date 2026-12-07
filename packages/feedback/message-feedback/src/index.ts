@@ -1,6 +1,6 @@
 /**
  * Canonical Session-log feedback for finalized assistant messages.
- * @module @moonweaveai/dsh-message-feedback
+ * @module @moonweaveai/cantilune-message-feedback
  */
 
 import { Buffer } from 'node:buffer'
@@ -9,13 +9,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
 import s from '@moonweaveai/schemastery'
 import { z } from 'zod'
-import { FEEDBACK_CATEGORIES } from '@moonweaveai/dsh-command-feedback'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import { deriveEventMessage, isAppendSurfaceEvent } from '@moonweaveai/dsh-session/surface'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-session'
-import type { SessionInspection } from '@moonweaveai/dsh-session-persistence'
-import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
+import { FEEDBACK_CATEGORIES } from '@moonweaveai/cantilune-command-feedback'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import { deriveEventMessage, isAppendSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-session'
+import type { SessionInspection } from '@moonweaveai/cantilune-session-persistence'
+import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
 import type {
   MessageFeedbackDeleteRequest,
   MessageFeedbackDeleteResult,

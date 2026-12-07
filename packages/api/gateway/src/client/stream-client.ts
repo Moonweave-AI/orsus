@@ -1,6 +1,6 @@
 /** Client owner for the Gateway multiplexed Remote stream socket. */
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { ConnectionWebSocket } from '@moonweaveai/dsh-client-connection/client'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { ConnectionWebSocket } from '@moonweaveai/cantilune-client-connection/client'
 
 import {
   parseRemoteStreamServerMessage,
@@ -8,8 +8,8 @@ import {
   type RemoteStreamClientMessage,
   type RemoteStreamServerMessage,
 } from '../stream-protocol.ts'
-import { Deque } from '@moonweaveai/dsh-deque'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { Deque } from '@moonweaveai/cantilune-deque'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 
 /** Physical Remote stream socket failure that may be retried by a domain transport. */
 export class RemoteStreamCarrierError extends Error {

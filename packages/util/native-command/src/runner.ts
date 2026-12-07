@@ -1,6 +1,6 @@
 /**
  * Shared no-shell `execFile` runner for host-native OS integrations.
- * @module @moonweaveai/dsh-native-command/runner
+ * @module @moonweaveai/cantilune-native-command/runner
  */
 
 import { execFile } from 'node:child_process'

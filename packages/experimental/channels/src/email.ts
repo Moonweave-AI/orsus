@@ -1,12 +1,12 @@
 /**
  * Email adapter: polls a mailbox through the typed mail transport, admits mail whose DKIM result passed, and sends
  * approved replies by SMTP. Mail passwords come only from `ctx.credentials`.
- * @module @moonweaveai/dsh-experimental-channels/email
+ * @module @moonweaveai/cantilune-experimental-channels/email
  */
 
-import type CredentialProvider from '@moonweaveai/dsh-credentials'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type CredentialProvider from '@moonweaveai/cantilune-credentials'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import type { ResolvedEmailConfig } from './config.ts'
 import { ChannelError } from './errors.ts'
 import type {

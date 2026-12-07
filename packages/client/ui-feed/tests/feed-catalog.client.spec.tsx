@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { FeedCatalogFixture } from './fixtures/feed-catalog.fixture.tsx'
 import { FeedItem, formatFeedTime } from '../src/client/FeedItems.tsx'
 import { en, zh } from '../src/client/locales.ts'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 
 afterEach(cleanup)
 

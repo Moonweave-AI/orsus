@@ -4,7 +4,7 @@ import {
   LlmAdapter,
   LlmError,
   resolveRetryPolicy,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 
 class RetrySnapshotAdapter extends LlmAdapter {
   requests = 0

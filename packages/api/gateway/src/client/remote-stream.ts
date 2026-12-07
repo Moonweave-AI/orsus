@@ -1,7 +1,7 @@
 /** Reconnecting lifecycle for one single-consumer Remote stream. */
 
-import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
-import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
 import { RemoteStreamCarrierError } from './stream-client.ts'
 
 /** One item annotated with the physical Remote-stream generation that delivered it. */

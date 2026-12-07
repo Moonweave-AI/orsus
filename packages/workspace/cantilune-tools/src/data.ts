@@ -1,8 +1,8 @@
 /** Agent-scoped Data Tree operations and pure persisted tool summaries. @module dsh-cantilune-tools/data */
 
-import type DataTree from '@moonweaveai/dsh-data-tree'
-import type { DataAccess, DataFailureCode } from '@moonweaveai/dsh-data-tree'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type DataTree from '@moonweaveai/cantilune-data-tree'
+import type { DataAccess, DataFailureCode } from '@moonweaveai/cantilune-data-tree'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { NativeReadObserver } from './read-evidence.ts'
 import type { CantiluneExecution } from './types.ts'
 

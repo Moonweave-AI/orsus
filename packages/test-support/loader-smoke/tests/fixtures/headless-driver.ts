@@ -2,9 +2,9 @@
 /** Snapshot-only Loader driver: stream one fixture turn as canonical JSONL. */
 
 import type { Context, FiberState } from '@moonweaveai/cordis'
-import { installFailLoud, loadEnv, resolveConfigPath } from '@moonweaveai/dsh-app-boot'
-import { runFixtureTurn } from '@moonweaveai/dsh-loader-smoke'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { installFailLoud, loadEnv, resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
+import { runFixtureTurn } from '@moonweaveai/cantilune-loader-smoke'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import { bootProductionProfile } from './production-profile.ts'
 
 const NAME = 'headless-test-driver'

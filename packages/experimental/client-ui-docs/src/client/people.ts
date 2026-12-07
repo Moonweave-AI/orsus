@@ -1,6 +1,6 @@
 /**
  * Lookup of the members and agents a page names, and relative time text.
- * @module @moonweaveai/dsh-experimental-client-ui-docs/people
+ * @module @moonweaveai/cantilune-experimental-client-ui-docs/people
  */
 
 import type { Person } from './types.ts'

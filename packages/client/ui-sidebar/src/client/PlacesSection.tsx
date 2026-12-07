@@ -2,9 +2,9 @@
 import { useState, type ReactNode } from 'react'
 import {
   IconChevronRightOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import type { SidebarPlacesInjected } from './contract/slots.ts'
 import type { Place } from './places.ts'
 import css from './PlacesSection.module.css'

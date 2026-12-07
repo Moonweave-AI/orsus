@@ -1,6 +1,6 @@
 /** G1 gate: 200-fact recall audit with labelled truth and human invalidation exclusion. */
 import { describe, expect, it } from 'vitest'
-import type { FactId } from '@moonweaveai/dsh-experimental-memory'
+import type { FactId } from '@moonweaveai/cantilune-experimental-memory'
 import { alice, day, mount, owner, write } from './support.ts'
 
 interface AuditSample {

@@ -1,7 +1,7 @@
 /** Trusted operations consumed by the scoped Cantilune native tools. @module dsh-cantilune-tools/types */
 
-import type { ToolRunContext, InferArgs } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { ToolRunContext, InferArgs } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { parameters } from './parameters.ts'
 
 /** Semantic operation names; there is no generic operation dispatcher. */

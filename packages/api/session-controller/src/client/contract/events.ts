@@ -1,7 +1,7 @@
 /** Observable contiguous Session event window consumed by domain assemblers. */
-import { notifySubscribers, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { LlmAttemptId, StreamChunk } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import { notifySubscribers, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { LlmAttemptId, StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 
 /** Client-only live chunk presentation; `seq` orders the transient row between durable Session seqs. */
 export interface AssistantLiveChunkEvent {

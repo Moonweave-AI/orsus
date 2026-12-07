@@ -21853,9 +21853,9 @@ function toError(value) {
 * Clock port: the one seam through which time-driven code reads the current
 * instant and schedules timers, so tests substitute a deterministic clock
 * without patching `globalThis`. {@link systemClock} is the platform
-* implementation; `createFakeClock` in `@moonweaveai/dsh-agent-loop-testkit`
+* implementation; `createFakeClock` in `@moonweaveai/cantilune-agent-loop-testkit`
 * implements the same {@link Clock} contract.
-* @module @moonweaveai/dsh-util-time/src/clock
+* @module @moonweaveai/cantilune-util-time/src/clock
 */
 /**
 * Largest timer delay in milliseconds that platform timers keep. Node collapses
@@ -21931,7 +21931,7 @@ const systemClock = {
 //#region lib/types/cache.js
 /**
 * Response cache over a {@link ScholarCacheStore}: freshness, eviction, and the in-memory store.
-* @module @moonweaveai/dsh-experimental-scholar/cache
+* @module @moonweaveai/cantilune-experimental-scholar/cache
 */
 /**
 * In-memory store for processes that have no storage domain, such as the MCP server inside an environment.
@@ -22914,7 +22914,7 @@ function brandString(value) {
 //#region lib/types/ids.js
 /**
 * Source vocabulary and the cache key of the scholar service.
-* @module @moonweaveai/dsh-experimental-scholar/ids
+* @module @moonweaveai/cantilune-experimental-scholar/ids
 */
 /** Every scholarly source the service can query. */
 const SCHOLAR_SOURCES = [
@@ -22952,7 +22952,7 @@ function scholarCacheKey(source, operation, fields) {
 //#region lib/types/config.js
 /**
 * Deployment configuration of the scholar service and its resolution into a validated spec.
-* @module @moonweaveai/dsh-experimental-scholar/config
+* @module @moonweaveai/cantilune-experimental-scholar/config
 */
 /** Longest delay, in milliseconds, any configured wait may name; keeps every timer inside the platform's range. */
 const MAX_WAIT_MS = 36e5;
@@ -23058,7 +23058,7 @@ function resolveScholarSpec(config) {
 /**
 * Harness error base with a stable machine-routable code and chained cause.
 * Package errors extend it so tool results and replay can retain failure class.
-* @module @moonweaveai/dsh-llm/error
+* @module @moonweaveai/cantilune-llm/error
 */
 /**
 * Base class for all harness errors. Carries a `code` (stable, programmatic —
@@ -23082,7 +23082,7 @@ new RegExp(String.raw`\b(?:input|prompt|request|messages?)\b.{0,40}` + String.ra
 //#region lib/types/errors.js
 /**
 * Typed structured errors raised by `ctx.scholar`.
-* @module @moonweaveai/dsh-experimental-scholar/errors
+* @module @moonweaveai/cantilune-experimental-scholar/errors
 */
 /** Structured failure raised by `ctx.scholar`. Messages name the source and status, never URLs, query text, or the contact address. */
 var ScholarError = class extends HarnessError {
@@ -23109,7 +23109,7 @@ var ScholarError = class extends HarnessError {
 //#region lib/types/sources/common.js
 /**
 * Shared vocabulary of the per-source adapters: the adapter interface, URL building, response parsing, and normalization helpers.
-* @module @moonweaveai/dsh-experimental-scholar/sources/common
+* @module @moonweaveai/cantilune-experimental-scholar/sources/common
 */
 /** Product token sent in `User-Agent`. */
 const USER_AGENT_PRODUCT = "cantilune-scholar/1";
@@ -23307,7 +23307,7 @@ function stripTags(text) {
 //#region lib/types/fetcher.js
 /**
 * Polite request execution: per-source spacing, `Retry-After`-aware backoff on 429 and 503, and status mapping.
-* @module @moonweaveai/dsh-experimental-scholar/fetcher
+* @module @moonweaveai/cantilune-experimental-scholar/fetcher
 */
 /**
 * Wait on the injected clock.
@@ -27431,7 +27431,7 @@ var XMLParser = class {
 //#region lib/types/sources/xml.js
 /**
 * XML response parsing for the sources that answer in Atom.
-* @module @moonweaveai/dsh-experimental-scholar/sources/xml
+* @module @moonweaveai/cantilune-experimental-scholar/sources/xml
 */
 const parser = new XMLParser({
 	ignoreAttributes: false,
@@ -27467,7 +27467,7 @@ function parseXml(schema, text, source) {
 //#region lib/types/sources/arxiv.js
 /**
 * arXiv adapter: Atom API search and lookup on `export.arxiv.org`, plus the source-archive URL on `arxiv.org`.
-* @module @moonweaveai/dsh-experimental-scholar/sources/arxiv
+* @module @moonweaveai/cantilune-experimental-scholar/sources/arxiv
 */
 const API = "https://export.arxiv.org/api/query";
 const NEW_ID = /^\d{4}\.\d{4,5}(?:v\d+)?$/;
@@ -27566,7 +27566,7 @@ const arxiv = {
 //#region lib/types/sources/crossref.js
 /**
 * Crossref adapter: REST `works` search and DOI lookup in the polite pool (`mailto`).
-* @module @moonweaveai/dsh-experimental-scholar/sources/crossref
+* @module @moonweaveai/cantilune-experimental-scholar/sources/crossref
 */
 const BASE$7 = "https://api.crossref.org/works";
 const datePartsSchema = object({ "date-parts": array(array(number$1().nullable())).default([]) });
@@ -27623,7 +27623,7 @@ const crossref = {
 //#region lib/types/sources/dblp.js
 /**
 * DBLP adapter: publication search API; DBLP offers no lookup by key.
-* @module @moonweaveai/dsh-experimental-scholar/sources/dblp
+* @module @moonweaveai/cantilune-experimental-scholar/sources/dblp
 */
 const BASE$6 = "https://dblp.org/search/publ/api";
 const authorSchema = object({ text: string() });
@@ -27671,7 +27671,7 @@ const dblp = {
 //#region lib/types/sources/europe-pmc.js
 /**
 * Europe PMC adapter: REST `search` with `resultType=core` for search and lookup by `SRC:ID`.
-* @module @moonweaveai/dsh-experimental-scholar/sources/europe-pmc
+* @module @moonweaveai/cantilune-experimental-scholar/sources/europe-pmc
 */
 const SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search";
 const ID_PATTERN$1 = /^(?:(MED|PMC|PPR|AGR|CBA|CTX|ETH|HIR|PAT):)?([A-Za-z0-9]+)$/;
@@ -27737,7 +27737,7 @@ const europePmc = {
 //#region lib/types/sources/huggingface.js
 /**
 * Hugging Face papers adapter: paper search, lookup by arXiv id, and the daily listing.
-* @module @moonweaveai/dsh-experimental-scholar/sources/huggingface
+* @module @moonweaveai/cantilune-experimental-scholar/sources/huggingface
 */
 const BASE$5 = "https://huggingface.co/api";
 const paperSchema$1 = object({
@@ -27783,7 +27783,7 @@ const huggingface = {
 //#region lib/types/sources/openalex.js
 /**
 * OpenAlex adapter: `GET /works` search and `GET /works/<id>` lookup in the polite pool (`mailto`).
-* @module @moonweaveai/dsh-experimental-scholar/sources/openalex
+* @module @moonweaveai/cantilune-experimental-scholar/sources/openalex
 */
 const BASE$4 = "https://api.openalex.org/works";
 const workSchema = object({
@@ -27848,7 +27848,7 @@ const openalex = {
 //#region lib/types/sources/openreview.js
 /**
 * OpenReview adapter: API 2 note search and lookup by note id.
-* @module @moonweaveai/dsh-experimental-scholar/sources/openreview
+* @module @moonweaveai/cantilune-experimental-scholar/sources/openreview
 */
 const BASE$3 = "https://api2.openreview.net/notes";
 const NOTE_ID = /^[A-Za-z0-9_-]{6,64}$/;
@@ -27918,7 +27918,7 @@ const openreview = {
 //#region lib/types/sources/pubmed.js
 /**
 * PubMed adapter: NCBI E-utilities `esearch` plus `esummary` for search, `esummary` for lookup by PMID.
-* @module @moonweaveai/dsh-experimental-scholar/sources/pubmed
+* @module @moonweaveai/cantilune-experimental-scholar/sources/pubmed
 */
 const BASE$2 = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const TOOL = "cantilune-scholar";
@@ -27989,7 +27989,7 @@ const pubmed = {
 //#region lib/types/sources/semantic-scholar.js
 /**
 * Semantic Scholar adapter: Graph API paper search and lookup without an API key (shared anonymous pool).
-* @module @moonweaveai/dsh-experimental-scholar/sources/semantic-scholar
+* @module @moonweaveai/cantilune-experimental-scholar/sources/semantic-scholar
 */
 const GRAPH = "https://api.semanticscholar.org/graph/v1";
 const BASE$1 = `${GRAPH}/paper`;
@@ -28079,7 +28079,7 @@ const semanticScholar = {
 //#region lib/types/sources/unpaywall.js
 /**
 * Unpaywall adapter: DOI lookup only; search goes through OpenAlex.
-* @module @moonweaveai/dsh-experimental-scholar/sources/unpaywall
+* @module @moonweaveai/cantilune-experimental-scholar/sources/unpaywall
 */
 const BASE = "https://api.unpaywall.org/v2";
 const locationSchema = object({
@@ -28110,7 +28110,7 @@ function toLocations(location) {
 //#region lib/types/sources/index.js
 /**
 * Registry of the per-source adapters.
-* @module @moonweaveai/dsh-experimental-scholar/sources
+* @module @moonweaveai/cantilune-experimental-scholar/sources
 */
 /** Adapter of every source, keyed by source id. */
 const ADAPTERS = {
@@ -28143,7 +28143,7 @@ const ADAPTERS = {
 //#region lib/types/service.js
 /**
 * `ctx.scholar`: validated, cached, rate-limited access to the scholarly sources.
-* @module @moonweaveai/dsh-experimental-scholar/service
+* @module @moonweaveai/cantilune-experimental-scholar/service
 */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UTF8 = new TextDecoder("utf-8");
@@ -28479,7 +28479,7 @@ var ScholarServiceImpl = class {
 //#region lib/types/body.js
 /**
 * Bounded response body reading shared by the scholar and Zotero transports.
-* @module @moonweaveai/dsh-experimental-scholar/body
+* @module @moonweaveai/cantilune-experimental-scholar/body
 */
 /**
 * Read a response body up to a size limit.
@@ -28526,7 +28526,7 @@ async function readBoundedBody(response, maxBytes, tooLarge, failed) {
 * seam returns decoded text without response headers and cannot carry the `User-Agent` and `Retry-After`
 * handling polite pools need or binary arXiv archives, so this module is the one place scholar requests
 * leave the process. It follows redirects only inside the request's allowed hosts and caps every body.
-* @module @moonweaveai/dsh-experimental-scholar/transport
+* @module @moonweaveai/cantilune-experimental-scholar/transport
 */
 const REDIRECT_STATUSES = new Set([
 	301,
@@ -28598,7 +28598,7 @@ function failure(error, request, caller) {
 /**
 * MCP stdio server over a {@link ScholarService}: the read operations `search`, `lookup`, `openAccess`, `dailyPapers`, `venuePapers`,
 * `authorPapers`, and `citations`, for environments that hold no Host services. `arxivSource` is not served.
-* @module @moonweaveai/dsh-experimental-scholar/mcp-server
+* @module @moonweaveai/cantilune-experimental-scholar/mcp-server
 */
 /** Name of the environment variable that carries the server's configuration as one JSON object validated by {@link Config}. */
 const MCP_CONFIG_ENV = "DSH_SCHOLAR_MCP_CONFIG";
@@ -28747,7 +28747,7 @@ async function startScholarMcpServer(options) {
 /**
 * Entry of the bundled `lib/mcp-server.js`: serves MCP over the process's stdio when an MCP client or placement provider starts it.
 * It is not a user-facing launcher and has no bin; configuration comes from {@link MCP_CONFIG_ENV}.
-* @module @moonweaveai/dsh-experimental-scholar/mcp-main
+* @module @moonweaveai/cantilune-experimental-scholar/mcp-main
 */
 /* v8 ignore start -- binds process streams and the exit code; `startScholarMcpServer` carries the tested behavior. */
 startScholarMcpServer({

@@ -1,23 +1,23 @@
 /**
  * Capability catalog (`ctx.capabilities`): one ranked index of plugin market entries, allow-listed MCP registry
  * servers, skills, environment images, and domain packs, refreshed on a schedule and on demand.
- * @module @moonweaveai/dsh-experimental-capability-catalog
+ * @module @moonweaveai/cantilune-experimental-capability-catalog
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-experimental-bench'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-plugin-manager'
-import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type {} from '@moonweaveai/dsh-experimental-environment-images'
-import type {} from '@moonweaveai/dsh-plugin-market'
-import type {} from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/cantilune-experimental-bench'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-plugin-manager'
+import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type {} from '@moonweaveai/cantilune-experimental-environment-images'
+import type {} from '@moonweaveai/cantilune-plugin-market'
+import type {} from '@moonweaveai/cantilune-skill'
 import { ApprovalLedger } from './approvals.ts'
 import { CapabilityInstallations } from './install-service.ts'
 import type { CapabilityInstallService } from './install-types.ts'
@@ -65,7 +65,7 @@ declare module '@moonweaveai/cordis' {
 /** Cordis plugin name. */
 export const name = 'capability-catalog'
 
-const PLUGIN = '@moonweaveai/dsh-experimental-capability-catalog'
+const PLUGIN = '@moonweaveai/cantilune-experimental-capability-catalog'
 
 /** Services required before `ctx.capabilities` starts; every source mounts when its own service is present. */
 export const inject: string[] = []
@@ -132,7 +132,7 @@ export interface InstallConfig {
   timeoutSeconds: number
 }
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-capability-catalog`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-capability-catalog`. */
 export interface Config {
   /** Seconds between scheduled refreshes. */
   refreshIntervalSeconds: number

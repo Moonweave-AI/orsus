@@ -10,22 +10,22 @@
  * Real-`rg` behavior is pinned separately in integration.spec.ts.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
 import { join, sep } from 'node:path'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '@moonweaveai/dsh-tools'
-import { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '@moonweaveai/cantilune-tools'
+import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import { rgPath } from '@vscode/ripgrep'
-import { SpillLocator, SpillStore } from '@moonweaveai/dsh-spill'
-import type { SaveTextSpill, SpillRef } from '@moonweaveai/dsh-spill'
-import * as ToolFsSearch from '@moonweaveai/dsh-tool-fs-search'
+import { SpillLocator, SpillStore } from '@moonweaveai/cantilune-spill'
+import type { SaveTextSpill, SpillRef } from '@moonweaveai/cantilune-spill'
+import * as ToolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
 import {
   buildGlobCommand,
   buildGrepCommand,
@@ -40,9 +40,9 @@ import {
   runRipgrep,
   sampleAcrossTopLevel,
   toWorkdirRelative,
-} from '@moonweaveai/dsh-tool-fs-search'
+} from '@moonweaveai/cantilune-tool-fs-search'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

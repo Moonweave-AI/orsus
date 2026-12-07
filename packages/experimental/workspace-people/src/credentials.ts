@@ -2,13 +2,13 @@
  * The `credential` kind: the inventory of stored secrets, with the lab's credential actions. A row names a secret, its
  * provider, and the plugins that rely on it; it never exposes raw secret values. When `ctx.credentials` is mounted,
  * optional `secret` values are written, rotated, and unset through it without persisting secrets in workspace storage.
- * @module @moonweaveai/dsh-experimental-workspace-people/credentials
+ * @module @moonweaveai/cantilune-experimental-workspace-people/credentials
  */
 
 import {
   EntityId, type Binding, type EntityPatch, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import { scopedTable, scopedTxTable } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { scopedTable, scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
 import type { CredentialRecord } from './schema.ts'
 import { disableBundle, type Catalog } from './plugins.ts'
 import { slug } from './skills.ts'

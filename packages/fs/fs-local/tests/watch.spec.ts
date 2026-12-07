@@ -1,6 +1,6 @@
 /** Watch initialization and asynchronous release at the Chokidar adapter. */
 import { Context } from '@moonweaveai/cordis'
-import { FsTargetKey, FsVersion } from '@moonweaveai/dsh-fs'
+import { FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
 import { dirname, join, resolve } from 'node:path'
 import * as chokidar from 'chokidar'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'

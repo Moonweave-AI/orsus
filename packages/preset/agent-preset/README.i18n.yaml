@@ -5,33 +5,33 @@
 /:
   en: a3eb6ca39858c3d0
   zh: 6fc16750d5f06034
-/moonweaveai-dsh-agent-preset:
-  en: 6b0aa20e57574552
-  zh: 4fc0de6e76f9dcfb
-/moonweaveai-dsh-agent-preset/summary:
+/moonweaveai-cantilune-agent-preset:
+  en: ecf7cce92f0d0c2d
+  zh: f2620324fffe3e0b
+/moonweaveai-cantilune-agent-preset/summary:
   en: af8933f035049563
   zh: ab7a5f3dc562e84d
-/moonweaveai-dsh-agent-preset/table-of-contents:
+/moonweaveai-cantilune-agent-preset/table-of-contents:
   en: d152484eb41ac6b4
   zh: b3ad7867f23dad1c
-/moonweaveai-dsh-agent-preset/use-this-package:
+/moonweaveai-cantilune-agent-preset/use-this-package:
   en: 9b90cce690ee9ebd
   zh: f6ccbc45f6d242cc
-/moonweaveai-dsh-agent-preset/understand-the-implementation:
+/moonweaveai-cantilune-agent-preset/understand-the-implementation:
   en: 7ac55a3a3af4fcef
   zh: 95fe36abba794967
-/moonweaveai-dsh-agent-preset/further-exploration:
+/moonweaveai-cantilune-agent-preset/further-exploration:
   en: bbae8d79844bc481
   zh: 4302107fd1f460e6
-/moonweaveai-dsh-agent-preset/model-experience:
+/moonweaveai-cantilune-agent-preset/model-experience:
   en: e982cd210104c513
   zh: cbde971d870c7ca5
-/moonweaveai-dsh-agent-preset/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-agent-preset/model-experience/kv-cache-effect:
   en: 4644bd5f0c865667
   zh: 9aedc8ac43fb8b61
-/moonweaveai-dsh-agent-preset/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-agent-preset/known-limitations-and-deferred-work:
   en: 4546a11627bbbca1
   zh: eaa260cdfe37e31f
-/moonweaveai-dsh-agent-preset/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-agent-preset/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

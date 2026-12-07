@@ -3,7 +3,7 @@ description: "面向用户与维护者的文件型凭据提供方：选择、配
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-credentials-local
+# @moonweaveai/cantilune-credentials-local
 
 [English](README.md) | 中文
 
@@ -34,7 +34,7 @@ kind: "package-reference"
 ### 设置
 
 ```yaml
-- name: '@moonweaveai/dsh-credentials-local'
+- name: '@moonweaveai/cantilune-credentials-local'
   config:
     path: /absolute/path/to/.credentials.yaml
 ```
@@ -65,7 +65,7 @@ macOS、Windows 和 Linux 的路径通过注入的命令执行器测试；原生
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
 
 declare const ctx: Context
 

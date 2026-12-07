@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationLocation, ConversationMatch, ConversationNodeDefinition, ModelRetryNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-llm-retry/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-llm-retry/types'
 import type { RetryChatData } from '../contract/chat-nodes.ts'
 import { chatNode } from './common.ts'
 

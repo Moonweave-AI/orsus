@@ -6,14 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import LlmRuntime, { createUserMessage, LlmAdapter, LlmError, resolveRetryPolicy  } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, ResolvedRetryPolicy, StreamChunk } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import LlmRuntime, { createUserMessage, LlmAdapter, LlmError, resolveRetryPolicy  } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, ResolvedRetryPolicy, StreamChunk } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import * as retry from '../src/index.ts'
 
 let root: string | undefined
@@ -59,14 +59,14 @@ async function loadYaml(lines: readonly string[]): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-llm', LlmRuntime],
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-    ['@moonweaveai/dsh-tools', ToolRuntime],
-    ['@moonweaveai/dsh-agent', AgentRegistry],
-    ['@moonweaveai/dsh-llm-retry', retry],
-    ['@moonweaveai/dsh-agent-loop', AgentLoop],
+    ['@moonweaveai/cantilune-llm', LlmRuntime],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+    ['@moonweaveai/cantilune-tools', ToolRuntime],
+    ['@moonweaveai/cantilune-agent', AgentRegistry],
+    ['@moonweaveai/cantilune-llm-retry', retry],
+    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -89,14 +89,14 @@ describe('real Loader composition', () => {
   // to trip the default 5s budget on cold caches.
   it('loads provider-supplied policy and records recovery through the shipping loop', { timeout: 60_000 }, async () => {
     const loaded = await loadYaml([
-      "- name: '@moonweaveai/dsh-llm'",
-      "- name: '@moonweaveai/dsh-session'",
-      "- name: '@moonweaveai/dsh-session-projection'",
-      "- name: '@moonweaveai/dsh-system-prompt'",
-      "- name: '@moonweaveai/dsh-tools'",
-      "- name: '@moonweaveai/dsh-agent'",
-      "- name: '@moonweaveai/dsh-llm-retry'",
-      "- name: '@moonweaveai/dsh-agent-loop'",
+      "- name: '@moonweaveai/cantilune-llm'",
+      "- name: '@moonweaveai/cantilune-session'",
+      "- name: '@moonweaveai/cantilune-session-projection'",
+      "- name: '@moonweaveai/cantilune-system-prompt'",
+      "- name: '@moonweaveai/cantilune-tools'",
+      "- name: '@moonweaveai/cantilune-agent'",
+      "- name: '@moonweaveai/cantilune-llm-retry'",
+      "- name: '@moonweaveai/cantilune-agent-loop'",
     ])
 
     const unloaded = [...loaded.loader.entries()]

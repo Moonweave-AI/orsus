@@ -7,8 +7,8 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
 import { LocalCredentialProvider, renderFlatLayoutMigration } from '../src/index.ts'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */

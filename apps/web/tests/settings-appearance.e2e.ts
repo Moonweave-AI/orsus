@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
-import type {} from '@moonweaveai/dsh-cantilune-account'
+import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
+import type {} from '@moonweaveai/cantilune-cantilune-account'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode,
 } from './scaffold.ts'

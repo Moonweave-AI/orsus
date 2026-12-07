@@ -1,12 +1,12 @@
 /** Source-safe Goals panel registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { IconGoalOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import type { Source, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { IconGoalOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type { Source, WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { memberPage } from '../client/member-page.ts'
 import { GOAL_ACTIONS } from './entity.ts'
 import type { GoalApprovalItem, GoalProjectInfo } from './GoalPeek.tsx'
@@ -15,7 +15,7 @@ import { en, zh, NS, type GoalsKey } from './locales.ts'
 import type { GoalPersonOption } from './NewGoalDialog.tsx'
 import { outcomeOf, viewOf } from './outcome.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Goals page copy. */
     goals: GoalsKey

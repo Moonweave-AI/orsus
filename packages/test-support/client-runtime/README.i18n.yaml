@@ -5,63 +5,63 @@
 /:
   en: 6fd77b7a27000bf1
   zh: 4a9606aa75285111
-/moonweaveai-dsh-client-test-runtime:
-  en: 501b8d74d896dc5f
-  zh: 4bae0439ab159390
-/moonweaveai-dsh-client-test-runtime/summary:
+/moonweaveai-cantilune-client-test-runtime:
+  en: 9446eee03facaaa3
+  zh: eb12a49cc6781182
+/moonweaveai-cantilune-client-test-runtime/summary:
   en: 7f54f8cd8f6bce97
   zh: 90527ba60f855dc2
-/moonweaveai-dsh-client-test-runtime/table-of-contents:
+/moonweaveai-cantilune-client-test-runtime/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-test-runtime/use-this-package:
+/moonweaveai-cantilune-client-test-runtime/use-this-package:
   en: 12afbb217bc06678
   zh: c07f001ed8bb3300
-/moonweaveai-dsh-client-test-runtime/use-this-package/setting-up-a-feature-spec:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/setting-up-a-feature-spec:
   en: 620906bcbaba405a
   zh: b7c34920ba5873d1
-/moonweaveai-dsh-client-test-runtime/use-this-package/local-dom-snapshots:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/local-dom-snapshots:
   en: 1abbbed6cc4cf57b
   zh: ab3975178b589653
-/moonweaveai-dsh-client-test-runtime/use-this-package/scripting-remote-answers-and-failures:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/scripting-remote-answers-and-failures:
   en: cbcfc9a331783c98
   zh: 1cc2f8e21a3d0dd4
-/moonweaveai-dsh-client-test-runtime/use-this-package/whole-client-tier:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/whole-client-tier:
   en: 1442fc215c8128e8
   zh: 8439861b08e46ea2
-/moonweaveai-dsh-client-test-runtime/use-this-package/roster-and-startup-behavior:
-  en: 9c511ffd53738c54
-  zh: b05980b7da0b972d
-/moonweaveai-dsh-client-test-runtime/use-this-package/when-to-use-it:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/roster-and-startup-behavior:
+  en: ad9b6d22e4afbf3b
+  zh: c0037125f346172c
+/moonweaveai-cantilune-client-test-runtime/use-this-package/when-to-use-it:
   en: eb2f9bc90acb7a62
   zh: cb59a2134bc83106
-/moonweaveai-dsh-client-test-runtime/use-this-package/what-can-go-wrong:
+/moonweaveai-cantilune-client-test-runtime/use-this-package/what-can-go-wrong:
   en: c6bfe837a9221cf5
   zh: 8d8fadea54f9e295
-/moonweaveai-dsh-client-test-runtime/understand-the-implementation:
+/moonweaveai-cantilune-client-test-runtime/understand-the-implementation:
   en: 70d19a7761d06ac9
   zh: 2a3e648ee3dc51c1
-/moonweaveai-dsh-client-test-runtime/understand-the-implementation/design:
+/moonweaveai-cantilune-client-test-runtime/understand-the-implementation/design:
   en: 3264640018c1a0e8
   zh: d777e0b8ad8b602f
-/moonweaveai-dsh-client-test-runtime/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-test-runtime/understand-the-implementation/source-map:
   en: e3ef8397426d484b
   zh: 23f735f4bda1534a
-/moonweaveai-dsh-client-test-runtime/understand-the-implementation/lifecycle:
+/moonweaveai-cantilune-client-test-runtime/understand-the-implementation/lifecycle:
   en: b42779f364504719
   zh: a10bad7ea1161388
-/moonweaveai-dsh-client-test-runtime/further-exploration:
+/moonweaveai-cantilune-client-test-runtime/further-exploration:
   en: 7da91d03f5e40b35
   zh: c35021982fdde126
-/moonweaveai-dsh-client-test-runtime/model-experience:
+/moonweaveai-cantilune-client-test-runtime/model-experience:
   en: 53b590e95981d312
   zh: 326a89a5a4e15155
-/moonweaveai-dsh-client-test-runtime/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-test-runtime/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
-/moonweaveai-dsh-client-test-runtime/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-test-runtime/known-limitations-and-deferred-work:
   en: da5c7983453b2515
   zh: 7f558354e84abff5
-/moonweaveai-dsh-client-test-runtime/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-test-runtime/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

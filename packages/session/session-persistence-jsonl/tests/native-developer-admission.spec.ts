@@ -1,8 +1,8 @@
 /** Native JSONL reads enforce developer relationships before exposing stored data. */
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import { SessionPersistenceCorruptionError } from '@moonweaveai/dsh-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import { SessionPersistenceCorruptionError } from '@moonweaveai/cantilune-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

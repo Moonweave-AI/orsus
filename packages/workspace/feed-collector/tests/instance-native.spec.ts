@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../src/index.ts'
 import type { FeedSearchRequest } from '../src/types.ts'

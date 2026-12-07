@@ -1,10 +1,10 @@
 /**
  * Admission trust: the level a trigger event carries into the resident's Session is assigned by its source kind
  * and admission-verified identity, never taken from the producer alone.
- * @module @moonweaveai/dsh-experimental-duty/trust
+ * @module @moonweaveai/cantilune-experimental-duty/trust
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { ResidentId, TriggerEvent, TriggerPrincipalId, TriggerTrust } from './types.ts'
 
 /**

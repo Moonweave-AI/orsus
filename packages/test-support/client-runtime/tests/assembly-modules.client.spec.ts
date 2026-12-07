@@ -6,19 +6,19 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import * as modulesClient from '@moonweaveai/dsh-client-modules/client'
-import { parseBootManifest } from '@moonweaveai/dsh-client-modules/client'
-import type { WebBootGraph } from '@moonweaveai/dsh-client-modules/client'
-import * as uiRenderer from '@moonweaveai/dsh-client-ui-renderer/client'
-import * as typertRegistry from '@moonweaveai/dsh-typert-registry/client'
+import * as modulesClient from '@moonweaveai/cantilune-client-modules/client'
+import { parseBootManifest } from '@moonweaveai/cantilune-client-modules/client'
+import type { WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
+import * as uiRenderer from '@moonweaveai/cantilune-client-ui-renderer/client'
+import * as typertRegistry from '@moonweaveai/cantilune-typert-registry/client'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { ClientRoster } from '../src/assembly/index.ts'
 import { MODULES_PACKAGE, createInProcessModules, loadPluginModules } from '../src/assembly/modules.ts'
 
-const RENDERER = '@moonweaveai/dsh-client-ui-renderer'
-const TYPERT = '@moonweaveai/dsh-typert-registry'
-const BRAND = '@moonweaveai/dsh-client-ui-brand-official'
-const MISSING = '@moonweaveai/dsh-client-does-not-exist'
+const RENDERER = '@moonweaveai/cantilune-client-ui-renderer'
+const TYPERT = '@moonweaveai/cantilune-typert-registry'
+const BRAND = '@moonweaveai/cantilune-client-ui-brand-official'
+const MISSING = '@moonweaveai/cantilune-client-does-not-exist'
 
 const row = (name: string, immediately = false) => ({ name, inject: [], immediately })
 
@@ -72,7 +72,7 @@ describe('createInProcessModules', () => {
     await expect(system.import(MODULES_PACKAGE, '', {})).resolves.toBe(modulesClient)
     expect(system.loadCache.get(TYPERT)?.exports).toBe(typertRegistry)
     expect(system.loadCache.get(RENDERER)?.exports).toBe(uiRenderer)
-    await expect(system.import('@moonweaveai/dsh-client-unknown', '', {})).rejects.toThrow('cannot resolve')
+    await expect(system.import('@moonweaveai/cantilune-client-unknown', '', {})).rejects.toThrow('cannot resolve')
   })
 
   it('rejects loudly instead of fetching when a graph row has no loaded module', async () => {

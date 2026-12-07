@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-launch-environment",
+  "name": "@moonweaveai/cantilune-launch-environment",
   "description": "Immutable Cantilune launch environment that records which layer supplied each value",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

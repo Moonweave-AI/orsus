@@ -5,14 +5,14 @@ import type {
   ConnectionGenerationSource,
   ConnectionHostInfo,
   ConnectionHandle,
-} from '@moonweaveai/dsh-client-connection/client'
+} from '@moonweaveai/cantilune-client-connection/client'
 import type {
   TypertClientEventListener,
   TypertOwnedValue,
   TypertRemoteEvent,
-} from '@moonweaveai/dsh-typert-protocol'
-import { isRemoteJsonValue, isTypertOwnedValue } from '@moonweaveai/dsh-typert-protocol'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+} from '@moonweaveai/cantilune-typert-protocol'
+import { isRemoteJsonValue, isTypertOwnedValue } from '@moonweaveai/cantilune-typert-protocol'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import {
   REMOTE_EVENT_RESULT_ENDPOINT,
   REMOTE_EVENT_STREAM_ENDPOINT,

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-typert-protocol",
+  "name": "@moonweaveai/cantilune-typert-protocol",
   "description": "Compiler-independent Remote metadata and Typert provider protocols",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,7 +36,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
     "zod": "^4.4.3"
   },
   "peerDependencies": {

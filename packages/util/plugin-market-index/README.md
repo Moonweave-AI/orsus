@@ -36,7 +36,7 @@ Install one version with `marketInstallTarget(name, version)`: it returns the ex
 ## API
 
 ```ts
-import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '@moonweaveai/dsh-plugin-market-index'
+import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '@moonweaveai/cantilune-plugin-market-index'
 ```
 
 | Export | Role |

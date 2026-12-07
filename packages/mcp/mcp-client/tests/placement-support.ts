@@ -2,7 +2,7 @@
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 import type { McpPlacementProvider, McpPlacementTarget } from '../src/placement.ts'
 
 export const placedServer = fileURLToPath(new URL('./fixtures/placed-server.mjs', import.meta.url))

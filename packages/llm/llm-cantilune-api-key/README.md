@@ -3,7 +3,7 @@ description: "DeepSeek api-key authentication and model discovery."
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune-api-key
+# @moonweaveai/cantilune-llm-cantilune-api-key
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Authentication resolution returns the validated API key in `x-api-key` for both 
 
 ```yaml
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     reasoningEffort: high
     apiKeyEnv: CANTILUNE_API_KEY

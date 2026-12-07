@@ -3,7 +3,7 @@ description: "dsh Web 客户端共享的 React UI 原子组件：控件、图标
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-client-ui-primitives
+# @moonweaveai/cantilune-client-ui-primitives
 
 [English](README.md) | 中文
 
@@ -44,7 +44,7 @@ kind: "package-library"
 <a id="component-catalog"></a>
 ### 组件目录
 
-在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin，另有共享套件：Avatar、Bot、Input、Select、Switch、MenuItem、Dropdown、Menu、SelectMenu、Picker、TextField、NumberField、Tree、DecisionCard、AgentApproval、ResizablePane、SplitView、PageFrame、右侧面板与行内编辑器。套件文案来自带类型的 `lab.en` 与 `lab.zh` 词典，通过 `lab.LabCopyContext` 提供当前语言，并通过 `lab.LabToastContext` 与 `lab.LabThemeContext` 提供提示与智能体主题。
+在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/cantilune-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin，另有共享套件：Avatar、Bot、Input、Select、Switch、MenuItem、Dropdown、Menu、SelectMenu、Picker、TextField、NumberField、Tree、DecisionCard、AgentApproval、ResizablePane、SplitView、PageFrame、右侧面板与行内编辑器。套件文案来自带类型的 `lab.en` 与 `lab.zh` 词典，通过 `lab.LabCopyContext` 提供当前语言，并通过 `lab.LabToastContext` 与 `lab.LabThemeContext` 提供提示与智能体主题。
 
 | 导出 | 是什么 |
 |---|---|
@@ -98,7 +98,7 @@ kind: "package-library"
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | 固定配色的 36×36 插件插画；`Terminal` 为插件卡片和侧边栏开始页入口提供浅蓝色提示符。`Default` 用于没有自有插画的插件。def id 按实例生成，同一插画可在一页中安全重复。 |
 | `GuideArtworkBrowser`/`Files` | 固定配色的 36×36 浏览器与文件夹插画，用于侧栏引导入口。 |
 | `FileTypeIcon`、`classifyFileType`、`fileExtension` | 按类别着色的 28px 文件或文件夹图形，以及它背后共享的不区分大小写文件名映射。代码与配置文件使用细分的全彩技术图形；链接前置图形使用 `LinkIconMedium`，图片内容使用图片预览。 |
-| `languageForPath`、`CODE_HIGHLIGHT_EXTENSIONS`、`useCodeHighlighter` | 代码预览与 diff review 共用的惰性逐行 token 高亮。文件名 grammar 选择再导出自 `@moonweaveai/dsh-util-code-language`，即 read 卡片持久化短 id `lang` 提示背后的同一张扩展名表。 |
+| `languageForPath`、`CODE_HIGHLIGHT_EXTENSIONS`、`useCodeHighlighter` | 代码预览与 diff review 共用的惰性逐行 token 高亮。文件名 grammar 选择再导出自 `@moonweaveai/cantilune-util-code-language`，即 read 卡片持久化短 id `lang` 提示背后的同一张扩展名表。 |
 
 有四组容易混淆：
 

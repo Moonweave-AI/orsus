@@ -3,7 +3,7 @@ description: "Cantilune Search 与 Fetch API 提供者、共享的鉴权与传�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-cantilune-api
+# @moonweaveai/cantilune-web-cantilune-api
 
 [English](README.md) | 中文
 
@@ -27,11 +27,11 @@ kind: "package-reference"
 将插件与 `dsh-web` 一起挂载，并选择它的提供者。内置配置挂载此插件，同时选择 Messages 搜索和本地 HTTP 抓取。在**插件 > 内置插件配置 > 网页搜索**中开启**启用新版 Web 搜索 API**并保存，会同时选择此包的两个提供者；关闭后恢复内置选择。保存的选择从下一次操作开始生效。
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/cantilune-web'
   config:
     searchProvider: cantilune-search-api
     fetchProvider: cantilune-fetch-api
-- name: '@moonweaveai/dsh-web-cantilune-api'
+- name: '@moonweaveai/cantilune-web-cantilune-api'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
 ```

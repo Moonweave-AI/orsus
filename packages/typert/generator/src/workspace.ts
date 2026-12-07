@@ -1,6 +1,6 @@
 /**
  * Workspace-level discovery and model-driven Typert generation.
- * @module @moonweaveai/dsh-typert-generator/workspace
+ * @module @moonweaveai/cantilune-typert-generator/workspace
  */
 
 import { existsSync, readFileSync } from 'node:fs'

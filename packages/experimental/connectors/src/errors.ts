@@ -1,9 +1,9 @@
 /**
  * Typed failures of the connectors package.
- * @module @moonweaveai/dsh-experimental-connectors/errors
+ * @module @moonweaveai/cantilune-experimental-connectors/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable failure taxonomy of the connectors package.

@@ -1,16 +1,16 @@
 /**
  * Durable Zod schemas and `campaign` storage domain specification (`campaigns`, `campaign_nodes`, `campaign_edges`)
  * with monotonic {@link CAMPAIGN_SCHEMA_VERSION}.
- * @module @moonweaveai/dsh-experimental-research-loop/schema
+ * @module @moonweaveai/cantilune-experimental-research-loop/schema
  */
 
-import { ClaimId, EvidenceActorId, RunId } from '@moonweaveai/dsh-experimental-evidence'
-import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { JobId } from '@moonweaveai/dsh-jobs'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { ClaimId, EvidenceActorId, RunId } from '@moonweaveai/cantilune-experimental-evidence'
+import { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { JobId } from '@moonweaveai/cantilune-jobs'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import {
   BRANCH_ENV_MODES,

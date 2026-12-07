@@ -2,7 +2,7 @@
 /** Dialogs reached from the More menu and project cards: labels, milestones, trash, merge, cancel, settings, import, export, activity. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, milestone, project, task } from './support.client.ts'
 

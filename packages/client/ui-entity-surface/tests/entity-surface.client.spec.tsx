@@ -1,5 +1,5 @@
 /**
- * Unit tests for @moonweaveai/dsh-client-ui-entity-surface: microtask batch hydration,
+ * Unit tests for @moonweaveai/cantilune-client-ui-entity-surface: microtask batch hydration,
  * Tier 1/2/3 slot rendering, peek vs main routing, and MarkdownText EntitySurface integration.
  */
 

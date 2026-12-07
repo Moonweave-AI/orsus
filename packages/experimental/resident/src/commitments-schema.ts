@@ -1,7 +1,7 @@
 /** Schemas and physical storage for authoritative resident commitments. */
 
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { COMMITMENT_STATES, CommitmentId, type CommitmentRecord } from './commitments-types.ts'
 import { ResidentId } from './types.ts'

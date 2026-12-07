@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Account frames continue while eligible Platform logins initialize model defaults. */
 import { expect, it, vi, afterEach } from 'vitest'
-import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
 import { apply, type AccountSectionInjected } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })

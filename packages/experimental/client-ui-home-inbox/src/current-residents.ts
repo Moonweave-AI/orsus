@@ -1,8 +1,8 @@
 /** Filter resident rows against the current Space persona authorization. */
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-space'
+import type { ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import type { VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import type {} from '@moonweaveai/cantilune-space'
 
 /**
  * Check that the member may read this resident's current persona in the bound Space.

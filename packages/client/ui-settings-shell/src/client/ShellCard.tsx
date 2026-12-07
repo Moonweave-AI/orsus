@@ -1,8 +1,8 @@
 /** The composed shell and editable command limits. */
 
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import { SettingsForm, SettingsValueField, Tag } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import { SettingsForm, SettingsValueField, Tag } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { ShellCardFace } from './shell-card-controller.ts'
 import css from './ShellCard.module.css'

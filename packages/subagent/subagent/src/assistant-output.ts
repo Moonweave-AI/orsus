@@ -7,11 +7,11 @@
  * select the accumulated assistant text. Selection is independent of the
  * run's stop reason.
  *
- * @module @moonweaveai/dsh-subagent/assistant-output
+ * @module @moonweaveai/cantilune-subagent/assistant-output
  */
 
-import { joinAssistantStreamText, type ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { joinAssistantStreamText, type ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 
 /**
  * Incremental fold of the selection rule, for backends that observe a child's

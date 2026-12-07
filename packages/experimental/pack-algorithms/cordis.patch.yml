@@ -2,10 +2,10 @@
 # and cgroup/time peak RSS), render (for complexity plots), and the pack-algorithms service and skills.
 - insert:
     - id: pack-algorithms-verify
-      name: '@moonweaveai/dsh-experimental-verify'
+      name: '@moonweaveai/cantilune-experimental-verify'
       disabled: !!js "Boolean(ctx.get('verifiers'))"
     - id: pack-algorithms-evolve
-      name: '@moonweaveai/dsh-experimental-evolve'
+      name: '@moonweaveai/cantilune-experimental-evolve'
       disabled: !!js "Boolean(ctx.get('evolve'))"
       config:
         measure:
@@ -26,7 +26,7 @@
           rssWeight: 0.25
           wallClockWeight: 0
     - id: pack-algorithms-render
-      name: '@moonweaveai/dsh-experimental-render'
+      name: '@moonweaveai/cantilune-experimental-render'
       disabled: !!js "Boolean(ctx.get('render'))"
     - id: pack-algorithms
-      name: '@moonweaveai/dsh-experimental-pack-algorithms'
+      name: '@moonweaveai/cantilune-experimental-pack-algorithms'

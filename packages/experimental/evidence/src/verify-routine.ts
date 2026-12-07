@@ -2,11 +2,11 @@
  * Verification routine behind `evidence_verify`: re-fetch URL and file sources, check that cited
  * excerpts are still present and support (or contradict) the claim text, rerun experiment runs,
  * and record the verdict as a status change.
- * @module @moonweaveai/dsh-experimental-evidence/verify-routine
+ * @module @moonweaveai/cantilune-experimental-evidence/verify-routine
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { EvidenceError } from './errors.ts'
 import { RunId, hashContent, type ClaimId, type ClaimStatus, type ContentHash, type LinkRelation, type SourceId, type SourceKind } from './ids.ts'
 import { linkedSources, type LinkedSource } from './links.ts'

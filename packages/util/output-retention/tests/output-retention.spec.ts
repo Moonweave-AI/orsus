@@ -7,7 +7,7 @@ import {
   type RetentionNotice,
   TextRetainer,
   truncateWithoutSplittingSurrogatePair,
-} from '@moonweaveai/dsh-output-retention'
+} from '@moonweaveai/cantilune-output-retention'
 
 /** Decode a RetainedText via a round-trip helper for readable UTF-8 assertions. */
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)

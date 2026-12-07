@@ -3,7 +3,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -25,13 +25,13 @@
 
 - insert:
     - id: evidence
-      name: '@moonweaveai/dsh-experimental-evidence'
+      name: '@moonweaveai/cantilune-experimental-evidence'
     - id: environment-images
-      name: '@moonweaveai/dsh-experimental-environment-images'
+      name: '@moonweaveai/cantilune-experimental-environment-images'
       config:
         catalogPath: !!js process.cwd() + '/images.json'
     - id: docparse-fixture
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       config:
         transport: stdio
         serverName: docparse

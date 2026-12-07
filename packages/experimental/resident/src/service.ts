@@ -1,13 +1,13 @@
 /**
  * Service Definition of `ctx.residents`: the operations other packages call to
  * create, read, amend, and retire resident identities.
- * @module @moonweaveai/dsh-experimental-resident/src/service
+ * @module @moonweaveai/cantilune-experimental-resident/src/service
  */
 
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { CharterProposalId } from './charter-proposal.ts'
-import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/cantilune-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
 import type { ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'

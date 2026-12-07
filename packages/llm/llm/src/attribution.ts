@@ -4,7 +4,7 @@
  * `docs/subsystems/llm-streaming.md#appidentity--app-attribution`.
  *
  * App-attribution vocabulary for provider requests.
- * @module @moonweaveai/dsh-llm/attribution
+ * @module @moonweaveai/cantilune-llm/attribution
  */
 
 import { createRequire } from 'node:module'

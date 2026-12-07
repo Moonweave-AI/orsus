@@ -18,7 +18,7 @@
  * NTFS hard links alias one file object across paths, reads stay unconfined,
  * and a tree another AppContainer tool has ACL'd with a package SID is not
  * readable by the Low-integrity child.
- * @module @moonweaveai/dsh-sandbox-local
+ * @module @moonweaveai/cantilune-sandbox-local
  */
 
 import { spawnSync } from 'node:child_process'
@@ -36,13 +36,13 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import {
   SandboxProvider, SandboxReadDenyUnenforceableError, SandboxUnavailableError, assertReadDenyAbsent, canonicalPath,
-} from '@moonweaveai/dsh-sandbox'
+} from '@moonweaveai/cantilune-sandbox'
 import type {
   ConfinedArgv, ConfinedSandboxMode, HostSecretProtectionStatus, RunnerFailureRule, SandboxEnforcement, SandboxPolicy,
-} from '@moonweaveai/dsh-sandbox'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { AclWriteGrant, assertTempRootOutsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@moonweaveai/dsh-sandbox-windows-acl'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-sandbox'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { AclWriteGrant, assertTempRootOutsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@moonweaveai/cantilune-sandbox-windows-acl'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from './profiles.ts'
 
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -164,7 +164,7 @@ interface AclTempCapability {
 const PLATFORM_CHAINS: Record<string, readonly SelectedRunner['runner'][]> = {
   linux: ['bwrap', 'landlock'],
   darwin: ['seatbelt'],
-  // The Windows restricted-token runner (@moonweaveai/dsh-sandbox-windows-acl):
+  // The Windows restricted-token runner (@moonweaveai/cantilune-sandbox-windows-acl):
   // a sole candidate, selected without a probe — its execution-time refusal
   // fails closed through its stderr signature (windows-acl-run:) and exit 127.
   win32: ['windows-acl'],
@@ -614,9 +614,9 @@ export class LocalSandboxProvider extends SandboxProvider {
   private windowsAclRunnerInvocation(): string[] {
     const override = this.internals.windowsAclRunnerArgs
     if (override !== undefined) return override
-    const builtEntry = this.internals.windowsAclRunnerEntry ?? fileURLToPath(import.meta.resolve('@moonweaveai/dsh-sandbox-windows-acl/runner'))
+    const builtEntry = this.internals.windowsAclRunnerEntry ?? fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-sandbox-windows-acl/runner'))
     if (existsSync(builtEntry)) return [process.execPath, builtEntry]
-    const sourceEntry = fileURLToPath(import.meta.resolve('@moonweaveai/dsh-sandbox-windows-acl/src/runner.ts'))
+    const sourceEntry = fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-sandbox-windows-acl/src/runner.ts'))
     const sourceConfig = fileURLToPath(new URL('../../../../tsconfig.base.json', import.meta.url))
     const registration = `import { register } from ${JSON.stringify(import.meta.resolve('tsx/esm/api'))}; register({ tsconfig: ${JSON.stringify(sourceConfig)} });`
     return [process.execPath, '--import', `data:text/javascript,${encodeURIComponent(registration)}`, sourceEntry]

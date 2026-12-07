@@ -2,20 +2,20 @@
  * The sandbox-escalation API shared by the `write` and `edit` tools: the
  * per-call policy resolution, the advertised escalation fields, and the denial-marker
  * mapping — all delegating the vocabulary and the fail-closed approval
- * sequence to `@moonweaveai/dsh-sandbox` (the same pieces `@moonweaveai/dsh-tool-bash`
+ * sequence to `@moonweaveai/cantilune-sandbox` (the same pieces `@moonweaveai/cantilune-tool-bash`
  * uses), so bash and fs escalate identically. Built ONCE per plugin from
  * `ctx.fs.sandboxMode` (the capability fact — is a confining backend mounted?)
  * and shared by both mutating tools.
  *
- * @module @moonweaveai/dsh-tool-fs/sandbox
+ * @module @moonweaveai/cantilune-tool-fs/sandbox
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import { FsError } from '@moonweaveai/dsh-fs'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import { ESCALATION_TARGETS, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import { FsError } from '@moonweaveai/cantilune-fs'
 
 /** The two escalation arguments a mutating tool may carry (advertised only under a confining backend). */
 export interface FsEscalationArgs {

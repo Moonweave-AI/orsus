@@ -3,7 +3,7 @@ description: "The agent-plane presentation selector for users and maintainers ch
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-agent-tool-presentation
+# @moonweaveai/cantilune-agent-tool-presentation
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Add this row to an agent preset to fix how every agent joined to that preset see
 ### Add the row to a preset
 
 ```yaml
-- name: '@moonweaveai/dsh-agent-tool-presentation'
+- name: '@moonweaveai/cantilune-agent-tool-presentation'
   config:
     mode: ptc
 ```

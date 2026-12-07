@@ -10,9 +10,9 @@ import {
   type CredentialRecordInfo,
   type CredentialRef,
   type ResolvedCredential,
-} from '@moonweaveai/dsh-credentials'
-import { RO_CRATE_CONTEXT, RO_CRATE_DESCRIPTOR_ID, RO_CRATE_SPECIFICATION } from '@moonweaveai/dsh-experimental-evidence'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-credentials'
+import { RO_CRATE_CONTEXT, RO_CRATE_DESCRIPTOR_ID, RO_CRATE_SPECIFICATION } from '@moonweaveai/cantilune-experimental-evidence'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config,
   RELEASE_UPLOAD_TARGETS,

@@ -1,15 +1,15 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AssistantStreamAccumulator, createAssistantMessage, createUserMessage, createSystemMessage, ToolCallId, createMessage } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, Message, TokenUsage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId, SessionSeq, canonicalHeader } from '@moonweaveai/dsh-session'
-import type { EpochHeader, SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import type { TokenMeasurement, TokenMeterConfig } from '@moonweaveai/dsh-token-meter'
+import { AssistantStreamAccumulator, createAssistantMessage, createUserMessage, createSystemMessage, ToolCallId, createMessage } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, Message, TokenUsage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId, SessionSeq, canonicalHeader } from '@moonweaveai/cantilune-session'
+import type { EpochHeader, SessionEvent, SessionSeq as SessionSeqType } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import type { TokenMeasurement, TokenMeterConfig } from '@moonweaveai/cantilune-token-meter'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

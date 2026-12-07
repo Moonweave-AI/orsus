@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { FeedAccountResult } from '@moonweaveai/dsh-feed-collector/types'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { FeedAccountResult } from '@moonweaveai/cantilune-feed-collector/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedAuthorizationLink } from '../src/client/FeedAuthorizationLink.tsx'
 import { en } from '../src/client/locales.ts'

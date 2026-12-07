@@ -2,7 +2,7 @@
  * Rule templates for the two shapes the Automations page and the Projects page create: an owner agent that works
  * on a schedule, and a recurring task. Both build ordinary {@link NewAutomationRule} values, so the service
  * validates, authorizes, and stores them like any other rule.
- * @module @moonweaveai/dsh-experimental-automations/templates
+ * @module @moonweaveai/cantilune-experimental-automations/templates
  */
 
 import type { ScheduleTiming } from './next-fire.ts'

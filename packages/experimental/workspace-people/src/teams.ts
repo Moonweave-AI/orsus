@@ -1,13 +1,13 @@
 /**
  * The `team` and `role` kinds over the organization registry, with the team, role, and assignment actions.
- * @module @moonweaveai/dsh-experimental-workspace-people/teams
+ * @module @moonweaveai/cantilune-experimental-workspace-people/teams
  */
 
-import { CircleId, RoleId, type Circle, type MemberRef, type Role } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, RoleId, type Circle, type MemberRef, type Role } from '@moonweaveai/cantilune-experimental-org'
 import {
   EntityId, type ApplyOutcome, type EntityPatch, type EntitySummary, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { personEntity } from './people.ts'
 import { openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity } from './orgEntities.ts'
 import {

@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
 import SpaceRegistry from '../src/index.ts'
 import {
   UNASSIGNED_MEMBER_KEY, formatMemberValue, legacyAssigneeMembers, matchesMemberFilter, memberGroupKeys, memberRefKey,

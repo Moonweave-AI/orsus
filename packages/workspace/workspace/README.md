@@ -3,7 +3,7 @@ description: "Workspace entity registry (ctx.workspaceRegistry) for hosts choosi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-workspace
+# @moonweaveai/cantilune-workspace
 
 English | [中文](README.zh.md)
 
@@ -36,14 +36,14 @@ Use it when the product shows a persistent workspace surface — a sidebar, sess
 The package needs a session store, a session persistence backend, and the storage rows that keep its records. A minimal composition:
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-persistence-jsonl'
-- name: '@moonweaveai/dsh-storage'
-- name: '@moonweaveai/dsh-storage-json'
-- name: '@moonweaveai/dsh-storage-domain'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-persistence-jsonl'
+- name: '@moonweaveai/cantilune-storage'
+- name: '@moonweaveai/cantilune-storage-json'
+- name: '@moonweaveai/cantilune-storage-domain'
   config:
     backend: json
-- name: '@moonweaveai/dsh-workspace'
+- name: '@moonweaveai/cantilune-workspace'
 ```
 
 With these rows mounted, creating a project shows up in the list immediately and survives a restart; the first start also groups existing sessions by the directory they ran in. If a required peer is missing, the workspace feature stays unavailable until it is mounted.

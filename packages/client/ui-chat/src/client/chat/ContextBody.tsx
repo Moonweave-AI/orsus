@@ -5,10 +5,10 @@
 // even when this UI version has never seen its producer.
 
 import type { ReactNode } from 'react'
-import { JsonBlock } from '@moonweaveai/dsh-client-ui-primitives'
+import { JsonBlock } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import type { ContextMessageNode } from '../contract/snapshot.ts'
-import type { KnownContextForm } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { KnownContextForm } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import css from './ContextBody.module.css'
 
 /** Model-facing text stays bounded at the disclosure, not at the producer. */

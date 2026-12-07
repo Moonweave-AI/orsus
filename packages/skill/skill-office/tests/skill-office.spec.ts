@@ -5,8 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import SkillRegistry from '@moonweaveai/dsh-skill'
-import * as SkillOffice from '@moonweaveai/dsh-skill-office'
+import SkillRegistry from '@moonweaveai/cantilune-skill'
+import * as SkillOffice from '@moonweaveai/cantilune-skill-office'
 import { isSea } from 'node:sea'
 import { execa } from 'execa'
 import { describe, expect, it, vi } from 'vitest'
@@ -69,8 +69,8 @@ describe('bundled Office skills', () => {
       await cp(assets, external, { recursive: true })
       const configPath = join(root, 'cordis.yml')
       await writeFile(configPath, [
-        "- name: '@moonweaveai/dsh-skill'",
-        "- name: '@moonweaveai/dsh-skill-office'",
+        "- name: '@moonweaveai/cantilune-skill'",
+        "- name: '@moonweaveai/cantilune-skill-office'",
         '  config:',
         `    assetRoot: ${JSON.stringify(external)}`,
         '',
@@ -79,8 +79,8 @@ describe('bundled Office skills', () => {
       await ctx.plugin(Loader)
       ctx.loader.builtins.include = Include
       const modules = new Map<string, unknown>([
-        ['@moonweaveai/dsh-skill', SkillRegistry],
-        ['@moonweaveai/dsh-skill-office', SkillOffice],
+        ['@moonweaveai/cantilune-skill', SkillRegistry],
+        ['@moonweaveai/cantilune-skill-office', SkillOffice],
       ])
       ctx.loader.internal = {
         version: 'v2',

@@ -1,15 +1,15 @@
 /**
  * The Host paths that hold Harness secrets and state, for Sessions without a
  * stricter read restriction.
- * @module @moonweaveai/dsh-sandbox-policy/src/host-secrets
+ * @module @moonweaveai/cantilune-sandbox-policy/src/host-secrets
  */
 
 import { join, resolve } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-credentials'
-import { defaultDshHome, resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import type { SandboxReadDenyRequest } from '@moonweaveai/dsh-sandbox'
-import type { Session } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-credentials'
+import { defaultCantiluneHome, legacyDshHome, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import type { SandboxReadDenyRequest } from '@moonweaveai/cantilune-sandbox'
+import type { Session } from '@moonweaveai/cantilune-session'
 
 /**
  * Harness-home entries any Session may read: installed runtimes, user skills,
@@ -30,7 +30,7 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'attachmen
  * @returns the uncanonicalized denial.
  */
 export function hostSecretReadDeny(ctx: Context, session: Session): SandboxReadDenyRequest {
-  const homes = [...new Set([resolveDshHome(), defaultDshHome()])]
+  const homes = [...new Set([resolveDshHome(), defaultCantiluneHome(), legacyDshHome()])]
   const credentials = ctx.get('credentials')
   const workingDirectoryEnv = resolve('.env')
   return {

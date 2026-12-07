@@ -1,11 +1,11 @@
 /**
  * Environment CPU, memory, disk, and egress-decision instruments.
- * @module @moonweaveai/dsh-experimental-otel-genai/environment-metrics
+ * @module @moonweaveai/cantilune-experimental-otel-genai/environment-metrics
  */
 
 import type { Attributes, BatchObservableCallback, Counter, Meter } from '@opentelemetry/api'
-import type { EgressAuditEvent } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { EnvironmentId, EnvironmentService } from '@moonweaveai/dsh-experimental-environment'
+import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
+import type { EnvironmentId, EnvironmentService } from '@moonweaveai/cantilune-experimental-environment'
 
 /** Bytes in one MiB; provider statistics report memory and disk in MiB. */
 const BYTES_PER_MIB = 1024 * 1024

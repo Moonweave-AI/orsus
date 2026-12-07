@@ -4,8 +4,8 @@ import type { Context } from '@moonweaveai/cordis'
 import type {
   CordisInspectProviderManifest, CordisInspectQueryRequest, CordisInspectQueryResolution,
   CordisInspectRequestId, SessionId,
-} from '@moonweaveai/dsh-api-remotes/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Context supplied to a Client inspect provider query. */
 export interface ClientCordisInspectQueryContext {

@@ -4,12 +4,12 @@
  * layer — consumers depend on this package and never touch backends directly.
  * Plugin `Config` is schemastery; record schemas inside domain specs are zod
  * (see `src/spec.ts` for the split rationale).
- * @module @moonweaveai/dsh-storage-domain
+ * @module @moonweaveai/cantilune-storage-domain
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { stageKvMutations, StorageError, storageBackendServiceKey, type KvMigration, type KvUnit } from '@moonweaveai/dsh-storage'
+import { stageKvMutations, StorageError, storageBackendServiceKey, type KvMigration, type KvUnit } from '@moonweaveai/cantilune-storage'
 import { DomainError } from './error.ts'
 import { descriptorOf } from './spec.ts'
 import type { DomainSpec } from './spec.ts'
@@ -28,7 +28,7 @@ export type { Domain, DomainGlobal, DomainGlobalHandleOf, KvTable, DomainTransac
 export { scopedKey, scopedTable, scopedTxTable, unscopeKey } from './scoped.ts'
 export type { ScopedTable, ScopedTransactionTable } from './scoped.ts'
 
-declare module '@moonweaveai/dsh-storage' {
+declare module '@moonweaveai/cantilune-storage' {
   interface StorageForms {
     domain: DomainFacility
   }

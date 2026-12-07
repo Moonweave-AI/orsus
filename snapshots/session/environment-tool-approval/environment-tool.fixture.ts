@@ -1,13 +1,13 @@
 /** Mounts a container-class environment with in-memory providers so the `environment` tool replays without Docker. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
 import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
 import * as environment from '../../../packages/experimental/environment/src/index.ts'
 import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
-import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
 
 export const name = 'environment-tool-fixture'
 

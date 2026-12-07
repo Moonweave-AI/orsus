@@ -1,7 +1,7 @@
 /** Typed watchdog calls over the SDK's standalone Host unary transport. */
 
 import type { ZodType } from 'zod'
-import { createHostUnaryClient } from '@moonweaveai/dsh-sdk-client'
+import { createHostUnaryClient } from '@moonweaveai/cantilune-sdk-client'
 import { WatchdogTransportError } from './errors.ts'
 import { responseSchemas } from './wire.ts'
 import type { WatchdogControlApi, WatchdogHostClient, WatchdogMethod } from './types.ts'

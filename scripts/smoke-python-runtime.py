@@ -272,9 +272,9 @@ def write_advanced_profile_patch(
             },
         },
         {"insert": [
-            {"id": "ptc-runtime", "name": "@moonweaveai/dsh-ptc-runtime-node"},
-            {"id": "cordis-host-runner", "name": "@moonweaveai/dsh-cordis-host-runner"},
-            {"id": "cordis-tool", "name": "@moonweaveai/dsh-tool-cordis"},
+            {"id": "ptc-runtime", "name": "@moonweaveai/cantilune-ptc-runtime-node"},
+            {"id": "cordis-host-runner", "name": "@moonweaveai/cantilune-cordis-host-runner"},
+            {"id": "cordis-tool", "name": "@moonweaveai/cantilune-tool-cordis"},
         ]},
     ])
 
@@ -284,7 +284,7 @@ def write_mcp_patch(root: Path, sessions: Path, server_script: Path) -> Path:
     return write_profile_patch(root, "mcp.patch.yml", sessions, [{
         "insert": [{
             "id": "mcp-fixture",
-            "name": "@moonweaveai/dsh-mcp-client",
+            "name": "@moonweaveai/cantilune-mcp-client",
             "config": {
                 "serverName": "fixture",
                 "transport": "stdio",
@@ -1553,8 +1553,8 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
             "insert": [{"id": "python-sdk-blackbox-plugin", "name": "dsh-python-blackbox-plugin"}],
         }], indent=2))
 
-        dsh = Path(sysconfig.get_path("scripts")) / ("dsh.exe" if IS_WINDOWS else "dsh")
-        environment = {**os.environ, "DSH_HOME": str(dsh_home)}
+        dsh = Path(sysconfig.get_path("scripts")) / ("cantilune.exe" if IS_WINDOWS else "cantilune")
+        environment = {**os.environ, "CANTILUNE_HOME": str(dsh_home), "DSH_HOME": str(dsh_home)}
         installed = subprocess.run(
             [str(dsh), "plugin", "--profile", "sdk", "add", f"file:{plugin}"],
             cwd=root,
@@ -1565,15 +1565,15 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
         )
         if installed.returncode != 0:
             raise AssertionError(
-                f"Python-installed dsh could not add the external profile plugin: "
+                f"Python-installed cantilune could not add the external profile plugin: "
                 f"returncode={installed.returncode} (0x{installed.returncode & 0xffffffff:08x}) "
                 f"stdout={installed.stdout!r} stderr={installed.stderr!r}"
             )
         manifest = json.loads((dsh_home / "profiles" / "sdk" / "package.json").read_text())
         if "dsh-python-blackbox-plugin" not in manifest.get("dependencies", {}):
-            raise AssertionError(f"dsh plugin did not record the external dependency: {manifest}")
-        if "dsh-python-blackbox-plugin" not in manifest["dsh"]["profile"]["bundles"]:
-            raise AssertionError(f"dsh plugin did not activate the external bundle: {manifest}")
+            raise AssertionError(f"cantilune plugin did not record the external dependency: {manifest}")
+        if "dsh-python-blackbox-plugin" not in (manifest.get("cantilune") or manifest.get("dsh"))["profile"]["bundles"]:
+            raise AssertionError(f"cantilune plugin did not activate the external bundle: {manifest}")
 
         harness = CantiluneHarness(
             provider="cantilune-official",
@@ -1630,7 +1630,7 @@ def smoke_sdk_snapshot_mode(
                 "parentSessionId": SNAPSHOT_SESSION_ID, "prompt": SNAPSHOT_WORKFLOW_CHILD_PROMPT,
                 "direct": {"prompt": SNAPSHOT_DIRECT_CHILD_PROMPT, "callId": "advanced-direct-child"},
             }},
-            {"id": "snapshot-message-feedback", "name": "@moonweaveai/dsh-message-feedback",
+            {"id": "snapshot-message-feedback", "name": "@moonweaveai/cantilune-message-feedback",
              "config": {"maxNoteBytes": 1024}},
             {"id": "snapshot-feedback-producer", "name": (
                 Path(__file__).resolve().parent.parent / "snapshots/sdk/text-turn/feedback-producer.mjs"

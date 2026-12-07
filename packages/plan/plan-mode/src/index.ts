@@ -18,31 +18,31 @@
  *
  * See packages/plan/plan-mode/README.md.
  *
- * @module @moonweaveai/dsh-plan-mode
+ * @module @moonweaveai/cantilune-plan-mode
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
-import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import type { Session, UserMessage } from '@moonweaveai/dsh-session'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import { UserQuestionError, type AskUserQuestionAnswer } from '@moonweaveai/dsh-user-questions'
-import type { CommandDefinitionId, CommandId } from '@moonweaveai/dsh-commands'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import type { Session, UserMessage } from '@moonweaveai/cantilune-session'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import { UserQuestionError, type AskUserQuestionAnswer } from '@moonweaveai/cantilune-user-questions'
+import type { CommandDefinitionId, CommandId } from '@moonweaveai/cantilune-commands'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 import type { PlanProjection, PlanUnitState } from './types.ts'
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'plan-mode': { kind: 'plan-mode' } & ContextFormed
   }
 }
 export type * from './types.ts'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * Whether plan mode is in force from this point on: log-only, non-surface,
@@ -228,7 +228,7 @@ export class PlanModeController extends Service {
     // The command child activates only when a command registry is composed.
     ctx.inject(['commands'], (commandCtx) => {
       commandCtx.commands.register({
-        definitionId: brandString<CommandDefinitionId>('@moonweaveai/dsh-plan-mode'),
+        definitionId: brandString<CommandDefinitionId>('@moonweaveai/cantilune-plan-mode'),
         name: 'plan',
         description: 'Enter or leave plan mode',
         input: { hint: '[off|message]', attachments: true },

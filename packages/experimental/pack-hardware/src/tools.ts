@@ -1,9 +1,9 @@
 /**
  * In-process read-only hardware EDA and datasheet tools backed by {@link HardwarePackService}.
- * @module @moonweaveai/dsh-experimental-pack-hardware/tools
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import type { HardwarePackService } from './index.ts'
 
 /** Registered tool name for KiCad ERC/DRC JSON report and BOM CSV checks. */

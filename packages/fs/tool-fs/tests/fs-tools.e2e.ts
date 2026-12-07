@@ -1,10 +1,10 @@
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { fsHarness, waitForIdle } from './harness.ts'
 
 /** Key-gated smoke for a real model driving the local read/write/edit tools. */

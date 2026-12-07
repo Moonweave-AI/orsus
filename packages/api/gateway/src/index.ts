@@ -2,7 +2,7 @@
  * Live Typert Remote dispatch over Cordis Services and registered providers.
  * Unary transport and response envelopes belong to Connection; live Remote
  * streams use the Gateway-owned WebSocket mux.
- * @module @moonweaveai/dsh-api-gateway
+ * @module @moonweaveai/cantilune-api-gateway
  */
 
 import { randomUUID } from 'node:crypto'
@@ -10,13 +10,13 @@ import { Context, Service, symbols } from '@moonweaveai/cordis'
 import type {
   ConnectionRpcAttachment,
   ConnectionRpcHandler,
-} from '@moonweaveai/dsh-client-connection'
-import type { RemoteAccessDecision } from '@moonweaveai/dsh-api-remote-access'
+} from '@moonweaveai/cantilune-client-connection'
+import type { RemoteAccessDecision } from '@moonweaveai/cantilune-api-remote-access'
 import { callResources, eventResources } from './access.ts'
-import { Deque } from '@moonweaveai/dsh-deque'
-import type { WebUpgradeRoute } from '@moonweaveai/dsh-host-webserver'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type {} from '@moonweaveai/dsh-cmdline'
+import { Deque } from '@moonweaveai/cantilune-deque'
+import type { WebUpgradeRoute } from '@moonweaveai/cantilune-host-webserver'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type {} from '@moonweaveai/cantilune-cmdline'
 import z from '@moonweaveai/schemastery'
 export type { TypertGatewayFaultDetails } from './remote-error-codes.ts'
 import {
@@ -34,7 +34,7 @@ import {
   type RemoteMethodMarker,
   type TypertCodec,
   type TypertGatewayBinding,
-} from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-typert-protocol'
 import type {
   InvokeRemoteRequest,
   TypertGateway,

@@ -36,7 +36,7 @@
 | `api-session/records-owner-prompt` | `waterfall` | [`packages/api/session-controller/src/types.ts:729`](../packages/api/session-controller/src/types.ts) | `session-controller` (`waterfall`) | `autonomy`, `taint`, `workspace-comms` |
 | `api-session/removed` | `emit` | [`packages/api/session-controller/src/types.ts:742`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
 | `api-session/status` | `emit` | [`packages/api/session-controller/src/types.ts:749`](../packages/api/session-controller/src/types.ts) | `session-controller` (`emit`) | `remotes` |
-| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:54`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`settings`](../packages/settings/settings) |
+| `app-boot/config-reload` | `emit` | [`packages/boot/app-boot/src/index.ts:56`](../packages/boot/app-boot/src/index.ts) | [`app-boot`](../packages/boot/app-boot) (`emit`) | [`settings`](../packages/settings/settings) |
 | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:153`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `human-inbox`, `remotes` |
 | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | - |
 | `autonomy/allowance-changed` | `emit` | [`packages/experimental/autonomy/src/allowance-types.ts:244`](../packages/experimental/autonomy/src/allowance-types.ts) | `autonomy` (`emit`) | `autonomy`, `workspace-comms` |

@@ -1,6 +1,6 @@
 /** Comment kind: ledger comments as lab comments, anchors, thread edits, resolution, deletion, and undo. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -116,7 +116,7 @@ describe('comments', () => {
     await registry.updatePage(doc, { aclMode: 'restrict' })
     expect(domain.get('comment', EntityId(id), human(member))).toBeUndefined()
     expect(domain.query('comment', {}, human(member)).items).toEqual([])
-    vi.spyOn(registry, 'editComment').mockRejectedValue(Object.assign(new (await import('@moonweaveai/dsh-space')).SpaceRevisionConflictError(doc, 'a', 'b')))
+    vi.spyOn(registry, 'editComment').mockRejectedValue(Object.assign(new (await import('@moonweaveai/cantilune-space')).SpaceRevisionConflictError(doc, 'a', 'b')))
     expect(await domain.act('editComment', { id, text: 'x' }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.changed' } })
   })
 

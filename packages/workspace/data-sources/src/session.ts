@@ -1,10 +1,10 @@
 /** Read-only Session navigation through immutable observation leases; raw tool and system events remain private. */
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { DataAccess, DataAdapter, DataContent, DataFailure, DataObject, DataPage, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree'
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import type { DataAccess, DataAdapter, DataContent, DataFailure, DataObject, DataPage, DataReference, DataResult, DataTarget, DataVersion } from '@moonweaveai/cantilune-data-tree'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/cantilune-session-query'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 
 interface SessionObject { sessionId: string; seq?: number }
 const target = (scopeId: string, objectId: string): DataTarget => ({ sourceKind: 'session', scopeId, objectId })

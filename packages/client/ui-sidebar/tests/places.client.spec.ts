@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import { createPlaces, placesFromHost, MAX_FAVORITES, MAX_RECENT, PLACES_STORAGE_KEY } from '../src/client/places.ts'
 
 const panel = (id: string) => ({ panel: id as MainPanelId, label: id.toUpperCase() })

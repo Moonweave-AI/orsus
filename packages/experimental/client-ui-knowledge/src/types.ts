@@ -1,6 +1,6 @@
 /** Question answers and the log-only record of authorized retrieval. */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 import type { KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -58,7 +58,7 @@ export interface KnowledgeWriteResult {
   readonly pageId: string
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** No current verified Space member. */
     'knowledge/unauthenticated': {}

@@ -5,54 +5,54 @@
 /:
   en: 2ac226df312e5401
   zh: 0ba1ce3c32abf7c2
-/moonweaveai-dsh-experimental-capability-catalog:
-  en: 5d58dd6a43dd8821
-  zh: a1a805f2d7e61a35
-/moonweaveai-dsh-experimental-capability-catalog/summary:
+/moonweaveai-cantilune-experimental-capability-catalog:
+  en: f0517c3429c39091
+  zh: 7213a20a07157c0a
+/moonweaveai-cantilune-experimental-capability-catalog/summary:
   en: 838e4ab48688f3ed
   zh: 03eb22ae551d2341
-/moonweaveai-dsh-experimental-capability-catalog/table-of-contents:
+/moonweaveai-cantilune-experimental-capability-catalog/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-capability-catalog/use-this-package:
+/moonweaveai-cantilune-experimental-capability-catalog/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-capability-catalog/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-capability-catalog/use-this-package/when-to-choose-it:
   en: 7198fe5ba4a92ecf
   zh: c73d4cdd693c7bd5
-/moonweaveai-dsh-experimental-capability-catalog/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-capability-catalog/use-this-package/minimal-configuration:
   en: 62a1edda4e16cecf
   zh: 2b78ee57bf29ee3a
-/moonweaveai-dsh-experimental-capability-catalog/use-this-package/searching-and-reading:
+/moonweaveai-cantilune-experimental-capability-catalog/use-this-package/searching-and-reading:
   en: 446ffd1cc7170b69
   zh: eb1b98bca9669fd7
-/moonweaveai-dsh-experimental-capability-catalog/use-this-package/finding-and-installing:
+/moonweaveai-cantilune-experimental-capability-catalog/use-this-package/finding-and-installing:
   en: 9b795c9970002b86
   zh: 6777ab75a320ece4
-/moonweaveai-dsh-experimental-capability-catalog/understand-the-implementation:
+/moonweaveai-cantilune-experimental-capability-catalog/understand-the-implementation:
   en: 8bf64ceba1e0e964
   zh: efce5469464b9122
-/moonweaveai-dsh-experimental-capability-catalog/further-exploration:
+/moonweaveai-cantilune-experimental-capability-catalog/further-exploration:
   en: 5ea69511591f03c0
   zh: db64ee052435055b
-/moonweaveai-dsh-experimental-capability-catalog/model-experience:
+/moonweaveai-cantilune-experimental-capability-catalog/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog:
+/moonweaveai-cantilune-experimental-capability-catalog/model-experience/capability-catalog:
   en: 4506fa849913b0a0
   zh: 5116024c1ec9200c
-/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/what-the-model-sees:
+/moonweaveai-cantilune-experimental-capability-catalog/model-experience/capability-catalog/what-the-model-sees:
   en: 99b30cca94031de1
   zh: 8caa1f4b193e7466
-/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/token-effect:
+/moonweaveai-cantilune-experimental-capability-catalog/model-experience/capability-catalog/token-effect:
   en: bd1f97d62b3bbd6a
   zh: 105fd79b6acc0840
-/moonweaveai-dsh-experimental-capability-catalog/model-experience/capability-catalog/kv-cache-effect:
+/moonweaveai-cantilune-experimental-capability-catalog/model-experience/capability-catalog/kv-cache-effect:
   en: 3ffd040f3af8bc88
   zh: 0643c69516c53324
-/moonweaveai-dsh-experimental-capability-catalog/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-capability-catalog/known-limitations-and-deferred-work:
   en: 413c6b301f9dd7ae
   zh: 2f4baf98737f0cbd
-/moonweaveai-dsh-experimental-capability-catalog/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-capability-catalog/known-limitations-and-deferred-work/dev-note:
   en: f9cd6efa5eb122cb
   zh: 005dbc8adb8171fd

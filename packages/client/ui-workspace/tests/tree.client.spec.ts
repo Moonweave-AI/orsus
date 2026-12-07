@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
 import type {
   SessionPendingInteraction, SessionStatus, SessionStatusSnapshot,
-} from '@moonweaveai/dsh-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SessionProjectionSnapshot } from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionProjectionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
 import {
   type ArchivedFilter,
   deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, owningGroupKey, owningParentFolder,

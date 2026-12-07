@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-tool-environment",
+  "name": "@moonweaveai/cantilune-experimental-tool-environment",
   "description": "Model tool to inspect, snapshot, restore, change, and forward ports of the bound environment",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,39 +27,39 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/cantilune-mcp-client": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-environment-egress": {
+    "@moonweaveai/cantilune-experimental-environment-egress": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/cantilune-mcp-client": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

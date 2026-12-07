@@ -8,10 +8,10 @@ import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { once } from 'node:events'
 import WebSocket from 'ws'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 // Empty type import: carries the approval package's session-event merge, so
 // the decided-outcome assertion below type-checks against the real union.
-import type {} from '@moonweaveai/dsh-user-approval'
+import type {} from '@moonweaveai/cantilune-user-approval'
 import {
   assertFinalWorkspaceSnapshot, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchFilesystemReplay, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,

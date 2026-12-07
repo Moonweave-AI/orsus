@@ -15,29 +15,29 @@
  * its relative time and its trailing status line. Export discipline:
  * packages/client/AGENTS.md.
  */
-import type {} from '@moonweaveai/dsh-client-product-analytics/client'
+import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { RemoteHostFacts } from '@moonweaveai/dsh-api-remotes/client'
-import type { ISessions, SessionForkError } from '@moonweaveai/dsh-api-session-controller/client'
+import type { RemoteHostFacts } from '@moonweaveai/cantilune-api-remotes/client'
+import type { ISessions, SessionForkError } from '@moonweaveai/cantilune-api-session-controller/client'
 import type {
   IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
-} from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { RemoteEndpoint } from '@moonweaveai/dsh-api-remote-access/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { writeClipboard } from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+} from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { RemoteEndpoint } from '@moonweaveai/cantilune-api-remote-access/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { writeClipboard } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 // Type-only: pulls the Controller service merges.
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type {} from '@moonweaveai/cantilune-api-workspace-controller/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
 // Type-only: pulls the Session root standard-hook merge.
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import {
   type ArchiveSessionInjected, type ForkSessionInjected, headerMenuOpenStateFactory, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
@@ -78,7 +78,7 @@ export type {
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface GlobalStandardProps {
     /** Selector hook over the pure Workspace Controller snapshot. */
     useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>
@@ -92,7 +92,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     workspaceOperation: unknown
   }

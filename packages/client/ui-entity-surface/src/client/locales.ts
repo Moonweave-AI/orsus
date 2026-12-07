@@ -1,6 +1,6 @@
 /** Localized dictionaries for the polymorphic entity surface plugin (`entity-surface`). */
 
-import type {} from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'entity-surface'
@@ -19,7 +19,7 @@ export const zh = {
 /** Key union for the `entity-surface` locale namespace. */
 export type EntitySurfaceKey = keyof typeof zh
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Polymorphic entity surface copy. */
     'entity-surface': EntitySurfaceKey

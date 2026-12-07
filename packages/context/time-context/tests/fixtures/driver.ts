@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Test driver that sends two turns through one Headless Loader composition. */
 
-import { resolveConfigPath } from '@moonweaveai/dsh-app-boot'
-import { runFixtureTurn } from '@moonweaveai/dsh-loader-smoke'
+import { resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
+import { runFixtureTurn } from '@moonweaveai/cantilune-loader-smoke'
 import { bootProductionProfile } from '../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

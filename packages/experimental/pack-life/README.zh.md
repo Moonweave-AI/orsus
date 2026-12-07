@@ -3,7 +3,7 @@ description: "领域包 life：四个生活角色模板、九个生活职责模�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-life
+# @moonweaveai/cantilune-experimental-pack-life
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于跟踪账单和订阅并准备购买的常驻智能体。在其 Host 同时挂载 `tools`、`residents` 以及带知识插件的工作空间域的智能体配置中挂载 `@moonweaveai/dsh-experimental-pack-life`。`heartbeat`、`autonomy` 和技能加载器是可选的：挂载后各自添加对应部分。在 `@moonweaveai/dsh-experimental-bench` 的 `suites` 中列出 `@moonweaveai/dsh-experimental-pack-life/suite` 来度量该包。
+适用于跟踪账单和订阅并准备购买的常驻智能体。在其 Host 同时挂载 `tools`、`residents` 以及带知识插件的工作空间域的智能体配置中挂载 `@moonweaveai/cantilune-experimental-pack-life`。`heartbeat`、`autonomy` 和技能加载器是可选的：挂载后各自添加对应部分。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-life/suite` 来度量该包。
 
 ### 能力表
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 | 模型工具 | `src/ledger/tools.ts`、`src/commerce/checkout.ts` | `ledger_import`、`ledger_review`、`commerce_checkout` |
 | 自主性类别 | `src/index.ts` | 暂存为 `commerce-stage`，购买控件为 `purchase-confirm`（永不允许） |
 | 技能 | `skills/commerce-staging` | 暂存流程 |
-| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 挂载 `@moonweaveai/dsh-experimental-pack-life` |
+| 原子能力、MCP 服务器、预设 | `cordis.patch.yml` | 挂载 `@moonweaveai/cantilune-experimental-pack-life` |
 | 系统工具 | `image/Dockerfile` | 暂无 |
 | 评测套件 | `eval/`、`src/suite.ts` | 同步清单加载器（无模块顶层 await）、涵盖 `proactive-internal`（10）、`pi-bench`（8）和 `proagentbench`（7）的 25 项确定性无密钥任务、按子集评分器，以及 `createLifePackRunner` / `evaluateLifePackSuite` |
 | 市场清单描述符 | `eval/market.json`、`src/market.ts` | 带类型的 `LIFE_PACK_MARKET_LISTING`，声明发布者、版本、摘要固定镜像引用、动作类别权限（`read`、`write-domain`、`commerce-stage`；永不含 `trade`、`payment`、`transfer`、`purchase-confirm`）、技能、角色/职责模板和最新评测结论 |

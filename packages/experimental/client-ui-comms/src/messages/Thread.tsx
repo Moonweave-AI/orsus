@@ -6,7 +6,7 @@ import {
   IconPinOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconStopFillRegular,
   IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, fileSizeText, lab,
   type MarkdownLabels,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'

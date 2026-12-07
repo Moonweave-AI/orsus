@@ -5,51 +5,51 @@
 /:
   en: fe16836afda4a161
   zh: f8357b355323eff7
-/moonweaveai-dsh-session-turn-outline:
-  en: 0a5da01a2f72c331
-  zh: 36009bc7e47db022
-/moonweaveai-dsh-session-turn-outline/summary:
+/moonweaveai-cantilune-session-turn-outline:
+  en: 9949378ff1c91f65
+  zh: 17b3bd8d25a3cd68
+/moonweaveai-cantilune-session-turn-outline/summary:
   en: 6e52b4d6489aa252
   zh: d4c91b36c0878575
-/moonweaveai-dsh-session-turn-outline/table-of-contents:
+/moonweaveai-cantilune-session-turn-outline/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-session-turn-outline/use-this-package:
+/moonweaveai-cantilune-session-turn-outline/use-this-package:
   en: 9d92d2e62ad0d988
   zh: 28f8135f75df3e49
-/moonweaveai-dsh-session-turn-outline/use-this-package/composition:
+/moonweaveai-cantilune-session-turn-outline/use-this-package/composition:
   en: 1ff253c3946b4ebe
   zh: 103f66630a01e5f8
-/moonweaveai-dsh-session-turn-outline/use-this-package/what-an-entry-means:
+/moonweaveai-cantilune-session-turn-outline/use-this-package/what-an-entry-means:
   en: faf6f2af56847bd3
   zh: fdf0e21dccde33d5
-/moonweaveai-dsh-session-turn-outline/use-this-package/failures-and-recovery:
+/moonweaveai-cantilune-session-turn-outline/use-this-package/failures-and-recovery:
   en: cdfa6afebdb1926a
   zh: d762a515be9de75f
-/moonweaveai-dsh-session-turn-outline/understand-the-implementation:
+/moonweaveai-cantilune-session-turn-outline/understand-the-implementation:
   en: 80781d65311976eb
   zh: 81979840fc59851f
-/moonweaveai-dsh-session-turn-outline/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-session-turn-outline/understand-the-implementation/design-concept:
   en: a20da800a1fbe258
   zh: 7123399bb8d80806
-/moonweaveai-dsh-session-turn-outline/understand-the-implementation/source-map:
+/moonweaveai-cantilune-session-turn-outline/understand-the-implementation/source-map:
   en: 819a644c4681b4f8
   zh: 0f02af23ab8f59ea
-/moonweaveai-dsh-session-turn-outline/understand-the-implementation/fold-rules:
+/moonweaveai-cantilune-session-turn-outline/understand-the-implementation/fold-rules:
   en: ac64b54bd3d619a1
   zh: 4f33bdf2693179a6
-/moonweaveai-dsh-session-turn-outline/further-exploration:
+/moonweaveai-cantilune-session-turn-outline/further-exploration:
   en: 39e2876d4cea3c71
   zh: 55916dda642538dc
-/moonweaveai-dsh-session-turn-outline/model-experience:
+/moonweaveai-cantilune-session-turn-outline/model-experience:
   en: 3cef0269156479b3
   zh: 6a34895207d2c583
-/moonweaveai-dsh-session-turn-outline/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-session-turn-outline/model-experience/kv-cache-effect:
   en: 47f982e326fe77fd
   zh: c2241315dc0c89c9
-/moonweaveai-dsh-session-turn-outline/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-session-turn-outline/known-limitations-and-deferred-work:
   en: a304c63504adf171
   zh: 8a76e726962c6fa4
-/moonweaveai-dsh-session-turn-outline/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-session-turn-outline/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

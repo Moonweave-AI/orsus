@@ -5,43 +5,43 @@ const CLIENT_FACE_INCLUDE: readonly string[] = []
 
 /** Packages exempted from automatic Client/Host treatment despite declaring `dsh.client`. */
 const CLIENT_FACE_EXCLUDE: readonly string[] = [
-  '@moonweaveai/dsh-api-session-controller',
-  '@moonweaveai/dsh-api-workspace-controller',
+  '@moonweaveai/cantilune-api-session-controller',
+  '@moonweaveai/cantilune-api-workspace-controller',
 ]
 
 /** Host-only packages whose peer relays are deliberately flattened. */
 const HOST_DEPENDENCY_PACKAGES: readonly string[] = [
-  '@moonweaveai/dsh-llm',
-  '@moonweaveai/dsh-session',
+  '@moonweaveai/cantilune-llm',
+  '@moonweaveai/cantilune-session',
 ]
 
 /** Required Cordis services whose Host imports are type-only. */
 const REQUIRED_SERVICE_PEERS = {
-  '@moonweaveai/dsh-api-terminal-controller': ['@moonweaveai/dsh-subprocess'],
+  '@moonweaveai/cantilune-api-terminal-controller': ['@moonweaveai/cantilune-subprocess'],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 
 /** Development-only package relationships not represented by source imports. */
 const CONFIGURATION_ONLY_DEV_DEPENDENCIES = {
-  '@moonweaveai/dsh-client-locale': ['@moonweaveai/dsh-api-remotes'],
-  '@moonweaveai/dsh-client-ui-conversation': [
-    '@moonweaveai/dsh-api-remotes',
-    '@moonweaveai/dsh-client-ui-workspace',
+  '@moonweaveai/cantilune-client-locale': ['@moonweaveai/cantilune-api-remotes'],
+  '@moonweaveai/cantilune-client-ui-conversation': [
+    '@moonweaveai/cantilune-api-remotes',
+    '@moonweaveai/cantilune-client-ui-workspace',
   ],
-  '@moonweaveai/dsh-client-ui-model-selection': ['@moonweaveai/dsh-client-ui-input-trigger'],
-  '@moonweaveai/dsh-client-ui-sidebar': ['@moonweaveai/dsh-client-ui-workspace'],
-  '@moonweaveai/dsh-client-ui-subagent': ['@moonweaveai/dsh-client-ui-input-trigger'],
-  '@moonweaveai/dsh-client-ui-theme': ['@moonweaveai/dsh-api-remotes'],
-  '@moonweaveai/dsh-client-ui-tool': ['@moonweaveai/dsh-api-remotes'],
+  '@moonweaveai/cantilune-client-ui-model-selection': ['@moonweaveai/cantilune-client-ui-input-trigger'],
+  '@moonweaveai/cantilune-client-ui-sidebar': ['@moonweaveai/cantilune-client-ui-workspace'],
+  '@moonweaveai/cantilune-client-ui-subagent': ['@moonweaveai/cantilune-client-ui-input-trigger'],
+  '@moonweaveai/cantilune-client-ui-theme': ['@moonweaveai/cantilune-api-remotes'],
+  '@moonweaveai/cantilune-client-ui-tool': ['@moonweaveai/cantilune-api-remotes'],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 
 /** Workspace packages whose complete runtime surface is safe across duplicate installations. */
 const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
-  '@moonweaveai/dsh-brand',
-  '@moonweaveai/dsh-lazy-require',
-  '@moonweaveai/dsh-typert-protocol',
-  '@moonweaveai/dsh-util-code-language',
-  '@moonweaveai/dsh-util-crypto',
-  '@moonweaveai/dsh-util-values',
+  '@moonweaveai/cantilune-brand',
+  '@moonweaveai/cantilune-lazy-require',
+  '@moonweaveai/cantilune-typert-protocol',
+  '@moonweaveai/cantilune-util-code-language',
+  '@moonweaveai/cantilune-util-crypto',
+  '@moonweaveai/cantilune-util-values',
 ]
 
 /**
@@ -51,11 +51,11 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
  * prominent heading in the pull request description.
  */
 const SAFE_HOST_DEPENDENCY_EXPORTS = {
-  '@moonweaveai/dsh-credentials': ['credentialKey'],
-  '@moonweaveai/dsh-deque': ['Deque'],
-  '@moonweaveai/dsh-llm': ['callConfigEquals'],
-  '@moonweaveai/dsh-session-format': ['sessionFormatLogFilename'],
-  '@moonweaveai/dsh-timeout': ['MAX_TIMER_DELAY_MS'],
+  '@moonweaveai/cantilune-credentials': ['credentialKey'],
+  '@moonweaveai/cantilune-deque': ['Deque'],
+  '@moonweaveai/cantilune-llm': ['callConfigEquals'],
+  '@moonweaveai/cantilune-session-format': ['sessionFormatLogFilename'],
+  '@moonweaveai/cantilune-timeout': ['MAX_TIMER_DELAY_MS'],
   '@moonweaveai/schemastery': ['default'],
 } as const satisfies HostDependencyExports
 
@@ -66,46 +66,46 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
  */
 const PEER_REQUIRED_HOST_EXPORTS = {
   // `instanceof` checks need automations' own class instance.
-  '@moonweaveai/dsh-experimental-automations': [
+  '@moonweaveai/cantilune-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
-  '@moonweaveai/dsh-experimental-human-inbox': ['InboxItemId'],
-  '@moonweaveai/dsh-experimental-human-inbox/types': [
+  '@moonweaveai/cantilune-experimental-human-inbox': ['InboxItemId'],
+  '@moonweaveai/cantilune-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
   ],
-  '@moonweaveai/dsh-experimental-memory': ['FactId'],
-  '@moonweaveai/dsh-experimental-objectives': [
+  '@moonweaveai/cantilune-experimental-memory': ['FactId'],
+  '@moonweaveai/cantilune-experimental-objectives': [
     'CheckInId', 'KeyResultBound', 'KeyResultId', 'LinkedProjectId', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE',
     'MAX_UNIT_CHARS', 'ObjectiveId', 'ObjectivesAuthorityDenied', 'ObjectivesInvalid', 'ObjectivesLimitExceeded',
   ],
-  '@moonweaveai/dsh-experimental-resident': ['ResidentId'],
-  '@moonweaveai/dsh-experimental-resident/types': ['ResidentId'],
-  '@moonweaveai/dsh-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
+  '@moonweaveai/cantilune-experimental-resident': ['ResidentId'],
+  '@moonweaveai/cantilune-experimental-resident/types': ['ResidentId'],
+  '@moonweaveai/cantilune-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
   // `instanceof` checks need the translator's own class instance.
-  '@moonweaveai/dsh-experimental-translator': ['TranslationError'],
-  '@moonweaveai/dsh-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
-  '@moonweaveai/dsh-host-webserver': ['isLoopbackHost'],
-  '@moonweaveai/dsh-llm/brand': ['ToolCallId'],
+  '@moonweaveai/cantilune-experimental-translator': ['TranslationError'],
+  '@moonweaveai/cantilune-experimental-workspace-domain': ['EntityId', 'WorkspaceActionInvalid', 'WorkspaceKindUnknown'],
+  '@moonweaveai/cantilune-host-webserver': ['isLoopbackHost'],
+  '@moonweaveai/cantilune-llm/brand': ['ToolCallId'],
   // The tunnel speaks the relay protocol of the installed mcp-client peer.
-  '@moonweaveai/dsh-mcp-client': ['RelayTunnel'],
+  '@moonweaveai/cantilune-mcp-client': ['RelayTunnel'],
   // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
-  '@moonweaveai/dsh-remote-helper': [
+  '@moonweaveai/cantilune-remote-helper': [
     'RemoteOperationError', 'entriesSchema', 'infoSchema', 'targetSchema', 'writeResultSchema',
   ],
-  '@moonweaveai/dsh-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
-  '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
-  '@moonweaveai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],
-  '@moonweaveai/dsh-session-query': ['SessionQueryError'],
+  '@moonweaveai/cantilune-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
+  '@moonweaveai/cantilune-session': ['SESSION_FORMAT_VERSION', 'SessionId'],
+  '@moonweaveai/cantilune-session-persistence': ['SessionPersistenceNotFoundError'],
+  '@moonweaveai/cantilune-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
-  '@moonweaveai/dsh-space': [
+  '@moonweaveai/cantilune-space': [
     'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'accountOwnerPrincipalId', 'pageMutationRevision',
     'resolvePeerLogin', 'spacePublicDocuments',
   ],
-  '@moonweaveai/dsh-space/references': ['contentReferenceLink'],
-  '@moonweaveai/dsh-storage-domain': ['defineDomain', 'domainTable'],
+  '@moonweaveai/cantilune-space/references': ['contentReferenceLink'],
+  '@moonweaveai/cantilune-storage-domain': ['defineDomain', 'domainTable'],
   // The view runs its relays on the installed remote-helper subprocess runtime, which owns the helper's process table.
-  '@moonweaveai/dsh-subprocess-remote-helper': ['default'],
-  '@moonweaveai/dsh-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
+  '@moonweaveai/cantilune-subprocess-remote-helper': ['default'],
+  '@moonweaveai/cantilune-util-time': ['MAX_CLOCK_DELAY_MS', 'systemClock'],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */

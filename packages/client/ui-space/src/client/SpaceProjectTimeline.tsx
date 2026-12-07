@@ -2,7 +2,7 @@
 import { appLocale } from './format-locale.ts'
 import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button, Tooltip, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
-  IconChevronDownOutlineRegular, IconChecklistOutlineRegular, IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+  IconChevronDownOutlineRegular, IconChecklistOutlineRegular, IconGoalOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { ProjectMap, ProjectMapNode } from './project-map.ts'
 import { projectNodeStatus } from './project-map-labels.ts'

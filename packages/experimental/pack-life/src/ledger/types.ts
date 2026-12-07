@@ -1,11 +1,11 @@
 /**
  * Vocabulary of the bills ledger: entries, sources, import requests, and heartbeat findings.
- * @module @moonweaveai/dsh-experimental-pack-life/ledger/types
+ * @module @moonweaveai/cantilune-experimental-pack-life/ledger/types
  */
 
 import { createHash } from 'node:crypto'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { brandString } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type { SlashDateOrder } from '../money.ts'
 
 /** Stable identity of one ledger entry; the same purchase imported twice has the same id. */

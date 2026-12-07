@@ -1,6 +1,6 @@
 /** Read followed Slack threads from public channels in the signed-in workspace. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const SLACK = 'https://app.slack.com'

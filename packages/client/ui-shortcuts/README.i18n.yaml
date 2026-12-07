@@ -5,33 +5,33 @@
 /:
   en: 425afaf83c04db08
   zh: d9e6db1541ba0911
-/moonweaveai-dsh-client-ui-shortcuts:
-  en: f9c3b8bc88d405a9
-  zh: 6267e4fe9ed83ce6
-/moonweaveai-dsh-client-ui-shortcuts/summary:
+/moonweaveai-cantilune-client-ui-shortcuts:
+  en: dc96dad4988900cf
+  zh: 9ad526a92a452640
+/moonweaveai-cantilune-client-ui-shortcuts/summary:
   en: 615bf596ec619fce
   zh: 061dd117e5446a83
-/moonweaveai-dsh-client-ui-shortcuts/table-of-contents:
+/moonweaveai-cantilune-client-ui-shortcuts/table-of-contents:
   en: d152484eb41ac6b4
   zh: 0cd57b7b8d8c9b59
-/moonweaveai-dsh-client-ui-shortcuts/use-this-package:
+/moonweaveai-cantilune-client-ui-shortcuts/use-this-package:
   en: 84a109505e902f0a
   zh: 87053c34cf4da672
-/moonweaveai-dsh-client-ui-shortcuts/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-shortcuts/understand-the-implementation:
   en: f56f2610e7258825
   zh: 249d7cdd55c57166
-/moonweaveai-dsh-client-ui-shortcuts/further-exploration:
+/moonweaveai-cantilune-client-ui-shortcuts/further-exploration:
   en: 8fe02ef5221e434d
   zh: 3aabfcfeb6d49a0e
-/moonweaveai-dsh-client-ui-shortcuts/model-experience:
+/moonweaveai-cantilune-client-ui-shortcuts/model-experience:
   en: 3120df665299c634
   zh: e2dc75ed76d271bc
-/moonweaveai-dsh-client-ui-shortcuts/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-shortcuts/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: a0e9f8d52b4b62ee
-/moonweaveai-dsh-client-ui-shortcuts/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-shortcuts/known-limitations-and-deferred-work:
   en: 4c1ee388c3bbb5b0
   zh: f3e5d73036a449b5
-/moonweaveai-dsh-client-ui-shortcuts/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-shortcuts/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

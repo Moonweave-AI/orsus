@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-agent-default-model",
+  "name": "@moonweaveai/cantilune-agent-default-model",
   "description": "Default model selection shared by Agent entry points",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,17 +30,17 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-config-editor": "workspace:*"
+    "@moonweaveai/cantilune-config-editor": "workspace:*"
   },
   "peerDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-settings": "workspace:*"
+    "@moonweaveai/cantilune-settings": "workspace:*"
   }
 }

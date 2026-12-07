@@ -1,31 +1,31 @@
 /**
  * Host-side takeover state: which Sessions have a human in control of their environment, the logged start and return
  * records, and the gate that holds the Agent's tool calls until control returns.
- * @module @moonweaveai/dsh-experimental-client-ui-environment-view/takeover
+ * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/takeover
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type {
   EnvironmentExclusiveInputLease,
   EnvironmentId,
   EnvironmentInputLeaseToken,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import type { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
 import type { EnvironmentTakeoverData, EnvironmentTakeoverReturnedData, EnvironmentTakeoverReturnReason } from './session-events.ts'
 import { registerTakeoverSummaryContext } from './summary-context.ts'
 import type { TakeoverId, TakeoverView, ViewId, ViewSurface } from './types.ts'
 import './session-events.ts'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-session-projection'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-session-projection'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

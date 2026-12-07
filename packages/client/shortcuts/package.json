@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-shortcuts",
+  "name": "@moonweaveai/cantilune-client-shortcuts",
   "description": "Application keyboard command registry and physical-key routing",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,10 +30,10 @@
     },
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-locale"
+        "@moonweaveai/cantilune-client-locale"
       ],
       "platform": "web"
     }
@@ -48,12 +48,12 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*"
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*"
   },
   "files": [
     "locale/*.json",
@@ -63,8 +63,8 @@
     "lib/types/**/*.d.ts"
   ],
   "dependencies": {
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-crypto": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   }
 }

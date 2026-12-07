@@ -5,57 +5,57 @@
 /:
   en: 4eec789dd6a2fe99
   zh: 9d0b2a9b6f89365c
-/moonweaveai-dsh-experimental-media-cloud:
-  en: 1ddd2acea11eedd1
-  zh: 19ca41a9c58a3724
-/moonweaveai-dsh-experimental-media-cloud/summary:
-  en: 91791045372a8d15
-  zh: 484167dcb2f9caa1
-/moonweaveai-dsh-experimental-media-cloud/table-of-contents:
+/moonweaveai-cantilune-experimental-media-cloud:
+  en: 9f9b96e7067975a1
+  zh: 47b483bb1c61c7e9
+/moonweaveai-cantilune-experimental-media-cloud/summary:
+  en: 10d540936bcf1bec
+  zh: bbe5ef18f8cbfe12
+/moonweaveai-cantilune-experimental-media-cloud/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-media-cloud/use-this-package:
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-media-cloud/use-this-package/when-to-choose-it:
-  en: 8bee01778ef9d3a5
-  zh: cce2ea8bba0f600e
-/moonweaveai-dsh-experimental-media-cloud/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package/when-to-choose-it:
+  en: a5dc7d3594902d27
+  zh: 7e67e82f8b5c129c
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package/minimal-configuration:
   en: 05c13ce29b6abcbf
   zh: 53fee340ef3ea9bf
-/moonweaveai-dsh-experimental-media-cloud/use-this-package/credentials:
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package/credentials:
   en: 2109d24eab2ce80f
   zh: 64529898c325c120
-/moonweaveai-dsh-experimental-media-cloud/use-this-package/failures:
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package/failures:
   en: 02f3f5621b2474cd
   zh: 9b3706874b0c994f
-/moonweaveai-dsh-experimental-media-cloud/use-this-package/recorded-tests:
+/moonweaveai-cantilune-experimental-media-cloud/use-this-package/recorded-tests:
   en: 9d839d1a8bef1f9c
   zh: 54c7b5c3c66b43be
-/moonweaveai-dsh-experimental-media-cloud/understand-the-implementation:
+/moonweaveai-cantilune-experimental-media-cloud/understand-the-implementation:
   en: b9176250ec62628e
   zh: d6b597ef26407c3c
-/moonweaveai-dsh-experimental-media-cloud/further-exploration:
+/moonweaveai-cantilune-experimental-media-cloud/further-exploration:
   en: 38ef1f84cb05aa97
   zh: 3aee1a6e82fbcef3
-/moonweaveai-dsh-experimental-media-cloud/model-experience:
+/moonweaveai-cantilune-experimental-media-cloud/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-media-cloud/model-experience/hosted-media-providers:
+/moonweaveai-cantilune-experimental-media-cloud/model-experience/hosted-media-providers:
   en: 6aa3f3a4a396020d
   zh: 5942915cf309c59e
-/moonweaveai-dsh-experimental-media-cloud/model-experience/hosted-media-providers/what-the-model-sees:
+/moonweaveai-cantilune-experimental-media-cloud/model-experience/hosted-media-providers/what-the-model-sees:
   en: 4497c9ffce88982f
   zh: 0ac177207e3b1886
-/moonweaveai-dsh-experimental-media-cloud/model-experience/hosted-media-providers/token-effect:
+/moonweaveai-cantilune-experimental-media-cloud/model-experience/hosted-media-providers/token-effect:
   en: a78b4648f25b75ea
   zh: dba0dde13dfbb8ec
-/moonweaveai-dsh-experimental-media-cloud/model-experience/hosted-media-providers/kv-cache-effect:
+/moonweaveai-cantilune-experimental-media-cloud/model-experience/hosted-media-providers/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: a92b788fcc8c3978
-/moonweaveai-dsh-experimental-media-cloud/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-media-cloud/known-limitations-and-deferred-work:
   en: 787f4f869e042475
   zh: c113039dd9ac1ce1
-/moonweaveai-dsh-experimental-media-cloud/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-media-cloud/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: bf458931352ca2bf

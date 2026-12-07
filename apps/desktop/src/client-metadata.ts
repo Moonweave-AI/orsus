@@ -1,5 +1,5 @@
 /** Desktop client identity for one Platform account call. */
-import type { AccountClientMetadata } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountClientMetadata } from '@moonweaveai/cantilune-cantilune-account/types'
 
 /**
  * Read the client build version inlined by the Desktop build.

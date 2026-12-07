@@ -19,7 +19,7 @@
 import { Fragment, createElement, useCallback, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import clsx from 'clsx'
-import { parseEntityUri, scanEntityRefs } from '@moonweaveai/dsh-entity-ref/types'
+import { parseEntityUri, scanEntityRefs } from '@moonweaveai/cantilune-entity-ref/types'
 import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
@@ -96,7 +96,7 @@ function vocabularyImageUrl(url: string): string | undefined {
   try {
     const protocol = new URL(url).protocol
     return protocol === 'http:' || protocol === 'https:' || protocol === 'blob:' || protocol === 'data:'
-      || url.startsWith('dsh-app://app/api/file?')
+      || url.startsWith('cantilune-app://app/api/file?')
       ? url
       : undefined
   } catch {
@@ -389,7 +389,7 @@ function renderTextWithEntities(
   key: Key,
   context: MarkdownRenderContext,
 ): ReactNode {
-  const matches = (value.includes('dsh://') || value.includes('[[') || /\b(?:CAN-\d+|doc:|db:|goal:|proj:|run:|session:|person:|agent:|file:)/u.test(value))
+  const matches = (value.includes('cantilune://') || value.includes('dsh://') || value.includes('[[') || /\b(?:CAN-\d+|doc:|db:|goal:|proj:|run:|session:|person:|agent:|file:)/u.test(value))
     ? scanEntityRefs(value)
     : []
   if (matches.length === 0) {
@@ -444,7 +444,7 @@ function standaloneEntityEmbed(node: Md.Paragraph): {
   if (node.children.length !== 1) return undefined
   const only = node.children[0]
   if (only === undefined) return undefined
-  if (only.type === 'link' && only.url.startsWith('dsh://')) {
+  if (only.type === 'link' && (only.url.startsWith('cantilune://') || only.url.startsWith('dsh://'))) {
     const parsed = parseEntityUri(only.url)
     if (parsed === undefined) return undefined
     const labelText = only.children
@@ -462,7 +462,7 @@ function standaloneEntityEmbed(node: Md.Paragraph): {
   }
   if (only.type === 'text') {
     const trimmed = only.value.trim()
-    if (!trimmed.startsWith('dsh://') && !trimmed.startsWith('[[') && !trimmed.startsWith('![[')) return undefined
+    if (!trimmed.startsWith('cantilune://') && !trimmed.startsWith('dsh://') && !trimmed.startsWith('[[') && !trimmed.startsWith('![[')) return undefined
     const matches = scanEntityRefs(trimmed, { includeShorthand: false })
     if (matches.length === 1 && matches[0] !== undefined && matches[0].start === 0 && matches[0].end === trimmed.length) {
       const ref = matches[0].ref
@@ -577,7 +577,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
     case 'table':
       return renderTable(node, key, context)
     case 'link': {
-      if (context.entitySurface != null && node.url.startsWith('dsh://')) {
+      if (context.entitySurface != null && (node.url.startsWith('cantilune://') || node.url.startsWith('dsh://'))) {
         const parsed = parseEntityUri(node.url)
         if (parsed !== undefined) {
           const labelText = node.children

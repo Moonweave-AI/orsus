@@ -5,11 +5,11 @@
  * observed-state policy stay in consumer and policy plugins; `editText`
  * remains here so version check, literal match, and rewrite share one critical
  * section.
- * @module @moonweaveai/dsh-fs
+ * @module @moonweaveai/cantilune-fs
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
 import { FsError } from './types.ts'
 import type {
   FsDirEntry,
@@ -109,7 +109,7 @@ export abstract class FileSystem extends Service {
    * `undefined` when it does not confine at all — the capability fact the tool
    * layer reads to advertise the escalation fields honestly (mirrors
    * `ShellExecutor.sandboxMode`). The base class and the bare local backend
-   * report `undefined`; a sandboxing backend (`@moonweaveai/dsh-fs-sandbox`)
+   * report `undefined`; a sandboxing backend (`@moonweaveai/cantilune-fs-sandbox`)
    * overrides it with the deployment default. A session override may make the
    * effective mode narrower or wider, so strict escalation widening is checked
    * per call rather than encoded in this default-relative fact.

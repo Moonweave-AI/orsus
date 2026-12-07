@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-settings",
+  "name": "@moonweaveai/cantilune-settings",
   "description": "Abstract user-settings seam (ctx.settings) for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,24 +35,24 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@moonweaveai/cordis-plugin-timer": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-hmr": "workspace:*",
-    "@moonweaveai/dsh-agent-default-model": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-hmr": "workspace:*",
+    "@moonweaveai/cantilune-agent-default-model": "workspace:*",
     "yaml": "^2.8.1"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-config-editor": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-config-editor": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cosmokit": "workspace:~",
     "yaml": "^2.8.1"

@@ -1,10 +1,10 @@
 /**
  * Service Definition for combined session-history reads, traces, filters, and full-text search.
  *
- * @module @moonweaveai/dsh-session-query
+ * @module @moonweaveai/cantilune-session-query
  */
 
-import { currentSessionMessageProjections } from '@moonweaveai/dsh-session-format-catalog/message-projections'
+import { currentSessionMessageProjections } from '@moonweaveai/cantilune-session-format-catalog/message-projections'
 import { Context, Service } from '@moonweaveai/cordis'
 import {
   Session,
@@ -12,9 +12,9 @@ import {
   snapshotSessionEvent,
   type SessionId,
   type SessionSeq as SessionSeqType,
-} from '@moonweaveai/dsh-session'
-import { foldSessionTitle } from '@moonweaveai/dsh-session-title'
-import type { SessionTitleSnapshot } from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-session'
+import { foldSessionTitle } from '@moonweaveai/cantilune-session-title'
+import type { SessionTitleSnapshot } from '@moonweaveai/cantilune-session-title'
 import type {
   SessionEventResultFilter,
   SessionEventSearchPage,

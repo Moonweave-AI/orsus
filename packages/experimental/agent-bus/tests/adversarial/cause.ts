@@ -1,7 +1,7 @@
 /** Record a delivered envelope as the cause of a session turn. */
 
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { SessionSeq, type SessionId } from '@moonweaveai/dsh-session'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session'
 import { memberKey } from '../../src/frame.ts'
 import type { AgentBusService, BusEnvelope } from '../../src/types.ts'
 

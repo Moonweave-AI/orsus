@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { MediaError, validateProvider, type ProviderEditRequest, type ProviderGenerateRequest, type ProviderImageInput } from '@moonweaveai/dsh-experimental-media'
+import { MediaError, validateProvider, type ProviderEditRequest, type ProviderGenerateRequest, type ProviderImageInput } from '@moonweaveai/cantilune-experimental-media'
 import type { ChannelOpener, ComfyChannel } from '../src/channel.ts'
 import { createComfyProvider, type ComfyProvider, type ProviderOptions } from '../src/provider.ts'
 import { BUNDLED_TEMPLATE_DIRECTORY, loadTemplates, parseTemplate, type ComfyTemplate } from '../src/template.ts'

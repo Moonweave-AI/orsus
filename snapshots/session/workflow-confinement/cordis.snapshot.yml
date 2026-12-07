@@ -1,6 +1,6 @@
 # Replay the authored model turns through the shipped OS sandbox.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: plugin-package-inventory-cantilune
@@ -10,14 +10,14 @@
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official

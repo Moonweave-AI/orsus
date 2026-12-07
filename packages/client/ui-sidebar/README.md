@@ -3,7 +3,7 @@ description: "Sidebar shell plugin for the dsh web client: brand row, New Sessio
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-sidebar
+# @moonweaveai/cantilune-client-ui-sidebar
 
 English | [中文](README.zh.md)
 

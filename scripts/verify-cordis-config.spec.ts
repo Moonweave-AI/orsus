@@ -19,7 +19,7 @@ import {
 describe('verify-cordis-config metadata expressions', () => {
   it('accepts a disabled !!js expression', () => {
     const problems = metadataExpressionErrors(
-      { id: 'tool-bash', name: '@moonweaveai/dsh-tool-bash', disabled: { __jsExpr: "process.platform === 'win32'" } },
+      { id: 'tool-bash', name: '@moonweaveai/cantilune-tool-bash', disabled: { __jsExpr: "process.platform === 'win32'" } },
       '[0]',
     )
     expect(problems).toEqual([])
@@ -56,11 +56,11 @@ describe('workspace Bundle discovery and product dependency closures', () => {
       mkdirSync(bundleDir, { recursive: true })
       mkdirSync(plainDir, { recursive: true })
       writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
-        name: '@moonweaveai/dsh-subagent-example',
+        name: '@moonweaveai/cantilune-subagent-example',
         dsh: { bundle: { patch: './cordis.patch.yml' } },
       }))
       writeFileSync(join(plainDir, 'package.json'), JSON.stringify({
-        name: '@moonweaveai/dsh-plain',
+        name: '@moonweaveai/cantilune-plain',
       }))
 
       expect(bundleManifestPaths(fixture)).toEqual([
@@ -75,16 +75,16 @@ describe('workspace Bundle discovery and product dependency closures', () => {
     const manifestPath = 'packages/subagent/example/package.json'
     const file = 'packages/subagent/example/cordis.patch.yml'
     const manifest = {
-      name: '@moonweaveai/dsh-subagent-example',
+      name: '@moonweaveai/cantilune-subagent-example',
       dependencies: {},
     }
-    const self = { file, name: '@moonweaveai/dsh-subagent-example' }
+    const self = { file, name: '@moonweaveai/cantilune-subagent-example' }
     expect(bundlePluginDependencyErrors(manifestPath, manifest, [self])).toEqual([])
     expect(bundlePluginDependencyErrors(manifestPath, manifest, [
       self,
-      { file, name: '@moonweaveai/dsh-missing-plugin' },
+      { file, name: '@moonweaveai/cantilune-missing-plugin' },
     ])).toEqual([
-      `${file}: @moonweaveai/dsh-missing-plugin must be declared in ${manifestPath} dependencies`,
+      `${file}: @moonweaveai/cantilune-missing-plugin must be declared in ${manifestPath} dependencies`,
     ])
   })
 })
@@ -94,18 +94,18 @@ describe('package-owned Loader test dependency closures', () => {
     const manifestPath = 'packages/example/owner/package.json'
     const file = 'packages/example/owner/tests/fixtures/cordis.yml'
     const manifest = {
-      name: '@moonweaveai/dsh-owner',
+      name: '@moonweaveai/cantilune-owner',
       dependencies: {},
       devDependencies: {
-        '@moonweaveai/dsh-declared': 'workspace:^',
+        '@moonweaveai/cantilune-declared': 'workspace:^',
       },
     }
     expect(packageTestPluginDependencyErrors(manifestPath, manifest, [
-      { file, name: '@moonweaveai/dsh-owner' },
-      { file, name: '@moonweaveai/dsh-declared' },
-      { file, name: '@moonweaveai/dsh-missing' },
+      { file, name: '@moonweaveai/cantilune-owner' },
+      { file, name: '@moonweaveai/cantilune-declared' },
+      { file, name: '@moonweaveai/cantilune-missing' },
     ])).toEqual([
-      `${file}: @moonweaveai/dsh-missing must be declared in ${manifestPath} dependencies or devDependencies`,
+      `${file}: @moonweaveai/cantilune-missing must be declared in ${manifestPath} dependencies or devDependencies`,
     ])
   })
 
@@ -116,25 +116,25 @@ describe('package-owned Loader test dependency closures', () => {
       const driverDir = join(packageDir, 'tests/fixtures/loader')
       mkdirSync(driverDir, { recursive: true })
       writeFileSync(join(packageDir, 'package.json'), JSON.stringify({
-        name: '@moonweaveai/dsh-owner',
+        name: '@moonweaveai/cantilune-owner',
         devDependencies: {
-          '@moonweaveai/dsh-declared': 'workspace:^',
+          '@moonweaveai/cantilune-declared': 'workspace:^',
         },
       }))
       writeFileSync(join(driverDir, 'driver.ts'), [
-        "import '@moonweaveai/dsh-owner'",
-        "import '@moonweaveai/dsh-declared'",
-        "import '@moonweaveai/dsh-missing'",
+        "import '@moonweaveai/cantilune-owner'",
+        "import '@moonweaveai/cantilune-declared'",
+        "import '@moonweaveai/cantilune-missing'",
       ].join('\n'))
       writeFileSync(join(driverDir, 'cordis.yml'), '[]\n')
-      writeFileSync(join(driverDir, 'fixture.mjs'), "import '@moonweaveai/dsh-declared'\n")
+      writeFileSync(join(driverDir, 'fixture.mjs'), "import '@moonweaveai/cantilune-declared'\n")
       const unrelatedDir = join(packageDir, 'tests/fixtures/unrelated')
       mkdirSync(unrelatedDir, { recursive: true })
-      writeFileSync(join(unrelatedDir, 'driver.ts'), "import '@moonweaveai/dsh-unrelated'\n")
+      writeFileSync(join(unrelatedDir, 'driver.ts'), "import '@moonweaveai/cantilune-unrelated'\n")
 
       expect(packageTestFixtureDependencyErrors(fixture)).toEqual([
         'packages/example/owner/tests/fixtures/loader/driver.ts: '
-        + '@moonweaveai/dsh-missing must be declared in '
+        + '@moonweaveai/cantilune-missing must be declared in '
         + 'packages/example/owner/package.json dependencies or devDependencies',
       ])
     } finally {

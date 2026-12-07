@@ -2,7 +2,7 @@
 import { duplexPair } from 'node:stream'
 import { once } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
-import type { SubprocessTerminalSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessTerminalSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteHelperSubprocessRuntime } from '../src/index.ts'

@@ -1,6 +1,6 @@
 - insert:
     - id: mcp-pagination-limit
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       config:
         transport: stdio
         serverName: pagination-limit

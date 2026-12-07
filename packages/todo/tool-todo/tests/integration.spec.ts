@@ -1,11 +1,11 @@
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 /**

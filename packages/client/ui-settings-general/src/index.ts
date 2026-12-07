@@ -1,5 +1,5 @@
 /** Welcome, privacy, and calendar preferences stored in the active profile. */
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 
 import type { Volatile, Context } from '@moonweaveai/cordis'

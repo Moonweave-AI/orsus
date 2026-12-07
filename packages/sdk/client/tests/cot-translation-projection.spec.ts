@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { appendPluginRecord, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { ReasoningEffortId, createUserMessage } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-experimental-translator/types'
+import SessionStore, { appendPluginRecord, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { ReasoningEffortId, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-experimental-translator/types'
 import { createProcessCantiluneHarness } from '../src/api.ts'
 
 const expectedPath = fileURLToPath(new URL('./expected/cot-translation-projection.json', import.meta.url))

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import { Context } from '@moonweaveai/cordis'
-import SkillRegistry, { parseSkillSpec } from '@moonweaveai/dsh-skill'
+import SkillRegistry, { parseSkillSpec } from '@moonweaveai/cantilune-skill'
 import * as SkillFileSystem from '../src/index.ts'
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/spec/', import.meta.url))

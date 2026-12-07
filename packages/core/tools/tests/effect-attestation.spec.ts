@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type ToolDefinition } from '@moonweaveai/dsh-tools'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type ToolDefinition } from '@moonweaveai/cantilune-tools'
 
 async function boot() {
   const ctx = new Context()

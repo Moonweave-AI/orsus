@@ -2,7 +2,7 @@
  * directory components are checked before and after I/O. Portable Node does not
  * provide directory-relative rename, so external parent replacement remains an
  * observable uncertainty rather than a strict conditional-write guarantee.
- * @module @moonweaveai/dsh-data-files/disk
+ * @module @moonweaveai/cantilune-data-files/disk
  */
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'

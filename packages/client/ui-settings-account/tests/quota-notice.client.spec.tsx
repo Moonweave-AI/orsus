@@ -2,9 +2,9 @@
 /** Account quota failures stay in a toast and do not open a billing page. */
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
-import type { QuotaNoticeOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
-import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import type { QuotaNoticeOwnerProps } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
 import type { AccountSnapshot } from '../src/client/AccountSection.tsx'
 import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import { createPlatformPages } from '../src/client/platform-pages.ts'

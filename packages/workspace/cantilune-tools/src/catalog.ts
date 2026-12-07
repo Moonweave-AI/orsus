@@ -4,7 +4,7 @@
  * @module dsh-cantilune-tools/catalog
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { cantiluneToolGroups } from './tool-groups.ts'
 
 /**

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-mcp-resources",
+  "name": "@moonweaveai/cantilune-mcp-resources",
   "description": "Scoped MCP resource discovery and reading through shared model tools",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,25 +30,25 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-system-prompt": {
+    "@moonweaveai/cantilune-system-prompt": {
       "optional": true
     }
   }

@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import type { ConfigInput, EgressAttachment } from '../../src/index.ts'
 import { bootEgressHarness, type BootedEgressHarness } from './harness.ts'
 import { startLoopbackRelay, type LoopbackRelay } from './loopback-relay.ts'

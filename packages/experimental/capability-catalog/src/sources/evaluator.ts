@@ -1,9 +1,9 @@
 /**
  * Pack verdicts from the stored runs of `ctx.bench`.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/evaluator
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/evaluator
  */
 
-import { checkThresholds, type BenchService } from '@moonweaveai/dsh-experimental-bench'
+import { checkThresholds, type BenchService } from '@moonweaveai/cantilune-experimental-bench'
 import type { PackEvaluatorLookup } from './packs.ts'
 
 /**

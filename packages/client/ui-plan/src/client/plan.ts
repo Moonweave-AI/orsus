@@ -1,7 +1,7 @@
 /** Plan text and resource identities derived from logged native or PTC calls. */
-import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SessionAddress } from '@moonweaveai/dsh-api-session-controller/types'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionAddress } from '@moonweaveai/cantilune-api-session-controller/types'
 
 /** Complete Markdown and the heading displayed by a plan preview. */
 export interface PlanDocument {

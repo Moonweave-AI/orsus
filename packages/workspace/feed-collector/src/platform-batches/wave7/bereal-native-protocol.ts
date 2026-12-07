@@ -1,7 +1,7 @@
 /** BeReal's current browser signals, SMS phone proof, identity/token RPCs and native Friends posts. */
 import { createHmac, randomUUID } from 'node:crypto'
 import { machine, release, type as osType } from 'node:os'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 import { z } from 'zod'
 import { FeedAccountError, accountHttpError } from '../../account-errors.ts'
 import { boundedFeedResponse } from '../../bounded-fetch.ts'

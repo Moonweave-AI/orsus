@@ -1,15 +1,15 @@
 /** Shared live/prepared observations for Session page and lifecycle consumers. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent, SessionHeader, SessionId , SessionLogOffset as SessionLogOffsetType , SessionSeqCursor } from '@moonweaveai/dsh-session'
-import type SessionPersistence from '@moonweaveai/dsh-session-persistence'
+import { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SessionEvent, SessionHeader, SessionId , SessionLogOffset as SessionLogOffsetType , SessionSeqCursor } from '@moonweaveai/cantilune-session'
+import type SessionPersistence from '@moonweaveai/cantilune-session-persistence'
 import type {
   SessionPersistenceRevision,
   SessionPersistenceSnapshot,
-} from '@moonweaveai/dsh-session-persistence'
-import type { ProjectionSnapshot } from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-session-projection-cache'
+} from '@moonweaveai/cantilune-session-persistence'
+import type { ProjectionSnapshot } from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-session-projection-cache'
 import { SESSION_QUERY_DEFAULT_PREPARED_SESSION_CACHE_SIZE, SessionQueryError } from './config.ts'
 import { readColdSessionLog, type ColdSessionLog } from './cold-read.ts'
 

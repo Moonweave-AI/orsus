@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '@moonweaveai/dsh-agent'
-import type { SessionActivity } from '@moonweaveai/dsh-workspace'
+import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '@moonweaveai/cantilune-agent'
+import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
 
 type CancelCall = [AgentCancelCause, CancelOptions | undefined]
 
@@ -96,7 +96,7 @@ describe('Turn archive admission', () => {
 })
 
 // The registry knows only its own family; this suite merges a second one to observe ordering.
-declare module '@moonweaveai/dsh-workspace/types' {
+declare module '@moonweaveai/cantilune-workspace/types' {
   interface SessionActivityKindMap {
     probe: true
   }

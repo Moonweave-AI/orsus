@@ -5,7 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import { WebSocket } from 'ws'
 import { BrowserEnvironmentError } from './errors.ts'
 import { frameText } from './relay.ts'

@@ -2,11 +2,11 @@
  * Names, labels, and the Engine create-container document of one environment. The document encodes
  * the isolation defaults: unprivileged, no host network, capabilities dropped, `no-new-privileges`,
  * the Engine's default seccomp and AppArmor profiles, and a read-only root with explicit writable mounts.
- * @module @moonweaveai/dsh-experimental-environment-docker/containers
+ * @module @moonweaveai/cantilune-experimental-environment-docker/containers
  */
 
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
-import type { EnvironmentId, EnvironmentSpec, EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
+import type { EnvironmentId, EnvironmentSpec, EnvironmentVolumeSpec } from '@moonweaveai/cantilune-experimental-environment'
 import type { DockerSpec, EgressAttachment, EgressRelay } from './types.ts'
 
 const MIB = 1024 * 1024

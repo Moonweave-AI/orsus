@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sandbox-local",
+  "name": "@moonweaveai/cantilune-sandbox-local",
   "description": "Local process-sandbox backends for the Cantilune sandbox seam: bwrap, the npm-distributed landlock-run launcher, macOS Seatbelt, or the Windows ACL restricted-token runner — functionally probed, fail-closed",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,20 +30,20 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-sandbox-windows-acl": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-windows-acl": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/node-addon-system": "workspace:~",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   }
 }

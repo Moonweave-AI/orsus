@@ -1,13 +1,13 @@
 /**
  * Model-facing UTF-8 read. It performs one provider stat for type, routing, and observed version,
  * streams large or size-unknown files, renders a bounded window, then emits the observation.
- * @module @moonweaveai/dsh-tool-fs/src/read
+ * @module @moonweaveai/cantilune-tool-fs/src/read
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { GenericCallView, ReadResultView, ToolResult } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-fs'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { GenericCallView, ReadResultView, ToolResult } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-fs'
 import { buildWindow, formatReadOutput, langFromPath, readMetaFromMeta } from './read-render.ts'
 import { resolveRegularReadTarget } from './read-target.ts'
 
@@ -208,5 +208,5 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
     },
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'read' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'read' })
 }

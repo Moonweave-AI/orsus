@@ -4,18 +4,18 @@
  * authenticates with the account token when the account service allows the search endpoint;
  * every other search reuses `CANTILUNE_API_KEY`. The provider does not reuse `CANTILUNE_BASE_URL`;
  * auxiliary search has its own endpoint configuration.
- * @module @moonweaveai/dsh-web-search-cantilune
+ * @module @moonweaveai/cantilune-web-search-cantilune
  */
 import type { Volatile } from '@moonweaveai/cordis'
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-agent'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-cantilune-account'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import type {} from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-agent'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-cantilune-account'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import type {} from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-web'
 import {
   CantiluneSearchProvider,
   CANTILUNE_DEFAULT_API_VERSION,

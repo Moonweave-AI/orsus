@@ -1,6 +1,6 @@
 /** Compact Space icon and accent controls shared by creation and settings. */
 import { useId, type ReactNode } from 'react'
-import { IconCheckOutlineRegular, Input } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCheckOutlineRegular, Input } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceCreationWizard.module.css'
 import settingsCss from './SpacePage.module.css'

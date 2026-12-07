@@ -16,8 +16,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { LlmDiscoveredModel } from '@moonweaveai/dsh-api-remotes/client'
-import { Button, IconPlusOutlineRegular, Modal } from '@moonweaveai/dsh-client-ui-primitives'
+import type { LlmDiscoveredModel } from '@moonweaveai/cantilune-api-remotes/client'
+import { Button, IconPlusOutlineRegular, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
 import { formatCapacity, parseCapacity } from './CantiluneModelsEditor.tsx'
 import type { ModelsOperations } from './operations.ts'
 import type { CantiluneModelDraft } from './CantiluneModelsEditor.tsx'

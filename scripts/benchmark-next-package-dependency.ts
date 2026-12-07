@@ -19,7 +19,7 @@ import {
   type WorkspacePackageManifest,
 } from './verify-package-dependencies.ts'
 
-const TARGET_PACKAGE = '@moonweaveai/dsh'
+const TARGET_PACKAGE = '@moonweaveai/cantilune'
 const CORDIS = '@moonweaveai/cordis'
 
 interface Options {

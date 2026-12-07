@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Check, Plus, Search, Tags, TriangleAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { actions, useDo, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'

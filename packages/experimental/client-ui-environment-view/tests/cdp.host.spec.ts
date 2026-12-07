@@ -2,8 +2,8 @@
 import { createServer, type Socket } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakeClock, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { createFakeClock, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { CdpScreencast, type CdpScreencastOptions, type CdpSink } from '../src/cdp.ts'
 import { FakeCdpBrowser } from './support/fake-browser.ts'
 

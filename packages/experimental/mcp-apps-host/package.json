@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-mcp-apps-host",
+  "name": "@moonweaveai/cantilune-experimental-mcp-apps-host",
   "description": "MCP Apps host: stores UI resources from MCP tool results and renders them in a sandboxed conversation node",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -37,13 +37,13 @@
       "types": "./lib/types/types.d.ts"
     }
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-chat",
-        "@moonweaveai/dsh-client-ui-conversation"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-chat",
+        "@moonweaveai/cantilune-client-ui-conversation"
       ],
       "platform": "web"
     }
@@ -55,39 +55,39 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "^4.4.3",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "2.2.0",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-chat": "workspace:*",
-    "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-chat": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-mcp-client": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "playwright": "^1.49.0",
     "react": "^18.2.0",

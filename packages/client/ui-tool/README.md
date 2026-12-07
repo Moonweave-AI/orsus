@@ -3,7 +3,7 @@ description: "Client Tool presentation plugin for the dsh web client: whole-call
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-tool
+# @moonweaveai/cantilune-client-ui-tool
 
 English | [中文](README.zh.md)
 
@@ -93,7 +93,7 @@ A terminal card whose logged result metadata carries `secretReadProtection: 'abs
 
 Terminal prompt labels use recorded result `cwd`. Older successful root shell calls fall back to their original workspace and authored workdir; running calls show a directory only when their workdir is absolute. Terminal sends do not infer a process directory from the Session.
 
-The terminal model uses `hasSpillNotice` from the browser-safe `@moonweaveai/dsh-spill-policy/notice` entry, not an independent UI pattern. The [spill-policy README](../../spill/spill-policy/README.md#shared-notice-ownership) owns notice formatting and recognition. This check conservatively selects generic output; matching text cannot authenticate its source, and replay leaves recorded result bytes untouched.
+The terminal model uses `hasSpillNotice` from the browser-safe `@moonweaveai/cantilune-spill-policy/notice` entry, not an independent UI pattern. The [spill-policy README](../../spill/spill-policy/README.md#shared-notice-ownership) owns notice formatting and recognition. This check conservatively selects generic output; matching text cannot authenticate its source, and replay leaves recorded result bytes untouched.
 
 ### Declared optional capabilities
 

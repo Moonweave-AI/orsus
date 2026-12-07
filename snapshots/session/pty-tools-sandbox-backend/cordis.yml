@@ -2,9 +2,9 @@
 # deployment already owns the shared sandbox provider and policy.
 - insert:
     - id: pty
-      name: '@moonweaveai/dsh-terminal'
+      name: '@moonweaveai/cantilune-terminal'
     - id: terminal-bash
-      name: '@moonweaveai/dsh-terminal-bash'
+      name: '@moonweaveai/cantilune-terminal-bash'
       config:
         pollIntervalMs: 10
         exactProbeAfterMs: 20
@@ -13,4 +13,4 @@
         timeoutMs: 2000
         disposeGraceMs: 500
     - id: tool-terminal
-      name: '@moonweaveai/dsh-tool-terminal'
+      name: '@moonweaveai/cantilune-tool-terminal'

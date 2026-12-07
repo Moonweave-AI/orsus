@@ -1,12 +1,12 @@
 /**
  * Register a SearXNG-backed provider in `ctx.web`. Each search is one
  * `GET /search?format=json` against the configured instance. No API key is sent.
- * @module @moonweaveai/dsh-web-search-searxng
+ * @module @moonweaveai/cantilune-web-search-searxng
  */
 
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-web'
 import {
   SearxngSearchProvider,
   resolveSearxngBaseURL,

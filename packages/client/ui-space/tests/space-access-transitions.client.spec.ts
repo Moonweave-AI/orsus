@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Main surface, card previews and retained input across actor and read-access changes, against the real ledger. */
 import { expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { api } from './space-api.ts'
 import { spaceCard } from '../src/client/card-peek.ts'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'

@@ -1,7 +1,7 @@
 /**
  * Host-filesystem implementation of `ctx.fs`. Realpath-derived target identity makes aliases
  * share stale guards, and writes through a symlink update its target without replacing the link.
- * @module @moonweaveai/dsh-fs-local
+ * @module @moonweaveai/cantilune-fs-local
  */
 
 import { Context } from '@moonweaveai/cordis'
@@ -11,7 +11,7 @@ import { watch } from 'chokidar'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import z from '@moonweaveai/schemastery'
-import { FileSystem, FsError, FsVersion } from '@moonweaveai/dsh-fs'
+import { FileSystem, FsError, FsVersion } from '@moonweaveai/cantilune-fs'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -21,7 +21,7 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '@moonweaveai/dsh-fs'
+} from '@moonweaveai/cantilune-fs'
 import {
   applyLiteralEdit,
   listDirectory,

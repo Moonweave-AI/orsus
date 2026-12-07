@@ -1,6 +1,6 @@
 /** Load the spreadsheet renderer only when a supported workbook is opened. */
 import { lazy, Suspense, type ReactNode } from 'react'
-import type { FactoryComponentPropsOf, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { FactoryComponentPropsOf, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import { excelFormat, type ExcelFormat } from './format.ts'
 import type { ExcelLimits } from './model.ts'

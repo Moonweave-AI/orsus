@@ -3,7 +3,7 @@ description: "配置 DeepSeek Messages、推理与图片输入。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune
+# @moonweaveai/cantilune-llm-cantilune
 
 [English](README.md) | 中文
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-llm-cantilune-api-key'
+- name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     apiKeyEnv: CANTILUNE_API_KEY  # credential reference, resolved per request
     reasoningEffort: high        # optional; off | low | high | max

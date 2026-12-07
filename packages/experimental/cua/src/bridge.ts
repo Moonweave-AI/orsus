@@ -1,5 +1,5 @@
 /** Connect retained application objects to the calling program's current logged tool binding. */
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { createCuaApi } from './api.ts'
 import type { CuaApi, CuaOperation } from './types.ts'
 

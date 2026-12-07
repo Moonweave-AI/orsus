@@ -1,7 +1,7 @@
 /** Common paid requests and results survive Host restart without altering main conversation input. */
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import { pluginRecordOf, SessionId, SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
-import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { pluginRecordOf, SessionId, SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
 import type { JsonlHandleStorage } from '../../../session/session-persistence-jsonl/src/storage.ts'
 import { readFile } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'

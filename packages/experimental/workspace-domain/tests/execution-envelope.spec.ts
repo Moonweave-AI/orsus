@@ -2,9 +2,9 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import type { Session } from '@moonweaveai/dsh-session'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import type { Session } from '@moonweaveai/cantilune-session'
 import * as domainPlugin from '../src/index.ts'
 
 const disposers: (() => Promise<void>)[] = []

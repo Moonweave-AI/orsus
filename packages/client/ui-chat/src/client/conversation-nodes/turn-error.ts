@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnErrorNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { TurnEndReason } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { TurnEndReason } from '@moonweaveai/cantilune-session/types'
 import { chatNode } from './common.ts'
 import { displayFailure } from './event-projection.ts'
 

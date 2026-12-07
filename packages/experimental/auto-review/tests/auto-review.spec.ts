@@ -1,10 +1,10 @@
 import { externalTestParent } from '../../../subagent/subagent/tests/external-activation-helpers.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-agent-instructions'
-import { compactCheckpointSource, CompactionId } from '@moonweaveai/dsh-compaction'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-agent-instructions'
+import { compactCheckpointSource, CompactionId } from '@moonweaveai/cantilune-compaction'
 import LlmRuntime, {
   createMessage,
   createSystemMessage,
@@ -16,34 +16,34 @@ import LlmRuntime, {
   type GenerateOptions,
   type StreamChunk,
   type ToolSchema,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 import PermissionPresetService, {
   AUTO_PRESET,
   type Config as PermissionConfig,
-} from '@moonweaveai/dsh-permission-presets'
+} from '@moonweaveai/cantilune-permission-presets'
 import SessionStore, {
   SessionId,
   SessionLogOffset,
   type Session,
-} from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import SubagentRuntime, {
   NO_START_CAPABILITIES,
   SUBAGENT_DESCRIPTOR_VERSION,
   type SubagentStartRequest,
-} from '@moonweaveai/dsh-subagent'
-import type {} from '@moonweaveai/dsh-shell'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import * as ToolSubagent from '@moonweaveai/dsh-tool-subagent'
+} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/cantilune-shell'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import * as ToolSubagent from '@moonweaveai/cantilune-tool-subagent'
 import ToolRuntime, {
   defineContentToolFixture,
   RUN_CODE_NAME,
   TOOL_ABORTED_BEFORE_DISPATCH,
   type PreToolDecision,
   type ToolExecutionToken,
-} from '@moonweaveai/dsh-tools'
-import ApprovalService, { setApprovalPolicy, type ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
-import * as AutoReview from '@moonweaveai/dsh-experimental-auto-review'
+} from '@moonweaveai/cantilune-tools'
+import ApprovalService, { setApprovalPolicy, type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
+import * as AutoReview from '@moonweaveai/cantilune-experimental-auto-review'
 
 const EXPECTED_REVIEW_POLICY = `REVIEW_POLICY
 You are the final authorization reviewer for exactly one pending tool call. Your decision replaces human approval for this call. If you allow it, the call executes immediately with full host access and no later confirmation.

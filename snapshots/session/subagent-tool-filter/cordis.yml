@@ -10,24 +10,24 @@
 
 - insert:
     - id: agent-preset-registry
-      name: '@moonweaveai/dsh-agent-preset-registry'
+      name: '@moonweaveai/cantilune-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: parent
         plugins:
-          - name: '@moonweaveai/dsh-tool-fs'
-          - name: '@moonweaveai/dsh-tool-fs-search'
+          - name: '@moonweaveai/cantilune-tool-fs'
+          - name: '@moonweaveai/cantilune-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - name: '@moonweaveai/dsh-tool-web'
+          - name: '@moonweaveai/cantilune-tool-web'
             config:
               fetch: true
               searchTimeoutMs: 60000
     - id: preset-child
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: child
         plugins: []
@@ -35,7 +35,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

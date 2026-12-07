@@ -1,12 +1,12 @@
 /**
  * Durable schema and storage domain of the `connector_cursor` domain (table `cursors`, version 1) and the cursor
  * store over it.
- * @module @moonweaveai/dsh-experimental-connectors/schema
+ * @module @moonweaveai/cantilune-experimental-connectors/schema
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { z } from 'zod'
 import type { ConnectorCursorRecord, ConnectorScope, CursorStore } from './types.ts'
 

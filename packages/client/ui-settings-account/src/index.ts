@@ -1,7 +1,7 @@
 /** Host configuration for the account settings client. */
 import type { Context, Volatile } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-host-webserver'
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/cantilune-settings'
 import { type ContactConfig, ContactConfigFields, CONTACT_CONFIG_GLOBAL } from './contact-config.ts'
 import z from '@moonweaveai/schemastery'
 import { OnboardingSettingsFields, type OnboardingStep, type OnboardingPurpose, type OnboardingProcess } from './onboarding-settings.ts'

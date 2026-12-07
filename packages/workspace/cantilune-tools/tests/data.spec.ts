@@ -1,9 +1,9 @@
 /** Trusted Data Tree forwarding retains exact references and current execution authority. */
 import { expect, it, vi } from 'vitest'
-import type DataTree from '@moonweaveai/dsh-data-tree'
-import type { DataAccess } from '@moonweaveai/dsh-data-tree'
+import type DataTree from '@moonweaveai/cantilune-data-tree'
+import type { DataAccess } from '@moonweaveai/cantilune-data-tree'
 import { createNativeDataExecution } from '../src/data.ts'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type { CantiluneCallContext } from '../src/types.ts'
 import type { NativeReadObserver } from '../src/read-evidence.ts'
 

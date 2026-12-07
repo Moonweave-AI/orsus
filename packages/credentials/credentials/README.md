@@ -3,7 +3,7 @@ description: "The credential seam for users and maintainers resolving, describin
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-credentials
+# @moonweaveai/cantilune-credentials
 
 English | [中文](README.zh.md)
 
@@ -36,7 +36,7 @@ Use a credential store whenever configuration must stay free of secret values: s
 Load the local store package with a document path:
 
 ```yaml
-- name: '@moonweaveai/dsh-credentials-local'
+- name: '@moonweaveai/cantilune-credentials-local'
   config:
     path: /absolute/path/to/.credentials.yaml
 ```
@@ -47,7 +47,7 @@ The local store README owns the full configuration surface; the generated [confi
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
 
 declare const ctx: Context
 
@@ -66,7 +66,7 @@ A plugin addresses each record by `<scope>/<id>` — its own registered name plu
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
 
 declare const ctx: Context
 

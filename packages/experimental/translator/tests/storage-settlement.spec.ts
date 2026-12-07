@@ -1,6 +1,6 @@
 /** Accepted writes retain translation admission after a consumer's cancellation race settles. */
 import type { Context } from '@moonweaveai/cordis'
-import { pluginRecordOf } from '@moonweaveai/dsh-session'
+import { pluginRecordOf } from '@moonweaveai/cantilune-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TranslationError } from '../src/error.ts'
 import { TranslationStorage } from '../src/storage.ts'

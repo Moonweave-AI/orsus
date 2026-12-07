@@ -1,13 +1,13 @@
 /**
  * Validated configuration of the build domain pack: IFC parser limits, rule-based building compliance thresholds,
  * code-CAD dimension and tolerance defaults, and professional-seal refusal patterns.
- * @module @moonweaveai/dsh-experimental-pack-build/config
+ * @module @moonweaveai/cantilune-experimental-pack-build/config
  */
 
 import z from '@moonweaveai/schemastery'
 import { PackBuildError } from './errors.ts'
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-build`; every field has a validated default. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-build`; every field has a validated default. */
 export interface Config {
   /** Largest IFC-SPF text document accepted in UTF-16 code units. */
   maxIfcChars: number

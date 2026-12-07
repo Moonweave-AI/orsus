@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Remote-backed Space commands, creation launches, reference navigation and single sign-on injected by the Space plugin. */
 import { expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/dsh-client-resources/client'
-import type { NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type { SpaceResolveContentReferenceRequest, SpaceResolvedContentReference } from '@moonweaveai/dsh-api-space-controller/types'
-import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { createClientTest, type ClientTestFixtures, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
-import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
+import type { NavigationDestination } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { SpaceResolveContentReferenceRequest, SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
+import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { createClientTest, type ClientTestFixtures, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session/types'
+import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
 import { en } from '../src/client/locales.ts'
 import { FILES_PANEL_ID } from '../src/client/files-panel.ts'
 import { teamAddress } from '../src/client/team-resource.ts'
@@ -21,7 +21,7 @@ import { getHookSnapshot, injectedActions, injectedFunction } from './space-inje
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
 const refusal = (message: string, code: 'gateway/internal' | 'teams/member-description-conflict' = 'gateway/internal') =>

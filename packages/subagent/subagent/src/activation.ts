@@ -1,10 +1,10 @@
 /** Execution-period records, capacity slots, child serialization, and local output capture.
- * @module @moonweaveai/dsh-subagent/activation
+ * @module @moonweaveai/cantilune-subagent/activation
  */
 
-import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
-import type { SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
+import type { SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { finalAssistantOutput } from './assistant-output.ts'
 import { epochStopReason } from './lifecycle.ts'
 import type { ActivationObserver } from './lifecycle.ts'

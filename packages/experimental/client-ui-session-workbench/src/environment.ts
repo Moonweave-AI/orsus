@@ -3,14 +3,14 @@
  * A Session bound to an isolated environment lists, reads and writes files through that environment's
  * helper connection; a Session in the Host world keeps the Host routes. A bound Session whose lease is
  * gone fails closed instead of showing Host files.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/environment
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/environment
  */
 
 import { posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment/binding'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment/binding'
 import {
   entriesSchema,
   infoSchema,
@@ -18,13 +18,13 @@ import {
   targetSchema,
   writeResultSchema,
   type RemoteHelperConnection as HelperConnection,
-} from '@moonweaveai/dsh-remote-helper'
-import type {} from '@moonweaveai/dsh-subprocess'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-remote-helper'
+import type {} from '@moonweaveai/cantilune-subprocess'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-session-projection'
 import { z } from 'zod'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   WorkbenchEnvironment,
   WorkbenchEnvironmentEntry,

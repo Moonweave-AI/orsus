@@ -1,16 +1,16 @@
 /**
  * Persistent, isolated agent environments (`ctx.environments`), built-in `host`
  * provider, reference-counted leases, and host-wide capacity limits.
- * @module @moonweaveai/dsh-experimental-environment
+ * @module @moonweaveai/cantilune-experimental-environment
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-budget'
-import type {} from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-subprocess'
-import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-experimental-budget'
+import type {} from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-subprocess'
+import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import { HostEnvironmentProvider, hydrateProviderRecords } from './host-provider.ts'
 import { DEFAULT_INPUT_DRAIN_TIMEOUT_MS } from './input-lease.ts'
@@ -63,7 +63,7 @@ export const MAX_IDLE_SUSPEND_MINUTES = Math.floor(MAX_CLOCK_DELAY_MS / 60_000)
 /** Largest `leaseWaitSeconds` whose millisecond delay stays within {@link MAX_CLOCK_DELAY_MS}. */
 export const MAX_LEASE_WAIT_SECONDS = Math.floor(MAX_CLOCK_DELAY_MS / 1_000)
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-environment`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment`. */
 export interface Config {
   /** Preference-ordered provider kinds probed for isolated requests (residents); never falls back to `'host'`. */
   providers: string[]

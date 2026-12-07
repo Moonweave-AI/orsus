@@ -3,7 +3,7 @@ description: "账号使用方可读取本地登录状态、发起或取消浏览
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cantilune-account
+# @moonweaveai/cantilune-cantilune-account
 
 [English](README.md) | 中文
 

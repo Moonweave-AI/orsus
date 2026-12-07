@@ -1,10 +1,10 @@
 /**
  * Reusable workflow template for `ctx.workflowEngine`: declares the six deep-research phases
  * and builds validated start payloads parameterized by deployment settings.
- * @module @moonweaveai/dsh-experimental-deep-research/workflow-template
+ * @module @moonweaveai/cantilune-experimental-deep-research/workflow-template
  */
 
-import type { WorkflowMeta } from '@moonweaveai/dsh-workflow'
+import type { WorkflowMeta } from '@moonweaveai/cantilune-workflow'
 import { DeepResearchError } from './errors.ts'
 import type { DeepResearchSettings } from './settings.ts'
 import type {
@@ -47,7 +47,7 @@ export const DEEP_RESEARCH_WORKFLOW_META: WorkflowMeta = {
 }
 
 /**
- * Plain-JS workflow script compatible with `@moonweaveai/dsh-workflow-ptc`.
+ * Plain-JS workflow script compatible with `@moonweaveai/cantilune-workflow-ptc`.
  * Coordinates child agents across the six deep-research phases using `args` limits.
  */
 export const DEEP_RESEARCH_WORKFLOW_SCRIPT = `

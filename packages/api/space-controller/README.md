@@ -3,7 +3,7 @@ description: "Manage workspace pages, files, task runs, and agent replies throug
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-api-space-controller
+# @moonweaveai/cantilune-api-space-controller
 
 English | [中文](README.zh.md)
 

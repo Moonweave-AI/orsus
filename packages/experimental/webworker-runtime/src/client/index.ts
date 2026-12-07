@@ -6,10 +6,10 @@
  * is later loaded through, so it cannot itself be a graph row. A page imports
  * it directly and decides where the worker bundle and image live; nothing
  * here mounts into a shipped roster.
- * @module @moonweaveai/dsh-experimental-webworker-runtime/client
+ * @module @moonweaveai/cantilune-experimental-webworker-runtime/client
  */
 import { IMAGE_FILE_NAME } from '../image-layout.ts'
-import type { ClientFileUploadHooks } from '@moonweaveai/dsh-client-file-upload/types'
+import type { ClientFileUploadHooks } from '@moonweaveai/cantilune-client-file-upload/types'
 import { PREVIEW_FIXTURE_MANIFEST_FILE } from '../fixture-manifest.ts'
 import { WorkerTunnel, type TunnelFetch } from './client.ts'
 import { applyIndexInjections } from './apply-injections.ts'

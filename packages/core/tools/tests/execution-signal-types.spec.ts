@@ -1,13 +1,13 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 import type {
   ToolDispatchExecution,
   ToolExecution,
   ToolExecutionInput,
   ToolRunContext,
-} from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-tools'
 
 function inputAndExecutionContracts(
   input: ToolExecutionInput,

@@ -1,7 +1,7 @@
 /** Exercise Resident triage ownership in the organization loader without a model provider. */
 
 import { writeFileSync } from 'node:fs'
-import { LlmAdapter } from '@moonweaveai/dsh-llm'
+import { LlmAdapter } from '@moonweaveai/cantilune-llm'
 
 export const name = 'org-profile-triage-fixture'
 export const inject = ['agents', 'llm', 'residents', 'residentTriage', 'sessions']

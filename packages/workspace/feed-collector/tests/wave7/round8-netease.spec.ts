@@ -1,7 +1,7 @@
 /** Actual NetEase feed fields and public article identity preserve readable same-story output. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { publicRoutes } from '../../src/platform-batches/wave2/b02.ts'

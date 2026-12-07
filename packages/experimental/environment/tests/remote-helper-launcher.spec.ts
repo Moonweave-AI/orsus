@@ -1,8 +1,8 @@
 import { Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import type { z } from 'zod'
 import {
   Config,

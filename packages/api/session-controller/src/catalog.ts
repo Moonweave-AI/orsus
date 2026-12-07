@@ -1,9 +1,9 @@
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-settings'
-import type { LlmModelInfo } from '@moonweaveai/dsh-llm'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-settings'
+import type { LlmModelInfo } from '@moonweaveai/cantilune-llm'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ModelCatalog,

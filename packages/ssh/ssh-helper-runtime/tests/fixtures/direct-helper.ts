@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { SSH_PROTOCOL_VERSION, SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
 
 interface Config { executable: string; helperHash: string; workspace: string; home: string; path: string }
 

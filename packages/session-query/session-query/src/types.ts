@@ -2,7 +2,7 @@
  * Public records for exact reads and relationship traces over the
  * live-preferred logical session corpus.
  *
- * @module @moonweaveai/dsh-session-query/types
+ * @module @moonweaveai/cantilune-session-query/types
  */
 
 import type {
@@ -14,8 +14,8 @@ import type {
   SessionSeq,
   OptionalSessionSeq,
   SurfaceEvent,
-} from '@moonweaveai/dsh-session'
-import type { SessionTitleSnapshot } from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-session'
+import type { SessionTitleSnapshot } from '@moonweaveai/cantilune-session-title'
 import type { SessionSearchCursor } from './cursor.ts'
 
 export type { SessionSearchCursor } from './cursor.ts'

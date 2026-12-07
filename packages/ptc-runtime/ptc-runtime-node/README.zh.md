@@ -3,7 +3,7 @@ description: "在全新 Node 进程中运行 TypeScript 程序，使用会话文
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-ptc-runtime-node
+# @moonweaveai/cantilune-ptc-runtime-node
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 在所需服务可用后，配置提供方条目：
 
 ```yaml
-- name: '@moonweaveai/dsh-ptc-runtime-node'
+- name: '@moonweaveai/cantilune-ptc-runtime-node'
   config:
     executionMode: per-call
     timeoutMs: 120000
@@ -67,7 +67,7 @@ kind: "package-reference"
 <a id="persistent-repl"></a>
 ### 内存保留模式
 
-在现有 `@moonweaveai/dsh-ptc-runtime-node` 插件上设置 `executionMode: persistent-in-memory` 即可保留状态。两种模式都需要 `fs`、`subprocess`、`sandbox` 和 `sandboxPolicy`；两种模式都应用所选文件沙箱策略。通过配置档补丁显式启用：
+在现有 `@moonweaveai/cantilune-ptc-runtime-node` 插件上设置 `executionMode: persistent-in-memory` 即可保留状态。两种模式都需要 `fs`、`subprocess`、`sandbox` 和 `sandboxPolicy`；两种模式都应用所选文件沙箱策略。通过配置档补丁显式启用：
 
 ```yaml
 - id: ptc-runtime

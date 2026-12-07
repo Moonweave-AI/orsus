@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { StorageError } from '@moonweaveai/dsh-storage'
-import type { KvUnitDescriptor } from '@moonweaveai/dsh-storage'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { DomainChanged } from '@moonweaveai/dsh-storage-domain'
+import { StorageError } from '@moonweaveai/cantilune-storage'
+import type { KvUnitDescriptor } from '@moonweaveai/cantilune-storage'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import type { DomainChanged } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { createMemoryStorageBackend, MemoryStorageMedia, mountMemoryStorageDomain } from '../src/index.ts'
 

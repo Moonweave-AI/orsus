@@ -1,6 +1,6 @@
 /**
  * Google provider for `ctx.media`: Imagen and Gemini image models and Gemini speech, through the Gemini API.
- * @module @moonweaveai/dsh-experimental-media-cloud/google
+ * @module @moonweaveai/cantilune-experimental-media-cloud/google
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import {
   MediaError, type ProviderEditRequest, type ProviderGenerateRequest,
   type ProviderImageInput, type ProviderImageOutput, type ProviderImages, type ProviderSpeech, type ProviderSpeechRequest,
-} from '@moonweaveai/dsh-experimental-media'
+} from '@moonweaveai/cantilune-experimental-media'
 import {
   CloudClient, batches, contextDeps, decodeBase64, parseBody, parseErrorBody, providerRefusal, sniffImageType,
   type CloudDeps,

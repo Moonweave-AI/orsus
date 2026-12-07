@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-agent'
+import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-agent'
 
 export const name = 'parent-sandbox-override'
 

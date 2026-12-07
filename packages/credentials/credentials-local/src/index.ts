@@ -32,7 +32,7 @@
  * as the user's environment layer; a store that doubled as the environment
  * layer would shadow non-secret entries behind its precedence, making them
  * silently unreachable.
- * @module @moonweaveai/dsh-credentials-local
+ * @module @moonweaveai/cantilune-credentials-local
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
@@ -41,10 +41,10 @@ import { watch as chokidarWatch } from 'chokidar'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { Document, isMap, isScalar, parseDocument, type YAMLError } from 'yaml'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
-import { canonicalizeWatchPath, resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { CredentialProvider, credentialKey, credentialRef, isCredentialRefName, parseCredentialKey } from '@moonweaveai/dsh-credentials'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { canonicalizeWatchPath, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { CredentialProvider, credentialKey, credentialRef, isCredentialRefName, parseCredentialKey } from '@moonweaveai/cantilune-credentials'
 import type {
   ApiKeyRecord,
   CredentialInfo,
@@ -54,8 +54,8 @@ import type {
   CredentialRecordInfo,
   CredentialRef,
   ResolvedCredential,
-} from '@moonweaveai/dsh-credentials'
-import type { LaunchEnvironmentEntry } from '@moonweaveai/dsh-launch-environment'
+} from '@moonweaveai/cantilune-credentials'
+import type { LaunchEnvironmentEntry } from '@moonweaveai/cantilune-launch-environment'
 import {
   assertKeychainService,
   createKeychainBackend,

@@ -5,9 +5,9 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { FilesKey } from './locales.ts'
 import { en as enDict } from './locales.ts'
 

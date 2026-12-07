@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-reply-language",
+  "name": "@moonweaveai/cantilune-reply-language",
   "description": "System-prompt context that tells agents which language to reply in, from the member's preference",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -31,12 +31,12 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-member-preferences": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*"
+    "@moonweaveai/cantilune-member-preferences": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-member-preferences": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*"
+    "@moonweaveai/cantilune-member-preferences": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*"
   }
 }

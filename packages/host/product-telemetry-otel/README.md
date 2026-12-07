@@ -3,7 +3,7 @@ description: "Configure explicit product usage events, OTLP/HTTP routing, batchi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-host-product-telemetry-otel
+# @moonweaveai/cantilune-host-product-telemetry-otel
 
 English | [中文](README.zh.md)
 
@@ -28,8 +28,8 @@ Send selected product usage events to an OTLP/HTTP collector. Events carry a nam
 Mount the plugin in a Cordis composition with the application identity and a collector endpoint. The Desktop composition mounts it when [product analytics](../../client/product-analytics/README.md) is enabled; ordinary Web does not. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
 
 ```yaml
-- name: '@moonweaveai/dsh-otel'
-- name: '@moonweaveai/dsh-host-product-telemetry-otel'
+- name: '@moonweaveai/cantilune-otel'
+- name: '@moonweaveai/cantilune-host-product-telemetry-otel'
   config:
     endpoint: https://otel.example/v1/logs
     serviceName: cantilune

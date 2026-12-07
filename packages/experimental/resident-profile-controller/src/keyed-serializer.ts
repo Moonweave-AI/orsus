@@ -1,6 +1,6 @@
 /**
  * Per-key ordering of asynchronous operations with a drain for disposal.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/keyed-serializer
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/keyed-serializer
  */
 
 import { agentUnavailable } from './errors.ts'

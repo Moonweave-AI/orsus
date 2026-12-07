@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /** Inspect the public Claude Code provider composition without invoking the product. */
 
-import { resolveConfigPath } from '@moonweaveai/dsh-app-boot'
-import type {} from '@moonweaveai/dsh-subagent'
-import type {} from '@moonweaveai/dsh-tools'
+import { resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
+import type {} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/cantilune-tools'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

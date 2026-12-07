@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-directory-picker-browse",
+  "name": "@moonweaveai/cantilune-client-ui-directory-picker-browse",
   "description": "In-app directory browsing surface: the workspace directory-flow owner rendering the host's listing and creation primitives",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,13 +26,13 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-workspace",
-        "@moonweaveai/dsh-client-locale"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-client-ui-workspace",
+        "@moonweaveai/cantilune-client-locale"
       ],
       "platform": "web"
     }
@@ -46,13 +46,13 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-workspace": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@moonweaveai/cordis": "workspace:~",
     "react": "^18.2.0",

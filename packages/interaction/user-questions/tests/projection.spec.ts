@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '@moonweaveai/dsh-session'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-tools/types'
+import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-tools/types'
 import {
   applyUserQuestionEvent, foldUserQuestions, isTimedAskUserQuestionSchema, questionsOf, TIMED_WAIT_PARAMETER,
   userQuestionProjectionDefinition,

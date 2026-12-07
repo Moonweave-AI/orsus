@@ -1,6 +1,6 @@
 /** Host-side issuer OAuth. The broker exchanges codes and stores provider tokens. */
 import { createHash, randomBytes } from 'node:crypto'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { FeishuOpenAccount } from './feishu-open-account.ts'
 import { feishuWorkspaceSelection } from './feishu-selection.ts'

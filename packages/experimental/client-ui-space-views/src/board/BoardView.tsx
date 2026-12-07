@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
-import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/dsh-space/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
+import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/cantilune-space/types'
 import { MemberAvatar } from '../member/MemberAvatar.tsx'
 import { BOARD_NS, type SpaceBoardKey } from './locales.ts'
 import {

@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IDisposable, IPty } from 'node-pty'
-import { createLazyRequire } from '@moonweaveai/dsh-lazy-require'
-import { LocalTerminalHandle } from '@moonweaveai/dsh-subprocess-local/src/terminal.ts'
-import { createProcessInspector } from '@moonweaveai/dsh-subprocess-local/src/process-inspector.ts'
+import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import { LocalTerminalHandle } from '@moonweaveai/cantilune-subprocess-local/src/terminal.ts'
+import { createProcessInspector } from '@moonweaveai/cantilune-subprocess-local/src/process-inspector.ts'
 import type {
   ProcessIdentity,
   ProcessInspector,
   ProcessInspectorInternals,
   ProcessSnapshot,
-} from '@moonweaveai/dsh-subprocess-local/src/process-inspector.ts'
-import type { BoundProcessOwner } from '@moonweaveai/dsh-subprocess-local/src/managed-owner.ts'
-import type { SubprocessTerminalActivity, SubprocessTerminalSignal } from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-subprocess-local/src/process-inspector.ts'
+import type { BoundProcessOwner } from '@moonweaveai/cantilune-subprocess-local/src/managed-owner.ts'
+import type { SubprocessTerminalActivity, SubprocessTerminalSignal } from '@moonweaveai/cantilune-subprocess'
 
 class FakePty {
   pid = 123

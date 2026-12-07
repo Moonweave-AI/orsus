@@ -3,7 +3,7 @@
  * format, its requirements, its default subset size and cost bound, how a row becomes a task, and how a finished task
  * is graded; this module adds the pinned-dataset checks, the subset limit, the cost estimate, and the factory the
  * plugin calls with the owner's `suiteOptions`. No dataset ships with the package.
- * @module @moonweaveai/dsh-experimental-bench/suites/benchmark-suite
+ * @module @moonweaveai/cantilune-experimental-bench/suites/benchmark-suite
  */
 
 import { z } from 'zod'

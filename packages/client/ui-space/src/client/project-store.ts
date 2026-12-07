@@ -2,12 +2,12 @@
  * Linked-project file state: directory trees, retained editor tabs, drafts and file actions.
  * All state lives in the Space screen, so identity changes, unsaved-change protection and
  * authority revocation apply to it together with other drafts.
- * @module @moonweaveai/dsh-client-ui-space/client/project-store
+ * @module @moonweaveai/cantilune-client-ui-space/client/project-store
  */
 
-import type { SpaceBodyValue, SpaceProjectDownloadFrame } from '@moonweaveai/dsh-api-space-controller/types'
-import type { DataObject, DataResult } from '@moonweaveai/dsh-data-tree/types'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { SpaceBodyValue, SpaceProjectDownloadFrame } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { DataObject, DataResult } from '@moonweaveai/cantilune-data-tree/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { followProjectMove, projectPanes, projectScope, projectTabKey, type ProjectDirectoryState, type ProjectEntry, type ProjectPaneId,

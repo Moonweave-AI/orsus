@@ -1,6 +1,6 @@
 /**
  * Typed error classes for watchdog failures.
- * @module @moonweaveai/dsh-experimental-watchdog/errors
+ * @module @moonweaveai/cantilune-experimental-watchdog/errors
  */
 
 /** Base class for all watchdog errors. */

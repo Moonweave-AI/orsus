@@ -5,29 +5,29 @@
  * or command substitution, and no pre-tool approval or rewrite path; only
  * blocking decisions are honored. Shared execution and parsing live in
  * `dsh-hook-protocol`.
- * @module @moonweaveai/dsh-hooks-codex
+ * @module @moonweaveai/cantilune-hooks-codex
  */
 
 // Each dialect bridge keeps its complete dependency list visible at the entry
 // point; a cross-package facade for imports alone would add indirection.
 /* jscpd:ignore-start */
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import { readFileSync } from 'node:fs'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-session-projection'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'hooks-codex': { kind: 'hooks-codex' } & ContextFormed
   }
 }
 
-import type { ContentBlock, MessageSource } from '@moonweaveai/dsh-llm'
-import type { UserMessage } from '@moonweaveai/dsh-session'
-import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
+import type { ContentBlock, MessageSource } from '@moonweaveai/cantilune-llm'
+import type { UserMessage } from '@moonweaveai/cantilune-session'
+import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
 import {
   appendHookInvoked,
   appendHookResult,
@@ -39,7 +39,7 @@ import {
   selectHookGroups,
   type HookOutput,
   type MergedHookOutcome,
-} from '@moonweaveai/dsh-hook-protocol'
+} from '@moonweaveai/cantilune-hook-protocol'
 import { parseCodexConfig, type CodexHookConfig } from './config.ts'
 /* jscpd:ignore-end */
 

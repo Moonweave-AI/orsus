@@ -1,7 +1,7 @@
 /** Real Office conversion retains the original downloadable bytes. */
 import { readFile } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
-import OfficeToPdf from '@moonweaveai/dsh-office-to-pdf'
+import OfficeToPdf from '@moonweaveai/cantilune-office-to-pdf'
 import { expect, it } from 'vitest'
 import { documentInputText } from '../src/input.ts'
 import { previewOfficeFile } from '../src/office.ts'

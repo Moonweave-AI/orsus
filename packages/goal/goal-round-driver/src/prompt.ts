@@ -1,7 +1,7 @@
 /** Model-visible continuation prompt for one same-session goal round. */
 
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { GoalView } from '@moonweaveai/dsh-goal'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { GoalView } from '@moonweaveai/cantilune-goal'
 
 /**
  * Render the complete goal-round instruction retained in session history.

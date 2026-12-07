@@ -5,33 +5,33 @@
 /:
   en: 49f35d8bc0fe3689
   zh: ef2fd903cca7d129
-/moonweaveai-dsh-otel:
-  en: a91167ecee19cadb
-  zh: e7a1df06e3545151
-/moonweaveai-dsh-otel/summary:
+/moonweaveai-cantilune-otel:
+  en: 6c1d3279975d429b
+  zh: 3e2bb24b96e13972
+/moonweaveai-cantilune-otel/summary:
   en: 43715c4115e4f28a
   zh: 99f4b7f9e9e47168
-/moonweaveai-dsh-otel/table-of-contents:
+/moonweaveai-cantilune-otel/table-of-contents:
   en: 23386452a66b2fbd
   zh: 55b2121ae6059425
-/moonweaveai-dsh-otel/use-this-package:
-  en: f39d49920a06c915
-  zh: 447aab7bb021cff8
-/moonweaveai-dsh-otel/understand-the-implementation:
+/moonweaveai-cantilune-otel/use-this-package:
+  en: 22b078041c5b882b
+  zh: ba7553df5687d237
+/moonweaveai-cantilune-otel/understand-the-implementation:
   en: d3bf258e83ab0148
   zh: 100d40cdca4dfe15
-/moonweaveai-dsh-otel/further-exploration:
+/moonweaveai-cantilune-otel/further-exploration:
   en: ee17b991de098cc0
   zh: f90257e411921f2b
-/moonweaveai-dsh-otel/model-experience:
+/moonweaveai-cantilune-otel/model-experience:
   en: 5b364b9451ced69f
   zh: 025feb91ef96bdb8
-/moonweaveai-dsh-otel/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-otel/model-experience/kv-cache-effect:
   en: 8be9251f0d5256ed
   zh: d46143a02855c8bc
-/moonweaveai-dsh-otel/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-otel/known-limitations-and-deferred-work:
   en: 5c3e29312d45ee52
   zh: b148e3a6decc0f7d
-/moonweaveai-dsh-otel/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-otel/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

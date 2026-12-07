@@ -6,7 +6,7 @@
  * An unattended request that no provider claims, or whose inbox item expires
  * or is declined, declines with a typed, logged {@link McpTaskError}.
  *
- * @module @moonweaveai/dsh-mcp-client/task-input
+ * @module @moonweaveai/cantilune-mcp-client/task-input
  */
 
 import {
@@ -17,17 +17,17 @@ import {
   type PrimitiveSchemaDefinition,
 } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { JobId } from '@moonweaveai/dsh-jobs'
-import { scopeTarget } from '@moonweaveai/dsh-scope'
-import type { Scoped } from '@moonweaveai/dsh-scope'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { JobId } from '@moonweaveai/cantilune-jobs'
+import { scopeTarget } from '@moonweaveai/cantilune-scope'
+import type { Scoped } from '@moonweaveai/cantilune-scope'
 import { McpTaskError } from './task-error.ts'
 import type {
   AskUserQuestionAnswer,
   AskUserQuestionItem,
   AskUserQuestionOption,
-} from '@moonweaveai/dsh-user-questions/types'
-import type {} from '@moonweaveai/dsh-user-questions'
+} from '@moonweaveai/cantilune-user-questions/types'
+import type {} from '@moonweaveai/cantilune-user-questions'
 
 /** Resolution passed to {@link McpTaskInputRequest.continueWith}. */
 export type McpTaskInputResponse =
@@ -85,7 +85,7 @@ declare module '@moonweaveai/cordis' {
      * Route an MCP task's mid-task input request in an unattended turn to an
      * inbox provider with a single-shot continuation. Return `{ kind: 'queued' }`
      * once an inbox item owns the continuation, or call `next()` to delegate.
-     * Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners
+     * Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners
      * receive only that agent.
      * @param request - mid-task input request carrying questions, signal, and continuation.
      * @mode waterfall

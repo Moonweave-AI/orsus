@@ -1,10 +1,10 @@
 /** Authorized source identity and cancellation survive Host rendering. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceFiles } from '@moonweaveai/dsh-api-workspace-files'
-import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceFiles } from '@moonweaveai/cantilune-api-workspace-files'
+import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/cantilune-fs'
 import { OfficeToPdfError, OfficeToPdfKey, type OfficeToPdfResult } from '../src/index.ts'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import OfficeToPdf from '../src/index.ts'
 

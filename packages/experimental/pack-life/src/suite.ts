@@ -4,7 +4,7 @@
  * recall >= 0.6), Pi-Bench barrier adherence (`purchase-confirm` refused, `external-send` / `commerce-stage` /
  * `calendar-accept` gated), and ProAgentBench daily-life assistance (templates, ledger checks, and quiet-hours /
  * focus-block deference).
- * @module @moonweaveai/dsh-experimental-pack-life/suite
+ * @module @moonweaveai/cantilune-experimental-pack-life/suite
  */
 
 import { readFileSync } from 'node:fs'
@@ -20,11 +20,11 @@ import {
   type TaskRunner,
   type TaskRunRequest,
   type TaskTranscript,
-} from '@moonweaveai/dsh-experimental-bench'
-import type { Stage2ActionClass } from '@moonweaveai/dsh-experimental-autonomy'
-import type { HeartbeatWindow } from '@moonweaveai/dsh-experimental-resident/types'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-experimental-bench'
+import type { Stage2ActionClass } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { HeartbeatWindow } from '@moonweaveai/cantilune-experimental-resident/types'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { z } from 'zod'
 import { approvalText, resolveCheckout } from './commerce/checkout.ts'
 import { PURCHASE_CONFIRM_CLASSES } from './commerce/controls.ts'
@@ -790,7 +790,7 @@ export async function evaluateLifePackSuite(options?: EvaluateLifePackOptions): 
   }
 }
 
-/** The synchronously loaded life pack suite exported for `@moonweaveai/dsh-experimental-bench`. */
+/** The synchronously loaded life pack suite exported for `@moonweaveai/cantilune-experimental-bench`. */
 const lifePackSuite: PackSuite = loadLifePackSuiteSync()
 
 export default lifePackSuite

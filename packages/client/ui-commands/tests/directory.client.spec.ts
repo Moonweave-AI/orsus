@@ -6,8 +6,8 @@
  * gate, and the per-key ensureReady strong-wait policy.
  */
 import { describe, expect, it } from 'vitest'
-import type { SessionId } from '@moonweaveai/dsh-api-remotes/client'
-import { CommandDefinitionId } from '@moonweaveai/dsh-commands/brand'
+import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import { CommandDefinitionId } from '@moonweaveai/cantilune-commands/brand'
 import type { CommandDescriptor } from '../src/client/directory.ts'
 import { CommandDirectory } from '../src/client/directory.ts'
 
@@ -55,7 +55,7 @@ function bench() {
 describe('status and resolve (per key)', () => {
   it('resolves bilingual aliases by definition identity and retains exact-name priority', async () => {
     const goal = {
-      definitionId: CommandDefinitionId('@moonweaveai/dsh-command-goal'),
+      definitionId: CommandDefinitionId('@moonweaveai/cantilune-command-goal'),
       name: 'objective',
       description: 'Reworded description.',
     }

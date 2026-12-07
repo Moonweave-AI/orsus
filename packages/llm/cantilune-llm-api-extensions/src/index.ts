@@ -1,7 +1,7 @@
 /**
  * Cantilune LLM API extension registry: plugins own independent top-level request
  * fields while the official adapter performs one preparation and acceptance transaction.
- * @module @moonweaveai/dsh-cantilune-llm-api-extensions
+ * @module @moonweaveai/cantilune-cantilune-llm-api-extensions
  */
 
 import { Context, Service } from '@moonweaveai/cordis'

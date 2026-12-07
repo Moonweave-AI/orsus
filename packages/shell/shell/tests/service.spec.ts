@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ShellExecutor } from '@moonweaveai/dsh-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcessRead } from '@moonweaveai/dsh-shell'
+import { ShellExecutor } from '@moonweaveai/cantilune-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcessRead } from '@moonweaveai/cantilune-shell'
 
 /** Empty offset readers for fakes that never produce output. */
 const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: fromByte, lossy: false }) }

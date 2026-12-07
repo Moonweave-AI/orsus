@@ -9,7 +9,7 @@ description: "Modal 基础组件不再接受 backdropBlur 属性，对话框遮�
 
 ## 变更
 
-- `@moonweaveai/dsh-client-ui-primitives` 的 `Modal` 不再接受 `backdropBlur`。任何遮罩都不模糊页面。
+- `@moonweaveai/cantilune-client-ui-primitives` 的 `Modal` 不再接受 `backdropBlur`。任何遮罩都不模糊页面。
 - 主题 token `--dsx-scrim` 在浅色和深色主题中均为 `rgb(15 23 42 / 16%)`。对话框、侧边面板和侧边预览通过 `--dsw-alias-bg-mask-1` 使用它。
 
 ## 迁移

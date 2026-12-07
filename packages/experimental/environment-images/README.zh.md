@@ -3,7 +3,7 @@ description: "环境镜像：env-core、env-gui、env-gpu 的多架构配方，�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-images
+# @moonweaveai/cantilune-experimental-environment-images
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-images'
+- name: '@moonweaveai/cantilune-experimental-environment-images'
   config:
     catalogPath: /abs/path/to/packages/experimental/environment-images/images/images.json
     registry: registry.example.com/team   # serves the catalog references
@@ -56,8 +56,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-images'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-images'
 
 declare const ctx: Context
 

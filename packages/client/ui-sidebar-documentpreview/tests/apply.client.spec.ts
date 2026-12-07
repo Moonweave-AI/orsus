@@ -7,12 +7,12 @@
  * and face — and that every registration is gone after dispose, which is what
  * makes a reload safe.
  */
-import type { ClientRemote } from '@moonweaveai/dsh-api-remotes/client'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { ClientRemote } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SidebarRightTabRegistry } from '@moonweaveai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
+import { SidebarRightTabRegistry } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { TEXTPREVIEW_ID, TEXTPREVIEW_KIND } from '../src/client/definition.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OfficeFontAction } from '../src/client/office/OfficeFontAction.tsx'
@@ -103,11 +103,11 @@ describe('ui-sidebar-documentpreview apply', () => {
       ['sidebar.right.tab.document', HTML_BODY_ID, 'documentHtml', HtmlBody],
       ['sidebar.right.tab.document', IMAGE_BODY_ID, 'sidebarImage', ImageBody],
       ['sidebar.right.tab.document', PDF_BODY_ID, 'sidebarPdf', LazyPdfBody],
-      ['sidebar.right.tab.document.action', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/office', 'sidebarOffice', OfficeFontAction],
-      ['sidebar.right.tab.document', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/office', 'sidebarOffice', OfficeBody],
-      ['sidebar.right.tab.document.office.pdf', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/office', 'sidebarPdf', LazyPdfBody],
-      ['sidebar.right.tab.document', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/excel', 'sidebarExcel', LazyExcelBody],
-      ['sidebar.right.tab.document', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/code', 'sidebarCodePreview', CodeBody],
+      ['sidebar.right.tab.document.action', '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/office', 'sidebarOffice', OfficeFontAction],
+      ['sidebar.right.tab.document', '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/office', 'sidebarOffice', OfficeBody],
+      ['sidebar.right.tab.document.office.pdf', '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/office', 'sidebarPdf', LazyPdfBody],
+      ['sidebar.right.tab.document', '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/excel', 'sidebarExcel', LazyExcelBody],
+      ['sidebar.right.tab.document', '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/code', 'sidebarCodePreview', CodeBody],
     ])
     expect(factories).toMatchObject([
       { name: 'document.spreadsheet', scope: 'root', locale: 'sidebarExcel', component: SpreadsheetContent },
@@ -133,7 +133,7 @@ describe('ui-sidebar-documentpreview apply', () => {
     const { ctx } = await boot()
     const previews = ctx.get('documentPreviews')
     if (previews === undefined) throw new Error('documentPreviews was not provided')
-    const sharedHighlighter = '@moonweaveai/dsh-client-ui-sidebar-documentpreview/code'
+    const sharedHighlighter = '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/code'
     const owners = new Map<string, string>()
     for (const definition of previews.getSnapshot()) {
       for (const extension of new Set([...definition.extensions, ...definition.binaryExtensions ?? []])) {
@@ -148,7 +148,7 @@ describe('ui-sidebar-documentpreview apply', () => {
         owners.set(extension, earlier ?? definition.id)
       }
     }
-    const excel = '@moonweaveai/dsh-client-ui-sidebar-documentpreview/excel'
+    const excel = '@moonweaveai/cantilune-client-ui-sidebar-documentpreview/excel'
     expect(previews.candidates('table.csv').map(candidate => candidate.id)).toEqual([excel, sharedHighlighter])
     expect(previews.candidates('table.tsv')[0]?.id).toBe(excel)
   })

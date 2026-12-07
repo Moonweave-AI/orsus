@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { EgressError } from '../src/errors.ts'
 import { chmodUnixSocket, environmentSocketPaths, prepareSocketDirectory, socketFilesIn } from '../src/sockets.ts'
 import { bootEgressHarness } from './support/harness.ts'

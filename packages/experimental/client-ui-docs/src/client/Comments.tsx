@@ -2,7 +2,7 @@
 /** Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit, Agent badge, and @ mention autocomplete. */
 import { useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
-import { IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular, QuietField, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular, QuietField, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import { ago, personOf } from './people.ts'

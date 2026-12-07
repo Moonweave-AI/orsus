@@ -2,33 +2,33 @@
 
 import { homedir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type {
   TypertRemoteEventDispatch,
   TypertRemoteEventInvocation,
   TypertRemoteEventOutcome,
   TypertRemoteEventSource,
-} from '@moonweaveai/dsh-api-gateway'
-import { Deque } from '@moonweaveai/dsh-deque'
-import { carrierKeyOf } from '@moonweaveai/dsh-scope'
-import { isJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-api-gateway'
+import { Deque } from '@moonweaveai/cantilune-deque'
+import { carrierKeyOf } from '@moonweaveai/cantilune-scope'
+import { isJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { API_REMOTE_FORWARDED_EVENTS } from './remote-events.ts'
 
 // The owner packages' client-safe `./types` exports carry the cordis `Events`
 // declarations for every allowlisted event. Pulling them into this face is what
 // makes the shape assertion below judge real signatures rather than an empty
 // event vocabulary.
-import type {} from '@moonweaveai/dsh-commands/types'
-import type {} from '@moonweaveai/dsh-cordis-host-runner/types'
-import type {} from '@moonweaveai/dsh-credentials/types'
-import type {} from '@moonweaveai/dsh-goal/types'
-import type {} from '@moonweaveai/dsh-llm/types'
-import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
-import type {} from '@moonweaveai/dsh-permission-presets/types'
-import type {} from '@moonweaveai/dsh-settings/types'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type {} from '@moonweaveai/dsh-user-questions'
-export type {} from '@moonweaveai/dsh-api-session-controller/types'
+import type {} from '@moonweaveai/cantilune-commands/types'
+import type {} from '@moonweaveai/cantilune-cordis-host-runner/types'
+import type {} from '@moonweaveai/cantilune-credentials/types'
+import type {} from '@moonweaveai/cantilune-goal/types'
+import type {} from '@moonweaveai/cantilune-llm/types'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry/types'
+import type {} from '@moonweaveai/cantilune-permission-presets/types'
+import type {} from '@moonweaveai/cantilune-settings/types'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type {} from '@moonweaveai/cantilune-user-questions'
+export type {} from '@moonweaveai/cantilune-api-session-controller/types'
 
 export { API_REMOTE_FORWARDED_EVENTS } from './remote-events.ts'
 export type { ApiRemoteForwardedEvent } from './types.ts'

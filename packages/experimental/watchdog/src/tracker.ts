@@ -1,10 +1,10 @@
 /**
  * Host-side observation of active turns from the Session event stream.
- * @module @moonweaveai/dsh-experimental-watchdog/tracker
+ * @module @moonweaveai/cantilune-experimental-watchdog/tracker
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
+import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
 import { WatchdogTurnId, type ActiveTurnInfo, type ObservedToolCall } from './types.ts'
 
 /** Tool calls kept per turn; older calls are dropped first. */

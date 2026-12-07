@@ -1,6 +1,6 @@
 /** File-resource membership and invalidation for one document preview. */
-import type { Resources, ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
-import type { WorkspaceFileStat } from '@moonweaveai/dsh-api-workspace-files/types'
+import type { Resources, ResourceSnapshot } from '@moonweaveai/cantilune-client-resources/client'
+import type { WorkspaceFileStat } from '@moonweaveai/cantilune-api-workspace-files/types'
 
 /** Forwards member metadata changes to one document preview. */
 export class ResourceGroup {

@@ -3,8 +3,8 @@ import {
   IconAgentPresetOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular, IconChevronDownOutlineRegular,
   IconCodeOutlineRegular, IconEditOutlineRegular, IconGlobeOutlineRegular, IconSearchOutlineRegular,
   IconSparkleRegular, IconThinkOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import { isRunningTool, type ChatNode } from '../contract/chat-nodes.ts'
 import type { ChatNodeViewProps } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'

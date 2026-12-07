@@ -5,63 +5,63 @@
 /:
   en: 4a173bf52227a3b6
   zh: 76bb85595252765c
-/moonweaveai-dsh-shell:
-  en: a116487c49665cb6
-  zh: 5967fb97e497c385
-/moonweaveai-dsh-shell/summary:
+/moonweaveai-cantilune-shell:
+  en: b30988fa426086d8
+  zh: acc40f6fa8eaa659
+/moonweaveai-cantilune-shell/summary:
   en: bb40932744bc4b80
   zh: 22e2af1327b2f835
-/moonweaveai-dsh-shell/table-of-contents:
+/moonweaveai-cantilune-shell/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-shell/use-this-package:
+/moonweaveai-cantilune-shell/use-this-package:
   en: b81fffe9eb713a49
   zh: ac37478e7f1f7499
-/moonweaveai-dsh-shell/use-this-package/foreground-commands:
+/moonweaveai-cantilune-shell/use-this-package/foreground-commands:
   en: cf38f6bc0e150602
   zh: 2ff6cfb0ce48a7b8
-/moonweaveai-dsh-shell/use-this-package/background-processes:
+/moonweaveai-cantilune-shell/use-this-package/background-processes:
   en: 277c543917453017
   zh: d2c100e37944f151
-/moonweaveai-dsh-shell/use-this-package/deadlines-and-bounded-waits:
+/moonweaveai-cantilune-shell/use-this-package/deadlines-and-bounded-waits:
   en: 719b0708bf3cf1cf
   zh: 044f53d543960f42
-/moonweaveai-dsh-shell/use-this-package/requests-and-resolved-specs:
+/moonweaveai-cantilune-shell/use-this-package/requests-and-resolved-specs:
   en: e104e13a7dae9491
   zh: 1b219491fabf780b
-/moonweaveai-dsh-shell/use-this-package/choosing-and-composing-an-executor:
+/moonweaveai-cantilune-shell/use-this-package/choosing-and-composing-an-executor:
   en: ddcf8a0c7a45e8d3
   zh: e4ee99e2e27234fe
-/moonweaveai-dsh-shell/use-this-package/the-shared-exit-status-contract:
+/moonweaveai-cantilune-shell/use-this-package/the-shared-exit-status-contract:
   en: f4125282c1deab36
   zh: 46b8ee789ae68a9a
-/moonweaveai-dsh-shell/understand-the-implementation:
+/moonweaveai-cantilune-shell/understand-the-implementation:
   en: d2192b68c2faf92b
   zh: 7678a2fd356d8587
-/moonweaveai-dsh-shell/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-shell/understand-the-implementation/design-philosophy:
   en: a6467114855249e8
   zh: 65b53a2839cb411e
-/moonweaveai-dsh-shell/understand-the-implementation/source-map:
+/moonweaveai-cantilune-shell/understand-the-implementation/source-map:
   en: 1e9231bae2662059
   zh: 2bac2b8e8fc08eb9
-/moonweaveai-dsh-shell/understand-the-implementation/settings-namespace:
+/moonweaveai-cantilune-shell/understand-the-implementation/settings-namespace:
   en: a5b81ecee7fe9938
   zh: 25fcf060b48e14cf
-/moonweaveai-dsh-shell/understand-the-implementation/background-lifecycle-and-ownership:
+/moonweaveai-cantilune-shell/understand-the-implementation/background-lifecycle-and-ownership:
   en: 63853c610719e1bb
   zh: 09668e6fd34c9161
-/moonweaveai-dsh-shell/further-exploration:
+/moonweaveai-cantilune-shell/further-exploration:
   en: e1653edf9807c768
   zh: bac6f0001ca214d6
-/moonweaveai-dsh-shell/model-experience:
+/moonweaveai-cantilune-shell/model-experience:
   en: 7dec7effc0b15288
   zh: 6ac73faa9ae252ed
-/moonweaveai-dsh-shell/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-shell/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: 788a4799b1d65a8b
-/moonweaveai-dsh-shell/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-shell/known-limitations-and-deferred-work:
   en: d45d58f3ac323b73
   zh: a4a4fe86a4f9f15c
-/moonweaveai-dsh-shell/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-shell/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3c8bbe93d71a3377

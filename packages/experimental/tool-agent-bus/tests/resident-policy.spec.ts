@@ -2,20 +2,20 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/dsh-experimental-agent-bus'
-import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import type { ActionClass, AutonomyLevel, Charter, PluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import ApprovalService from '@moonweaveai/dsh-user-approval'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import type { ActionClass, AutonomyLevel, Charter, PluginPermission } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import ApprovalService from '@moonweaveai/cantilune-user-approval'
 import { agentOf, boot, charter, turnToken, type Host } from '../../autonomy/tests/harness.ts'
 import { readPluginCatalog } from '../../resident-profile-controller/src/plugin-catalog.ts'
 import * as ToolAgentBus from '../src/index.ts'
 
-const PLUGIN = '@moonweaveai/dsh-experimental-tool-agent-bus'
+const PLUGIN = '@moonweaveai/cantilune-experimental-tool-agent-bus'
 const SEND = { to: { kind: 'agent', id: 'ben' }, act: 'request', content: 'hello' }
 const alice = { kind: 'human', principal: 'alice' } as const
 

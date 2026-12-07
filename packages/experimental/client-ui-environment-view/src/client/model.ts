@@ -1,9 +1,9 @@
 /** React-free state of one Session's Environment tab: status, the attached surface, takeover, and input. @module */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/dsh-typert-protocol'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   EnvironmentViewStatus, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface,
 } from '../types.ts'

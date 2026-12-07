@@ -1,16 +1,16 @@
 /**
  * The intervention service: decides each notification, delivers it to the inbox and channels, keeps the digest,
  * and learns thresholds from ratings.
- * @module @moonweaveai/dsh-experimental-intervention/service
+ * @module @moonweaveai/cantilune-experimental-intervention/service
  */
 
 import { randomUUID } from 'node:crypto'
-import { nextLocalOccurrence } from '@moonweaveai/dsh-experimental-duty'
-import { localTime, windowContains } from '@moonweaveai/dsh-experimental-heartbeat'
-import type { NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import { nextLocalOccurrence } from '@moonweaveai/cantilune-experimental-duty'
+import { localTime, windowContains } from '@moonweaveai/cantilune-experimental-heartbeat'
+import type { NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import type { Config } from './config.ts'
 import { InterventionError } from './errors.ts'
 import { NotificationId, type FeedbackVerdict, type InterventionClass } from './ids.ts'

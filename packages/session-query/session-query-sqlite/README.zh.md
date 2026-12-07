@@ -3,7 +3,7 @@ description: "面向部署方与维护者的 SQLite FTS5 会话历史全文搜�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-query-sqlite
+# @moonweaveai/cantilune-session-query-sqlite
 
 [English](README.md) | 中文
 
@@ -34,8 +34,8 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-query-sqlite'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-query-sqlite'
   config:
     path: /absolute/path/to/session-search.db
 ```

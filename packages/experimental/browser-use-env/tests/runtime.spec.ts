@@ -6,21 +6,21 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/dsh-subprocess'
-import { systemClock } from '@moonweaveai/dsh-util-time'
-import BrowserUseRegistry from '@moonweaveai/dsh-browser-use'
-import { BrowserUseProviderName } from '@moonweaveai/dsh-browser-use/brand'
-import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { SubprocessHandle, SubprocessOutcome } from '@moonweaveai/cantilune-subprocess'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
+import BrowserUseRegistry from '@moonweaveai/cantilune-browser-use'
+import { BrowserUseProviderName } from '@moonweaveai/cantilune-browser-use/brand'
+import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/cantilune-experimental-browser-use-runtime/mcp'
 import * as BrowserEnvironment from '../src/index.ts'
 import { Config, createBrowserEnvironmentPlugin, type BrowserEndpoint } from '../src/index.ts'
 import { BrowserPool, type BrowserHandle } from '../src/browsers.ts'

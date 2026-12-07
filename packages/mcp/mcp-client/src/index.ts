@@ -10,14 +10,14 @@
  * disposing the old instance and creating a new one; identical `serverName`
  * reproduces identical public tool names.
  *
- * @module @moonweaveai/dsh-mcp-client
+ * @module @moonweaveai/cantilune-mcp-client
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { scopeOf } from '@moonweaveai/dsh-scope'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import {
   DEFAULT_MAX_INPUT_ROUNDS, DEFAULT_MAX_INSTRUCTION_BYTES, PINNED_PROTOCOL_VERSION, RECONNECT_DEFAULTS, resolveProtocolPolicy,
   resolveReconnectPolicy, startConnection,
@@ -32,9 +32,9 @@ import {
   DEFAULT_MAX_FORWARDED_CONNECTIONS, DEFAULT_RELAY_COMMAND, DEFAULT_TERMINATE_GRACE_MS, resolvePlacement,
 } from './placement.ts'
 import type { McpPlacementKind } from './placement.ts'
-import type {} from '@moonweaveai/dsh-credentials'
+import type {} from '@moonweaveai/cantilune-credentials'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-tools'
 
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
 export type { McpBackgroundResult, McpResult, McpToolDefinitionOptions } from './tools.ts'

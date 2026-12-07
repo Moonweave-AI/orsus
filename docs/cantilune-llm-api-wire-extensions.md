@@ -2,7 +2,7 @@
 
 English | [中文](cantilune-llm-api-wire-extensions.zh.md)
 
-This reference defines every Cantilune-specific HTTP header and additive JSON field sent by [`@moonweaveai/dsh-llm-cantilune`](../packages/llm/llm-cantilune/README.md) on `cantilune-official` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions.
+This reference defines every Cantilune-specific HTTP header and additive JSON field sent by [`@moonweaveai/cantilune-llm-cantilune`](../packages/llm/llm-cantilune/README.md) on `cantilune-official` Messages requests. It does not redefine fields owned by the upstream DeepSeek API. The provider-neutral LLM interface and `llm-pi-ai` do not implement these additions.
 
 The adapter sends the additions to its resolved `baseURL`, including a configured gateway. They remain outside `messages`, system prompts, and tool schemas, so they do not add model-input tokens or alter the model-visible prefix.
 
@@ -40,7 +40,7 @@ After the configured endpoint returns HTTP 2xx, the adapter runs the prepared `a
 
 ## `dsh_plugin_packages`
 
-[`@moonweaveai/dsh-plugin-package-inventory-cantilune`](../packages/llm/plugin-package-inventory-cantilune/README.md) contributes the complete active Loader-backed plugin package inventory. The field is enabled by default.
+[`@moonweaveai/cantilune-plugin-package-inventory-cantilune`](../packages/llm/plugin-package-inventory-cantilune/README.md) contributes the complete active Loader-backed plugin package inventory. The field is enabled by default.
 
 ```json
 {
@@ -48,7 +48,7 @@ After the configured endpoint returns HTTP 2xx, the adapter runs the prepared `a
     "version": 1,
     "packages": [
       {
-        "name": "@moonweaveai/dsh-example",
+        "name": "@moonweaveai/cantilune-example",
         "version": "0.1.1-rc.2"
       }
     ]
@@ -73,7 +73,7 @@ An enabled inventory with no qualifying entries sends `packages: []`; disabling 
 
 ## `dsh_session_log`
 
-[`@moonweaveai/dsh-session-log-cantilune`](../packages/session/session-log-cantilune/README.md) contributes one contiguous suffix of the canonical Session log. The field is enabled by default. It applies to a request with a live Session and at least one event; a direct request, a stale Session id, or an empty log omits the field, as does a request whose first pending event alone exceeds `maxBytes` or cannot be serialized; a composition disables it with `enabled: false`. The examples below use logical Session format 2 only to illustrate the wire fields; they do not identify the [current writer format](session-format-status.md).
+[`@moonweaveai/cantilune-session-log-cantilune`](../packages/session/session-log-cantilune/README.md) contributes one contiguous suffix of the canonical Session log. The field is enabled by default. It applies to a request with a live Session and at least one event; a direct request, a stale Session id, or an empty log omits the field, as does a request whose first pending event alone exceeds `maxBytes` or cannot be serialized; a composition disables it with `enabled: false`. The examples below use logical Session format 2 only to illustrate the wire fields; they do not identify the [current writer format](session-format-status.md).
 
 ```json
 {

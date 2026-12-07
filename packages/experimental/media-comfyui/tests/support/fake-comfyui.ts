@@ -7,7 +7,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import { PassThrough } from 'node:stream'
-import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import { recorded } from './replay.ts'
 
 const PROMPT_ID = '5a1d7a4e-9c0b-4b1f-8f43-0c2f1e6a7b11'

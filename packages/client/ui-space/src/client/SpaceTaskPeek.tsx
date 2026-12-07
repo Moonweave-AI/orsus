@@ -1,10 +1,10 @@
 /** Compact task detail with the authorized agreement, execution history, and outputs. */
 import { appLocale } from './format-locale.ts'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
-  IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { STANDARD_TASK_PROPERTY_IDS, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/dsh-space/types'
+  IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { STANDARD_TASK_PROPERTY_IDS, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/cantilune-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'

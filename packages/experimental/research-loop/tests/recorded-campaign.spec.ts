@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { hashContent } from '@moonweaveai/dsh-experimental-evidence'
+import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
 import type {
   BranchEnvironmentPort,
   ExperimentRunnerPort,

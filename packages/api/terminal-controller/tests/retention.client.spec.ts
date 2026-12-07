@@ -1,9 +1,9 @@
 /** A window hold accepts each physical acknowledgement and releases pending consumers. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { RemoteStream, type ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
-import { streamMethod } from '@moonweaveai/dsh-remote-mock'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { RemoteStream, type ClientRemote } from '@moonweaveai/cantilune-api-gateway/client'
+import { streamMethod } from '@moonweaveai/cantilune-remote-mock'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { TerminalRemote } from '../src/client/model.ts'
 import { TerminalWindowHold } from '../src/client/retention.ts'
 import type { TerminalRetentionFrame, WebTerminalId } from '../src/types.ts'

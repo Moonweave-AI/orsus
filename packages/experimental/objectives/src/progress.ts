@@ -1,9 +1,9 @@
 /**
  * Pure progress and reading arithmetic for key results.
- * @module @moonweaveai/dsh-experimental-objectives/progress
+ * @module @moonweaveai/cantilune-experimental-objectives/progress
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { BindingInvalidReading } from './errors.ts'
 import { MAX_MAGNITUDE, MAX_SAMPLE_SKEW_MS } from './types.ts'
 import type { BindingReading, HistoryPoint, KeyResult, KeyResultView } from './types.ts'

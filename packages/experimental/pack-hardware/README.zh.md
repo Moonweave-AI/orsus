@@ -3,7 +3,7 @@ description: "硬件领域包：含 VCD、SPICE raw 与 FST 波形解析及 MCP 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-hardware
+# @moonweaveai/cantilune-experimental-pack-hardware
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于需要仿真 RTL 或模拟电路、排查波形、审查 KiCad 原理图与 PCB 布局、提取器件数据手册寄存器，或构建与测试嵌入式固件的智能体。把 `@moonweaveai/dsh-experimental-pack-hardware/cordis.patch.yml` 加入智能体配置；挂载 `autonomy`、`skills` 与 `evidence` 时会自动集成。在 `@moonweaveai/dsh-experimental-bench` 的 `suites` 中列出 `@moonweaveai/dsh-experimental-pack-hardware/suite` 即可运行本包评测。
+适用于需要仿真 RTL 或模拟电路、排查波形、审查 KiCad 原理图与 PCB 布局、提取器件数据手册寄存器，或构建与测试嵌入式固件的智能体。把 `@moonweaveai/cantilune-experimental-pack-hardware/cordis.patch.yml` 加入智能体配置；挂载 `autonomy`、`skills` 与 `evidence` 时会自动集成。在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-hardware/suite` 即可运行本包评测。
 
 ### 能力表
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 | 角色与职责模板 | `src/templates.ts` | `hardware-verification-engineer` 章程（`merge-deploy: 0`）、`hardware-regression-patrol` 与 `hardware-pcb-release-check` 职责 |
 | 内置智能体技能 | `skills/` | `waveform-triage`、`kicad-review`、`datasheet-extract`、`embedded-sim-and-flash` |
 | 环境镜像与工具链 | `image/Dockerfile`、`pixi.toml` | Zephyr SDK、PlatformIO、Renode、QEMU、Yosys、Verilator、Icarus Verilog、KiCad CLI、ngspice、Xyce；通过 `pixi` 提供 Python EDA 工具 |
-| 配置补丁 | `cordis.patch.yml` | 插入 `@moonweaveai/dsh-experimental-pack-hardware` |
+| 配置补丁 | `cordis.patch.yml` | 插入 `@moonweaveai/cantilune-experimental-pack-hardware` |
 | 评测套件 | `eval/`、`src/suite.ts` | 5 个确定性无密钥任务：VerilogEval RTL、EmbedGym 固件、KiCad ERC/DRC、植入建立时间违例检测与数据手册 C 寄存器头文件 |
 
 ### 配置

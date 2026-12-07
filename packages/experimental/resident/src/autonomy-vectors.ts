@@ -1,6 +1,6 @@
 /**
  * Named autonomy vectors: complete autonomy matrices over every action class that people pick by name.
- * @module @moonweaveai/dsh-experimental-resident/src/autonomy-vectors
+ * @module @moonweaveai/cantilune-experimental-resident/src/autonomy-vectors
  */
 
 import { ACTION_CLASSES, type ActionClass, type AutonomyLevel } from './types.ts'

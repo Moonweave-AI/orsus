@@ -1,6 +1,6 @@
 /** Agent profile: overview (appearance, name, about, persona, model, role), permission mode, duties, allowances, and activity. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import { PurgeDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'

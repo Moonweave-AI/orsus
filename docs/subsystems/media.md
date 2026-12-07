@@ -2,7 +2,7 @@
 
 English | [中文](media.zh.md)
 
-The media subsystem (`ctx.media`, provided by [`@moonweaveai/dsh-experimental-media`](../../packages/experimental/media/README.md)) generates and edits images and synthesizes speech through one configured provider, stores every output as an attachment, and charges the cost to the calling resident.
+The media subsystem (`ctx.media`, provided by [`@moonweaveai/cantilune-experimental-media`](../../packages/experimental/media/README.md)) generates and edits images and synthesizes speech through one configured provider, stores every output as an attachment, and charges the cost to the calling resident.
 
 <a id="operations-and-provider-contract"></a>
 ## Operations and provider contract
@@ -43,16 +43,16 @@ Successful image results carry `presentationMeta.images` for the turn-tail proje
 
 ## Gallery card
 
-The localized media cards in `tool.call.toolview` read images from the recorded tool result. They render a single image through `conversation.images.content` and a batch through `attachment.gallery.content`. The turn-tail card in `@moonweaveai/dsh-client-ui-deliverables` uses the same grid Factory for a batch. Both cards use Session-authorized image URL loaders.
+The localized media cards in `tool.call.toolview` read images from the recorded tool result. They render a single image through `conversation.images.content` and a batch through `attachment.gallery.content`. The turn-tail card in `@moonweaveai/cantilune-client-ui-deliverables` uses the same grid Factory for a batch. Both cards use Session-authorized image URL loaders.
 
 <a id="comfyui-provider"></a>
 ## ComfyUI provider
 
-[`@moonweaveai/dsh-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.md) registers the `comfyui` provider, which runs ComfyUI workflow templates on a server inside a GPU environment. One model exists per `model` id in the template files; `generateImage` uses its text-to-image template, and `editImage` uses its image-to-image template, or its inpainting template when the request carries a mask. The provider uploads input images, submits the workflow, polls the job history, downloads the output images and maps every server failure to `MEDIA_PROVIDER_FAILED`. Relay processes connect to a loopback address inside the environment. The provider checks the output count before downloading images. On cancellation, the provider attempts to remove a matching pending job and logs when it cannot confirm cancellation. Prices come from the `imageMicros` setting, which defaults to zero.
+[`@moonweaveai/cantilune-experimental-media-comfyui`](../../packages/experimental/media-comfyui/README.md) registers the `comfyui` provider, which runs ComfyUI workflow templates on a server inside a GPU environment. One model exists per `model` id in the template files; `generateImage` uses its text-to-image template, and `editImage` uses its image-to-image template, or its inpainting template when the request carries a mask. The provider uploads input images, submits the workflow, polls the job history, downloads the output images and maps every server failure to `MEDIA_PROVIDER_FAILED`. Relay processes connect to a loopback address inside the environment. The provider checks the output count before downloading images. On cancellation, the provider attempts to remove a matching pending job and logs when it cannot confirm cancellation. Prices come from the `imageMicros` setting, which defaults to zero.
 
 ## Hosted adapters
 
-[`@moonweaveai/dsh-experimental-media-cloud`](../../packages/experimental/media-cloud/README.md) registers the providers `openai`, `google` and `bfl` (direct or through fal), each a plugin at its own subpath. The adapters read keys from `ctx.credentials`. They classify provider failures as `MediaError` with adapter-authored messages. The package reference describes the request and credential rules.
+[`@moonweaveai/cantilune-experimental-media-cloud`](../../packages/experimental/media-cloud/README.md) registers the providers `openai`, `google` and `bfl` (direct or through fal), each a plugin at its own subpath. The adapters read keys from `ctx.credentials`. They classify provider failures as `MediaError` with adapter-authored messages. The package reference describes the request and credential rules.
 
 ## Error codes
 

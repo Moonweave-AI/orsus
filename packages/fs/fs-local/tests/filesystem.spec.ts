@@ -13,9 +13,9 @@ import { tmpdir } from 'node:os'
 import { join, parse, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
-import { FsVersion } from '@moonweaveai/dsh-fs'
-import type { FsTarget } from '@moonweaveai/dsh-fs'
+import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
+import { FsVersion } from '@moonweaveai/cantilune-fs'
+import type { FsTarget } from '@moonweaveai/cantilune-fs'
 
 let dir: string
 let ctx: Context

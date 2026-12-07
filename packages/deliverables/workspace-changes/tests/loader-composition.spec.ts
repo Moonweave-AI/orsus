@@ -11,10 +11,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import * as WorkspaceChangesPlugin from '@moonweaveai/dsh-workspace-changes'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import * as WorkspaceChangesPlugin from '@moonweaveai/cantilune-workspace-changes'
 import { changes, endTurn, git, startTurn, toolCall } from './support.ts'
 
 let root: string | undefined
@@ -32,10 +32,10 @@ describe('real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-workspace-changes-loader-'))
     const cwd = join(root, 'ws')
     await writeFile(join(root, 'cordis.yml'), [
-      "- name: '@moonweaveai/dsh-session'",
-      "- name: '@moonweaveai/dsh-subprocess-local'",
-      "- name: '@moonweaveai/dsh-fs-local'",
-      "- name: '@moonweaveai/dsh-workspace-changes'",
+      "- name: '@moonweaveai/cantilune-session'",
+      "- name: '@moonweaveai/cantilune-subprocess-local'",
+      "- name: '@moonweaveai/cantilune-fs-local'",
+      "- name: '@moonweaveai/cantilune-workspace-changes'",
       '',
     ].join('\n'))
     context = new Context()
@@ -43,10 +43,10 @@ describe('real Loader composition', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-session', SessionStore],
-      ['@moonweaveai/dsh-subprocess-local', LocalSubprocessRuntime],
-      ['@moonweaveai/dsh-fs-local', LocalFileSystem],
-      ['@moonweaveai/dsh-workspace-changes', WorkspaceChangesPlugin],
+      ['@moonweaveai/cantilune-session', SessionStore],
+      ['@moonweaveai/cantilune-subprocess-local', LocalSubprocessRuntime],
+      ['@moonweaveai/cantilune-fs-local', LocalFileSystem],
+      ['@moonweaveai/cantilune-workspace-changes', WorkspaceChangesPlugin],
     ])
     context.loader.internal = {
       version: 'v2',

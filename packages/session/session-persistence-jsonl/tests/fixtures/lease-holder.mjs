@@ -6,8 +6,8 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 
 const [root, sessionId] = process.argv.slice(2)
 const ctx = new Context()

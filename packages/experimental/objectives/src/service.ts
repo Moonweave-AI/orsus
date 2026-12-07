@@ -1,11 +1,11 @@
 /**
  * Provider of `ctx.objectives`: stores objectives and key results, enforces the tree
  * and authority rules, and recomputes bound key results from registered resolvers.
- * @module @moonweaveai/dsh-experimental-objectives/service
+ * @module @moonweaveai/cantilune-experimental-objectives/service
  */
 
-import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Domain, DomainTransaction } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import {
   BindingResolveFailed, CheckInNotFound, KeyResultBound, KeyResultNotFound, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveNotFound,
   ObjectivesAuthorityDenied, ObjectivesClosed, ObjectivesError, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesNoResolver,

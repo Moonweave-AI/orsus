@@ -6,10 +6,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
-import type {} from '@moonweaveai/dsh-workspace-changes'
-import type { ChangesSummary } from '@moonweaveai/dsh-client-ui-deliverables/src/changes.ts'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+import type {} from '@moonweaveai/cantilune-workspace-changes'
+import type { ChangesSummary } from '@moonweaveai/cantilune-client-ui-deliverables/src/changes.ts'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import {
   assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria, compareOrRefreshGolden,
   fixtureUserPrompts, launchFilesystemReplay, recordFixture, selectedSessionFixture, watchConsole,

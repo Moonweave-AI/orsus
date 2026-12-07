@@ -3,7 +3,7 @@ description: "面向用户与维护者的日志支持型会话标题说明，用
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-title
+# @moonweaveai/cantilune-session-title
 
 [English](README.md) | 中文
 
@@ -36,8 +36,8 @@ kind: "package-reference"
 所有上限都是必填项；该库不提供默认值。以三个上限挂载服务：
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-title'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-title'
   config:
     fallbackMaxWords: 8
     fallbackMaxBytes: 96

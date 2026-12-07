@@ -1,9 +1,9 @@
 /** Map system snapshots, tool changes, and conversation turns to Messages using the configured route capability. */
 
 import { createHash } from 'node:crypto'
-import { LlmError, requestImageHandleText } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, GenerateOptions, ImageAttachmentAccessResolver, Message, RequestMessage } from '@moonweaveai/dsh-llm'
-import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
+import { LlmError, requestImageHandleText } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, GenerateOptions, ImageAttachmentAccessResolver, Message, RequestMessage } from '@moonweaveai/cantilune-llm'
+import type { ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
 import type { CantiluneConnectionOptions as Connection } from './types.ts'
 import type { CantiluneFileId } from './file-id.ts'
 import { readReplay } from './replay.ts'

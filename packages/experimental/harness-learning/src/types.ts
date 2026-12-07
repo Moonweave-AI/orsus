@@ -1,10 +1,10 @@
 /**
  * Public vocabulary of `ctx.harnessLearning`: mined incidents, extracted eval cases, guarded skill/charter
  * proposals, regression gate verdicts, human approval records, versioned publications, ports, and service API.
- * @module @moonweaveai/dsh-experimental-harness-learning/types
+ * @module @moonweaveai/cantilune-experimental-harness-learning/types
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type {
   BenchTraceReport,
   NegativeTrace,
@@ -13,10 +13,10 @@ import type {
   SessionTrace,
   TraceFinding,
   TraceGrader,
-} from '@moonweaveai/dsh-experimental-bench'
-import type { FeedbackVerdict, NotificationId } from '@moonweaveai/dsh-experimental-intervention/types'
-import type { PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { WatchdogIncident, WatchdogIncidentId, WatchdogRemediationAction } from '@moonweaveai/dsh-experimental-watchdog/types'
+} from '@moonweaveai/cantilune-experimental-bench'
+import type { FeedbackVerdict, NotificationId } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { WatchdogIncident, WatchdogIncidentId, WatchdogRemediationAction } from '@moonweaveai/cantilune-experimental-watchdog/types'
 import type {
   ApprovalDecisionId,
   EvalCaseId,

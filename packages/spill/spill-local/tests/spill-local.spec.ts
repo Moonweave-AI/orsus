@@ -15,9 +15,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { SaveTextSpill } from '@moonweaveai/dsh-spill'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { SaveTextSpill } from '@moonweaveai/cantilune-spill'
 import LocalSpillStore, {
   DEFAULT_ROOT_PREFIX,
   discoverDefaultRoots,
@@ -27,8 +27,8 @@ import LocalSpillStore, {
   saveTextFile,
   sessionDir,
   sweepSpillRoots,
-} from '@moonweaveai/dsh-spill-local'
-import type { SweepRoot } from '@moonweaveai/dsh-spill-local'
+} from '@moonweaveai/cantilune-spill-local'
+import type { SweepRoot } from '@moonweaveai/cantilune-spill-local'
 import { gatherSweepRoots } from '../src/cleanup.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000

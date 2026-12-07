@@ -5,69 +5,69 @@
 /:
   en: 97d39db1617684ea
   zh: de11ba354583a044
-/moonweaveai-dsh-client-modules:
-  en: bf0ad78006daf9de
-  zh: 3af4276cd39a3dfc
-/moonweaveai-dsh-client-modules/summary:
+/moonweaveai-cantilune-client-modules:
+  en: 566d0178b95fed4b
+  zh: 8c6859721247f9fe
+/moonweaveai-cantilune-client-modules/summary:
   en: ab7ece5891dd6289
   zh: b9b5baab328be517
-/moonweaveai-dsh-client-modules/table-of-contents:
+/moonweaveai-cantilune-client-modules/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-modules/use-this-package:
+/moonweaveai-cantilune-client-modules/use-this-package:
   en: 25f536f156ec0bcc
   zh: a522355b3e0edeae
-/moonweaveai-dsh-client-modules/use-this-package/declaring-a-client-plugin:
+/moonweaveai-cantilune-client-modules/use-this-package/declaring-a-client-plugin:
   en: d4a7f865f4593724
   zh: 4313eb8fe9cd5c98
-/moonweaveai-dsh-client-modules/use-this-package/what-the-browser-loads:
+/moonweaveai-cantilune-client-modules/use-this-package/what-the-browser-loads:
   en: 1383d68472b3c057
   zh: 94dd7d9abbdbccf3
-/moonweaveai-dsh-client-modules/use-this-package/live-plugin-composition:
+/moonweaveai-cantilune-client-modules/use-this-package/live-plugin-composition:
   en: 45740a56e931d094
   zh: fa44cf77c86019af
-/moonweaveai-dsh-client-modules/use-this-package/host-release-changes:
+/moonweaveai-cantilune-client-modules/use-this-package/host-release-changes:
   en: 5c0aa6f1d8df8e1c
   zh: 34005131c9bdce3b
-/moonweaveai-dsh-client-modules/use-this-package/sharing-modules:
+/moonweaveai-cantilune-client-modules/use-this-package/sharing-modules:
   en: 1778b5a63ecde5e8
   zh: 537b4f8c755af8ad
-/moonweaveai-dsh-client-modules/use-this-package/build-requirements:
+/moonweaveai-cantilune-client-modules/use-this-package/build-requirements:
   en: b6a4d3b901c89efe
   zh: 615b5f3eec41f281
-/moonweaveai-dsh-client-modules/understand-the-implementation:
+/moonweaveai-cantilune-client-modules/understand-the-implementation:
   en: 7ab11d2c2bdc6eaa
   zh: 54c3c9091cf59711
-/moonweaveai-dsh-client-modules/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/design-concept:
   en: 49dcadc166c2d06e
   zh: bbf67c6dc47f4ead
-/moonweaveai-dsh-client-modules/understand-the-implementation/lazy-cjs-model:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/lazy-cjs-model:
   en: b9e98cf709c842de
   zh: 99c21ffec20ab611
-/moonweaveai-dsh-client-modules/understand-the-implementation/incremental-composition:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/incremental-composition:
   en: 6b9fe67be465c113
   zh: 1406693bb34ecdd4
-/moonweaveai-dsh-client-modules/understand-the-implementation/boot-manifest-injection:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/boot-manifest-injection:
   en: 253d9f265cd83ed0
   zh: 9d0f8df84d9d3ac9
-/moonweaveai-dsh-client-modules/understand-the-implementation/entry-ownership:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/entry-ownership:
   en: df2994f9ff8872c9
   zh: cd776526ed2b51e6
-/moonweaveai-dsh-client-modules/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-modules/understand-the-implementation/source-map:
   en: fabe9db8c44e2d90
   zh: 89ca94a8161f57ed
-/moonweaveai-dsh-client-modules/further-exploration:
+/moonweaveai-cantilune-client-modules/further-exploration:
   en: 7e5b283efe4f1d16
   zh: 79472b64a0d759fe
-/moonweaveai-dsh-client-modules/model-experience:
+/moonweaveai-cantilune-client-modules/model-experience:
   en: abb2fc0416e1482c
   zh: 0e8a913d424a0c28
-/moonweaveai-dsh-client-modules/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-modules/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-modules/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-modules/known-limitations-and-deferred-work:
   en: 614e0d2d21829f9f
   zh: 81c134ed3fbc9cd2
-/moonweaveai-dsh-client-modules/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-modules/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

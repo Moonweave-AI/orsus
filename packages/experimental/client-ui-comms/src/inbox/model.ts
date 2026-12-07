@@ -1,10 +1,10 @@
 /** Inbox view model: tabs, risk, scope choices, snooze presets, and relative-time labels derived from `inbox` entities. */
 
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { InboxEntity } from '../kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Inbox page copy. */
     'comms-inbox': CommsInboxKey

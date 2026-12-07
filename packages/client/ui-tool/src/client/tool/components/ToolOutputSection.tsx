@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './ToolRow.module.css'
 
 /** Lines or characters above which a section starts capped behind "Show all". */

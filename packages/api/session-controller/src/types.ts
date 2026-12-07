@@ -1,19 +1,19 @@
 /** Browser-safe request, result, and lifecycle vocabulary for the Session Remote service. */
-import type { NativeFileApplication } from '@moonweaveai/dsh-native-command/types'
+import type { NativeFileApplication } from '@moonweaveai/cantilune-native-command/types'
 
 import type {
   AttachmentIdType, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
-} from '@moonweaveai/dsh-attachment'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { LlmAttemptId, MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { TextBlock } from '@moonweaveai/dsh-llm'
-import type { SessionId, SessionSeqCursor } from '@moonweaveai/dsh-session/types'
-import type { SessionProjectionMap } from '@moonweaveai/dsh-session-projection/types'
-import type { Principal } from '@moonweaveai/dsh-typert-protocol'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+} from '@moonweaveai/cantilune-attachment'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { LlmAttemptId, MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { TextBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionId, SessionSeqCursor } from '@moonweaveai/cantilune-session/types'
+import type { SessionProjectionMap } from '@moonweaveai/cantilune-session-projection/types'
+import type { Principal } from '@moonweaveai/cantilune-typert-protocol'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Host state persisted for cold Session list summaries. */
     sessionListMetadata: SessionListMetadata
@@ -36,7 +36,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
   }
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * Complete validated model selection requested for subsequent prompt
@@ -227,7 +227,7 @@ export const SESSION_SEARCH_RESULT_LIMIT = 20
 /** Maximum search snippet length in Unicode code points. */
 export const SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS = 240
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'session/provider-credentials-unavailable': Record<string, never>
     'session/provider-models-unavailable': { readonly provider: string }
@@ -524,7 +524,7 @@ export interface SessionOpenWorkspacePathValue {
 /** Client-minted prompt identity used to reconcile optimistic and durable messages. */
 export type SessionRequestId = Branded<'session-request-id'>
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /**
      * Prompt correlation, optional Host-validated time zone, and the caller that

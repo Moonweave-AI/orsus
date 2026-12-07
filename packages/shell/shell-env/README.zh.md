@@ -3,7 +3,7 @@ description: "受管 DSH_* shell 环境，供选择、配置或扩展每次模�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-shell-env
+# @moonweaveai/cantilune-shell-env
 
 [English](README.md) | 中文
 
@@ -37,7 +37,7 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-shell-env'
+import type {} from '@moonweaveai/cantilune-shell-env'
 
 export const inject = ['shellEnv']
 

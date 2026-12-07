@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-llm-cantilune-account",
+  "name": "@moonweaveai/cantilune-llm-cantilune-account",
   "description": "Cantilune account provider authentication and discovery",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,32 +30,32 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/cosmokit": "workspace:~",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "semver": "^7.8.5"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-timeout": "workspace:*"
+    "@moonweaveai/cantilune-timeout": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-llm-cantilune-api-key": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune-api-key": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@types/semver": "^7.8.0"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-cantilune-account": {
+    "@moonweaveai/cantilune-cantilune-account": {
       "optional": true
     },
     "@moonweaveai/cordis-plugin-loader": {

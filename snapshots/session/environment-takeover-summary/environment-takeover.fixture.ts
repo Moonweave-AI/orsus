@@ -5,19 +5,19 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { systemClock } from '@moonweaveai/dsh-util-time'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
 import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
 import * as environment from '../../../packages/experimental/environment/src/index.ts'
 import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import { EnvironmentTakeover } from '../../../packages/experimental/client-ui-environment-view/src/takeover.ts'
 import { Config as ViewConfig } from '../../../packages/experimental/client-ui-environment-view/src/config.ts'
 import { Config as BrowserConfig } from '../../../packages/experimental/browser-use-env/src/config.ts'
 import { renderTakeoverSummary } from '../../../packages/experimental/browser-use-env/src/takeover-summary.ts'
-import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 export const name = 'environment-takeover-summary-fixture'
 

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-directory-picker-native",
+  "name": "@moonweaveai/cantilune-client-ui-directory-picker-native",
   "description": "Native directory-picker surface: the renderless workspace directory-flow occupant driving the local Desktop or Host OS chooser",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,11 +26,11 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-workspace"
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-client-ui-workspace"
       ],
       "platform": "web"
     }
@@ -44,9 +44,9 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-workspace": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@moonweaveai/cordis": "workspace:~",
     "react": "^18.2.0",

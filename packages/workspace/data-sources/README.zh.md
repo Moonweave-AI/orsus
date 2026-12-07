@@ -3,7 +3,7 @@ description: "通过共享 Data Tree 解析空间修订和有界会话消息。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-data-sources
+# @moonweaveai/cantilune-data-sources
 
 [English](README.md) | 中文
 
@@ -41,7 +41,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `@moonweaveai/dsh-cantilune-tools` 的有界数据工具间接呈现。
+通过 `@moonweaveai/cantilune-cantilune-tools` 的有界数据工具间接呈现。
 
 #### KV Cache 影响
 

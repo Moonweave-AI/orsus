@@ -1,9 +1,9 @@
 /** Durable Data Tree catalog schemas. Source bytes remain authoritative in their adapters.
- * @module @moonweaveai/dsh-data-tree/spec
+ * @module @moonweaveai/cantilune-data-tree/spec
  */
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 import type { DataSnapshotId, DataChangeId, DataSnapshot, DataChangeReceipt, DataRef, DataBacklink, DataChangeEvent, DataVersion, DataObject } from './types.ts'
 
 const target = z.object({ sourceKind: z.string(), scopeId: z.string(), objectId: z.string() })

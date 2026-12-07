@@ -9,15 +9,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 let root: string | undefined
 let context: Context | undefined
@@ -57,11 +57,11 @@ async function boot(configLines: readonly string[]): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-todo-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/dsh-agent'",
-    "- name: '@moonweaveai/dsh-system-prompt'",
-    "- name: '@moonweaveai/dsh-tools'",
-    "- name: '@moonweaveai/dsh-session-projection'",
-    "- name: '@moonweaveai/dsh-tool-todo'",
+    "- name: '@moonweaveai/cantilune-agent'",
+    "- name: '@moonweaveai/cantilune-system-prompt'",
+    "- name: '@moonweaveai/cantilune-tools'",
+    "- name: '@moonweaveai/cantilune-session-projection'",
+    "- name: '@moonweaveai/cantilune-tool-todo'",
     ...configLines.length > 0 ? ['  config:', ...configLines] : [],
     '',
   ].join('\n'))
@@ -72,11 +72,11 @@ async function boot(configLines: readonly string[]): Promise<Context> {
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-agent', AgentRegistry],
-    ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-    ['@moonweaveai/dsh-tools', ToolRuntime],
-    ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/dsh-tool-todo', ToolTodo],
+    ['@moonweaveai/cantilune-agent', AgentRegistry],
+    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+    ['@moonweaveai/cantilune-tools', ToolRuntime],
+    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/cantilune-tool-todo', ToolTodo],
   ])
   ctx.loader.internal = {
     version: 'v2',

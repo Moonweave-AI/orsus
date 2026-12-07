@@ -1,16 +1,16 @@
 /**
  * Read isolation of resident Sessions: Harness secrets and state are unreadable
  * to a resident and its descendant Sessions.
- * @module @moonweaveai/dsh-experimental-resident/src/read-isolation
+ * @module @moonweaveai/cantilune-experimental-resident/src/read-isolation
  */
 
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-credentials'
-import { defaultDshHome, resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import type { SandboxReadDenyRequest } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type { Session } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-credentials'
+import { defaultCantiluneHome, legacyDshHome, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import type { SandboxReadDenyRequest } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type { Session } from '@moonweaveai/cantilune-session'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 
 /** Harness-home entries a resident may read: installed runtimes, user skills, user instructions, and Space workspaces. */
@@ -29,7 +29,7 @@ const READABLE_HOME_ENTRIES = ['dsh-runtimes', 'skills', 'AGENTS.md', 'workspace
  * @returns the uncanonicalized denial.
  */
 export function residentReadDeny(ctx: Context, session: Session): SandboxReadDenyRequest {
-  const homes = [...new Set([resolveDshHome(), defaultDshHome()])]
+  const homes = [...new Set([resolveDshHome(), defaultCantiluneHome(), legacyDshHome()])]
   return {
     roots: homes,
     files: [...ctx.get('credentials')?.secretPaths() ?? []],

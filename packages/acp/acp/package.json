@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-acp",
+  "name": "@moonweaveai/cantilune-acp",
   "description": "Automation-only Agent Client Protocol server for driving Cantilune agents over JSON-RPC stdio",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,40 +28,40 @@
   "license": "MIT",
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
-    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-mcp-client": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*",
+    "@moonweaveai/cantilune-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-token-meter": {
+    "@moonweaveai/cantilune-token-meter": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-mcp-client": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-subagent": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-mcp-client": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-subagent": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-user-approval": "workspace:*"
   }
 }

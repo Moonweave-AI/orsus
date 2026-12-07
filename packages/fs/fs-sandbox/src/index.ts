@@ -1,6 +1,6 @@
 /**
  * `SandboxedFileSystem`: the sandbox-enforcing implementation of the
- * `@moonweaveai/dsh-fs` Service Definition. It extends `LocalFileSystem` so all
+ * `@moonweaveai/cantilune-fs` Service Definition. It extends `LocalFileSystem` so all
  * text-storage mechanics — resolve, stat, read/stream, list, the atomic
  * write and the read-match-write edit critical section — are the local
  * implementation's, verbatim; this package adds only the per-call POLICY fence
@@ -12,7 +12,7 @@
  * and only the target path is untrusted, so canonicalize-then-contain is the
  * complete answer to this surface. This is containment, not a security
  * boundary; kernel-grade isolation of untrusted CODE stays `ctx.shell`'s job
- * (`@moonweaveai/dsh-bash-sandbox`). The residual
+ * (`@moonweaveai/cantilune-bash-sandbox`). The residual
  * TOCTOU (an ancestor symlink swapped between the containment re-check and the
  * syscall) is narrowed by re-canonicalizing immediately before delegating and
  * is accepted for this threat model.
@@ -23,17 +23,17 @@
  * `danger-full-access` delegates unfenced. A denial throws the structured
  * `FS_SANDBOX_DENIED`.
  *
- * @module @moonweaveai/dsh-fs-sandbox
+ * @module @moonweaveai/cantilune-fs-sandbox
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
-import type { Config as LocalConfig } from '@moonweaveai/dsh-fs-local'
-import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsEditOutcome, FsEditRequest, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/dsh-fs'
-import { writableRoots } from '@moonweaveai/dsh-sandbox'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
+import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
+import type { Config as LocalConfig } from '@moonweaveai/cantilune-fs-local'
+import { FsError } from '@moonweaveai/cantilune-fs'
+import type { FsEditOutcome, FsEditRequest, FsTarget, FsVersion, FsWriteIntent, FsWriteOutcome } from '@moonweaveai/cantilune-fs'
+import { writableRoots } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
 import { isPathUnder } from './containment.ts'
 
 /**

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-typert-generator",
+  "name": "@moonweaveai/cantilune-typert-generator",
   "description": "TypeScript project analyzer and model-driven Typert artifact generator",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -39,9 +39,9 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-tool-cordis": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-tool-cordis": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3"
   }

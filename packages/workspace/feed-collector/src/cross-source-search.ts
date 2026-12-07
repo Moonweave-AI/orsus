@@ -1,7 +1,7 @@
 /** Free cross-source live discovery and deduplication across public indexes and web search. */
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { WebRuntime } from '@moonweaveai/dsh-web'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { WebRuntime } from '@moonweaveai/cantilune-web'
 import { buildExcerpt, enrichFeedItem, safeMediaUrl } from './media-extract.ts'
 import {
   queryArxiv, queryBilibili, queryGitHub, queryHackerNews, queryReddit, queryWikipedia,

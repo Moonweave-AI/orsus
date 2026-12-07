@@ -29,15 +29,15 @@ describe.skipIf(!built)('built workflow PTC runtime', () => {
       const driver = join(driverRoot, 'driver.mjs')
       await writeFile(driver, `
 import { Context } from '@moonweaveai/cordis'
-import PtcWorkflowEngine from '@moonweaveai/dsh-workflow-ptc'
+import PtcWorkflowEngine from '@moonweaveai/cantilune-workflow-ptc'
 const ctx = new Context()
 try {
   for (const name of ['session', 'session-projection', 'agent', 'system-prompt', 'fs-local', 'working-directory', 'subprocess-local', 'sandbox-local']) {
-    await ctx.plugin((await import('@moonweaveai/dsh-' + name)).default, {})
+    await ctx.plugin((await import('@moonweaveai/cantilune-' + name)).default, {})
   }
-  await ctx.plugin((await import('@moonweaveai/dsh-sandbox-policy')).default, { mode: 'read-only', workspaceRoot: process.argv[2] })
-  await ctx.plugin((await import('@moonweaveai/dsh-ptc-runtime-node')).default, {})
-  await ctx.plugin((await import('@moonweaveai/dsh-subagent')).default, {})
+  await ctx.plugin((await import('@moonweaveai/cantilune-sandbox-policy')).default, { mode: 'read-only', workspaceRoot: process.argv[2] })
+  await ctx.plugin((await import('@moonweaveai/cantilune-ptc-runtime-node')).default, {})
+  await ctx.plugin((await import('@moonweaveai/cantilune-subagent')).default, {})
   let selectedStarts = 0
   ctx.subagents.registerProvider({
     name: 'built-selected',

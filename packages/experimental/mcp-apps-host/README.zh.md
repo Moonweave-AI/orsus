@@ -3,7 +3,7 @@ description: "在沙箱框架中呈现 MCP 工具返回的交互式 MCP Apps，�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-mcp-apps-host
+# @moonweaveai/cantilune-experimental-mcp-apps-host
 
 [English](README.md) | 中文
 

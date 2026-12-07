@@ -7,19 +7,19 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import LocalSandbox from '@moonweaveai/dsh-sandbox-local'
-import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
-import SessionStore from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SkillRegistry from '@moonweaveai/dsh-skill'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import LocalSandbox from '@moonweaveai/cantilune-sandbox-local'
+import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
+import SessionStore from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SkillRegistry from '@moonweaveai/cantilune-skill'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
 import * as Render from '../src/index.ts'
 
 /** A booted composition and its temporary workspace. */
@@ -42,28 +42,28 @@ export async function bootComposition(processes: unknown, renderConfig: string[]
   const workspace = join(root, 'environment-workspace')
   await mkdir(workspace)
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-agent', AgentRegistry],
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-    ['@moonweaveai/dsh-system-prompt', SystemPrompt],
-    ['@moonweaveai/dsh-skill', SkillRegistry],
-    ['@moonweaveai/dsh-llm', LlmRuntime],
-    ['@moonweaveai/dsh-tools', ToolRuntime],
-    ['@moonweaveai/dsh-attachment-local', LocalAttachmentStore],
-    ['@moonweaveai/dsh-fs-local', LocalFileSystem],
+    ['@moonweaveai/cantilune-agent', AgentRegistry],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+    ['@moonweaveai/cantilune-system-prompt', SystemPrompt],
+    ['@moonweaveai/cantilune-skill', SkillRegistry],
+    ['@moonweaveai/cantilune-llm', LlmRuntime],
+    ['@moonweaveai/cantilune-tools', ToolRuntime],
+    ['@moonweaveai/cantilune-attachment-local', LocalAttachmentStore],
+    ['@moonweaveai/cantilune-fs-local', LocalFileSystem],
     ['test-environment-processes', processes],
-    ['@moonweaveai/dsh-sandbox-local', LocalSandbox],
-    ['@moonweaveai/dsh-sandbox-policy', SandboxPolicyService],
-    ['@moonweaveai/dsh-working-directory', WorkingDirectoryService],
-    ['@moonweaveai/dsh-experimental-render', Render],
-    ['@moonweaveai/dsh-agent-loop', AgentLoop],
+    ['@moonweaveai/cantilune-sandbox-local', LocalSandbox],
+    ['@moonweaveai/cantilune-sandbox-policy', SandboxPolicyService],
+    ['@moonweaveai/cantilune-working-directory', WorkingDirectoryService],
+    ['@moonweaveai/cantilune-experimental-render', Render],
+    ['@moonweaveai/cantilune-agent-loop', AgentLoop],
   ])
   const config = [...modules.keys()].flatMap(name => [
     `- name: 'cordis:${name}'`,
-    ...name === '@moonweaveai/dsh-sandbox-policy' ? ['  config:', '    mode: danger-full-access'] : [],
-    ...name === '@moonweaveai/dsh-agent-loop' ? ['  config:', '    agents: []'] : [],
-    ...name === '@moonweaveai/dsh-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`] : [],
-    ...name === '@moonweaveai/dsh-experimental-render' ? renderConfig : [],
+    ...name === '@moonweaveai/cantilune-sandbox-policy' ? ['  config:', '    mode: danger-full-access'] : [],
+    ...name === '@moonweaveai/cantilune-agent-loop' ? ['  config:', '    agents: []'] : [],
+    ...name === '@moonweaveai/cantilune-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`] : [],
+    ...name === '@moonweaveai/cantilune-experimental-render' ? renderConfig : [],
   ]).join('\n') + '\n'
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, config)

@@ -1,7 +1,7 @@
 /**
  * Validated configuration for the hardware domain pack: waveform parser limits, WaveDrom defaults,
  * KiCad fabrication layer rules, datasheet header prefix, and virtual-vs-physical flash safety patterns.
- * @module @moonweaveai/dsh-experimental-pack-hardware/config
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/config
  */
 
 import z from '@moonweaveai/schemastery'

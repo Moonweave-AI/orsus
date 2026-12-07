@@ -15,9 +15,9 @@ import {
   type TypertResource,
   type TypertLookup,
   type TypertRemoteEvent,
-} from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-typert-protocol'
 
-const REMOTE_METHOD_DESCRIPTOR_KEY = '@moonweaveai/dsh-typert-protocol/remote-methods'
+const REMOTE_METHOD_DESCRIPTOR_KEY = '@moonweaveai/cantilune-typert-protocol/remote-methods'
 
 interface MetaFixtureSubject {
   readonly subjectId: string
@@ -62,7 +62,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface TypertLookupMap {
     metaFixture: TypertLookup<MetaFixtureSubject, string>
   }

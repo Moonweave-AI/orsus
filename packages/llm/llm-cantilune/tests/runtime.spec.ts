@@ -1,12 +1,12 @@
-import * as Protocol from '@moonweaveai/dsh-llm-cantilune'
+import * as Protocol from '@moonweaveai/cantilune-llm-cantilune'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
-import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
 import LlmRuntime, { ToolCallId, createUserMessage,
   CONTEXT_WINDOW_EXCEEDED_CODE,
   createToolResultMessage,
@@ -16,15 +16,15 @@ import LlmRuntime, { ToolCallId, createUserMessage,
   QUOTA_EXCEEDED_CODE,
   ReasoningEffortId,
   userAgent,
-} from '@moonweaveai/dsh-llm'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { getOrCreateAnonymousUserId, type AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import { SessionId } from '@moonweaveai/dsh-session'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import type { PreparedCantiluneLlmApiExtensions } from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import { CantiluneAdapter, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { getOrCreateAnonymousUserId, type AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import type { PreparedCantiluneLlmApiExtensions } from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import { CantiluneAdapter, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import { providerError } from '../src/transport.ts'
 import { resolveRequestImageTarget } from '../src/request-pricing.ts'
 import { assemble } from './assemble.ts'
@@ -32,7 +32,7 @@ import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 import type { Behavior } from './mock-server.ts'
 import { requestImageStore } from './helpers.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

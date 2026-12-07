@@ -2,7 +2,7 @@
 import {
   parseYelpCollectionDocument, parseYelpFeaturedCollections, resolveYelpCollection, resolveYelpDiscoverCity,
   qyerBiuActor, qyerBiuFollows, readQyerBiuCreator, resolveQyerBiuCreator,
-} from '@moonweaveai/dsh-feed-collector/desktop-provider'
+} from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, FeedAuthRequiredError, FeedPublicVerificationRequiredError, FeedUnavailableError, type FeedPageActor, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://www.yelp.com'

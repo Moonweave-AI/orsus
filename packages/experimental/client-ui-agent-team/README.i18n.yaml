@@ -5,39 +5,39 @@
 /:
   en: 6deb254c416ff51b
   zh: e0913c7be837da78
-/moonweaveai-dsh-experimental-client-ui-agent-team:
-  en: 189b5a03100aff23
-  zh: 8095a6303e3c260a
-/moonweaveai-dsh-experimental-client-ui-agent-team/summary:
+/moonweaveai-cantilune-experimental-client-ui-agent-team:
+  en: 3846becb3abd2121
+  zh: ea5eaefbf7690714
+/moonweaveai-cantilune-experimental-client-ui-agent-team/summary:
   en: 1f3cd97bd78dcfc2
   zh: 7e28995f0a9e0e55
-/moonweaveai-dsh-experimental-client-ui-agent-team/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-client-ui-agent-team/use-this-package:
-  en: 725f02426e5d296f
-  zh: 5645a2a396c6ca03
-/moonweaveai-dsh-experimental-client-ui-agent-team/use-this-package/inspect-and-navigate-the-roster:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/use-this-package:
+  en: 3e368851e2a37140
+  zh: afe377760ce67d31
+/moonweaveai-cantilune-experimental-client-ui-agent-team/use-this-package/inspect-and-navigate-the-roster:
   en: 62778e911a4ee9e9
   zh: dff1dbbc3d5e4af6
-/moonweaveai-dsh-experimental-client-ui-agent-team/use-this-package/inspect-the-task-board:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/use-this-package/inspect-the-task-board:
   en: cf09faa436dad9fd
   zh: e7423f4111eb88f9
-/moonweaveai-dsh-experimental-client-ui-agent-team/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/understand-the-implementation:
   en: 6790b3fad8f9729d
   zh: 443a597570decad2
-/moonweaveai-dsh-experimental-client-ui-agent-team/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/further-exploration:
   en: 71ac041029c64d5a
   zh: fef2e4c5dccb8d1b
-/moonweaveai-dsh-experimental-client-ui-agent-team/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/model-experience:
   en: 47ebeba07d72759d
   zh: 8fe8133f6dd845a9
-/moonweaveai-dsh-experimental-client-ui-agent-team/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/model-experience/kv-cache-effect:
   en: b51b320f5e4dacfc
   zh: 6695947c3f9fed28
-/moonweaveai-dsh-experimental-client-ui-agent-team/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/known-limitations-and-deferred-work:
   en: 254e4aa2f81037d2
   zh: 3cdf19dffafb51df
-/moonweaveai-dsh-experimental-client-ui-agent-team/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-agent-team/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -2,8 +2,8 @@
 /** Browser registration of the Customize and Settings panels, their sidebar entries, and the member gate. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
 import * as hostEntry from '../src/index.ts'
 import * as clientEntry from '../src/client/index.ts'
 import { AutomationsIcon, CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
@@ -82,7 +82,7 @@ describe('Customize browser plugin', () => {
     expect(() => { hostEntry.apply() }).not.toThrow()
     const { runtime, selectPanel } = await setup(false)
     const nav = runtime.ctx.get('pluginNavigation') as { openBundle: (pkg: string) => void; openTab: (tab: string) => void }
-    nav.openBundle('@moonweaveai/dsh-web')
+    nav.openBundle('@moonweaveai/cantilune-web')
     nav.openTab('skills')
     nav.openTab('automations')
     expect(selectPanel).toHaveBeenCalledTimes(3)

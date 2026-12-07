@@ -2,12 +2,12 @@
  * Pending tool-result recovery shared by failed live steps, interrupted logs,
  * and fork seeds. Tail repair preserves closed steps and supplies only missing
  * tool results and lifecycle boundaries, with cause-specific retry guidance.
- * @module @moonweaveai/dsh-session/repair
+ * @module @moonweaveai/cantilune-session/repair
  */
 
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { MessageId, ToolCallId, ToolResultMessage } from '@moonweaveai/dsh-llm'
-import { deepFreeze } from '@moonweaveai/dsh-util-values'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { MessageId, ToolCallId, ToolResultMessage } from '@moonweaveai/cantilune-llm'
+import { deepFreeze } from '@moonweaveai/cantilune-util-values'
 import { SessionSeq } from './types.ts'
 import type { SessionEvent, SessionSeq as SessionSeqType } from './types.ts'
 

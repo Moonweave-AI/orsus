@@ -3,7 +3,7 @@ description: "面向隔离环境的宿主机反向代理凭据网关（含带凭
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-egress
+# @moonweaveai/cantilune-experimental-environment-egress
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当隔离的智能体环境（`environment-docker` 或后续虚拟机/容器提供方）需要出站网络访问或带鉴权的 API 与 `git` 操作，同时要求密钥严格留在宿主机且环境内不安装任何中间人根 CA 时，选择本包。加载本插件前需先挂载 `@moonweaveai/dsh-storage-domain` 与 `ctx.credentials` 提供方。
+当隔离的智能体环境（`environment-docker` 或后续虚拟机/容器提供方）需要出站网络访问或带鉴权的 API 与 `git` 操作，同时要求密钥严格留在宿主机且环境内不安装任何中间人根 CA 时，选择本包。加载本插件前需先挂载 `@moonweaveai/cantilune-storage-domain` 与 `ctx.credentials` 提供方。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-egress'
+- name: '@moonweaveai/cantilune-experimental-environment-egress'
   config:
     posture: balanced
     services:
@@ -72,12 +72,12 @@ kind: "package-reference"
 
 ### 挂载环境与实时更新策略
 
-`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/dsh-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。`agentId` 与每个 `allowedAgents` 条目采用主体格式 `<owner.kind>:<owner.id>`，例如 `resident:researcher-1`。结果包含指向中继目标的 `env` 条目、套接字目录的只读 `mounts` 条目、`extraHosts`、`relays`（提供方必须在环境内提供的环回端口），以及 `connect(socket)`，它为无法挂载该目录的提供方打开一个中继套接字的 Host 连接（参见 `environment-docker`）。启动失败会释放全部套接字并以 `EGRESS_UPSTREAM_ERROR` 失败。`release()` 删除套接字，并在没有后继挂载使用该目录且出站服务尚未卸载时删除目录。
+`ctx.egress.attach()` 的请求与结果字段与 `@moonweaveai/cantilune-experimental-environment-docker` 的 `EgressSeam` 相同，提供方可将 `ctx.egress` 作为该接缝传入。对同一环境再次挂载只能收窄其已存储的策略；来自不同主体的请求会替换策略并丢弃先前的授权。`agentId` 与每个 `allowedAgents` 条目采用主体格式 `<owner.kind>:<owner.id>`，例如 `resident:researcher-1`。结果包含指向中继目标的 `env` 条目、套接字目录的只读 `mounts` 条目、`extraHosts`、`relays`（提供方必须在环境内提供的环回端口），以及 `connect(socket)`，它为无法挂载该目录的提供方打开一个中继套接字的 Host 连接（参见 `environment-docker`）。启动失败会释放全部套接字并以 `EGRESS_UPSTREAM_ERROR` 失败。`release()` 删除套接字，并在没有后继挂载使用该目录且出站服务尚未卸载时删除目录。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
 
 declare const ctx: Context
 
@@ -163,7 +163,7 @@ await attachment.release()
 
 - **中继由提供方负责。** 本包只提供套接字。提供方必须在环境内为 `relays` 运行环回中继，并挂载 `mounts` 或把每个中继连接交给 `connect(socket)`，`environment-docker` 使用 `env-core` 镜像中的 `egress-relay.mjs` 做到这一点。不启动中继的提供方会让环境没有出站访问。
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
-- **污染来自污染插件或显式调用方。** `@moonweaveai/dsh-experimental-taint` 为受污染会话租用的每个环境调用 `ctx.egress.setTainted`，并仅在经验证的输入后清除它自己设置的标记。其他调用方仍可调用 `setTainted(environmentId, boolean)`；一个调用方设置的标记不会被另一个调用方清除。
+- **污染来自污染插件或显式调用方。** `@moonweaveai/cantilune-experimental-taint` 为受污染会话租用的每个环境调用 `ctx.egress.setTainted`，并仅在经验证的输入后清除它自己设置的标记。其他调用方仍可调用 `setTainted(environmentId, boolean)`；一个调用方设置的标记不会被另一个调用方清除。
 - **验收用例不是普通测试。** `tests/secret-egress-adversarial.spec.ts`（中继试验台，无容器引擎）与 `environment-docker/tests/egress-adversarial.e2e.ts`（真实 Docker）是 ADV-15 至 ADV-18 与页面注入的验收用例，不得削弱或删除。只有 Docker 提供方使用出站接缝，因此已验收的出站范围仅限 Docker；Apple `container` 提供方仅支持离线（[环境](../../../docs/subsystems/environments.zh.md)）。
 - **git 远端只覆盖经中继的智能 HTTP。** git 无法连接 Unix 套接字，因此通过 `gatewayHostname` 与 `GIT_CONFIG_PARAMETERS` 中的中继环回端口访问网关。哑 HTTP、Git LFS 与 `ssh://` 远端会被拒绝或不被改写，上游重定向也不会被改写，被重定向的请求会不带凭据离开网关。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`，因为同一远端同时服务拉取与推送。
 - **ClientHello 检查无法看穿 GREASE ECH。** 带有 ECH 扩展的 ClientHello 即使外层 SNI 被允许也会被拒绝，因此总是发送 GREASE ECH 的客户端需要关闭 ECH。

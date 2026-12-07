@@ -1,17 +1,17 @@
 # Keyless context-overflow replay composition.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: compaction-basic
-  name: '@moonweaveai/dsh-compaction-basic'
+  name: '@moonweaveai/cantilune-compaction-basic'
   config:
     thresholdRatio: 0.99
     retainTokens: 20
@@ -19,7 +19,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official

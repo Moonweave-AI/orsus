@@ -1,7 +1,7 @@
 /** Pure view model of the Goals page: progress, health, formatting, and time left of a `goal` entity. */
-import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity } from './entity.ts'
 import { en, type GoalsKey, type NS } from './locales.ts'
 

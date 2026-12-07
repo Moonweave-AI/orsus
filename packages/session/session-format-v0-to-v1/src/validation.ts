@@ -4,14 +4,14 @@ import {
   SessionFormatUnsupportedMigrationError,
   sessionFormatCount,
   sessionFormatSafeInteger,
-} from '@moonweaveai/dsh-session-format'
-import { isJsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-session-format'
+import { isJsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatHeader,
   SessionFormatJsonValue,
-} from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session-format'
 import { RELEASED_V0_EVENT_DISPOSITIONS } from './dispositions.ts'
 import { assertReleasedPayloadSemantics } from './payload-validation.ts'
 import { assertReleasedV0Keys, releasedV0Record } from './validation-helpers.ts'

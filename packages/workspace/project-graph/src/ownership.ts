@@ -1,6 +1,6 @@
 /** Compare-and-set task ownership and independent-acceptance authors over Space records. */
-import { SpaceStateError } from '@moonweaveai/dsh-space'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
 import { ProjectGraphError } from './errors.ts'
 import type { ProjectGraphAccess } from './types.ts'
 

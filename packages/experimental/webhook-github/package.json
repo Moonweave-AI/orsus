@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-webhook-github",
+  "name": "@moonweaveai/cantilune-webhook-github",
   "description": "Signed GitHub HTTP webhook adapter for the Cantilune webhook runtime",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,13 +36,13 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-webhook": "workspace:*"
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-webhook": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@octokit/webhooks": "^14.2.0"
   },
@@ -50,9 +50,9 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-webhook": "workspace:*"
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-webhook": "workspace:*"
   }
 }

@@ -2,9 +2,9 @@
 
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GoalSnapshot } from '@moonweaveai/dsh-goal/client'
-import { makeTranslate, RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import type { GoalSnapshot } from '@moonweaveai/cantilune-goal/client'
+import { makeTranslate, RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import { GoalBar } from '../src/client/GoalBar.tsx'
 import type { GoalActionResult, GoalBarActions } from '../src/client/slots.ts'
 import { zh } from '../src/client/locales.ts'

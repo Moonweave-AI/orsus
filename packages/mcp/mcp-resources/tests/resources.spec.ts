@@ -1,12 +1,12 @@
 import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineTool, type Config as ToolConfig } from '@moonweaveai/dsh-tools'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { bindScopeParent, createScope, type Scope } from '@moonweaveai/dsh-scope'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineTool, type Config as ToolConfig } from '@moonweaveai/cantilune-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { bindScopeParent, createScope, type Scope } from '@moonweaveai/cantilune-scope'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
 import McpResources, { type McpResourceProvider } from '../src/index.ts'
 
 const resourceToolNames = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']

@@ -1,9 +1,9 @@
 /**
  * Quiet hours evaluation over cron recurring windows.
- * @module @moonweaveai/dsh-experimental-duty/quiet-hours
+ * @module @moonweaveai/cantilune-experimental-duty/quiet-hours
  */
 
-import type { CronWindow } from '@moonweaveai/dsh-experimental-resident/types'
+import type { CronWindow } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Parsed single cron field representation (set of allowed integer values). */
 export interface CronFieldSpec {

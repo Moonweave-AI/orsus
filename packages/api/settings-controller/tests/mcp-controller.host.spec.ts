@@ -1,10 +1,10 @@
 /** `mcp` Remote over the real resource runtime with scripted connection providers. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import McpResources, { type McpResourceProvider, type McpServerOAuth, type McpServerState } from '@moonweaveai/dsh-mcp-resources'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import { remoteMethods } from '@moonweaveai/dsh-typert-protocol'
+import McpResources, { type McpResourceProvider, type McpServerOAuth, type McpServerState } from '@moonweaveai/cantilune-mcp-resources'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
 import McpController from '../src/mcp.ts'
 
 const STATE: McpServerState = { status: 'connected', toolCount: 3, failedAttempts: 0, maxAttempts: 5, connectedAt: 7 }
@@ -153,7 +153,7 @@ describe('mcp Remote', () => {
     } })
     const config = { serverName: 'local', transport: 'stdio' as const, command: 'node', args: ['server.js'] }
     expect(await ctx.mcpController.addServer(config)).toMatchObject({ name: 'local', entryId: 'mcp-local', removable: true })
-    expect(added).toEqual([{ id: 'mcp-local', name: '@moonweaveai/dsh-mcp-client', config }])
+    expect(added).toEqual([{ id: 'mcp-local', name: '@moonweaveai/cantilune-mcp-client', config }])
     await expect(ctx.mcpController.addServer(config)).rejects.toMatchObject({ code: 'mcp/rejected', message: expect.stringContaining('already configured') as string })
     await ctx.mcpController.removeServer('local')
     // oxlint-disable-next-line typescript/unbound-method -- a vi.fn() spy has no `this`

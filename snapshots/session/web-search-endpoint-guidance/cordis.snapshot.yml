@@ -1,7 +1,7 @@
 # Keyless replay counterpart: the failed search remains real; only the
 # conversation model adapter is replaced by replay.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: plugin-package-inventory-cantilune
@@ -9,7 +9,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -36,7 +36,7 @@
 
 - insert:
     - id: web-search-cantilune
-      name: '@moonweaveai/dsh-web-search-cantilune'
+      name: '@moonweaveai/cantilune-web-search-cantilune'
       config:
         apiKey: snapshot-key
         # The fixture maps this recorded authority to its OS-assigned listener.

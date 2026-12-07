@@ -3,7 +3,7 @@ description: "Whole-log turn outline for clients and maintainers composing or de
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-turn-outline
+# @moonweaveai/cantilune-session-turn-outline
 
 English | [中文](README.zh.md)
 
@@ -30,9 +30,9 @@ Mount the plugin beside the session store and the projection registry when clien
 ### Composition
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-projection'
-- name: '@moonweaveai/dsh-session-turn-outline'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-projection'
+- name: '@moonweaveai/cantilune-session-turn-outline'
 ```
 
 ### What an entry means

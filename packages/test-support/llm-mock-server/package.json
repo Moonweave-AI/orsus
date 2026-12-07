@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-llm-mock-server",
+  "name": "@moonweaveai/cantilune-llm-mock-server",
   "description": "Scriptable Messages HTTP/SSE fault server for LLM recovery tests",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

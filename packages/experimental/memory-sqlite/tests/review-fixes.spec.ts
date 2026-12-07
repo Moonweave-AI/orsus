@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-memory'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
 import SqliteMemory from '../src/index.ts'
 import { MIGRATIONS, openMemoryDatabase } from '../src/schema.ts'
 import { FakeClock, alice, day, failure, inspect, mount, owner, source, tempHome, write } from './support.ts'

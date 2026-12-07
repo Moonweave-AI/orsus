@@ -1,6 +1,6 @@
 /** Exact reference navigation preserves typed anchors without interpreting opaque legacy locations. */
-import type { ReferenceView } from '@moonweaveai/dsh-space/types'
-import { contentReferenceLink, spaceContentAnchor } from '@moonweaveai/dsh-space/references'
+import type { ReferenceView } from '@moonweaveai/cantilune-space/types'
+import { contentReferenceLink, spaceContentAnchor } from '@moonweaveai/cantilune-space/references'
 
 /**
  * Build an authorized relation target; an opaque or head-relative location opens the whole selected page.

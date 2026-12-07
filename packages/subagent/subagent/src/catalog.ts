@@ -1,20 +1,20 @@
 /**
  * Parent-owned durable subagent catalog events and their chunked projection.
  *
- * @module @moonweaveai/dsh-subagent/catalog
+ * @module @moonweaveai/cantilune-subagent/catalog
  */
 
 import { z } from 'zod'
-import { appendChunkedList, chunkedListSchema, iterateChunkedList } from '@moonweaveai/dsh-chunked-list'
-import type { ChunkedList } from '@moonweaveai/dsh-chunked-list'
+import { appendChunkedList, chunkedListSchema, iterateChunkedList } from '@moonweaveai/cantilune-chunked-list'
+import type { ChunkedList } from '@moonweaveai/cantilune-chunked-list'
 import type {
   Session,
   SessionEvent,
   SessionHeader,
   SessionId,
   SessionLogOffset,
-} from '@moonweaveai/dsh-session'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-session'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 import type { SubagentCatalogEntry } from './projection-types.ts'
 
 /** Catalog payload version emitted by local child creation. */
@@ -35,7 +35,7 @@ export type SubagentCatalogEvent =
     | { readonly version: 2; readonly mode: 'external'; readonly label?: string }
   )
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * A direct child's identity and available discovery fields.
@@ -97,7 +97,7 @@ const stateSchema: z.ZodType<SubagentCatalogState> = z.object({
   head: chunkedListSchema(eventDataSchema).optional(),
 }).strict()
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     subagentCatalog: SubagentCatalogState
   }

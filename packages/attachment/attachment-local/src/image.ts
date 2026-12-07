@@ -1,8 +1,8 @@
 /** Raster inspection: full decode at admission, header-only probe on verified reads. */
 
 import type { Sharp } from 'sharp'
-import { AttachmentError } from '@moonweaveai/dsh-attachment'
-import type { ImageMediaType } from '@moonweaveai/dsh-attachment'
+import { AttachmentError } from '@moonweaveai/cantilune-attachment'
+import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
 import { requireSharp } from './sharp.ts'
 
 /** Decoded metadata from a supported image. */

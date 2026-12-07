@@ -1,5 +1,5 @@
-# Profile overlay of the life pack: mounts @moonweaveai/dsh-experimental-pack-life
+# Profile overlay of the life pack: mounts @moonweaveai/cantilune-experimental-pack-life
 # (bills ledger, commerce staging guard & checkout handoff, life role/duty templates, and 14-day trial runner).
 - insert:
     - id: pack-life
-      name: '@moonweaveai/dsh-experimental-pack-life'
+      name: '@moonweaveai/cantilune-experimental-pack-life'

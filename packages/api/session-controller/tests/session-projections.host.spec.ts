@@ -13,24 +13,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import { AttachmentStore } from '@moonweaveai/dsh-attachment'
-import { agentPresetProjectionDefinition } from '@moonweaveai/dsh-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent, SessionHeader, UserMessage } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
-import SessionProjectionCache, { projectionCacheDomainSpec } from '@moonweaveai/dsh-session-projection-cache'
-import { titleProjectionDefinition } from '@moonweaveai/dsh-session-title'
-import Storage from '@moonweaveai/dsh-storage'
-import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
-import * as StorageJson from '@moonweaveai/dsh-storage-json'
-import type { SessionControlFrame, SessionFollowFrame } from '@moonweaveai/dsh-api-session-controller/types'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import { AttachmentStore } from '@moonweaveai/cantilune-attachment'
+import { agentPresetProjectionDefinition } from '@moonweaveai/cantilune-agent-preset-registry'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SessionEvent, SessionHeader, UserMessage } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import SessionProjectionCache, { projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
+import { titleProjectionDefinition } from '@moonweaveai/cantilune-session-title'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
+import * as StorageJson from '@moonweaveai/cantilune-storage-json'
+import type { SessionControlFrame, SessionFollowFrame } from '@moonweaveai/cantilune-api-session-controller/types'
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
-} from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
 import { createSessionTestRemote, testSessionPersistence, type TestSessionRemote } from './test-remote.ts'
 
 const ownedContexts = new Set<Context>()
@@ -40,7 +40,7 @@ afterEach(async () => {
 })
 let nextHarnessSession = 1
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     'test/last-user': LastUserState
     'test/internal-count': number

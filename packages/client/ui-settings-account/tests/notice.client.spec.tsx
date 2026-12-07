@@ -8,7 +8,7 @@ import { createRef } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AccountBonusOrderId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountBonusOrderId } from '@moonweaveai/cantilune-cantilune-account/types'
 import { AccountNoticeStack, InlineAccountNotice } from '../src/client/AccountNotice.tsx'
 
 const disconnect = vi.fn()

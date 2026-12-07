@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand, type LocalFeedReader } from '../../src/feed-descriptor.ts'
 import { d02LinuxAuth, d02TiebaAuth, wave4D02Feeds } from '../../src/feed-sources/wave4/d02.ts'
 import { d02DoubanMovieAuth } from '../../src/feed-sources/wave4/d02-douban.ts'

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { LlmAdapter, LlmError } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '@moonweaveai/dsh-llm'
+import LlmRuntime, { LlmAdapter, LlmError } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '@moonweaveai/cantilune-llm'
 
 class NoopAdapter extends LlmAdapter {
 

@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Route, WebSocketRoute } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, expandAssistantStream } from '@moonweaveai/dsh-llm'
-import { SessionId, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
-import type { SessionListValue } from '@moonweaveai/dsh-api-session-controller/types'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { ToolCallId, expandAssistantStream } from '@moonweaveai/cantilune-llm'
+import { SessionId, type Session, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SessionListValue } from '@moonweaveai/cantilune-api-session-controller/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden, fixtureUserPrompts,

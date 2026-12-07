@@ -2,13 +2,13 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/dsh-app-boot'
-import { loadProfileEnvironment, runProfile } from '@moonweaveai/dsh/profile-boot'
-import type {} from '@moonweaveai/dsh-client-connection'
-import type {} from '@moonweaveai/dsh-host-webserver'
-import type {} from '@moonweaveai/dsh-cantilune-account'
-import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/dsh-feed-collector/desktop-provider'
-import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/cantilune-app-boot'
+import { loadProfileEnvironment, runProfile } from '@moonweaveai/cantilune/profile-boot'
+import type {} from '@moonweaveai/cantilune-client-connection'
+import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/cantilune-cantilune-account'
+import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
 import * as desktopFeeds from './feeds.ts'
 import * as desktopOffice from './office.ts'
 
@@ -23,10 +23,10 @@ async function main(): Promise<void> {
   const runtimeDir = args[0] as string
   const projectDir = args[1] as string
   installOfficeEngineResolution(runtimeDir)
-  const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'dsh', 'package.json')
-  const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
-  reportSkippedBundles('dsh', profile)
-  const environment = await loadProfileEnvironment('dsh')
+  const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'cantilune', 'package.json')
+  const profile = loadProfileDirectory('cantilune', projectDir, installAnchor)
+  reportSkippedBundles('cantilune', profile)
+  const environment = await loadProfileEnvironment('cantilune')
   const application = runProfile({
     environment,
     profile: 'desktop',

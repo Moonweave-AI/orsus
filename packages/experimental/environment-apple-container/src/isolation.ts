@@ -1,7 +1,7 @@
 /**
  * Explicit mount isolation policy, private per-instance directory lifecycle, and guest-side
  * isolation probes (`/proc`, other environments' volumes, Host home, and host runtime sockets).
- * @module @moonweaveai/dsh-experimental-environment-apple-container/isolation
+ * @module @moonweaveai/cantilune-experimental-environment-apple-container/isolation
  */
 
 import { createHash } from 'node:crypto'
@@ -13,12 +13,12 @@ import {
   volumeMountPathProblem,
   type EnvironmentId,
   type EnvironmentVolumeSpec,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import {
   RemoteOperationError,
   targetSchema,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 import type {
   IsolationProbeCheck,

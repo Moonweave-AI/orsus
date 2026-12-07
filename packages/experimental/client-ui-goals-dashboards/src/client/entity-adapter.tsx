@@ -1,6 +1,6 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapter for `goal` entities registered on `ctx.entityRegistry`.
- * @module @moonweaveai/dsh-experimental-client-ui-goals-dashboards/client/entity-adapter
+ * @module @moonweaveai/cantilune-experimental-client-ui-goals-dashboards/client/entity-adapter
  */
 
 import type { ReactNode } from 'react'
@@ -10,13 +10,13 @@ import type {
   EntityRenderProps,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
 import {
   EntityEmbedShell,
   EntityHoverFrame,
   type EntityStatusTone,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { GoalFields, GoalKeyResultEntity } from '../goals/entity.ts'
 import type { GoalCardHealth, GoalsTranslate } from '../goals/model.ts'
 import { fmtNumber, goalFraction, goalHealth, isLive, keyResultFraction } from '../goals/model.ts'

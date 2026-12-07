@@ -24,14 +24,14 @@ import {
 const experimental = {
   dir: 'packages/experimental/prototype',
   manifest: {
-    name: '@moonweaveai/dsh-experimental-prototype',
+    name: '@moonweaveai/cantilune-experimental-prototype',
     publishConfig: { access: 'public' },
   },
 } satisfies WorkspaceManifest
 
 describe('workspace dependency ranges', () => {
-  const dependency = { dir: 'packages/core/runtime', manifest: { name: '@moonweaveai/dsh-runtime' } }
-  const cli = { dir: 'apps/cli', manifest: { name: '@moonweaveai/dsh' } }
+  const dependency = { dir: 'packages/core/runtime', manifest: { name: '@moonweaveai/cantilune-runtime' } }
+  const cli = { dir: 'apps/cli', manifest: { name: '@moonweaveai/cantilune' } }
   const vendor = { dir: 'vendor/cordis', manifest: { name: '@moonweaveai/cordis' } }
   const native = { dir: 'native/system', manifest: { name: '@moonweaveai/node-addon-system' } }
   const platform = { dir: 'native/system/packages/darwin-arm64', manifest: { name: '@moonweaveai/node-addon-system-darwin-arm64' } }
@@ -50,7 +50,7 @@ describe('workspace dependency ranges', () => {
         })
         const check = (name: string, range: string): string[] =>
           checkWorkspaceProtocol([dependency, cli, vendor, native, platform, unrelated, consumer(name, range)])
-        for (const name of ['@moonweaveai/dsh', '@moonweaveai/dsh-runtime']) {
+        for (const name of ['@moonweaveai/cantilune', '@moonweaveai/cantilune-runtime']) {
           expect(check(name, 'workspace:*')).toEqual([])
           for (const range of ['workspace:^', 'workspace:~', 'workspace:^0.1.7', '^0.1.7', '*']) {
             expect(check(name, range)).toEqual([
@@ -90,13 +90,13 @@ describe('workspace manifest discovery', () => {
     for (const dir of [...consumers, 'tools/excluded', 'unlisted/probe', 'packages/core/runtime']) {
       mkdirSync(join(root, dir), { recursive: true })
       writeFileSync(join(root, dir, 'package.json'), JSON.stringify(dir === 'packages/core/runtime'
-        ? { name: '@moonweaveai/dsh-runtime' }
-        : { dependencies: { '@moonweaveai/dsh-runtime': 'workspace:^' } }))
+        ? { name: '@moonweaveai/cantilune-runtime' }
+        : { dependencies: { '@moonweaveai/cantilune-runtime': 'workspace:^' } }))
     }
     const manifests = readWorkspaceManifests(root)
     expect(manifests.map(entry => entry.dir).sort()).toEqual([...consumers, 'packages/core/runtime'].sort())
     expect(checkWorkspaceProtocol(manifests).sort()).toEqual(consumers.map(dir =>
-      `${dir}: dependencies.@moonweaveai/dsh-runtime must use workspace:*, got workspace:^`).sort())
+      `${dir}: dependencies.@moonweaveai/cantilune-runtime must use workspace:*, got workspace:^`).sort())
   })
 
   it.each(['', 'null', '{}', 'packages: []', 'packages: [false]', 'packages: [""]', 'packages: wrong'])(
@@ -120,9 +120,9 @@ describe('experimental workspace constraints', () => {
   it('requires the experimental package-name prefix', () => {
     expect(checkExperimentalManifest({
       ...experimental,
-      manifest: { ...experimental.manifest, name: '@moonweaveai/dsh-prototype' },
+      manifest: { ...experimental.manifest, name: '@moonweaveai/cantilune-prototype' },
     })).toEqual([
-      '@moonweaveai/dsh-prototype: experimental package name must start with "@moonweaveai/dsh-experimental-" or match its declared directory exception',
+      '@moonweaveai/cantilune-prototype: experimental package name must start with "@moonweaveai/cantilune-experimental-" or match its declared directory exception',
     ])
   })
 
@@ -143,7 +143,7 @@ describe('experimental workspace constraints', () => {
     const [first, ...rest] = manifests
     for (const invalid of [
       rest,
-      [{ ...first!, manifest: { name: '@moonweaveai/dsh-experimental-replacement' } }, ...rest],
+      [{ ...first!, manifest: { name: '@moonweaveai/cantilune-experimental-replacement' } }, ...rest],
       [{ ...first!, dir: 'packages/core/replacement' }, ...rest],
       [...manifests, { ...first!, dir: 'packages/experimental/duplicate' }],
     ]) expect(checkExperimentalNameExceptions(invalid)).toEqual([expect.stringContaining(first!.manifest.name)])
@@ -152,7 +152,7 @@ describe('experimental workspace constraints', () => {
   it.each(Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS))('rejects retained runtime names and aliases: %s', (name) => {
     for (const dependencies of [{ [name]: 'workspace:*' }, { alias: `npm:${name}@1.0.0` }, { alias: `workspace:${name}@*` }]) {
       expect(checkExperimentalDependencyIsolation([{
-        dir: 'apps/cli', manifest: { name: '@moonweaveai/dsh', dependencies },
+        dir: 'apps/cli', manifest: { name: '@moonweaveai/cantilune', dependencies },
       }], [])).toEqual([expect.stringContaining('must not reference an experimental package')])
     }
   })
@@ -163,8 +163,8 @@ describe('experimental workspace constraints', () => {
       ...experimental,
       manifest: { name: experimental.manifest.name, private: true },
     })).toEqual([
-      '@moonweaveai/dsh-experimental-prototype: public experimental package must not set "private": true',
-      '@moonweaveai/dsh-experimental-prototype: public experimental package must set publishConfig.access to "public"',
+      '@moonweaveai/cantilune-experimental-prototype: public experimental package must not set "private": true',
+      '@moonweaveai/cantilune-experimental-prototype: public experimental package must set publishConfig.access to "public"',
     ])
   })
 
@@ -203,28 +203,28 @@ describe('experimental workspace constraints', () => {
       expect(checkExperimentalDependencyIsolation([experimental, {
         dir: 'packages/core/consumer',
         manifest: {
-          name: '@moonweaveai/dsh-consumer',
-          [section]: { '@moonweaveai/dsh-experimental-prototype': 'workspace:^' },
+          name: '@moonweaveai/cantilune-consumer',
+          [section]: { '@moonweaveai/cantilune-experimental-prototype': 'workspace:^' },
         },
       }])).toEqual([
-        `@moonweaveai/dsh-consumer: ${section}.@moonweaveai/dsh-experimental-prototype must not reference an experimental package`,
+        `@moonweaveai/cantilune-consumer: ${section}.@moonweaveai/cantilune-experimental-prototype must not reference an experimental package`,
       ])
     },
   )
 
   it('allows the dsh installation to ship the optional bundles the launcher names, and nothing else experimental', () => {
-    const listed = { '@moonweaveai/dsh-experimental-prototype': 'workspace:^' }
-    const installation = { dir: 'apps/cli', manifest: { name: '@moonweaveai/dsh', dependencies: listed } } satisfies WorkspaceManifest
-    expect(checkExperimentalDependencyIsolation([experimental, installation], ['@moonweaveai/dsh-experimental-prototype'])).toEqual([])
+    const listed = { '@moonweaveai/cantilune-experimental-prototype': 'workspace:^' }
+    const installation = { dir: 'apps/cli', manifest: { name: '@moonweaveai/cantilune', dependencies: listed } } satisfies WorkspaceManifest
+    expect(checkExperimentalDependencyIsolation([experimental, installation], ['@moonweaveai/cantilune-experimental-prototype'])).toEqual([])
     expect(checkExperimentalDependencyIsolation([experimental, installation], [])).toEqual([
-      '@moonweaveai/dsh: dependencies.@moonweaveai/dsh-experimental-prototype must not reference an experimental package',
+      '@moonweaveai/cantilune: dependencies.@moonweaveai/cantilune-experimental-prototype must not reference an experimental package',
     ])
     // Only a plain dependency edge is offered; a peer would make the bundle a requirement of every consumer.
     expect(checkExperimentalDependencyIsolation([experimental, {
       dir: 'apps/cli',
-      manifest: { name: '@moonweaveai/dsh', peerDependencies: listed },
-    }], ['@moonweaveai/dsh-experimental-prototype'])).toEqual([
-      '@moonweaveai/dsh: peerDependencies.@moonweaveai/dsh-experimental-prototype must not reference an experimental package',
+      manifest: { name: '@moonweaveai/cantilune', peerDependencies: listed },
+    }], ['@moonweaveai/cantilune-experimental-prototype'])).toEqual([
+      '@moonweaveai/cantilune: peerDependencies.@moonweaveai/cantilune-experimental-prototype must not reference an experimental package',
     ])
   })
 
@@ -232,25 +232,25 @@ describe('experimental workspace constraints', () => {
     const manifests: WorkspaceManifest[] = [experimental, {
       dir: 'packages/core/test-only',
       manifest: {
-        name: '@moonweaveai/dsh-test-only',
-        devDependencies: { '@moonweaveai/dsh-experimental-prototype': 'workspace:^' },
+        name: '@moonweaveai/cantilune-test-only',
+        devDependencies: { '@moonweaveai/cantilune-experimental-prototype': 'workspace:^' },
       },
     }, {
       dir: 'packages/experimental/consumer',
       manifest: {
-        name: '@moonweaveai/dsh-experimental-consumer',
-        dependencies: { '@moonweaveai/dsh-experimental-prototype': 'workspace:^' },
+        name: '@moonweaveai/cantilune-experimental-consumer',
+        dependencies: { '@moonweaveai/cantilune-experimental-prototype': 'workspace:^' },
       },
     }, {
       dir: 'python/sdk-runtime',
       manifest: {
-        name: '@moonweaveai/dsh-python-runtime',
-        dependencies: { '@moonweaveai/dsh-experimental-prototype': 'workspace:^' },
+        name: '@moonweaveai/cantilune-python-runtime',
+        dependencies: { '@moonweaveai/cantilune-experimental-prototype': 'workspace:^' },
       },
     }]
 
     expect(checkExperimentalDependencyIsolation(manifests)).toEqual([
-      '@moonweaveai/dsh-python-runtime: dependencies.@moonweaveai/dsh-experimental-prototype must not reference an experimental package',
+      '@moonweaveai/cantilune-python-runtime: dependencies.@moonweaveai/cantilune-experimental-prototype must not reference an experimental package',
     ])
   })
 })
@@ -258,21 +258,21 @@ describe('experimental workspace constraints', () => {
 describe('dsh family version coherence', () => {
   it('rejects a package carrying a stale shared version', () => {
     expect(checkDshFamilyVersion(
-      { name: '@moonweaveai/dsh-http-proxy', version: '0.1.2-alpha.5' },
+      { name: '@moonweaveai/cantilune-http-proxy', version: '0.1.2-alpha.5' },
       '0.1.2-rc.1',
-    )).toBe('@moonweaveai/dsh-http-proxy: package.json version must match root version 0.1.2-rc.1')
+    )).toBe('@moonweaveai/cantilune-http-proxy: package.json version must match root version 0.1.2-rc.1')
   })
 
   it('rejects the root-named CLI app on a stale shared version', () => {
     expect(checkDshFamilyVersion(
-      { name: '@moonweaveai/dsh', version: '0.1.2-alpha.5' },
+      { name: '@moonweaveai/cantilune', version: '0.1.2-alpha.5' },
       '0.1.2-rc.1',
-    )).toBe('@moonweaveai/dsh: package.json version must match root version 0.1.2-rc.1')
+    )).toBe('@moonweaveai/cantilune: package.json version must match root version 0.1.2-rc.1')
   })
 
   it('accepts a manifest carrying the shared version', () => {
     expect(checkDshFamilyVersion(
-      { name: '@moonweaveai/dsh-http-proxy', version: '0.1.2-rc.1' },
+      { name: '@moonweaveai/cantilune-http-proxy', version: '0.1.2-rc.1' },
       '0.1.2-rc.1',
     )).toBeUndefined()
   })
@@ -322,7 +322,7 @@ describe('package payload constraints', () => {
     { exports: { './locale/*.json': './locale/*.json', './search/locale/*.json': './locale/*.json' }, resources: ['locale/*.json'] },
     { exports: { './search/locale/*.json': './z/*.json', './locale/*.json': './a/*.json' }, resources: ['a/*.json', 'z/*.json'] },
   ])('includes declared locale resources in the canonical payload: $exports', ({ exports, resources }) => {
-    expect(expectedDshPackageFiles({ name: '@moonweaveai/dsh-localized', exports })).toEqual([
+    expect(expectedDshPackageFiles({ name: '@moonweaveai/cantilune-localized', exports })).toEqual([
       ...resources, 'lib/index.js', 'lib/types/**/*.d.ts',
     ])
   })
@@ -368,7 +368,7 @@ describe('package payload constraints', () => {
 
   it('includes a declared profile patch without a package-name allowlist', () => {
     expect(expectedDshPackageFiles({
-      name: '@moonweaveai/dsh-private-profile',
+      name: '@moonweaveai/cantilune-private-profile',
       dsh: { bundle: { patch: './cordis.patch.yml' } },
     })).toEqual([
       'lib/index.js',
@@ -376,7 +376,7 @@ describe('package payload constraints', () => {
       'lib/types/**/*.d.ts',
     ])
     expect(expectedDshPackageFiles({
-      name: '@moonweaveai/dsh-private-profile',
+      name: '@moonweaveai/cantilune-private-profile',
       dsh: { bundle: { patch: ['./cordis.patch.yml', './layers/web.patch.yml'] } },
     })).toEqual([
       'lib/index.js',
@@ -427,7 +427,7 @@ it('publishes CLI runtime declarations and rejects a payload that omits them', (
   const manifest = JSON.parse(readFileSync(new URL('../apps/cli/package.json', import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
   expect(checkWorkspaceManifest({ dir: 'apps/cli', manifest })).toEqual([])
   expect(checkWorkspaceManifest({ dir: 'apps/cli', manifest: { ...manifest, files: ['lib/*.js'] } }))
-    .toEqual([expect.stringContaining('@moonweaveai/dsh: package.json files must be ["lib/*.js","lib/types/*.d.ts"]')])
+    .toEqual([expect.stringContaining('@moonweaveai/cantilune: package.json files must be ["lib/*.js","lib/types/*.d.ts"]')])
 })
 
 it('requires the shared Web injection entry in the published payload', () => {

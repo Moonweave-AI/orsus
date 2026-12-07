@@ -1,5 +1,5 @@
 /** Threads account feeds and Trending Now topics from their native web columns. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor } from '../../feed-descriptor.ts'
 import { decimal, record, text } from './d01-transport.ts'
 import { readMetaTab } from './d08-meta-relay.ts'

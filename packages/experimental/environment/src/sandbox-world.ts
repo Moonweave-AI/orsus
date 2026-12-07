@@ -1,14 +1,14 @@
 /**
  * Sandbox policy of an Agent bound to an isolated environment: the deployment policy with the workspace root
  * in the environment's path semantics.
- * @module @moonweaveai/dsh-experimental-environment/sandbox-world
+ * @module @moonweaveai/cantilune-experimental-environment/sandbox-world
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import type { SandboxPolicyRequest, SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxPolicyRequest, SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import type { Session } from '@moonweaveai/cantilune-session'
 
 /** Settings of one environment's sandbox policy. */
 export interface Config {

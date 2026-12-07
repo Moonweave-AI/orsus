@@ -1,21 +1,21 @@
 /** Native-route admission and independent audited Flash translation without Agent history. */
 import { FiberState, type Context, type Fiber } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { BlockAssembler, ReasoningEffortId, type LlmRuntime, type GenerateOptions, type RequestUserInput, type FinishReason, type TextBlock } from '@moonweaveai/dsh-llm'
-import type { Config as AccountNativeConfig } from '@moonweaveai/dsh-llm-cantilune-account'
-import type { Config as OfficialNativeConfig } from '@moonweaveai/dsh-llm-cantilune-api-key'
-import { deadline, timeoutOf } from '@moonweaveai/dsh-timeout'
-import { deepFreeze } from '@moonweaveai/dsh-util-values'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { BlockAssembler, ReasoningEffortId, type LlmRuntime, type GenerateOptions, type RequestUserInput, type FinishReason, type TextBlock } from '@moonweaveai/cantilune-llm'
+import type { Config as AccountNativeConfig } from '@moonweaveai/cantilune-llm-cantilune-account'
+import type { Config as OfficialNativeConfig } from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { deepFreeze } from '@moonweaveai/cantilune-util-values'
 import type { Config } from './index.ts'
 import type { PaidTranslationProvider, PaidTranslationSpec, TranslationIdentity, TranslationProvider } from './types.ts'
 import { TranslationError } from './error.ts'
 import type { TranslationLog } from './storage.ts'
 
 const MODEL = 'deepseek-flash'
-const OWNER_PACKAGES = { 'cantilune-account': '@moonweaveai/dsh-llm-cantilune-account',
-  'cantilune-official': '@moonweaveai/dsh-llm-cantilune-api-key' } as const
+const OWNER_PACKAGES = { 'cantilune-account': '@moonweaveai/cantilune-llm-cantilune-account',
+  'cantilune-official': '@moonweaveai/cantilune-llm-cantilune-api-key' } as const
 
 interface NativeOwnerFields { llm: LlmRuntime; fiber: Fiber }
 type NativeOwner = NativeOwnerFields & (

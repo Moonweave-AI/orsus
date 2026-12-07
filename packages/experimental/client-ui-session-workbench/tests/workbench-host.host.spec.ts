@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import SubprocessLocal from '@moonweaveai/dsh-subprocess-local'
+import SubprocessLocal from '@moonweaveai/cantilune-subprocess-local'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildUntrackedDiff,

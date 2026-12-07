@@ -1,9 +1,9 @@
 /** Loader-mounted Remote methods and interactions for authenticated transport tests. */
 import { Context } from '@moonweaveai/cordis'
-import { Remote, TypertRemoteService, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
-import type { TypertRemoteEventDispatch, TypertRemoteEventOutcome } from '@moonweaveai/dsh-api-gateway'
-import type {} from '@moonweaveai/dsh-client-connection'
-import type {} from '@moonweaveai/dsh-typert-registry'
+import { Remote, TypertRemoteService, type PeerScope } from '@moonweaveai/cantilune-typert-protocol'
+import type { TypertRemoteEventDispatch, TypertRemoteEventOutcome } from '@moonweaveai/cantilune-api-gateway'
+import type {} from '@moonweaveai/cantilune-client-connection'
+import type {} from '@moonweaveai/cantilune-typert-registry'
 
 interface CallObservation {
   readonly peer: PeerScope

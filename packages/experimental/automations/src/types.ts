@@ -1,14 +1,14 @@
 /**
  * Browser-safe automation vocabulary: rules, triggers, conditions, actions, runs, the ports a provider
  * plugs into, and the `ctx.automations` Service Definition.
- * @module @moonweaveai/dsh-experimental-automations/types
+ * @module @moonweaveai/cantilune-experimental-automations/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { CronSchedule, IntervalSchedule, WeeklySchedule } from './next-fire.ts'
 
-export type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+export type { AutonomyLevel, PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Identifies one automation rule. */
 export type AutomationId = Branded<'AutomationId'>

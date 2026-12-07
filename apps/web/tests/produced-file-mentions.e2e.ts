@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-title'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-title'
 import {
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'

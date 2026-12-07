@@ -1,6 +1,6 @@
 /** A scripted workspace store and runtime for the Files page specs. */
 import { vi } from 'vitest'
-import type { WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { FileEntity, NoticeEntity, TabEntity } from '../src/client/kinds.ts'
 import { en, type FilesKey } from '../src/client/locales.ts'
 import { bindRuntime, type FilesRuntime, type Translate } from '../src/client/runtime.tsx'

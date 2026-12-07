@@ -6,13 +6,13 @@
  * owns EOF and signal exits. Keep named plugin exports with no default export so
  * Loader `unwrapExports` preserves `name`, `inject`, `Config`, and `apply`.
  *
- * @module @moonweaveai/dsh-sdk-jsonrpc-server
+ * @module @moonweaveai/cantilune-sdk-jsonrpc-server
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Readable, Writable } from 'node:stream'
 import Schema from '@moonweaveai/schemastery'
-import { JsonRpcLineTransport } from '@moonweaveai/dsh-sdk-protocol'
+import { JsonRpcLineTransport } from '@moonweaveai/cantilune-sdk-protocol'
 import { HarnessSdkJsonRpcServer } from './server.ts'
 
 export * from './server.ts'

@@ -4,10 +4,10 @@ import { chmod, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createConnection, type Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessTerminalHandle } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteProcesses } from '../src/helper-processes.ts'
-import { SshRpcPeer, authenticateStream, outputSnapshotSchema, type SshProcessId, type SshStreamEndpoint } from '@moonweaveai/dsh-remote-helper'
+import { SshRpcPeer, authenticateStream, outputSnapshotSchema, type SshProcessId, type SshStreamEndpoint } from '@moonweaveai/cantilune-remote-helper'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()

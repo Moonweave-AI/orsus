@@ -2,13 +2,13 @@
 /** PlanChip follows the Host projection and keeps command failures visible. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { SessionProjectionMap } from '@moonweaveai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { PlanProjection } from '@moonweaveai/dsh-plan-mode/client'
+import type { SessionProjectionMap } from '@moonweaveai/cantilune-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { PlanProjection } from '@moonweaveai/cantilune-plan-mode/client'
 import { PlanChip, type PlanChipProps } from '../src/client/PlanModeControl.tsx'
 import css from '../src/client/PlanModeControl.module.css'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)

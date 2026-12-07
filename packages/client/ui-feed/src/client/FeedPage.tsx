@@ -2,20 +2,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
   IconLinkOutlineRegular, IconPlayOutlineRegular, IconArchiveOutlineRegular,
-  IconSparkleRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconRightUpOutlineRegular, IconBrowseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+  IconSparkleRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconRightUpOutlineRegular, IconBrowseOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection,
   YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
-  YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { WechatSetupCandidateId, WechatSetupState } from '@moonweaveai/dsh-feed-collector/types'
+  YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { WechatSetupCandidateId, WechatSetupState } from '@moonweaveai/cantilune-feed-collector/types'
 import type { MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion,
-  MaimaiNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { LizhiNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { DoubanNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { AppleNewsEditorialCacheConnection, AppleNewsNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { FeedAccountFailureCode, FeedAccountResult, FeedFlow, FeedInputKind, FeedReadResult, FeedSource, FeedSourceId, FeedUnavailableReason, MastodonConnection, MastodonAuthorization, MastodonAttemptId, IssuerAuthorization, IssuerCompletionResult, IssuerConnection, IssuerProviderId, MailboxConnection, MailboxProviderId, PlatformAccountConnection, FeedSubscriptionRequest, FeedSubscriptionList } from '@moonweaveai/dsh-feed-collector/types'
-import type { DesktopFeedBridge, DesktopFeedConnection, DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/dsh-feed-collector/desktop-types'
-import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+  MaimaiNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { LizhiNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DoubanNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { AppleNewsEditorialCacheConnection, AppleNewsNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { FeedAccountFailureCode, FeedAccountResult, FeedFlow, FeedInputKind, FeedReadResult, FeedSource, FeedSourceId, FeedUnavailableReason, MastodonConnection, MastodonAuthorization, MastodonAttemptId, IssuerAuthorization, IssuerCompletionResult, IssuerConnection, IssuerProviderId, MailboxConnection, MailboxProviderId, PlatformAccountConnection, FeedSubscriptionRequest, FeedSubscriptionList } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DesktopFeedBridge, DesktopFeedConnection, DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
 import css from './FeedPage.module.css'
 import type { FeedKey } from './locales.ts'
 import { FeedAuthorizationLink } from './FeedAuthorizationLink.tsx'

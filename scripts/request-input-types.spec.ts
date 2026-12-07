@@ -7,11 +7,11 @@ const root = resolve(import.meta.dirname, '..')
 const probePath = resolve(import.meta.dirname, '__request_input_probe.ts')
 
 const probe = `
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { SessionTitleLlmRequestEventData } from '@moonweaveai/dsh-session-title-llm'
-import { createUserMessage, projectFilesToText, projectImagesForTextModel, projectOffloadedImages } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, Message, MessageId, MessageSource, RequestMessage, RequestUserInput } from '@moonweaveai/dsh-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { SessionTitleLlmRequestEventData } from '@moonweaveai/cantilune-session-title-llm'
+import { createUserMessage, projectFilesToText, projectImagesForTextModel, projectOffloadedImages } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, Message, MessageId, MessageSource, RequestMessage, RequestUserInput } from '@moonweaveai/cantilune-llm'
 
 declare const session: Session
 declare const agent: Agent

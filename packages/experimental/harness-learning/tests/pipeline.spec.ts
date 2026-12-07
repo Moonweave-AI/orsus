@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { SkillRegistry } from '@moonweaveai/dsh-skill'
+import { SkillRegistry } from '@moonweaveai/cantilune-skill'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Config,

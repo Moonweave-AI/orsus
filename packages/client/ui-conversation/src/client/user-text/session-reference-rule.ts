@@ -1,7 +1,7 @@
 /** Original-text Session candidates with explicit wire spelling and longest known labels. */
-import type { UserTextRule, UserTextNode } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { UserTextRule, UserTextNode } from '@moonweaveai/cantilune-client-ui-conversation/client'
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface UserTextDataMap {
     session: { readonly label: string }
   }

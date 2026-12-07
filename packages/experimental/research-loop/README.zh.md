@@ -3,7 +3,7 @@ description: "研究循环状态图、转换算子、手稿打磨流水线与发
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-research-loop
+# @moonweaveai/cantilune-experimental-research-loop
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当研究流程需要在不重复提出已证伪路径的前提下转向问题框架、挂起手稿章节直到经过验证的基线与消融实验结果落地、在任意节点挂载定向文献探针、撤回被替代实验并自动级联标记下游章节为过期、在工具调用上强制执行严格的 `frame.asOf` 时间截断点、使用内置会议风格技能运行基于声明校验的 LaTeX 手稿打磨循环，或在严格的人类发布审批与所有者授权凭据约束下组装并上传经卫生扫描的 arXiv 源码包、洁净复现仓库与 RO-Crate 1.2 发布包时，选择本包。加载本插件前需先挂载 `@moonweaveai/dsh-storage-domain`；当 `@moonweaveai/dsh-experimental-evidence`、`@moonweaveai/dsh-experimental-verify`、`@moonweaveai/dsh-experimental-render`、`@moonweaveai/dsh-skill`、`@moonweaveai/dsh-experimental-deep-research`、`@moonweaveai/dsh-experimental-scholar`、`@moonweaveai/dsh-experimental-human-inbox`、`@moonweaveai/dsh-experimental-autonomy`、`@moonweaveai/dsh-experimental-workspace-domain`、`@moonweaveai/dsh-credentials`、`@moonweaveai/dsh-fs`、`@moonweaveai/dsh-subprocess`、`@moonweaveai/dsh-subagent`、`@moonweaveai/dsh-jobs` 和 `@moonweaveai/dsh-tools` 挂载时会自动集成。
+当研究流程需要在不重复提出已证伪路径的前提下转向问题框架、挂起手稿章节直到经过验证的基线与消融实验结果落地、在任意节点挂载定向文献探针、撤回被替代实验并自动级联标记下游章节为过期、在工具调用上强制执行严格的 `frame.asOf` 时间截断点、使用内置会议风格技能运行基于声明校验的 LaTeX 手稿打磨循环，或在严格的人类发布审批与所有者授权凭据约束下组装并上传经卫生扫描的 arXiv 源码包、洁净复现仓库与 RO-Crate 1.2 发布包时，选择本包。加载本插件前需先挂载 `@moonweaveai/cantilune-storage-domain`；当 `@moonweaveai/cantilune-experimental-evidence`、`@moonweaveai/cantilune-experimental-verify`、`@moonweaveai/cantilune-experimental-render`、`@moonweaveai/cantilune-skill`、`@moonweaveai/cantilune-experimental-deep-research`、`@moonweaveai/cantilune-experimental-scholar`、`@moonweaveai/cantilune-experimental-human-inbox`、`@moonweaveai/cantilune-experimental-autonomy`、`@moonweaveai/cantilune-experimental-workspace-domain`、`@moonweaveai/cantilune-credentials`、`@moonweaveai/cantilune-fs`、`@moonweaveai/cantilune-subprocess`、`@moonweaveai/cantilune-subagent`、`@moonweaveai/cantilune-jobs` 和 `@moonweaveai/cantilune-tools` 挂载时会自动集成。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-research-loop'
+- name: '@moonweaveai/cantilune-experimental-research-loop'
   config:
     maxNodesPerCampaign: 500
     maxEdgesPerCampaign: 2000
@@ -90,9 +90,9 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-research-loop'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-experimental-research-loop'
 
 declare const ctx: Context
 

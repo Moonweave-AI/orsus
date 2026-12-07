@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Config, createEnvironmentPlugin, type EnvironmentLease, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
-import { RemoteHelperService, RemoteHelperTransportError } from '@moonweaveai/dsh-remote-helper'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Config, createEnvironmentPlugin, type EnvironmentLease, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
+import { RemoteHelperService, RemoteHelperTransportError } from '@moonweaveai/cantilune-remote-helper'
 import { BenchError, createEnvironmentExecPort, type EnvironmentExecPort } from '../src/index.ts'
 import { fakeHelper, type Helper, type HelperScript } from './helper.ts'
 

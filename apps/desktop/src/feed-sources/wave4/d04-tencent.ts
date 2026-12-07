@@ -1,5 +1,5 @@
 /** The signed-in subscriptions and following stream from Tencent Cloud's developer community. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 import { date, decimal, record, text } from './d01-transport.ts'
 

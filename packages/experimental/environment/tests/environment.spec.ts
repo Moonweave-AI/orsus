@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import FileSystem, { FsTargetKey } from '@moonweaveai/dsh-fs'
-import type { FsTarget } from '@moonweaveai/dsh-fs'
-import SandboxProvider from '@moonweaveai/dsh-sandbox'
-import SubprocessRuntime from '@moonweaveai/dsh-subprocess'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import FileSystem, { FsTargetKey } from '@moonweaveai/cantilune-fs'
+import type { FsTarget } from '@moonweaveai/cantilune-fs'
+import SandboxProvider from '@moonweaveai/cantilune-sandbox'
+import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   apply,
   Config,

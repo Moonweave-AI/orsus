@@ -440,11 +440,11 @@ describe('validation and digest pinning errors', () => {
       },
     })
     packs.push({
-      id: 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0',
+      id: 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0',
       name: 'pack-robotics',
       kind: 'pack',
       publisher: '@moonweaveai',
-      packageName: '@moonweaveai/dsh-experimental-pack-robotics',
+      packageName: '@moonweaveai/cantilune-experimental-pack-robotics',
       version: '0.1.0',
       description: 'Robotics kinematics, trajectory verification, and simulation pack.',
       digest: roboticsPackDigest,
@@ -484,14 +484,14 @@ describe('validation and digest pinning errors', () => {
     expect(validated.images).toHaveLength(8)
     expect(requireStage2PackEntry('pack-robotics', validated).digest).toBe(roboticsPackDigest)
     expect(requireStage2ImageEntry('env-robotics', validated).digest).toBe(roboticsImageDigest)
-    expect(getStage2MarketEntry('pack-robotics', validated)?.id).toBe('pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0')
+    expect(getStage2MarketEntry('pack-robotics', validated)?.id).toBe('pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0')
     expect(getStage2MarketEntry('env-robotics', validated)?.id).toBe('environment-image:env-robotics@0.1.0')
 
     const source = createStage2MarketCapabilitySource(validated)
     const { entries, rejected } = await source.read(new AbortController().signal)
     expect(rejected).toEqual([])
     expect(entries).toHaveLength(18)
-    expect(entries.some(e => e.id === 'pack:@moonweaveai/dsh-experimental-pack-robotics@0.1.0' && e.kind === 'pack')).toBe(true)
+    expect(entries.some(e => e.id === 'pack:@moonweaveai/cantilune-experimental-pack-robotics@0.1.0' && e.kind === 'pack')).toBe(true)
     expect(entries.some(e => e.id === 'environment-image:env-robotics@0.1.0' && e.kind === 'environment-image')).toBe(true)
   })
 })

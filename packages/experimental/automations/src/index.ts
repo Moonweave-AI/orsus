@@ -1,23 +1,23 @@
 /**
  * Space automation engine: triggers, conditions, and data, agent, and external actions, with the
  * authorizer's access rechecked at dispatch. Provided as `ctx.automations`.
- * @module @moonweaveai/dsh-experimental-automations
+ * @module @moonweaveai/cantilune-experimental-automations
  */
 
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-schedule'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-schedule'
 import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'

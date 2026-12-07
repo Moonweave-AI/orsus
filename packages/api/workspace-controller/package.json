@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-workspace-controller",
+  "name": "@moonweaveai/cantilune-api-workspace-controller",
   "description": "Workspace Remote commands and reconnect-safe state transport",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -42,14 +42,14 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "external": [
-        "@moonweaveai/dsh-api-gateway/client"
+        "@moonweaveai/cantilune-api-gateway/client"
       ],
       "inject": [
-        "@moonweaveai/dsh-api-gateway",
-        "@moonweaveai/dsh-client-connection"
+        "@moonweaveai/cantilune-api-gateway",
+        "@moonweaveai/cantilune-client-connection"
       ],
       "platform": "web"
     }
@@ -71,35 +71,35 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-deque": "workspace:*",
-    "@moonweaveai/dsh-native-command": "workspace:*",
+    "@moonweaveai/cantilune-deque": "workspace:*",
+    "@moonweaveai/cantilune-native-command": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-host-directory-picker": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-workspace": "workspace:*"
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-host-directory-picker": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-workspace": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-host-directory-picker": "workspace:*",
-    "@moonweaveai/dsh-remote-mock": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-workspace": "workspace:*"
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-host-directory-picker": "workspace:*",
+    "@moonweaveai/cantilune-remote-mock": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-workspace": "workspace:*"
   }
 }

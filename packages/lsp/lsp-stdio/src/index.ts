@@ -8,18 +8,18 @@
  *
  * Namespace plugin (named exports, no default export). Lifecycle is effect-scoped: disposal
  * unregisters from `ctx.lsp` and tears down every live server.
- * @module @moonweaveai/dsh-lsp-stdio
+ * @module @moonweaveai/cantilune-lsp-stdio
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { LspError, LspProviderId } from '@moonweaveai/dsh-lsp'
+import { LspError, LspProviderId } from '@moonweaveai/cantilune-lsp'
 import type {
   LspProvider,
   LspProviderQuery,
   LspQueryResult,
-} from '@moonweaveai/dsh-lsp'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-lsp'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import { abortable, abortError } from './abort.ts'
 import { canonicalizeWorkspace, readHostSource } from './host.ts'
 import type { HostWorkspace } from './host.ts'

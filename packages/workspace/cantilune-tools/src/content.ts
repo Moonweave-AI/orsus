@@ -1,10 +1,10 @@
 /** Shared authorized logical-space and content application operations. @module dsh-cantilune-tools/content */
 
 import { createHash, randomUUID } from 'node:crypto'
-import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/dsh-space'
-import { proseBlock } from '@moonweaveai/dsh-space/types'
-import type { PageRecord, RevisionRecord, ProseBlock, ReferenceRecord } from '@moonweaveai/dsh-space/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/cantilune-space'
+import { proseBlock } from '@moonweaveai/cantilune-space/types'
+import type { PageRecord, RevisionRecord, ProseBlock, ReferenceRecord } from '@moonweaveai/cantilune-space/types'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { NativeReadObservation, NativeReadObserver } from './read-evidence.ts'
 import type { CantiluneArguments, CantiluneExecution } from './types.ts'
 

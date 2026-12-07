@@ -1,8 +1,8 @@
 /** Mounts the capability catalog with one local skill entry and an installer whose tool appears only after the approved install. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 import * as capabilityCatalog from '../../../packages/experimental/capability-catalog/src/index.ts'
 import { capabilityEntryId, type CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
 

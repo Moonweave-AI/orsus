@@ -4,7 +4,7 @@
  * RubyGems, Packagist, Hugging Face, Crossref, Apple Podcasts, Bangumi, and MyAnimeList.
  */
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { feedCatalog } from './catalog.ts'
 import { buildExcerpt, decodeHtmlEntities, enrichFeedItem, formatDuration, safeMediaUrl, stripHtmlToText } from './media-extract.ts'
 import type { FeedSourceId, ParsedFeedItem } from './types.ts'

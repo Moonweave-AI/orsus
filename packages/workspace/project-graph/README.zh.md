@@ -3,7 +3,7 @@ description: "通过有界关系、精确证据引用与持久化项目检查点
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-project-graph
+# @moonweaveai/cantilune-project-graph
 
 [English](README.md) | 中文
 
@@ -72,7 +72,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-没有直接内容。`@moonweaveai/dsh-cantilune-tools` 将有界授权图谱结果写入 Session 工具日志。
+没有直接内容。`@moonweaveai/cantilune-cantilune-tools` 将有界授权图谱结果写入 Session 工具日志。
 
 #### Token 影响
 

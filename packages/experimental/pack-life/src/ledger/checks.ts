@@ -1,7 +1,7 @@
 /**
  * Ledger checks: pure functions from entries and a calendar day to findings. The heartbeat agenda provider runs them;
  * nothing here reads the Space or the clock.
- * @module @moonweaveai/dsh-experimental-pack-life/ledger/checks
+ * @module @moonweaveai/cantilune-experimental-pack-life/ledger/checks
  */
 
 import { formatMinor } from '../money.ts'

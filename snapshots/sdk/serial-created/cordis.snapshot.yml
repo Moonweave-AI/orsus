@@ -1,12 +1,12 @@
 # Keyless TypeScript SDK replay patch over the live profile patch.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -19,6 +19,6 @@
               - id: deepseek-v4-flash
 
 - id: session-log-cantilune
-  name: '@moonweaveai/dsh-session-log-cantilune'
+  name: '@moonweaveai/cantilune-session-log-cantilune'
   config:
     enabled: true

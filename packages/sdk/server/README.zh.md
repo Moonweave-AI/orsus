@@ -3,7 +3,7 @@ description: "面向让进程外 SDK 客户端在 Cantilune 运行时中打开�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-sdk-jsonrpc-server
+# @moonweaveai/cantilune-sdk-jsonrpc-server
 
 [English](README.md) | 中文
 

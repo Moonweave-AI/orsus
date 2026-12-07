@@ -11,20 +11,20 @@
  * the generic question flow. Both use the same carrier and composer seat.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { InboxWireState } from '@moonweaveai/dsh-agent/types'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { PendingInteractionPublisher } from '@moonweaveai/dsh-client-ui-session/client'
-import type { TypertClientEventListener } from '@moonweaveai/dsh-typert-protocol'
-import type { AskUserQuestionItem, PendingUserQuestion, UserQuestionProjectionView } from '@moonweaveai/dsh-user-questions/types'
+import type { InboxWireState } from '@moonweaveai/cantilune-agent/types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { PendingInteractionPublisher } from '@moonweaveai/cantilune-client-ui-session/client'
+import type { TypertClientEventListener } from '@moonweaveai/cantilune-typert-protocol'
+import type { AskUserQuestionItem, PendingUserQuestion, UserQuestionProjectionView } from '@moonweaveai/cantilune-user-questions/types'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { UserQuestionPanels, UserQuestionRecord } from '@moonweaveai/dsh-client-ui-tool/client'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import { brandString } from '@moonweaveai/dsh-brand'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type { UserQuestionPanels, UserQuestionRecord } from '@moonweaveai/cantilune-client-ui-tool/client'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { createWaterfallRequest, PendingQuestion, type QuestionRpcChannel } from './contract/slots.ts'
 import { createQuestionDraftStore } from './draft-store.ts'
 import { QuestionComposer } from './QuestionComposer.tsx'
@@ -37,7 +37,7 @@ export type {
 } from './contract/slots.ts'
 export type { QuestionKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The question composer's copy. */
     question: QuestionKey

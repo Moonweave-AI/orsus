@@ -3,7 +3,7 @@
 
 - insert:
     - id: webhook-runtime
-      name: '@moonweaveai/dsh-webhook'
+      name: '@moonweaveai/cantilune-webhook'
 
     - id: github-ready-review-rule
       name: './github-ready-review-rule.mjs'
@@ -21,13 +21,13 @@
         webServer: true
       config:
         - id: github-webhook-server
-          name: '@moonweaveai/dsh-host-webserver'
+          name: '@moonweaveai/cantilune-host-webserver'
           config:
             host: '127.0.0.1'
             port: !!js Number(process.env.DSH_GITHUB_WEBHOOK_PORT ?? 3081)
 
         - id: github-webhook-adapter
-          name: '@moonweaveai/dsh-webhook-github'
+          name: '@moonweaveai/cantilune-webhook-github'
           config:
             source: primary-github
             path: /github

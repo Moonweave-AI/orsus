@@ -8,21 +8,21 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import {
   createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain, type FakeClock,
-} from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
 import CredentialProvider, {
   type CredentialInfo, type CredentialKey, type CredentialRecord, type CredentialRecordEntry, type CredentialRecordInfo,
   type CredentialRef, type ResolvedCredential,
-} from '@moonweaveai/dsh-credentials'
-import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
-import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { ApprovalService } from '@moonweaveai/dsh-user-approval'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-credentials'
+import type { AutonomyService } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { ApprovalService } from '@moonweaveai/cantilune-user-approval'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as Connectors from '../src/index.ts'
 import {

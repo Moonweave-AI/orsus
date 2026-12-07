@@ -1,6 +1,6 @@
 /** Read-only Discuz navigation for the named forum instances in group d02. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { FeedFlow, FeedInputKind } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow, FeedInputKind } from '@moonweaveai/cantilune-feed-collector/types'
 import {
   defineFeedSource, FeedAuthRequiredError, type FeedCommand, type LocalFeedReader, type OpenCliFeedDescriptor,
 } from '../../feed-descriptor.ts'

@@ -8,7 +8,7 @@ import { evaluatePluginCompatibility, getDshRuntimeVersion, pluginCompatibilityW
 
 const runtime = '0.1.7-alpha.1'
 const identity = { name: '@example/plugin', version: '2.0.0' }
-const incompatible = { ...identity, peerDependencies: { '@moonweaveai/dsh': '^0.2.0' } }
+const incompatible = { ...identity, peerDependencies: { '@moonweaveai/cantilune': '^0.2.0' } }
 
 function check(peerDependencies: object) {
   return evaluatePluginCompatibility({ ...identity, peerDependencies }, {}, runtime)
@@ -48,37 +48,43 @@ describe('dsh runtime version', () => {
 describe('plugin compatibility', () => {
   it('defaults to the installed runtime and needs no identity without mismatches', () => {
     expect(evaluatePluginCompatibility({})).toBeUndefined()
-    expect(evaluatePluginCompatibility({ peerDependencies: { '@moonweaveai/dsh': getDshRuntimeVersion() } })).toBeUndefined()
+    expect(evaluatePluginCompatibility({ peerDependencies: { '@moonweaveai/cantilune': getDshRuntimeVersion() } })).toBeUndefined()
     expect(check({})).toBeUndefined()
   })
 
   it.each(['*', '^0.1.0', '~0.1.0', '>=0.1.0 <0.2.0', '0.1.x', '0.1.0 - 0.1.9', '^0.2.0 || ^0.1.0', runtime])(
     'includes prereleases in supported semver range %s', (range) => {
-      expect(check({ '@moonweaveai/dsh': range, '@moonweaveai/dsh-session': range })).toBeUndefined()
+      expect(check({ '@moonweaveai/cantilune': range, '@moonweaveai/cantilune-session': range })).toBeUndefined()
     },
   )
 
   it.each(['workspace:^', 'workspace:~', 'workspace:*'])('uses the source runtime for %s', (range) => {
-    expect(check({ '@moonweaveai/dsh-session': range })).toBeUndefined()
+    expect(check({ '@moonweaveai/cantilune-session': range })).toBeUndefined()
   })
 
-  it('checks the intersection of dsh requirements and returns only mismatches', () => {
+  it('checks the intersection of cantilune and legacy dsh requirements and returns only mismatches', () => {
     expect(check({
+      '@moonweaveai/cantilune': '^0.1.0',
+      '@moonweaveai/cantilune-session': '>=0.2.0',
+      '@moonweaveai/cantilune-tools': '<0.1.0',
       '@moonweaveai/dsh': '^0.1.0',
-      '@moonweaveai/dsh-session': '>=0.2.0',
-      '@moonweaveai/dsh-tools': '<0.1.0',
+      '@moonweaveai/dsh-legacy': '>=0.2.0',
       '@moonweaveai/cordis': '^99.0.0',
     })).toEqual({
       ...identity,
       runtimeVersion: runtime,
-      requirements: { '@moonweaveai/dsh-session': '>=0.2.0', '@moonweaveai/dsh-tools': '<0.1.0' },
+      requirements: {
+        '@moonweaveai/cantilune-session': '>=0.2.0',
+        '@moonweaveai/cantilune-tools': '<0.1.0',
+        '@moonweaveai/dsh-legacy': '>=0.2.0',
+      },
       exempted: false,
     })
   })
 
   it.each(['^0.2.0', '>=0.1.7', 'broken', '', ' ', 'workspace:>=0.2.0', 'file:../dsh', 'npm:dsh@*'])(
     'fails closed for an incompatible or malformed range %j', (range) => {
-      expect(check({ '@moonweaveai/dsh': range })?.requirements).toEqual({ '@moonweaveai/dsh': range })
+      expect(check({ '@moonweaveai/cantilune': range })?.requirements).toEqual({ '@moonweaveai/cantilune': range })
     },
   )
 
@@ -88,7 +94,7 @@ describe('plugin compatibility', () => {
       '@other/dsh': '^99', '@moonweaveai/dshx': '^99', dsh: '^99',
       constructor: '^99', hasOwnProperty: '^99', ['__proto__']: '^99',
     })).toBeUndefined()
-    expect(evaluatePluginCompatibility({ dependencies: { '@moonweaveai/dsh': '^99' } }, {}, runtime)).toBeUndefined()
+    expect(evaluatePluginCompatibility({ dependencies: { '@moonweaveai/cantilune': '^99' } }, {}, runtime)).toBeUndefined()
   })
 
   it.each([null, [], 'bad', 1, false, undefined])('rejects malformed peerDependencies: %j', (peerDependencies) => {
@@ -96,7 +102,7 @@ describe('plugin compatibility', () => {
   })
 
   it.each([null, [], {}, 1, false, undefined])('rejects non-string peer ranges: %j', (range) => {
-    for (const name of ['@moonweaveai/dsh', '@moonweaveai/cordis']) {
+    for (const name of ['@moonweaveai/cantilune', '@moonweaveai/cordis']) {
       expect(() => check({ [name]: range })).toThrow(`peerDependencies[${JSON.stringify(name)}] must be a string`)
     }
   })
@@ -116,7 +122,7 @@ describe('plugin compatibility', () => {
   it('ignores inherited peer declarations and inherited peer entries', () => {
     expect(evaluatePluginCompatibility(Object.create(incompatible) as object, {}, runtime)).toBeUndefined()
     expect(check(Object.create(incompatible.peerDependencies) as object)).toBeUndefined()
-    expect(check(Object.assign(Object.create({ '@moonweaveai/dsh': '^99' }) as object, { '@moonweaveai/dsh-session': '*' }))).toBeUndefined()
+    expect(check(Object.assign(Object.create({ '@moonweaveai/cantilune': '^99' }) as object, { '@moonweaveai/cantilune-session': '*' }))).toBeUndefined()
   })
 
   it('rejects an invalid explicit runtime even when no peers are declared', () => {
@@ -129,8 +135,8 @@ describe('plugin compatibility', () => {
 })
 
 describe('engines.dsh', () => {
-  const failingPeers = { '@moonweaveai/dsh': '^0.2.0' }
-  const passingPeers = { '@moonweaveai/dsh': '*' }
+  const failingPeers = { '@moonweaveai/cantilune': '^0.2.0' }
+  const passingPeers = { '@moonweaveai/cantilune': '*' }
   function engines(dsh: unknown, peerDependencies: object = {}) {
     return evaluatePluginCompatibility({ ...identity, engines: { dsh }, peerDependencies }, {}, runtime)
   }
@@ -173,6 +179,15 @@ describe('engines.dsh', () => {
       requirements: { 'engines.dsh': '^0.2.0' }, exempted: true,
     })
   })
+
+  it('prefers engines.cantilune over engines.dsh and peers', () => {
+    expect(evaluatePluginCompatibility({ ...identity, engines: { cantilune: '^0.1.0', dsh: '^0.2.0' }, peerDependencies: failingPeers }, {}, runtime))
+      .toBeUndefined()
+    expect(evaluatePluginCompatibility({ ...identity, engines: { cantilune: '^0.2.0', dsh: '*' }, peerDependencies: passingPeers }, {}, runtime))
+      .toEqual({ ...identity, runtimeVersion: runtime, requirements: { 'engines.cantilune': '^0.2.0' }, exempted: false })
+    expect(() => evaluatePluginCompatibility({ ...identity, engines: { cantilune: 1 } }, {}, runtime))
+      .toThrow('Plugin manifest engines.cantilune must be a string')
+  })
 })
 
 describe('exact-version exemptions', () => {
@@ -203,7 +218,7 @@ describe('exact-version exemptions', () => {
   })
 
   it('does not produce issues for compatible exempted plugins', () => {
-    expect(evaluatePluginCompatibility({ ...identity, peerDependencies: { '@moonweaveai/dsh': '*' } }, exemptions, runtime)).toBeUndefined()
+    expect(evaluatePluginCompatibility({ ...identity, peerDependencies: { '@moonweaveai/cantilune': '*' } }, exemptions, runtime)).toBeUndefined()
   })
 })
 
@@ -211,14 +226,14 @@ describe('compatibility warning', () => {
   it.each([false, true])('retains mismatch details and risk when exemption status is %s', (exempted) => {
     expect(pluginCompatibilityWarning({
       ...identity, runtimeVersion: runtime,
-      requirements: { '@moonweaveai/dsh': '^0.2.0', '@moonweaveai/dsh-session': 'broken' }, exempted,
+      requirements: { '@moonweaveai/cantilune': '^0.2.0', '@moonweaveai/cantilune-session': 'broken' }, exempted,
     })).toBe(
-      'Plugin @example/plugin@2.0.0 is incompatible with dsh 0.1.7-alpha.1: '
-      + 'requirements {"@moonweaveai/dsh":"^0.2.0","@moonweaveai/dsh-session":"broken"}. '
+      'Plugin @example/plugin@2.0.0 is incompatible with cantilune 0.1.7-alpha.1: '
+      + 'requirements {"@moonweaveai/cantilune":"^0.2.0","@moonweaveai/cantilune-session":"broken"}. '
       + 'Running it may cause crashes or data loss. '
-      + 'Update the plugin or install a plugin version compatible with this dsh runtime. '
-      + 'To accept this risk explicitly, grant the exact-version exemption for @example/plugin@2.0.0 on dsh 0.1.7-alpha.1 '
-      + 'with `dsh plugin allow-version` or the plugin manager, then retry the installation or restart dsh. '
+      + 'Update the plugin or install a plugin version compatible with this cantilune runtime. '
+      + 'To accept this risk explicitly, grant the exact-version exemption for @example/plugin@2.0.0 on cantilune 0.1.7-alpha.1 '
+      + 'with `cantilune plugin allow-version` or the plugin manager, then retry the installation or restart cantilune. '
       + `Exact-version exemption: ${exempted ? 'active' : 'not active'}.`,
     )
   })

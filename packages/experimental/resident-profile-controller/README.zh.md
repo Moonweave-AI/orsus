@@ -3,7 +3,7 @@ description: "通过 Space peer 绑定进行鉴权的智能体管理、成员名
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-resident-profile-controller
+# @moonweaveai/cantilune-experimental-resident-profile-controller
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-resident-profile-controller'
+- name: '@moonweaveai/cantilune-experimental-resident-profile-controller'
 ```
 
 通过绑定到有效 Space 成员 peer 的 Client 连接，使用 Typert Remote RPC 调用各个端点。
@@ -89,7 +89,7 @@ kind: "package-reference"
 | `maxAgentsPerCreator` | `5` | 一个智能体最多可创建的未归档智能体数；超出则拒绝创建 |
 | `monthlyDays` | `30` | 账本月度上限相当于每日上限的倍数 |
 | `breakerDailyFraction` | `0.5` | 熔断窗口上限相当于每日上限的比例 |
-| `supportPlugins` | `['@moonweaveai/dsh-skill-filesystem']` | 每种选择都会挂载、但不作为插件提供的预设模块 |
+| `supportPlugins` | `['@moonweaveai/cantilune-skill-filesystem']` | 每种选择都会挂载、但不作为插件提供的预设模块 |
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -101,7 +101,7 @@ Host 使用 TypeScript 已编译的 JavaScript 打包，使 Node 能在 profile 
 
 `createAgent` 创建的每个智能体都有一个保存其访问授权的人设页面。控制器把这些页面排除在 Space 快照导航之外，因此 Space 目录树和概览不会列出它们；页面仍然保存并可读取。
 
-[控制器](src/index.ts) 使用 `@moonweaveai/dsh-experimental-space-peer-auth` 中的 `verifiedSpaceMember(invocation.peer)` 验证调用者身份；在只接受回环地址的 Host 上，该调用返回该空间唯一的人类所有者成员，远程 Host 仍需显式的 Space 登录。每个方法只接受固定的请求字段；任何其他字段（包括与调用者相同的 `actor` 或 `principal`）都会在认证之后、查找常驻成员之前以 `gateway/bad-request` 拒绝。未知的常驻成员与身份页位于其他 Space 的常驻成员返回相同的 `resident-profile/not-found` 错误。`listFacts` 的 `limit` 取值为 1 到 100（默认 20），其他值会被拒绝；`reason` 不得为空且最多 500 个字符。控制器验证常驻成员的身份页属于调用者所在的 Space，调用者为有效的人类 Space 成员，且该成员持有必需的页面操作权限（档案与事实查询需要 `'read'`；事实更正需要 `'write'`）。
+[控制器](src/index.ts) 使用 `@moonweaveai/cantilune-experimental-space-peer-auth` 中的 `verifiedSpaceMember(invocation.peer)` 验证调用者身份；在只接受回环地址的 Host 上，该调用返回该空间唯一的人类所有者成员，远程 Host 仍需显式的 Space 登录。每个方法只接受固定的请求字段；任何其他字段（包括与调用者相同的 `actor` 或 `principal`）都会在认证之后、查找常驻成员之前以 `gateway/bad-request` 拒绝。未知的常驻成员与身份页位于其他 Space 的常驻成员返回相同的 `resident-profile/not-found` 错误。`listFacts` 的 `limit` 取值为 1 到 100（默认 20），其他值会被拒绝；`reason` 不得为空且最多 500 个字符。控制器验证常驻成员的身份页属于调用者所在的 Space，调用者为有效的人类 Space 成员，且该成员持有必需的页面操作权限（档案与事实查询需要 `'read'`；事实更正需要 `'write'`）。
 
 `getProfile` 汇总常驻成员付款账户记录的当日及近 30 日模型费用。每日费用序列标明 Host 时区，没有费用记录的日期按零计。没有账户时省略费用。近期任务活动覆盖同一区间，最多列出 100 次执行，仅纳入任务及相应常驻线程会话均对调用者可见的记录。
 

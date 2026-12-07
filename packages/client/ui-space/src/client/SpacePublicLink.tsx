@@ -1,7 +1,7 @@
 /** Scope controls for sharing published Space documents. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconCopyOutlineRegular, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { Button, IconCopyOutlineRegular, Input } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceManagementFlows.module.css'
 

@@ -1,6 +1,6 @@
 /** Deterministic keyless Agent Teams adapter shared by profile snapshot and CLI e2e. */
 
-import { ToolCallId, LlmAdapter } from '@moonweaveai/dsh-llm'
+import { ToolCallId, LlmAdapter } from '@moonweaveai/cantilune-llm'
 
 let nextCall = 0
 

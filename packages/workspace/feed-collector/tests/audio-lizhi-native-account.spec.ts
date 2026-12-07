@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { expect, it, vi } from 'vitest'
 import { LizhiNativeAccount } from '../src/audio-lizhi-native-account.ts'
 import { decodeLizhiNative, encodeLizhiNative } from '../src/audio-lizhi-native-codec.ts'

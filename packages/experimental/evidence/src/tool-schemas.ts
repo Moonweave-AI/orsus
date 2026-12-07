@@ -1,6 +1,6 @@
 /**
  * Parameter schemas of the evidence tools. Results are logged as the model-visible JSON text.
- * @module @moonweaveai/dsh-experimental-evidence/tool-schemas
+ * @module @moonweaveai/cantilune-experimental-evidence/tool-schemas
  */
 
 import { CLAIM_KINDS, CLAIM_STATUSES, LINK_RELATIONS, SOURCE_KINDS } from './ids.ts'

@@ -1,14 +1,14 @@
 /** Turn trust for memory writes, the human confirmation seam, and archived-resident tool-attempt reporting. */
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { createUserMessage, ToolCallId, type MessageSource } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createUserMessage, ToolCallId, type MessageSource } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   createHumanInboxPlugin, Config as InboxConfig, InboxItemId,
   type HumanInboxItem, type HumanInboxService, type NewInboxItem,
-} from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import {
   AutonomyMemoryConfirmationConflict, AutonomyMemoryConfirmationUnavailable, AutonomyMemoryConfirmationUnhandled,
   AutonomyNoRecipient, AutonomyServiceImpl,

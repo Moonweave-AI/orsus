@@ -3,8 +3,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
 import type { OrgSnapshot } from '../src/client/org-swarm-store.ts'
 import { synthesizeCrossSurfaceSwarmData, type SwarmViewModel } from '../src/client/swarm-data.ts'
@@ -26,9 +26,9 @@ const org: OrgSnapshot = {
     { id: 'h-free', kind: 'human', name: 'Sam Freelance', status: 'active' },
     {
       id: 'nova', kind: 'agent', name: 'Nova', status: 'active', roleId: 'role-eng', model: 'claude-sonnet-4',
-      perms: { '@moonweaveai/dsh-tool-fs': 'write', '@moonweaveai/dsh-tool-web': 'read' },
+      perms: { '@moonweaveai/cantilune-tool-fs': 'write', '@moonweaveai/cantilune-tool-web': 'read' },
     },
-    { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active', model: 'gemini-2.5-pro', perms: { '@moonweaveai/dsh-tool-fs': 'read' } },
+    { id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active', model: 'gemini-2.5-pro', perms: { '@moonweaveai/cantilune-tool-fs': 'read' } },
   ],
   teams: [{ id: 'team-core', name: 'Core Platform', purpose: 'Delivery', owner: 'h-lead' }],
   roles: [

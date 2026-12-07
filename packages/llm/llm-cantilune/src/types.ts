@@ -1,8 +1,8 @@
 /** Model catalog and request-local dependencies for Cantilune Messages. */
-import type { LlmModelInfo, ModelModality, SystemPromptUpdate, ToolUpdate, ResolvedRetryPolicy, ImageAttachmentAccess } from '@moonweaveai/dsh-llm'
-import type { AttachmentStore, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import type { CantiluneLlmApiExtensionRequest, PreparedCantiluneLlmApiExtensions } from '@moonweaveai/dsh-cantilune-llm-api-extensions'
+import type { LlmModelInfo, ModelModality, SystemPromptUpdate, ToolUpdate, ResolvedRetryPolicy, ImageAttachmentAccess } from '@moonweaveai/cantilune-llm'
+import type { AttachmentStore, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import type { CantiluneLlmApiExtensionRequest, PreparedCantiluneLlmApiExtensions } from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
 import type { CantiluneFileStore, CantiluneFilePolicy } from './file-store.ts'
 
 /** One optional model entry advertised by the direct-fetch adapter. */

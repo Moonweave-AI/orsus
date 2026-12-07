@@ -1,7 +1,7 @@
 /** Original-Session link label and availability from the current public Session and Workspace feeds. */
-import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 /** Navigation state shown beside the retained task's original Session id. */
 export type SessionLinkState = 'available' | 'loading' | 'archived' | 'unavailable'

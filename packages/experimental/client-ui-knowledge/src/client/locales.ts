@@ -1,6 +1,6 @@
 /** Typed English and Chinese copy for the knowledge question mode. */
 
-import type {} from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
 
 /** Knowledge locale namespace. */
 export const NS = 'knowledge' as const
@@ -106,7 +106,7 @@ export const en = {
   'entity.open': 'Open in Knowledge',
 } satisfies Record<KnowledgeKey, string>
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Knowledge question mode copy. */
     knowledge: KnowledgeKey

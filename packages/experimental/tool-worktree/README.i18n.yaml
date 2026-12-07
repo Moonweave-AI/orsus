@@ -5,42 +5,42 @@
 /:
   en: 7c7c8316f315eee0
   zh: dfd3abcef256029e
-/moonweaveai-dsh-experimental-tool-worktree:
-  en: 73aa803703cf637a
-  zh: 6cc76c123fe0bbc1
-/moonweaveai-dsh-experimental-tool-worktree/summary:
+/moonweaveai-cantilune-experimental-tool-worktree:
+  en: 8c832fc3ccbaee75
+  zh: 76f325d3b746c90a
+/moonweaveai-cantilune-experimental-tool-worktree/summary:
   en: f0df470fd16d8d29
   zh: 5f2d371d844b0568
-/moonweaveai-dsh-experimental-tool-worktree/table-of-contents:
+/moonweaveai-cantilune-experimental-tool-worktree/table-of-contents:
   en: d152484eb41ac6b4
   zh: 2f8a621b991260a1
-/moonweaveai-dsh-experimental-tool-worktree/use-this-package:
+/moonweaveai-cantilune-experimental-tool-worktree/use-this-package:
   en: 53f2159ce87e1d3e
   zh: 56764b17bd2601ac
-/moonweaveai-dsh-experimental-tool-worktree/understand-the-implementation:
+/moonweaveai-cantilune-experimental-tool-worktree/understand-the-implementation:
   en: c03f875211ab69a8
   zh: 8f49b82f90a60223
-/moonweaveai-dsh-experimental-tool-worktree/further-exploration:
+/moonweaveai-cantilune-experimental-tool-worktree/further-exploration:
   en: 6ec5bb0f5bfbbaa4
   zh: 45009dd139621d0e
-/moonweaveai-dsh-experimental-tool-worktree/model-experience:
+/moonweaveai-cantilune-experimental-tool-worktree/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-tool-worktree/model-experience/creation-tool:
+/moonweaveai-cantilune-experimental-tool-worktree/model-experience/creation-tool:
   en: 4062fcaa4794bed7
   zh: b56d35fc675fc430
-/moonweaveai-dsh-experimental-tool-worktree/model-experience/creation-tool/what-the-model-sees:
+/moonweaveai-cantilune-experimental-tool-worktree/model-experience/creation-tool/what-the-model-sees:
   en: 84ec0f9abe783cb5
   zh: b89b1e99e61c7f2e
-/moonweaveai-dsh-experimental-tool-worktree/model-experience/creation-tool/token-effect:
+/moonweaveai-cantilune-experimental-tool-worktree/model-experience/creation-tool/token-effect:
   en: 6c3f73ba01233a36
   zh: d64d87a425db4fbd
-/moonweaveai-dsh-experimental-tool-worktree/model-experience/creation-tool/kv-cache-effect:
+/moonweaveai-cantilune-experimental-tool-worktree/model-experience/creation-tool/kv-cache-effect:
   en: 365f8ccedfa61bbb
   zh: aa328044ba2528b8
-/moonweaveai-dsh-experimental-tool-worktree/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-tool-worktree/known-limitations-and-deferred-work:
   en: 7cfc071dfc3f9c83
   zh: f36ae822e801db12
-/moonweaveai-dsh-experimental-tool-worktree/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-tool-worktree/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

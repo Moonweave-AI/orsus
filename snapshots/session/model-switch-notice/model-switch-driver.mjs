@@ -1,6 +1,6 @@
 /** Test-only driver that selects another model after the first step's tool call. */
 
-import { installModelSelection } from '@moonweaveai/dsh-agent'
+import { installModelSelection } from '@moonweaveai/cantilune-agent'
 
 const SELECTED = { provider: 'cantilune-official', model: 'deepseek-v4-pro' }
 const selections = new WeakMap()

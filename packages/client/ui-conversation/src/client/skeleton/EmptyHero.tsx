@@ -4,9 +4,9 @@
 import type { RefObject } from 'react'
 import {
   IconChevronDownOutlineRegular, IconFolderCloseRegular, lab,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { workspaceTitleOf } from '@moonweaveai/cantilune-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
 import type { EmptyHeroCopy } from '../contract/empty-hero.ts'
 import { FolderGitIcon } from './FolderGitIcon.tsx'

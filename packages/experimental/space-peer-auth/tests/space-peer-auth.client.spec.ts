@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/dsh-client-connection/client'
+import { installConnection, type ClientTransportHooks, type ConnectionHandle, type RpcFetch } from '@moonweaveai/cantilune-client-connection/client'
 import { apply, bindSpacePeer, inject } from '../src/client/index.ts'
 import { spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 const contribution = vi.hoisted(() => ({ package: 'fixture-space-peer', descriptors: [] }))
-vi.mock('@moonweaveai/dsh-experimental-space-peer-auth/remote', () => ({ default: contribution }))
+vi.mock('@moonweaveai/cantilune-experimental-space-peer-auth/remote', () => ({ default: contribution }))
 
 const profileEndpoint = 'residentProfile/getProfile'
 const clientConnectionKey: string = 'connection'

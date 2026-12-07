@@ -2,10 +2,10 @@
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import * as SessionPlugin from '@moonweaveai/dsh-session'
-import { SessionId, type Session } from '@moonweaveai/dsh-session'
-import * as JsonlPlugin from '@moonweaveai/dsh-session-persistence-jsonl'
-import { SessionHandleClosedError } from '@moonweaveai/dsh-session-persistence'
+import * as SessionPlugin from '@moonweaveai/cantilune-session'
+import { SessionId, type Session } from '@moonweaveai/cantilune-session'
+import * as JsonlPlugin from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { SessionHandleClosedError } from '@moonweaveai/cantilune-session-persistence'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,9 +48,9 @@ it('waits for injected consumer teardown, persists its final event, and releases
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
       '- id: sessions',
-      "  name: '@moonweaveai/dsh-session'",
+      "  name: '@moonweaveai/cantilune-session'",
       '- id: persistence',
-      "  name: '@moonweaveai/dsh-session-persistence-jsonl'",
+      "  name: '@moonweaveai/cantilune-session-persistence-jsonl'",
       '  config:',
       `    root: ${JSON.stringify(root)}`,
       '    compression: none',
@@ -66,8 +66,8 @@ it('waits for injected consumer teardown, persists its final event, and releases
       loadCache: new Map(),
       async import(specifier: string) {
         switch (specifier) {
-          case '@moonweaveai/dsh-session': return SessionPlugin
-          case '@moonweaveai/dsh-session-persistence-jsonl': return JsonlPlugin
+          case '@moonweaveai/cantilune-session': return SessionPlugin
+          case '@moonweaveai/cantilune-session-persistence-jsonl': return JsonlPlugin
           case 'async-persistence-consumer': return consumer
           default: throw new Error(`Unexpected plugin: ${specifier}`)
         }

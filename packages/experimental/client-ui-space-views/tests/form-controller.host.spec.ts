@@ -1,13 +1,13 @@
 /** Form submission authorizes the signed-in member and returns an exact response receipt. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 import {
   AutomationClosed, AutomationId, AutomationInvalid, AutomationRunId, type AutomationRuleView, type AutomationRun,
-} from '@moonweaveai/dsh-experimental-automations'
+} from '@moonweaveai/cantilune-experimental-automations'
 import { spacePeerUnaryEndpoints } from '../../space-peer-auth/src/protocol.ts'
-import { NativeCommandError, SpaceStateError } from '@moonweaveai/dsh-space'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { NativeCommandError, SpaceStateError } from '@moonweaveai/cantilune-space'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { api } from '../../../client/ui-space/tests/space-api.ts'
 import * as plugin from '../src/index.ts'
 import { FormController, type FormConfig } from '../src/form/controller.ts'

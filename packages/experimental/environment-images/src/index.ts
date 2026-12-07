@@ -1,13 +1,13 @@
 /**
  * Environment image catalog (`ctx.environmentImages`): recipes, digest-pinned catalog, SBOM
  * manifest, and the shared per-owner cache plan for `env-core`, `env-gui`, and `env-gpu`.
- * @module @moonweaveai/dsh-experimental-environment-images
+ * @module @moonweaveai/cantilune-experimental-environment-images
  */
 
 import { isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-tools'
 import z from '@moonweaveai/schemastery'
 import { loadCatalog } from './catalog.ts'
 import { mountDocumentEvidence } from './document-evidence.ts'
@@ -36,7 +36,7 @@ export const name = 'environment-images'
 /** Services required before `ctx.environmentImages` starts; the catalog is read from a file. */
 export const inject: string[] = []
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-images`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-images`. */
 export interface Config {
   /** Absolute path of `images.json`; SBOM files are read from its directory. */
   catalogPath: string

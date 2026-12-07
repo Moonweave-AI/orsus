@@ -2,16 +2,16 @@
  * Daily-life pack: a Bills and Subscriptions ledger in a Space database with statement and receipt parsers and
  * heartbeat checks, commerce staging that stops at the cart, the `commerce_checkout` handoff to the owner, and the
  * commerce guard that refuses a click that would complete a purchase.
- * @module @moonweaveai/dsh-experimental-pack-life
+ * @module @moonweaveai/cantilune-experimental-pack-life
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { PROFILE_POLICY } from '@moonweaveai/dsh-experimental-browser-use-env'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-heartbeat'
-import type {} from '@moonweaveai/dsh-skill'
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { PROFILE_POLICY } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-heartbeat'
+import type {} from '@moonweaveai/cantilune-skill'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { createCheckoutTool, CHECKOUT_TOOL_NAME, registerCheckoutGate } from './commerce/checkout.ts'
 import { PURCHASE_CONFIRM_CLASSES } from './commerce/controls.ts'
 import { CommerceGuard, type CommerceGuardService } from './commerce/guard.ts'
@@ -66,7 +66,7 @@ export const name = 'pack-life'
 /** Services the ledger and the guard need. */
 export const inject = ['tools', 'residents', 'workspaceDomain']
 
-const PLUGIN = '@moonweaveai/dsh-experimental-pack-life'
+const PLUGIN = '@moonweaveai/cantilune-experimental-pack-life'
 
 /** Where the bundled commerce staging skill lives, relative to both `src/` and the built `lib/`. */
 const SKILL_FILE = new URL('../skills/commerce-staging/SKILL.md', import.meta.url)

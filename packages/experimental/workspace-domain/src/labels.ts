@@ -1,13 +1,13 @@
 /**
  * The `label` entity kind and its `label.create`, `label.rename`, `label.recolor`, and `label.delete` actions: the worked example of a
  * kind owner on the workspace domain. Product areas register their own kinds the same way.
- * @module @moonweaveai/dsh-experimental-workspace-domain/labels
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/labels
  */
 
 import { randomUUID } from 'node:crypto'
-import { formatEntityUri } from '@moonweaveai/dsh-entity-ref/types'
+import { formatEntityUri } from '@moonweaveai/cantilune-entity-ref/types'
 import { z } from 'zod'
-import { scopedKey, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { scopedKey, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import type { ActionDefinition, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceActionInvalid } from './errors.ts'
 import type { LabelRecord, workspaceDomainSpec } from './schema.ts'

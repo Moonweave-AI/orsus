@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import {
   confirmLinuxManager,
   LinuxScopeNotStartedError,

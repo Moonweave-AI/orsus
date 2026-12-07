@@ -1,4 +1,4 @@
-import { createCloudEventParser } from '@moonweaveai/dsh-experimental-duty'
+import { createCloudEventParser } from '@moonweaveai/cantilune-experimental-duty'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ChannelServiceImpl,

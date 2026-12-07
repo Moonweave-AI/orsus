@@ -1,7 +1,7 @@
 /**
  * Shared outcome-notice state hook for Customize and Automations pages.
  *
- * @module @moonweaveai/dsh-experimental-client-ui-customize/src/client/outcome-notice.ts
+ * @module @moonweaveai/cantilune-experimental-client-ui-customize/src/client/outcome-notice.ts
  */
 
 import { useState, type Dispatch, type SetStateAction } from 'react'

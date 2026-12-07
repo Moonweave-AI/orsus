@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { Context } from '@moonweaveai/cordis'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
 import { describe, expect, it } from 'vitest'
 
 // This fixture has no credentials, application state, or descendants. Port zero

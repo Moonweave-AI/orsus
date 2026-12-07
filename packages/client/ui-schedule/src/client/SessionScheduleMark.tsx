@@ -11,9 +11,9 @@
 
 import {
   IconClockOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
 import {
   useSessionScheduleFacts, type SessionScheduleCatalogObservable,
 } from './session-schedule-state.ts'

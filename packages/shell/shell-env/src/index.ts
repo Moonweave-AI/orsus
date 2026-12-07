@@ -5,17 +5,17 @@
  * the registry itself while plugins can register additional, enumerable facts
  * with effect-scoped disposal.
  *
- * @module @moonweaveai/dsh-shell-env
+ * @module @moonweaveai/cantilune-shell-env
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { DSH_ENV_PREFIX } from '@moonweaveai/dsh-shell'
-import type { DshEnvironment, DshEnvironmentKey } from '@moonweaveai/dsh-shell'
-import { DSH_HOME_ENV, resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { DSH_ENV_PREFIX } from '@moonweaveai/cantilune-shell'
+import type { DshEnvironment, DshEnvironmentKey } from '@moonweaveai/cantilune-shell'
+import { LEGACY_DSH_HOME_ENV, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 // Declares `Context.profileContext`, the launcher-provided profile the built-ins read.
-import type {} from '@moonweaveai/dsh-app-boot'
+import type {} from '@moonweaveai/cantilune-app-boot'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -74,7 +74,7 @@ const DSH_SESSION_ID_KEY = `${DSH_ENV_PREFIX}SESSION_ID` as const
 const DSH_PROFILE_KEY = `${DSH_ENV_PREFIX}PROFILE` as const
 const DSH_PROFILE_DIR_KEY = `${DSH_ENV_PREFIX}PROFILE_DIR` as const
 const RESERVED_BASH_ENV_KEYS = new Set<DshEnvironmentKey>([
-  DSH_HOME_ENV,
+  LEGACY_DSH_HOME_ENV,
   DSH_SHELL_KEY,
   DSH_SESSION_ID_KEY,
   DSH_PROFILE_KEY,
@@ -155,7 +155,7 @@ export class ShellEnvRegistry extends Service {
    */
   collect(execution: ToolExecution): DshEnvironment {
     const values: Record<DshEnvironmentKey, string> = {
-      [DSH_HOME_ENV]: this.dshHome,
+      [LEGACY_DSH_HOME_ENV]: this.dshHome,
       [DSH_SHELL_KEY]: '1',
     }
     if (execution.agent !== undefined) {

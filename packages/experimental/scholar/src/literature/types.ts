@@ -1,12 +1,12 @@
 /**
  * Records, ports, and the `ctx.literature` service interface of the literature funnel. Types only.
- * @module @moonweaveai/dsh-experimental-scholar/literature/types
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/types
  */
 
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ClaimId } from '@moonweaveai/dsh-experimental-evidence'
-import type { NotificationId, NotificationOutcome } from '@moonweaveai/dsh-experimental-intervention'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ClaimId } from '@moonweaveai/cantilune-experimental-evidence'
+import type { NotificationId, NotificationOutcome } from '@moonweaveai/cantilune-experimental-intervention'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { CampaignRef, LiteratureWatchId, PaperKey } from './ids.ts'
 
 /** What one watch polls. */

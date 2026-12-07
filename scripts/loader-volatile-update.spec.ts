@@ -10,8 +10,8 @@ import Include from '@moonweaveai/cordis-plugin-include'
 import Timer from '@moonweaveai/cordis-plugin-timer'
 import z from '@moonweaveai/schemastery'
 import { Config } from './volatile-config.fixture.ts'
-import Hmr from '@moonweaveai/dsh-hmr'
-import { boot, reconcileProfilePatches } from '@moonweaveai/dsh-app-boot'
+import Hmr from '@moonweaveai/cantilune-hmr'
+import { boot, reconcileProfilePatches } from '@moonweaveai/cantilune-app-boot'
 
 function context() {
   const ctx = new Context()

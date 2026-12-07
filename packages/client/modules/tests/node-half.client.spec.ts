@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { Context, FiberState, type Fiber } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderIndexInjections, type WebServer, type WebRoute } from '@moonweaveai/dsh-host-webserver'
+import { renderIndexInjections, type WebServer, type WebRoute } from '@moonweaveai/cantilune-host-webserver'
 import * as modulesClient from '../src/client/index.ts'
 import { ClientModuleRegistry, bootInjections, orderByModuleGraph } from '../src/index.ts'
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '../src/client/index.ts'
@@ -48,8 +48,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-const MODULES_ID = '@moonweaveai/dsh-client-modules'
-const UI_RENDERER_ID = '@moonweaveai/dsh-client-ui-renderer'
+const MODULES_ID = '@moonweaveai/cantilune-client-modules'
+const UI_RENDERER_ID = '@moonweaveai/cantilune-client-ui-renderer'
 
 // Graph rows and batch descriptors carry app-directory-relative references;
 // a host request reaches the backend route once the document's directory
@@ -905,7 +905,7 @@ describe('client bundle activation', () => {
     expect(batchScript.status).toBe(200)
     expect(batchScript.headers?.['cache-control']).toBe('public, max-age=31536000, immutable')
     expect(batchScript.body.toString('utf8')).toContain(`//# sourceMappingURL=${mapReference(batch.url)}`)
-    const shellResponse = await service.fetchBundle(new Request(`dsh-app://app/${batch.url}`))
+    const shellResponse = await service.fetchBundle(new Request(`cantilune-app://app/${batch.url}`))
     expect(shellResponse.status).toBe(200)
     expect(shellResponse.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     expect(await shellResponse.text()).toBe(batchScript.body.toString('utf8'))

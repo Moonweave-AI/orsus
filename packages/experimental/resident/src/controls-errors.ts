@@ -1,6 +1,6 @@
 /**
  * Typed failures of resident thread controls.
- * @module @moonweaveai/dsh-experimental-resident/src/controls-errors
+ * @module @moonweaveai/cantilune-experimental-resident/src/controls-errors
  */
 
 import { ResidentError } from './errors.ts'

@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { bindScopeParent, carrierKeyOf, createScope, isScopeCarrier, scopeChainOf, scopeOf, scopeParentOf, scopeTarget } from '@moonweaveai/dsh-scope'
-import type { Scope, Scoped } from '@moonweaveai/dsh-scope'
+import { bindScopeParent, carrierKeyOf, createScope, isScopeCarrier, scopeChainOf, scopeOf, scopeParentOf, scopeTarget } from '@moonweaveai/cantilune-scope'
+import type { Scope, Scoped } from '@moonweaveai/cantilune-scope'
 
 declare module '@moonweaveai/cordis' {
   interface Events {

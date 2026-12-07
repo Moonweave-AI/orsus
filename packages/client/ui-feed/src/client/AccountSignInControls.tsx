@@ -1,7 +1,7 @@
 /** Controls shared by the phone sign-in forms. */
 import type { ReactNode } from 'react'
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './FeedPage.module.css'
 
 interface ConnectedProps extends PropsLocale<'feed'> {

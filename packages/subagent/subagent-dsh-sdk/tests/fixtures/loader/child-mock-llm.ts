@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import { existsSync, writeFileSync } from 'node:fs'
 import { setTimeout } from 'node:timers/promises'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import { LlmAdapter, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
 
 /**
  * Scripted model for the CHILD runtime: validates either the routed success

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-webhook",
+  "name": "@moonweaveai/cantilune-webhook",
   "description": "Fire-and-forget webhook rule runtime that creates Workspace-backed Cantilune Sessions",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -33,30 +33,30 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-default-model": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-permission-presets": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-title": "workspace:*",
-    "@moonweaveai/dsh-workspace": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-default-model": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-permission-presets": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-title": "workspace:*",
+    "@moonweaveai/cantilune-workspace": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-default-model": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-permission-presets": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-title": "workspace:*",
-    "@moonweaveai/dsh-workspace": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-default-model": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-permission-presets": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-title": "workspace:*",
+    "@moonweaveai/cantilune-workspace": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   }
 }

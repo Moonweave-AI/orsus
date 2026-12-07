@@ -5,9 +5,9 @@ import {
   Session,
   SessionId,
   SessionLogOffset,
-} from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
-import type { SessionFormatArtifact, SessionFormatHeader } from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
+import type { SessionFormatArtifact, SessionFormatHeader } from '@moonweaveai/cantilune-session-format'
 import { currentSessionMessageProjections } from './message-projections.ts'
 
 /**

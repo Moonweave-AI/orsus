@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { connect as netConnect, createServer, Socket, type AddressInfo } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { Config, resolveEgressSpec } from '../src/config.ts'
 import { startForwardProxy } from '../src/forward-proxy.ts'
 import {

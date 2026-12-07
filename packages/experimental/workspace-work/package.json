@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-workspace-work",
+  "name": "@moonweaveai/cantilune-experimental-workspace-work",
   "description": "Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks with the lab actions on them",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,28 +26,28 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

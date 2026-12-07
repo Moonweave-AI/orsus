@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import { AttachmentId, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
 import {
   MEDIA_LEDGER_TURN_BASE, MediaError, MediaJobId, MediaService, validateProvider,
   type MediaModel, type MediaProvider, type ProviderGenerateRequest,

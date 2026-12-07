@@ -3,7 +3,7 @@ description: "Target-neutral conversation assembly and browser shell: event and 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-conversation
+# @moonweaveai/cantilune-client-ui-conversation
 
 English | [中文](README.zh.md)
 
@@ -159,9 +159,9 @@ interface ComposerChainProps {
 A business package may install one entry only while a Remote waterfall request is pending:
 
 ```tsx
-import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { ChainSelect, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ChainSelect, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 interface Request {
   readonly sessionId: SessionId

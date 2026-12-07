@@ -1,7 +1,7 @@
 /** Select and log permanent image omissions in current model-request order. */
 
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { Session, SessionSeq } from '@moonweaveai/dsh-session'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { Session, SessionSeq } from '@moonweaveai/cantilune-session'
 import type { ImageOffloadTarget } from './projection.ts'
 
 /**

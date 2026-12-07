@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-ptc-runtime-python",
+  "name": "@moonweaveai/cantilune-experimental-ptc-runtime-python",
   "description": "CPython subprocess implementation of the Cantilune PTC execution seam",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Moonweave-AI/cantilune.git",
@@ -24,23 +24,23 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-ptc-runtime": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-ptc-runtime": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
-    "@moonweaveai/dsh-sandbox-local": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"

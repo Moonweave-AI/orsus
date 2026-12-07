@@ -3,18 +3,18 @@
  *
  * This package owns the Service Definition role of the skill capability seam.
  * Concrete
- * providers such as `@moonweaveai/dsh-skill-filesystem` decide where skills come
+ * providers such as `@moonweaveai/cantilune-skill-filesystem` decide where skills come
  * from; this service only merges provider catalogs, resolves the winning skill
  * for a name, and exposes the winning summaries and definitions to consumers.
  *
- * @module @moonweaveai/dsh-skill
+ * @module @moonweaveai/cantilune-skill
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-llm'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import { NamedEntries, ScopedLayers, scopeChainOf, scopeOf } from '@moonweaveai/dsh-scope'
-import type { ScopeKey, ScopeLayer } from '@moonweaveai/dsh-scope'
+import type {} from '@moonweaveai/cantilune-llm'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { NamedEntries, ScopedLayers, scopeChainOf, scopeOf } from '@moonweaveai/cantilune-scope'
+import type { ScopeKey, ScopeLayer } from '@moonweaveai/cantilune-scope'
 import z from '@moonweaveai/schemastery'
 import type Schema from '@moonweaveai/schemastery'
 
@@ -176,7 +176,7 @@ export interface SkillInvocationSource {
   readonly trust?: 'internal' | 'untrusted'
 }
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /** A user-explicit skill invocation injected by the host. */
     'skill-invocation': SkillInvocationSource

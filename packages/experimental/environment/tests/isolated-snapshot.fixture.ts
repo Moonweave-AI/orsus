@@ -1,8 +1,8 @@
 /** Mounts an isolated environment over an in-memory helper in a headless replay Agent, so replay needs no container runtime. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
+import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
 import * as environment from '../src/index.ts'
 import type { EnvironmentProvider } from '../src/index.ts'
 import { EnvironmentBindings, describeEnvironment } from '../src/binding.ts'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LlmAttemptId, createAssistantMessage } from '@moonweaveai/dsh-llm'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
+import { LlmAttemptId, createAssistantMessage } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
 import type {
   SessionAssistantStreamBaseline,
   SessionAssistantStreamFrame,

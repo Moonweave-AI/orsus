@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
-import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog } from '@moonweaveai/dsh-session-format-catalog'
+import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog } from '@moonweaveai/cantilune-session-format-catalog'
 import { assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'retired-content', createdAt: 1, isSeeded: false, delegationDepth: 0 }

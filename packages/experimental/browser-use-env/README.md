@@ -3,7 +3,7 @@ description: "Chromium inside the environment bound to an Agent, with one browse
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-browser-use-env
+# @moonweaveai/cantilune-experimental-browser-use-env
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Provides `ctx.browserEnvironment`, the browser runtime for Agents that work insi
 
 ### When to choose it
 
-Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains Chromium (`env-gui`), and its web pages and cookies must stay inside that environment instead of on the Host. Mount it in the Host composition after `@moonweaveai/dsh-experimental-environment`, its Agent bindings, and `@moonweaveai/dsh-remote-helper`. It does not register in `ctx.browserUse`; the one browser-use provider of the deployment stays a separate plugin.
+Choose this package when an Agent is bound to a container, VM, or remote environment whose image contains Chromium (`env-gui`), and its web pages and cookies must stay inside that environment instead of on the Host. Mount it in the Host composition after `@moonweaveai/cantilune-experimental-environment`, its Agent bindings, and `@moonweaveai/cantilune-remote-helper`. It does not register in `ctx.browserUse`; the one browser-use provider of the deployment stays a separate plugin.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-browser-use-env'
+- name: '@moonweaveai/cantilune-experimental-browser-use-env'
   config:
     cdpPort: 9222
 ```
@@ -42,9 +42,9 @@ Every field has a default that matches the `env-gui` image layout. The fields ar
 The consumer asks for an endpoint per Agent:
 
 ```ts
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { Context } from '@moonweaveai/cordis'
-import type { BrowserEndpoint } from '@moonweaveai/dsh-experimental-browser-use-env'
+import type { BrowserEndpoint } from '@moonweaveai/cantilune-experimental-browser-use-env'
 
 declare const ctx: Context
 declare const agent: Agent
@@ -69,7 +69,7 @@ const { contextId } = await browser.ready()
 
 **Takeover summary.** The recorder takes a cookie and workspace baseline before the browser view accepts human input. On Return it lists HTTP origins visited, cookie names that appeared or changed by domain, and confirmed workspace-relative file changes. Origins omit URL paths, query strings, fragments, and user information. Cookie values are compared by digest in memory. The recorder skips the browser profile and configured directories. After a binding change it marks workspace changes as unknown. Missing or incomplete observations are identified in the summary, and recorder warnings omit private diagnostics.
 
-**Lifecycle.** Acquisition and release of one Agent's session are serialized by the shared `SessionResources` of `@moonweaveai/dsh-experimental-browser-use-runtime`. Rebinding the Agent (`environment/changed`) closes its connections, disposes its previous context, and rejects readiness for the previous binding with `BROWSER_ENV_REBOUND`. If the session closes or rebinds while context creation is pending, rollback uses the creation relay, so it needs no additional slot under `maxRelays`.
+**Lifecycle.** Acquisition and release of one Agent's session are serialized by the shared `SessionResources` of `@moonweaveai/cantilune-experimental-browser-use-runtime`. Rebinding the Agent (`environment/changed`) closes its connections, disposes its previous context, and rejects readiness for the previous binding with `BROWSER_ENV_REBOUND`. If the session closes or rebinds while context creation is pending, rollback uses the creation relay, so it needs no additional slot under `maxRelays`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -100,7 +100,7 @@ This package appends or modifies no model-visible messages itself; the environme
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Providers attach from the Host.** The existing browser-use providers start their MCP servers on the Host, so they reach the environment browser through the loopback endpoint of this package. Running the MCP servers themselves inside the environment needs a placement option in `@moonweaveai/dsh-experimental-browser-use-runtime` and an MCP server installed in the image.
+- **Providers attach from the Host.** The existing browser-use providers start their MCP servers on the Host, so they reach the environment browser through the loopback endpoint of this package. Running the MCP servers themselves inside the environment needs a placement option in `@moonweaveai/cantilune-experimental-browser-use-runtime` and an MCP server installed in the image.
 - **Static attach configuration meets one Agent.** A provider's `attach` endpoint is fixed at load. The private URL of each live Agent endpoint is available through `open()`.
 - **Shared environment and browser profile.** A process running in the environment can access the raw Chromium listener. Gateway filtering applies to connections through the Host endpoint. Agent-specific cookies and storage end when the Agent's context closes.
 - **The image must carry the policy file.** An image without `policyDir/policyFileName` (the `env-gui` image has it) fails every start with `BROWSER_ENV_POLICY`; the runtime does not install one. Chromium runs with `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` under `profileDir`, which must lie on a writable volume: the default `/workspace/.chromium-profile` needs the workspace volume of the Docker provider.

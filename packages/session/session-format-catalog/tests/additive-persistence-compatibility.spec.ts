@@ -1,9 +1,9 @@
 /** Additive audit, attribution and accounting fields preserve messages without loading their feature producers. */
 import { expect, it } from 'vitest'
-import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
-import type { SessionFormatArtifact, SessionFormatEvent } from '@moonweaveai/dsh-session-format'
-import { restoreReleasedV4Artifact } from '@moonweaveai/dsh-session-format-v3-to-v4'
+import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
+import type { SessionFormatArtifact, SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
+import { restoreReleasedV4Artifact } from '@moonweaveai/cantilune-session-format-v3-to-v4'
 import { validateInstalledCurrentSessionArtifact } from '../src/current.ts'
 
 const id = SessionId('additive-persistence-fields')

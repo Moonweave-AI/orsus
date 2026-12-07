@@ -13,12 +13,12 @@
  * The glyph is the left sidebar's collapse icon mirrored: the same affordance,
  * on the other edge.
  */
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { InjectFace, HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
 import type { ReactNode } from 'react'
-import { Button, IconPanelLeftOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import { Button, IconPanelLeftOutlineRegular, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type { createSidebarRightStore } from '../stores.ts'
 import css from './ExpandButton.module.css'
 

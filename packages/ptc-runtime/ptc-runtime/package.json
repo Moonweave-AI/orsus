@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-ptc-runtime",
+  "name": "@moonweaveai/cantilune-ptc-runtime",
   "description": "Abstract PTC execution seam (ctx.ptcRuntime) for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,10 +28,10 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-sandbox": "workspace:*"
+    "@moonweaveai/cantilune-sandbox": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-sandbox": "workspace:*"
+    "@moonweaveai/cantilune-sandbox": "workspace:*"
   }
 }

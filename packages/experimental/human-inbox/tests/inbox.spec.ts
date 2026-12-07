@@ -3,17 +3,17 @@ import { Context } from '@moonweaveai/cordis'
 import {
   createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountAgentLoopTestHarness, mountMemoryStorageDomain,
   type AgentLoopTestHarness,
-} from '@moonweaveai/dsh-agent-loop-testkit'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import { scopeTarget } from '@moonweaveai/dsh-scope'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
-import { FactId } from '@moonweaveai/dsh-experimental-memory'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ApprovalRef, MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { scopeTarget } from '@moonweaveai/cantilune-scope'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
+import { FactId } from '@moonweaveai/cantilune-experimental-memory'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ApprovalRef, MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import * as moduleAsPlugin from '../src/index.ts'
 import {
   Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, MEMORY_CONFIRMATION_SECTION,

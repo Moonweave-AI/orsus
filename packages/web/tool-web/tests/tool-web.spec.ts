@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
 import TurndownService from 'turndown'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import WebRuntime from '@moonweaveai/dsh-web'
-import type { WebSearchProvider, WebSearchResult } from '@moonweaveai/dsh-web'
-import * as ToolWeb from '@moonweaveai/dsh-tool-web'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import WebRuntime from '@moonweaveai/cantilune-web'
+import type { WebSearchProvider, WebSearchResult } from '@moonweaveai/cantilune-web'
+import * as ToolWeb from '@moonweaveai/cantilune-tool-web'
 import {
   formatSearchOutput,
   formatFetchOutput,
@@ -22,9 +22,9 @@ import {
   fetchMetaFromResult,
   WEB_SEARCH_MAX_QUERIES,
   WEB_SEARCH_MAX_RESULTS,
-} from '@moonweaveai/dsh-tool-web'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { ToolResult } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-tool-web'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { ToolResult } from '@moonweaveai/cantilune-tools'
 import { parseSearchArgs } from '../src/search.ts'
 
 const testToolSignal = new AbortController().signal
@@ -40,7 +40,7 @@ async function mountTools(opts: {
   config?: ToolWeb.Config
   webConfig?: { searchProvider?: string; fetchProvider?: string }
   search?: WebSearchProvider
-  fetchProvider?: import('@moonweaveai/dsh-web').WebFetchProvider
+  fetchProvider?: import('@moonweaveai/cantilune-web').WebFetchProvider
 } = {}): Promise<{ ctx: Context; fiber: Awaited<ReturnType<Context['plugin']>>; call: (name: string, args: unknown) => Promise<ToolExecutionResult> }> {
   const ctx = new Context()
   await ctx.plugin(SystemPrompt)

@@ -1,5 +1,5 @@
 /** Feishu questionnaire context: Harness build and reported environment. */
-import type { AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountUserId } from '@moonweaveai/cantilune-cantilune-account/types'
 import type { ContactConfig } from '../contact-config.ts'
 
 /**

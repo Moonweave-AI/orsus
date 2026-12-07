@@ -1,5 +1,5 @@
 /** Validates the delivered article response from the native process. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { MessageError } from './errors.ts'
 
 /** One bounded page of delivered WeChat articles, newest receipt first. */

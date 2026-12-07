@@ -1,8 +1,8 @@
 /** Present call status and expandable durable result text. */
 import { useState } from 'react'
-import { DisclosureRow, IconDeliverDocRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { DisclosureRow, IconDeliverDocRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { NS } from './locales.ts'
 import css from './PresentRow.module.css'
 

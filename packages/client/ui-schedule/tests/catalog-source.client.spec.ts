@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import type { ScheduleDeleteResult, ScheduleId, ScheduleRecord } from '@moonweaveai/dsh-schedule/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { ScheduleDeleteResult, ScheduleId, ScheduleRecord } from '@moonweaveai/cantilune-schedule/client'
 import { createCatalogSource } from '../src/client/catalog-source.ts'
 
 const id = 'reminder' as ScheduleId

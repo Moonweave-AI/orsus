@@ -1,11 +1,11 @@
 /**
  * Pure UI presenters of the `campaign` model tool. They run on live calls and on Session-log replay,
  * reading only validated arguments and persisted result metadata.
- * @module @moonweaveai/dsh-experimental-research-loop/presentation
+ * @module @moonweaveai/cantilune-experimental-research-loop/presentation
  */
 
-import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 const TITLE_CHARS = 64
 

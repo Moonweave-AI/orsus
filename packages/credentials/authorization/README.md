@@ -3,7 +3,7 @@ description: "The authorization flow registry for users and maintainers who obta
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-authorization
+# @moonweaveai/cantilune-authorization
 
 English | [中文](README.zh.md)
 
@@ -37,8 +37,8 @@ Your plugin declares one flow per credential it holds, keyed by the `<scope>/<id
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { AuthorizationSession } from '@moonweaveai/dsh-authorization'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
+import type { AuthorizationSession } from '@moonweaveai/cantilune-authorization'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
 
 declare const ctx: Context
 declare const exchangeCode: (code: string, signal: AbortSignal) => Promise<{ token: string }>

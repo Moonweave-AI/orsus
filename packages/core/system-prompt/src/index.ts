@@ -1,14 +1,14 @@
 /**
  * Registry for ordered system sections, dynamic context, tool schemas, and prompt variables.
  *
- * @module @moonweaveai/dsh-system-prompt
+ * @module @moonweaveai/cantilune-system-prompt
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@moonweaveai/dsh-scope'
-import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/dsh-scope'
-import type { ContextSnapshotSection, ToolSchema } from '@moonweaveai/dsh-llm'
+import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@moonweaveai/cantilune-scope'
+import type { ScopeKey, ScopeLayer, Scoped } from '@moonweaveai/cantilune-scope'
+import type { ContextSnapshotSection, ToolSchema } from '@moonweaveai/cantilune-llm'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -18,7 +18,7 @@ declare module '@moonweaveai/cordis' {
   interface Events {
     /**
      * Expert waterfall over the assembled sections, contexts, tools, and variables.
-     * Scope-filtered dispatch (`@moonweaveai/dsh-scope`): scoped listeners
+     * Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): scoped listeners
      * receive only that scope's assemblies. The returned value is authoritative.
      * A supplied signal controls only this explicit assembly request and must not
      * be retained to control later turns. A registered complete section is

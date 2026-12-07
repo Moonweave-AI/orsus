@@ -1,8 +1,8 @@
 /** Application scope checks for helpers created by the native subagent runtime. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
-import type { WorkSetRecord } from '@moonweaveai/dsh-space/types'
+import type { Session } from '@moonweaveai/cantilune-session'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { WorkSetRecord } from '@moonweaveai/cantilune-space/types'
 import type {} from './conversation-native.ts'
 
 function scopeOf(set: WorkSetRecord & { id: string }): string {

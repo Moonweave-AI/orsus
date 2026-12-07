@@ -1,16 +1,16 @@
 /**
  * `look` implementation: resolves a target through the service that owns it (the environment filesystem and renderers,
  * the Agent's browser, or the desktop), shapes the image to the configured bounds, and stores it as an attachment.
- * @module @moonweaveai/dsh-experimental-render/look
+ * @module @moonweaveai/cantilune-experimental-render/look
  */
 
 import { posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { AttachmentError } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { FsError } from '@moonweaveai/dsh-fs'
-import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { AttachmentError } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { FsError } from '@moonweaveai/cantilune-fs'
+import type { FileSystem, FsInfo, FsTarget } from '@moonweaveai/cantilune-fs'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 import { RenderError } from './errors.ts'
 import { shapeImage } from './look-image.ts'
 import { captureUrl } from './look-url.ts'
@@ -257,7 +257,7 @@ export class LookRunner {
 
   private async url(target: Extract<ParsedLookTarget, { kind: 'url' }>, scope: LookScope): Promise<{ name: string; data: Uint8Array }> {
     const browser = this.host.ctx.get('browserEnvironment')
-    if (browser === undefined) throw unavailable('a URL target', 'the browser runtime of the Session\'s environment (@moonweaveai/dsh-experimental-browser-use-env)')
+    if (browser === undefined) throw unavailable('a URL target', 'the browser runtime of the Session\'s environment (@moonweaveai/cantilune-experimental-browser-use-env)')
     if (scope.agent === undefined) throw new RenderError('a URL target needs the calling Agent\'s browser, and this call has no Agent', 'LOOK_SERVICE_UNAVAILABLE')
     const { look, graceMs } = this.host.settings
     try {
@@ -288,7 +288,7 @@ export class LookRunner {
     const { agent, execution } = scope
     if (agent === undefined || execution === undefined) throw new RenderError('a window target must be looked at from a tool call of an Agent', 'LOOK_SERVICE_UNAVAILABLE')
     if (ctx.get('computerUse')?.providerName !== 'dsh-computer-use-env' || ctx.tools.get('cua', agent) === undefined) {
-      throw unavailable('a window target', 'the environment computer-use provider (@moonweaveai/dsh-experimental-computer-use-env)')
+      throw unavailable('a window target', 'the environment computer-use provider (@moonweaveai/cantilune-experimental-computer-use-env)')
     }
     const binding = ctx.get('environmentBindings')?.current(agent)
     if (binding?.mounted !== true || binding.data.isolation === 'same-world') {

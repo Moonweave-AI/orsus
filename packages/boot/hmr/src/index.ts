@@ -10,8 +10,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import {
   readProfileManifest, readProfilePatches, recomposeProfile, PROFILE_PATCH_FILENAME, type RuntimeResolution,
-} from '@moonweaveai/dsh-app-boot'
-import type {} from '@moonweaveai/dsh-cmdline'
+} from '@moonweaveai/cantilune-app-boot'
+import type {} from '@moonweaveai/cantilune-cmdline'
 import { handleError } from './error.ts'
 import { PackageManifests } from './package-manifest.ts'
 import { ModuleFiles } from './module-files.ts'
@@ -386,7 +386,8 @@ class Hmr extends Service {
       let lastInputs: string | undefined
       let lastBundles = JSON.stringify(profile.startedBundles)
       const refresh = async (manifestOnly: boolean): Promise<void> => {
-        const bundles = JSON.stringify(readProfileManifest('dsh', profile.dir).dsh?.profile?.bundles ?? [])
+        const profileManifest = readProfileManifest('cantilune', profile.dir)
+        const bundles = JSON.stringify((profileManifest.cantilune ?? profileManifest.dsh)?.profile?.bundles ?? [])
         if (manifestOnly && bundles === lastBundles) return
         const inputs = JSON.stringify([bundles, ...patchFiles.map((filename) => {
           try { return readFileSync(filename, 'utf8') }

@@ -21,7 +21,7 @@ Duty webhook 源以前可以配置 `verified` 使事件带有 `verified` 信任�
 ## 迁移
 
 1. 从 Host 代码和配置的 webhook 规则选项中移除 `verified`。
-2. 发出 `owner` 或 `chat` 触发事件时，用 `@moonweaveai/dsh-experimental-duty/types` 导出的 `TriggerPrincipalId(...)` 包装已认证的人类主体。
+2. 发出 `owner` 或 `chat` 触发事件时，用 `@moonweaveai/cantilune-experimental-duty/types` 导出的 `TriggerPrincipalId(...)` 包装已认证的人类主体。
 3. 确保 Host 挂载 `spaceRegistry`、`resolveLocalSpaceOwner` 或 `org`，或通过 `DutyServiceOptions`／`createDutyPlugin` 提供 `isOwnerPrincipal`，避免所有者触发事件因缺少校验而失败关闭为 `untrusted`。
 4. 不要依赖 webhook 事件以 `verified` 或 `internal` 到达常驻智能体；需要所有者权限的操作应通过经校验的所有者触发事件路由，需要获得最高 `internal` 信任的同侪常驻智能体 `chat` 触发事件应传入 `authorResident`。
 5. 确认 webhook 触发轮次的 `[DUTY TRIGGER]` 块中出现 `trust: untrusted`，且经校验的所有者触发轮次中出现 `trust: verified`。

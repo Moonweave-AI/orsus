@@ -3,7 +3,7 @@ description: "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-ai-research
+# @moonweaveai/cantilune-experimental-pack-ai-research
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `ai-research` (Flagship Pack #1): an AI/ML research bundle pairing a
 
 ### When to choose it
 
-Choose this pack for agents reproducing AI/ML papers, planning and running multi-seed ablation studies, generating evidence-backed experiment reports and LaTeX macros, verifying manuscripts, or staging release artifacts. Apply `cordis.patch.yml` to the agent's profile, mount `/cache`, and list `@moonweaveai/dsh-experimental-pack-ai-research/suite` in `@moonweaveai/dsh-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents reproducing AI/ML papers, planning and running multi-seed ablation studies, generating evidence-backed experiment reports and LaTeX macros, verifying manuscripts, or staging release artifacts. Apply `cordis.patch.yml` to the agent's profile, mount `/cache`, and list `@moonweaveai/cantilune-experimental-pack-ai-research/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 

@@ -1,10 +1,10 @@
 /** Shared Chat-slice and Session-event fixtures for Tool row tests. */
-import type { SessionLiveEventEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import { isJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import { isJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   ChatConversationViewNode, ChatSnapshot, ConversationNode, StartedToolCall, ToolResultNode,
-} from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
 
 function jsonFixture(value: unknown): JsonValue {
   if (!isJsonValue(value)) throw new Error('tool event fixture must be lossless JSON')

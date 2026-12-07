@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-bash-sandbox",
+  "name": "@moonweaveai/cantilune-bash-sandbox",
   "description": "Sandbox-consuming implementation of the Cantilune bash executor seam (confines every command via ctx.sandbox, reports denial/enforcement result facts)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,21 +29,21 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-bash-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-bash-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-shell": "workspace:*",
-    "@moonweaveai/dsh-bash-local": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-shell": "workspace:*",
+    "@moonweaveai/cantilune-bash-local": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/node-addon-system": "workspace:~",
-    "@moonweaveai/dsh-session-projection": "workspace:*"
+    "@moonweaveai/cantilune-session-projection": "workspace:*"
   }
 }

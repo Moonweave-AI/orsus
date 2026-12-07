@@ -10,23 +10,23 @@ import {
   createAssistantMessage,
   createUserMessage,
   expandAssistantStream,
-} from '@moonweaveai/dsh-llm'
-import type { AssistantStreamRecord } from '@moonweaveai/dsh-llm'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import type { SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-llm'
+import type { AssistantStreamRecord } from '@moonweaveai/cantilune-llm'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session/types'
 import type {
   SessionEventEntry,
   SessionHistoryRecord,
   SessionWireEvent,
-} from '@moonweaveai/dsh-api-session-controller/types'
-import { historyEntries } from '@moonweaveai/dsh-api-session-controller/src/client/sessions/history-records.ts'
-import type { SessionEventLikeEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { ConversationNodeAssembler } from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-api-session-controller/types'
+import { historyEntries } from '@moonweaveai/cantilune-api-session-controller/src/client/sessions/history-records.ts'
+import type { SessionEventLikeEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { ConversationNodeAssembler } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type {
   ConversationNodeDefinition,
   ConversationViewDefinition,
   ConversationViewNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 
 const LOGICAL_ITEMS = 416_756
 const STREAM_MEMBERS = 416_176

@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { ResourceProvider } from '@moonweaveai/dsh-client-resources/client'
-import { sessionSnapshot } from '@moonweaveai/dsh-client-test-runtime'
-import type { ConversationViewsProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SidebarRightTabDefinition } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
+import { sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
+import type { ConversationViewsProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SidebarRightTabDefinition } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
 import {
   ConversationSlotPanel, FixedChatConversationView, parseSubagentChatAddress,
   registerSidebarChat, subagentChatAddress, SUBAGENT_CHAT_ID, type SidebarChatTabProps,

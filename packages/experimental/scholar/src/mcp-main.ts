@@ -1,7 +1,7 @@
 /**
  * Entry of the bundled `lib/mcp-server.js`: serves MCP over the process's stdio when an MCP client or placement provider starts it.
  * It is not a user-facing launcher and has no bin; configuration comes from {@link MCP_CONFIG_ENV}.
- * @module @moonweaveai/dsh-experimental-scholar/mcp-main
+ * @module @moonweaveai/cantilune-experimental-scholar/mcp-main
  */
 
 import { MCP_CONFIG_ENV, startScholarMcpServer } from './mcp-server.ts'

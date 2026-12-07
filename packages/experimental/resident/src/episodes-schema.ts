@@ -1,8 +1,8 @@
 /** Durable extraction admission and model attempt records. */
 
-import { ExtractionId } from '@moonweaveai/dsh-experimental-memory'
-import { MessageId } from '@moonweaveai/dsh-llm'
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { ExtractionId } from '@moonweaveai/cantilune-experimental-memory'
+import { MessageId } from '@moonweaveai/cantilune-llm'
+import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
 import { z } from 'zod'
 import { ResidentId } from './types.ts'
 

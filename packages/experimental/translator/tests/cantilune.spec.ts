@@ -1,10 +1,10 @@
 /** Paid selection, independent native requests, audit-before-I/O and cancellation. */
 import { Context, FiberState } from '@moonweaveai/cordis'
-import { ReasoningEffortId, createUserMessage, createAssistantMessage, type PreparedLlmCall } from '@moonweaveai/dsh-llm'
-import { Config as AccountConfig } from '@moonweaveai/dsh-llm-cantilune-account'
-import { Config as OfficialConfig } from '@moonweaveai/dsh-llm-cantilune-api-key'
-import { pluginRecordOf, SessionId } from '@moonweaveai/dsh-session'
-import { TimeoutReason } from '@moonweaveai/dsh-timeout'
+import { ReasoningEffortId, createUserMessage, createAssistantMessage, type PreparedLlmCall } from '@moonweaveai/cantilune-llm'
+import { Config as AccountConfig } from '@moonweaveai/cantilune-llm-cantilune-account'
+import { Config as OfficialConfig } from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import { pluginRecordOf, SessionId } from '@moonweaveai/cantilune-session'
+import { TimeoutReason } from '@moonweaveai/cantilune-timeout'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Translator from '../src/index.ts'
 import { paidFixture, replyEvents, sse } from './paid-fixture.ts'
@@ -115,7 +115,7 @@ describe('native Flash translation', () => {
   })
 
   it('excludes pi-ai ownership, non-native settings paths, unregistered routes and inactive native rows', async () => {
-    const b = await paidFixture(cleanups, { officialName: '@moonweaveai/dsh-llm-pi-ai' })
+    const b = await paidFixture(cleanups, { officialName: '@moonweaveai/cantilune-llm-pi-ai' })
     expect(await b.ctx.translator.availableProviders()).toEqual(['bing', 'google', 'cantilune-account'])
     await expect(b.translate('cantilune-official')).rejects.toMatchObject({ code: 'TRANSLATION_UNAVAILABLE' })
     expect(b.requests).toEqual([])

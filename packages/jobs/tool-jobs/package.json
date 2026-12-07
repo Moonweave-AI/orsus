@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-tool-jobs",
+  "name": "@moonweaveai/cantilune-tool-jobs",
   "description": "Model-facing background job control tools (job_output, job_list, job_kill) over the ctx.jobs registry",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,23 +32,23 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-output-retention": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-output-retention": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-output-retention": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-jobs-local": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-output-retention": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-jobs-local": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

@@ -1,6 +1,6 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RemoteStreamOptions } from '@moonweaveai/dsh-api-gateway/client'
+import type { RemoteStreamOptions } from '@moonweaveai/cantilune-api-gateway/client'
 import * as Analytics from '../src/client/index.ts'
 
 const cleanup: (() => Promise<void>)[] = []

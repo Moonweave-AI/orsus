@@ -7,9 +7,9 @@ import { execFile } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import { deadline } from '@moonweaveai/dsh-timeout'
-import { canonicalizeWorkspace, readHostSource } from '@moonweaveai/dsh-lsp-stdio'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import { deadline } from '@moonweaveai/cantilune-timeout'
+import { canonicalizeWorkspace, readHostSource } from '@moonweaveai/cantilune-lsp-stdio'
 
 const execFileAsync = promisify(execFile)
 

@@ -2,7 +2,7 @@
  * Git Review tab (`kind: 'review'`) for the Session right-sidebar workbench.
  * Displays branch and sync badges, staged/unstaged/untracked file groups, unified/split diffs,
  * stage/unstage/discard actions, and inline Comment-to-Chat.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/ReviewTab
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/ReviewTab
  */
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
@@ -15,8 +15,8 @@ import {
   RotateCcw,
   Send,
 } from 'lucide-react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   WorkbenchDiffHunk,
   WorkbenchDiffLine,

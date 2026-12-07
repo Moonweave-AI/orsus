@@ -1,12 +1,12 @@
 # Keyless replay counterpart: deterministic HTTP remains real; only the model
 # adapter is replaced by replay.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -27,19 +27,19 @@
       name: './owner-prompt-fixture.mjs'
 
     - id: taint
-      name: '@moonweaveai/dsh-experimental-taint'
+      name: '@moonweaveai/cantilune-experimental-taint'
       config:
         sinks:
           external-send: refuse
 
 - id: web
-  name: '@moonweaveai/dsh-web'
+  name: '@moonweaveai/cantilune-web'
 
 - id: web-fetch-http
-  name: '@moonweaveai/dsh-web-fetch-http'
+  name: '@moonweaveai/cantilune-web-fetch-http'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/dsh-tool-web'
+  name: '@moonweaveai/cantilune-tool-web'
   config:
     search: false

@@ -1,10 +1,10 @@
 /** Client Session object layer, Agent scopes, and Remote lifecycle wiring. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent/types'
-import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
-import type {} from '@moonweaveai/dsh-client-file-upload/client'
-import { typertOwnedValue } from '@moonweaveai/dsh-typert-protocol'
+import type {} from '@moonweaveai/cantilune-agent/types'
+import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
+import type {} from '@moonweaveai/cantilune-client-file-upload/client'
+import { typertOwnedValue } from '@moonweaveai/cantilune-typert-protocol'
 import { createSessionControlStream } from './transport.ts'
 import { ClientSessions } from './sessions/service.ts'
 import type { SessionRemotes } from './sessions/remotes.ts'

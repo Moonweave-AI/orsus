@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { agentEvents, installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/dsh-agent'
-import { CompactionId, compactCheckpointSource } from '@moonweaveai/dsh-compaction'
-import LlmRuntime, { createDeveloperMessage, createMessage, createSystemMessage, createToolResultMessage, createUserMessage, LlmError, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
-import SessionTitleService from '@moonweaveai/dsh-session-title'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { agentEvents, installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
+import { CompactionId, compactCheckpointSource } from '@moonweaveai/cantilune-compaction'
+import LlmRuntime, { createDeveloperMessage, createMessage, createSystemMessage, createToolResultMessage, createUserMessage, LlmError, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
+import SessionTitleService from '@moonweaveai/cantilune-session-title'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
 import SessionReferenceResolver, {
   decodeSessionReferenceUri,
   encodeSessionReferenceUri,
@@ -16,11 +16,11 @@ import SessionReferenceResolver, {
   parseSessionReferenceText,
   type Config,
   type SessionReferenceErrorCode,
-} from '@moonweaveai/dsh-session-reference'
+} from '@moonweaveai/cantilune-session-reference'
 import { stringifyTagSafeJson } from '../src/serialization.ts'
-import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '@moonweaveai/dsh-spill'
+import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '@moonweaveai/cantilune-spill'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
     'workspace': { kind: 'workspace' } & ContextFormed

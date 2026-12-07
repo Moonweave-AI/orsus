@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   resolveRetryPolicy,
   RetryPolicySchema,
-} from '@moonweaveai/dsh-llm'
-import type { RetryPolicyConfig } from '@moonweaveai/dsh-llm'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-llm'
+import type { RetryPolicyConfig } from '@moonweaveai/cantilune-llm'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 
 describe('provider retry policy', () => {
   it('resolves immutable normal defaults', () => {

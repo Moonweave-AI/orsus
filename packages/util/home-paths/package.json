@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-home-paths",
+  "name": "@moonweaveai/cantilune-home-paths",
   "description": "Shared filesystem path helpers for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

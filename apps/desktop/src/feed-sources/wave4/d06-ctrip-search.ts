@@ -1,5 +1,5 @@
 /** Ctrip's public global travel search and exact community question identities. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import type { LocalFeedReader } from '../../feed-descriptor.ts'
 import { decimal, json, record, text } from './d01-transport.ts'
 

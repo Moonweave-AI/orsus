@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   seedSession, watchConsole, webSnapshotMode,

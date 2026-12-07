@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-host-directory-picker-native",
+  "name": "@moonweaveai/cantilune-host-directory-picker-native",
   "description": "Native-OS-chooser backend of the directory-picker seam for the Cantilune web GUI host",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,8 +34,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-host-directory-picker": "workspace:*",
-    "@moonweaveai/dsh-native-command": "workspace:*",
+    "@moonweaveai/cantilune-host-directory-picker": "workspace:*",
+    "@moonweaveai/cantilune-native-command": "workspace:*",
     "koffi": "3.1.1"
   },
   "peerDependencies": {

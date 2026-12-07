@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/dsh-app-boot'
-import ConfigEditor from '@moonweaveai/dsh-config-editor'
-import Settings from '@moonweaveai/dsh-settings'
+import { boot, initProfile, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import ConfigEditor from '@moonweaveai/cantilune-config-editor'
+import Settings from '@moonweaveai/cantilune-settings'
 import SpeechToText from '../src/index.ts'
 import type { SpeechProviderId } from '../src/types.ts'
 

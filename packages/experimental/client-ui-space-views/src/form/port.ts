@@ -1,6 +1,6 @@
 /** Browser view of the form Remote namespace. */
 
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type { FormSubmitRequest, FormSubmitResult } from './types.ts'
 
 /** Authenticated submission port. The actor comes from the verified member, not this request. */

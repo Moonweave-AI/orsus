@@ -3,7 +3,7 @@ description: "面向通过具名 remote-helper 连接共享文件的消费方，
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-fs-remote-helper
+# @moonweaveai/cantilune-fs-remote-helper
 
 [English](README.md) | 中文
 

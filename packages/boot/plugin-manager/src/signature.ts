@@ -1,6 +1,6 @@
 /** Publisher signature check of a package manifest's declared permissions, run before an installation is kept. */
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
-import { parsePermissions, parsePermissionsSignature, permissionsSigningPayload } from '@moonweaveai/dsh-package-manifest'
+import { parsePermissions, parsePermissionsSignature, permissionsSigningPayload } from '@moonweaveai/cantilune-package-manifest'
 
 /** Trusted publisher keys by publisher id. */
 export type PublisherKeys = ReadonlyMap<string, KeyObject>

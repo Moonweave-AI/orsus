@@ -1,13 +1,13 @@
 /**
  * Switches the egress of leased environments to `strict` while a Session carries untrusted influence.
- * @module @moonweaveai/dsh-experimental-taint/egress
+ * @module @moonweaveai/cantilune-experimental-taint/egress
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type { Session, SessionId } from '@moonweaveai/cantilune-session'
 
 /**
  * The environments a Session holds an active lease on, directly or through the resident it is bound to.

@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
 import type { registerApp } from '@larksuiteoapi/node-sdk'
 import { expect, it, vi } from 'vitest'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'

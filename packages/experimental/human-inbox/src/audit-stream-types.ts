@@ -1,6 +1,6 @@
 /**
  * Browser-safe vocabulary of the append-only audit stream owned by the human inbox.
- * @module @moonweaveai/dsh-experimental-human-inbox/audit-stream-types
+ * @module @moonweaveai/cantilune-experimental-human-inbox/audit-stream-types
  */
 
 import type { InboxAuditActor } from './types.ts'

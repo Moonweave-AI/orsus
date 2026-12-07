@@ -3,7 +3,7 @@ description: "Six model-facing persistent terminal tools with owner isolation, b
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-terminal
+# @moonweaveai/cantilune-tool-terminal
 
 English | [中文](README.zh.md)
 
@@ -43,12 +43,12 @@ Enable these tools when the composition mounts a terminal backend and the model 
 ### Composition
 
 ```yaml
-- name: '@moonweaveai/dsh-terminal'
-- name: '@moonweaveai/dsh-terminal-bash'
-- name: '@moonweaveai/dsh-tool-terminal'
+- name: '@moonweaveai/cantilune-terminal'
+- name: '@moonweaveai/cantilune-terminal-bash'
+- name: '@moonweaveai/cantilune-tool-terminal'
 ```
 
-The tools need `ctx.terminals` — a backend must be mounted — and the system-prompt service for the guidance section. Background sends additionally require the jobs service and its model-facing controller (`@moonweaveai/dsh-tool-jobs`).
+The tools need `ctx.terminals` — a backend must be mounted — and the system-prompt service for the guidance section. Background sends additionally require the jobs service and its model-facing controller (`@moonweaveai/cantilune-tool-jobs`).
 
 ### Configuration
 
@@ -173,7 +173,7 @@ Append-only; new results follow the reusable request prefix.
 These limits define the model-facing surface that is absent. They are current package constraints, not a task backlog.
 
 - **No TUI or key-sequence surface** — named key sequences, full-screen TUI interaction, BEL, resize, and auto-start are not exposed in any schema.
-- **Background mode requires the jobs surface** — `run_in_background` needs both `@moonweaveai/dsh-jobs` and its model-facing controller (`@moonweaveai/dsh-tool-jobs`); without them the argument is rejected.
+- **Background mode requires the jobs surface** — `run_in_background` needs both `@moonweaveai/cantilune-jobs` and its model-facing controller (`@moonweaveai/cantilune-tool-jobs`); without them the argument is rejected.
 
 <a id="dev-note"></a>
 ### Dev Note

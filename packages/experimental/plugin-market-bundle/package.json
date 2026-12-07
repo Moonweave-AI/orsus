@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-plugin-market-bundle",
+  "name": "@moonweaveai/cantilune-experimental-plugin-market-bundle",
   "description": "Experimental custom plugin markets: a Discover tab that browses and installs bundles from plugin market indexes",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -35,7 +35,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-plugin-market": "workspace:*"
+    "@moonweaveai/cantilune-plugin-market": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

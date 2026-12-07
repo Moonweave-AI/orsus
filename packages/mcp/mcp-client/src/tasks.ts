@@ -4,7 +4,7 @@
  * validation; tool calls whose server returns a task handle become `ctx.jobs`
  * jobs when the job registry is mounted, or poll in the foreground otherwise.
  *
- * @module @moonweaveai/dsh-mcp-client/tasks
+ * @module @moonweaveai/cantilune-mcp-client/tasks
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -18,18 +18,18 @@ import {
   type Transport,
 } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/dsh-jobs'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { JobId, JobOutcome, JobRegistry } from '@moonweaveai/cantilune-jobs'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import { McpTaskError } from './task-error.ts'
 import { resolveTaskElicitation } from './task-input.ts'
-import type {} from '@moonweaveai/dsh-jobs'
+import type {} from '@moonweaveai/cantilune-jobs'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     mcp: 'mcp'
   }

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { defineDomain, domainTable, scopedKey, scopedTable, scopedTxTable, unscopeKey } from '../src/index.ts'
 
 const contexts: Context[] = []

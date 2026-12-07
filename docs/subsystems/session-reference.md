@@ -151,7 +151,7 @@ registerPrefix(rule: EntityPrefixRule): () => void
 rules(): readonly EntityPrefixRule[]
 
 /**
- * Scan text using all registered prefix rules alongside `dsh://` URIs, Markdown links, and wikilinks.
+ * Scan text using all registered prefix rules alongside `cantilune://` (and legacy `dsh://`) URIs, Markdown links, and wikilinks.
  * @param text - prose or Markdown document.
  * @returns lossless non-overlapping matches.
  */
@@ -165,14 +165,14 @@ scan(text: string): EntityRefMatch[]
 extract(text: string): EntityRef[]
 
 /**
- * Parse one `dsh://<kind>/<id>` URI.
+ * Parse one `cantilune://<kind>/<id>` (or legacy `dsh://`) URI.
  * @param raw - raw URI string.
  * @returns parsed components, or undefined when invalid.
  */
 parseUri(raw: string): ParsedEntityUri | undefined
 
 /**
- * Format one canonical `dsh://<kind>/<id>` URI.
+ * Format one canonical `cantilune://<kind>/<id>` URI.
  * @param ref - entity target fields.
  * @returns canonical URI string.
  */

@@ -1,16 +1,16 @@
-import { imageOffloadProjection } from '@moonweaveai/dsh-compaction-image-offload/projection'
+import { imageOffloadProjection } from '@moonweaveai/cantilune-compaction-image-offload/projection'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
   LlmRuntime, LlmAdapter, createMessage, createToolResultMessage, createUserMessage, projectFilesToText, ToolCallId,
-} from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmImageRequestPricing, Message, StreamChunk, TokenUsage, UserMessage } from '@moonweaveai/dsh-llm'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { Session, SessionId, canonicalHeader } from '@moonweaveai/dsh-session'
-import type { EpochHeader } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
+} from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmImageRequestPricing, Message, StreamChunk, TokenUsage, UserMessage } from '@moonweaveai/cantilune-llm'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { Session, SessionId, canonicalHeader } from '@moonweaveai/cantilune-session'
+import type { EpochHeader } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
 import { estimateContent, estimateMessage } from '../src/estimate.ts'
 
 /** Adapter double declaring fixed per-occurrence image prices for one route. */

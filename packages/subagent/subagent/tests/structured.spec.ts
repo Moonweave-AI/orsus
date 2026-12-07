@@ -1,18 +1,18 @@
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId, type ContentBlock, type GenerateOptions } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import type {} from '@moonweaveai/dsh-system-prompt'
+import { createUserMessage, ToolCallId, type ContentBlock, type GenerateOptions } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import SubagentRuntime, {
   type SubagentStartRequest,
   type SubagentActivation,
   type SubagentResult,
-} from '@moonweaveai/dsh-subagent'
-import type { Config as ToolConfig, ObjectJsonSchema } from '@moonweaveai/dsh-tools'
-import { defineContentToolFixture, RUN_CODE_NAME } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-subagent'
+import type { Config as ToolConfig, ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import { defineContentToolFixture, RUN_CODE_NAME } from '@moonweaveai/cantilune-tools'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 import { mountLocalActivations, startTestActivation } from './local-activation.ts'
@@ -54,7 +54,7 @@ async function setup(script: Script, options: SetupOptions = {}) {
     ctx.provide('ptcRuntime', {
       language: 'typescript',
       isolation: 'test',
-      resolve: (request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest) => ({ ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: 120_000 }),
+      resolve: (request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest) => ({ ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: 120_000 }),
       run: options.codeRun ?? (() => Promise.resolve({ logs: [] })),
     } as never)
   }

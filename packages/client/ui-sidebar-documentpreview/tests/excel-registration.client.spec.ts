@@ -1,8 +1,8 @@
 /** Workbook registration and disposal through the actual locale and Slot services. */
 import { Context } from '@moonweaveai/cordis'
 import { expect, it } from 'vitest'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { binaryDocumentPath, DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { Config } from '../src/config.ts'
 import { apply } from '../src/client/excel/index.ts'

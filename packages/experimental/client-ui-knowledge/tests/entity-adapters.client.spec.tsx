@@ -3,14 +3,14 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type {
   EntityAdapter,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { EntitySurfaceRef } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PaletteMode } from '@moonweaveai/dsh-experimental-client-ui-command-palette/client'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { EntitySurfaceRef } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PaletteMode } from '@moonweaveai/cantilune-experimental-client-ui-command-palette/client'
 import type { KnowledgeAnswer } from '../src/types.ts'
 import { registerKnowledgeEntityAdapters } from '../src/client/entity-adapters.tsx'
 import { apply } from '../src/client/index.ts'
@@ -19,7 +19,7 @@ import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
 import { QuestionThread } from '../src/client/question-thread.ts'
 
-vi.mock('@moonweaveai/dsh-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
+vi.mock('@moonweaveai/cantilune-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
 
 afterEach(cleanup)
 

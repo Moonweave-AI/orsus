@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Context, Plugin } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type { WebBootGraph } from '@moonweaveai/dsh-client-modules/client'
-import type {} from '@moonweaveai/dsh-client-modules'
+import type { WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
+import type {} from '@moonweaveai/cantilune-client-modules'
 
 /** Observed Loader entries, registered plugin instances, loaded modules, and delivered Client entries. */
 export interface RuntimeRoster {

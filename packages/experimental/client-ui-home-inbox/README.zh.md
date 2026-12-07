@@ -3,7 +3,7 @@ description: "显示成员的首页和规划。首页读取任务、最新简报
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-home-inbox
+# @moonweaveai/cantilune-experimental-client-ui-home-inbox
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页和规划入口。浏览器插件先挂载生成的 `remote.home` 和 `remote.planner` 方法，再注册页面；插件卸载时撤回这些方法。需要同时挂载 Host 控制器来处理请求。页面只在当前 Space 成员凭据有效时加载数据。访问权限变化时取消旧请求并清空页面状态。传输暂时中断时，已显示的本机所有者首页可继续只读查看。新连接建立或授权被拒绝时撤下原内容，后续页面使用重新验证的权限加载。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
+- name: '@moonweaveai/cantilune-experimental-client-ui-home-inbox'
   config:
     home:
       dueTaskLimit: 20

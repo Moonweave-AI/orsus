@@ -1,6 +1,6 @@
 /** Host tests for the `home` kind: the per-member aggregate, its count rules, and the Home actions. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 import * as hostEntry from '../src/index.ts'
 import { waitingItems } from '../src/home/domain.ts'
 import { applied, boot, item, NOW, patchSnapshot } from './home-domain.support.host.ts'
@@ -191,7 +191,7 @@ describe('capture', () => {
     expect(await h.act('capture', { title: 'Lost', projectId: 'missing' }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.project-unknown' } })
     expect(await h.act('capture', { title: 'Who', assignee: { kind: 'agent', id: 'missing' } }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.assignee-unknown' } })
     expect(await h.act('capture', { title: 'Who', assignee: { kind: 'person', id: 'missing' } }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.assignee-unknown' } })
-    vi.spyOn(h.registry, 'captureTask').mockRejectedValueOnce(new (await import('@moonweaveai/dsh-space')).SpaceStateError('page/forbidden', 'no'))
+    vi.spyOn(h.registry, 'captureTask').mockRejectedValueOnce(new (await import('@moonweaveai/cantilune-space')).SpaceStateError('page/forbidden', 'no'))
     expect(await h.act('capture', { title: 'Denied' }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.capture-denied' } })
     vi.spyOn(h.registry, 'captureTask').mockRejectedValueOnce(new Error('disk'))
     await expect(h.act('capture', { title: 'Broken' }, h.human(h.owner))).rejects.toThrow('disk')
@@ -210,7 +210,7 @@ describe('capture', () => {
     const h = await boot()
     expect(await h.act('trashCapture', { id: 'missing', revision: 'r' }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.task-not-found' } })
     const result = applied<{ id: string; revision: string }>(await h.act('capture', { title: 'Keep' }, h.human(h.owner)))
-    vi.spyOn(h.registry, 'trashPage').mockRejectedValueOnce(new (await import('@moonweaveai/dsh-space')).SpaceStateError('page/forbidden', 'no'))
+    vi.spyOn(h.registry, 'trashPage').mockRejectedValueOnce(new (await import('@moonweaveai/cantilune-space')).SpaceStateError('page/forbidden', 'no'))
     expect(await h.act('trashCapture', { id: result.value.id, revision: result.value.revision }, h.human(h.owner))).toMatchObject({ ok: false, reason: { key: 'home.capture-denied' } })
     vi.spyOn(h.registry, 'trashPage').mockRejectedValueOnce(new Error('disk'))
     await expect(h.act('trashCapture', { id: result.value.id, revision: result.value.revision }, h.human(h.owner))).rejects.toThrow('disk')
@@ -605,16 +605,16 @@ describe('workspace-work, workspace-people, and watch integration', () => {
         id: 'need-ch',
         channelId: 'ch-swarm',
         sessionId: 'ses-sub-1',
-        targetHref: 'dsh://group/ch-swarm#approval=need-ch',
+        targetHref: 'cantilune://group/ch-swarm#approval=need-ch',
       }),
       expect.objectContaining({
         id: 'need-ses',
         sessionId: 'ses-cold-1',
-        targetHref: 'dsh://session/ses-cold-1#approval=need-ses',
+        targetHref: 'cantilune://session/ses-cold-1#approval=need-ses',
       }),
       expect.objectContaining({
         id: 'need-dom',
-        targetHref: 'dsh://inbox/need-dom',
+        targetHref: 'cantilune://inbox/need-dom',
       }),
     ])
     await h.dispose()

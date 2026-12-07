@@ -3,7 +3,7 @@ description: "Official Cantilune brand occupants for the sidebar, active only in
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-brand-official
+# @moonweaveai/cantilune-client-ui-brand-official
 
 English | [中文](README.zh.md)
 

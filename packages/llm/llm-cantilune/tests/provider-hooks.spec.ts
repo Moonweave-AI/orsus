@@ -1,8 +1,8 @@
 /** Provider-owned connection readiness and model admission on the shared Cantilune adapter. */
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { LlmError } from '@moonweaveai/dsh-llm'
-import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import LlmRuntime, { LlmError } from '@moonweaveai/cantilune-llm'
+import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
 import { CantiluneAdapter, registerCantiluneProvider, resolveAdapterOptions } from '../src/index.ts'
 import type { CantiluneAdapterOptions, CantiluneCatalogModel } from '../src/index.ts'
 import { options as request, prepareExtensions } from './helpers.ts'

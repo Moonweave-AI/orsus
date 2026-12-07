@@ -3,7 +3,7 @@ description: "The composable persona row presets mount to give one agent its own
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-persona
+# @moonweaveai/cantilune-persona
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Mount this row inside a preset composition to give that preset's sessions their 
 ### Configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-persona'
+- name: '@moonweaveai/cantilune-persona'
   config:
     prefix: You are a terse systems engineer who answers in short commands.
 ```

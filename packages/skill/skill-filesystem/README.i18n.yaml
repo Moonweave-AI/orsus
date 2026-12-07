@@ -5,66 +5,66 @@
 /:
   en: ef9fab89ad1a57aa
   zh: 6d434e8a3dae16ca
-/moonweaveai-dsh-skill-filesystem:
-  en: c3361eebe2459297
-  zh: eff16f915ddb6d09
-/moonweaveai-dsh-skill-filesystem/summary:
+/moonweaveai-cantilune-skill-filesystem:
+  en: 73d3eee14cbabcc6
+  zh: 27e8ab61aba85506
+/moonweaveai-cantilune-skill-filesystem/summary:
   en: ef659bb1fd748f41
   zh: 9d40999be52526f5
-/moonweaveai-dsh-skill-filesystem/table-of-contents:
+/moonweaveai-cantilune-skill-filesystem/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-skill-filesystem/use-this-package:
+/moonweaveai-cantilune-skill-filesystem/use-this-package:
   en: 2fcfbaea3c62a766
   zh: 27c917ba822329e5
-/moonweaveai-dsh-skill-filesystem/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/when-to-choose-it:
   en: 012a123601c7d8f2
   zh: 0e13f5e0d2e4ea7a
-/moonweaveai-dsh-skill-filesystem/use-this-package/skill-format:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/skill-format:
   en: 78ac4e731c6a24c1
   zh: e8c33db4aa0cc527
-/moonweaveai-dsh-skill-filesystem/use-this-package/roots-and-priority:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/roots-and-priority:
   en: 98472f2d921aaf90
   zh: 9afd42dcc564e956
-/moonweaveai-dsh-skill-filesystem/use-this-package/mount-and-configure:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/mount-and-configure:
   en: 6c893473cceaeeee
   zh: 3d3074bb6533650e
-/moonweaveai-dsh-skill-filesystem/use-this-package/change-detection:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/change-detection:
   en: 77acbd43e89b6043
   zh: 8169bbbc55f3f114
-/moonweaveai-dsh-skill-filesystem/use-this-package/reviewing-third-party-skills:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/reviewing-third-party-skills:
   en: 1b85ad422b253446
   zh: cae434340a0b27e4
-/moonweaveai-dsh-skill-filesystem/use-this-package/observable-success-and-failures:
+/moonweaveai-cantilune-skill-filesystem/use-this-package/observable-success-and-failures:
   en: 272693c35012ffb5
   zh: bbbe788b11ef567f
-/moonweaveai-dsh-skill-filesystem/understand-the-implementation:
+/moonweaveai-cantilune-skill-filesystem/understand-the-implementation:
   en: a95eb63f5a570c79
   zh: cd964a36cf8a3715
-/moonweaveai-dsh-skill-filesystem/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-skill-filesystem/understand-the-implementation/design-concept:
   en: 8529fb4c1989d5fc
   zh: 115372aaa959dc6c
-/moonweaveai-dsh-skill-filesystem/understand-the-implementation/source-map:
+/moonweaveai-cantilune-skill-filesystem/understand-the-implementation/source-map:
   en: 34fa5e3b2484c093
   zh: 800408de6eb73ed2
-/moonweaveai-dsh-skill-filesystem/understand-the-implementation/discovery-flow:
+/moonweaveai-cantilune-skill-filesystem/understand-the-implementation/discovery-flow:
   en: 7e26750408a63587
   zh: 9eed631a7bdf00ae
-/moonweaveai-dsh-skill-filesystem/understand-the-implementation/watching-and-invalidation:
+/moonweaveai-cantilune-skill-filesystem/understand-the-implementation/watching-and-invalidation:
   en: e1f03485692f61a0
   zh: 7c3ce24eacc3a047
-/moonweaveai-dsh-skill-filesystem/further-exploration:
+/moonweaveai-cantilune-skill-filesystem/further-exploration:
   en: 4d1bb82d69fadd8a
   zh: 91f6f8fb6533c976
-/moonweaveai-dsh-skill-filesystem/model-experience:
+/moonweaveai-cantilune-skill-filesystem/model-experience:
   en: 2276cca067cd120a
   zh: 9986d49d39228243
-/moonweaveai-dsh-skill-filesystem/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-skill-filesystem/model-experience/kv-cache-effect:
   en: 14ddbda337682082
   zh: 2e4dc3c26b45f62c
-/moonweaveai-dsh-skill-filesystem/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-skill-filesystem/known-limitations-and-deferred-work:
   en: c7253f6e3da9aaa9
   zh: 19b53e2e8b56795c
-/moonweaveai-dsh-skill-filesystem/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-skill-filesystem/known-limitations-and-deferred-work/dev-note:
   en: 53584bc8292df1f9
   zh: 921253cd64aa7511

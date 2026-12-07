@@ -6,11 +6,11 @@
         workflowEngine: true
       config:
         - id: optional-ralph-workflow
-          name: '@moonweaveai/dsh-workflow-ptc'
+          name: '@moonweaveai/cantilune-workflow-ptc'
           config:
             provider: spawn
         - id: tool-ralph
-          name: '@moonweaveai/dsh-tool-ralph'
+          name: '@moonweaveai/cantilune-tool-ralph'
           config:
             subagentProvider: spawn
             maxRounds: 64

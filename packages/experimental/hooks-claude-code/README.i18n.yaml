@@ -5,84 +5,84 @@
 /:
   en: 3570440302708236
   zh: 6e4217f2856879a1
-/moonweaveai-dsh-hooks-claude-code:
-  en: b8b5f143384e6548
-  zh: a9ad2e6efff646f2
-/moonweaveai-dsh-hooks-claude-code/summary:
+/moonweaveai-cantilune-hooks-claude-code:
+  en: c6e1e6000a241eb8
+  zh: 250a8665382f1a82
+/moonweaveai-cantilune-hooks-claude-code/summary:
   en: fd56bd2d9107d126
   zh: de7e8358840e23b1
-/moonweaveai-dsh-hooks-claude-code/table-of-contents:
+/moonweaveai-cantilune-hooks-claude-code/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-hooks-claude-code/use-this-package:
+/moonweaveai-cantilune-hooks-claude-code/use-this-package:
   en: 7534e384c3ba85f2
   zh: dd28c3a11d096796
-/moonweaveai-dsh-hooks-claude-code/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-hooks-claude-code/use-this-package/when-to-choose-it:
   en: 5fdf4ff17e6d9a2e
   zh: 82979c137758005d
-/moonweaveai-dsh-hooks-claude-code/use-this-package/smallest-working-setup:
+/moonweaveai-cantilune-hooks-claude-code/use-this-package/smallest-working-setup:
   en: b46bf0d55bc4e5ec
   zh: e32f156d9c512cd2
-/moonweaveai-dsh-hooks-claude-code/use-this-package/what-your-hooks-can-do:
+/moonweaveai-cantilune-hooks-claude-code/use-this-package/what-your-hooks-can-do:
   en: 6c3b126e6607c311
   zh: 33199f443edb2824
-/moonweaveai-dsh-hooks-claude-code/use-this-package/how-hooks-run-and-fail:
+/moonweaveai-cantilune-hooks-claude-code/use-this-package/how-hooks-run-and-fail:
   en: d2da19a016554a19
   zh: 5c579bc80b04e7a4
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation:
   en: d33ddd080880b3f5
   zh: 64328f5239c26752
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/hook-point-mapping:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/hook-point-mapping:
   en: d315f54ec60f8860
   zh: 53b7a6531d9f4bbb
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/payloads-and-environment:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/payloads-and-environment:
   en: 0389b516653c7f45
   zh: 15ec2182113a9aa4
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/matcher-subjects-and-serial-execution:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/matcher-subjects-and-serial-execution:
   en: 0f30690502687688
   zh: 19d4ec653c19f00e
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/detached-runs-and-disposal:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/detached-runs-and-disposal:
   en: b04f07b845653345
   zh: 9159c4a908e292cb
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/design-philosophy:
   en: e9dc2e482e9a7b50
   zh: 5fa4e92b75884f93
-/moonweaveai-dsh-hooks-claude-code/understand-the-implementation/source-map:
+/moonweaveai-cantilune-hooks-claude-code/understand-the-implementation/source-map:
   en: 0289ee9e374d3606
   zh: b88841c10ad5c10f
-/moonweaveai-dsh-hooks-claude-code/further-exploration:
+/moonweaveai-cantilune-hooks-claude-code/further-exploration:
   en: 94466338df6d345a
   zh: 857f89fdbaee624b
-/moonweaveai-dsh-hooks-claude-code/model-experience:
+/moonweaveai-cantilune-hooks-claude-code/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-hooks-claude-code/model-experience/hook-provided-context:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/hook-provided-context:
   en: 7b2f5028dacd7146
   zh: e4d226735f7abfc2
-/moonweaveai-dsh-hooks-claude-code/model-experience/hook-provided-context/what-the-model-sees:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/hook-provided-context/what-the-model-sees:
   en: 7b6edde085633c5f
   zh: caadcfe8b9364c6d
-/moonweaveai-dsh-hooks-claude-code/model-experience/hook-provided-context/token-effect:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/hook-provided-context/token-effect:
   en: b70e3524b160cd63
   zh: e1011ee18d1bf12b
-/moonweaveai-dsh-hooks-claude-code/model-experience/hook-provided-context/kv-cache-effect:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/hook-provided-context/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: f681f89596f500f5
-/moonweaveai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome:
   en: 82be8d95921ef639
   zh: 11c185068ec18932
-/moonweaveai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/what-the-model-sees:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/what-the-model-sees:
   en: 1313b662532a2bda
   zh: 4002d38540286a94
-/moonweaveai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/token-effect:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/token-effect:
   en: 7c13e10d2a0e3151
   zh: 54ffd88bca4fce3a
-/moonweaveai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/kv-cache-effect:
+/moonweaveai-cantilune-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/kv-cache-effect:
   en: f84fa6c0511cd113
   zh: f6ce9cdd47a72684
-/moonweaveai-dsh-hooks-claude-code/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-hooks-claude-code/known-limitations-and-deferred-work:
   en: 23ab8cf19542ea03
   zh: e56f896b4393c1c5
-/moonweaveai-dsh-hooks-claude-code/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-hooks-claude-code/known-limitations-and-deferred-work/dev-note:
   en: b1e9a373ae8b7bb0
   zh: 30446fe59d5ec8be

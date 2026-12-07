@@ -1,6 +1,6 @@
 /**
  * Typed error definitions for the hardware domain pack.
- * @module @moonweaveai/dsh-experimental-pack-hardware/errors
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/errors
  */
 
 /** Error codes thrown by the hardware domain pack. */

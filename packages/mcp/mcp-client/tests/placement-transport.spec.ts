@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import * as McpClient from '../src/index.ts'
 import { resolvePlacement } from '../src/placement.ts'
 import { createForwardedFetch, ForwardedHttpTransport, RelayTunnel } from '../src/relay.ts'
@@ -241,7 +241,7 @@ async function httpFixture(handler: Parameters<typeof createServer>[1]): Promise
 
 /** A runtime whose relay processes connect straight to a Host server through a real relay program. */
 async function localTunnel(url: URL, maxConnections = 4): Promise<RelayTunnel> {
-  const { default: Local } = await import('@moonweaveai/dsh-subprocess-local')
+  const { default: Local } = await import('@moonweaveai/cantilune-subprocess-local')
   const { Context } = await import('@moonweaveai/cordis')
   const ctx = new Context()
   await ctx.plugin(Local)

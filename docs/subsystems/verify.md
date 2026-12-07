@@ -2,7 +2,7 @@
 
 English | [中文](verify.zh.md)
 
-The verifier subsystem (`ctx.verifiers`, provided by [`@moonweaveai/dsh-experimental-verify`](../../packages/experimental/verify/README.md)) runs named checks on artifacts and records each verdict as an [evidence](evidence.md) claim with `verifier` set. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the registry.
+The verifier subsystem (`ctx.verifiers`, provided by [`@moonweaveai/cantilune-experimental-verify`](../../packages/experimental/verify/README.md)) runs named checks on artifacts and records each verdict as an [evidence](evidence.md) claim with `verifier` set. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the registry.
 
 <a id="registry-and-verdicts"></a>
 ## Registry and verdicts

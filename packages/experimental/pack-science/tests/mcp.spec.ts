@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import { hashContent } from '@moonweaveai/dsh-experimental-evidence'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { SCIENCE_MCP_CONFIG_ENV, SCIENCE_MCP_TOOL_NAMES, startScienceMcpServer } from '../src/mcp.ts'
 import type { ScienceTransport } from '../src/index.ts'
 

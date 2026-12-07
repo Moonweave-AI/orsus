@@ -1,10 +1,10 @@
 /** Product analytics policy adapter for the shared Cordis OTel service. */
 import { Context, Service } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-settings/types'
+import type {} from '@moonweaveai/cantilune-settings/types'
 import z from '@moonweaveai/schemastery'
 import { validateHeaderValue } from 'node:http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
-import type { EventLogReporter, OTelEventRecord, OTelEventScalar } from '@moonweaveai/dsh-otel'
+import type { EventLogReporter, OTelEventRecord, OTelEventScalar } from '@moonweaveai/cantilune-otel'
 
 declare module '@moonweaveai/cordis' {
   interface Context { productTelemetry: ProductTelemetry }
@@ -89,7 +89,7 @@ export default class ProductTelemetry extends Service {
         ...(config.compression === undefined ? {} : { compression: config.compression === 'gzip' ? CompressionAlgorithm.GZIP : CompressionAlgorithm.NONE }),
       },
       resourceAttributes: { 'service.name': config.serviceName, 'service.version': config.serviceVersion },
-      scope: { name: '@moonweaveai/dsh-host-product-telemetry-otel' },
+      scope: { name: '@moonweaveai/cantilune-host-product-telemetry-otel' },
       processor: {
         maxExportBatchSize: config.maxExportBatchSize, maxQueueSize: config.maxQueueSize,
         scheduledDelayMillis: config.scheduledDelayMillis, exportTimeoutMillis: config.exportTimeoutMillis,

@@ -1,12 +1,12 @@
 /**
  * Vocabulary of the connectors package: the account backend that the model tools drive, the push surface that
  * providers call, the injected HTTP client, and the `ctx.connectors` service.
- * @module @moonweaveai/dsh-experimental-connectors/types
+ * @module @moonweaveai/cantilune-experimental-connectors/types
  */
 
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Provider families a connector account can belong to. */
 export type ConnectorKind = 'google' | 'microsoft' | 'imap-caldav'

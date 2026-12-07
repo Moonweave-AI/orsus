@@ -3,7 +3,7 @@ description: "Apple container environment provider: runs one Linux VM per contai
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-apple-container
+# @moonweaveai/cantilune-experimental-environment-apple-container
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose this package on macOS 26 or later on Apple silicon when residents or isol
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-apple-container'
+- name: '@moonweaveai/cantilune-experimental-environment-apple-container'
   config:
     binaryPath: container
     transport: auto
@@ -57,13 +57,13 @@ Choose this package on macOS 26 or later on Apple silicon when residents or isol
 | `commandTimeoutMs`, `stopTimeoutSeconds`, `killGraceMs`, `maxOutputBytes` | `30000`, `10`, `3000`, `1048576` | Control CLI timeout, graceful stop window, `SIGTERM`-to-`SIGKILL` escalation grace, and per-stream output cap. |
 | `requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `30000`, `67108864`, `128`, `30000` | Remote-helper RPC deadline, frame limit, concurrency limit, and heartbeat lease window. |
 
-Mount `@moonweaveai/dsh-experimental-environment` before this plugin because it injects `environments`. Unknown keys, malformed paths or hashes, unpaired bootstrap fields, home-directory mounts, out-of-range timeouts, and `socketDirectory` paths longer than 64 bytes fail at load before registration.
+Mount `@moonweaveai/cantilune-experimental-environment` before this plugin because it injects `environments`. Unknown keys, malformed paths or hashes, unpaired bootstrap fields, home-directory mounts, out-of-range timeouts, and `socketDirectory` paths longer than 64 bytes fail at load before registration.
 
 ### Provisioning and connecting
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner

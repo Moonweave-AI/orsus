@@ -1,9 +1,9 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconInspectOutlineRegular, IconSkillOutlineRegular, TextShimmer,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { StartedToolCallViewProps, ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { StartedToolCallViewProps, ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './SkillRow.module.css'
 
 /** Skill row lifecycle derived solely from the durable call slice. */

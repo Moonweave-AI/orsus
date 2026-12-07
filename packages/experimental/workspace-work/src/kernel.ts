@@ -1,17 +1,17 @@
 /**
  * Shared machinery of the work kinds: reading a kind page, staging a checked multi-row write, and turning rows into
  * entities.
- * @module @moonweaveai/dsh-experimental-workspace-work/kernel
+ * @module @moonweaveai/cantilune-experimental-workspace-work/kernel
  */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import {
   WorkspaceActionInvalid, EntityId,
   type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary,
   type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import type {
   AutomationRecord, BlockRecord, CounterRecord, MilestoneRecord, ProjectRecord, RunRecord, ScheduleRecord, TaskRecord, ViewRecord,
   workDomainSpec,
@@ -190,7 +190,8 @@ export function adapterOf<R extends Row>(
 }
 
 /**
- * Resolve a user or model query string (raw ID, `dsh://<kind>/<id>` URI, case-insensitive ID, exact title/name, or
+ * Resolve a user or model query string (raw ID, `cantilune://<kind>/<id>` or legacy `dsh://<kind>/<id>` URI,
+ * case-insensitive ID, exact title/name, or
  * substring match) against rows in one Space.
  * @param rows - candidate rows visible to the viewer.
  * @param kind - registered entity kind name.
@@ -208,8 +209,14 @@ export function resolveKindRef<R extends Row>(
 ): EntityRefResolution {
   const raw = query.trim()
   if (raw === '') return { status: 'none' }
-  const uriPrefix = `dsh://${kind}/`
-  const normalized = raw.toLowerCase().startsWith(uriPrefix) ? raw.slice(uriPrefix.length).trim() : raw
+  const lowerRaw = raw.toLowerCase()
+  const canonicalPrefix = `cantilune://${kind}/`
+  const legacyPrefix = `dsh://${kind}/`
+  const normalized = lowerRaw.startsWith(canonicalPrefix)
+    ? raw.slice(canonicalPrefix.length).trim()
+    : lowerRaw.startsWith(legacyPrefix)
+      ? raw.slice(legacyPrefix.length).trim()
+      : raw
   if (normalized === '') return { status: 'none' }
   const lower = normalized.toLowerCase()
 

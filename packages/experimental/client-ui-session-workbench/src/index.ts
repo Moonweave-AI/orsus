@@ -1,12 +1,12 @@
 /**
  * Host plugin for the Session right-sidebar workbench: registers authenticated HTTP routes
  * for workspace-confined file edits, Git status/diff/actions, and Browser preview proxying.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-connection'
-import type {} from '@moonweaveai/dsh-subprocess'
+import type {} from '@moonweaveai/cantilune-client-connection'
+import type {} from '@moonweaveai/cantilune-subprocess'
 import { handleWorkbenchEnvironment, handleWorkbenchEnvironmentList, handleWorkbenchEnvironmentRead } from './environment.ts'
 import { handleWorkbenchFile } from './files.ts'
 import { handleWorkbenchGitAct, handleWorkbenchGitDiff, handleWorkbenchGitStatus } from './git.ts'

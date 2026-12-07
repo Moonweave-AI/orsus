@@ -1,7 +1,7 @@
 /**
  * Keyless snapshot coverage for the TypeScript SDK path: each scenario spawns
  * the real `dsh --profile sdk` or `sdk-minimal` runtime through
- * `@moonweaveai/dsh-sdk-client`, drives one turn over stdio JSON-RPC,
+ * `@moonweaveai/cantilune-sdk-client`, drives one turn over stdio JSON-RPC,
  * and pins the SDK `RunResult`, the complete notification stream, and the
  * persisted session logs. Replay serves recorded model
  * responses via `llm-replay` (`cordis.snapshot.yml`); `DSH_SNAPSHOT=record`
@@ -53,16 +53,16 @@ import {
   type NormalizeContext,
   type SnapshotManifest,
   type WorkspaceSnapshotEntry,
-} from '@moonweaveai/dsh-session-snapshot'
+} from '@moonweaveai/cantilune-session-snapshot'
 import {
   CantiluneHarness,
   type HarnessNotification,
   type NotificationSubscription,
   type RunResult,
   type SdkPromptContentBlock,
-} from '@moonweaveai/dsh-sdk-client'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay'
+} from '@moonweaveai/cantilune-sdk-client'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
 
 const corpusRoot = fileURLToPath(new URL('../', import.meta.url))
 

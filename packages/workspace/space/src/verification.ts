@@ -1,6 +1,6 @@
 /** Atomic verification allocation and immutable evidence-version history. */
 import { createHash, randomUUID } from 'node:crypto'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { pageRecord, revisionRecord, taskMetaRecord, type spaceDomainSpec } from './spec.ts'
 import { acceptanceRequirementDigest } from './task-acceptance.ts'
 import { currentRunArtifacts } from './run-resources.ts'

@@ -2,8 +2,8 @@
 
 import { useState, type ReactNode } from 'react'
 import { CalendarDays, Plus, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, CreateDialog, PropertyPill, type DiscardLabels } from '@moonweaveai/dsh-client-ui-primitives'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { ConfirmDialog, CreateDialog, PropertyPill, type DiscardLabels } from '@moonweaveai/cantilune-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { Translate } from '../locales.ts'
 import { FieldPop, fieldSpec, prioLabel, statusLabel, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'

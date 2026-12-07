@@ -1,7 +1,7 @@
 /** Preview authorized content without retaining or creating a Session. */
 import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import type { FactoryComponentPropsOf, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import { Button, CodeBlock, IconDownloadOutlineRegular, IconPlusOutlineRegular, Tooltip, languageForPath } from '@moonweaveai/dsh-client-ui-primitives'
+import type { FactoryComponentPropsOf, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { Button, CodeBlock, IconDownloadOutlineRegular, IconPlusOutlineRegular, Tooltip, languageForPath } from '@moonweaveai/cantilune-client-ui-primitives'
 import { BasicHtmlFrame } from './html/HtmlBody.tsx'
 import { decodeText } from './html/bytes.ts'
 import { MarkdownContent } from './markdown/MarkdownBody.tsx'

@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CharterRevisionConflict, CharterVerificationFailed, MAIN_TOPIC_KEY, ResidentId, type ApprovalRef, type CharterDraft,
   type OffboardingFenceOwner,
-} from '@moonweaveai/dsh-experimental-resident'
-import { RoleId } from '@moonweaveai/dsh-experimental-org'
-import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
-import { brandString } from '@moonweaveai/dsh-brand'
+} from '@moonweaveai/cantilune-experimental-resident'
+import { RoleId } from '@moonweaveai/cantilune-experimental-org'
+import type { VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { makeDisk, stopHost } from '../../resident/tests/threads-fixtures.ts'
 import { charterDraft } from '../../resident/tests/harness.ts'
 import { AgentLifecycle } from '../src/agent-lifecycle.ts'

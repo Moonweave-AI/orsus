@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { Duplex, PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { RemoteHelperClient, SSH_PROTOCOL_VERSION, SshRpcPeer, type HelperTransport } from '@moonweaveai/dsh-remote-helper'
+import { RemoteHelperClient, SSH_PROTOCOL_VERSION, SshRpcPeer, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
 import { SshTransport } from '../src/transport.ts'
 
 const mocks = vi.hoisted(() => ({

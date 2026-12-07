@@ -1,18 +1,18 @@
 /** Browser entry of the communication pages. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import { IconInboxOutlineRegular, IconMessagesOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-settings-general/client'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type {} from '@moonweaveai/dsh-client-ui-approval/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import { IconInboxOutlineRegular, IconMessagesOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings-general/client'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/cantilune-client-ui-approval/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { KindName } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
@@ -47,7 +47,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Messages page copy. */
     'comms-messages': CommsMessagesKey
@@ -234,7 +234,7 @@ function EmptyDockSeat(): null {
   return null
 }
 
-const MESSAGES_PROFILE_BUNDLE = '@moonweaveai/dsh-experimental-messages-profile'
+const MESSAGES_PROFILE_BUNDLE = '@moonweaveai/cantilune-experimental-messages-profile'
 
 function activityOfPerson(person: PersonEntity): lab.Activity {
   if (person.status === 'retired') return 'offline'

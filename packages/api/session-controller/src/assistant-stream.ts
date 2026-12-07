@@ -1,9 +1,9 @@
 /** Process-local assistant state retained for reconnecting Web followers. */
 
-import type { AssistantStreamFrame } from '@moonweaveai/dsh-agent'
-import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm'
-import type { SessionSeqCursor } from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { AssistantStreamFrame } from '@moonweaveai/cantilune-agent'
+import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm'
+import type { SessionSeqCursor } from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   SessionAssistantStreamAttempt,
   SessionAssistantStreamBaseline,

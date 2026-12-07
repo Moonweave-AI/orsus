@@ -1,6 +1,6 @@
 /**
  * Registry transport: the injectable HTTP read behind the MCP registry source.
- * @module @moonweaveai/dsh-experimental-capability-catalog/transport
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/transport
  */
 
 import { CapabilityError } from './errors.ts'

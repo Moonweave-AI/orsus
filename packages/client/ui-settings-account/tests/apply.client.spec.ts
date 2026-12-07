@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Account operations in the shipped client composition, in Desktop and in a plain browser. */
 import { afterEach, beforeEach, expect, vi } from 'vitest'
-import { ok } from '@moonweaveai/dsh-remote-mock'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import { ok } from '@moonweaveai/cantilune-remote-mock'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
 import type {
   AccountBonusBatch, AccountBonusOrderId, AccountDetails, AccountUserId, AccountView, SignInAttemptId,
-} from '@moonweaveai/dsh-cantilune-account/types'
-import type { QuotaNoticeOwnerProps } from '@moonweaveai/dsh-client-ui-chat/client'
-import type { ThemeRuntime } from '@moonweaveai/dsh-client-ui-theme/client'
-import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-cantilune-account/types'
+import type { QuotaNoticeOwnerProps } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ThemeRuntime } from '@moonweaveai/cantilune-client-ui-theme/client'
+import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { Config as OnboardingConfig } from '../src/index.ts'
 import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-settings.ts'
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
@@ -23,7 +23,7 @@ import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 
 const it = createClientTest({ roster: webApp })
-const SELF = '@moonweaveai/dsh-client-ui-settings-account'
+const SELF = '@moonweaveai/cantilune-client-ui-settings-account'
 const view: AccountView = {
   status: 'signed-out', attempt: null,
   links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' },

@@ -5,8 +5,8 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
-import { runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
+import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
+import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
 import { describe, expect, it } from 'vitest'
 
 const binScript = fileURLToPath(new URL('../../../../../../apps/cli/src/bin.ts', import.meta.url))

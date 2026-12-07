@@ -2,16 +2,16 @@
  * Agent service: live registry, factory delegation, and process-local
  * initiator scope. Concrete creation and driving belong to the loop.
  *
- * @module @moonweaveai/dsh-agent
+ * @module @moonweaveai/cantilune-agent
  */
 
 import { Context, FiberState, getTraceable, Service, symbols } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isPromise } from 'node:util/types'
-import { scopeTarget } from '@moonweaveai/dsh-scope'
-import type { Scoped } from '@moonweaveai/dsh-scope'
-import type { SessionEvent, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
+import { scopeTarget } from '@moonweaveai/cantilune-scope'
+import type { Scoped } from '@moonweaveai/cantilune-scope'
+import type { SessionEvent, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
 import { installTurnArchiveAdmission } from './archive-admission.ts'
 import type { Agent } from './types.ts'
 import type { AgentOptions, SessionStartSource } from './runtime-types.ts'
@@ -239,7 +239,7 @@ interface FactorySlot {
  * Agent service (`ctx.agents`): tracks live agents and carries the initiating
  * Agent through one process-local asynchronous driver chain. Agent *creation*
  * is provided by whichever plugin implements the {@link AgentFactory}
- * (`@moonweaveai/dsh-agent-loop`), registered via {@link setFactory}.
+ * (`@moonweaveai/cantilune-agent-loop`), registered via {@link setFactory}.
  *
  * Initiator methods provide same-process causal attribution only. Ambient
  * presence is neither liveness proof nor authorization; subjects and owners
@@ -264,13 +264,13 @@ export class AgentRegistry extends Service {
         parameter: 'agent',
         wire: 'agentId',
         resource: 'session',
-        hostTypeSymbol: '@moonweaveai/dsh-agent#Agent',
-        wireTypeSymbol: '@moonweaveai/dsh-session/types#SessionId',
+        hostTypeSymbol: '@moonweaveai/cantilune-agent#Agent',
+        wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
         resolve: sessionId => this.get(sessionId),
       })
       typeCtx.typert.contexts.registerHost('agent', {
         wire: 'agentId',
-        wireTypeSymbol: '@moonweaveai/dsh-session/types#SessionId',
+        wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
         resource: 'session',
         resolve: sessionId => this.get(sessionId)?.ctx,
       })

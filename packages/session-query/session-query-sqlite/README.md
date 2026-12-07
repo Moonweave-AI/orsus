@@ -3,7 +3,7 @@ description: "The SQLite FTS5 full-text search backend for session history, for 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-query-sqlite
+# @moonweaveai/cantilune-session-query-sqlite
 
 English | [中文](README.zh.md)
 
@@ -34,8 +34,8 @@ Choose it when you want full-text recall over prior sessions with ranking and pa
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-query-sqlite'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-query-sqlite'
   config:
     path: /absolute/path/to/session-search.db
 ```

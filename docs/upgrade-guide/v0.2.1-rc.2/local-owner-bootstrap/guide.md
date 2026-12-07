@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-On a Host that accepts no remote authority and whose Web server, if any, is bound to a loopback address, loading `@moonweaveai/dsh-experimental-space-peer-auth` now writes to Space data. When the selected Space has no active human owner member, the Host adds one `local-user` owner member named after the desktop user (`Owner` when the platform reports no name) and one activity row by actor `local-owner-bootstrap`. Organization pages then open without a Space sign-in.
+On a Host that accepts no remote authority and whose Web server, if any, is bound to a loopback address, loading `@moonweaveai/cantilune-experimental-space-peer-auth` now writes to Space data. When the selected Space has no active human owner member, the Host adds one `local-user` owner member named after the desktop user (`Owner` when the platform reports no name) and one activity row by actor `local-owner-bootstrap`. Organization pages then open without a Space sign-in.
 
 The Host adds nothing when `localOwner.enabled` or the new `localOwner.bootstrap` is false, when several active Spaces exist without `localOwner.spaceId`, for an archived Space, or when the Space already has a human owner. The owner binding itself also requires a loopback Web server bind address now; a Host bound to a LAN address with empty `trustedHosts` no longer binds.
 

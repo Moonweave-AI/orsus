@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -13,7 +13,7 @@ import {
   type EnvironmentOwner,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import {
   apply,
   Config,

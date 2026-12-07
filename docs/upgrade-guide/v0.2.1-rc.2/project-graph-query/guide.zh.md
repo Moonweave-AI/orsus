@@ -13,7 +13,7 @@ description: 项目图查询改为共享的类型化投影，边方向与分页�
 
 ## 迁移
 
-1. 自定义配置需在 `space-controller` 之前加载 `@moonweaveai/dsh-project-graph`。内置 Desktop 和 Web 配置已包含该服务。
+1. 自定义配置需在 `space-controller` 之前加载 `@moonweaveai/cantilune-project-graph`。内置 Desktop 和 Web 配置已包含该服务。
 2. 优先使用 `project_graph_overview`、`project_graph_expand`、`project_graph_inspect`、`project_graph_path` 和 `project_graph_changes`，传入实际的 `spaceId` 和 `projectId`；不要复用旧游标。
 3. 从 `summary` 读取计划版本，从节点 `reference` 读取精确数据引用，从 `source`、`target`、`kind` 和 `details` 读取关系。`DEPENDS_ON` 从依赖项指向前置项。跨页按 `id` 合并重复节点。
 4. 新查询使用 `maxBytes`。旧 `maxChars` 作为保守的 UTF-8 字节限制。检查 `truncated` 和 `nextCursor`；游标过期或出现 `requiresRefresh` 时重新读取。

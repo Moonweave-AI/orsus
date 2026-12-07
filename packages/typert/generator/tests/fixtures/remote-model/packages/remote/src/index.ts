@@ -1,4 +1,4 @@
-import { TypertRemoteService, Remote, RemoteScope } from '@moonweaveai/dsh-typert-protocol'
+import { TypertRemoteService, Remote, RemoteScope } from '@moonweaveai/cantilune-typert-protocol'
 import type { Agent } from '@fixture/domain'
 import type {
   CreateGoalRequest,

@@ -3,7 +3,7 @@ description: "Finance pack: quant Python stack over /cache, read-only point-in-t
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-finance
+# @moonweaveai/cantilune-experimental-pack-finance
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `finance`: a read-only quantitative finance and equity research bund
 
 ### When to choose it
 
-Choose this pack for agents conducting fundamental equity research, earnings briefs, quantitative factor research, backtest validity auditing, or read-only portfolio risk reporting. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume, and list `@moonweaveai/dsh-experimental-pack-finance/suite` in `@moonweaveai/dsh-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents conducting fundamental equity research, earnings briefs, quantitative factor research, backtest validity auditing, or read-only portfolio risk reporting. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume, and list `@moonweaveai/cantilune-experimental-pack-finance/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 

@@ -1,7 +1,7 @@
 /** Cantilune Files API upload reuse, invalidation, and quota recovery. @module dsh-llm-cantilune/file-store */
 
-import type { RequestImageAttachment } from '@moonweaveai/dsh-attachment'
-import { LlmError } from '@moonweaveai/dsh-llm'
+import type { RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
+import { LlmError } from '@moonweaveai/cantilune-llm'
 import { CantiluneFilesClient, isFilesQuotaError } from './files-api.ts'
 import type { CantiluneFileId } from './file-id.ts'
 import { messagesApiRoot } from './messages-api.ts'

@@ -2,7 +2,7 @@
 
 import type {
   KindView, Source, StoreResult, WorkspaceStore,
-} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 
 /** JSON input of a workspace action. */

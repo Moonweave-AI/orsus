@@ -1,7 +1,7 @@
 /** Card and waterfall settlement edges the composer and plugin specs do not reach. */
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 import { createWaterfallRequest, PendingQuestion } from '../src/client/contract/slots.ts'
 
 const SID = 's1' as SessionId

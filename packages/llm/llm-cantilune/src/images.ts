@@ -1,8 +1,8 @@
 /** Deterministic Messages image preparation for Files references and bounded inline fallback. */
 
-import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/dsh-attachment'
-import { contentHasImage, IMAGE_OFFLOAD_REQUIRED_CODE, LlmError, offloadedImageText, projectOffloadedImages, requiredImageOffload } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, ImageAttachmentAccessResolver, RequestMessage } from '@moonweaveai/dsh-llm'
+import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
+import { contentHasImage, IMAGE_OFFLOAD_REQUIRED_CODE, LlmError, offloadedImageText, projectOffloadedImages, requiredImageOffload } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, ImageAttachmentAccessResolver, RequestMessage } from '@moonweaveai/cantilune-llm'
 import type { CantiluneConnectionOptions as Connection } from './types.ts'
 import { resolveRequestImageTarget } from './request-pricing.ts'
 import type { CantiluneFileId } from './file-id.ts'

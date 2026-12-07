@@ -2,7 +2,7 @@
 
 English | [中文](evidence.zh.md)
 
-The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/dsh-experimental-evidence`](../../packages/experimental/evidence/README.md)) records where each claim came from. A claim cites sources, a source records what was read and where, and a `result` claim also needs a run that holds the full reproducibility tuple. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the ledger.
+The evidence subsystem (`ctx.evidence`, provided by [`@moonweaveai/cantilune-experimental-evidence`](../../packages/experimental/evidence/README.md)) records where each claim came from. A claim cites sources, a source records what was read and where, and a `result` claim also needs a run that holds the full reproducibility tuple. The [research engines Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md) records the decision behind the ledger.
 
 <a id="records-and-storage-domain"></a>
 ## Records and storage domain

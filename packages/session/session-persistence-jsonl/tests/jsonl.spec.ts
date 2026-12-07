@@ -1,14 +1,14 @@
-import { MessageId, createMessage } from '@moonweaveai/dsh-llm'
+import { MessageId, createMessage } from '@moonweaveai/cantilune-llm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { appendFile, mkdtemp, mkdir, rm, readFile, writeFile, readdir, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { scheduler } from 'node:timers/promises'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
-import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
+import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,
@@ -20,7 +20,7 @@ import {
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
-import SessionStore from '@moonweaveai/dsh-session'
+import SessionStore from '@moonweaveai/cantilune-session'
 
 const statRace = vi.hoisted(() => ({
   path: undefined as string | undefined,

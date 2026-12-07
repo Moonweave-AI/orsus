@@ -1,17 +1,17 @@
 /**
  * `ctx.media`: provider registry, explicit resolution, and the four media operations.
- * @module @moonweaveai/dsh-experimental-media/service
+ * @module @moonweaveai/cantilune-experimental-media/service
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type {} from '@moonweaveai/dsh-attachment'
-import type {} from '@moonweaveai/dsh-experimental-budget'
-import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type {} from '@moonweaveai/cantilune-attachment'
+import type {} from '@moonweaveai/cantilune-experimental-budget'
+import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { Config } from './config.ts'
 import { isMediaError, MediaError } from './errors.ts'
 import { namesRefusedPerson } from './policy.ts'

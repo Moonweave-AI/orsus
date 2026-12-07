@@ -1,5 +1,5 @@
-import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
-import type { ProductEventMap, ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
+import type { AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { ProductEventMap, ProductEvent } from '@moonweaveai/cantilune-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { serveYangshipinWidget } from './yangshipin-widget.ts'
 import { serveBeRealWidget } from './bereal-widget.ts'
@@ -271,6 +271,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       visualEffectState: 'active' as const,
       backgroundColor: '#00000000',
     } : {}),
+    ...(process.platform === 'linux' ? {
+      icon: app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'resources', 'icon-windows.png'),
+    } : {}),
     webPreferences: {
       preload,
       nodeIntegration: false,
@@ -490,7 +493,8 @@ async function main(): Promise<void> {
     return next.promise
   }
   const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'),
-    () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin')
+    () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US',
+    process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : null)
   const authReturnTemplate = join(app.isPackaged ? app.getAppPath() + '.unpacked' : app.getAppPath(), 'renderer', 'auth-return.html')
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
@@ -794,14 +798,14 @@ async function main(): Promise<void> {
     const url = new URL(request.url)
     if (url.hostname === 'yangshipin-widget') return serveYangshipinWidget(request)
     if (url.hostname === 'bereal-widget') {
-      return serveBeRealWidget(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'dsh-web-frontend', 'dist'))
+      return serveBeRealWidget(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'cantilune-web-frontend', 'dist'))
     }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(), 'renderer'))
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'dsh-web-frontend', 'dist'))
+        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'cantilune-web-frontend', 'dist'))
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -857,14 +861,14 @@ async function main(): Promise<void> {
     const requested = new URL(details.url)
     if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({}); return }
     const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
-    if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
+    if (headers.origin !== 'cantilune-app://app') { callback({ cancel: true }); return }
     callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie, 'sec-fetch-site': 'same-origin' } })
   })
 
   const assertMainApplication = (event: IpcMainInvokeEvent): BrowserWindow => {
     const owner = mainWindow
     if (owner === undefined || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame
-      || !event.senderFrame.url.startsWith('dsh-app://app/')) throw new Error('Rejected Platform command')
+      || !event.senderFrame.url.startsWith('cantilune-app://app/')) throw new Error('Rejected Platform command')
     return owner
   }
   ipcMain.on(PLATFORM_IPC.bootstrap, (event) => {
@@ -1256,9 +1260,10 @@ async function main(): Promise<void> {
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
-    // Closing hides: the page and the Host keep running, and the next show resumes the same document.
+    // Closing hides on macOS and Windows: the page and the Host keep running, and the next show resumes the same document.
+    // Linux ships without a tray or dock reopen affordance, so closing the window quits the application.
     window.on('close', (event) => {
-      if (isQuitting() || shellInstallerOwnsQuit || sessionEnding) return
+      if (isQuitting() || shellInstallerOwnsQuit || sessionEnding || process.platform === 'linux') return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
       const hide = (): void => {
@@ -1592,10 +1597,10 @@ async function main(): Promise<void> {
         () => mandatoryUI?.confirmationWindow ?? currentDialogWindow(),
         (event) => { console.info(`desktop policy authentication: ${event}`); updateJournal?.action(`policy-login-${event}`) })
     }
-    if (!['win32', 'darwin'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) throw new Error('desktop policy: unsupported platform')
+    if (!['win32', 'darwin', 'linux'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) throw new Error('desktop policy: unsupported platform')
     let wasBlocking = false
     mandatoryPolicy = new DesktopMandatoryUpdatePolicy(policyConfig, {
-      platform: process.platform as 'win32' | 'darwin', arch: process.arch as 'x64' | 'arm64',
+      platform: process.platform as 'win32' | 'darwin' | 'linux', arch: process.arch as 'x64' | 'arm64',
       channel: updateChannel,
       bundledDshVersion: app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion(),
     }, (state) => {

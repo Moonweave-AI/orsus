@@ -3,7 +3,7 @@
  * One DNS answer set is validated before Undici receives it through a custom lookup,
  * so the connection cannot resolve the hostname again to a private address.
  *
- * @module @moonweaveai/dsh-web-fetch-http/network
+ * @module @moonweaveai/cantilune-web-fetch-http/network
  */
 
 import { lookup as systemLookup } from 'node:dns/promises'
@@ -12,8 +12,8 @@ import { isIP } from 'node:net'
 import type { Dispatcher, Response } from 'undici'
 
 import ipaddr from 'ipaddr.js'
-import { WebError } from '@moonweaveai/dsh-web'
-import { proxyRouteFor } from '@moonweaveai/dsh-http-proxy'
+import { WebError } from '@moonweaveai/cantilune-web'
+import { proxyRouteFor } from '@moonweaveai/cantilune-http-proxy'
 
 /** One address resolved and retained for the subsequent pinned connection. */
 export interface PublicAddress {

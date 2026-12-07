@@ -6,16 +6,16 @@
  * runs under the session the file names, not the one the face was injected for.
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
-import type { WorkspaceFileText } from '@moonweaveai/dsh-api-workspace-files/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import type { WorkspaceFileText } from '@moonweaveai/cantilune-api-workspace-files/types'
 import { textFace } from '../src/client/face.ts'
 import type { DocumentFileBytes, ReadDocumentBytes, ReadWorkspaceFilePage } from '../src/client/rpc.ts'
 import { hostFileOf } from '../src/client/rpc.ts'
 import { createTextStore } from '../src/client/store.ts'
 import { ABSOLUTE_PATH, FILE, PATH, SESSION, createResources, failure, page } from './fixtures.client.ts'
-import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
+import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
 
 const TAB_1 = 'tab-1' as TabId
 

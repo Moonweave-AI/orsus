@@ -1,19 +1,19 @@
 /**
  * Plugin-owned human-command registry shared by interactive UI adapters.
- * @module @moonweaveai/dsh-commands
+ * @module @moonweaveai/cantilune-commands
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { AttachmentError, admitEncodedImages } from '@moonweaveai/dsh-attachment'
-import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment/types'
-import type { FileBlock, ImageBlock } from '@moonweaveai/dsh-llm'
-import { NamedEntries, ScopedLayers } from '@moonweaveai/dsh-scope'
-import type { ScopeKey, ScopeLayer } from '@moonweaveai/dsh-scope'
-import { SessionSeq } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/dsh-session'
-import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { AttachmentError, admitEncodedImages } from '@moonweaveai/cantilune-attachment'
+import type { EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment/types'
+import type { FileBlock, ImageBlock } from '@moonweaveai/cantilune-llm'
+import { NamedEntries, ScopedLayers } from '@moonweaveai/cantilune-scope'
+import type { ScopeKey, ScopeLayer } from '@moonweaveai/cantilune-scope'
+import { SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Session, SessionEvent, SessionEventMap } from '@moonweaveai/cantilune-session'
+import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
 import { CommandId } from './brand.ts'
 import type { CommandDefinitionId } from './brand.ts'
 import type {

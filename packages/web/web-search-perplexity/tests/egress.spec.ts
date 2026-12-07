@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
 
 let seen: string[] = []
 let proxy: Server

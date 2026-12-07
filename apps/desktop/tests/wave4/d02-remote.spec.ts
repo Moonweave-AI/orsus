@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand } from '../../src/feed-descriptor.ts'
 import { d02ItpubAuthor } from '../../src/feed-sources/wave4/d02-itpub.ts'
 import { wave4D02Feeds } from '../../src/feed-sources/wave4/d02.ts'

@@ -93,7 +93,7 @@ async function loadComposition(
   const root = await mkdtemp(join(tmpdir(), 'dsh-webserver-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/dsh-host-webserver'",
+    "- name: '@moonweaveai/cantilune-host-webserver'",
     '  config:',
     `    host: '${host}'`,
     `    port: ${String(port)}`,
@@ -122,7 +122,7 @@ async function loadComposition(
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-host-webserver', HttpServer],
+    ['@moonweaveai/cantilune-host-webserver', HttpServer],
   ])
   context.loader.internal = {
     version: 'v2',
@@ -141,7 +141,7 @@ async function loadComposition(
 
 /** The webserver row's fiber in a Loaded composition. */
 function webserverFiber(context: Context) {
-  return [...context.loader.entries()].find(entry => entry.options.name === '@moonweaveai/dsh-host-webserver')?.fiber
+  return [...context.loader.entries()].find(entry => entry.options.name === '@moonweaveai/cantilune-host-webserver')?.fiber
 }
 
 /** The port a started listener bound; a test that reads it before `listen` fails here. */

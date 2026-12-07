@@ -1,14 +1,14 @@
 /**
  * The `project` kind and its actions: create, rename, update, archive, delete with cascade, restore, and purge.
- * @module @moonweaveai/dsh-experimental-workspace-work/projects
+ * @module @moonweaveai/cantilune-experimental-workspace-work/projects
  */
 
 import {
   EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown,
   type Binding, type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService,
   type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import { scopedTable } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { scopedTable } from '@moonweaveai/cantilune-storage-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
@@ -40,7 +40,7 @@ function summarizeProject(entity: WorkspaceEntity): EntitySummary {
     ...(health === undefined ? {} : { badge: health }),
     icon: PROJECT_KIND,
     ...(statusTone === undefined ? {} : { statusTone }),
-    href: `dsh://${PROJECT_KIND}/${String(entity.id)}`,
+    href: `cantilune://${PROJECT_KIND}/${String(entity.id)}`,
   }
 }
 
@@ -87,9 +87,12 @@ function resolveGoalAlias(
 ): string | undefined {
   const trimmed = rawGoal.trim()
   if (trimmed === '') return undefined
-  if (trimmed.toLowerCase().startsWith('dsh://goal/')) {
-    const id = trimmed.slice('dsh://goal/'.length).trim()
-    return id === '' ? undefined : id
+  const lower = trimmed.toLowerCase()
+  for (const prefix of ['cantilune://goal/', 'dsh://goal/']) {
+    if (lower.startsWith(prefix)) {
+      const id = trimmed.slice(prefix.length).trim()
+      return id === '' ? undefined : id
+    }
   }
   const hasGoals = queryGoals(workspace, { limit: 0 }, actor) !== undefined
   if (hasGoals) {

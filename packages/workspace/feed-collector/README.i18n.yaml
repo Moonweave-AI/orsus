@@ -5,39 +5,39 @@
 /:
   en: 8f7beabdb59de025
   zh: 0ff6a13263cfec01
-/moonweaveai-dsh-feed-collector:
-  en: ca6adfa1eda27281
-  zh: 3920c26a6f271891
-/moonweaveai-dsh-feed-collector/summary:
+/moonweaveai-cantilune-feed-collector:
+  en: f1ed7b1595168968
+  zh: fb4dbf836fc32ee8
+/moonweaveai-cantilune-feed-collector/summary:
   en: 0ab9d8991d27a106
   zh: 0acec85acbf62b6b
-/moonweaveai-dsh-feed-collector/table-of-contents:
+/moonweaveai-cantilune-feed-collector/table-of-contents:
   en: 76368b6b1da79c80
   zh: a441503bb933f7fd
-/moonweaveai-dsh-feed-collector/use-this-package:
+/moonweaveai-cantilune-feed-collector/use-this-package:
   en: 6570fd2530ddb786
   zh: 0c02fef26b41a16c
-/moonweaveai-dsh-feed-collector/understand-the-implementation:
+/moonweaveai-cantilune-feed-collector/understand-the-implementation:
   en: 6b2a9f7abd3764b8
   zh: 5dd1df3577d09902
-/moonweaveai-dsh-feed-collector/model-experience:
+/moonweaveai-cantilune-feed-collector/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading:
+/moonweaveai-cantilune-feed-collector/model-experience/feed-search-and-reading:
   en: 99ef687dc245dae5
   zh: 3ca90e159514a1c7
-/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/what-the-model-sees:
+/moonweaveai-cantilune-feed-collector/model-experience/feed-search-and-reading/what-the-model-sees:
   en: 657158cd3ecb496b
   zh: 1203b36177ad0c6e
-/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/token-effect:
+/moonweaveai-cantilune-feed-collector/model-experience/feed-search-and-reading/token-effect:
   en: 7958b74290a1d21a
   zh: bf352199a46b0362
-/moonweaveai-dsh-feed-collector/model-experience/feed-search-and-reading/kv-cache-effect:
+/moonweaveai-cantilune-feed-collector/model-experience/feed-search-and-reading/kv-cache-effect:
   en: ab8f5f9a2f711cb2
   zh: 7934f1073c335b2a
-/moonweaveai-dsh-feed-collector/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-feed-collector/known-limitations-and-deferred-work:
   en: 933885766575cdbe
   zh: 15735836ae6834bc
-/moonweaveai-dsh-feed-collector/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-feed-collector/known-limitations-and-deferred-work/dev-note:
   en: 9e247a9ea9ccebcb
   zh: c930eb649ceb44fa

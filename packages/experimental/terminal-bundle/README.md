@@ -3,7 +3,7 @@ description: "Keep shell processes alive across tool calls."
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-experimental-terminal-bundle
+# @moonweaveai/cantilune-experimental-terminal-bundle
 
 English | [中文](README.zh.md)
 

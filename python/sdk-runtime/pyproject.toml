@@ -18,7 +18,7 @@ Issues = "https://github.com/Moonweave-AI/cantilune/issues"
 Source = "https://github.com/Moonweave-AI/cantilune"
 
 [project.scripts]
-dsh = "cantilune_runtime:main"
+cantilune = "cantilune_runtime:main"
 
 # Include the injected dsh executable and sidecars; exclude the dev-only node closure.
 [tool.hatch.build]

@@ -3,7 +3,7 @@ description: "DeepSeek API key authentication and model discovery."
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune-api-key
+# @moonweaveai/cantilune-llm-cantilune-api-key
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     reasoningEffort: high
     apiKeyEnv: CANTILUNE_API_KEY

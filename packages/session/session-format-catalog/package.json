@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-format-catalog",
+  "name": "@moonweaveai/cantilune-session-format-catalog",
   "description": "Build-static first-party Session format codec and migration catalog",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,19 +32,19 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-session-format": "workspace:*",
-    "@moonweaveai/dsh-session-format-v0-to-v1": "workspace:*",
-    "@moonweaveai/dsh-session-format-v1-to-v2": "workspace:*",
-    "@moonweaveai/dsh-session-format-v2-to-v3": "workspace:*",
-    "@moonweaveai/dsh-session-format-v3-to-v4": "workspace:*",
-    "@moonweaveai/dsh-compaction-image-offload": "workspace:*"
+    "@moonweaveai/cantilune-session-format": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v1-to-v2": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v2-to-v3": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/cantilune-compaction-image-offload": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*"
   }
 }

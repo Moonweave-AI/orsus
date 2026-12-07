@@ -6,10 +6,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { CantiluneSearchProvider } from '@moonweaveai/dsh-web-search-cantilune'
+import { CantiluneSearchProvider } from '@moonweaveai/cantilune-web-search-cantilune'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
-import type { CantiluneSearchProviderOptions } from '@moonweaveai/dsh-web-search-cantilune'
+import type { CantiluneSearchProviderOptions } from '@moonweaveai/cantilune-web-search-cantilune'
 
 const searchProvider = (options: CantiluneSearchProviderOptions): CantiluneSearchProvider =>
   new CantiluneSearchProvider(() => options)

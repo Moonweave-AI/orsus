@@ -3,7 +3,7 @@ description: "浏览、版本化、保留和恢复获授权的挂载项目文件
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-data-files
+# @moonweaveai/cantilune-data-files
 
 [English](README.md) | 中文
 
@@ -59,7 +59,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `@moonweaveai/dsh-data-tree` 的消费方间接影响模型。
+通过 `@moonweaveai/cantilune-data-tree` 的消费方间接影响模型。
 
 #### KV 缓存影响
 

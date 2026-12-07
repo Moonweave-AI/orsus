@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, LoggerLevel } from '@moonweaveai/cordis'
 import CantiluneLlmApiExtensionRegistry from '../src/index.ts'
 
-declare module '@moonweaveai/dsh-cantilune-llm-api-extensions/types' {
+declare module '@moonweaveai/cantilune-cantilune-llm-api-extensions/types' {
   interface CantiluneLlmApiExtensionMap {
     test_alpha: { readonly value: string }
     test_beta: readonly number[]

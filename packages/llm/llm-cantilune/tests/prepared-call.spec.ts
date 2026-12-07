@@ -1,9 +1,9 @@
 /** Prepared calls retain their endpoint and credential generation. */
 import { afterEach, expect, it } from 'vitest'
-import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
 import { CantiluneAdapter } from '../src/index.ts'
-import { Config, plainOptions, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune-api-key'
-import type { ResolvedCantiluneOptions as CantiluneConnectionOptions } from '@moonweaveai/dsh-llm-cantilune-api-key'
+import { Config, plainOptions, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import type { ResolvedCantiluneOptions as CantiluneConnectionOptions } from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { assemble, chunks, MODEL, options, server } from './helpers.ts'
 
 const close: (() => Promise<void>)[] = []

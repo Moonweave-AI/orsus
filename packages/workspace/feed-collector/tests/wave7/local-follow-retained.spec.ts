@@ -1,7 +1,7 @@
 /** Actual Desktop normalization and Host retention keep native Fliggy official identity and account isolation. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import { openCliFeedDescriptors, runFeedCommand } from '../../../../../apps/desktop/src/feed-adapters.ts'
 import { feedPageActorKey, type FeedCommand } from '../../../../../apps/desktop/src/feed-descriptor.ts'

@@ -1,10 +1,10 @@
 /**
  * Plugin manager browser slot contract and navigation service declaration.
- * The Customize page UI is provided by `@moonweaveai/dsh-experimental-client-ui-customize`;
+ * The Customize page UI is provided by `@moonweaveai/cantilune-experimental-client-ui-customize`;
  * this module retains the shared slot and navigation type contracts for contributors.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import type {} from './slot-contract.ts'
 
 declare module '@moonweaveai/cordis' {

@@ -3,7 +3,7 @@ description: "科学领域包：基于共享 /cache 的 pixi 科学工具链、�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-science
+# @moonweaveai/cantilune-experimental-pack-science
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于从事计算生物学、结构生物信息学、化学信息学、形式化数学验证或科学文献抽取的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷以在多环境间复用工具链，并在 `@moonweaveai/dsh-experimental-bench` 的 `suites` 中列出 `@moonweaveai/dsh-experimental-pack-science/suite` 来运行评测。
+适用于从事计算生物学、结构生物信息学、化学信息学、形式化数学验证或科学文献抽取的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷以在多环境间复用工具链，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-science/suite` 来运行评测。
 
 ### 能力表
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 | 只读科学连接器与 MCP 服务器 | `src/connectors.ts`、`src/mcp.ts`（`./mcp`、`./mcp-server`） | NCBI Entrez、UniProt、RCSB PDB、AlphaFold DB、ChEMBL、Reactome、ClinicalTrials.gov 与 Galaxy，带 SHA-256 证据描述符与礼貌限速 |
 | 验证器与缓存复用检查 | `src/verifiers.ts` | 在 `ctx.verifiers` 注册 `science-hash`，提供 Lean 4 / Z3 / SymPy 的 `formal` 工件构造器及 `inspectSharedCacheReuse` |
 | 内置 Agent 技能 | `skills/*/SKILL.md` | `bioinformatics-sequence-structure`、`cheminformatics-rdkit`、`formal-proof-lean-z3`、`scientific-literature-extraction` |
-| 角色与职责模板 | `src/templates.ts` | 兼容 `@moonweaveai/dsh-experimental-resident` 的四个科学角色模板与四个常驻职责模板 |
+| 角色与职责模板 | `src/templates.ts` | 兼容 `@moonweaveai/cantilune-experimental-resident` 的四个科学角色模板与四个常驻职责模板 |
 | 评测套件 | `eval/manifest.json`、`eval/tasks.json`、`src/suite.ts` | 覆盖 ScienceAgentBench、SciAgentArena、SCI-AGENT-EXAM、Lean 4 证明与 `/cache` 复用的确定性夹具 |
 
 ### 最新评测结果

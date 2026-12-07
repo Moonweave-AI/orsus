@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionListState, SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@moonweaveai/dsh-api-workspace-controller/client'
+} from '@moonweaveai/cantilune-api-workspace-controller/client'
 import type {
   SessionPendingInteraction, SessionStatus, SessionStatusSnapshot,
-} from '@moonweaveai/dsh-client-ui-session/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+} from '@moonweaveai/cantilune-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { UNSCOPED_WORKSPACE_SPACE_SCOPE } from '../src/client/space-scope.ts'

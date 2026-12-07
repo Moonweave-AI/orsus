@@ -3,7 +3,7 @@ description: "常驻智能体自治矩阵执行：工具动作类别、tools/pre
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-autonomy
+# @moonweaveai/cantilune-experimental-autonomy
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-autonomy'
+- name: '@moonweaveai/cantilune-experimental-autonomy'
   config:
     mergeDeployPatterns:
       - '\bgit\b[^;&|\n]*?\b(?:push|merge)\b'
@@ -94,14 +94,14 @@ kind: "package-reference"
 
 | 插件标识 | 读取 | 写入 |
 |---|---|---|
-| `@moonweaveai/dsh-tool-fs` | `read`、`read_image` | `write`、`edit` |
-| `@moonweaveai/dsh-tool-fs-search` | `grep`、`glob` | |
-| `@moonweaveai/dsh-tool-str-replace-editor` | `view` 命令 | 其他命令 |
-| `@moonweaveai/dsh-tool-bash`、`-pwsh` 及其 `-persistent` 变体 | | 每条命令 |
-| `@moonweaveai/dsh-tool-web` | `web_search`、`web_fetch` | |
-| `@moonweaveai/dsh-tool-todo` | | `todo_write` |
-| `@moonweaveai/dsh-tool-skill` | `skill` | |
-| `@moonweaveai/dsh-experimental-tool-memory` | `memory_recall` | `memory_remember`、`memory_request_forget` |
+| `@moonweaveai/cantilune-tool-fs` | `read`、`read_image` | `write`、`edit` |
+| `@moonweaveai/cantilune-tool-fs-search` | `grep`、`glob` | |
+| `@moonweaveai/cantilune-tool-str-replace-editor` | `view` 命令 | 其他命令 |
+| `@moonweaveai/cantilune-tool-bash`、`-pwsh` 及其 `-persistent` 变体 | | 每条命令 |
+| `@moonweaveai/cantilune-tool-web` | `web_search`、`web_fetch` | |
+| `@moonweaveai/cantilune-tool-todo` | | `todo_write` |
+| `@moonweaveai/cantilune-tool-skill` | `skill` | |
+| `@moonweaveai/cantilune-experimental-tool-memory` | `memory_recall` | `memory_remember`、`memory_request_forget` |
 | `mcp:<server>` | | 每个工具；忽略服务器的只读提示 |
 | 内在读取 | `resident_charter_read` | |
 

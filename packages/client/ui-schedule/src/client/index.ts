@@ -29,21 +29,21 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
 // Type-only: the Customize page's `plugins.tab` slot and the `pluginNavigation` service.
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-ui-tool/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-client-connection/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/dsh-schedule/client'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-ui-tool/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-connection/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/cantilune-schedule/client'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { AutomationRuleRegistry } from './automation-rules.ts'
 import { createCatalogSource, type CatalogDeleteOutcome, type CatalogInjected } from './catalog-source.ts'
 import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
@@ -94,7 +94,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Active Schedule catalog copy. */
     'schedule.catalog': ScheduleCatalogKey

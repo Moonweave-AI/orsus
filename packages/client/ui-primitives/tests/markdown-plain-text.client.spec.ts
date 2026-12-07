@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractMarkdownPlainText } from '@moonweaveai/dsh-client-ui-primitives'
+import { extractMarkdownPlainText } from '@moonweaveai/cantilune-client-ui-primitives'
 
 const MARKDOWN = [
   '# Release notes',

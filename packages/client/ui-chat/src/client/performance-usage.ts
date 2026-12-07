@@ -1,6 +1,6 @@
 /** Performance detail preference, live immediately and reconciled with accepted Host settings. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ConfigForm } from '@moonweaveai/dsh-client-ui-settings/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
 import { DEFAULT_PERFORMANCE_USAGE, type ChatSettings, type PerformanceUsageMode } from '../chat-settings.ts'
 
 /** Shared live preference for the settings row and chat statistics. */

@@ -1,12 +1,12 @@
 /** The `session-tools` tab body: restore points with "revert all" and "branch from here", the artifacts list, and a side chat. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, FileTypeIcon, Modal, PathLabel, Tag } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, FileTypeIcon, Modal, PathLabel, Tag } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type {
   SessionArtifactsValue, SessionRestorePoint, SessionRestorePointsValue, SessionRestoreValue, SessionSideChatValue, SideChatId,
-} from '@moonweaveai/dsh-api-remotes/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { fileAddressFor } from '@moonweaveai/dsh-util-workspace-path'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { fileAddressFor } from '@moonweaveai/cantilune-util-workspace-path'
 import { parseSessionToolsAddress } from './session-tools.ts'
 import type { NS } from './locales.ts'
 import css from './SessionToolsTab.module.css'

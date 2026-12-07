@@ -1,10 +1,10 @@
 /**
  * ComfyUI HTTP API client: image upload, workflow submission, completion polling, output download, and cancellation.
  * Provider failures use {@link MediaError} with fixed diagnostics and protocol status codes.
- * @module @moonweaveai/dsh-experimental-media-comfyui/client
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/client
  */
 
-import { MediaError, type ProviderImageOutput } from '@moonweaveai/dsh-experimental-media'
+import { MediaError, type ProviderImageOutput } from '@moonweaveai/cantilune-experimental-media'
 import { z } from 'zod'
 import type { ComfyRequest, ComfyResponse, ComfyTransport } from './transport.ts'
 import type { Workflow } from './template.ts'

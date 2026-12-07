@@ -3,7 +3,7 @@ description: "Cantilune account authentication, model listing, and model gating.
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune-account
+# @moonweaveai/cantilune-llm-cantilune-account
 
 English | [中文](README.zh.md)
 
@@ -39,7 +39,7 @@ Offered models take the listing's name, `context_window`, input modalities, and 
 
 ```yaml
 - id: llm-cantilune-account
-  name: '@moonweaveai/dsh-llm-cantilune-account'
+  name: '@moonweaveai/cantilune-llm-cantilune-account'
   config:
     reasoningEffort: high
     modelOverrides:

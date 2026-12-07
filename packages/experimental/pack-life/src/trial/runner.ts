@@ -2,13 +2,13 @@
  * Deterministic fake-clock 14-day simulated daily-life trial runner and report formatter.
  * Exercises all life roles, duty templates, heartbeat windows and idle budgets, intervention policy and feedback
  * learning, Bills and Subscriptions ledger checks, and commerce staging/refusal under the D1 spend cap.
- * @module @moonweaveai/dsh-experimental-pack-life/trial/runner
+ * @module @moonweaveai/cantilune-experimental-pack-life/trial/runner
  */
 
-import { PROFILE_POLICY } from '@moonweaveai/dsh-experimental-browser-use-env'
-import type { AgendaClass } from '@moonweaveai/dsh-experimental-heartbeat'
-import type { HeartbeatWindow } from '@moonweaveai/dsh-experimental-resident/types'
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { PROFILE_POLICY } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { AgendaClass } from '@moonweaveai/cantilune-experimental-heartbeat'
+import type { HeartbeatWindow } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { approvalText, resolveCheckout } from '../commerce/checkout.ts'
 import { PURCHASE_CONFIRM_CLASSES } from '../commerce/controls.ts'
 import { CommerceGuard, type CommerceGuardService } from '../commerce/guard.ts'

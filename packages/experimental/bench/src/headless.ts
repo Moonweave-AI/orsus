@@ -1,7 +1,7 @@
 /**
  * Task runner over the `dsh` headless profile: runs the suite's setup script, then `dsh --profile headless --json`
  * inside the task environment, and hands the recorded Session to a keeper before the environment is destroyed.
- * @module @moonweaveai/dsh-experimental-bench/headless
+ * @module @moonweaveai/cantilune-experimental-bench/headless
  */
 
 import { z } from 'zod'

@@ -1,19 +1,19 @@
 # Keyless replay counterpart to pty.cordis.yml.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: pty
-      name: '@moonweaveai/dsh-terminal'
+      name: '@moonweaveai/cantilune-terminal'
     - id: pty-snapshot-backend
       name: './pty-snapshot-backend.mjs'
     - id: tool-terminal
-      name: '@moonweaveai/dsh-tool-terminal'
+      name: '@moonweaveai/cantilune-tool-terminal'
       config:
         maxResultBytes: 64
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official

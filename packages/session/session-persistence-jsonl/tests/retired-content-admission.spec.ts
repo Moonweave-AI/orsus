@@ -1,8 +1,8 @@
 /** Interpreted retired content must fail before migration publication or recoverable native-tail suppression. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError } from '@moonweaveai/dsh-session-persistence'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { SessionFormatUnsupportedError, SessionPersistenceCorruptionError } from '@moonweaveai/cantilune-session-persistence'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'

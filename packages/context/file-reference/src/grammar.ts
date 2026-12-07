@@ -1,7 +1,7 @@
 /**
  * Browser-safe `@file` token grammar shared by terminal and web clients.
  *
- * @module @moonweaveai/dsh-file-reference/grammar
+ * @module @moonweaveai/cantilune-file-reference/grammar
  */
 
 import type { FileReferenceCandidate } from './types.ts'

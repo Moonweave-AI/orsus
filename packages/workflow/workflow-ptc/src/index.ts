@@ -1,19 +1,19 @@
 /**
  * Workflow orchestration through the shared sandboxed Node PTC executor.
  * The VM supplies script helpers; the process applies the calling Session's file policy.
- * @module @moonweaveai/dsh-workflow-ptc
+ * @module @moonweaveai/cantilune-workflow-ptc
  */
 
 import { randomUUID } from 'node:crypto'
 import { availableParallelism } from 'node:os'
 import * as vm from 'node:vm'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-ptc-runtime'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-ptc-runtime'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import z from '@moonweaveai/schemastery'
-import WorkflowEngine, { WorkflowError, WorkflowRunId } from '@moonweaveai/dsh-workflow'
-import type { WorkflowRun, WorkflowRunInfo, WorkflowStartRequest } from '@moonweaveai/dsh-workflow'
+import WorkflowEngine, { WorkflowError, WorkflowRunId } from '@moonweaveai/cantilune-workflow'
+import type { WorkflowRun, WorkflowRunInfo, WorkflowStartRequest } from '@moonweaveai/cantilune-workflow'
 import { PtcWorkflowRun } from './host.ts'
 import { validateMeta } from './meta.ts'
 import type { WorkerInit, WorkerLimits } from './types.ts'

@@ -1,9 +1,9 @@
 /**
  * In-process read-only solver and complexity analysis tools backed by {@link AlgorithmsPackService}.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/tools
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import type { AlgorithmsPackService } from './index.ts'
 
 /** Registered tool name for parsing SAT, SMT, and MIP solver outputs. */

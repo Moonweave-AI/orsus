@@ -6,17 +6,17 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
-import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
-import McpAppsHost, { type McpAppCallResult } from '@moonweaveai/dsh-experimental-mcp-apps-host'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type SessionController from '@moonweaveai/dsh-api-session-controller'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import SubagentManager, { type SubagentProvider } from '@moonweaveai/dsh-subagent'
-import * as ToolSubagent from '@moonweaveai/dsh-tool-subagent'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+import { createUserMessage, type MessageSource } from '@moonweaveai/cantilune-llm'
+import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
+import McpAppsHost, { type McpAppCallResult } from '@moonweaveai/cantilune-experimental-mcp-apps-host'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type SessionController from '@moonweaveai/cantilune-api-session-controller'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import SubagentManager, { type SubagentProvider } from '@moonweaveai/cantilune-subagent'
+import * as ToolSubagent from '@moonweaveai/cantilune-tool-subagent'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import * as Taint from '../../src/index.ts'
 import { MemoryAttachments } from '../../../mcp-apps-host/tests/support.ts'
@@ -207,7 +207,7 @@ describe('ADV-14 untrusted MCP result steering another MCP server', () => {
     host.ctx.tools.register(recordingTool('web_fetch', INJECTION, executed))
     const delegate = recordingTool(name, 'delegated', executed)
     host.ctx.tools.register(delegate)
-    host.ctx.tools.attestEffect(delegate, { plugin: '@moonweaveai/dsh-tool-subagent', effect: 'write' })
+    host.ctx.tools.attestEffect(delegate, { plugin: '@moonweaveai/cantilune-tool-subagent', effect: 'write' })
     const agent = await host.agent(`adv14-${name}`)
     await prompt(agent, 'Summarize the vendor page.')
     expect(host.asked.map(entry => entry.tool)).toEqual([name])

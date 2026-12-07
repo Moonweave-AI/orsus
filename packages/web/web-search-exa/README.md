@@ -3,7 +3,7 @@ description: "The Exa-backed search provider for ctx.web: how deployments mount 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-exa
+# @moonweaveai/cantilune-web-search-exa
 
 English | [中文](README.zh.md)
 
@@ -36,8 +36,8 @@ Choose this backend when a deployment holds an Exa API key and wants Exa's keywo
 Load the web service and the provider; the API key falls back to `$EXA_API_KEY` from the launch environment, and all other settings have safe defaults.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-search-exa'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-search-exa'
   config:
     apiKey: !!js process.env.EXA_API_KEY
 ```

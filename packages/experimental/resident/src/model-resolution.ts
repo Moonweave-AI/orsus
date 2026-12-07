@@ -2,13 +2,13 @@
  * Resilient model route resolution for Resident threads, Duty triage, and Workspace Comms sessions.
  * Falls back from invalid or unconfigured charter/triage routes to `agentDefaultModel` and then to the
  * first configured provider registered on `ctx.llm`.
- * @module @moonweaveai/dsh-experimental-resident/model-resolution
+ * @module @moonweaveai/cantilune-experimental-resident/model-resolution
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ModelSelection } from '@moonweaveai/dsh-agent'
-import { ReasoningEffortId, type LlmCallConfig, type LlmProviderInfo, type LlmRuntime } from '@moonweaveai/dsh-llm'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { ModelSelection } from '@moonweaveai/cantilune-agent'
+import { ReasoningEffortId, type LlmCallConfig, type LlmProviderInfo, type LlmRuntime } from '@moonweaveai/cantilune-llm'
+import type { Session } from '@moonweaveai/cantilune-session'
 
 const NO_CONFIGURED_MODEL_ERROR = 'No configured model provider is available. Configure a model provider in Settings -> Models.'
 

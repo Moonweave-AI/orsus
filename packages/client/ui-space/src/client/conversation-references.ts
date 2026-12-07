@@ -1,11 +1,11 @@
 /** Workspace references share one URL identity across editor chips, prompts, and history. */
-import type { InputTriggerSource } from '@moonweaveai/dsh-client-ui-input-trigger/client'
+import type { InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import type { DraftReference, UserTextRule } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/dsh-api-space-controller/types'
-import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/dsh-space/references'
+import type { DraftReference, UserTextRule } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SpaceReferenceCandidatesValue, SpaceResolvedContentReference } from '@moonweaveai/cantilune-api-space-controller/types'
+import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface UserTextDataMap {
     /** A portable workspace destination, resolved again under the current reader's authority. */
     'workspace-content': { readonly url: string; readonly label: string; readonly appearance: 'session' | 'file' | 'folder' }

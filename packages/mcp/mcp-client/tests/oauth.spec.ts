@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
   type McpOAuthOptions, type McpOAuthRecord, type McpOAuthStore,
-} from '@moonweaveai/dsh-mcp-client'
+} from '@moonweaveai/cantilune-mcp-client'
 
 const servers: Server[] = []
 afterEach(async () => { await Promise.all(servers.splice(0).map(server => new Promise(resolve => server.close(resolve)))) })

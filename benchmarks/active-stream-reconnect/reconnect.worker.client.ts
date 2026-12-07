@@ -1,8 +1,8 @@
 /** Compiled production Client fold for a reconnect during a long Assistant attempt. */
 import { performance } from 'node:perf_hooks'
-import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm/assistant-stream'
-import { LlmAttemptId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionAssistantStreamBaseline } from '@moonweaveai/dsh-api-session-controller/types'
+import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
+import { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionAssistantStreamBaseline } from '@moonweaveai/cantilune-api-session-controller/types'
 // The Client implementation has no plain-Node export; only this adapter is bundled.
 import { ClientAssistantStream } from '../../packages/api/session-controller/src/client/sessions/assistant-stream.ts'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
@@ -18,7 +18,7 @@ export interface ReconnectReport {
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/dsh-llm/assistant-stream': import.meta.resolve('@moonweaveai/dsh-llm/assistant-stream'),
+  '@moonweaveai/cantilune-llm/assistant-stream': import.meta.resolve('@moonweaveai/cantilune-llm/assistant-stream'),
 })
 const deltas = 100000
 const accumulator = new AssistantStreamAccumulator()

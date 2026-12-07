@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-settings",
+  "name": "@moonweaveai/cantilune-client-ui-settings",
   "description": "Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,10 +26,10 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes"
+        "@moonweaveai/cantilune-api-remotes"
       ],
       "platform": "web"
     }
@@ -44,13 +44,13 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
     "react": "^18.2.0",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "files": [
     "locale/*.json",

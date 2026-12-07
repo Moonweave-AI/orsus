@@ -1,7 +1,7 @@
 /** Catalog query states shared by the task list, the detail, and the task tab. */
 import type { ReactNode } from 'react'
-import { Button, IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, IconWarningOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './TaskManagerPage.module.css'
 
 /** Props of the catalog states: query state, shown content, and the retry action. */

@@ -6,7 +6,7 @@ import type { CommitmentCandidateRef, CommitmentRecord } from './commitments-typ
 import type { VerifiedCommitmentEvidence } from './commitment-evidence.ts'
 import { CommitmentPromotionRefused } from './errors.ts'
 import type { ApprovalRef, MemberRef, PageRef, ResidentId, ResidentView } from './types.ts'
-import type { SessionSeq } from '@moonweaveai/dsh-session'
+import type { SessionSeq } from '@moonweaveai/cantilune-session'
 import type { CommitmentLedger } from './commitments.ts'
 
 /** Host-provided checks that an editor approval and a recipient belong to the resident's Space. */

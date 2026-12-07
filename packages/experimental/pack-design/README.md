@@ -3,7 +3,7 @@ description: "Domain pack design: Penpot MCP wiring, media/render/look atoms, W3
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-design
+# @moonweaveai/cantilune-experimental-pack-design
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack design. The package bundles a profile overlay (`cordis.patch.yml`), 
 
 ### When to choose it
 
-Choose this pack for agents that create brand visuals, W3C DTCG design token systems, accessible color palettes, HTML prototypes verified through `render` and `look`, SVG icon sets, or styled slide decks and documents. Apply `cordis.patch.yml` to an agent profile to wire `@moonweaveai/dsh-experimental-pack-design`, `@moonweaveai/dsh-experimental-media`, `@moonweaveai/dsh-experimental-render`, and the self-hostable Penpot MCP client; Figma MCP remains `disabled: true` by default until the owner confirms Dev seats (D10). List `@moonweaveai/dsh-experimental-pack-design/suite` in the `suites` of `@moonweaveai/dsh-experimental-bench` to measure the pack.
+Choose this pack for agents that create brand visuals, W3C DTCG design token systems, accessible color palettes, HTML prototypes verified through `render` and `look`, SVG icon sets, or styled slide decks and documents. Apply `cordis.patch.yml` to an agent profile to wire `@moonweaveai/cantilune-experimental-pack-design`, `@moonweaveai/cantilune-experimental-media`, `@moonweaveai/cantilune-experimental-render`, and the self-hostable Penpot MCP client; Figma MCP remains `disabled: true` by default until the owner confirms Dev seats (D10). List `@moonweaveai/cantilune-experimental-pack-design/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to measure the pack.
 
 ### Capability table
 

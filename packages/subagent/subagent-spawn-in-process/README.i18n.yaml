@@ -5,75 +5,75 @@
 /:
   en: d510765ec1bebc28
   zh: 35efb9f71f05f326
-/moonweaveai-dsh-subagent-spawn-in-process:
-  en: 9325093b09a4088d
-  zh: 13e63d1df9dbbd6d
-/moonweaveai-dsh-subagent-spawn-in-process/summary:
+/moonweaveai-cantilune-subagent-spawn-in-process:
+  en: 8dc0e29081eac0aa
+  zh: b93f62734d3f9709
+/moonweaveai-cantilune-subagent-spawn-in-process/summary:
   en: 84d0a0acfc4251fe
   zh: 8480ddf68e377522
-/moonweaveai-dsh-subagent-spawn-in-process/table-of-contents:
+/moonweaveai-cantilune-subagent-spawn-in-process/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-subagent-spawn-in-process/use-this-package:
+/moonweaveai-cantilune-subagent-spawn-in-process/use-this-package:
   en: ca895c3af2ec6371
   zh: 51dbe9e2fa79de30
-/moonweaveai-dsh-subagent-spawn-in-process/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-subagent-spawn-in-process/use-this-package/when-to-choose-it:
   en: 5f14443940e59bb5
   zh: 3e8610aec21c55e8
-/moonweaveai-dsh-subagent-spawn-in-process/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-subagent-spawn-in-process/use-this-package/minimal-configuration:
   en: f0f3119214a4dd70
   zh: 3fffafa09749222e
-/moonweaveai-dsh-subagent-spawn-in-process/use-this-package/what-a-delegation-does:
+/moonweaveai-cantilune-subagent-spawn-in-process/use-this-package/what-a-delegation-does:
   en: 0c90404ed53cf451
   zh: 161e38b7d7c10182
-/moonweaveai-dsh-subagent-spawn-in-process/understand-the-implementation:
+/moonweaveai-cantilune-subagent-spawn-in-process/understand-the-implementation:
   en: 7f34637751939818
   zh: 2937553168e1aee5
-/moonweaveai-dsh-subagent-spawn-in-process/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-subagent-spawn-in-process/understand-the-implementation/design-concept:
   en: a5b418fb260e2b9f
   zh: 06dd949e350e9585
-/moonweaveai-dsh-subagent-spawn-in-process/understand-the-implementation/source-map:
+/moonweaveai-cantilune-subagent-spawn-in-process/understand-the-implementation/source-map:
   en: b7c55a4bff3ae1f0
   zh: 9d0f514f433250c6
-/moonweaveai-dsh-subagent-spawn-in-process/understand-the-implementation/run-flow:
+/moonweaveai-cantilune-subagent-spawn-in-process/understand-the-implementation/run-flow:
   en: 5f07f1044bf7c370
   zh: d31a485a3e333500
-/moonweaveai-dsh-subagent-spawn-in-process/understand-the-implementation/ownership-and-scope:
+/moonweaveai-cantilune-subagent-spawn-in-process/understand-the-implementation/ownership-and-scope:
   en: 1288272d1eabfdc1
   zh: 6efde7517f434179
-/moonweaveai-dsh-subagent-spawn-in-process/further-exploration:
+/moonweaveai-cantilune-subagent-spawn-in-process/further-exploration:
   en: 3533f14852249c77
   zh: db28c2fffa958eca
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/child-agent-request:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/child-agent-request:
   en: 05e6180f1498fdf9
   zh: 2b05d2b97bfa67da
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/child-agent-request/what-the-model-sees:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/child-agent-request/what-the-model-sees:
   en: c9dfab9a4d363fed
   zh: 6cb3b0914ccb73e2
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/child-agent-request/token-effect:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/child-agent-request/token-effect:
   en: eb373a4b35a4b548
   zh: 9537d0e466e8bcd9
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/child-agent-request/kv-cache-effect:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/child-agent-request/kv-cache-effect:
   en: 6da85bad412c741e
   zh: c9af9fd1b4e7eed2
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly:
   en: 75d061c2151624a7
   zh: 71e58e020b60ff90
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/what-the-model-sees:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/what-the-model-sees:
   en: caf11edef2516b8c
   zh: 25bcb16cceaad06d
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/token-effect:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/token-effect:
   en: ff8045aa0f466c2a
   zh: e38fc5c6af2ce076
-/moonweaveai-dsh-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/kv-cache-effect:
+/moonweaveai-cantilune-subagent-spawn-in-process/model-experience/parent-tool-result-indirectly/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: 3d6bc05b9eadfbc2
-/moonweaveai-dsh-subagent-spawn-in-process/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-subagent-spawn-in-process/known-limitations-and-deferred-work:
   en: 0c0b19dc1ccec027
   zh: a7799c516dc3b034
-/moonweaveai-dsh-subagent-spawn-in-process/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-subagent-spawn-in-process/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

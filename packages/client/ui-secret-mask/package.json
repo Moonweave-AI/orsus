@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-secret-mask",
+  "name": "@moonweaveai/cantilune-client-ui-secret-mask",
   "description": "Web display masking for recognized credentials in sent user text",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,12 +26,12 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-conversation",
-        "@moonweaveai/dsh-client-ui-renderer"
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-conversation",
+        "@moonweaveai/cantilune-client-ui-renderer"
       ],
       "platform": "web"
     }
@@ -46,11 +46,11 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
     "react": "^18.2.0"
   },
   "files": [

@@ -2,7 +2,7 @@
 /** Structured draft import, persistence, and reference restoration through the real input shell. */
 import { setImmediate } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { $getRoot, $nodesOfType, REDO_COMMAND, UNDO_COMMAND } from 'lexical'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { DraftReference, DraftSnapshot, Occurrence } from '../src/client/contract/draft-editor.ts'

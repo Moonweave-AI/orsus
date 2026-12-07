@@ -1,13 +1,13 @@
 /**
- * Hard trading and money-movement barrier for `@moonweaveai/dsh-experimental-pack-finance`.
+ * Hard trading and money-movement barrier for `@moonweaveai/cantilune-experimental-pack-finance`.
  * Refuses exchange or broker credentials that grant trading, withdrawal, transfer, margin, or write
  * permissions at plugin load (`FINANCE_TRADING_KEY_REFUSED`), classifies `trade`, `payment`, and `transfer`
  * strictly as Stage 2 `never`-class actions on `ctx.autonomy`, and enforces a hard `tools/pre-execute` denial.
- * @module @moonweaveai/dsh-experimental-pack-finance/safety/guard
+ * @module @moonweaveai/cantilune-experimental-pack-finance/safety/guard
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/dsh-experimental-autonomy'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
 import { PackFinanceError } from '../errors.ts'
 
 /** Stage 2 `never`-class finance actions that no charter level, approval, or permission mode may allow. */

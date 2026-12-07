@@ -9,17 +9,17 @@ import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import * as yaml from 'js-yaml'
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+} from '@moonweaveai/cantilune-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 import * as codex from '../src/index.ts'
 import {
   CODEX_PERMISSION_MODES,
@@ -369,11 +369,11 @@ describe('task admission and package contracts', () => {
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(manifest.files).toContain('cordis.patch.yml')
     expect(manifest.dependencies).toHaveProperty(
-      '@moonweaveai/dsh-sdk-protocol',
+      '@moonweaveai/cantilune-sdk-protocol',
       'workspace:*',
     )
     expect(manifest.dependencies).toHaveProperty('@openai/codex', CODEX_VERSION)
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/dsh-subagent-claude-code')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-claude-code')
 
     const codexPackageJson = fileURLToPath(import.meta.resolve('@openai/codex/package.json'))
     const codexManifest = JSON.parse(readFileSync(codexPackageJson, 'utf8')) as {
@@ -407,12 +407,12 @@ describe('task admission and package contracts', () => {
 
     const parsed = yaml.load(readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'))
     expect(parsed).toEqual([{ insert: [
-      { id: 'subagent-codex', name: '@moonweaveai/dsh-subagent-codex' },
-      { id: 'tool-subagent-codex', name: '@moonweaveai/dsh-tool-subagent', config: {
+      { id: 'subagent-codex', name: '@moonweaveai/cantilune-subagent-codex' },
+      { id: 'tool-subagent-codex', name: '@moonweaveai/cantilune-tool-subagent', config: {
         provider: 'codex', toolName: 'subagent_codex', maxDepth: 'provider-managed',
       } },
     ] }])
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/dsh-tool-subagent', 'workspace:*')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-tool-subagent', 'workspace:*')
   })
 
   it('accepts one or more text blocks and rejects empty or non-text tasks', () => {

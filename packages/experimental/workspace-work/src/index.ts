@@ -1,7 +1,7 @@
 /**
  * Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks, with the lab's
  * actions on them. The kinds register with `ctx.workspaceDomain`, so the `workspace` Remote serves them.
- * @module @moonweaveai/dsh-experimental-workspace-work
+ * @module @moonweaveai/cantilune-experimental-workspace-work
  */
 
 import { randomUUID } from 'node:crypto'
@@ -10,9 +10,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/dsh-util-time'
-import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/dsh-experimental-workspace-domain'
-import type {} from '@moonweaveai/dsh-storage-domain'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
+import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/cantilune-storage-domain'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
 import { registerProjects } from './projects.ts'
@@ -220,7 +220,7 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
   }
   const ensuredSync = spaceRoot?.resolveDirSync?.(spaceId, { createIfMissing: true })
   if (ensuredSync !== undefined) return { cwd: ensuredSync }
-  const dshHome = process.env['DSH_HOME']?.trim() || join(homedir(), '.dsh')
+  const dshHome = process.env['CANTILUNE_HOME']?.trim() || process.env['DSH_HOME']?.trim() || join(homedir(), '.cantilune')
   const dir = join(dshHome, 'workspaces', sanitizeSpaceSegment(spaceId))
   mkdirSync(dir, { recursive: true })
   return { cwd: dir }

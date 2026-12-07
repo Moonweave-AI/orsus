@@ -3,14 +3,14 @@
  * configured root — a whole-unit file (`single` layout) or one document per
  * record (`per-record` layout), published by atomic rewrite. Registers as
  * backend `json` on the storage hub.
- * @module @moonweaveai/dsh-storage-json
+ * @module @moonweaveai/cantilune-storage-json
  */
 
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@moonweaveai/dsh-storage'
-import type { KvFacet, KvMigration, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
+import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@moonweaveai/cantilune-storage'
+import type { KvFacet, KvMigration, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/cantilune-storage'
 import { openSingleUnit } from './single-unit.ts'
 import { openPerRecordUnit } from './per-record-unit.ts'
 

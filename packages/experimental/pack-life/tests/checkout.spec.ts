@@ -1,7 +1,7 @@
 /** The checkout handoff: validation, approval text, and the gate. */
 
 import { describe, expect, it } from 'vitest'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 import { approvalText, resolveCheckout } from '../src/commerce/checkout.ts'
 import { boot, textOf } from './host.ts'
 import { resolved } from './helpers.ts'

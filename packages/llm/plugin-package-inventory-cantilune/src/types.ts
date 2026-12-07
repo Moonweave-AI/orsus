@@ -12,7 +12,7 @@ export interface CantilunePluginPackageInventoryExtension {
   readonly packages: readonly CantilunePluginPackageIdentity[]
 }
 
-declare module '@moonweaveai/dsh-cantilune-llm-api-extensions/types' {
+declare module '@moonweaveai/cantilune-cantilune-llm-api-extensions/types' {
   interface CantiluneLlmApiExtensionMap {
     dsh_plugin_packages: CantilunePluginPackageInventoryExtension
   }

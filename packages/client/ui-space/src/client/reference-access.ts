@@ -1,5 +1,5 @@
 /** Stable authorization inputs for previews of original workspace content. */
-import type { SpaceSnapshot } from '@moonweaveai/dsh-space/types'
+import type { SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
 
 const accessReasons: ReadonlySet<string> = new Set([
   'grant', 'grant-revoked', 'member', 'member-role', 'settings', 'audience',

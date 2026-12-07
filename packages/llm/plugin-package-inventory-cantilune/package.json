@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-plugin-package-inventory-cantilune",
+  "name": "@moonweaveai/cantilune-plugin-package-inventory-cantilune",
   "description": "Active Loader-backed plugin package inventory for official Cantilune LLM API requests",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,32 +34,32 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-agent-preset-registry": {
+    "@moonweaveai/cantilune-agent-preset-registry": {
       "optional": true
     }
   },
   "devDependencies": {
-    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*"
   }
 }

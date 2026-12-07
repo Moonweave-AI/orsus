@@ -30,7 +30,7 @@ function declaration(
   fields: Partial<Omit<ClientDeclaration, 'name' | 'manifest'>> = {},
 ): ClientDeclaration {
   return {
-    name: short.startsWith('@') ? short : '@moonweaveai/dsh-client-' + short,
+    name: short.startsWith('@') ? short : '@moonweaveai/cantilune-client-' + short,
     manifest: 'packages/client/' + short.replace(/^.*\//, '') + '/package.json',
     dynamic: true,
     external: [],
@@ -96,34 +96,34 @@ describe('source package uses', () => {
 
   it('counts type imports, module augmentations, dynamic imports, and JSX', () => {
     const uses = collectSourcePackageUses('feature.tsx', [
-      "import type { A } from '@moonweaveai/dsh-a/subpath'",
-      "declare module '@moonweaveai/dsh-client-ui-slots' {}",
-      "const load = () => import('@moonweaveai/dsh-b/remote')",
+      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
+      "declare module '@moonweaveai/cantilune-client-ui-slots' {}",
+      "const load = () => import('@moonweaveai/cantilune-b/remote')",
       'export const view = <div />',
       "export type { Local } from './local.ts'",
     ].join('\n'))
 
     expect([...uses].sort()).toEqual([
-      '@moonweaveai/dsh-a',
-      '@moonweaveai/dsh-b',
-      '@moonweaveai/dsh-client-ui-slots',
+      '@moonweaveai/cantilune-a',
+      '@moonweaveai/cantilune-b',
+      '@moonweaveai/cantilune-client-ui-slots',
       'react',
     ])
     expect([...collectRuntimeSourcePackageUses('feature.tsx', [
-      "import type { A } from '@moonweaveai/dsh-a/subpath'",
-      "declare module '@moonweaveai/dsh-client-ui-slots' {}",
-      "const load = () => import('@moonweaveai/dsh-b')",
+      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
+      "declare module '@moonweaveai/cantilune-client-ui-slots' {}",
+      "const load = () => import('@moonweaveai/cantilune-b')",
       'export const view = <div />',
     ].join('\n'))].sort()).toEqual([
-      '@moonweaveai/dsh-b',
+      '@moonweaveai/cantilune-b',
       'react',
     ])
     expect([...collectRuntimeSourceSpecifiers('feature.tsx', [
-      "import type { A } from '@moonweaveai/dsh-a/subpath'",
-      "const load = () => import('@moonweaveai/dsh-b/remote')",
+      "import type { A } from '@moonweaveai/cantilune-a/subpath'",
+      "const load = () => import('@moonweaveai/cantilune-b/remote')",
       'export const view = <div />',
     ].join('\n'))].sort()).toEqual([
-      '@moonweaveai/dsh-b/remote',
+      '@moonweaveai/cantilune-b/remote',
       'react',
     ])
     expect([...collectLocalSourceSpecifiers('feature.ts', [
@@ -132,7 +132,7 @@ describe('source package uses', () => {
       "const load = () => import('./lazy.ts')",
       "const legacy = require('./legacy.ts')",
       "declare module './augmentation.ts' {}",
-      "import '@moonweaveai/dsh-a'",
+      "import '@moonweaveai/cantilune-a'",
     ].join('\n'))].sort()).toEqual([
       './lazy.ts',
       './legacy.ts',
@@ -179,7 +179,7 @@ describe('package modes', () => {
       parserPreloadIds: [],
     }))).toEqual([
       'packages/client/web/src/platform.ts: parser-preloaded external '
-      + '"@moonweaveai/dsh-client-bootstrap/client" has no matching PARSER_PRELOAD_IDS row in '
+      + '"@moonweaveai/cantilune-client-bootstrap/client" has no matching PARSER_PRELOAD_IDS row in '
       + 'packages/client/modules/src/index.ts',
     ])
   })
@@ -188,57 +188,57 @@ describe('package modes', () => {
 describe('module requests', () => {
   it('rejects runtime requests from one client feature package to another dynamic row', () => {
     const ui = declaration('ui', {
-      external: ['@moonweaveai/dsh-client-slots/client'],
+      external: ['@moonweaveai/cantilune-client-slots/client'],
       runtimeSourceUses: {
-        '@moonweaveai/dsh-client-slots': ['packages/client/ui/src/client/index.ts'],
+        '@moonweaveai/cantilune-client-slots': ['packages/client/ui/src/client/index.ts'],
       },
     })
     const slots = declaration('slots')
     expect(collectClientPackageViolations(facts([], { declarations: [ui, slots] }))).toEqual([
       ui.manifest + ': client feature package requests runtime external '
-      + '"@moonweaveai/dsh-client-slots/client"; import shared types only or call an injected Cordis service',
+      + '"@moonweaveai/cantilune-client-slots/client"; import shared types only or call an injected Cordis service',
     ])
   })
 
   it('rejects stale externals and accepts a runtime import outside client feature packages', () => {
     const gateway = {
-      ...declaration('@moonweaveai/dsh-api-gateway'), manifest: 'packages/api/gateway/package.json',
+      ...declaration('@moonweaveai/cantilune-api-gateway'), manifest: 'packages/api/gateway/package.json',
     }
-    const stale = { ...declaration('@moonweaveai/dsh-api-stale', {
-      external: ['@moonweaveai/dsh-api-gateway/client'],
+    const stale = { ...declaration('@moonweaveai/cantilune-api-stale', {
+      external: ['@moonweaveai/cantilune-api-gateway/client'],
     }), manifest: 'packages/api/stale/package.json' }
-    const live = { ...declaration('@moonweaveai/dsh-api-live', {
-      external: ['@moonweaveai/dsh-api-gateway/client'],
+    const live = { ...declaration('@moonweaveai/cantilune-api-live', {
+      external: ['@moonweaveai/cantilune-api-gateway/client'],
       runtimeSourceUses: {
-        '@moonweaveai/dsh-api-gateway': ['packages/api/live/src/client/index.ts'],
+        '@moonweaveai/cantilune-api-gateway': ['packages/api/live/src/client/index.ts'],
       },
       runtimeSourceSpecifiers: {
-        '@moonweaveai/dsh-api-gateway/client': ['packages/api/live/src/client/index.ts'],
+        '@moonweaveai/cantilune-api-gateway/client': ['packages/api/live/src/client/index.ts'],
       },
     }), manifest: 'packages/api/live/package.json' }
     expect(collectClientPackageViolations(facts([], {
       declarations: [gateway, stale, live],
     }))).toEqual([
-      stale.manifest + ': dsh.client.external "@moonweaveai/dsh-api-gateway/client"'
+      stale.manifest + ': dsh.client.external "@moonweaveai/cantilune-api-gateway/client"'
       + ' has no runtime import or re-export in production source; remove the stale declaration',
     ])
   })
 
   it('requires the exact external subpath to be imported at runtime', () => {
     const gateway = {
-      ...declaration('@moonweaveai/dsh-api-gateway'), manifest: 'packages/api/gateway/package.json',
+      ...declaration('@moonweaveai/cantilune-api-gateway'), manifest: 'packages/api/gateway/package.json',
     }
-    const subject = { ...declaration('@moonweaveai/dsh-api-session-controller', {
-      external: ['@moonweaveai/dsh-api-gateway/client'],
+    const subject = { ...declaration('@moonweaveai/cantilune-api-session-controller', {
+      external: ['@moonweaveai/cantilune-api-gateway/client'],
       runtimeSourceUses: {
-        '@moonweaveai/dsh-api-gateway': ['packages/api/session-controller/src/client/index.ts'],
+        '@moonweaveai/cantilune-api-gateway': ['packages/api/session-controller/src/client/index.ts'],
       },
       runtimeSourceSpecifiers: {
-        '@moonweaveai/dsh-api-gateway/remote': ['packages/api/session-controller/src/client/index.ts'],
+        '@moonweaveai/cantilune-api-gateway/remote': ['packages/api/session-controller/src/client/index.ts'],
       },
     }), manifest: 'packages/api/session-controller/package.json' }
     expect(collectClientPackageViolations(facts([], { declarations: [gateway, subject] }))).toEqual([
-      subject.manifest + ': dsh.client.external "@moonweaveai/dsh-api-gateway/client"'
+      subject.manifest + ': dsh.client.external "@moonweaveai/cantilune-api-gateway/client"'
       + ' has no runtime import or re-export in production source; remove the stale declaration',
     ])
   })
@@ -255,8 +255,8 @@ describe('module requests', () => {
 
   it('rejects duplicates, empty values, self-requests, and missing suppliers', () => {
     const ui = declaration('ui', {
-      external: ['', '@moonweaveai/dsh-client-ui', '@moonweaveai/dsh-missing', '@moonweaveai/dsh-missing'],
-      inject: ['', '@moonweaveai/dsh-a', '@moonweaveai/dsh-a'],
+      external: ['', '@moonweaveai/cantilune-client-ui', '@moonweaveai/cantilune-missing', '@moonweaveai/cantilune-missing'],
+      inject: ['', '@moonweaveai/cantilune-a', '@moonweaveai/cantilune-a'],
     })
     const found = collectClientPackageViolations(facts([], { declarations: [ui] }))
     expect(found).toHaveLength(6)
@@ -267,17 +267,17 @@ describe('module requests', () => {
   })
 
   it('rejects synchronous module-request cycles but ignores inject cycles', () => {
-    const a = { ...declaration('@moonweaveai/dsh-api-a', {
-      external: ['@moonweaveai/dsh-api-b'],
-      inject: ['@moonweaveai/dsh-api-b'],
-      runtimeSourceUses: { '@moonweaveai/dsh-api-b': ['packages/api/a/src/client.ts'] },
-      runtimeSourceSpecifiers: { '@moonweaveai/dsh-api-b': ['packages/api/a/src/client.ts'] },
+    const a = { ...declaration('@moonweaveai/cantilune-api-a', {
+      external: ['@moonweaveai/cantilune-api-b'],
+      inject: ['@moonweaveai/cantilune-api-b'],
+      runtimeSourceUses: { '@moonweaveai/cantilune-api-b': ['packages/api/a/src/client.ts'] },
+      runtimeSourceSpecifiers: { '@moonweaveai/cantilune-api-b': ['packages/api/a/src/client.ts'] },
     }), manifest: 'packages/api/a/package.json' }
-    const b = { ...declaration('@moonweaveai/dsh-api-b', {
-      external: ['@moonweaveai/dsh-api-a'],
-      inject: ['@moonweaveai/dsh-api-a'],
-      runtimeSourceUses: { '@moonweaveai/dsh-api-a': ['packages/client/b/src/client.ts'] },
-      runtimeSourceSpecifiers: { '@moonweaveai/dsh-api-a': ['packages/client/b/src/client.ts'] },
+    const b = { ...declaration('@moonweaveai/cantilune-api-b', {
+      external: ['@moonweaveai/cantilune-api-a'],
+      inject: ['@moonweaveai/cantilune-api-a'],
+      runtimeSourceUses: { '@moonweaveai/cantilune-api-a': ['packages/client/b/src/client.ts'] },
+      runtimeSourceSpecifiers: { '@moonweaveai/cantilune-api-a': ['packages/client/b/src/client.ts'] },
     }), manifest: 'packages/api/b/package.json' }
     const found = collectClientPackageViolations(facts([], { declarations: [a, b] }))
     expect(found).toHaveLength(1)
@@ -312,18 +312,18 @@ describe('manifest declarations', () => {
     const root = mkdtempSync(join(tmpdir(), 'client-packages-fix-'))
     roots.push(root)
     const subject = pkg('feature', {
-      external: ['', 'react', '@moonweaveai/dsh-client-feature', '@moonweaveai/dsh-missing'],
-      inject: ['', '@moonweaveai/dsh-agent', '@moonweaveai/dsh-agent'],
+      external: ['', 'react', '@moonweaveai/cantilune-client-feature', '@moonweaveai/cantilune-missing'],
+      inject: ['', '@moonweaveai/cantilune-agent', '@moonweaveai/cantilune-agent'],
       sourceUses: {
-        '@moonweaveai/dsh-agent': ['packages/client/feature/src/index.ts'],
-        '@moonweaveai/dsh-client-ui-slots': ['packages/client/feature/src/view.tsx'],
+        '@moonweaveai/cantilune-agent': ['packages/client/feature/src/index.ts'],
+        '@moonweaveai/cantilune-client-ui-slots': ['packages/client/feature/src/view.tsx'],
       },
       dependencies: {
         [CORDIS]: 'workspace:^',
-        '@moonweaveai/dsh-agent': 'workspace:*',
+        '@moonweaveai/cantilune-agent': 'workspace:*',
       },
       peerDependencies: {
-        '@moonweaveai/dsh-client-ui-slots': 'workspace:^',
+        '@moonweaveai/cantilune-client-ui-slots': 'workspace:^',
         '@moonweaveai/cordis-plugin-loader': 'workspace:^',
       },
       devDependencies: {},
@@ -353,8 +353,8 @@ describe('manifest declarations', () => {
       devDependencies: Record<string, string>
     }
     expect(fixed.dsh.client).toMatchObject({
-      external: ['@moonweaveai/dsh-missing'],
-      inject: ['@moonweaveai/dsh-agent'],
+      external: ['@moonweaveai/cantilune-missing'],
+      inject: ['@moonweaveai/cantilune-agent'],
     })
     expect(fixed.dependencies).toEqual(subject.dependencies)
     expect(fixed.peerDependencies).toEqual(subject.peerDependencies)

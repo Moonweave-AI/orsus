@@ -4,10 +4,10 @@
  * (`write-domain` or `read`), while classifying physical flashing over USB, serial, or JTAG
  * (`openocd`, `esptool`, `dfu-util`, `stm32flash`, `west flash`, `pio run -t upload`, `hardware_flash`)
  * as `hardware-flash` requiring per-Session human approval through `ctx.autonomy`.
- * @module @moonweaveai/dsh-experimental-pack-hardware/safety
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/safety
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/dsh-experimental-autonomy'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
 import type { ResolvedConfig } from './config.ts'
 
 /** High-level hardware execution target classification. */

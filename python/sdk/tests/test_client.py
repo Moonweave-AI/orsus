@@ -965,10 +965,10 @@ def test_public_signatures_omit_unsupported_wire_parameters() -> None:
     assert "reasoning_effort" in inspect.signature(HarnessClient.initialize).parameters
     assert "client_name" not in HarnessConfig.__dataclass_fields__
     assert "client_version" not in HarnessConfig.__dataclass_fields__
-    assert {"dsh_bin", "profile", "patches", "dsh_home"} <= set(
+    assert {"cantilune_bin", "dsh_bin", "profile", "patches", "cantilune_home", "dsh_home"} <= set(
         CantiluneHarnessConfig.__dataclass_fields__
     )
-    assert {"dsh_bin", "profile", "patches", "dsh_home"} <= set(
+    assert {"cantilune_bin", "dsh_bin", "profile", "patches", "cantilune_home", "dsh_home"} <= set(
         HarnessConfig.__dataclass_fields__
     )
     assert "initialize_timeout_seconds" in CantiluneHarnessConfig.__dataclass_fields__
@@ -1084,6 +1084,7 @@ import sys
 
 json.dump({
     "argv": sys.argv[1:],
+    "CANTILUNE_HOME": os.environ.get("CANTILUNE_HOME"),
     "DSH_HOME": os.environ.get("DSH_HOME"),
     "DSH_CORDIS_CONFIG": os.environ.get("DSH_CORDIS_CONFIG"),
 }, open(os.environ["ENV_DUMP"], "w"))
@@ -1133,6 +1134,7 @@ def test_client_default_launch_uses_bundled_dsh_sdk_profile_and_explicit_home(
     assert init.serverInfo.name == "bundled-runtime"
     assert json.loads(env_dump.read_text()) == {
         "argv": ["--profile", "sdk", "--patch", str(patch)],
+        "CANTILUNE_HOME": str(home),
         "DSH_HOME": str(home),
         "DSH_CORDIS_CONFIG": None,
     }
@@ -1144,6 +1146,7 @@ def test_client_accepts_explicit_environment_dsh_home(
     env_dump = tmp_path / "env.json"
     home = tmp_path / "environment-home"
     _install_fake_bundled_dsh(tmp_path, monkeypatch)
+    monkeypatch.delenv("CANTILUNE_HOME", raising=False)
 
     with HarnessClient(
         HarnessConfig(profile="custom", env={"ENV_DUMP": str(env_dump), "DSH_HOME": str(home)})
@@ -1152,6 +1155,7 @@ def test_client_accepts_explicit_environment_dsh_home(
 
     assert json.loads(env_dump.read_text()) == {
         "argv": ["--profile", "custom"],
+        "CANTILUNE_HOME": str(home),
         "DSH_HOME": str(home),
         "DSH_CORDIS_CONFIG": None,
     }
@@ -1161,9 +1165,10 @@ def test_client_rejects_an_implicit_default_dsh_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _install_fake_bundled_dsh(tmp_path, monkeypatch)
+    monkeypatch.delenv("CANTILUNE_HOME", raising=False)
     monkeypatch.delenv("DSH_HOME", raising=False)
 
-    with pytest.raises(ValueError, match="explicit dsh_home or non-empty DSH_HOME"):
+    with pytest.raises(ValueError, match="explicit cantilune_home"):
         HarnessClient(HarnessConfig(env={})).start()
 
 

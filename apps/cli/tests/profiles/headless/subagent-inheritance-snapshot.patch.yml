@@ -27,7 +27,7 @@
 
 - insert:
     - id: replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
 
     - id: await-subagents
       name: '../../../../../packages/test-support/session-snapshot/tests/fixtures/subagent-settlement-barrier.ts'

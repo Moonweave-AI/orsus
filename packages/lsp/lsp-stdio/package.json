@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-lsp-stdio",
+  "name": "@moonweaveai/cantilune-lsp-stdio",
   "description": "Generic stdio language-server provider for the Cantilune LSP capability seam (ctx.lsp) — spawns configured servers, translates JSON-RPC, and serves transient-open goToDefinition/findReferences/goToImplementation/hover queries in the host filesystem namespace",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,27 +28,27 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-lsp": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-lsp": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-lsp": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-fs-local": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-lsp": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "typescript": "^6.0.3",
     "typescript-language-server": "^5.0.0"
   }

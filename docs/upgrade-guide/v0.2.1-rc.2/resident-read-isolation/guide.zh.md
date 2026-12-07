@@ -15,5 +15,5 @@ description: "常驻会话不再能读取 Harness 的机密与状态文件，在
 
 1. 将常驻代理需要的文件从 Harness 主目录移到其工作区。
 2. 在 macOS 或 bubblewrap 可用的 Linux 上，以 `read-only` 或 `workspace-write` 模式运行常驻 Shell 任务。
-3. 设置了 `requireReadIsolation: true` 的自定义组合需保持挂载 `@moonweaveai/dsh-sandbox-policy`。
+3. 设置了 `requireReadIsolation: true` 的自定义组合需保持挂载 `@moonweaveai/cantilune-sandbox-policy`。
 4. 确认常驻代理对 `$DSH_HOME/.credentials.yaml` 的 `read` 被拒绝，而工作区内读取成功。

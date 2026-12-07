@@ -1,12 +1,12 @@
 /** Shared test harness mounting `storageDomain`, `evidence`, `verify`, and `deep-research` over fake ports. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
-import { EvidenceActorId, type EvidenceActor } from '@moonweaveai/dsh-experimental-evidence'
-import type { ScholarPaper, ScholarSource } from '@moonweaveai/dsh-experimental-scholar'
-import * as verifyPlugin from '@moonweaveai/dsh-experimental-verify'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
+import { EvidenceActorId, type EvidenceActor } from '@moonweaveai/cantilune-experimental-evidence'
+import type { ScholarPaper, ScholarSource } from '@moonweaveai/cantilune-experimental-scholar'
+import * as verifyPlugin from '@moonweaveai/cantilune-experimental-verify'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   Config,
   DeepResearchError,

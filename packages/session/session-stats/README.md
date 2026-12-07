@@ -3,7 +3,7 @@ description: "Whole-log conversation counts and wall times for clients and maint
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-stats
+# @moonweaveai/cantilune-session-stats
 
 English | [中文](README.zh.md)
 
@@ -30,9 +30,9 @@ Mount the plugin beside the session store and the projection registry when clien
 ### Composition
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-projection'
-- name: '@moonweaveai/dsh-session-stats'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-projection'
+- name: '@moonweaveai/cantilune-session-stats'
 ```
 
 ### What the figures mean

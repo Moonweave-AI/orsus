@@ -12,12 +12,12 @@ import type { ReactNode, RefObject } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Button, IconFolderCloseRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@moonweaveai/dsh-api-workspace-controller/client'
-import { workspaceDisplayTitle } from '@moonweaveai/dsh-api-workspace-controller/default-workspace'
-import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-api-workspace-controller/client'
+import { workspaceDisplayTitle } from '@moonweaveai/cantilune-api-workspace-controller/default-workspace'
+import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from './contract/slots.ts'
 import css from './WorkspacePicker.module.css'
 

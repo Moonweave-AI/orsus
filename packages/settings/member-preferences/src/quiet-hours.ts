@@ -1,6 +1,6 @@
 /**
  * Quiet-hours evaluation shared by every surface that would notify a member.
- * @module @moonweaveai/dsh-member-preferences/quiet-hours
+ * @module @moonweaveai/cantilune-member-preferences/quiet-hours
  */
 
 import type { QuietHours } from './types.ts'

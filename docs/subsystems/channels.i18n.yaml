@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/channels.md
 /external-chat-channels:
-  en: 874059cd04c4dae4
-  zh: 5b14902e60c19717
+  en: 66fa2e84b3973a3d
+  zh: 5d1f6588c0fca0e9
 /external-chat-channels/records-and-storage-domains:
   en: a1a496d0bc30afbb
   zh: 90dc42c2f8059441

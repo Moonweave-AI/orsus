@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CalendarOff, ChevronRight } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { Ops } from './ListView.tsx'
 import { projectIcon, StatusIcon, Who } from './parts.tsx'
 import { useFmtDate, useT, useWork, type Project, type Task } from './model.tsx'

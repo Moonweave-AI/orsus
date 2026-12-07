@@ -1,7 +1,7 @@
 /** Authorized model observations of actual independent review receipts. @module dsh-api-space-controller/native-review-observation */
 import type { Context } from '@moonweaveai/cordis'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
-import type { NativeReviewObservation } from '@moonweaveai/dsh-cantilune-tools'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
+import type { NativeReviewObservation } from '@moonweaveai/cantilune-cantilune-tools'
 import type {} from './native-review.ts'
 
 /**

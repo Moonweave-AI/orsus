@@ -6,11 +6,11 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import McpResources from '@moonweaveai/dsh-mcp-resources'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Config } from '@moonweaveai/dsh-mcp-client'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import McpResources from '@moonweaveai/cantilune-mcp-resources'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Config } from '@moonweaveai/cantilune-mcp-client'
 
 // ---- Mock MCP SDK ----
 
@@ -57,8 +57,8 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 
 // vi.mock is hoisted above static imports, so the modules under test see the
 // mocked SDK even through a static import.
-import { apply } from '@moonweaveai/dsh-mcp-client/src/index.ts'
-import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from '@moonweaveai/dsh-mcp-client/src/connection.ts'
+import { apply } from '@moonweaveai/cantilune-mcp-client/src/index.ts'
+import { RECONNECT_DEFAULTS, resolveReconnectPolicy, startConnection } from '@moonweaveai/cantilune-mcp-client/src/connection.ts'
 
 // ---- Helpers ----
 

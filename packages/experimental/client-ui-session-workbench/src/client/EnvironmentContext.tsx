@@ -1,11 +1,11 @@
 /**
  * One-line notice above a tab body that names the environment the Session's Agent is bound to and whether
  * this tab's commands run there. Registered on `sidebar.right.pane.tab.context` for the Terminal kind.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/EnvironmentContext
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/EnvironmentContext
  */
 
 import type { ReactNode } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { WorkbenchFetch } from './api.ts'
 import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'

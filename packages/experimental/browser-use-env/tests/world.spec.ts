@@ -2,9 +2,9 @@
 import { Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import { Config, createEnvironmentPlugin, type EnvironmentId, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { Config, createEnvironmentPlugin, type EnvironmentId, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
 import type { z } from 'zod'
 import { leasedWorldOpener } from '../src/world.ts'
 

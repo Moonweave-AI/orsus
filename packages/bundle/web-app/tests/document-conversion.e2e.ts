@@ -6,9 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include, { applyEntryPatches } from '@moonweaveai/cordis-plugin-include'
-import { loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
-import { OfficeSourceKey, type OfficeToPdfRequest } from '@moonweaveai/dsh-office-to-pdf'
-import * as LibreOfficeProvider from '@moonweaveai/dsh-office-to-pdf'
+import { loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
+import { OfficeSourceKey, type OfficeToPdfRequest } from '@moonweaveai/cantilune-office-to-pdf'
+import * as LibreOfficeProvider from '@moonweaveai/cantilune-office-to-pdf'
 import { expect, it, onTestFinished } from 'vitest'
 
 it('loads one shared conversion row and retains caller-owned PDFs after disposal', async () => {
@@ -20,7 +20,7 @@ it('loads one shared conversion row and retains caller-owned PDFs after disposal
   })
   const rows = loadOverlayPatches('conversion-test', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
     .flatMap(patch => patch.insert ?? [])
-    .filter(row => row.name === '@moonweaveai/dsh-office-to-pdf')
+    .filter(row => row.name === '@moonweaveai/cantilune-office-to-pdf')
   expect(rows.map(row => row.id)).toEqual(['office-to-pdf'])
   const configured = applyEntryPatches(rows, [{ id: 'office-to-pdf', config: { maxConcurrentConversions: 1 } }],
     (message) => { throw new Error(message) })
@@ -38,7 +38,7 @@ it('loads one shared conversion row and retains caller-owned PDFs after disposal
     resolveSync() { throw new Error('unexpected Loader resolution') },
     load() { throw new Error('unexpected Loader source load') },
     async import(specifier: string) {
-      if (specifier !== '@moonweaveai/dsh-office-to-pdf') throw new Error(`Unexpected plugin: ${specifier}`)
+      if (specifier !== '@moonweaveai/cantilune-office-to-pdf') throw new Error(`Unexpected plugin: ${specifier}`)
       return LibreOfficeProvider
     },
   }

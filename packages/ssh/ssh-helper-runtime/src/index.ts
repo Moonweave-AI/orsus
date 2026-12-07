@@ -29,11 +29,11 @@ export async function runSshHelperRuntime(): Promise<void> {
   Reflect.deleteProperty(process.env, 'DSH_SUBPROCESS_RUNNER')
   if (process.env.DSH_PTC_RUNTIME_NODE === '1') {
     Reflect.deleteProperty(process.env, 'DSH_PTC_RUNTIME_NODE')
-    await import('@moonweaveai/dsh-ptc-runtime-node/process')
+    await import('@moonweaveai/cantilune-ptc-runtime-node/process')
   } else if (selection !== undefined) {
-    const { runSelectedSubprocessRunner } = await import('@moonweaveai/dsh-subprocess-local/runner')
+    const { runSelectedSubprocessRunner } = await import('@moonweaveai/cantilune-subprocess-local/runner')
     await runSelectedSubprocessRunner(selection)
   } else {
-    await import('@moonweaveai/dsh-ssh/helper')
+    await import('@moonweaveai/cantilune-ssh/helper')
   }
 }

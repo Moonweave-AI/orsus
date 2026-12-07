@@ -2,13 +2,13 @@
  * Exa-backed `WebSearchProvider` plugin. It contributes to the `ctx.web`
  * registry without owning the service.
  *
- * @module @moonweaveai/dsh-web-search-exa
+ * @module @moonweaveai/cantilune-web-search-exa
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-web'
 import {
   ExaSearchProvider,
   EXA_DEFAULT_BASE_URL,

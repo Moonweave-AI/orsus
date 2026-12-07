@@ -3,14 +3,14 @@
  * diagnostics.
  *
  * The `Branded<B>` primitive and stateless constructor live in
- * `@moonweaveai/dsh-brand` so every owner of a cross-boundary id can brand it
+ * `@moonweaveai/cantilune-brand` so every owner of a cross-boundary id can brand it
  * without depending on dsh-llm; see that package's README for the
  * nominal-typing policy.
  *
- * @module @moonweaveai/dsh-llm/brand
+ * @module @moonweaveai/cantilune-llm/brand
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Stable identity carried by one message across inbox, log, and model-request boundaries. */
 export type MessageId = Branded<'MessageId'>

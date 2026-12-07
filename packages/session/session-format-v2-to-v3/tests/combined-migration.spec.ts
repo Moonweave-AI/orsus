@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { v3Catalog as sessionFormatCatalog } from './catalog.ts'
-import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
+import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
 import { releasedV3SessionFormatCodec, restoreReleasedV3Artifact } from '../src/index.ts'
 
 const header = { type: 'session', version: 2, id: 'combined', createdAt: 1, isSeeded: false, delegationDepth: 0 }

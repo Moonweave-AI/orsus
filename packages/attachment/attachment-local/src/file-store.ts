@@ -1,12 +1,12 @@
-/** Verbatim content-addressed local file storage. @module @moonweaveai/dsh-attachment-local/file-store */
+/** Verbatim content-addressed local file storage. @module @moonweaveai/cantilune-attachment-local/file-store */
 
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { join } from 'node:path'
-import { AttachmentError, AttachmentId } from '@moonweaveai/dsh-attachment'
+import { AttachmentError, AttachmentId } from '@moonweaveai/cantilune-attachment'
 import type {
   FileAttachmentRef, SaveFileAttachment, SaveFileStreamAttachment,
-} from '@moonweaveai/dsh-attachment'
+} from '@moonweaveai/cantilune-attachment'
 import {
   publishImmutableAlias, publishImmutableObject, publishImmutableObjectStream,
 } from './store.ts'

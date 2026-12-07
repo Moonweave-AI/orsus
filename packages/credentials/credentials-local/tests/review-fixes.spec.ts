@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, credentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 function writeCredentials(file: string, text: string): Promise<void> {

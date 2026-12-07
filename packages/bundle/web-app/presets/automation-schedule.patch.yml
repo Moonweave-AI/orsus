@@ -1,13 +1,13 @@
 - insert:
     - id: preset-automation-schedule
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: automation-schedule
         listed: false
         lockSelection: true
         plugins:
           - id: persona
-            name: '@moonweaveai/dsh-persona'
+            name: '@moonweaveai/cantilune-persona'
             config:
               prefix: |-
                 Help the user draft a scheduled reminder in their language. Ask for missing timing,
@@ -15,6 +15,6 @@
                 propose the reminder for review. The user activates the saved proposal in its card.
                 When an approved reminder is delivered, respond to the reminder in this conversation.
           - id: tool-schedule
-            name: '@moonweaveai/dsh-tool-schedule'
+            name: '@moonweaveai/cantilune-tool-schedule'
             config:
               reviewOnly: true

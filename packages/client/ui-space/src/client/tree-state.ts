@@ -1,5 +1,5 @@
 /** Browser-persisted folding of the sidebar Space tree. */
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
 
 /** Whether the tree is expanded and which branches the user explicitly opened or closed. */
 export interface SpaceTreeState {

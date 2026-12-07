@@ -4,11 +4,11 @@
  * Agent Note, kept so the fake needs no dependency on the `duty` package. The
  * `duty` package owns the real types and asserts
  * `createFakeTriggerSource('x') satisfies TriggerSource` in its own tests.
- * @module @moonweaveai/dsh-agent-loop-testkit/src/fake-trigger-source
+ * @module @moonweaveai/cantilune-agent-loop-testkit/src/fake-trigger-source
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
 
 /** Resident identity brand; the `resident` package owns the real type. */
 export type ResidentId = Branded<'ResidentId'>

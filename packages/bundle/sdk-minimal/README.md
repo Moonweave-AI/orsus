@@ -3,7 +3,7 @@ description: "Standalone SDK profile with a persistent shell, image reading, aut
 kind: "package-bundle"
 ---
 
-# `@moonweaveai/dsh-sdk-minimal`
+# `@moonweaveai/cantilune-sdk-minimal`
 
 English | [中文](README.zh.md)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import {
   assertCcxtPublicEndpoint,
   MarketDataServiceImpl,

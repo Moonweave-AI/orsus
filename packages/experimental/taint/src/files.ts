@@ -2,13 +2,13 @@
  * Labels of files the agent wrote, keyed by the filesystem that owns the path (the Host or one environment) and the
  * canonical path on it. `untrusted` labels are durable and never evicted; `internal` labels are kept in memory with a
  * fixed capacity.
- * @module @moonweaveai/dsh-experimental-taint/files
+ * @module @moonweaveai/cantilune-experimental-taint/files
  */
 
 import { readlinkSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import type { TaintLevel } from './types.ts'
 
 /**

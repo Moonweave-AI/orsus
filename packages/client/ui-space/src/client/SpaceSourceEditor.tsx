@@ -1,6 +1,6 @@
 import { SpaceSourceReferences } from './SpaceSourceReferences.tsx'
 import type { LoadContentReferences } from './SpaceReferenceBrowser.tsx'
-import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/dsh-space/references'
+import { contentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
 import { CopyContentReference } from './SpaceContentReference.tsx'
 /** Source editing preserves raw text while Lexical owns selection, composition, and undo history. */
 import { useCallback, useEffect, useState } from 'react'
@@ -18,7 +18,7 @@ import { HistoryPlugin, createEmptyHistoryState } from '@lexical/react/LexicalHi
 import type { HistoryState } from '@lexical/react/LexicalHistoryPlugin'
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceDocumentDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceSourceEditor.module.css'

@@ -6,14 +6,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import MessageFeedback from '@moonweaveai/dsh-message-feedback'
-import { recordFeedback } from '@moonweaveai/dsh-command-feedback'
-import LlmRuntime, { createAssistantMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import CantiluneLlmApiExtensions from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { startMockLlmServer, type MockLlmServer, type MockLlmServerOptions } from '@moonweaveai/dsh-llm-mock-server'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import MessageFeedback from '@moonweaveai/cantilune-message-feedback'
+import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
+import LlmRuntime, { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import CantiluneLlmApiExtensions from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { startMockLlmServer, type MockLlmServer, type MockLlmServerOptions } from '@moonweaveai/cantilune-llm-mock-server'
 import * as SessionLogCantilune from '../src/index.ts'
 import type { CantiluneSessionLogExtension } from '../src/types.ts'
 
@@ -40,24 +40,24 @@ async function boot(
   vi.stubEnv('CANTILUNE_API_KEY', 'feedback-test-key')
   server = await startMockLlmServer(mock)
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
-    ['@moonweaveai/dsh-message-feedback', MessageFeedback],
-    ['@moonweaveai/dsh-llm', LlmRuntime],
-    ['@moonweaveai/dsh-llm-cantilune-api-key', LlmCantilune],
-    ['@moonweaveai/dsh-cantilune-llm-api-extensions', CantiluneLlmApiExtensions],
-    ['@moonweaveai/dsh-session-log-cantilune', SessionLogCantilune],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlSessionPersistence],
+    ['@moonweaveai/cantilune-message-feedback', MessageFeedback],
+    ['@moonweaveai/cantilune-llm', LlmRuntime],
+    ['@moonweaveai/cantilune-llm-cantilune-api-key', LlmCantilune],
+    ['@moonweaveai/cantilune-cantilune-llm-api-extensions', CantiluneLlmApiExtensions],
+    ['@moonweaveai/cantilune-session-log-cantilune', SessionLogCantilune],
   ])
   const config = join(root, 'cordis.yml')
   await writeFile(config, JSON.stringify([...modules.keys()].map(name => ({
     name,
-    ...name === '@moonweaveai/dsh-session-persistence-jsonl'
+    ...name === '@moonweaveai/cantilune-session-persistence-jsonl'
       ? { config: { root: join(root!, 'sessions'), compression: 'none' } }
-      : name === '@moonweaveai/dsh-message-feedback'
+      : name === '@moonweaveai/cantilune-message-feedback'
         ? { config: { maxNoteBytes: 1024 } }
-        : name === '@moonweaveai/dsh-llm-cantilune-api-key'
+        : name === '@moonweaveai/cantilune-llm-cantilune-api-key'
           ? { config: { baseURL: server!.baseURL } }
-          : name === '@moonweaveai/dsh-session-log-cantilune'
+          : name === '@moonweaveai/cantilune-session-log-cantilune'
             ? { config: sessionLog }
             : {},
   }))))
@@ -182,7 +182,7 @@ it('changes API log upload on the next request without replacing the plugin fibe
   const { ctx, server } = await boot({ enabled: true }, { sequence: ['success'], repeatLast: true })
   const session = ctx.sessions.create(SessionId('live-upload-setting'))
   session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Hello' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
-  const entry = [...ctx.loader.entries()].find(entry => entry.options.name === '@moonweaveai/dsh-session-log-cantilune')!
+  const entry = [...ctx.loader.entries()].find(entry => entry.options.name === '@moonweaveai/cantilune-session-log-cantilune')!
   const fiber = entry.fiber
   const request = async () => {
     const chunks = []

@@ -5,11 +5,11 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { pageMutationRevision, SpaceStateError } from '@moonweaveai/dsh-space'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
-import type { ActivityEntry } from '@moonweaveai/dsh-space/types'
-import type { CantiluneOperationAudit, OperationAuditEntry } from '@moonweaveai/dsh-cantilune-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { pageMutationRevision, SpaceStateError } from '@moonweaveai/cantilune-space'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
+import type { ActivityEntry } from '@moonweaveai/cantilune-space/types'
+import type { CantiluneOperationAudit, OperationAuditEntry } from '@moonweaveai/cantilune-cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** The member an Agent's operations are recorded under and the member that permitted them. */
 export interface OperationAuditScope {

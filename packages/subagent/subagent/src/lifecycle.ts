@@ -4,14 +4,14 @@
  * Public event payloads live in `./types.ts`; the package-private observer
  * retains only the identity shared by each start/end pair.
  *
- * @module @moonweaveai/dsh-subagent/lifecycle
+ * @module @moonweaveai/cantilune-subagent/lifecycle
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { foldConsumedWork } from '@moonweaveai/dsh-agent'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { foldConsumedWork } from '@moonweaveai/cantilune-agent'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 import { SubagentRunId } from './types.ts'
 import type { SubagentResult, SubagentRunEndInfo, SubagentRunInfo } from './types.ts'
 

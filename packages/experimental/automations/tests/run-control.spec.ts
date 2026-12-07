@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   AutomationRunId, AutomationInvalid, AutomationRevisionConflict, isRecurringTask, ownerAgentRule, recurringTaskRule,
 } from '../src/index.ts'

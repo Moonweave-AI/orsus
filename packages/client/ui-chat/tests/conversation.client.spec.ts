@@ -1,8 +1,8 @@
 /** Chat-owned event-to-view projection. */
 
 import { describe, expect, it } from 'vitest'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { ContentBlock } from '@moonweaveai/dsh-api-remotes/client'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { ContentBlock } from '@moonweaveai/cantilune-api-remotes/client'
 import {
   displayFailure, emptyAssistantBlock, toAssistantBlock, toAssistantBlocks,
   isTokenDelta,

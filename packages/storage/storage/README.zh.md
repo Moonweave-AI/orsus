@@ -3,7 +3,7 @@ description: "存储枢纽（ctx.storage）：面向选择、挂载或排查具�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-storage
+# @moonweaveai/cantilune-storage
 
 [English](README.md) | 中文
 
@@ -34,11 +34,11 @@ kind: "package-reference"
 ### 最小组合
 
 ```yaml
-- name: '@moonweaveai/dsh-storage'
-- name: '@moonweaveai/dsh-storage-json'
+- name: '@moonweaveai/cantilune-storage'
+- name: '@moonweaveai/cantilune-storage-json'
   config:
     root: /var/lib/dsh/data
-- name: '@moonweaveai/dsh-storage-domain'
+- name: '@moonweaveai/cantilune-storage-domain'
   config:
     backend: json
 ```

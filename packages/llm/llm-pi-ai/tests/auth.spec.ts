@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LocalCredentialProvider from '@moonweaveai/dsh-credentials-local'
-import { credentialKey, credentialRef } from '@moonweaveai/dsh-credentials'
-import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/dsh-launch-environment'
+import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
+import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
+import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/cantilune-launch-environment'
 import { authContextFrom, credentialStoreFrom, recordKeyFor } from '../src/auth.ts'
 
 const home = vi.hoisted(() => ({ unavailable: false }))

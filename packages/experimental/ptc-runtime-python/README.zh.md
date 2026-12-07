@@ -3,7 +3,7 @@ description: "在共享文件系统沙箱下以全新 CPython 进程运行 Pytho
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-ptc-runtime-python
+# @moonweaveai/cantilune-experimental-ptc-runtime-python
 
 [English](README.md) | 中文
 

@@ -1,6 +1,6 @@
 /**
  * Structured failures of the science pack, each carrying a stable machine-readable code.
- * @module @moonweaveai/dsh-experimental-pack-science/errors
+ * @module @moonweaveai/cantilune-experimental-pack-science/errors
  */
 
 /** Stable machine-readable error codes emitted by {@link PackScienceError}. */

@@ -1,12 +1,12 @@
 /**
  * Structured errors raised by `ctx.deepResearch` and its citation verification helpers.
- * @module @moonweaveai/dsh-experimental-deep-research/errors
+ * @module @moonweaveai/cantilune-experimental-deep-research/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
- * Stable machine-routable failure codes of `@moonweaveai/dsh-experimental-deep-research`.
+ * Stable machine-routable failure codes of `@moonweaveai/cantilune-experimental-deep-research`.
  *
  * - `DEEP_RESEARCH_CONFIG_INVALID`: plugin configuration is invalid or contains an unknown key.
  * - `DEEP_RESEARCH_INPUT_INVALID`: a research request or run option failed validation.

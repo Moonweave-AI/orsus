@@ -1,6 +1,6 @@
 /** Pure Home view model and the conversion of store results. */
 import { describe, expect, it, vi } from 'vitest'
-import type { EntityOf, KindView } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityOf, KindView } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { en } from '../src/home/locales.ts'
 import {
   agoText, clock, dueInstant, dueText, greetingKey, kindKey, reminderClock, sourceText, stepsLeft, timeText,

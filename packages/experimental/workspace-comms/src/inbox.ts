@@ -2,21 +2,21 @@
  * The `inbox` kind and its actions. An Inbox entity is one human-inbox item as the viewing member reads it: read
  * marks, Later deadlines, and personal acknowledgements are per member. Agents have no Inbox, so an agent's view of
  * the kind is empty and an agent deciding an item is refused.
- * @module @moonweaveai/dsh-experimental-workspace-comms/inbox
+ * @module @moonweaveai/cantilune-experimental-workspace-comms/inbox
  */
 
 import {
   DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
-} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-session'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-space'
+} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-space'
 import {
   EntityId, WorkspaceActionForbidden, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import {
   entityHref, entityOf, guard, humanTitle, idOf, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch, refOf, refuse,
   resolveFromEntities, whereText, type CommsContext,
@@ -243,10 +243,10 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
   const trigger = item.basis.trigger
   const channelId = channelIdOf(c, item)
   const targetHref = channelId !== undefined
-    ? `dsh://group/${channelId}#approval=${item.id}`
+    ? `cantilune://group/${channelId}#approval=${item.id}`
     : item.toolCall?.sessionId !== undefined
-      ? `dsh://session/${item.toolCall.sessionId}#approval=${item.id}`
-      : `dsh://inbox/${item.id}`
+      ? `cantilune://session/${item.toolCall.sessionId}#approval=${item.id}`
+      : `cantilune://inbox/${item.id}`
   const freshApproval = item.toolCall?.freshApproval === true
   const refs = domainRefsOf(item)
   return entityOf(c, INBOX_KIND, item.id, {

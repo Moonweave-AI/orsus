@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { createDutySubscriptionReader } from '../src/duty-reader.ts'
 import type { FeedSourceId, FeedSubscription } from '../src/types.ts'
 

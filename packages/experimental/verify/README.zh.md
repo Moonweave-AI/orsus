@@ -3,7 +3,7 @@ description: "验证器注册表，其结果即证据主张：可执行、评分
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-verify
+# @moonweaveai/cantilune-experimental-verify
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选用
 
-当一条主张必须带着读者可审计的结论时选用本包：“测试通过”背后的一次测试运行、某条引理背后的 Lean 证明、数字必须来自数据的表格，或日志必须干净的一次构建。加载插件前先挂载 `@moonweaveai/dsh-experimental-evidence`（及其存储域）。本包不注册模型工具；后续工作包会添加调用 `ctx.verifiers` 的工具。`rubric` 与 `cross-model` 需要配置中的模型路由，且每次调用需要一个父 Agent；其余验证器不需要模型。
+当一条主张必须带着读者可审计的结论时选用本包：“测试通过”背后的一次测试运行、某条引理背后的 Lean 证明、数字必须来自数据的表格，或日志必须干净的一次构建。加载插件前先挂载 `@moonweaveai/cantilune-experimental-evidence`（及其存储域）。本包不注册模型工具；后续工作包会添加调用 `ctx.verifiers` 的工具。`rubric` 与 `cross-model` 需要配置中的模型路由，且每次调用需要一个父 Agent；其余验证器不需要模型。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-verify'
+- name: '@moonweaveai/cantilune-experimental-verify'
   config:
     processTimeoutMs: 600000
     crossModelProvider: reviewer-provider
@@ -67,9 +67,9 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-experimental-verify'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-experimental-verify'
 
 declare const ctx: Context
 

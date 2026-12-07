@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import { scopeOf } from '@moonweaveai/dsh-scope'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { TopicKey } from '@moonweaveai/dsh-experimental-resident'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { TopicKey } from '@moonweaveai/cantilune-experimental-resident'
 import { approval, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import * as plugin from '../src/index.ts'
@@ -136,7 +136,7 @@ describe('agent lifecycle tools', () => {
       expect(tool?.presentCall?.(args as never)).toMatchObject({ kind: 'other', title })
       expect(tool?.presentResult?.(args as never, ok)).toMatchObject({ title: done })
       expect(tool?.presentResult?.(args as never, failed)).toBeUndefined()
-      expect(ctx.tools.attestedEffect(tool!)).toMatchObject({ effect: 'write', plugin: '@moonweaveai/dsh-experimental-tool-resident' })
+      expect(ctx.tools.attestedEffect(tool!)).toMatchObject({ effect: 'write', plugin: '@moonweaveai/cantilune-experimental-tool-resident' })
     }
   })
 

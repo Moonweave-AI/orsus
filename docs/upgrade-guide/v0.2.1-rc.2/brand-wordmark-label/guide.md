@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-`BrandWordmark` from `@moonweaveai/dsh-client-ui-primitives` previously drew a fixed name as part of its artwork. It now displays the localized text supplied through its required `label` prop. The built-in sidebar supplies this prop automatically.
+`BrandWordmark` from `@moonweaveai/cantilune-client-ui-primitives` previously drew a fixed name as part of its artwork. It now displays the localized text supplied through its required `label` prop. The built-in sidebar supplies this prop automatically.
 
 ## Migration
 

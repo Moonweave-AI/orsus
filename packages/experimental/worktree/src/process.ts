@@ -1,10 +1,10 @@
 /** Bounded, cancellable commands under the calling Session's existing file policy. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
-import type { SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
-import type { SubprocessCollectedOutputs } from '@moonweaveai/dsh-subprocess'
-import { deadline } from '@moonweaveai/dsh-timeout'
+import { assertReadDenyAbsent } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxExecutionPolicy } from '@moonweaveai/cantilune-sandbox'
+import type { SubprocessCollectedOutputs } from '@moonweaveai/cantilune-subprocess'
+import { deadline } from '@moonweaveai/cantilune-timeout'
 
 /** Resolved process resource limits owned by the worktree service. */
 export interface ProcessConfig {

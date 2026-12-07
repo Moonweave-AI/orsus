@@ -3,7 +3,7 @@ description: "金融领域包：基于 /cache 的量化 Python 工具链、只�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-finance
+# @moonweaveai/cantilune-experimental-pack-finance
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于执行公司基本面财报拆解、财报简报、量化因子研究、回测有效性审计或只读组合风险报告的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/dsh-experimental-bench` 的 `suites` 中列出 `@moonweaveai/dsh-experimental-pack-finance/suite` 来运行评测。
+适用于执行公司基本面财报拆解、财报简报、量化因子研究、回测有效性审计或只读组合风险报告的智能体。把 `cordis.patch.yml` 加入智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-finance/suite` 来运行评测。
 
 ### 能力表
 

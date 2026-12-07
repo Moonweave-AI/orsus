@@ -3,13 +3,13 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { PlatformSession } from '@moonweaveai/dsh-cantilune-account'
+import type { PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
 import {
   DESKTOP_FEED_IPC_ARGUMENT, parseDesktopFeedRequest,
   type DesktopFeedDetailItem, type DesktopFeedNativeScope, type DesktopFeedReply, type DesktopFeedRequest,
-} from '@moonweaveai/dsh-feed-collector/desktop-provider'
-import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/dsh-feed-collector/desktop-types'
-import type { FeedFlow, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
+} from '@moonweaveai/cantilune-feed-collector/desktop-provider'
+import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { FeedFlow, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
 
 interface ReadyEvent {
@@ -267,7 +267,7 @@ export class DesktopHostProcess {
    */
   async start(): Promise<DesktopHostReady> {
     if (this.child !== undefined) return this.readyPromise
-    const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'dsh-desktop-host', 'lib', 'index.js')
+    const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'cantilune-desktop-host', 'lib', 'index.js')
     const cwd = defaultDesktopWorkspaceDir(this.projectDir)
     const child = spawn(this.node, [
       '--expose-internals',

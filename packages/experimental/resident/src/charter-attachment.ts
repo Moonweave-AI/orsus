@@ -1,10 +1,10 @@
 /**
  * Hook through which another plugin follows a resident's charter for the lifetime of the resident's Agent thread.
- * @module @moonweaveai/dsh-experimental-resident/src/charter-attachment
+ * @module @moonweaveai/cantilune-experimental-resident/src/charter-attachment
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { Charter, ResidentId, ResidentView } from './types.ts'
 
 /** What a `resident/charter-attach` listener receives for one Agent thread of a resident. */

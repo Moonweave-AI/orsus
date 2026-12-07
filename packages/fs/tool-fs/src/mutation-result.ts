@@ -1,8 +1,8 @@
 /** Shared observation and result fields for successful file mutations. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { FsTarget, FsVersion } from '@moonweaveai/dsh-fs'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import type { FsTarget, FsVersion } from '@moonweaveai/cantilune-fs'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 
 /**
  * Record the new file version and expose the mutation result with its canonical path.

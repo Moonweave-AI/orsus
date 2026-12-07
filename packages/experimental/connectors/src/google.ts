@@ -2,13 +2,13 @@
  * Gmail and Google Calendar connector: Gmail watch through a Pub/Sub push endpoint with history sync from the
  * stored history id, Calendar push channels with renewal before expiry, and the search, read, draft, and event
  * calls the model tools drive.
- * @module @moonweaveai/dsh-experimental-connectors/google
+ * @module @moonweaveai/cantilune-experimental-connectors/google
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { type CredentialRef } from '@moonweaveai/dsh-credentials'
+import { type CredentialRef } from '@moonweaveai/cantilune-credentials'
 import z from '@moonweaveai/schemastery'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import {
   accountConfigFields, baseUrl, configFail, credential, integer, resolveAccountSpec, text,
   type AccountConfigInput, type AccountSpec,

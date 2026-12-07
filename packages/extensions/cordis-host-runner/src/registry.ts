@@ -1,10 +1,10 @@
 /**
  * Process-local dynamic Plugin registry and its opaque identity mints.
- * @module @moonweaveai/dsh-cordis-host-runner/registry
+ * @module @moonweaveai/cantilune-cordis-host-runner/registry
  */
 
 import type { Fiber } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   ApprovalRequestId, CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId,
   CordisDynamicRunMode, DynamicCordisRenderFailure, DynamicCordisRunAttempt,

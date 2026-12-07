@@ -1,10 +1,10 @@
 /** Session Controller adapter for Agent-scoped file-reference discovery. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-file-reference'
-import type { FileReferenceCandidate } from '@moonweaveai/dsh-file-reference/types'
-import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-file-reference'
+import type { FileReferenceCandidate } from '@moonweaveai/cantilune-file-reference/types'
+import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

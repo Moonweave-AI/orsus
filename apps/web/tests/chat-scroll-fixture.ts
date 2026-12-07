@@ -8,14 +8,14 @@ import {
   createSystemMessage,
   createToolResultMessage,
   createUserMessage,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 // Carries the session/title event declaration into this fixture builder.
-import type {} from '@moonweaveai/dsh-session-title'
+import type {} from '@moonweaveai/cantilune-session-title'
 
 /** Options for one deterministic long-chat fixture. */
 export interface ChatScrollFixtureOptions {

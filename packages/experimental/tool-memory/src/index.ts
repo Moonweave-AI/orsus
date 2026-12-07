@@ -1,17 +1,17 @@
 /**
  * Model tools `memory_recall` (a compiled bundle), `memory_remember`, and `memory_request_forget` over a resident's `ctx.memory`. The
  * resident package supplies the caller's identity and the forget-request ledger through `ctx.residentMemory`.
- * @module @moonweaveai/dsh-experimental-tool-memory
+ * @module @moonweaveai/cantilune-experimental-tool-memory
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-taint'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import { pluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-taint'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import { pluginPermission } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-tools'
 import { assertConsistentLimits } from './limits.ts'
 import { createCallSources, createMemoryTools } from './tools.ts'
 
@@ -68,7 +68,7 @@ export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
   const sources = createCallSources()
   ctx.on('session/event', (session, event) => { sources.observe(session, event) })
-  const plugin = '@moonweaveai/dsh-experimental-tool-memory'
+  const plugin = '@moonweaveai/cantilune-experimental-tool-memory'
   // Without the resident registry the permission is unknown, so a recall records nothing.
   const recordsUse = (resident: ResidentId): boolean => {
     const view = ctx.get('residents')?.get(resident)

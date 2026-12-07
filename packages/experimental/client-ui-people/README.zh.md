@@ -3,7 +3,7 @@ description: "「组织与智能体」页面的浏览器客户端：基于工作
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-people
+# @moonweaveai/cantilune-experimental-client-ui-people
 
 [English](README.md) | 中文
 

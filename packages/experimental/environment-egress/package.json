@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-environment-egress",
+  "name": "@moonweaveai/cantilune-experimental-environment-egress",
   "description": "Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,38 +27,38 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workforce": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-resident": {
+    "@moonweaveai/cantilune-experimental-resident": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-workforce": {
+    "@moonweaveai/cantilune-experimental-workforce": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workforce": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

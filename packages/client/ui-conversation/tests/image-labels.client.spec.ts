@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import { attachmentErrorText, imageSizeText } from '../src/client/image-labels.ts'
 import { en, zh } from '../src/client/locales.ts'
 

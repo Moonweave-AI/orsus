@@ -75,7 +75,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
       CFBundleDisplayName: name,
       CFBundleExecutable: 'HarnessDev',
       CFBundleURLTypes: options.isolated ? []
-        : [{ CFBundleURLName: 'Cantilune', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
+        : [{ CFBundleURLName: 'Cantilune', CFBundleURLSchemes: ['cantilune', 'dsh'], CFBundleTypeRole: 'Viewer' }],
     }
     for (const [key, value] of Object.entries(values)) {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])

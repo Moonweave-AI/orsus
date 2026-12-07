@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import TerminalSessionService from '@moonweaveai/dsh-terminal'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import TerminalSessionService from '@moonweaveai/cantilune-terminal'
 import type {
   TerminalBackend,
   TerminalBackendSession,
@@ -15,10 +15,10 @@ import type {
   TerminalSessionStatus,
   TerminalSignal,
   TerminalWaitReason,
-} from '@moonweaveai/dsh-terminal'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRegistry from '@moonweaveai/dsh-tools'
-import * as ToolPwshPersistent from '@moonweaveai/dsh-tool-pwsh-persistent'
+} from '@moonweaveai/cantilune-terminal'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRegistry from '@moonweaveai/cantilune-tools'
+import * as ToolPwshPersistent from '@moonweaveai/cantilune-tool-pwsh-persistent'
 
 const contexts: Context[] = []
 let callNumber = 0

@@ -1,7 +1,7 @@
 /** Developer messages and deferred schemas survive native V4 persistence. */
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
+import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
 import { assertV4RowAdmission, releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'developer', createdAt: 1, isSeeded: false, delegationDepth: 0 }

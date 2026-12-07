@@ -1,14 +1,14 @@
 /**
  * Interruption gate: decides whether an item from a resident reaches a human at once or waits for the
  * human's brief, and learns each human's threshold from their feedback.
- * @module @moonweaveai/dsh-experimental-duty/interruption-gate
+ * @module @moonweaveai/cantilune-experimental-duty/interruption-gate
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { InterruptionError } from './interruption-errors.ts'
 import { feedbackKey, type interruptionDomainSpec } from './interruption-schema.ts'
 import {

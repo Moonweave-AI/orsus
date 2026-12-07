@@ -1,13 +1,13 @@
 /**
  * Ledger storage in a Space database. The database is a `db` doc of the workspace domain; rows carry the entry fields
  * as custom cell values, so the owner sees and edits the ledger in the same table view as any other database.
- * @module @moonweaveai/dsh-experimental-pack-life/ledger/store
+ * @module @moonweaveai/cantilune-experimental-pack-life/ledger/store
  */
 
 import {
   EntityId, WorkspaceKindUnknown, type ActResult, type EntityPage, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import { DEFAULT_DB_SCHEMA } from '@moonweaveai/dsh-experimental-workspace-knowledge'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { DEFAULT_DB_SCHEMA } from '@moonweaveai/cantilune-experimental-workspace-knowledge'
 import { z } from 'zod'
 import { PackLifeError } from '../errors.ts'
 import { currencyExponent } from '../money.ts'

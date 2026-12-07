@@ -1,11 +1,11 @@
 /** Shared Host wiring for the Cantilune protocol adapter. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/dsh-fs'
-import { resolveImageAttachmentAccess } from '@moonweaveai/dsh-llm'
-import { getOrCreateAnonymousUserId, type AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import type {} from '@moonweaveai/cantilune-fs'
+import { resolveImageAttachmentAccess } from '@moonweaveai/cantilune-llm'
+import { getOrCreateAnonymousUserId, type AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import { CantiluneAdapter } from './adapter.ts'
 import type { CantiluneAdapterOptions, CantiluneConnectionOptions } from './types.ts'
 

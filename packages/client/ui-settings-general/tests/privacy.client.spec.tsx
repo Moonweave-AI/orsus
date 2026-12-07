@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** Privacy preferences stay consistent with the current Host revision. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { SettingsMirrorSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SettingsMirrorSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PRIVACY_NAMESPACE, PrivacySection, type PrivacyKey } from '../src/client/PrivacySection.tsx'
 import { en } from '../src/client/locales.ts'

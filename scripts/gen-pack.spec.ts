@@ -43,7 +43,7 @@ describe('scaffoldPack', () => {
     ]))
     const manifest = JSON.parse(readFileSync(join(root, result.directory, 'package.json'), 'utf8')) as Record<string, unknown>
     expect(manifest).toMatchObject({
-      name: '@moonweaveai/dsh-experimental-pack-finance',
+      name: '@moonweaveai/cantilune-experimental-pack-finance',
       type: 'module',
       publishConfig: { access: 'public' },
       repository: { directory: 'packages/experimental/pack-finance' },
@@ -101,21 +101,21 @@ describe('registerPack', () => {
     const root = tempRoot()
     mkdirSync(join(root, 'scripts'))
     writeFileSync(join(root, 'tsconfig.base.json'), [
-      '{', '  "paths": {', '    "@moonweaveai/dsh-experimental-ptc-runtime-python": ["./x"],',
+      '{', '  "paths": {', '    "@moonweaveai/cantilune-experimental-ptc-runtime-python": ["./x"],',
       '    // BEGIN generated package aliases — pnpm run gen-tsconfig-paths', '  }', '}', '',
     ].join('\n'))
     writeFileSync(join(root, 'tsconfig.host.json'), '{\n  "references": [\n    { "path": "./a" }\n  ]\n}\n')
     writeFileSync(join(root, 'scripts/check-workspace-constraints.ts'),
-      "const x = {\n  '@moonweaveai/dsh-experimental-ptc-runtime-python': ['py/**/*.py'],\n}\n")
+      "const x = {\n  '@moonweaveai/cantilune-experimental-ptc-runtime-python': ['py/**/*.py'],\n}\n")
     return root
   }
 
   it('adds the aliases, the project reference, and the published-files entry once', () => {
     const root = fixtureRoot()
     registerPack({ root, name: 'finance' })
-    expect(readFileSync(join(root, 'tsconfig.base.json'), 'utf8')).toContain('"@moonweaveai/dsh-experimental-pack-finance/suite": ["./packages/experimental/pack-finance/src/suite.ts"]')
+    expect(readFileSync(join(root, 'tsconfig.base.json'), 'utf8')).toContain('"@moonweaveai/cantilune-experimental-pack-finance/suite": ["./packages/experimental/pack-finance/src/suite.ts"]')
     expect(readFileSync(join(root, 'tsconfig.host.json'), 'utf8')).toContain('{ "path": "./a" },\n    { "path": "./packages/experimental/pack-finance" }\n')
-    expect(readFileSync(join(root, 'scripts/check-workspace-constraints.ts'), 'utf8')).toContain("'@moonweaveai/dsh-experimental-pack-finance': ['lib/suite.js',")
+    expect(readFileSync(join(root, 'scripts/check-workspace-constraints.ts'), 'utf8')).toContain("'@moonweaveai/cantilune-experimental-pack-finance': ['lib/suite.js',")
     expect(() => { registerPack({ root, name: 'finance' }) }).toThrow(/already/)
   })
 

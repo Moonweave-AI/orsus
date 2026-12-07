@@ -9,7 +9,7 @@ import scrollbar from '../styles/scrollbar.css?inline'
 import gradientShadowText from '../styles/gradient-shadow-text.css?inline'
 import shiki from '../styles/shiki.css?inline'
 
-const PLUGIN_ID = '@moonweaveai/dsh-client-ui-theme'
+const PLUGIN_ID = '@moonweaveai/cantilune-client-ui-theme'
 
 const STYLES = [
   ['tokens.css', tokens],

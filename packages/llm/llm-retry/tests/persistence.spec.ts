@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import { RetryId } from '@moonweaveai/dsh-llm-retry'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { RetryId } from '@moonweaveai/cantilune-llm-retry'
 import type {} from '../src/index.ts'
 
 const dirs: string[] = []

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-persistence-jsonl",
+  "name": "@moonweaveai/cantilune-session-persistence-jsonl",
   "description": "JSONL durable session persistence backend for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,24 +30,24 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
-    "@moonweaveai/dsh-session-format-catalog": "workspace:*",
-    "@moonweaveai/dsh-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session-format": "workspace:*",
+    "@moonweaveai/cantilune-session-format-catalog": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v3-to-v4": "workspace:*",
     "@moonweaveai/node-addon-system": "workspace:~",
     "@moonweaveai/schemastery": "workspace:~",
     "koffi": "3.1.1",
     "p-limit": "7.3.3"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-format-v0-to-v1": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

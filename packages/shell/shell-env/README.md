@@ -3,7 +3,7 @@ description: "The managed DSH_* shell environment for users and maintainers choo
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-shell-env
+# @moonweaveai/cantilune-shell-env
 
 English | [中文](README.zh.md)
 
@@ -37,7 +37,7 @@ Other plugins contribute facts by registering a contributor with a stable name, 
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-shell-env'
+import type {} from '@moonweaveai/cantilune-shell-env'
 
 export const inject = ['shellEnv']
 

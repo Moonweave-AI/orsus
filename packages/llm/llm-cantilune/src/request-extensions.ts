@@ -1,7 +1,7 @@
 /** Prepare plugin-contributed request fields and commit their delivery after HTTP acceptance. */
 
-import { errorChain, LlmError } from '@moonweaveai/dsh-llm'
-import type { CantiluneLlmApiExtensionRequest, PreparedCantiluneLlmApiExtensions } from '@moonweaveai/dsh-cantilune-llm-api-extensions'
+import { errorChain, LlmError } from '@moonweaveai/cantilune-llm'
+import type { CantiluneLlmApiExtensionRequest, PreparedCantiluneLlmApiExtensions } from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
 import type { CantiluneAdapterOptions } from './types.ts'
 
 /**

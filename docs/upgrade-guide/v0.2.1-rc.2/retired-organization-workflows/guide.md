@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-- Packages `@moonweaveai/dsh-experimental-` `task-market`, `tool-workforce`, `rituals`, and `a2a` are removed.
+- Packages `@moonweaveai/cantilune-experimental-` `task-market`, `tool-workforce`, `rituals`, and `a2a` are removed.
 - Tools `call_for_proposals`, `award`, `workforce_read`, `workforce_draft_requisition`, `workforce_propose_offboarding`, and `resident_charter_propose` are removed. `resident_charter_read` remains.
 - Services `ctx.taskMarket`, `rituals`, `a2aPeers`, `scorecards`, `experiments`, `probation`, `roleTemplates`, `skillPromotions`, `workforceOffboarding`, and `workforceOffboardingHost` are removed. `ctx.workforce` keeps only `record`, `records`, and `assembling`; `createWorkforcePlugin` and the other workflow exports are removed.
 - Workforce has no config keys. Old keys log a warning and have no effect. `listRoster` no longer returns `workforceState`.

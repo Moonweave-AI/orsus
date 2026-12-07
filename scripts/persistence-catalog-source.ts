@@ -8,10 +8,10 @@ import { parseJsDoc, pointer, rawJsDoc, reportViolations } from './jsdoc.ts'
 const root = resolve(import.meta.dirname, '..')
 
 /** The package that owns the durable event vocabulary. */
-const SESSION_PACKAGE = '@moonweaveai/dsh-session'
+const SESSION_PACKAGE = '@moonweaveai/cantilune-session'
 
 /** The type-only module that plugin declaration merges augment. */
-const SESSION_TYPES_MODULE = '@moonweaveai/dsh-session/types'
+const SESSION_TYPES_MODULE = '@moonweaveai/cantilune-session/types'
 
 /** Event-envelope declarations rendered before the per-event vocabulary. */
 const EVENT_ENVELOPE_TYPE_NAMES = [
@@ -91,8 +91,8 @@ function declarationText(text: string, sf: ts.SourceFile, node: ts.Node): string
 
 /**
  * Every `interface SessionEventMap` declaration in a source file: the owning
- * top-level declaration (in `@moonweaveai/dsh-session`) and any declaration
- * merge inside a `declare module '@moonweaveai/dsh-session/types'` block. Both forms
+ * top-level declaration (in `@moonweaveai/cantilune-session`) and any declaration
+ * merge inside a `declare module '@moonweaveai/cantilune-session/types'` block. Both forms
  * declare members of the SAME merged interface, so both are catalogued
  * uniformly. `topLevel` distinguishes the owning form so the caller can verify
  * it actually lives in the owning package — an unrelated local interface that

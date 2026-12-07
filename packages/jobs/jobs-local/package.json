@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-jobs-local",
+  "name": "@moonweaveai/cantilune-jobs-local",
   "description": "Process-local implementation of the Cantilune background job registry seam",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,10 +29,10 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -41,13 +41,13 @@
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

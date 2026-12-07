@@ -1,10 +1,10 @@
 /** Run one work turn and its automatic maintenance turn before the headless fixture exits. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/dsh-experimental-memory-sqlite'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/cantilune-experimental-memory-sqlite'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { Config, TopicKey, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
 import { extractionJobSchema } from '../../../packages/experimental/resident/src/episodes-schema.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'

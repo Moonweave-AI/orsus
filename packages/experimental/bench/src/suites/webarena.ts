@@ -3,7 +3,7 @@
  * `webarena.jsonl` from the directory `datasets.webarena` names, one JSON object per line (`id`, `site`,
  * `intent`, `accept`). Answers are compared after normalization; the self-hosted sites are a hosted service the
  * owner supplies. License: Apache-2.0 for the benchmark code. No data ships in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/webarena
+ * @module @moonweaveai/cantilune-experimental-bench/suites/webarena
  */
 
 import { z } from 'zod'

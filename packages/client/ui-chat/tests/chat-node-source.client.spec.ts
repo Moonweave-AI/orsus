@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type {
   ChatConversationViewNode, ChatNodeSource,
-} from '@moonweaveai/dsh-client-ui-chat/client'
-import type { ConversationTimelineSnapshot } from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ConversationTimelineSnapshot } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { ChatSnapshotBuilder } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 
 const timeline: ConversationTimelineSnapshot = { turnOrder: [], turns: new Map() }

@@ -1,11 +1,11 @@
 /** Opens the execution world of an environment for the browser runtime. @module */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
 import type { BrowserWorld } from './chromium.ts'
 import { BrowserEnvironmentError } from './errors.ts'
-import type {} from '@moonweaveai/dsh-remote-helper'
+import type {} from '@moonweaveai/cantilune-remote-helper'
 
 /** What a world opener is asked for. */
 export interface WorldRequest {

@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LocalBashExecutor } from '@moonweaveai/dsh-bash-local'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SubprocessRuntime from '@moonweaveai/dsh-subprocess'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/dsh-shell'
+import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {

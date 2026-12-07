@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import { ReasoningEffortId, type LlmCallConfig } from '@moonweaveai/dsh-llm'
+import { ReasoningEffortId, type LlmCallConfig } from '@moonweaveai/cantilune-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   WebhookDeliveryId,

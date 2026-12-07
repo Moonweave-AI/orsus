@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-data-sources",
+  "name": "@moonweaveai/cantilune-data-sources",
   "description": "Authoritative space and Session adapters for the Cantilune Data Tree",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,16 +29,16 @@
   "dependencies": {},
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-data-tree": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-query": "workspace:*"
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-query": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-data-tree": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-query": "workspace:*"
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-query": "workspace:*"
   }
 }

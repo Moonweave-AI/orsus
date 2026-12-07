@@ -90,7 +90,7 @@ async function probeMacOSMessageToolchain(arch: 'arm64' | 'x64', env: NodeJS.Pro
  * @returns Every probe that failed, empty when the host can run the packaging sequence.
  */
 export async function probeDesktopToolchain(
-  platform: 'darwin' | 'win32',
+  platform: 'darwin' | 'win32' | 'linux',
   environment: NodeJS.ProcessEnv = process.env,
   arch?: 'arm64' | 'x64',
 ): Promise<readonly DesktopToolchainProbeFailure[]> {
@@ -110,7 +110,7 @@ export async function probeDesktopToolchain(
  * @returns Resolves when every probe passes.
  */
 export async function requireDesktopToolchain(
-  platform: 'darwin' | 'win32',
+  platform: 'darwin' | 'win32' | 'linux',
   environment: NodeJS.ProcessEnv = process.env,
   arch?: 'arm64' | 'x64',
 ): Promise<void> {

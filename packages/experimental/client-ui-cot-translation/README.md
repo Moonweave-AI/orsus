@@ -3,7 +3,7 @@ description: "Machine-translate expanded reasoning while retaining the original 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-cot-translation
+# @moonweaveai/cantilune-experimental-client-ui-cot-translation
 
 English | [中文](README.zh.md)
 

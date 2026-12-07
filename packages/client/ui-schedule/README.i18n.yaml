@@ -5,36 +5,36 @@
 /:
   en: 265778d19fe0dd76
   zh: 78b0a191a4bd4e4e
-/moonweaveai-dsh-client-ui-schedule:
-  en: 0d1ada2238f5cd2e
-  zh: 655d48734d9d518f
-/moonweaveai-dsh-client-ui-schedule/summary:
+/moonweaveai-cantilune-client-ui-schedule:
+  en: 247f391666f1f72a
+  zh: 1b85f43646285c54
+/moonweaveai-cantilune-client-ui-schedule/summary:
   en: 09a8a99ccc3bfb5f
   zh: ff7b668c08f67982
-/moonweaveai-dsh-client-ui-schedule/table-of-contents:
+/moonweaveai-cantilune-client-ui-schedule/table-of-contents:
   en: d152484eb41ac6b4
   zh: 405b30feaf48c087
-/moonweaveai-dsh-client-ui-schedule/use-this-package:
+/moonweaveai-cantilune-client-ui-schedule/use-this-package:
   en: fae1f54208c056af
   zh: 50f3e7897d05d05a
-/moonweaveai-dsh-client-ui-schedule/use-this-package/time-zone-data-source:
+/moonweaveai-cantilune-client-ui-schedule/use-this-package/time-zone-data-source:
   en: 6bd6882dbbbefcb0
   zh: 03aa15f1a65d13dc
-/moonweaveai-dsh-client-ui-schedule/understand-the-implementation:
-  en: 80d78f3b0434c901
-  zh: 625cf78265aaabef
-/moonweaveai-dsh-client-ui-schedule/further-exploration:
+/moonweaveai-cantilune-client-ui-schedule/understand-the-implementation:
+  en: a61ecb5af6ae75d1
+  zh: d944b6236e4ed5d6
+/moonweaveai-cantilune-client-ui-schedule/further-exploration:
   en: 06e265120b05dbf5
   zh: 08ab1ef979b8ea40
-/moonweaveai-dsh-client-ui-schedule/model-experience:
+/moonweaveai-cantilune-client-ui-schedule/model-experience:
   en: a8838aba5fd29fd8
   zh: b9f67d82c81dd030
-/moonweaveai-dsh-client-ui-schedule/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-schedule/model-experience/kv-cache-effect:
   en: 4b81350950285d47
   zh: 6dc3d5cf7ca8a622
-/moonweaveai-dsh-client-ui-schedule/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-schedule/known-limitations-and-deferred-work:
   en: 28560eae9b0e1941
   zh: 77dd512ad332357b
-/moonweaveai-dsh-client-ui-schedule/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-schedule/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: a4b126f9a4eaca6f

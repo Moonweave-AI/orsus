@@ -1,11 +1,11 @@
 /**
  * Domain records, measurement reports, evaluator specifications, and the `ctx.evolve` service interface.
- * @module @moonweaveai/dsh-experimental-evolve/types
+ * @module @moonweaveai/cantilune-experimental-evolve/types
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ClaimId, ContentHash, EvidenceActor, RunId } from '@moonweaveai/dsh-experimental-evidence'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ClaimId, ContentHash, EvidenceActor, RunId } from '@moonweaveai/cantilune-experimental-evidence'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { CandidateId, EvolutionRunId, NicheKey } from './ids.ts'
 import type { Command, ProposerPort } from './ports.ts'
 

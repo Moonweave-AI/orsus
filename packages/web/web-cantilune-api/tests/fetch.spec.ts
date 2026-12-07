@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import WebRuntime from '@moonweaveai/dsh-web'
-import { CantiluneFetchApiProvider, type CantiluneFetchApiOptions } from '@moonweaveai/dsh-web-cantilune-api'
-import * as webApiPlugin from '@moonweaveai/dsh-web-cantilune-api'
+import WebRuntime from '@moonweaveai/cantilune-web'
+import { CantiluneFetchApiProvider, type CantiluneFetchApiOptions } from '@moonweaveai/cantilune-web-cantilune-api'
+import * as webApiPlugin from '@moonweaveai/cantilune-web-cantilune-api'
 const fetchProvider = (options: CantiluneFetchApiOptions) => new CantiluneFetchApiProvider(() => options)
 const options = { apiKey: 'ds-key', baseURL: 'https://api.deepseek.test/api/v1/tools' }
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {

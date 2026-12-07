@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { connect, createServer, type Socket } from 'node:net'
 import { expect, it, vi } from 'vitest'
-import { resolvePublicAddresses } from '@moonweaveai/dsh-web-fetch-http'
+import { resolvePublicAddresses } from '@moonweaveai/cantilune-web-fetch-http'
 import { feedInstanceOrigin } from '../src/feed-instance-origin.ts'
 import { openFeedInstanceNetwork } from '../src/feed-instance-network.ts'
 

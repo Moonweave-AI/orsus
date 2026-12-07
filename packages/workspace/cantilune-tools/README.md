@@ -3,7 +3,7 @@ description: "Agent-scoped Cantilune space, project, content, task, review, and 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cantilune-tools
+# @moonweaveai/cantilune-cantilune-tools
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Agents can query and manage logical spaces, plan projects and tasks, edit page c
 
 `canti_agent_dispatch` accepts `mode: "spawn" | "fork"`, or `sessionId` for a compatible existing member execution; the two selections are exclusive. The Agent chooses the execution form per node. Fresh context, inherited completed context, and continuation preserve the same project/task authorization checks. Ordinary native subagent tools remain available for scoped helpers, while direct content and graph tools handle work that needs no separate task execution. Result observation never starts another execution.
 
-The web profile loads the `cantilune-tools` registry and four ordinary Cordis provider rows: `@moonweaveai/dsh-cantilune-tools/space`, `/content`, `/work`, and `/agency`. Each provider has localized package metadata, a distinct package-owned SVG icon, and independent Loader enablement. The space controller calls `ctx.cantiluneTools.install(agent, execution, groups)` when preparing an authorized native execution scope. The returned disposer and Agent disposal remove that installation. Disabling a provider withdraws its tools from existing Agents; re-enabling it restores only the groups each installation selected. Providers register no global tools. The low-level `installCantiluneTools` function remains available for schema harvesting and explicit embeddings.
+The web profile loads the `cantilune-tools` registry and four ordinary Cordis provider rows: `@moonweaveai/cantilune-cantilune-tools/space`, `/content`, `/work`, and `/agency`. Each provider has localized package metadata, a distinct package-owned SVG icon, and independent Loader enablement. The space controller calls `ctx.cantiluneTools.install(agent, execution, groups)` when preparing an authorized native execution scope. The returned disposer and Agent disposal remove that installation. Disabling a provider withdraws its tools from existing Agents; re-enabling it restores only the groups each installation selected. Providers register no global tools. The low-level `installCantiluneTools` function remains available for schema harvesting and explicit embeddings.
 
 The `execution` callbacks capture the trusted principal, Session, work set, and runtime handles. Every operation rechecks current permissions, including replay. Mutations retain durable `requestId` receipts and reject the same identity with changed arguments. Updates compare the displayed revision before committing. Content reads return an opaque `expectedRevision` covering page properties and the body pointer; `revisionId` separately identifies the readable body. Space, project, task, plan, review, and attempt tools use integer revision tokens. A new plan starts at revision zero.
 

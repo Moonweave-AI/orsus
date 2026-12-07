@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { createUserMessage, ToolCallId, LlmAdapter } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { unsupportedInbox, mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as timeContext from '@moonweaveai/dsh-time-context'
-import type { Config } from '@moonweaveai/dsh-time-context'
+import { createUserMessage, ToolCallId, LlmAdapter } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { unsupportedInbox, mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as timeContext from '@moonweaveai/cantilune-time-context'
+import type { Config } from '@moonweaveai/cantilune-time-context'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'compaction-basic': { kind: 'compaction-basic' } & ContextFormed
     'time-context-test': { kind: 'time-context-test' } & ContextFormed

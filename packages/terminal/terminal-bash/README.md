@@ -3,7 +3,7 @@ description: "The shipped shell backend for persistent terminal sessions: intera
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-terminal-bash
+# @moonweaveai/cantilune-terminal-bash
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 A terminal without an explicit initial directory starts in the owner's current Session directory. Its sandbox permission root remains governed by Session policy.
 
-Mount this backend when a composition needs persistent shell sessions — state such as cwd, exported variables, functions, or running interactive children must survive across tool calls. It is the default `shell` type: a composition that mounts `@moonweaveai/dsh-terminal` without it has no sessions to open.
+Mount this backend when a composition needs persistent shell sessions — state such as cwd, exported variables, functions, or running interactive children must survive across tool calls. It is the default `shell` type: a composition that mounts `@moonweaveai/cantilune-terminal` without it has no sessions to open.
 
 ### When to choose it
 
@@ -38,12 +38,12 @@ Choose this backend when work needs an interactive shell or REPL whose state per
 Mount the terminal service, a subprocess provider, the sandbox and policy services, this backend, and a tool package:
 
 ```yaml
-- name: '@moonweaveai/dsh-terminal'
-- name: '@moonweaveai/dsh-subprocess-local'
-- name: '@moonweaveai/dsh-sandbox-local'
-- name: '@moonweaveai/dsh-sandbox-policy'
-- name: '@moonweaveai/dsh-terminal-bash'
-- name: '@moonweaveai/dsh-tool-terminal'
+- name: '@moonweaveai/cantilune-terminal'
+- name: '@moonweaveai/cantilune-subprocess-local'
+- name: '@moonweaveai/cantilune-sandbox-local'
+- name: '@moonweaveai/cantilune-sandbox-policy'
+- name: '@moonweaveai/cantilune-terminal-bash'
+- name: '@moonweaveai/cantilune-tool-terminal'
 ```
 
 `danger-full-access` starts the shell directly. Confined modes require a same-world `ctx.sandbox` provider: without one, the spawn fails before the shell starts. Confinement preparation receives the opening signal; cancellation prevents terminal allocation even if the provider returns later.
@@ -135,7 +135,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-This package registers no prompt or tool. Through `@moonweaveai/dsh-tool-terminal` or another PTY consumer, the model may receive bounded startup output, send deltas, scrollback pages, readiness reasons, and cleanup errors.
+This package registers no prompt or tool. Through `@moonweaveai/cantilune-tool-terminal` or another PTY consumer, the model may receive bounded startup output, send deltas, scrollback pages, readiness reasons, and cleanup errors.
 
 #### Token effect
 

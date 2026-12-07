@@ -1,9 +1,9 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
-import { bindTypertRemote, Remote } from '@moonweaveai/dsh-typert-protocol'
-import TypertRegistry, { type TypertContribution } from '@moonweaveai/dsh-typert-registry'
-import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
+import { bindTypertRemote, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import TypertRegistry, { type TypertContribution } from '@moonweaveai/cantilune-typert-registry'
+import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
 import TypertGateway from '../src/index.ts'
 import { ownerPeer } from './peer.ts'
 

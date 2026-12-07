@@ -1,7 +1,7 @@
 /** Credential admission and revocation through the real Connection resolver without a socket. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
 import { installWatchdogCredential, readWatchdogToken } from '../src/credential.ts'
 import { mountWatchdogTransportHost, WATCHDOG_FIXTURE_TOKEN } from './transport-host.ts'
 import { START } from './harness.ts'

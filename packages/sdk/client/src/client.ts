@@ -1,7 +1,7 @@
 /**
  * Low-level JSON-RPC client for a Cantilune SDK runtime subprocess.
  * {@link HarnessClient} owns the child process: it spawns the runtime, speaks
- * the `@moonweaveai/dsh-sdk-protocol` wire over the child's stdio, fans
+ * the `@moonweaveai/cantilune-sdk-protocol` wire over the child's stdio, fans
  * server notifications out to subscriptions, and tears the child down to
  * quiescence through a private EOF → SIGTERM → SIGKILL ladder. The design
  * twin is the Python SDK's `HarnessClient` (`python/sdk`); both drive the
@@ -9,7 +9,7 @@
  * spawns directly rather than through the `dsh-subprocess` service — the
  * seam's documented exception for SDK-managed transports.
  *
- * @module @moonweaveai/dsh-sdk-client/client
+ * @module @moonweaveai/cantilune-sdk-client/client
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -20,7 +20,7 @@ import {
   type InitializeResult,
   type SessionPromptParams,
   type SdkPromptContentBlock,
-} from '@moonweaveai/dsh-sdk-protocol'
+} from '@moonweaveai/cantilune-sdk-protocol'
 import { disposeRuntimeProcess } from './dispose.ts'
 import { resolveDshLaunch, type RuntimeProcessOptions } from './launch.ts'
 import type { HarnessClientOptions, HarnessNotification, NotificationFilter } from './types.ts'

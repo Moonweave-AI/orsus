@@ -5,7 +5,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent-loop'
+import type {} from '@moonweaveai/cantilune-agent-loop'
 
 /** Fixture plugin name. */
 export const name = 'subagent-send-message-fence'

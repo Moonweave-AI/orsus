@@ -3,13 +3,13 @@ description: "客户端多态实体渲染核心：ctx.entityRegistry、ctx.entit
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-entity-surface
+# @moonweaveai/cantilune-client-ui-entity-surface
 
 [English](README.md) | 中文
 
 ## 摘要
 
-`@moonweaveai/dsh-client-ui-entity-surface` 提供浏览器侧多态实体渲染核心：包含微任务批量水合与 120ms 防闪烁骨架屏的 `ctx.entityRegistry`、统一侧边预览/主面板路由 `ctx.entityRouter`、`entity.chip` 与 `entity.embed` 槽位组件，以及 `[[` 和 `@` 实体自动补全来源。各业务插件按需注册自身实体适配器，外壳层零硬编码依赖任何领域包。
+`@moonweaveai/cantilune-client-ui-entity-surface` 提供浏览器侧多态实体渲染核心：包含微任务批量水合与 120ms 防闪烁骨架屏的 `ctx.entityRegistry`、统一侧边预览/主面板路由 `ctx.entityRouter`、`entity.chip` 与 `entity.embed` 槽位组件，以及 `[[` 和 `@` 实体自动补全来源。各业务插件按需注册自身实体适配器，外壳层零硬编码依赖任何领域包。
 
 ## 目录
 
@@ -51,8 +51,8 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 延伸阅读
 
-- [`@moonweaveai/dsh-entity-ref`](../../context/entity-ref/README.zh.md) — 前后端共享的 `dsh://` URI 编解码器与扫描器。
-- [`@moonweaveai/dsh-client-ui-layout`](../ui-layout/README.zh.md) — 挂载 `EntitySurfaceContext` 的外壳框架。
+- [`@moonweaveai/cantilune-entity-ref`](../../context/entity-ref/README.zh.md) — 前后端共享的 `dsh://` URI 编解码器与扫描器。
+- [`@moonweaveai/cantilune-client-ui-layout`](../ui-layout/README.zh.md) — 挂载 `EntitySurfaceContext` 的外壳框架。
 
 -----
 

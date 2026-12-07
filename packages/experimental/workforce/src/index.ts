@@ -1,14 +1,14 @@
 /**
  * Workforce enforcement over stored lifecycle records: resident admission, resident credential grants, access
  * revocation with its restart reconciliation, and read access to the records.
- * @module @moonweaveai/dsh-experimental-workforce
+ * @module @moonweaveai/cantilune-experimental-workforce
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { WorkforceAdmission } from './admission.ts'
 import { roleTemplateDomainSpec } from './assembly-progress.ts'
 import { openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
@@ -59,7 +59,7 @@ export const name = 'workforce'
 /** Cordis injected services. */
 export const inject = ['storageDomain', 'residents']
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-workforce`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-workforce`. */
 export interface Config {
   /** Probation spawner settings. */
   probation: ProbationConfig

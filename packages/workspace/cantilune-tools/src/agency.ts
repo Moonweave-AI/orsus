@@ -1,10 +1,10 @@
 /** Native attempt dispatch, observation, control, and candidate artifacts. @module dsh-cantilune-tools/agency */
 
-import SpaceRegistry, { SpaceStateError, pageMutationRevision, type TaskEvidenceInputBinding, type VerificationAttemptId } from '@moonweaveai/dsh-space'
+import SpaceRegistry, { SpaceStateError, pageMutationRevision, type TaskEvidenceInputBinding, type VerificationAttemptId } from '@moonweaveai/cantilune-space'
 import type { AgentRecord, PageRecord, RunRecord, WorkSetRecord, RunExecutionResource,
-  RunWritePreconditions, StructuredProseBlock } from '@moonweaveai/dsh-space/types'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
+  RunWritePreconditions, StructuredProseBlock } from '@moonweaveai/cantilune-space/types'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
 import type { CantiluneArguments, CantiluneExecution } from './types.ts'
 import { nativeTaskRevision } from './work.ts'
 

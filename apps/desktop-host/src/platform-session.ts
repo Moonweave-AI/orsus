@@ -1,6 +1,6 @@
 /** Keeps Electron's private Platform credentials bound to the active account provider. */
 import type { Context } from '@moonweaveai/cordis'
-import type { PlatformSession } from '@moonweaveai/dsh-cantilune-account'
+import type { PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
 
 /**
  * Publish account sessions for each provider lifetime, clearing them on removal or stream termination.

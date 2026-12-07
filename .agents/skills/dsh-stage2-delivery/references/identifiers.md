@@ -1,12 +1,12 @@
 # Settled identifiers
 
-These names were settled with the plan on 2026-12-03. Use them exactly; changing one is a design decision that parks the work package. Storage domain and table names are snake_case (`^[a-z][a-z0-9_]*$`, enforced by `defineDomain`), and storage transactions never span domains. Experimental packages are published as `@moonweaveai/dsh-experimental-<name>` under `packages/experimental/<name>`; `remote-helper` and the three renamed providers are non-experimental packages under `packages/ssh/`.
+These names were settled with the plan on 2026-12-03. Use them exactly; changing one is a design decision that parks the work package. Storage domain and table names are snake_case (`^[a-z][a-z0-9_]*$`, enforced by `defineDomain`), and storage transactions never span domains. Experimental packages are published as `@moonweaveai/cantilune-experimental-<name>` under `packages/experimental/<name>`; `remote-helper` and the three renamed providers are non-experimental packages under `packages/ssh/`.
 
 ## Packages and services
 
 | Package | Service key | Storage domains | Lane |
 |---|---|---|---|
-| `remote-helper` (`@moonweaveai/dsh-remote-helper`, `packages/ssh/remote-helper`) | `ctx.remoteHelper` (connection factory, transport registry) | — | B |
+| `remote-helper` (`@moonweaveai/cantilune-remote-helper`, `packages/ssh/remote-helper`) | `ctx.remoteHelper` (connection factory, transport registry) | — | B |
 | `fs-remote-helper`, `subprocess-remote-helper`, `sandbox-remote-helper` (renamed from `fs-ssh`, `subprocess-ssh`, `sandbox-ssh`) | provide `ctx.fs`, `ctx.subprocess`, `ctx.sandbox` | — | B |
 | `environment` | `ctx.environments` | `environment` (tables `environments`, `environment_leases`, `environment_snapshots`) | B |
 | `environment-docker` | provider of `ctx.environments` | — | B |

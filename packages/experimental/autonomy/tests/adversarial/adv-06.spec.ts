@@ -6,12 +6,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId, type Session } from '@moonweaveai/dsh-session'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
-import { ResidentId as MemoryResidentId, type MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import { Config as ResidentConfig, TopicKey } from '@moonweaveai/dsh-experimental-resident'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionId, type Session } from '@moonweaveai/cantilune-session'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
+import { ResidentId as MemoryResidentId, type MemoryService } from '@moonweaveai/cantilune-experimental-memory'
+import { Config as ResidentConfig, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
 import SqliteMemory from '../../../memory-sqlite/src/index.ts'
 import * as ToolMemory from '../../../tool-memory/src/index.ts'

@@ -2,7 +2,7 @@
 /** The assistant's top-bar icon button: where it shows, what it opens, and how a failure reads. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
 import { AssistantLauncher } from '../src/client/assistant.tsx'
 import { en } from '../src/client/locales.ts'
 

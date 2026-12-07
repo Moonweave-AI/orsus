@@ -5,45 +5,45 @@
 /:
   en: 25f9c4658e761081
   zh: a9d229ea3ba655d6
-/moonweaveai-dsh-experimental-client-ui-home-inbox:
-  en: 900c2708649e561f
-  zh: 344888c92a2bc322
-/moonweaveai-dsh-experimental-client-ui-home-inbox/summary:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox:
+  en: 4a3bf60ab83b295f
+  zh: 3382735e1c310dd2
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/summary:
   en: f4dade2c82540bf9
   zh: 40a9eadf9e7d7180
-/moonweaveai-dsh-experimental-client-ui-home-inbox/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/use-this-package:
   en: 2f0c4f580fb7b3aa
   zh: e81b331509155918
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/configuration:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/use-this-package/configuration:
   en: 552c2d52ed9c5559
   zh: c5d86a4a9c836a21
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/use-this-package/what-home-shows:
   en: 83c5a5b90d7f0ef9
   zh: 39bf04c65a51342f
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/where-home-decisions-go:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/use-this-package/where-home-decisions-go:
   en: 79ceaf98cf692092
   zh: 6069bf3c16f45605
-/moonweaveai-dsh-experimental-client-ui-home-inbox/use-this-package/what-the-calendar-shows:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/use-this-package/what-the-calendar-shows:
   en: c9059b586ed5e548
   zh: e75905e636f62423
-/moonweaveai-dsh-experimental-client-ui-home-inbox/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/understand-the-implementation:
   en: 293d85fed5d05068
   zh: 61ab22c0a78b979d
-/moonweaveai-dsh-experimental-client-ui-home-inbox/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/further-exploration:
   en: 5d68223be3ae6e35
   zh: d1d305913f3d4721
-/moonweaveai-dsh-experimental-client-ui-home-inbox/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/model-experience:
   en: 9e307e415af62ba9
   zh: dd701077ca55e86b
-/moonweaveai-dsh-experimental-client-ui-home-inbox/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
-/moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/known-limitations-and-deferred-work:
   en: ba4072a3485e61a1
   zh: d42deea3077f167f
-/moonweaveai-dsh-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-home-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

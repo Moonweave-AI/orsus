@@ -7,16 +7,16 @@
  */
 
 import { z } from 'zod'
-import { canonicalHeader, deriveEventMessage, isSurfaceEvent, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SurfaceEvent } from '@moonweaveai/dsh-session'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import { canonicalHeader, deriveEventMessage, isSurfaceEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SurfaceEvent } from '@moonweaveai/cantilune-session'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).
-import type {} from '@moonweaveai/dsh-compaction'
+import type {} from '@moonweaveai/cantilune-compaction'
 import { estimateMessage, estimateToolsTokens } from './estimate.ts'
 // Import for the `contextBreakdown` SessionProjectionStateMap key merge.
 import type {} from './projection.ts'
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     contextBreakdown: ContextBreakdownState
   }

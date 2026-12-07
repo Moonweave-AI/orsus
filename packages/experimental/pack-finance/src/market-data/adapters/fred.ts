@@ -3,10 +3,10 @@
  * Passes ALFRED vintage bounds (`realtime_end=asOf`, `observation_end=endDate <= asOf`) and post-filters
  * every observation on both `date <= asOf` and `realtime_start <= asOf` so subsequent macro revisions
  * never leak into historical simulations.
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/adapters/fred
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/adapters/fred
  */
 
-import { latestCalendarDay } from '@moonweaveai/dsh-experimental-research-loop'
+import { latestCalendarDay } from '@moonweaveai/cantilune-experimental-research-loop'
 import type { FinanceSpec } from '../../config.ts'
 import { PackFinanceError } from '../../errors.ts'
 import type { FinanceHttpClient } from '../http.ts'

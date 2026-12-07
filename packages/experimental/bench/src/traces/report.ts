@@ -1,7 +1,7 @@
 /**
  * Trace report of one bench run: every recorded task Session graded by the deterministic graders, with the findings
  * kept as negative traces.
- * @module @moonweaveai/dsh-experimental-bench/traces/report
+ * @module @moonweaveai/cantilune-experimental-bench/traces/report
  */
 
 import type { BenchResultRecord, BenchRunRecord } from '../types.ts'

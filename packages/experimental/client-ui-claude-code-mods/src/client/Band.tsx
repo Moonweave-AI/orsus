@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { HostObservable, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SerializedElement, SerializedNode, SurfaceSnapshot } from '@moonweaveai/dsh-experimental-claude-code-mods/types'
+import type { HostObservable, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SerializedElement, SerializedNode, SurfaceSnapshot } from '@moonweaveai/cantilune-experimental-claude-code-mods/types'
 import { NS } from './locales.ts'
 import css from './Band.module.css'
 

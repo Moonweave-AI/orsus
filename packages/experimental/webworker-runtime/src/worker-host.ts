@@ -21,12 +21,12 @@
  * composition, entry mounting, the activation audit, and its diagnostics are the
  * same code the Node deployment runs. The Worker supplies module loading, the
  * platform overlay, and the command line.
- * @module @moonweaveai/dsh-experimental-webworker-runtime/src/worker-host
+ * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/worker-host
  */
 import { setActiveModuleLoader, WorkerModuleLoader, type StaticModuleFactory } from './module-system/module-loader.ts'
-import type { ProfileContext } from '@moonweaveai/dsh-app-boot'
-import type { TypertGateway } from '@moonweaveai/dsh-api-gateway'
-import type { HostConnectionHandle } from '@moonweaveai/dsh-client-connection'
+import type { ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import type { TypertGateway } from '@moonweaveai/cantilune-api-gateway'
+import type { HostConnectionHandle } from '@moonweaveai/cantilune-client-connection'
 import type { AlsCausality } from './polyfill/async-context/als-runtime.ts'
 import { join } from './module-system/posix-path.ts'
 import { installProcessGlobal } from './node/globals/process.ts'
@@ -221,11 +221,11 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
       modules = loader
 
       const require = loader.requireFrom(root)
-      const appBoot = require('@moonweaveai/dsh-app-boot') as AppBootFace
-      const { DSH_LAUNCH_ENVIRONMENT_KEY } = require('@moonweaveai/dsh-launch-environment') as {
+      const appBoot = require('@moonweaveai/cantilune-app-boot') as AppBootFace
+      const { DSH_LAUNCH_ENVIRONMENT_KEY } = require('@moonweaveai/cantilune-launch-environment') as {
         DSH_LAUNCH_ENVIRONMENT_KEY: string
       }
-      const cmdline = require('@moonweaveai/dsh-cmdline') as {
+      const cmdline = require('@moonweaveai/cantilune-cmdline') as {
         provideCmdline(ctx: unknown, host: {
           args: readonly string[]
           exit: (code: number) => void

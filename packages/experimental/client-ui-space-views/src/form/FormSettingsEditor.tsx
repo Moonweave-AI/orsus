@@ -1,6 +1,6 @@
 /** Edit saved form controls using options supplied by the authorized Host. */
 import { useState, type FormEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import { writableFormFields } from './model.ts'
 import type { FORM_NS } from './locales.ts'
 import css from './FormView.module.css'

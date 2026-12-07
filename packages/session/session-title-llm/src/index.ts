@@ -3,14 +3,14 @@
  * preparation, input/token/time bounds, cancellation, exact auxiliary request
  * logging, and stream assembly. Title wording, length targets, reasoning
  * selection, and output interpretation belong to each provider.
- * @module @moonweaveai/dsh-session-title-llm
+ * @module @moonweaveai/cantilune-session-title-llm
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { createUserMessage, BlockAssembler } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import { createUserMessage, BlockAssembler } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'dsh-session-title-llm': { kind: 'dsh-session-title-llm' } & ContextFormed
   }
@@ -23,15 +23,15 @@ import type {
   LlmResolvedModelInfo,
   Message,
   ReasoningEffortId,
-} from '@moonweaveai/dsh-llm'
-import { deadline, MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
-import type { SessionSeq } from '@moonweaveai/dsh-session'
-import { SessionTitleProviderId } from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-llm'
+import { deadline, MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { assertNever, deepFreeze } from '@moonweaveai/cantilune-util-values'
+import type { SessionSeq } from '@moonweaveai/cantilune-session'
+import { SessionTitleProviderId } from '@moonweaveai/cantilune-session-title'
 import type {
   SessionTitleModelIdentity,
   SessionTitleProviderRequest,
-} from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-session-title'
 
 /** Exact model-visible request recorded before one auxiliary title dispatch. */
 export interface SessionTitleLlmRequestEventData {
@@ -51,7 +51,7 @@ export interface SessionTitleLlmRequestEventData {
   readonly reasoningEffort?: ReasoningEffortId
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /** Log-only pre-dispatch record of one session-title model request. */
     'session/title-llm-request': SessionTitleLlmRequestEventData

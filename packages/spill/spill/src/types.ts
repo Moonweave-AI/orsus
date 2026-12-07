@@ -1,14 +1,14 @@
 /**
  * Vocabulary for the spill storage Service Definition. Types only — the abstract service
  * lives in `./index.ts`, implementations in sibling packages
- * (`@moonweaveai/dsh-spill-local` first).
+ * (`@moonweaveai/cantilune-spill-local` first).
  *
- * @module @moonweaveai/dsh-spill/types
+ * @module @moonweaveai/cantilune-spill/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 /**
  * Opaque model-facing handle for one spilled artifact. A local backend may use a

@@ -9,7 +9,7 @@ description: "目标页移除北极星，目标新增参与者。"
 
 ## 变更
 
-目标页不再显示或编辑北极星。`goalsPage/setNorthStar` Remote 路由、`ctx.objectives` 的 `northStar` 与 `setNorthStar` 成员，以及 `@moonweaveai/dsh-experimental-objectives` 的 `NorthStar`、`NewNorthStar` 和 `MAX_STATEMENT_CHARS` 导出均已移除。已保存的北极星保留在 `objective` 域的 `north_stars` 表中；任何功能都不再读取或修改它。
+目标页不再显示或编辑北极星。`goalsPage/setNorthStar` Remote 路由、`ctx.objectives` 的 `northStar` 与 `setNorthStar` 成员，以及 `@moonweaveai/cantilune-experimental-objectives` 的 `NorthStar`、`NewNorthStar` 和 `MAX_STATEMENT_CHARS` 导出均已移除。已保存的北极星保留在 `objective` 域的 `north_stars` 表中；任何功能都不再读取或修改它。
 
 目标可以在负责人之外列出参与者。目标插件新增的 `maxParticipantsPerObjective` 设置默认为 50。早期版本改写某个目标时，保存结果不含其参与者。
 

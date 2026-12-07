@@ -6,8 +6,8 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-workspace-changes/types'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-workspace-changes/types'
 import { registerPresentOpen } from './present-open.ts'
 import { registerChangeReview } from './change-review.ts'
 

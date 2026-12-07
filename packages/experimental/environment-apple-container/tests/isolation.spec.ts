@@ -7,8 +7,8 @@ import {
   EnvironmentError,
   EnvironmentId,
   type EnvironmentSpec,
-} from '@moonweaveai/dsh-experimental-environment'
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
 import {
   AppleContainerEnvironmentProvider,
   buildCreateArgs,

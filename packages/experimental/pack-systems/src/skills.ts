@@ -1,13 +1,13 @@
 /**
  * Loading of the systems pack's bundled Agent Skills (`skills/<name>/SKILL.md`) into skill registrations.
- * @module @moonweaveai/dsh-experimental-pack-systems/skills
+ * @module @moonweaveai/cantilune-experimental-pack-systems/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
 import { PackSystemsError } from './errors.ts'
 
-/** Canonical names of the four skills bundled with `@moonweaveai/dsh-experimental-pack-systems`. */
+/** Canonical names of the four skills bundled with `@moonweaveai/cantilune-experimental-pack-systems`. */
 export const SYSTEMS_SKILL_NAMES = [
   'architecture-design-doc',
   'iac-plan-review',

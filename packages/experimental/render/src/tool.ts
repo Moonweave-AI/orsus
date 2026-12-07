@@ -2,13 +2,13 @@
  * The model-facing `render` tool: a thin Consumer of `ctx.render`.
  * Its card is the generic tool card; the PNG outputs ride the result as image blocks the conversation already displays,
  * and `presentationMeta` keeps the workspace paths for replay.
- * @module @moonweaveai/dsh-experimental-render/tool
+ * @module @moonweaveai/cantilune-experimental-render/tool
  */
 
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { RENDER_KINDS } from './defaults.ts'
 import type { RenderService } from './service-types.ts'
 import type { LookRequest, LookResult, LookTargetKind, RenderKind, RenderOptions, RenderResult } from './types.ts'

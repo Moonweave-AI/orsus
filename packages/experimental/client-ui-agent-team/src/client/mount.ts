@@ -1,17 +1,17 @@
 /** Source-safe Agent Teams, Composer Swarm Mode, and unified Org + Swarm Observatory registration. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import {
   consumeSwarmWaveFocus,
   createOrgSnapshotStore,
@@ -51,7 +51,7 @@ import { TeamPanel, type TeamDrawerMode, type TeamPanelInjected } from './TeamPa
 import { en, NS, zh, type TeamKey } from './locales.ts'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Agent Teams roster, task-board, and Swarm Observatory copy. */
     'agent-team': TeamKey

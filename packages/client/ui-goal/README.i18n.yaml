@@ -5,39 +5,39 @@
 /:
   en: dd1d437b386e4216
   zh: 4b59a2d565d99a0c
-/moonweaveai-dsh-client-ui-goal:
-  en: 6c0d2845872e71d1
-  zh: 1ed7788c44029df5
-/moonweaveai-dsh-client-ui-goal/summary:
+/moonweaveai-cantilune-client-ui-goal:
+  en: 0c82360e4437bc38
+  zh: 33b78227e8899504
+/moonweaveai-cantilune-client-ui-goal/summary:
   en: 615de8980e1b06c3
   zh: 7fc3284c2bb00f20
-/moonweaveai-dsh-client-ui-goal/table-of-contents:
+/moonweaveai-cantilune-client-ui-goal/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-goal/use-this-package:
+/moonweaveai-cantilune-client-ui-goal/use-this-package:
   en: 74bab3fef75c9905
   zh: 2533a83342dadcdf
-/moonweaveai-dsh-client-ui-goal/use-this-package/the-command-input-bubble:
+/moonweaveai-cantilune-client-ui-goal/use-this-package/the-command-input-bubble:
   en: 05f0360b6c6dd3e9
   zh: d14c3f15dc4cea5b
-/moonweaveai-dsh-client-ui-goal/use-this-package/failures:
+/moonweaveai-cantilune-client-ui-goal/use-this-package/failures:
   en: 6a84e1c5d5ea08b2
   zh: e9f8ae601eeaacdd
-/moonweaveai-dsh-client-ui-goal/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-goal/understand-the-implementation:
   en: ab510274586c2d1d
   zh: 4f65fc3b8e367e1e
-/moonweaveai-dsh-client-ui-goal/further-exploration:
+/moonweaveai-cantilune-client-ui-goal/further-exploration:
   en: 591a317a4f0af7d9
   zh: b1665ca4f6fb811e
-/moonweaveai-dsh-client-ui-goal/model-experience:
+/moonweaveai-cantilune-client-ui-goal/model-experience:
   en: 53ca3b1f16b1ef44
   zh: 39254d4076e3723d
-/moonweaveai-dsh-client-ui-goal/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-goal/model-experience/kv-cache-effect:
   en: 68c9a2a057acb6cf
   zh: baba87876e432666
-/moonweaveai-dsh-client-ui-goal/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-goal/known-limitations-and-deferred-work:
   en: bbb97ea1b94eae0f
   zh: 8e6b0e0516746dcf
-/moonweaveai-dsh-client-ui-goal/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-goal/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

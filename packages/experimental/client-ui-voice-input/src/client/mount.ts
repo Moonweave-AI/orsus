@@ -1,16 +1,16 @@
 /** Source-safe lifecycle for the optional speech Remote and browser UI. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-experimental-api-speech-to-text/remote'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-experimental-api-speech-to-text/remote'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
 import { VoiceInput, type VoiceInputInjected } from './VoiceInput.tsx'
 import { Recording } from './audio.ts'
 import { createMicrophoneDeviceStore } from './microphone-device.ts'
 import { en, NS, zh } from './locales.ts'
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
 import { observeReadiness } from './readiness.ts'
 import { VoicePreparation } from './PreparationCard.tsx'
 import { VoiceSetupPrompt } from './VoiceSetupPrompt.tsx'
@@ -25,7 +25,7 @@ function registerUi(ctx: Context): void {
   ctx.effect(() => readiness.dispose)
   ctx.effect(() => async () => { await Promise.all([...recordings].map(recording => recording.dispose())) })
   const actions: VoiceInputInjected = {
-    openSettings: () => { ctx.pluginNavigation.openBundle('@moonweaveai/dsh-experimental-voice-input-bundle') },
+    openSettings: () => { ctx.pluginNavigation.openBundle('@moonweaveai/cantilune-experimental-voice-input-bundle') },
     hooks: { speechReadiness: readiness.state, microphoneDevice: microphone },
     selectMicrophone: (device) => { microphone.set(device) },
     createRecording: () => {
@@ -46,10 +46,10 @@ function registerUi(ctx: Context): void {
     name: 'conversation.input.activity', locale: NS, inject: () => actions,
   }, VoiceInput))
   ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config',
-    key: '@moonweaveai/dsh-experimental-voice-input-bundle', locale: NS, inject: () => actions,
+    key: '@moonweaveai/cantilune-experimental-voice-input-bundle', locale: NS, inject: () => actions,
   }, VoicePreparation))
   ctx.slots.inject('plugins.bundle.activation', () => ctx.slots.register({ name: 'plugins.bundle.activation',
-    key: '@moonweaveai/dsh-experimental-voice-input-bundle', locale: NS, inject: () => actions,
+    key: '@moonweaveai/cantilune-experimental-voice-input-bundle', locale: NS, inject: () => actions,
   }, VoiceSetupPrompt))
 
 }

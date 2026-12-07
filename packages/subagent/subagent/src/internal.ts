@@ -1,13 +1,13 @@
 /**
  * Continuation integration markers and host adapters outside the public
  * Service Definition and model-facing Agent messaging contract.
- * @module @moonweaveai/dsh-subagent/internal
+ * @module @moonweaveai/cantilune-subagent/internal
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import type SubagentRuntime from './index.ts'
 import type { SubagentDelivery } from './control-types.ts'
 

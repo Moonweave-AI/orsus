@@ -3,7 +3,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -25,4 +25,4 @@
 
 - insert:
     - id: evidence
-      name: '@moonweaveai/dsh-experimental-evidence'
+      name: '@moonweaveai/cantilune-experimental-evidence'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials/types'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials/types'
 import { describe, expect, it, vi } from 'vitest'
 import { MastodonAccount } from '../src/mastodon.ts'
 import { MASTODON_SCOPES } from '../src/routes/mastodon-account.ts'

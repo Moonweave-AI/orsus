@@ -21,7 +21,7 @@
       name: './tests/fixtures/subagent-diagnostic-query.ts'
 
     - id: replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
 
     # Publish the persisted agent before the driver selects the single root.
     - id: resumed-agent

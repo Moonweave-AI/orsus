@@ -1,13 +1,13 @@
 /**
  * Write preparation: validation, the Zotero request body, the exact view an approver sees, the content digest that ties an
  * approval to one write, and the ledger that hands each approval to its write once.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/write
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/write
  */
 
 import { createHash } from 'node:crypto'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { ZoteroSpec } from './config.ts'
 import { ZoteroError } from './errors.ts'
 import type { ZoteroItemFields, ZoteroNewCreator, ZoteroNewItem, ZoteroWriteRequest } from './types.ts'

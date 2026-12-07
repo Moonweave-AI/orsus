@@ -121,7 +121,7 @@ export function apply(ctx: Context) {
   isolate:
     shell: true
   config:
-    - name: '@moonweaveai/dsh-bash-local'
+    - name: '@moonweaveai/cantilune-bash-local'
       config:
         timeoutMs: 5000
     - name: './src/plugin-a.ts'
@@ -132,7 +132,7 @@ export function apply(ctx: Context) {
   isolate:
     shell: true
   config:
-    - name: '@moonweaveai/dsh-bash-local'
+    - name: '@moonweaveai/cantilune-bash-local'
       config:
         timeoutMs: 60000
     - name: './src/plugin-b.ts'

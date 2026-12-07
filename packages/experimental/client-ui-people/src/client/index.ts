@@ -1,16 +1,16 @@
 /** Browser entry of the People pages: registers the Org & agents panel, its path, and its sidebar entry. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type {} from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { OrgController, type ModelCatalogLoader } from './controller.ts'
 import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
@@ -21,7 +21,7 @@ import { OrgIcon } from './OrgIcon.tsx'
 import './types.ts'
 export type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** People pages copy. */
     people: PeopleKey

@@ -1,5 +1,5 @@
 /** Native producer fixtures follow StayReal/Lqm's consumer request fields, not the public marketing website. */
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { machine, release, type as osType } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { FeedCollection } from '../../src/collection.ts'

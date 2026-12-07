@@ -1,6 +1,6 @@
 /** Document renderer slot: the owner supplies shared file state, renderers own their presentation. */
-import type { PropsLocale, PropsRuntime, SlotHookFactory } from '@moonweaveai/dsh-client-ui-slots'
-import type { UseSidebarRightTabInfo } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
+import type { PropsLocale, PropsRuntime, SlotHookFactory } from '@moonweaveai/cantilune-client-ui-slots'
+import type { UseSidebarRightTabInfo } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
 import type { RefCallback } from 'react'
 import type { ExcelFormat } from '../excel/format.ts'
 import type { ExcelLimits } from '../excel/model.ts'
@@ -71,7 +71,7 @@ export interface DocumentBodyOwner {
   readonly scrollportRef: RefCallback<HTMLElement>
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotFactoryMap {
     /** Document presentation for content already loaded through an authorized read. */
     'document.loaded': {

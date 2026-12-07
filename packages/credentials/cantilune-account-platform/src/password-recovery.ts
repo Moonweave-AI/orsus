@@ -1,5 +1,5 @@
 /** Email verification codes used for password recovery. */
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 
 /** Lifetime and resend delay of a password reset challenge, in milliseconds. */
 export const resetPolicy = { lifetime: 600_000, cooldown: 60_000 } as const

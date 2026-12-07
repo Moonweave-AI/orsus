@@ -71,7 +71,7 @@ export function launcherPath(
 ): string {
   const platformPackage = `@moonweaveai/node-addon-system-${process.platform}-${process.arch}`
   try {
-    return join(dirname(resolvePackageJson(`${platformPackage}/package.json`)), 'bin', LAUNCHER_BIN)
+    return join(dirname(resolvePackageJson(`${platformPackage}/package.json`)), 'bin', LAUNCHER_BIN).replace(/\.asar(?=[\\/])/u, '.asar.unpacked')
   } catch {
     // Unresolvable platform package: no such package exists for this host, or
     // it was not installed. Fall back to the path pnpm's layout WOULD use —

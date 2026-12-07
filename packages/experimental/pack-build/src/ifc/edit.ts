@@ -1,10 +1,10 @@
 /**
  * Non-destructive STEP/IFC-SPF property and attribute editor that preserves untouched entities verbatim and
  * re-validates emitted ISO 10303-21 syntax and reference integrity.
- * @module @moonweaveai/dsh-experimental-pack-build/ifc/edit
+ * @module @moonweaveai/cantilune-experimental-pack-build/ifc/edit
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { PackBuildError } from '../errors.ts'
 import {
   extractIfcPropertyMap,

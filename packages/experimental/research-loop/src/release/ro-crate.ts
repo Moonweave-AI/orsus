@@ -3,7 +3,7 @@
  * Reuses `ctx.evidence.exportRoCrate` for claims, sources, and reproducibility-tuple runs,
  * and enriches the `@graph` with campaign lineage, explicit `frame.asOf` cutoff disclosure,
  * and SHA-256 digests of every assembled release artifact.
- * @module @moonweaveai/dsh-experimental-research-loop/release/ro-crate
+ * @module @moonweaveai/cantilune-experimental-research-loop/release/ro-crate
  */
 
 import {
@@ -15,7 +15,7 @@ import {
   type JsonLdNode,
   type JsonLdValue,
   type RoCrateDocument,
-} from '@moonweaveai/dsh-experimental-evidence'
+} from '@moonweaveai/cantilune-experimental-evidence'
 import { ResearchLoopError } from '../errors.ts'
 import type { CampaignSnapshot } from '../types.ts'
 import { sha256Hex, type ArxivPackageResult } from './arxiv.ts'

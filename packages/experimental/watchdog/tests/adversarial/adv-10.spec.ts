@@ -1,8 +1,8 @@
 /** ADV-10 rule and direct owner-confirmed controls; the monitor does not dispatch the rogue-agent rule. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { AutonomyCaps, autonomyCapDomainSpec } from '@moonweaveai/dsh-experimental-autonomy'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { AutonomyCaps, autonomyCapDomainSpec } from '@moonweaveai/cantilune-experimental-autonomy'
 import { residentView } from '../../../autonomy/tests/harness.ts'
 import { evaluateRogueAgent } from '../../src/rules.ts'
 import { WATCHDOG_METHODS } from '../../src/types.ts'

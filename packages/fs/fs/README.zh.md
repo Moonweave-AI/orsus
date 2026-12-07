@@ -3,7 +3,7 @@ description: "`ctx.fs` 文件系统服务约定：面向选择或挂载文件系
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-fs
+# @moonweaveai/cantilune-fs
 
 [English](README.md) | 中文
 

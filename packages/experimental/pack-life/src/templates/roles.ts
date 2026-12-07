@@ -1,7 +1,7 @@
 /**
  * Built-in daily-life resident role templates: Chief of Staff, Research Scout, Finance Clerk, and Home and Travel
  * Operations.
- * @module @moonweaveai/dsh-experimental-pack-life/templates/roles
+ * @module @moonweaveai/cantilune-experimental-pack-life/templates/roles
  */
 
 import { COMMERCE_STAGING_SKILL } from '../commerce/skill.ts'

@@ -2,13 +2,13 @@
  * Perplexity-backed `WebSearchProvider` plugin. It contributes to the
  * `ctx.web` registry without owning the service.
  *
- * @module @moonweaveai/dsh-web-search-perplexity
+ * @module @moonweaveai/cantilune-web-search-perplexity
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-web'
 import { PerplexitySearchProvider, PERPLEXITY_DEFAULT_BASE_URL, PERPLEXITY_DEFAULT_MAX_TOKENS, PERPLEXITY_DEFAULT_MODEL } from './provider.ts'
 
 export {

@@ -1,4 +1,4 @@
-import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'

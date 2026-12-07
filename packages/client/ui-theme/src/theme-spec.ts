@@ -4,7 +4,7 @@
  * optional overrides) maps to the `--dsw-*` role tokens in OKLCH, and every
  * generated text role holds WCAG AA against every generated surface.
  *
- * @module @moonweaveai/dsh-client-ui-theme/theme-spec
+ * @module @moonweaveai/cantilune-client-ui-theme/theme-spec
  */
 
 /** Current {@link ThemeSpec} version written by this build. */

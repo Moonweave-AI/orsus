@@ -1,5 +1,5 @@
 - id: subagent
-  name: '@moonweaveai/dsh-subagent'
+  name: '@moonweaveai/cantilune-subagent'
   config:
     maxActiveSubagents: 8
 

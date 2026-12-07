@@ -11,7 +11,7 @@ import {
   auth, discoverAuthorizationServerMetadata, type FetchLike, type OAuthClientMetadata, type OAuthClientProvider,
   type StoredOAuthClientInformation, type StoredOAuthTokens,
 } from '@modelcontextprotocol/client'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 
 /** Credential record owner scope of every MCP sign-in. */
 const OAUTH_SCOPE = 'mcp-client'

@@ -1,15 +1,15 @@
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
 
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 
 /**
  * With-key proof that log-derived requests translate into real provider cache hits: a

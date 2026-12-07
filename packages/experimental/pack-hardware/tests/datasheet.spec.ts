@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import type { EvidenceService, SourceInput, SourceRecord } from '@moonweaveai/dsh-experimental-evidence'
+import type { EvidenceService, SourceInput, SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
 import {
   Config,
   generateRegisterHeader,

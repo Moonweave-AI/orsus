@@ -1,6 +1,6 @@
 /**
  * Risk note of a tool approval, derived from the Session's sandbox policy.
- * @module @moonweaveai/dsh-experimental-human-inbox/risk
+ * @module @moonweaveai/cantilune-experimental-human-inbox/risk
  */
 
 import type { InboxRisk, InboxRiskMode } from './types.ts'

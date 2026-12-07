@@ -3,7 +3,7 @@ description: "常驻智能体、圈子和人之间的信封、线程与投递限
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-agent-bus
+# @moonweaveai/cantilune-experimental-agent-bus
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 将此包与 `ctx.residents`、`ctx.humanInbox` 和 `ctx.storageDomain` 一起挂载。圈子成员和协调人查询来自已注册的目录。挂载 `ctx.org` 时，插件会注册一个按圈子角色和未结束任命展开成员的目录；它不指定协调人或所有者。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-agent-bus'
+- name: '@moonweaveai/cantilune-experimental-agent-bus'
   config:
     maxHop: 6
     perThreadTokenBudget: 200000

@@ -3,7 +3,7 @@
  * deduplicates repeated message events, surfaces turn errors, and publishes live typingAgents.
  */
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 import { extractAssistantText } from '../src/chat-reply-bridge.ts'
 import { setup } from './harness.ts'
 
@@ -173,7 +173,7 @@ describe('chat-reply-bridge', () => {
       to: [host.owner],
       title: 'Run deploy script',
       body: 'bash deploy.sh',
-      toolCall: { sessionId: SessionId('sess'), callId: 'call-1' as never, toolName: 'bash', pluginId: '@moonweaveai/dsh-tool-bash', arguments: '{}' },
+      toolCall: { sessionId: SessionId('sess'), callId: 'call-1' as never, toolName: 'bash', pluginId: '@moonweaveai/cantilune-tool-bash', arguments: '{}' },
     })
     await host.settle()
 
@@ -184,7 +184,7 @@ describe('chat-reply-bridge', () => {
       .map(msg => textOf(msg))
     expect(replies.some(text => text.includes('Waiting for approval in Inbox'))).toBe(false)
     const inboxItem = host.domain.get('inbox', item.id as never, actor)
-    expect(inboxItem?.['plugin']).toBe('@moonweaveai/dsh-tool-bash')
+    expect(inboxItem?.['plugin']).toBe('@moonweaveai/cantilune-tool-bash')
 
     // Approving restores typingAgents so the resumed tool call / turn continues cleanly.
     await host.inbox.decide(item.id, 'approved', { kind: 'human', principal: host.owner })

@@ -1,5 +1,5 @@
 /** Reads the test run a tool result publishes in its `meta.testRun`. */
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import type { WorkspaceTestRun } from './types.ts'
 
 function isCount(value: unknown): value is number {

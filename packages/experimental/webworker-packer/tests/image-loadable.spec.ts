@@ -22,13 +22,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import picomatch from 'picomatch'
 import { FiberState } from '@moonweaveai/cordis'
-import { createNodeBuiltins, REPLACED_PREFIXES } from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtins.ts'
+import { createNodeBuiltins, REPLACED_PREFIXES } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtins.ts'
 import {
   setActiveModuleLoader, WorkerModuleLoader,
-} from '@moonweaveai/dsh-experimental-webworker-runtime/src/module-system/module-loader.ts'
-import { inflateImage } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/image-gzip.ts'
-import { loadVfsImage } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/memory.ts'
-import { setActiveVfs } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/active.ts'
+} from '@moonweaveai/cantilune-experimental-webworker-runtime/src/module-system/module-loader.ts'
+import { inflateImage } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/image-gzip.ts'
+import { loadVfsImage } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/memory.ts'
+import { setActiveVfs } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/active.ts'
 import { indexWorkspacePackages, previewFixtures } from '../src/repository.ts'
 import { DEFAULT_ROOT, MANIFEST_PATH, packVfsImage, packVfsOverlay } from '../src/pack.ts'
 import { PAGE_ASSETS } from '../src/rules.ts'
@@ -36,11 +36,11 @@ import { PAGE_ASSETS } from '../src/rules.ts'
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 /** A leaf workspace package: real build output, no dependencies to drag in. */
-const SUBJECT = '@moonweaveai/dsh-timeout'
+const SUBJECT = '@moonweaveai/cantilune-timeout'
 const LANDLOCK = '@moonweaveai/node-addon-system'
 const LANDLOCK_ENTRY = `${LANDLOCK}/landlock-run`
-const PLUGIN_INVENTORY = '@moonweaveai/dsh-plugin-package-inventory-cantilune'
-const WEB_SERVER = '@moonweaveai/dsh-host-webserver'
+const PLUGIN_INVENTORY = '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
+const WEB_SERVER = '@moonweaveai/cantilune-host-webserver'
 
 const workspaces = indexWorkspacePackages(repoRoot)
 

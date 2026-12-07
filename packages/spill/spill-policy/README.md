@@ -3,7 +3,7 @@ description: "Tool-result retention with a shared text/image token budget and re
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-spill-policy
+# @moonweaveai/cantilune-spill-policy
 
 English | [中文](README.zh.md)
 
@@ -32,8 +32,8 @@ Mount the policy alongside a spill backend. Text and images share the configured
 Load a spill backend and set `maxInlineTokens` in estimated tokens:
 
 ```yaml
-- name: '@moonweaveai/dsh-spill-local'
-- name: '@moonweaveai/dsh-spill-policy'
+- name: '@moonweaveai/cantilune-spill-local'
+- name: '@moonweaveai/cantilune-spill-policy'
   config:
     maxInlineTokens: 12500
 ```

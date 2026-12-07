@@ -1,6 +1,6 @@
 /**
  * Registered checks consulted before a resident opens a thread or uses a bound Session.
- * @module @moonweaveai/dsh-experimental-resident/src/admission
+ * @module @moonweaveai/cantilune-experimental-resident/src/admission
  */
 
 import type { ResidentAdmissionOwner, ResidentAdmissionPrecondition } from './service.ts'

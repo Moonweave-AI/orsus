@@ -2,10 +2,10 @@
  * Unified read-only point-in-time {@link MarketDataService} implementation composing the five modular
  * market-data adapters (SEC EDGAR, FRED/ALFRED, AKShare/Baostock, credential-gateway Tushare/Polygon/Databento,
  * and CCXT public endpoints).
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/service
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/service
  */
 
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import type { FinanceSpec } from '../config.ts'
 import { queryCnHkDailyBars, queryCnHkFinancialReports } from './adapters/akshare-baostock.ts'
 import { queryCcxtPublicOhlcv, queryCcxtPublicSnapshot, queryCcxtPublicTrades } from './adapters/ccxt-public.ts'

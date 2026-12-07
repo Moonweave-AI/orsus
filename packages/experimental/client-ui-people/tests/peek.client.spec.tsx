@@ -196,7 +196,7 @@ describe('PersonPeek', () => {
     }
   })
 
-  it('never renders raw @moonweaveai/dsh-* strings and shows only the 3 unified permission modes without per-plugin toggles', async () => {
+  it('never renders raw @moonweaveai/cantilune-* strings and shows only the 3 unified permission modes without per-plugin toggles', async () => {
     const commands = controller()
     const rawPermsModel = {
       ...model,
@@ -204,9 +204,9 @@ describe('PersonPeek', () => {
         ? {
           ...person,
           perms: {
-            '@moonweaveai/dsh-tool-fs': 'write' as const,
-            '@moonweaveai/dsh-tool-bash': 'ask' as const,
-            '@moonweaveai/dsh-tool-custom-analytics': 'read' as const,
+            '@moonweaveai/cantilune-tool-fs': 'write' as const,
+            '@moonweaveai/cantilune-tool-bash': 'ask' as const,
+            '@moonweaveai/cantilune-tool-custom-analytics': 'read' as const,
           },
         }
         : person),
@@ -215,7 +215,7 @@ describe('PersonPeek', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Permission mode' }))
     const dialog = screen.getByRole('dialog')
-    expect(dialog.textContent).not.toContain('@moonweaveai/dsh-')
+    expect(dialog.textContent).not.toContain('@moonweaveai/cantilune-')
     expect(screen.queryByRole('tab', { name: 'Access' })).toBeNull()
     expect(screen.getAllByText('Ask for approval').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)

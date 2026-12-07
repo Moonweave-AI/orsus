@@ -3,7 +3,7 @@ description: "面向组合或调试 turnOutline 投影单元的客户端与维�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-turn-outline
+# @moonweaveai/cantilune-session-turn-outline
 
 [English](README.md) | 中文
 
@@ -30,9 +30,9 @@ kind: "package-reference"
 ### 组合
 
 ```yaml
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-session-projection'
-- name: '@moonweaveai/dsh-session-turn-outline'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-session-projection'
+- name: '@moonweaveai/cantilune-session-turn-outline'
 ```
 
 ### 各字段含义

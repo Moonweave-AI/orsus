@@ -1,16 +1,16 @@
 /**
  * Knowledge kinds on the workspace domain: `doc`, `file`, `tab`, `notice`, and `comment`, with the doc, file, tab, notice,
  * and comment actions of the design lab.
- * @module @moonweaveai/dsh-experimental-workspace-knowledge
+ * @module @moonweaveai/cantilune-experimental-workspace-knowledge
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/dsh-util-time'
-import { EntityId, type EntityPatch } from '@moonweaveai/dsh-experimental-workspace-domain'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import { WorkspaceId } from '@moonweaveai/dsh-workspace'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
+import { EntityId, type EntityPatch } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import { WorkspaceId } from '@moonweaveai/cantilune-workspace'
 import { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
 import { reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
 import { DOC_KIND, docRev, isDoc, isResidentPersonaPage, registerDocs } from './docs.ts'

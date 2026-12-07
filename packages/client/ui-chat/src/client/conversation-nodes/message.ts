@@ -1,8 +1,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ContextMessageNode, ConversationNodeDefinition, SteeringMessageNode, UserMessageNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { isAppendSurfaceEvent, isReplacementSurfaceEvent } from '@moonweaveai/dsh-session/surface'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { isAppendSurfaceEvent, isReplacementSurfaceEvent } from '@moonweaveai/cantilune-session/surface'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { InboxState } from './inbox.ts'
 import { chatNode, contextLocation } from './common.ts'

@@ -2,7 +2,7 @@
 
 import type { ReactNode, RefObject } from 'react'
 import { CalendarDays, CalendarX } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { Translate } from '../locales.ts'
 import { PrioIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useFmtDate, useT, useWork, useName, type Person, type Prio, type Project, type Status, type Task } from './model.tsx'

@@ -1,8 +1,8 @@
 /** Client-safe configuration form views and change notifications. */
 
 import type {} from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

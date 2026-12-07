@@ -1,5 +1,5 @@
-import { ClaimId, EvidenceActorId, hashContent, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { ClaimId, EvidenceActorId, hashContent, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { parse } from '@unified-latex/unified-latex-util-parse'
 import { afterEach, describe, expect, it } from 'vitest'
 import { argsOf, definedMacros, lineOf } from '../src/builtins/latex-claims.ts'

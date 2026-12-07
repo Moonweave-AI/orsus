@@ -3,7 +3,7 @@ description: "Apple container 环境提供方：在 Apple 芯片的 macOS 26 及
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-apple-container
+# @moonweaveai/cantilune-experimental-environment-apple-container
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-apple-container'
+- name: '@moonweaveai/cantilune-experimental-environment-apple-container'
   config:
     binaryPath: container
     transport: auto
@@ -57,13 +57,13 @@ kind: "package-reference"
 | `commandTimeoutMs`、`stopTimeoutSeconds`、`killGraceMs`、`maxOutputBytes` | `30000`、`10`、`3000`、`1048576` | 控制 CLI 超时、优雅停止秒数、`SIGTERM` 到 `SIGKILL` 的宽限时间与单流输出上限。 |
 | `requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `30000`、`67108864`、`128`、`30000` | 远端辅助程序 RPC 超时、帧大小上限、并发上限与心跳租约窗口。 |
 
-由于本插件注入 `environments`，请先挂载 `@moonweaveai/dsh-experimental-environment`。未知键、格式错误的路径或哈希、未成对的引导字段、宿主机主目录挂载、越界超时以及超过 64 字节的 `socketDirectory` 均会在注册前于加载阶段报错。
+由于本插件注入 `environments`，请先挂载 `@moonweaveai/cantilune-experimental-environment`。未知键、格式错误的路径或哈希、未成对的引导字段、宿主机主目录挂载、越界超时以及超过 64 字节的 `socketDirectory` 均会在注册前于加载阶段报错。
 
 ### 创建与连接
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner

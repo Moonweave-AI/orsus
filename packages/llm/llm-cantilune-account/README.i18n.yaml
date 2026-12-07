@@ -5,42 +5,42 @@
 /:
   en: b664a655b064793c
   zh: d3844be9ab352656
-/moonweaveai-dsh-llm-cantilune-account:
-  en: bbd6493062b6e6e6
-  zh: 0098fefbe446572c
-/moonweaveai-dsh-llm-cantilune-account/summary:
+/moonweaveai-cantilune-llm-cantilune-account:
+  en: 755d0518e0e0cea9
+  zh: 17b4806132f74be6
+/moonweaveai-cantilune-llm-cantilune-account/summary:
   en: 9e3bb28f98cd56f2
   zh: a6dccbdb0ef4680b
-/moonweaveai-dsh-llm-cantilune-account/table-of-contents:
+/moonweaveai-cantilune-llm-cantilune-account/table-of-contents:
   en: 23386452a66b2fbd
   zh: 4cf93c4bf17b3da2
-/moonweaveai-dsh-llm-cantilune-account/use-this-package:
+/moonweaveai-cantilune-llm-cantilune-account/use-this-package:
   en: 047c30723f2618b2
   zh: 2a22cd9c5c6a9e1b
-/moonweaveai-dsh-llm-cantilune-account/understand-the-implementation:
+/moonweaveai-cantilune-llm-cantilune-account/understand-the-implementation:
   en: 1d0cd4d4894a8168
   zh: d2427ab78e710b56
-/moonweaveai-dsh-llm-cantilune-account/further-exploration:
+/moonweaveai-cantilune-llm-cantilune-account/further-exploration:
   en: 64ecd8cca71ae3df
   zh: f264690d794efff7
-/moonweaveai-dsh-llm-cantilune-account/model-experience:
+/moonweaveai-cantilune-llm-cantilune-account/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-llm-cantilune-account/model-experience/authenticated-model-requests:
+/moonweaveai-cantilune-llm-cantilune-account/model-experience/authenticated-model-requests:
   en: 5cf024f0d3370159
   zh: ed480db8f348a42f
-/moonweaveai-dsh-llm-cantilune-account/model-experience/authenticated-model-requests/what-the-model-sees:
+/moonweaveai-cantilune-llm-cantilune-account/model-experience/authenticated-model-requests/what-the-model-sees:
   en: 8b2146e846af9f11
   zh: be6205bda9441046
-/moonweaveai-dsh-llm-cantilune-account/model-experience/authenticated-model-requests/token-effect:
+/moonweaveai-cantilune-llm-cantilune-account/model-experience/authenticated-model-requests/token-effect:
   en: b0f531baf29daf52
   zh: c89837e35981c318
-/moonweaveai-dsh-llm-cantilune-account/model-experience/authenticated-model-requests/kv-cache-effect:
+/moonweaveai-cantilune-llm-cantilune-account/model-experience/authenticated-model-requests/kv-cache-effect:
   en: db6aea22ebba25e1
   zh: caf4817596204df4
-/moonweaveai-dsh-llm-cantilune-account/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-llm-cantilune-account/known-limitations-and-deferred-work:
   en: ee8b7ff23c806e18
   zh: bd26832c8d455012
-/moonweaveai-dsh-llm-cantilune-account/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-llm-cantilune-account/known-limitations-and-deferred-work/dev-note:
   en: 0525041e573e96b6
   zh: b05ed8d852498e6b

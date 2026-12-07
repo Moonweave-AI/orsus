@@ -3,7 +3,7 @@ description: "Web Customize and Settings pages over the workspace store: plugins
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-customize
+# @moonweaveai/cantilune-experimental-client-ui-customize
 
 English | [中文](README.zh.md)
 

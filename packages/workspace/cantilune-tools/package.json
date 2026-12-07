@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-cantilune-tools",
+  "name": "@moonweaveai/cantilune-cantilune-tools",
   "description": "Scoped semantic Cantilune space, content, work, and native agency tools over trusted application services.",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -55,31 +55,31 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-data-tree": "workspace:*",
-    "@moonweaveai/dsh-project-graph": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-project-graph": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-host-plugin-inventory": "workspace:*",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "publishConfig": {
     "access": "public"

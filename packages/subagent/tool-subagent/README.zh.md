@@ -3,7 +3,7 @@ description: "面向模型的 subagent 委派工具，供用户与维护者配�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-subagent
+# @moonweaveai/cantilune-tool-subagent
 
 [English](README.md) | 中文
 
@@ -34,9 +34,9 @@ kind: "package-reference"
 先加载 subagent 服务、一个进程内或远程后端与本工具，然后指定提供方名称。此组合暴露一个委派给 `spawn` 后端的 `subagent` 工具：
 
 ```yaml
-- name: '@moonweaveai/dsh-subagent'
-- name: '@moonweaveai/dsh-subagent-spawn-in-process'
-- name: '@moonweaveai/dsh-tool-subagent'
+- name: '@moonweaveai/cantilune-subagent'
+- name: '@moonweaveai/cantilune-subagent-spawn-in-process'
+- name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: spawn
     toolName: subagent

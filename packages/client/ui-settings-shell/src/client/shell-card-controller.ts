@@ -1,10 +1,10 @@
 /** The shell page's staged form over the composed shell executor entry. */
 
-import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
 import {
   SettingsFormModel, settingsNumberField,
   type SettingsFieldState, type SettingsFormActions, type SettingsFormScope, type SettingsFormShell,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 
 /** Profile entry id of the POSIX shell executor; the base bundle composes it off Windows. */
 export const BASH_NS = 'bash-sandbox'

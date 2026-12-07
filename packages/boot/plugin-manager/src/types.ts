@@ -1,9 +1,9 @@
 /** Public plugin management records shared with clients. */
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { DshPermissionsManifest, PermissionsDiff, PluginLocalizedMeta } from '@moonweaveai/dsh-package-manifest'
-import type { PluginInventoryEntry } from '@moonweaveai/dsh-host-plugin-inventory/types'
-export type { PluginEntryId } from '@moonweaveai/dsh-host-plugin-inventory/types'
-import type { PluginEntryId } from '@moonweaveai/dsh-host-plugin-inventory/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { DshPermissionsManifest, PermissionsDiff, PluginLocalizedMeta } from '@moonweaveai/cantilune-package-manifest'
+import type { PluginInventoryEntry } from '@moonweaveai/cantilune-host-plugin-inventory/types'
+export type { PluginEntryId } from '@moonweaveai/cantilune-host-plugin-inventory/types'
+import type { PluginEntryId } from '@moonweaveai/cantilune-host-plugin-inventory/types'
 
 /** Reasons a profile control cannot modify its target. */
 export type ReadOnlyReason = 'management-required' | 'unaddressable'

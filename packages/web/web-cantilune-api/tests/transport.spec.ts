@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WebError } from '@moonweaveai/dsh-web'
+import { WebError } from '@moonweaveai/cantilune-web'
 import { dispatchCantiluneWeb, type CantiluneWebAuth } from '../src/transport.ts'
 const options = { apiKey: 'ds-key', baseURL: 'https://api.deepseek.test/anthropic/v1' }
 function searchProvider(auth: CantiluneWebAuth & { baseURL: string; recordRequest?: (endpoint: string) => void }) {

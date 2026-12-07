@@ -5,7 +5,7 @@
  * inside the image at the base commit; `tests` are the shell commands that run the fail-to-pass and pass-to-
  * pass tests of the issue. License: MIT for the benchmark code; each source repository keeps its own license.
  * No data ships in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/swe-bench-verified
+ * @module @moonweaveai/cantilune-experimental-bench/suites/swe-bench-verified
  */
 
 import { z } from 'zod'

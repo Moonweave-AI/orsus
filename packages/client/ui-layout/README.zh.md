@@ -3,7 +3,7 @@ description: "Web GUI 的外壳布局：三栏 AppFrame（右栏作为贴边面�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-layout
+# @moonweaveai/cantilune-client-ui-layout
 
 [English](README.md) | 中文
 

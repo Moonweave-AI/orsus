@@ -1,9 +1,9 @@
 /**
  * Durable Zod schema and storage domain specification for `scholar_cache` (table `entries`).
- * @module @moonweaveai/dsh-experimental-scholar/schema
+ * @module @moonweaveai/cantilune-experimental-scholar/schema
  */
 
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { SCHOLAR_SOURCES, type ScholarCacheKey } from './ids.ts'
 import type { ScholarCacheEntry, ScholarCacheStore, ScholarOpenAccess, ScholarOpenAccessLocation, ScholarPaper } from './types.ts'

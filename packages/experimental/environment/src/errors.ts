@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.environments` and its providers.
- * @module @moonweaveai/dsh-experimental-environment/errors
+ * @module @moonweaveai/cantilune-experimental-environment/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { EnvironmentId, EnvironmentLeaseId, EnvironmentSnapshotId, EnvironmentState } from './ids.ts'
 import type {
   EgressPosture,

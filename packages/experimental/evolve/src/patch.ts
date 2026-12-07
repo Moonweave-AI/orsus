@@ -1,7 +1,7 @@
 /**
  * Deterministic candidate patch application supporting unified diffs and full-file replacements
  * under a strict byte bound.
- * @module @moonweaveai/dsh-experimental-evolve/patch
+ * @module @moonweaveai/cantilune-experimental-evolve/patch
  */
 
 import { EvolveError } from './errors.ts'

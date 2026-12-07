@@ -1,6 +1,6 @@
 /** Pure view model of the Home page: greeting, relative times, due labels, and the due instant that capture sends. */
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { HomeAgendaRow, HomeNeed, HomeRisk } from './entity.ts'
 import type { HomeKey, NS } from './locales.ts'
 

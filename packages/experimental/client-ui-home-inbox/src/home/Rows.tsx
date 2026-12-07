@@ -1,6 +1,6 @@
 /** Rows of the Home lists: a request that waits for the member, and one entry of the Today timeline. */
 import type { ReactNode } from 'react'
-import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { HomeAgendaRow, HomeNeed } from './entity.ts'
 import { agoText, kindKey, RISK_TONE, sourceText, timeText, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'

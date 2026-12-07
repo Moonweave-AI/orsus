@@ -1,9 +1,9 @@
 - button "Back to Messages": Messages
-- heading "@moonweaveai/dsh-experimental-messages" [level=3]
+- heading "@moonweaveai/cantilune-experimental-messages" [level=3]
 - paragraph:
   - code: messages
 - paragraph:
-  - code: "@moonweaveai/dsh-experimental-messages"
+  - code: "@moonweaveai/cantilune-experimental-messages"
 - paragraph: "Experimental local message stream: authorized import, durable journal, and read-only query tools"
 - status: Configured WeChat text sources can run continuously after native key authorization. Local QQ capture requires the authorized QQ copy; media is unavailable.
 - paragraph:

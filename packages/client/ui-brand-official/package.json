@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-brand-official",
+  "name": "@moonweaveai/cantilune-client-ui-brand-official",
   "description": "Official Cantilune brand occupants for the Web client's sidebar slots",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,12 +26,12 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-sidebar"
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-client-ui-sidebar"
       ],
       "platform": "web"
     }
@@ -45,10 +45,10 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-sidebar": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",

@@ -5,69 +5,69 @@
 /:
   en: 2b520b75e394c49a
   zh: 7bf4362c1e176d94
-/moonweaveai-dsh-experimental-autonomy:
-  en: f4c522c3711be25f
-  zh: 23c9a1e3f29460a6
-/moonweaveai-dsh-experimental-autonomy/summary:
+/moonweaveai-cantilune-experimental-autonomy:
+  en: d90a908afd76392a
+  zh: d71ca6a9002d8b99
+/moonweaveai-cantilune-experimental-autonomy/summary:
   en: 4d3ebf9457a1c1de
   zh: 21db0d7f42acdc9f
-/moonweaveai-dsh-experimental-autonomy/table-of-contents:
+/moonweaveai-cantilune-experimental-autonomy/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-dsh-experimental-autonomy/use-this-package:
+/moonweaveai-cantilune-experimental-autonomy/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-autonomy/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-autonomy/use-this-package/when-to-choose-it:
   en: be655945bafbcde5
   zh: 9d07b4ea656a0ca4
-/moonweaveai-dsh-experimental-autonomy/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-autonomy/use-this-package/minimal-configuration:
   en: ef50d07288a60449
   zh: af5c65987260493a
-/moonweaveai-dsh-experimental-autonomy/use-this-package/using-the-service:
+/moonweaveai-cantilune-experimental-autonomy/use-this-package/using-the-service:
   en: 8087a83bdc8d1165
   zh: a6269c945b507b66
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/plugin-permissions:
-  en: 1dc731e53a9aba45
-  zh: f49016ac63e052e8
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/input-trust:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/plugin-permissions:
+  en: ecab9117ced0180a
+  zh: dbb7d479ecbfc770
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/input-trust:
   en: 62c23e30c60d7427
   zh: 723c2e834dc57d94
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/classification:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/classification:
   en: 371f17deb5ffcd1e
   zh: 1de27ffda2794c73
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/levels:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/levels:
   en: dc8d90a988060b7c
   zh: 968c6bb245dab596
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/continuations:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/continuations:
   en: 549480e67353d1dc
   zh: 72c4ba1a4bb52b69
-/moonweaveai-dsh-experimental-autonomy/understand-the-implementation/seams:
+/moonweaveai-cantilune-experimental-autonomy/understand-the-implementation/seams:
   en: 7787ea98ba61ee74
   zh: 882c0fe80cf457af
-/moonweaveai-dsh-experimental-autonomy/further-exploration:
+/moonweaveai-cantilune-experimental-autonomy/further-exploration:
   en: 967e9fd420a793cf
   zh: 5631bf9d15754cd7
-/moonweaveai-dsh-experimental-autonomy/model-experience:
+/moonweaveai-cantilune-experimental-autonomy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials:
+/moonweaveai-cantilune-experimental-autonomy/model-experience/tool-denials:
   en: 404c4138304b4f94
   zh: a2fac9a8eaf5e2a3
-/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/what-the-model-sees:
+/moonweaveai-cantilune-experimental-autonomy/model-experience/tool-denials/what-the-model-sees:
   en: f7535df8a2b94104
   zh: 0ecd5a828c403c93
-/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/token-effect:
+/moonweaveai-cantilune-experimental-autonomy/model-experience/tool-denials/token-effect:
   en: e53f4acf269be1f8
   zh: c939567ebdb27817
-/moonweaveai-dsh-experimental-autonomy/model-experience/tool-denials/kv-cache-effect:
+/moonweaveai-cantilune-experimental-autonomy/model-experience/tool-denials/kv-cache-effect:
   en: 5ac82a22a0287e29
   zh: dc8f7c28d082d7b3
-/moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-autonomy/known-limitations-and-deferred-work:
   en: dbe92aef441fad67
   zh: 4520d958f051a75c
-/moonweaveai-dsh-experimental-autonomy/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-autonomy/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PassThrough } from 'node:stream'
 import { onTestFinished } from 'vitest'
-import { SshTransport } from '@moonweaveai/dsh-ssh'
+import { SshTransport } from '@moonweaveai/cantilune-ssh'
 import {
   ExecStdioTransport, VsockTransport, resolveExecStdioTransportConfig, resolveVsockTransportConfig,
   type ExecSession, type HelperTransport, type VsockDialer,

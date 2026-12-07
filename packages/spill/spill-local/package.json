@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-spill-local",
+  "name": "@moonweaveai/cantilune-spill-local",
   "description": "Local-filesystem implementation of the Cantilune spill storage seam (private session-scoped files)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,7 +29,7 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-spill": "workspace:*",
+    "@moonweaveai/cantilune-spill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -38,10 +38,10 @@
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-spill": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-spill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

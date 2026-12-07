@@ -1,6 +1,6 @@
-import type { Inbox, InboxTarget } from '@moonweaveai/dsh-agent'
-import type { MessageId } from '@moonweaveai/dsh-llm'
-import type { UserMessage } from '@moonweaveai/dsh-session'
+import type { Inbox, InboxTarget } from '@moonweaveai/cantilune-agent'
+import type { MessageId } from '@moonweaveai/cantilune-llm'
+import type { UserMessage } from '@moonweaveai/cantilune-session'
 
 /**
  * Create a mutable in-memory Inbox stub for tests that exercise only the public

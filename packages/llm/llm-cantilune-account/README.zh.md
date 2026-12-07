@@ -3,7 +3,7 @@ description: "Cantilune 账号鉴权、模型列表与模型门控。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-llm-cantilune-account
+# @moonweaveai/cantilune-llm-cantilune-account
 
 [English](README.md) | 中文
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 
 ```yaml
 - id: llm-cantilune-account
-  name: '@moonweaveai/dsh-llm-cantilune-account'
+  name: '@moonweaveai/cantilune-llm-cantilune-account'
   config:
     reasoningEffort: high
     modelOverrides:

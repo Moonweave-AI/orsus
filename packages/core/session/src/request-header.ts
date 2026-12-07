@@ -7,8 +7,8 @@
  * @module dsh-session/request-header
  */
 
-import { callConfigEquals } from '@moonweaveai/dsh-llm'
-import type { ToolSchema } from '@moonweaveai/dsh-llm'
+import { callConfigEquals } from '@moonweaveai/cantilune-llm'
+import type { ToolSchema } from '@moonweaveai/cantilune-llm'
 import type { EpochHeader, SessionEvent } from './types.ts'
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Vocabulary for build-domain role and duty templates (CAD engineer, BIM coordinator, structural analyst) and their
  * non-negotiable safety boundaries against professional stamping.
- * @module @moonweaveai/dsh-experimental-pack-build/templates/types
+ * @module @moonweaveai/cantilune-experimental-pack-build/templates/types
  */
 
 import type { BuildNeverAction } from '../safety/guard.ts'

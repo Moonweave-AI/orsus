@@ -1,6 +1,6 @@
 /** Localized plan-owned failures and unmodified external diagnostics. */
-import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import type { RemoteFailure } from '@moonweaveai/cantilune-typert-protocol'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
 
 /**
  * Explain a failed plan read in the current locale.

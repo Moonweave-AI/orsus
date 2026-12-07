@@ -1,8 +1,8 @@
 /** Required, literal runtime identity for the Agent of a resident thread. */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-system-prompt'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import type { MemberRef, PageRef, ResidentId, ResidentView } from './types.ts'
 import { ACTION_CLASSES } from './types.ts'
 

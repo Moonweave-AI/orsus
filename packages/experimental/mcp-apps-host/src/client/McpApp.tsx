@@ -1,8 +1,8 @@
 /** One MCP app: loads its HTML document and runs it in the sandboxed iframe behind the message bridge. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { McpAppCallResult, McpAppResourceView } from '../types.ts'
 import { AppBridge } from './bridge.ts'
 import type { McpAppEntry } from './node.ts'

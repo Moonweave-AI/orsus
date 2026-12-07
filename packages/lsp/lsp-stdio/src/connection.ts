@@ -7,11 +7,11 @@
  * fatal close, and exposes managed-range termination through the handle so the
  * instance owns teardown; platform mechanics live in the subprocess
  * Service Provider.
- * @module @moonweaveai/dsh-lsp-stdio/connection
+ * @module @moonweaveai/cantilune-lsp-stdio/connection
  */
 
 import type { Writable } from 'node:stream'
-import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import { encodeMessage, MessageDecoder } from './framing.ts'
 
 /** How to launch the server and answer its config requests. */

@@ -2091,7 +2091,7 @@ async restoreProducerSession(sessionId: string): Promise<void>
  * @param sessionId - Existing execution identity.
  * @param message - Durable continuation instruction from the owning project or reviewer.
  */
-async continueExecution(sessionId: string, message: import('@moonweaveai/dsh-llm').UserMessage): Promise<void>
+async continueExecution(sessionId: string, message: import('@moonweaveai/cantilune-llm').UserMessage): Promise<void>
 
 /**
  * Open the AI member's own conversation without borrowing a task session or implicit page access.

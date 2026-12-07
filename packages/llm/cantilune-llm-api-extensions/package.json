@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-cantilune-llm-api-extensions",
+  "name": "@moonweaveai/cantilune-cantilune-llm-api-extensions",
   "description": "Additive request-field registry for the official Cantilune LLM API adapter",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

@@ -2,8 +2,8 @@
 /** Browser registration of the Docs main panel, top-bar actions, breadcrumbs, and page opener. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
 import { apply, inject, PANEL_ID } from '../src/client/index.ts'
 import { en } from '../src/client/locales.ts'
 import { DOCS_PANEL } from '../src/client/Topbar.tsx'

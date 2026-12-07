@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AgentPresetSectionController } from '../src/client/section-store.ts'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { AgentPresetRow } from '@moonweaveai/dsh-agent-preset-registry/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { AgentPresetRow } from '@moonweaveai/cantilune-agent-preset-registry/types'
 import { en } from '../src/client/locales.ts'
 
 function fixture() {

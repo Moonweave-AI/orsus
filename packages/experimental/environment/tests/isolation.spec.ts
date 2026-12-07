@@ -9,21 +9,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
-import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import { LocalBashExecutor } from '@moonweaveai/dsh-bash-local'
-import * as BashEnvPlugin from '@moonweaveai/dsh-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import { SessionId } from '@moonweaveai/dsh-session'
-import WorkingDirectory from '@moonweaveai/dsh-working-directory'
-import TerminalSessionService from '@moonweaveai/dsh-terminal'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { LocalBashExecutor } from '@moonweaveai/cantilune-bash-local'
+import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
+import TerminalSessionService from '@moonweaveai/cantilune-terminal'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 import { Config, createEnvironmentPlugin, EnvironmentBindings, EnvironmentBindingConfig } from '../src/index.ts'
 import { environmentOverlay } from '../src/binding.ts'
 import EnvironmentSandboxPolicy from '../src/sandbox-world.ts'
@@ -107,8 +107,8 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(AgentPresets, { default: 'standard' })
     await ctx.agentPresets.register({ id: 'standard', plugins: [
-      { id: 'tool-fs', name: '@moonweaveai/dsh-tool-fs' },
-      { id: 'tool-bash', name: '@moonweaveai/dsh-tool-bash' },
+      { id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs' },
+      { id: 'tool-bash', name: '@moonweaveai/cantilune-tool-bash' },
     ] })
     await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-04T08:00:00.000Z')), hostWorkspacePath: () => workspace }),
       Config({ defaultImage: IMAGE, providers: ['docker'] }))

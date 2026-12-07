@@ -5,33 +5,33 @@
 /:
   en: 51da5e07db469e4d
   zh: fbacb8b1ea8d70ca
-/moonweaveai-dsh-settings:
-  en: bc168f7f188a0677
-  zh: e2e33f9498277be0
-/moonweaveai-dsh-settings/summary:
+/moonweaveai-cantilune-settings:
+  en: 88f7a8d7a8be839c
+  zh: af6a6e66c33cfd93
+/moonweaveai-cantilune-settings/summary:
   en: 11c6944d064e55c8
   zh: 2a7d6e918102187d
-/moonweaveai-dsh-settings/table-of-contents:
+/moonweaveai-cantilune-settings/table-of-contents:
   en: 23386452a66b2fbd
   zh: 70bba862b949b652
-/moonweaveai-dsh-settings/use-this-package:
+/moonweaveai-cantilune-settings/use-this-package:
   en: e0f5e49cf8137839
   zh: bdd8aff9b7773e5a
-/moonweaveai-dsh-settings/understand-the-implementation:
+/moonweaveai-cantilune-settings/understand-the-implementation:
   en: d8eae17e891ff44e
   zh: 05189989b2786002
-/moonweaveai-dsh-settings/further-exploration:
+/moonweaveai-cantilune-settings/further-exploration:
   en: 468f217123040420
   zh: d7f753033d9f07b4
-/moonweaveai-dsh-settings/model-experience:
+/moonweaveai-cantilune-settings/model-experience:
   en: 358d1a5b1d9f2fde
   zh: a40c6e95f39032e8
-/moonweaveai-dsh-settings/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-settings/model-experience/kv-cache-effect:
   en: f49cb624cd503dd1
   zh: 9944f21ab3458e4b
-/moonweaveai-dsh-settings/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-settings/known-limitations-and-deferred-work:
   en: 4ae53522f8a7d66d
   zh: ee55c14ebd4575db
-/moonweaveai-dsh-settings/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-settings/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

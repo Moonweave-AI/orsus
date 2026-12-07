@@ -5,57 +5,57 @@
 /:
   en: b12def981d836df5
   zh: 9d813c1937f22c61
-/moonweaveai-dsh-client-ui-settings-general:
-  en: f341d61dd1cdf062
-  zh: 2b037a31c78658b1
-/moonweaveai-dsh-client-ui-settings-general/summary:
+/moonweaveai-cantilune-client-ui-settings-general:
+  en: bd3abce64213fc75
+  zh: 75d1a27927cd31ad
+/moonweaveai-cantilune-client-ui-settings-general/summary:
   en: 9bc89417b631c605
   zh: 0e2f8c4a77a3cdca
-/moonweaveai-dsh-client-ui-settings-general/table-of-contents:
+/moonweaveai-cantilune-client-ui-settings-general/table-of-contents:
   en: 8ab7c340310ef02b
   zh: d55e6e9bd044b8b5
-/moonweaveai-dsh-client-ui-settings-general/use-this-package:
+/moonweaveai-cantilune-client-ui-settings-general/use-this-package:
   en: 45b69220194cb0db
   zh: 9ed10efa954b2a66
-/moonweaveai-dsh-client-ui-settings-general/use-this-package/the-general-section:
+/moonweaveai-cantilune-client-ui-settings-general/use-this-package/the-general-section:
   en: 24caa5d13771f1f1
   zh: 9d0ed8b926b45bda
-/moonweaveai-dsh-client-ui-settings-general/use-this-package/opening-the-configuration-file:
+/moonweaveai-cantilune-client-ui-settings-general/use-this-package/opening-the-configuration-file:
   en: 597df68b5913e8d7
   zh: bc9114f3e877679a
-/moonweaveai-dsh-client-ui-settings-general/use-this-package/onboarding-steps:
+/moonweaveai-cantilune-client-ui-settings-general/use-this-package/onboarding-steps:
   en: 27f0f6ec55f00228
   zh: 69b47ff1efd81c17
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation:
   en: f04e27fc9fe36aa8
   zh: d994b70ca7997da8
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation/ledger-projections:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation/ledger-projections:
   en: 3e3c2c72f87e8b23
   zh: 12b10ba2d37c9077
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation/connection-recovery:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation/connection-recovery:
   en: e37fb7df883ea356
   zh: c972524e56c6d6c2
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation/host-release-changes:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation/host-release-changes:
   en: d464f726b026c39a
   zh: c949e5f4d65a639f
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation/document-availability:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation/document-availability:
   en: ff1aec9eb1a87a79
   zh: eb91ab8bef59742d
-/moonweaveai-dsh-client-ui-settings-general/understand-the-implementation/host-half:
+/moonweaveai-cantilune-client-ui-settings-general/understand-the-implementation/host-half:
   en: 5d722d055516f905
   zh: e7a236f0ff84f7ff
-/moonweaveai-dsh-client-ui-settings-general/further-exploration:
+/moonweaveai-cantilune-client-ui-settings-general/further-exploration:
   en: 21348b768f60f587
   zh: 0c3c5b6a682ae267
-/moonweaveai-dsh-client-ui-settings-general/model-experience:
+/moonweaveai-cantilune-client-ui-settings-general/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/moonweaveai-dsh-client-ui-settings-general/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-settings-general/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-ui-settings-general/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-settings-general/known-limitations-and-deferred-work:
   en: 97dd637a320ac334
   zh: faa5c512c56a128e
-/moonweaveai-dsh-client-ui-settings-general/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-settings-general/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

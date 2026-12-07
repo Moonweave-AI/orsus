@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-persona",
+  "name": "@moonweaveai/cantilune-persona",
   "description": "Composition-authored deployment persona section for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,15 +29,15 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

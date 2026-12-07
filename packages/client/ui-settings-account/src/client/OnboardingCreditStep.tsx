@@ -1,6 +1,6 @@
 /** Credit introduction retains the action ordering selected on first entry. */
 import type { RefObject } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
 

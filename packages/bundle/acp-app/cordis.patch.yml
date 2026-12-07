@@ -10,10 +10,10 @@
 
 - insert:
     - id: acp-app-startup
-      name: '@moonweaveai/dsh-acp-app'
+      name: '@moonweaveai/cantilune-acp-app'
 
     - id: acp
-      name: '@moonweaveai/dsh-acp'
+      name: '@moonweaveai/cantilune-acp'
       inject: [acpAppStartup]
       config:
         provider: cantilune-official

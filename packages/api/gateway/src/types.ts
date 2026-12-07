@@ -1,10 +1,10 @@
 /**
  * Carrier-independent Typert Gateway request, service, and error contracts.
- * @module @moonweaveai/dsh-api-gateway/types
+ * @module @moonweaveai/cantilune-api-gateway/types
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { PeerScope, RemoteUplinkWindow, TypertResourceReader } from '@moonweaveai/dsh-typert-protocol'
+import type { PeerScope, RemoteUplinkWindow, TypertResourceReader } from '@moonweaveai/cantilune-typert-protocol'
 import type { RemoteEventHostInfo } from './stream-protocol.ts'
 
 /** One Remote method request after a carrier has decoded its envelope. */

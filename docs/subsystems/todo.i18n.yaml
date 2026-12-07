@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/todo.md
 /todo:
-  en: f88885a9af18ba14
-  zh: 4893ce0e6f7db44b
+  en: e3c802cbdf553c13
+  zh: c4ab3225a7b595eb
 /todo/todoitem-one-list-entry:
   en: 3580467f183af02a
   zh: e3fc7208b0c2ee59

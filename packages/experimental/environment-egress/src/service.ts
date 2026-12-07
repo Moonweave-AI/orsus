@@ -2,18 +2,18 @@
  * Implementation of `ctx.egress` (`EgressService`): durable per-environment policies,
  * taint state, per-environment credential gateway, non-intercepting SNI/CONNECT forward
  * proxy, DNS policy forwarder, and contained audit stream.
- * @module @moonweaveai/dsh-experimental-environment-egress/service
+ * @module @moonweaveai/cantilune-experimental-environment-egress/service
  */
 
 import { lookup } from 'node:dns/promises'
 import { rm } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
-import type { CredentialProvider, CredentialUsage } from '@moonweaveai/dsh-credentials'
-import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-workforce'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { CredentialProvider, CredentialUsage } from '@moonweaveai/cantilune-credentials'
+import type { EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-workforce'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'

@@ -1,8 +1,8 @@
 {
-  "name": "@moonweaveai/dsh-experimental-messages-profile",
+  "name": "@moonweaveai/cantilune-experimental-messages-profile",
   "description": "Optional message storage and configuration bundle for Web and Desktop",
   "icon": "./icon.svg",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -31,15 +31,15 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-experimental-messages": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-messages": "workspace:*",
-    "@moonweaveai/dsh-experimental-api-messages": "workspace:*"
+    "@moonweaveai/cantilune-experimental-messages": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-ui-messages": "workspace:*",
+    "@moonweaveai/cantilune-experimental-api-messages": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

@@ -2,12 +2,12 @@
  * Evidence ledger (`ctx.evidence`): content-addressed claims and sources, run reproducibility tuples,
  * PROV-O JSON-LD, RO-Crate 1.2, BibTeX, and CSL JSON exports over the `evidence` storage domain, and the model tools
  * `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query`.
- * @module @moonweaveai/dsh-experimental-evidence
+ * @module @moonweaveai/cantilune-experimental-evidence
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import { openEvidenceDomain, type EvidenceDomain } from './schema.ts'
 import { createClaimReports } from './claim-reports.ts'
@@ -63,7 +63,7 @@ export const name = 'evidence'
 /** Services required before `ctx.evidence` mounts. */
 export const inject = ['storageDomain']
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-evidence`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-evidence`. */
 export interface Config {
   /** Longest accepted claim text, in UTF-16 code units. */
   maxClaimTextChars: number

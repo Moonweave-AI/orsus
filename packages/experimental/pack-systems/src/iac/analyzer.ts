@@ -2,7 +2,7 @@
  * OpenTofu / Terraform JSON plan parser and security/safety reviewer: detects destructive replacements and
  * deletions, wide-open ingress rules (`0.0.0.0/0`, `::/0`), IAM wildcards, missing encryption, and missing
  * required tags, returning structured findings and evidence claim drafts.
- * @module @moonweaveai/dsh-experimental-pack-systems/iac/analyzer
+ * @module @moonweaveai/cantilune-experimental-pack-systems/iac/analyzer
  */
 
 import { createHash } from 'node:crypto'

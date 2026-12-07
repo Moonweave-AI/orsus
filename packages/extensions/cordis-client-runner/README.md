@@ -3,7 +3,7 @@ description: "Browser half of dynamic Cordis packages for users and maintainers 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cordis-client-runner
+# @moonweaveai/cantilune-cordis-client-runner
 
 English | [中文](README.zh.md)
 

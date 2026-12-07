@@ -1,5 +1,5 @@
 /** Owner-only, ephemeral publisher feeds backed by a provisioned viewing seat. */
-import { credentialRef, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialRef, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import { boundedFetch, FeedHttpError } from './bounded-fetch.ts'
 import type { FeedFlow, ParsedFeedItem } from './types.ts'
 

@@ -1,6 +1,6 @@
 /** Capability request cards of the Session chrome: one card per repeatable capability the agent may ask to use. */
 import type { ReactNode } from 'react'
-import { IconCodeOutlineRegular, IconShieldOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCodeOutlineRegular, IconShieldOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 

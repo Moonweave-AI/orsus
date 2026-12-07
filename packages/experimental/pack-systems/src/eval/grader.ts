@@ -1,12 +1,12 @@
 /**
  * Deterministic keyless grader for the systems pack evaluation suite: grades SWE-bench Verified style unified-diff
  * patch tasks, OpenTofu/Terraform IaC plan correctness checks, and OpenTelemetry trace incident analysis tasks.
- * @module @moonweaveai/dsh-experimental-pack-systems/eval/grader
+ * @module @moonweaveai/cantilune-experimental-pack-systems/eval/grader
  */
 
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import type { BenchTask, Grade, GradeInput } from '@moonweaveai/dsh-experimental-bench'
+import type { BenchTask, Grade, GradeInput } from '@moonweaveai/cantilune-experimental-bench'
 import { Config, resolveConfig } from '../config.ts'
 import { PackSystemsError } from '../errors.ts'
 import { reviewIacPlan } from '../iac/analyzer.ts'

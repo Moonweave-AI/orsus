@@ -3,7 +3,7 @@
  * `.env`, install the fail-loud Loader guards, resolve the config path (snapshot-aware), load the
  * optional user patch layers from the Harness home (`~/.dsh`), expose its path resolver to
  * config expressions, and drive the Cordis Loader against a leaf `cordis.yml` until the tree settles.
- * @module @moonweaveai/dsh-app-boot
+ * @module @moonweaveai/cantilune-app-boot
  */
 
 import { pathToFileURL } from 'node:url'
@@ -15,8 +15,8 @@ import { Context, type Fiber, type FiberState } from '@moonweaveai/cordis'
 import Loader, { type Entry, type EntryGroup, type EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import Include, { applyEntryPatches, entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import Group from '@moonweaveai/cordis-plugin-group'
-import { dshHomePath, resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
+import { cantiluneHomePath, dshHomePath, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
 export { readBundlePatches, readProfilePatches, resolveTelemetryPatch, type ProfileContext, type ProfilePnpmInvocation } from './profile-context.ts'
 export { sanitizeProfile } from './profile-sanitize.ts'
 export { getDshRuntimeVersion, evaluatePluginCompatibility, pluginCompatibilityWarning, type PluginCompatibility } from './plugin-compatibility.ts'
@@ -43,6 +43,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Harness-home path resolver available to Loader `!!js` config expressions. */
     dshHomePath?: typeof dshHomePath
+    /** Harness-home path resolver alias available to Loader `!!js` config expressions. */
+    cantiluneHomePath?: typeof cantiluneHomePath
   }
 
   interface Events {
@@ -148,6 +150,10 @@ const BOOTSTRAP_NAMES = new Set([
   'GIT_ASKPASS', 'SSH_ASKPASS',
   'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT',
   'EDITOR', 'VISUAL', 'PAGER', 'BROWSER',
+  // Cantilune bootstrap-only controls (never prefix-match CANTILUNE_: CANTILUNE_API_KEY belongs in .env).
+  'CANTILUNE_HOME', 'CANTILUNE_AGENTS_HOME', 'CANTILUNE_TELEMETRY_DISABLED',
+  'CANTILUNE_SNAPSHOT', 'CANTILUNE_PERMISSION_MODE', 'CANTILUNE_DISABLE_SYSTEM_PROXY',
+  'CANTILUNE_TOOLS_MODE',
   // Network reach and trust.
   'CANTILUNE_BASE_URL', 'CANTILUNE_SEARCH_BASE_URL',
   'SSL_CERT_FILE', 'SSL_CERT_DIR',
@@ -258,7 +264,7 @@ export function loadLayeredEnv(
     name => inherited[name] !== undefined || project?.values[name] !== undefined || user?.values[name] !== undefined,
   )
   const systemProxy = !hasExplicitProxy
-    && inherited['DSH_DISABLE_SYSTEM_PROXY'] !== '1'
+    && (inherited['CANTILUNE_DISABLE_SYSTEM_PROXY'] ?? inherited['DSH_DISABLE_SYSTEM_PROXY']) !== '1'
     && options?.systemProxy !== undefined
     && Object.keys(options.systemProxy).length > 0
     ? options.systemProxy
@@ -1249,6 +1255,7 @@ export async function boot(
   try {
     ctx.baseUrl = pathToFileURL(dirname(absoluteConfigPath)).href + '/'
     ctx.provide('dshHomePath', dshHomePath)
+    ctx.provide('cantiluneHomePath', cantiluneHomePath)
     // Fiber.update() discards the restart promise. Observe it before the
     // waterfall returns; activation audits still report the failed fiber.
     ctx.on('internal/update', (_config, _noSave, next: () => unknown) => {

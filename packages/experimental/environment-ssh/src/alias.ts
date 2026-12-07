@@ -1,14 +1,14 @@
 /**
  * SSH alias bindings: configuration of one bound alias and the image reference
  * that names the alias on an environment record.
- * @module @moonweaveai/dsh-experimental-environment-ssh/alias
+ * @module @moonweaveai/cantilune-experimental-environment-ssh/alias
  */
 
-import { ImageRef } from '@moonweaveai/dsh-experimental-environment'
-import type { Config as SshConnectionConfig } from '@moonweaveai/dsh-ssh'
+import { ImageRef } from '@moonweaveai/cantilune-experimental-environment'
+import type { Config as SshConnectionConfig } from '@moonweaveai/cantilune-ssh'
 
 /**
- * Connection fields of one alias: the `@moonweaveai/dsh-ssh` connection fields except `host`,
+ * Connection fields of one alias: the `@moonweaveai/cantilune-ssh` connection fields except `host`,
  * which is the alias itself. This is what a helper link receives.
  */
 export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
@@ -46,7 +46,7 @@ export const SSH_IMAGE_REPOSITORY_PREFIX = 'ssh/'
 export const SSH_IMAGE_DIGEST = `sha256:${'0'.repeat(64)}`
 
 /**
- * Pattern accepted for an alias: the OpenSSH host alias syntax of `@moonweaveai/dsh-ssh`
+ * Pattern accepted for an alias: the OpenSSH host alias syntax of `@moonweaveai/cantilune-ssh`
  * without `@`, which delimits the digest in an image reference.
  */
 export const SSH_ALIAS_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/

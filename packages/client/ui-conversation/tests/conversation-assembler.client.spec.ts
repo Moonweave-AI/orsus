@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type {
   SessionEventLike, SessionEventLikeEntry, SessionLiveEventEntry,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import { LlmAttemptId, ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import { LlmAttemptId, ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 import {
   ConversationLocationIndex,
   ConversationNodeAssembler as RuntimeConversationNodeAssembler,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type {
   ConversationMatch, ConversationNodeContext,
   ConversationNodeDefinition, ConversationViewDefinition, ConversationViewNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 
 interface ScopeProbeStepData {
   readonly value: number
@@ -23,7 +23,7 @@ interface ScopeProbeTurnData {
   readonly valueSeenFromStep: number
 }
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface ConversationStepDataMap {
     'scope-probe': ScopeProbeStepData
   }

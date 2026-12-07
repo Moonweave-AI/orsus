@@ -5,63 +5,63 @@
 /:
   en: 7020f47046dc8148
   zh: 191dea4c788f374b
-/moonweaveai-dsh-tool-call-timeout-policy:
-  en: 4f763016f59a25a2
-  zh: 01f30a01b03c9449
-/moonweaveai-dsh-tool-call-timeout-policy/summary:
+/moonweaveai-cantilune-tool-call-timeout-policy:
+  en: 3eb759c123b7e4c9
+  zh: 3d371f57a4468d6c
+/moonweaveai-cantilune-tool-call-timeout-policy/summary:
   en: 745e3c8642ed9ea9
   zh: c8cfd6a3b0c3c9bf
-/moonweaveai-dsh-tool-call-timeout-policy/table-of-contents:
+/moonweaveai-cantilune-tool-call-timeout-policy/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-tool-call-timeout-policy/use-this-package:
+/moonweaveai-cantilune-tool-call-timeout-policy/use-this-package:
   en: 1235dce86c24bdd6
   zh: d96b544b0b745766
-/moonweaveai-dsh-tool-call-timeout-policy/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-tool-call-timeout-policy/use-this-package/when-to-choose-it:
   en: 2c6495054dfaf09c
   zh: 7f2d65c3202d75f3
-/moonweaveai-dsh-tool-call-timeout-policy/use-this-package/setting-it-up:
+/moonweaveai-cantilune-tool-call-timeout-policy/use-this-package/setting-it-up:
   en: afd0b4d8e9621682
   zh: b2b48cf31abfb6fb
-/moonweaveai-dsh-tool-call-timeout-policy/use-this-package/what-you-get:
+/moonweaveai-cantilune-tool-call-timeout-policy/use-this-package/what-you-get:
   en: 339ff1d6001f3def
   zh: c3e378abc7c58fa4
-/moonweaveai-dsh-tool-call-timeout-policy/understand-the-implementation:
+/moonweaveai-cantilune-tool-call-timeout-policy/understand-the-implementation:
   en: 9bdd0f9388915825
   zh: c101ec504869d187
-/moonweaveai-dsh-tool-call-timeout-policy/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-tool-call-timeout-policy/understand-the-implementation/design-philosophy:
   en: 39f08d20a467b458
   zh: 61f9e8ba3a5479d2
-/moonweaveai-dsh-tool-call-timeout-policy/understand-the-implementation/how-a-deadline-is-armed-and-mapped:
+/moonweaveai-cantilune-tool-call-timeout-policy/understand-the-implementation/how-a-deadline-is-armed-and-mapped:
   en: 4c2f31d760d5ad4b
   zh: 42e5c42675c32dcc
-/moonweaveai-dsh-tool-call-timeout-policy/understand-the-implementation/composing-with-other-wrappers:
+/moonweaveai-cantilune-tool-call-timeout-policy/understand-the-implementation/composing-with-other-wrappers:
   en: 09fba7333cf511f6
   zh: 965c60634d370287
-/moonweaveai-dsh-tool-call-timeout-policy/understand-the-implementation/source-map:
+/moonweaveai-cantilune-tool-call-timeout-policy/understand-the-implementation/source-map:
   en: 1fa5646d5e9d18eb
   zh: d09dfc46cbc654f4
-/moonweaveai-dsh-tool-call-timeout-policy/further-exploration:
+/moonweaveai-cantilune-tool-call-timeout-policy/further-exploration:
   en: 30bfaec58facbd66
   zh: 12697d5d9c3f161e
-/moonweaveai-dsh-tool-call-timeout-policy/model-experience:
+/moonweaveai-cantilune-tool-call-timeout-policy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-tool-call-timeout-policy/model-experience/conditional-tool-result:
+/moonweaveai-cantilune-tool-call-timeout-policy/model-experience/conditional-tool-result:
   en: 7877631ca859b191
   zh: fb6f2aa33f70b82c
-/moonweaveai-dsh-tool-call-timeout-policy/model-experience/conditional-tool-result/what-the-model-sees:
+/moonweaveai-cantilune-tool-call-timeout-policy/model-experience/conditional-tool-result/what-the-model-sees:
   en: 1fd9832261036f56
   zh: 245b04969f3bc26d
-/moonweaveai-dsh-tool-call-timeout-policy/model-experience/conditional-tool-result/token-effect:
+/moonweaveai-cantilune-tool-call-timeout-policy/model-experience/conditional-tool-result/token-effect:
   en: 063d0485b8631d04
   zh: 13c1a680cfa9f02b
-/moonweaveai-dsh-tool-call-timeout-policy/model-experience/conditional-tool-result/kv-cache-effect:
+/moonweaveai-cantilune-tool-call-timeout-policy/model-experience/conditional-tool-result/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: f681f89596f500f5
-/moonweaveai-dsh-tool-call-timeout-policy/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-tool-call-timeout-policy/known-limitations-and-deferred-work:
   en: 8b51b07b2fc6d1bc
   zh: f65e3760a6ea5f2f
-/moonweaveai-dsh-tool-call-timeout-policy/known-limitations-and-deferred-work/dev-note:
-  en: 3d21cbb300b71e2f
-  zh: d5c23cea7377ab07
+/moonweaveai-cantilune-tool-call-timeout-policy/known-limitations-and-deferred-work/dev-note:
+  en: 7de401102c8053b1
+  zh: f13de1985ea31bb8

@@ -32,14 +32,14 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { OPTIONAL_BUNDLES } from '@moonweaveai/dsh-app-boot'
+import { OPTIONAL_BUNDLES } from '@moonweaveai/cantilune-app-boot'
 import {
   packPreviewFixture, packRepositoryImage, previewFixtures, WRAPPER_CONTRACT,
-} from '@moonweaveai/dsh-experimental-webworker-packer'
+} from '@moonweaveai/cantilune-experimental-webworker-packer'
 import {
   IMAGE_FILE_NAME, IMAGE_MANIFEST_PATH, parseImageManifest, parseTar, PREVIEW_FIXTURE_MANIFEST_FILE,
   PREVIEW_FIXTURE_MANIFEST_VERSION, type ImageManifest, type PreviewFixtureManifest,
-} from '@moonweaveai/dsh-experimental-webworker-runtime'
+} from '@moonweaveai/cantilune-experimental-webworker-runtime'
 import {
   VFS_EXAMPLE_SESSION_IDS,
   VFS_EXAMPLE_REASONING,
@@ -63,15 +63,15 @@ const SNAPSHOT_MODE = webSnapshotMode()
 const PROFILE = 'web'
 
 /** Optional bundle whose patch layer disables a base row and inserts its replacement. */
-const SESSION_TITLES_BUNDLE = '@moonweaveai/dsh-experimental-session-titles-bundle'
-const BASE_TITLE_MODULE = '@moonweaveai/dsh-session-title-first-prompt-llm'
-const BUNDLE_TITLE_MODULE = '@moonweaveai/dsh-session-title-all-prompts-llm'
-const INSPECTOR_BUNDLE = '@moonweaveai/dsh-experimental-inspector-profile'
-const INSPECTOR_MODULE = '@moonweaveai/dsh-experimental-inspector'
-const SESSION_INSPECTOR_MODULE = '@moonweaveai/dsh-experimental-session-inspector'
+const SESSION_TITLES_BUNDLE = '@moonweaveai/cantilune-experimental-session-titles-bundle'
+const BASE_TITLE_MODULE = '@moonweaveai/cantilune-session-title-first-prompt-llm'
+const BUNDLE_TITLE_MODULE = '@moonweaveai/cantilune-session-title-all-prompts-llm'
+const INSPECTOR_BUNDLE = '@moonweaveai/cantilune-experimental-inspector-profile'
+const INSPECTOR_MODULE = '@moonweaveai/cantilune-experimental-inspector'
+const SESSION_INSPECTOR_MODULE = '@moonweaveai/cantilune-experimental-session-inspector'
 
 /** Package whose terminal chunk the page requests through `require.async`. */
-const TERMINAL_PACKAGE = '@moonweaveai/dsh-client-ui-sidebar-terminal'
+const TERMINAL_PACKAGE = '@moonweaveai/cantilune-client-ui-sidebar-terminal'
 const TERMINAL_CHUNK = `node_modules/${TERMINAL_PACKAGE}/lib/client.terminal.js`
 
 /** Stable labels authored by the deterministic VFS example fixture. */

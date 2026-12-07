@@ -1,12 +1,12 @@
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
-import { createUserMessage, type StreamChunk } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { setImmediate } from 'node:timers/promises'
-import SubagentRuntime, { NO_START_CAPABILITIES } from '@moonweaveai/dsh-subagent'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+import SubagentRuntime, { NO_START_CAPABILITIES } from '@moonweaveai/cantilune-subagent'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
 import { toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   errorResponse,
@@ -16,7 +16,7 @@ import {
   type BridgeHarness,
 } from './harness.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

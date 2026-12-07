@@ -7,12 +7,12 @@
  * Imports go through the package name so the shim, the hook layer, and the watcher share one module instance.
  */
 import { beforeEach, expect, test } from 'vitest'
-import { AsyncLocalStorage } from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/async_hooks.ts'
-import { installAsyncContextHooks } from '@moonweaveai/dsh-experimental-webworker-runtime/src/polyfill/async-context/async-context-hooks.ts'
-import { installTimerGlobals } from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/globals/timers.ts'
-import { MemoryVfs } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/memory.ts'
-import { setActiveVfs } from '@moonweaveai/dsh-experimental-webworker-runtime/src/storage/active.ts'
-import * as workerFs from '@moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs.ts'
+import { AsyncLocalStorage } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/async_hooks.ts'
+import { installAsyncContextHooks } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/polyfill/async-context/async-context-hooks.ts'
+import { installTimerGlobals } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/globals/timers.ts'
+import { MemoryVfs } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/memory.ts'
+import { setActiveVfs } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/storage/active.ts'
+import * as workerFs from '@moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/fs.ts'
 
 // The worker entry's order: patch the platform, then wrap the timers over it.
 installAsyncContextHooks()

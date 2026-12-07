@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-session-titles-bundle",
+  "name": "@moonweaveai/cantilune-experimental-session-titles-bundle",
   "description": "Refresh session titles as new human prompts arrive.",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -32,13 +32,13 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-session-title-all-prompts-llm": "workspace:*"
+    "@moonweaveai/cantilune-session-title-all-prompts-llm": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

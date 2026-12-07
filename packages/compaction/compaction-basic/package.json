@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-compaction-basic",
+  "name": "@moonweaveai/cantilune-compaction-basic",
   "description": "Token-meter-driven compaction policy and LLM summarization backend for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,39 +30,39 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-compaction-tool-result-pruner": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-compaction-tool-result-pruner": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-compaction-tool-result-pruner": {
+    "@moonweaveai/cantilune-compaction-tool-result-pruner": {
       "optional": true
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-compaction-tool-result-pruner": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-retry": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-compaction-image-offload": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-compaction-tool-result-pruner": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-retry": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-compaction-image-offload": "workspace:*"
   }
 }

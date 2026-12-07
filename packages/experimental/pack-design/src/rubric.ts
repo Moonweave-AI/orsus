@@ -1,12 +1,12 @@
 /**
  * Anchored design evaluation rubric and deterministic keyless grader combining W3C DTCG token validation,
  * WCAG 2.1 / APCA contrast verification, SVG craft inspection, and anchored rubric checks.
- * @module @moonweaveai/dsh-experimental-pack-design/rubric
+ * @module @moonweaveai/cantilune-experimental-pack-design/rubric
  */
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { BenchTask } from '@moonweaveai/dsh-experimental-bench'
+import type { BenchTask } from '@moonweaveai/cantilune-experimental-bench'
 import { z } from 'zod'
 import { Config, resolveConfig, type WcagLevel } from './config.ts'
 import { checkContrastBatch, type ContrastPairInput, type ContrastRole } from './contrast.ts'

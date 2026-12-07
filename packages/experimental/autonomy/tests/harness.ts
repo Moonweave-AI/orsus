@@ -2,18 +2,18 @@
 
 import { onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type Config as ToolConfig, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
 import {
   CharterApprovalRejected, ResidentSessionUnbound, ResidentToolPolicySeat,
   type Charter, type ResidentBindingService, type ResidentCharterService, type ResidentControlService, type ResidentService,
-} from '@moonweaveai/dsh-experimental-resident'
-import { DutyId, ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
+} from '@moonweaveai/cantilune-experimental-resident'
+import { DutyId, ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
 import * as Autonomy from '../src/index.ts'
 
 export { DutyId, ResidentId }

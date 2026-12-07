@@ -1,13 +1,13 @@
-import OTel from '@moonweaveai/dsh-otel'
+import OTel from '@moonweaveai/cantilune-otel'
 /** Desktop-only collector policy and bounded shutdown against an unresponsive receiver. */
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
-import * as Telemetry from '@moonweaveai/dsh-host-product-telemetry-otel'
-import Analytics from '@moonweaveai/dsh-client-product-analytics'
+import { loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
+import * as Telemetry from '@moonweaveai/cantilune-host-product-telemetry-otel'
+import Analytics from '@moonweaveai/cantilune-client-product-analytics'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
 afterEach(() => { vi.unstubAllEnvs() })

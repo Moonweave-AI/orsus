@@ -2,9 +2,9 @@
 /** List renderer: grouping, subtasks, columns, inline status changes, windowing, and slot registration. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotTestRuntime, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
 import { registerViews as applyHost } from '../src/client/views.ts'
 import { ListView, type ListViewProps } from '../src/list/ListView.tsx'
 import { en, zh } from '../src/list/locales.ts'

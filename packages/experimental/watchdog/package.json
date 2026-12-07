@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-watchdog",
+  "name": "@moonweaveai/cantilune-experimental-watchdog",
   "description": "Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,76 +35,76 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-sdk-client": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-sdk-client": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-query": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-query": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-agent": {
+    "@moonweaveai/cantilune-agent": {
       "optional": true
     },
-    "@moonweaveai/dsh-api-remote-access": {
+    "@moonweaveai/cantilune-api-remote-access": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-agent-bus": {
+    "@moonweaveai/cantilune-experimental-agent-bus": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-autonomy": {
+    "@moonweaveai/cantilune-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-duty": {
+    "@moonweaveai/cantilune-experimental-duty": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-environment": {
+    "@moonweaveai/cantilune-experimental-environment": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-environment-egress": {
+    "@moonweaveai/cantilune-experimental-environment-egress": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-human-inbox": {
+    "@moonweaveai/cantilune-experimental-human-inbox": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-query": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-query": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

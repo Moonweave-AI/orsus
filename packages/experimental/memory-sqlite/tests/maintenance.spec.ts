@@ -1,7 +1,7 @@
 /** Notes snapshots, procedures, and the maintenance pass that a heartbeat schedules in place of the nightly job. */
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ProcedureId } from '@moonweaveai/dsh-experimental-memory'
+import { ProcedureId } from '@moonweaveai/cantilune-experimental-memory'
 import { alice, bob, day, inspect, mount, source, tempHome, write } from './support.ts'
 
 describe('notes snapshots', () => {

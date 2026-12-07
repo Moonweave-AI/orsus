@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { webcrypto } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { TeamMember, TeamDispatchRecord } from '@moonweaveai/dsh-space/types'
+import type { TeamMember, TeamDispatchRecord } from '@moonweaveai/cantilune-space/types'
 import { createTeamConversation } from '../src/client/team-conversation.ts'
 import { mentionedTeamMembers, parseTeamMemberReferences, teamMemberMention } from '../src/client/team-mentions.ts'
 

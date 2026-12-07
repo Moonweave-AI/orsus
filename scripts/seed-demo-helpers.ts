@@ -30,7 +30,12 @@ export async function parseDemoSeedArgs(scriptName: string): Promise<DemoSeedArg
     throw new Error(`usage: ${scriptName} --home <empty directory> --password <owner password>`)
   }
   const home = resolve(values.home)
-  const defaults = new Set([resolve(homedir(), '.dsh'), ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)]])
+  const defaults = new Set([
+    resolve(homedir(), '.cantilune'),
+    resolve(homedir(), '.dsh'),
+    ...process.env.CANTILUNE_HOME === undefined ? [] : [resolve(process.env.CANTILUNE_HOME)],
+    ...process.env.DSH_HOME === undefined ? [] : [resolve(process.env.DSH_HOME)],
+  ])
   if (defaults.has(home)) throw new Error(`refusing to seed the default home ${home}; pass an isolated directory`)
   await mkdir(join(home, 'storages'), { recursive: true })
   return { home, password: values.password, owner: values.owner }

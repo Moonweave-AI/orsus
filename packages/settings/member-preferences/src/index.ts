@@ -4,13 +4,13 @@
  * Preferences belong to one member and follow that member across devices;
  * host-wide defaults stay `.volatile()` Config fields in their owning plugins.
  *
- * @module @moonweaveai/dsh-member-preferences
+ * @module @moonweaveai/cantilune-member-preferences
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/cantilune-storage-domain'
 import { MemberPreferences } from './service.ts'
 import { memberPreferencesDomain } from './schema.ts'
 

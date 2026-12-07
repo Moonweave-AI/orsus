@@ -3,17 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { scopeOf } from '@moonweaveai/dsh-scope'
-import { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
-import SubagentService from '@moonweaveai/dsh-subagent'
-import * as SubagentFork from '@moonweaveai/dsh-subagent-fork-in-process'
-import * as SubagentSpawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
+import SubagentService from '@moonweaveai/cantilune-subagent'
+import * as SubagentFork from '@moonweaveai/cantilune-subagent-fork-in-process'
+import * as SubagentSpawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
 import TeamService from '../../agent-team/src/index.ts'
@@ -99,7 +99,7 @@ describe('tool-agent-team swarm tools and effect attestations', () => {
       const def = ctx.tools.get(toolName, scope)
       expect(def, `tool ${toolName} should be registered`).toBeDefined()
       expect(ctx.tools.attestedEffect(def!)).toEqual({
-        plugin: '@moonweaveai/dsh-experimental-tool-agent-team',
+        plugin: '@moonweaveai/cantilune-experimental-tool-agent-team',
         effect,
         intrinsic: false,
       })

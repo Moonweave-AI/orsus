@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
 import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { allowAllAccess } from '@moonweaveai/dsh-client-test-runtime'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { AskUserQuestionAnswerItem } from '@moonweaveai/dsh-user-questions/types'
+import { allowAllAccess } from '@moonweaveai/cantilune-client-test-runtime'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { AskUserQuestionAnswerItem } from '@moonweaveai/cantilune-user-questions/types'
 import { createWaterfallRequest, PendingQuestion, type QuestionCardSnapshot, type QuestionComposerProps } from '../src/client/contract/slots.ts'
 import { createQuestionDraftStore } from '../src/client/draft-store.ts'
 import { QuestionComposer as Composer, parseRecommendedLabel } from '../src/client/QuestionComposer.tsx'
 import { en, zh } from '../src/client/locales.ts'
-import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 
 // Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']

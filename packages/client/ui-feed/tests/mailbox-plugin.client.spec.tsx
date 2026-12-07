@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
+import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
 import type {
   FeedAccountResult, FeedItemRef, FeedItemResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult,
   FeedReadResult, FeedSource, FeedSourceId, FeedSubscriptionRequest, MailboxConnection, MailboxProviderId,
-} from '@moonweaveai/dsh-feed-collector/types'
+} from '@moonweaveai/cantilune-feed-collector/types'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 

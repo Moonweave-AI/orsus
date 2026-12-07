@@ -11,13 +11,13 @@
  *
  * Reconstruction reads the `agentPreset` Session projection, never the header
  * alone.
- * @module @moonweaveai/dsh-agent-preset-registry/session
+ * @module @moonweaveai/cantilune-agent-preset-registry/session
  */
 
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 import { z } from 'zod'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * The session's agent preset was chosen after creation, while the session

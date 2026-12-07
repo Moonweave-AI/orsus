@@ -7,8 +7,8 @@
  */
 
 import { writeFile } from 'node:fs/promises'
-import { boot, resolveConfigPath } from '@moonweaveai/dsh-app-boot'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { boot, resolveConfigPath } from '@moonweaveai/cantilune-app-boot'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 
 const configPath = process.argv[2]
 if (configPath === undefined) throw new Error('tool-pwsh driver requires a config path')

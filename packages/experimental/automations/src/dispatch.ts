@@ -1,11 +1,11 @@
 /**
  * Pure helpers of action dispatch: the text an agent action delivers, the approval request an external
  * action posts, and the run outcome computed from receipts.
- * @module @moonweaveai/dsh-experimental-automations/dispatch
+ * @module @moonweaveai/cantilune-experimental-automations/dispatch
  */
 
-import type { NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { ActionReceipt, AutomationEvent, AutomationRule, ExternalAction, RecordSnapshot, RunOutcome } from './types.ts'
 
 const PROGRESS = new Set(['done', 'delivered', 'deferred', 'dropped', 'pending-approval'])

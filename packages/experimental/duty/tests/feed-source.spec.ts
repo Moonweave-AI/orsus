@@ -1,5 +1,5 @@
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {

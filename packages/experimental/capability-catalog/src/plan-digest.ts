@@ -1,6 +1,6 @@
 /**
  * Binds an approval audit reason to the reviewed install plan.
- * @module @moonweaveai/dsh-experimental-capability-catalog/plan-digest
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/plan-digest
  */
 
 import { createHash } from 'node:crypto'

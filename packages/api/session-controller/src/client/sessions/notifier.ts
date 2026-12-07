@@ -1,4 +1,4 @@
-import { notifySubscribers } from '@moonweaveai/dsh-client-store'
+import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
 
 /**
  * Batches structural updates in microtasks and stream updates by animation

@@ -7,16 +7,16 @@
  * ordering. Each provider owns its storage runtime; this suite pins the
  * equivalent observable behavior the seam requires.
  *
- * @module @moonweaveai/dsh-session-persistence/tests/live-write-contract
+ * @module @moonweaveai/cantilune-session-persistence/tests/live-write-contract
  */
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { appendPluginRecord, pluginRecordOf, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { appendPluginRecord, pluginRecordOf, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import type { SessionPersistence } from '../src/index.ts'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface PluginRecordMap {
     'plugin:persistence-test/state': { count: number }
   }

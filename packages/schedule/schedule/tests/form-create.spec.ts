@@ -1,10 +1,10 @@
 /** Manual Scheduler creation uses the same durable task service as tools. */
 import { afterEach, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { PeerId, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { agentFor, harness } from './harness.ts'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface PrincipalMap {
     /** External caller permitted to observe a Session but not arm a manual reminder. */
     'schedule-form-test-guest': { readonly kind: 'schedule-form-test-guest' }

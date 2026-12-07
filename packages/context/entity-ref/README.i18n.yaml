@@ -5,36 +5,36 @@
 /:
   en: 0307bf7a9edc6d3c
   zh: 5f313621b0bb5f62
-/moonweaveai-dsh-entity-ref:
-  en: e6a521f22e60c5de
-  zh: 55348cd34c33af93
-/moonweaveai-dsh-entity-ref/summary:
-  en: 84fcef795d0098f0
-  zh: 94d011d8dc9032b4
-/moonweaveai-dsh-entity-ref/table-of-contents:
+/moonweaveai-cantilune-entity-ref:
+  en: 80170b8dd44f6d23
+  zh: d65c7591381f9f8a
+/moonweaveai-cantilune-entity-ref/summary:
+  en: cb76e66c5792c300
+  zh: 43bffb1a26581370
+/moonweaveai-cantilune-entity-ref/table-of-contents:
   en: d152484eb41ac6b4
   zh: 08a967488634f3a2
-/moonweaveai-dsh-entity-ref/use-this-package:
-  en: 0f758cd96d4ca4bb
-  zh: f27a8abb3932507a
-/moonweaveai-dsh-entity-ref/understand-the-implementation:
+/moonweaveai-cantilune-entity-ref/use-this-package:
+  en: 0d5625178e74b20f
+  zh: ed7ce13cde02717c
+/moonweaveai-cantilune-entity-ref/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: c8011788e17a2cd6
-/moonweaveai-dsh-entity-ref/understand-the-implementation/source-map:
+/moonweaveai-cantilune-entity-ref/understand-the-implementation/source-map:
   en: b8ed54e866be5971
   zh: eb45d152ad651ca5
-/moonweaveai-dsh-entity-ref/further-exploration:
+/moonweaveai-cantilune-entity-ref/further-exploration:
   en: 76b876b9c7525fa6
   zh: e7030f4635c271a0
-/moonweaveai-dsh-entity-ref/model-experience:
+/moonweaveai-cantilune-entity-ref/model-experience:
   en: 76a4d53107df75ab
   zh: e1fad28c036b6e84
-/moonweaveai-dsh-entity-ref/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-entity-ref/model-experience/kv-cache-effect:
   en: 315367701d09beab
   zh: f486459bfba4f3a2
-/moonweaveai-dsh-entity-ref/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-entity-ref/known-limitations-and-deferred-work:
   en: c5e01ba7613c3ebd
   zh: 1c0c0cd1ec7db22e
-/moonweaveai-dsh-entity-ref/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-entity-ref/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: d48cfc3ae7242f28

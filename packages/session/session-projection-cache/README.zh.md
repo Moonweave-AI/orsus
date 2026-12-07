@@ -3,7 +3,7 @@ description: "面向部署方与维护者的持久会话投影缓存说明，用
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-projection-cache
+# @moonweaveai/cantilune-session-projection-cache
 
 [English](README.md) | 中文
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 
 ```yaml
 - id: session-projection-cache
-  name: '@moonweaveai/dsh-session-projection-cache'
+  name: '@moonweaveai/cantilune-session-projection-cache'
   config:
     writeEveryEvents: 200
     writeIntervalMs: 5000

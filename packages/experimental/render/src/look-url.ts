@@ -1,7 +1,7 @@
 /**
  * Page screenshot over the Agent's browser endpoint: a minimal DevTools Protocol client that opens one page in the
  * Agent's browser context, waits for its load event, captures a PNG, and closes the page.
- * @module @moonweaveai/dsh-experimental-render/look-url
+ * @module @moonweaveai/cantilune-experimental-render/look-url
  */
 
 import { Buffer } from 'node:buffer'

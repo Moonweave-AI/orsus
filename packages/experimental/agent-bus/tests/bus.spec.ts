@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, createAssistantMessage, type TokenUsage } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { createUserMessage, createAssistantMessage, type TokenUsage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   apply, assertBusConfig, billableTokens, Config, frameEnvelope, memberKey, watchSessionEvent,
 } from '../src/index.ts'
@@ -641,7 +641,7 @@ describe('agent bus', () => {
       delivery: { receipts: [{ recipient: { kind: 'human', principal: 'ada' }, state: 'delivered', mode: 'steer', sessionId: 'sess', inboxItemId: 'in', error: 'nope' }], charges: [{ sessionId: 'sess', turn: 1, step: 0, tokens: 1 }] },
     }).to).toEqual({ kind: 'circle', id: 'circle-parsed' })
     const ctx = new Context()
-    const { createFakeClock, mountMemoryStorageDomain } = await import('@moonweaveai/dsh-agent-loop-testkit')
+    const { createFakeClock, mountMemoryStorageDomain } = await import('@moonweaveai/cantilune-agent-loop-testkit')
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
     const { busThreadDomainSpec } = await import('../src/schema.ts')
@@ -676,7 +676,7 @@ describe('agent bus', () => {
 
   it('starts from the module plugin and mints random ids', async () => {
     const ctx = new Context()
-    const { mountMemoryStorageDomain } = await import('@moonweaveai/dsh-agent-loop-testkit')
+    const { mountMemoryStorageDomain } = await import('@moonweaveai/cantilune-agent-loop-testkit')
     await mountMemoryStorageDomain(ctx)
     ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')) })
     ctx.provide('humanInbox', { post: () => Promise.reject(new Error('unused')) })

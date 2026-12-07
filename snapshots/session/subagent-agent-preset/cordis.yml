@@ -1,32 +1,32 @@
 - insert:
     - id: subagent-model-selection-settings
-      name: '@moonweaveai/dsh-tool-subagent/model-selection-settings'
+      name: '@moonweaveai/cantilune-tool-subagent/model-selection-settings'
     - id: agent-preset-registry
-      name: '@moonweaveai/dsh-agent-preset-registry'
+      name: '@moonweaveai/cantilune-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: parent
         name: Parent
         description: Headless parent tools.
         plugins: []
     - id: preset-reviewer
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: reviewer
         name: Reviewer
         description: File review.
         plugins:
           - id: persona
-            name: '@moonweaveai/dsh-persona'
+            name: '@moonweaveai/cantilune-persona'
             config:
               prefix: You are a file reviewer. Inspect the requested files and report your findings.
           - id: tool-fs
-            name: '@moonweaveai/dsh-tool-fs'
+            name: '@moonweaveai/cantilune-tool-fs'
           - id: tool-subagent
-            name: '@moonweaveai/dsh-tool-subagent'
+            name: '@moonweaveai/cantilune-tool-subagent'
             config:
               provider: spawn
               toolName: reviewer_delegate
@@ -35,7 +35,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

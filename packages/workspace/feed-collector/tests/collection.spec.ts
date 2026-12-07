@@ -1,4 +1,4 @@
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { describe, expect, it } from 'vitest'
 import { FeedCollection } from '../src/collection.ts'
 import type { FeedSourceId } from '../src/types.ts'

@@ -1,6 +1,6 @@
 /**
  * Default ChatTaskStore over a Space registry createPage and updatePage.
- * @module @moonweaveai/dsh-experimental-space-chat/task-store
+ * @module @moonweaveai/cantilune-experimental-space-chat/task-store
  */
 
 import { SpaceChatError } from './errors.ts'

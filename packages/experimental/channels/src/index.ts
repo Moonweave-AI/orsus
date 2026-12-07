@@ -3,17 +3,17 @@
  * principals, and emit CloudEvents into duty admission; replies to the verified owner are routine and every other
  * send waits for approval of its exact text. Ships the `telegram`, `email`, `wecom-wechat`, `qq`, `slack`, and `discord`
  * adapters, all off by default.
- * @module @moonweaveai/dsh-experimental-channels
+ * @module @moonweaveai/cantilune-experimental-channels
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-host-webserver'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-user-approval'
-import { createCloudEventParser } from '@moonweaveai/dsh-experimental-duty'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-host-webserver'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import { createCloudEventParser } from '@moonweaveai/cantilune-experimental-duty'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { resolveChannelsConfig, Config, type ConfigInput, type ResolvedChannelsConfig } from './config.ts'
 import { createDiscordAdapter, createDiscordWebhook } from './discord.ts'
 import { createEmailAdapter, EMAIL_ADAPTER_ID, type EmailCursorStore } from './email.ts'

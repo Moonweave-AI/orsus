@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import TypertGatewayService from '@moonweaveai/dsh-api-gateway'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
+import TypertGatewayService from '@moonweaveai/cantilune-api-gateway'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
 import {
   Remote,
   TypertRemoteService,
@@ -11,8 +11,8 @@ import {
   type PrincipalMap,
   type RemoteInvocation,
   type TypertResource,
-} from '@moonweaveai/dsh-typert-protocol'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
+} from '@moonweaveai/cantilune-typert-protocol'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
 import RemoteAccessService, {
   REMOTE_ACCESS_SNAPSHOT_KEY,
   type RemoteAccessBinding,
@@ -26,7 +26,7 @@ import RemoteAccessService, {
   type RemoteAccessRole,
 } from '../src/index.ts'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface PrincipalMap {
     /** Test-only non-owner caller shared by the access specs. */
     'test-guest': { readonly kind: 'test-guest'; readonly guest: string }

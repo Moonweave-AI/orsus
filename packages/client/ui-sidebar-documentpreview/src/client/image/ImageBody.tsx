@@ -1,7 +1,7 @@
 /** Complete image bytes rendered in a shared zoom viewport. */
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import type { PropsLocale, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
-import { pathPartsOf } from '@moonweaveai/dsh-util-workspace-path'
+import type { PropsLocale, PropsStore } from '@moonweaveai/cantilune-client-ui-slots'
+import { pathPartsOf } from '@moonweaveai/cantilune-util-workspace-path'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import { hostFileOf } from '../rpc.ts'

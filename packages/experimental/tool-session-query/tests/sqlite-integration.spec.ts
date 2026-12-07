@@ -3,21 +3,21 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, ToolCallId  } from '@moonweaveai/dsh-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, ToolCallId  } from '@moonweaveai/cantilune-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   SessionId,
   SessionSeq,
   type Session,
-} from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SqliteSessionQueryEngine from '@moonweaveai/dsh-session-query-sqlite'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import * as ToolSessionQuery from '@moonweaveai/dsh-tool-session-query'
+} from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SqliteSessionQueryEngine from '@moonweaveai/cantilune-session-query-sqlite'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import * as ToolSessionQuery from '@moonweaveai/cantilune-tool-session-query'
 
 const temporaryDirectories: string[] = []
 const contexts: Context[] = []

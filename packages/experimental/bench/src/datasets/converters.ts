@@ -4,7 +4,7 @@
  * No benchmark dataset ships with this package. Each converter turns a locally downloaded release (JSON array,
  * container JSON object, or JSON Lines) into the strict normalized JSONL file read by the corresponding suite loader,
  * after verifying the raw release SHA-256 digest and confirming unverified or non-commercial licenses.
- * @module @moonweaveai/dsh-experimental-bench/datasets/converters
+ * @module @moonweaveai/cantilune-experimental-bench/datasets/converters
  */
 
 import { createHash } from 'node:crypto'

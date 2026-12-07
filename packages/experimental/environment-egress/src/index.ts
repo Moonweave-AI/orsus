@@ -2,15 +2,15 @@
  * Host credential gateway (including credentialed git remotes), non-intercepting SNI/DNS forward proxy,
  * per-environment egress policy store (`egress_policy`), taint switching, and audit stream
  * mounted on `ctx.egress`.
- * @module @moonweaveai/dsh-experimental-environment-egress
+ * @module @moonweaveai/cantilune-experimental-environment-egress
  */
 
 import { tmpdir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveEgressSpec } from './config.ts'
 import { openEgressPolicyDomain } from './schema.ts'
 import { EgressServiceImpl } from './service.ts'

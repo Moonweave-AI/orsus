@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { ShellProcess } from '@moonweaveai/dsh-shell'
+import type { ShellProcess } from '@moonweaveai/cantilune-shell'
 import { processJob, processOutcome, processSources } from '../src/background.ts'
 
 function processHandle() {

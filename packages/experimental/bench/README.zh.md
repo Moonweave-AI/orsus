@@ -3,7 +3,7 @@ description: "基准运行器：固定的任务套件通过绑定到每个环境
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-bench
+# @moonweaveai/cantilune-experimental-bench
 
 [English](README.md) | 中文
 
@@ -27,19 +27,19 @@ kind: "package-reference"
 
 ### 何时选用
 
-用于夜间或合并前的度量：同一套件在同一个模型和包版本上运行，并与同一套件和模型的基线运行比较。先挂载 `@moonweaveai/dsh-experimental-environment`（带容器提供方及其存储域）。本包不注册模型工具。默认运行器还需要宿主的智能体注册表、智能体预设、环境绑定、会话查询和 remote-helper 服务，以及其 helper 打开进程流的环境提供方（见已知限制）。
+用于夜间或合并前的度量：同一套件在同一个模型和包版本上运行，并与同一套件和模型的基线运行比较。先挂载 `@moonweaveai/cantilune-experimental-environment`（带容器提供方及其存储域）。本包不注册模型工具。默认运行器还需要宿主的智能体注册表、智能体预设、环境绑定、会话查询和 remote-helper 服务，以及其 helper 打开进程流的环境提供方（见已知限制）。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-bench'
+- name: '@moonweaveai/cantilune-experimental-bench'
   config:
     costCapUsd: 25
     capWindowHours: 24
     regressionTolerance: 0.03
     providers: [docker]
     suites:
-      - '@moonweaveai/dsh-experimental-bench-suite-example'
+      - '@moonweaveai/cantilune-experimental-bench-suite-example'
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -67,7 +67,7 @@ kind: "package-reference"
 ### 声明套件
 
 ```ts
-import { defineSuite, type BenchTask } from '@moonweaveai/dsh-experimental-bench'
+import { defineSuite, type BenchTask } from '@moonweaveai/cantilune-experimental-bench'
 
 declare function readTasks(limit: number | undefined): Promise<readonly BenchTask[]>
 
@@ -90,7 +90,7 @@ export default defineSuite({
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-bench'
+import type {} from '@moonweaveai/cantilune-experimental-bench'
 
 declare const ctx: Context
 
@@ -126,7 +126,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/dsh-experimental-bench'
+import { serializeNegativeTraces, type BenchRunId } from '@moonweaveai/cantilune-experimental-bench'
 
 declare const ctx: Context
 declare const runId: BenchRunId
@@ -146,7 +146,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 三类套件度量驻留智能体何时应当打断其人类。它们对 `notify-now`、`digest` 和 `silent` 三种决定评分：`notify-now` 的精确率与召回率、混淆矩阵，以及退出标准 X7 是否成立（精确率至少 0.8，召回率至少 0.6）。
 
-| `@moonweaveai/dsh-experimental-bench/suites/` 下的套件模块 | 谁来决定 | 成本 |
+| `@moonweaveai/cantilune-experimental-bench/suites/` 下的套件模块 | 谁来决定 | 成本 |
 |---|---|---|
 | `proactive-internal-policy` | 干预策略，不调用模型 | 0 USD |
 | `proactive-internal` | 通过已配置运行器扮演驻留智能体的模型 | 每个场景最多 `PROACTIVE_COST_PER_TASK_USD`（0.05 USD） |
@@ -164,9 +164,9 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 ### 外部基准套件
 
-`@moonweaveai/dsh-experimental-bench/suites/` 下的十七个套件模块在已发布的基准上衡量智能体：`swe-bench-verified`、`osworld-verified`（Linux 任务）、`webarena`、`online-mind2web`、`tau-bench`、`agentdojo`、`mle-bench-lite`、`paperbench`（代码开发）、`scienceagentbench`、`sciagentarena`、`sci-agent-exam`、`browsecomp-plus`、`longmemeval-s`、`locomo`、`memoprobench`、`livecodebench` 和 `verilogeval`。领域包自己的评测集不是这里的模块：包提供 `eval/manifest.json`，由 `loadPackSuite` 转成套件。WebArena 代表 WebArena 或 BrowserGym 的选择，LiveCodeBench 代表 LiveCodeBench 或 ALE-Bench，VerilogEval 代表 VerilogEval 或 RTLLM。
+`@moonweaveai/cantilune-experimental-bench/suites/` 下的十七个套件模块在已发布的基准上衡量智能体：`swe-bench-verified`、`osworld-verified`（Linux 任务）、`webarena`、`online-mind2web`、`tau-bench`、`agentdojo`、`mle-bench-lite`、`paperbench`（代码开发）、`scienceagentbench`、`sciagentarena`、`sci-agent-exam`、`browsecomp-plus`、`longmemeval-s`、`locomo`、`memoprobench`、`livecodebench` 和 `verilogeval`。领域包自己的评测集不是这里的模块：包提供 `eval/manifest.json`，由 `loadPackSuite` 转成套件。WebArena 代表 WebArena 或 BrowserGym 的选择，LiveCodeBench 代表 LiveCodeBench 或 ALE-Bench，VerilogEval 代表 VerilogEval 或 RTLLM。
 
-软件包不附带任何数据集。每个模块的默认导出是套件工厂：把模块列入 `suites`，在 `datasets.<套件 id>` 指向本地副本，并设置 `suiteOptions.<套件 id>`。副本是一个规范化的 JSON Lines 文件 `<套件 id>.jsonl`，严格的行格式写在模块头部。`@moonweaveai/dsh-experimental-bench/datasets/converters` 提供的 `convertDatasetRelease` 与 `convertDatasetReleaseFile` 可把全部十九个数据集套件已下载的 JSON、JSONL 或容器对象发布版确定性地转换为规范化 JSONL，同时强制校验输入 SHA-256（不匹配抛出 `BENCH_DATASET_HASH_MISMATCH`）和所有者许可确认门禁（未核实许可需要 `confirmedLicenses`，非商业数据集如 `locomo` 和 `proagentbench` 还需 `allowNonCommercial: true`，否则抛出 `BENCH_DATASET_LICENSE_UNCONFIRMED`）。选项在插件加载时校验，所以配置错误的套件会使加载失败。
+软件包不附带任何数据集。每个模块的默认导出是套件工厂：把模块列入 `suites`，在 `datasets.<套件 id>` 指向本地副本，并设置 `suiteOptions.<套件 id>`。副本是一个规范化的 JSON Lines 文件 `<套件 id>.jsonl`，严格的行格式写在模块头部。`@moonweaveai/cantilune-experimental-bench/datasets/converters` 提供的 `convertDatasetRelease` 与 `convertDatasetReleaseFile` 可把全部十九个数据集套件已下载的 JSON、JSONL 或容器对象发布版确定性地转换为规范化 JSONL，同时强制校验输入 SHA-256（不匹配抛出 `BENCH_DATASET_HASH_MISMATCH`）和所有者许可确认门禁（未核实许可需要 `confirmedLicenses`，非商业数据集如 `locomo` 和 `proagentbench` 还需 `allowNonCommercial: true`，否则抛出 `BENCH_DATASET_LICENSE_UNCONFIRMED`）。选项在插件加载时校验，所以配置错误的套件会使加载失败。
 
 | `suiteOptions` 字段 | 默认值 | 含义 |
 |---|---|---|

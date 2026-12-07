@@ -6,7 +6,7 @@ import { createServer as createNetServer, type Server as NetServer, type Socket 
 import { join } from 'node:path'
 import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { createServer as createTlsServer, type Server as TlsServer } from 'node:tls'
-import { ImageRef } from '@moonweaveai/dsh-experimental-environment'
+import { ImageRef } from '@moonweaveai/cantilune-experimental-environment'
 import {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   RemoteOperationError,
@@ -14,7 +14,7 @@ import {
   SSH_STREAM_TLS_OPTIONS,
   SshRpcPeer,
   type ExecSession,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import type {
   AppleContainerCliRunner,
   AppleContainerHostInfo,

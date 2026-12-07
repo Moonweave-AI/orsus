@@ -3,10 +3,10 @@ import { FiberState } from '@moonweaveai/cordis'
 import { describe, expect, vi } from 'vitest'
 import { createClientTest, webApp } from '../src/assembly/index.ts'
 
-const HMR = '@moonweaveai/dsh-client-hmr'
-const MODULES = '@moonweaveai/dsh-client-modules'
-const SESSIONS = '@moonweaveai/dsh-api-session-controller'
-const FILE_UPLOAD = '@moonweaveai/dsh-client-file-upload'
+const HMR = '@moonweaveai/cantilune-client-hmr'
+const MODULES = '@moonweaveai/cantilune-client-modules'
+const SESSIONS = '@moonweaveai/cantilune-api-session-controller'
+const FILE_UPLOAD = '@moonweaveai/cantilune-client-file-upload'
 const hmrRoster = webApp.closure([HMR])
 const sessionRoster = webApp.closure([SESSIONS])
 const hmrTest = createClientTest({ roster: hmrRoster }, { awaitConnected: false })

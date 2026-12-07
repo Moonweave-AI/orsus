@@ -1,7 +1,7 @@
 /**
  * Model-facing PowerShell Consumer of the `ctx.shell` capability seam. Intended for
  * Windows compositions where a PowerShell executor (e.g.
- * `@moonweaveai/dsh-pwsh-local`) backs `ctx.shell`; the tool contract is
+ * `@moonweaveai/cantilune-pwsh-local`) backs `ctx.shell`; the tool contract is
  * PowerShell-dialect: native `C:\...` paths and `$env:NAME` variables.
  *
  * Behavior mirrors `dsh-tool-bash` call-for-call: foreground and
@@ -15,32 +15,32 @@
  * `ctx.approval`), and the bash marker/truncation rendering story. UI
  * presentation mirrors the bash tool's too: a completed foreground call is
  * a terminal card with the parsed exit-status pill, using the shared
- * exit-status parse from `@moonweaveai/dsh-shell`.
+ * exit-status parse from `@moonweaveai/cantilune-shell`.
  *
- * @module @moonweaveai/dsh-tool-pwsh
+ * @module @moonweaveai/cantilune-tool-pwsh
  */
 
 import { isAbsolute, resolve as resolvePath } from 'node:path'
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool, TOOL_ABORTED } from '@moonweaveai/dsh-tools'
-import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/dsh-tools'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { followJobRegistry } from '@moonweaveai/dsh-jobs'
-import type { JobId, JobRegistry, JobView } from '@moonweaveai/dsh-jobs'
-import type {} from '@moonweaveai/dsh-shell-env'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
-import { parseExitStatus } from '@moonweaveai/dsh-shell'
+import { defineTool, TOOL_ABORTED } from '@moonweaveai/cantilune-tools'
+import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@moonweaveai/cantilune-tools'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { followJobRegistry } from '@moonweaveai/cantilune-jobs'
+import type { JobId, JobRegistry, JobView } from '@moonweaveai/cantilune-jobs'
+import type {} from '@moonweaveai/cantilune-shell-env'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import { ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import { parseExitStatus } from '@moonweaveai/cantilune-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { renderPwshJobRead, renderPwshPromoted, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     pwsh: 'pwsh'
   }
@@ -547,7 +547,7 @@ export function apply(ctx: Context, config: Config = {}): void {
             throw new Error('run_in_background is disabled for this deployment (enableRunInBackground: false)')
           }
           if (jobs === undefined) {
-            throw new Error('background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs')
+            throw new Error('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
           }
           // The caller owns cancellation until ctx.jobs commits detached ownership.
           if (exec.signal.aborted) throw toolAborted()
@@ -620,7 +620,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const register = (jobs: Parameters<typeof pwshTool>[0]): (() => void) => {
     const definition = pwshTool(jobs)
     const unregister = ctx.tools.register(definition)
-    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh', effect: 'write', kind: 'run' })
+    const withdraw = ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-pwsh', effect: 'write', kind: 'run' })
     return () => {
       withdraw()
       unregister()

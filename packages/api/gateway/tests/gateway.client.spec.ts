@@ -1,11 +1,11 @@
 import { queryObjects } from 'node:v8'
-import { RemoteError, typertOwnedValue } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, typertOwnedValue } from '@moonweaveai/cantilune-typert-protocol'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Fiber } from '@moonweaveai/cordis'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { z } from 'zod'
-import { RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import { openConnectionWebSocket } from '@moonweaveai/dsh-client-connection/src/client/socket.ts'
+import { RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { openConnectionWebSocket } from '@moonweaveai/cantilune-client-connection/src/client/socket.ts'
 import {
   apply as applyConnection,
   installConnection,
@@ -13,7 +13,7 @@ import {
   type ConnectionGeneration,
   type ConnectionGenerationSource,
   type ConnectionHandle,
-} from '@moonweaveai/dsh-client-connection/client'
+} from '@moonweaveai/cantilune-client-connection/client'
 import type {
   InvocationDescriptor,
   RemoteResult,
@@ -24,8 +24,8 @@ import type {
   TypertLookup,
   TypertRemoteScopeApi,
   TypertRemoteNamespace,
-} from '@moonweaveai/dsh-typert-protocol'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
+} from '@moonweaveai/cantilune-typert-protocol'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
 import type { ClientRemote } from '../src/client/index.ts'
 import { apply, inject, isRemoteFailure, RemoteStream } from '../src/client/index.ts'
 import {
@@ -79,7 +79,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface TypertRemoteEventSelection extends
     Record<'fixture/changed' | 'fixture/idle' | 'fixture/approval', true> {}
 
@@ -2986,7 +2986,7 @@ describe('Remote stream client carrier lifecycle', () => {
   })
 
   it('connects to the shell-owned Host while the document uses a local asset origin', async () => {
-    await withFakeWebSocket('dsh-app://app', async () => {
+    await withFakeWebSocket('cantilune-app://app', async () => {
       vi.stubGlobal('__DSH_TRANSPORT__', { streamBaseUrl: 'http://127.0.0.1:43210' })
       const client = new RemoteStreamMuxClient()
       try {

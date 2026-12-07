@@ -1,13 +1,13 @@
 /**
  * Cross-entity bi-directional reference graph (`workspace_entity_graph`, version 1).
- * Automatically extracts `dsh://`, `[[...]]`, and shorthand references via `@moonweaveai/dsh-entity-ref/types`
+ * Automatically extracts `dsh://`, `[[...]]`, and shorthand references via `@moonweaveai/cantilune-entity-ref/types`
  * whenever prose entities (docs, tasks, comments, messages, goals) are saved, and answers synchronous `backlinksOf`.
- * @module @moonweaveai/dsh-experimental-workspace-domain/backlinks
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/backlinks
  */
 
 import { z } from 'zod'
-import { extractEntityRefs } from '@moonweaveai/dsh-entity-ref/types'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { extractEntityRefs } from '@moonweaveai/cantilune-entity-ref/types'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import { EntityId, type BacklinkEntry } from './types.ts'
 
 /** One stored outbound reference from a source entity to a target entity. */

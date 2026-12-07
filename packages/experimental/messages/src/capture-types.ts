@@ -1,5 +1,5 @@
 /** JSON configuration for named WeChat sources; source names are profile configuration keys. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** One native connection and its immutable storage and authorization scope; never an access credential. */
 export type NativeMessageEpoch = Branded<'NativeMessageEpoch'>

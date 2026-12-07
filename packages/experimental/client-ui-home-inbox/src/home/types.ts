@@ -1,7 +1,7 @@
 /**
  * Shared types of the Home capture command, the resident budget row, and the Remote errors of the Inbox and Planner
  * namespaces. The file has no value imports, so the browser bundle and the Host share it.
- * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/types
+ * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox/types
  */
 
 /** Daily budget of one resident. */
@@ -45,7 +45,7 @@ export interface HomeCaptureResult {
   readonly revision?: string
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a verified Space member Peer. */
     'home/unauthenticated': {

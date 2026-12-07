@@ -1,12 +1,12 @@
 /**
  * Budget ledger vocabulary: account identity, entries, and `ctx.budget`.
- * @module @moonweaveai/dsh-experimental-budget/types
+ * @module @moonweaveai/cantilune-experimental-budget/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ResidentId, ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 /** Identifies one budget account across restarts. */
 export type BudgetAccountId = Branded<'BudgetAccountId'>

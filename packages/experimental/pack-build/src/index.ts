@@ -2,14 +2,14 @@
  * Build domain pack (construction, CAD, BIM): provides `ctx.buildPack`, registers `build_ifc_query`,
  * `build_check_compliance`, and `build_check_dimensions`, mounts the professional-seal safety guard, publishes
  * five bundled Agent Skills, and exposes build role/duty templates and a `ctx.evolve` parameter-search hook.
- * @module @moonweaveai/dsh-experimental-pack-build
+ * @module @moonweaveai/cantilune-experimental-pack-build
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
 import { Config, resolveConfig } from './config.ts'
 import { BuildSafetyGuard } from './safety/guard.ts'
 import { BuildPackServiceImpl, type BuildPackService } from './service.ts'
@@ -57,7 +57,7 @@ export const name = 'pack-build'
 /** Required Cordis services before `ctx.buildPack` and its model tools mount. */
 export const inject = ['tools']
 
-const PLUGIN = '@moonweaveai/dsh-experimental-pack-build'
+const PLUGIN = '@moonweaveai/cantilune-experimental-pack-build'
 
 function isEditAction(input: unknown): boolean {
   return typeof input === 'object' && input !== null && 'action' in input && input.action === 'edit'

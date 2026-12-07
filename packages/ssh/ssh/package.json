@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-ssh",
+  "name": "@moonweaveai/cantilune-ssh",
   "description": "Shared OpenSSH connection and versioned POSIX remote helper",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -33,17 +33,17 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*",
-    "@moonweaveai/dsh-fs-sandbox": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-fs-local": "workspace:*",
+    "@moonweaveai/cantilune-fs-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
@@ -51,22 +51,22 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-fs-local": "workspace:*",
-    "@moonweaveai/dsh-fs-sandbox": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-local": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
-    "@moonweaveai/dsh-session-projection": "workspace:*",
-    "@moonweaveai/dsh-ptc-runtime-node": "workspace:*",
-    "@moonweaveai/dsh-fs-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-subprocess-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-sandbox-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-lsp": "workspace:*",
-    "@moonweaveai/dsh-lsp-stdio": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-fs-local": "workspace:*",
+    "@moonweaveai/cantilune-fs-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-local": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-session-projection": "workspace:*",
+    "@moonweaveai/cantilune-ptc-runtime-node": "workspace:*",
+    "@moonweaveai/cantilune-fs-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-lsp": "workspace:*",
+    "@moonweaveai/cantilune-lsp-stdio": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   }
 }

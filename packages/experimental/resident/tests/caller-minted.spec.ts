@@ -1,7 +1,7 @@
 /** Caller-minted ids, fenced provisioning, and one-revision renames used by direct agent creation and update. */
 
 import { describe, expect, it } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { CharterRevisionConflict, ResidentId, type OffboardingFenceOwner } from '../src/index.ts'
 import { approval, boot, charterDraft, makeRoot, provisionRequest } from './harness.ts'
 

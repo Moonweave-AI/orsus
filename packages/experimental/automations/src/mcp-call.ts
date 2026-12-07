@@ -1,9 +1,9 @@
 /**
  * The `mcp-call` executor. It calls the tool `ctx.tools` already registered for a configured MCP server.
- * @module @moonweaveai/dsh-experimental-automations/mcp-call
+ * @module @moonweaveai/cantilune-experimental-automations/mcp-call
  */
 
-import { publicToolName } from '@moonweaveai/dsh-mcp-client'
+import { publicToolName } from '@moonweaveai/cantilune-mcp-client'
 import type { JsonValue } from './types.ts'
 import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.ts'
 

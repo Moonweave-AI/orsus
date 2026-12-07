@@ -9,8 +9,8 @@
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
-import { createSystemMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
+import { createSystemMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,

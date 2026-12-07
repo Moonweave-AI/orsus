@@ -6,11 +6,11 @@
  * Domain UI adapters publish their own resource Hooks over `source()`. Every
  * answer is a boolean: true for the owner, false without a snapshot or after
  * a non-owner stream fails; the Host enforces every call regardless.
- * @module @moonweaveai/dsh-api-remote-access/client
+ * @module @moonweaveai/cantilune-api-remote-access/client
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import remoteAccessRemote from '@moonweaveai/dsh-api-remote-access/remote'
+import remoteAccessRemote from '@moonweaveai/cantilune-api-remote-access/remote'
 import { REMOTE_ACCESS_SNAPSHOT_KEY } from '../snapshot.ts'
 import { mountAccess } from './mount.ts'
 import { parseInjectedBaseline } from './state.ts'

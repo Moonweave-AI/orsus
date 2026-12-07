@@ -1,5 +1,5 @@
 /**
- * Owner-local expected acceptance test for `@moonweaveai/dsh-experimental-environment-apple-container`.
+ * Owner-local expected acceptance test for `@moonweaveai/cantilune-experimental-environment-apple-container`.
  *
  * Requires macOS 26+ on Apple silicon, Apple `container` CLI installed and started
  * (`container system start`), and a digest-pinned image in `DSH_APPLE_CONTAINER_IMAGE`
@@ -18,14 +18,14 @@ import {
   createFakeClock,
   MemoryStorageMedia,
   mountMemoryStorageDomain,
-} from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentId,
   type EnvironmentLease,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import {
   Config,
   createEnvironmentAppleContainerPlugin,

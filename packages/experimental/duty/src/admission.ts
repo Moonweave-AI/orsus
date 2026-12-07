@@ -1,11 +1,11 @@
 /**
  * Admission checks stage of the duty admission pipeline: paused states,
  * daily token limits, and concurrency limits.
- * @module @moonweaveai/dsh-experimental-duty/admission
+ * @module @moonweaveai/cantilune-experimental-duty/admission
  */
 
-import type { Charter, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { Charter, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 
 /** Result of admission check evaluation. */
 export type AdmissionCheckResult =

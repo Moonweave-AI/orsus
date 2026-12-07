@@ -4,45 +4,45 @@
 
 - insert:
     - id: sdk-app-startup
-      name: '@moonweaveai/dsh-sdk-app'
+      name: '@moonweaveai/cantilune-sdk-app'
       config:
         profile: sdk-minimal
 
     - id: sdk-jsonrpc-server
-      name: '@moonweaveai/dsh-sdk-jsonrpc-server'
+      name: '@moonweaveai/cantilune-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
       config:
         maxTokensAsSuccess: false
 
     - id: cantilune-llm-api-extensions
-      name: '@moonweaveai/dsh-cantilune-llm-api-extensions'
+      name: '@moonweaveai/cantilune-cantilune-llm-api-extensions'
 
     - id: session-log-cantilune
-      name: '@moonweaveai/dsh-session-log-cantilune'
+      name: '@moonweaveai/cantilune-session-log-cantilune'
 
     - id: plugin-package-inventory-cantilune
-      name: '@moonweaveai/dsh-plugin-package-inventory-cantilune'
+      name: '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
 
     - id: llm-cantilune
-      name: '@moonweaveai/dsh-llm-cantilune-api-key'
+      name: '@moonweaveai/cantilune-llm-cantilune-api-key'
       config:
         apiKeyEnv: CANTILUNE_API_KEY
-        defaultContextWindow: !!js Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)
+        defaultContextWindow: !!js Number(process.env.CANTILUNE_CONTEXT_WINDOW ?? process.env.DSH_CONTEXT_WINDOW ?? 1000000)
         streamIdleTimeoutMs: 172800000
 
     - id: sandbox
-      name: '@moonweaveai/dsh-sandbox-local'
+      name: '@moonweaveai/cantilune-sandbox-local'
 
     # Shared projection registry: sandbox-policy and terminal-bash fold
     # sandbox-mode state through its units and require it as a hard injection.
     - id: filesystem
-      name: '@moonweaveai/dsh-fs-local'
+      name: '@moonweaveai/cantilune-fs-local'
 
     - id: attachment-local
-      name: '@moonweaveai/dsh-attachment-local'
+      name: '@moonweaveai/cantilune-attachment-local'
 
     - id: tool-fs
-      name: '@moonweaveai/dsh-tool-fs'
+      name: '@moonweaveai/cantilune-tool-fs'
       config:
         read: false
         readImage: true
@@ -50,43 +50,43 @@
         edit: false
 
     - id: working-directory
-      name: '@moonweaveai/dsh-working-directory'
+      name: '@moonweaveai/cantilune-working-directory'
 
     - id: tool-working-directory
-      name: '@moonweaveai/dsh-tool-working-directory'
+      name: '@moonweaveai/cantilune-tool-working-directory'
 
     - id: session-projection
-      name: '@moonweaveai/dsh-session-projection'
+      name: '@moonweaveai/cantilune-session-projection'
 
     - id: token-meter
-      name: '@moonweaveai/dsh-token-meter'
+      name: '@moonweaveai/cantilune-token-meter'
 
     - id: compaction-basic
-      name: '@moonweaveai/dsh-compaction-basic'
+      name: '@moonweaveai/cantilune-compaction-basic'
 
     - id: image-offload
-      name: '@moonweaveai/dsh-compaction-image-offload'
+      name: '@moonweaveai/cantilune-compaction-image-offload'
 
     - id: sandbox-policy
-      name: '@moonweaveai/dsh-sandbox-policy'
+      name: '@moonweaveai/cantilune-sandbox-policy'
       config:
         mode: danger-full-access
         workspaceRoot: !!js process.cwd()
 
     - id: subprocess
-      name: '@moonweaveai/dsh-subprocess-local'
+      name: '@moonweaveai/cantilune-subprocess-local'
 
     - id: pty
-      name: '@moonweaveai/dsh-terminal'
+      name: '@moonweaveai/cantilune-terminal'
 
     - id: terminal-bash
-      name: '@moonweaveai/dsh-terminal-bash'
+      name: '@moonweaveai/cantilune-terminal-bash'
       disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
 
     - id: terminal-pwsh
-      name: '@moonweaveai/dsh-terminal-bash'
+      name: '@moonweaveai/cantilune-terminal-bash'
       disabled: !!js process.platform !== 'win32'
       config:
         shellDialect: pwsh
@@ -98,47 +98,47 @@
       name: '@moonweaveai/cordis-plugin-timer'
 
     - id: llm
-      name: '@moonweaveai/dsh-llm'
+      name: '@moonweaveai/cantilune-llm'
 
     - id: session
-      name: '@moonweaveai/dsh-session'
+      name: '@moonweaveai/cantilune-session'
 
     - id: session-title
-      name: '@moonweaveai/dsh-session-title'
+      name: '@moonweaveai/cantilune-session-title'
       config:
         fallbackMaxWords: 5
         fallbackMaxBytes: 40
         maxTitleBytes: 80
 
     - id: system-prompt
-      name: '@moonweaveai/dsh-system-prompt'
+      name: '@moonweaveai/cantilune-system-prompt'
       config:
         includeHarnessIdentity: false
         includeRuntimeContext: false
-        personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
+        personaPrefix: !!js process.env.CANTILUNE_SYSTEM_PROMPT ?? process.env.DSH_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
 
     - id: tools
-      name: '@moonweaveai/dsh-tools'
+      name: '@moonweaveai/cantilune-tools'
 
     - id: mcp-resources
-      name: '@moonweaveai/dsh-mcp-resources'
+      name: '@moonweaveai/cantilune-mcp-resources'
 
     - id: agent
-      name: '@moonweaveai/dsh-agent'
+      name: '@moonweaveai/cantilune-agent'
 
     - id: llm-retry
-      name: '@moonweaveai/dsh-llm-retry'
+      name: '@moonweaveai/cantilune-llm-retry'
 
     - id: jobs
-      name: '@moonweaveai/dsh-jobs-local'
+      name: '@moonweaveai/cantilune-jobs-local'
 
     - id: agent-loop
-      name: '@moonweaveai/dsh-agent-loop'
+      name: '@moonweaveai/cantilune-agent-loop'
       config:
         agents: []
 
     - id: persistent-bash
-      name: '@moonweaveai/dsh-tool-bash-persistent'
+      name: '@moonweaveai/cantilune-tool-bash-persistent'
       disabled: !!js process.platform === 'win32'
       config:
         timeoutMs: 300000
@@ -152,7 +152,7 @@
           * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
 
     - id: persistent-pwsh
-      name: '@moonweaveai/dsh-tool-pwsh-persistent'
+      name: '@moonweaveai/cantilune-tool-pwsh-persistent'
       disabled: !!js process.platform !== 'win32'
       config:
         timeoutMs: 300000
@@ -166,7 +166,7 @@
           * Please run long lived commands in the background, e.g. 'Start-Job' or start a server with Start-Process.
 
     - id: sessions
-      name: '@moonweaveai/dsh-session-persistence-jsonl'
+      name: '@moonweaveai/cantilune-session-persistence-jsonl'
       config:
         root: !!js dshHomePath('sessions')
         compression: none

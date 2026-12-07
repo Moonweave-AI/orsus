@@ -3,7 +3,7 @@
  * Tier 2 hover cards, and Tier 3 live embed cards.
  * Mounted once at `AppFrame`; when absent (isolated stories/unit tests), components fall back gracefully
  * without altering stock Markdown DOM output.
- * @module @moonweaveai/dsh-client-ui-primitives/EntitySurfaceContext
+ * @module @moonweaveai/cantilune-client-ui-primitives/EntitySurfaceContext
  */
 
 import { createContext, useContext } from 'react'

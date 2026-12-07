@@ -3,7 +3,7 @@
  * and per-day item buckets with explicit caps.
  */
 
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
 import { GANTT_DAY_MS as DAY_MS, indexValues, parseDay, textOrder } from '../gantt/model.ts'
 
 /** Saved view passed to the renderer. */

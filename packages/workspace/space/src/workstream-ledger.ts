@@ -1,12 +1,12 @@
 /**
  * Project and formal-plan mutations over the existing Space page ledger.
  * Every aggregate write includes its durable retry identity before notification.
- * @module @moonweaveai/dsh-space/src/workstream-ledger
+ * @module @moonweaveai/cantilune-space/src/workstream-ledger
  */
 
 import { createHash } from 'node:crypto'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
 import type { AcceptanceRecord, DependencyRecord, PageRecord, RunRecord, TaskMetaRecord } from './spec.ts'
 import { teamTasks } from './teams.ts'
 import type { TaskAcceptanceState, TaskHistoricalAcceptanceState, TaskWorkingCopyDrift } from './task-acceptance.ts'

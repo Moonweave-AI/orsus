@@ -4,14 +4,14 @@
  * `job.follow` stream per observed job — so overlapping viewers share a
  * stream, rosters resume whole after a reconnect, and observations resume
  * from the model's cursor, plus the human kill passthrough over `job.kill`.
- * @module @moonweaveai/dsh-api-job-controller/client/service
+ * @module @moonweaveai/cantilune-api-job-controller/client/service
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import { RemoteStreamCarrierError, type ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { JobId } from '@moonweaveai/dsh-jobs/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { RemoteStreamCarrierError, type ClientRemote } from '@moonweaveai/cantilune-api-gateway/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { JobId } from '@moonweaveai/cantilune-jobs/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { JobKillRequest, JobKillValue, JobFollowFrame, JobFollowRequest, JobListFrame, JobListRequest } from '../types.ts'
 import type { ClientJobsModel, JobsSource } from './model.ts'
 

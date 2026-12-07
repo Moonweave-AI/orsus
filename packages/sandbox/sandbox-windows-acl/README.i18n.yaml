@@ -5,63 +5,63 @@
 /:
   en: 14d3fdd57b94c86f
   zh: abcd3b4f9dd908fa
-/moonweaveai-dsh-sandbox-windows-acl:
-  en: 069cd9780d41d788
-  zh: 16e84494de676cc2
-/moonweaveai-dsh-sandbox-windows-acl/summary:
+/moonweaveai-cantilune-sandbox-windows-acl:
+  en: 49c821e31145328f
+  zh: f54d1f920b452e35
+/moonweaveai-cantilune-sandbox-windows-acl/summary:
   en: 777921135c23ee55
   zh: 7c726cc63995d443
-/moonweaveai-dsh-sandbox-windows-acl/table-of-contents:
+/moonweaveai-cantilune-sandbox-windows-acl/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-sandbox-windows-acl/use-this-package:
+/moonweaveai-cantilune-sandbox-windows-acl/use-this-package:
   en: 58b220faa66b2f05
   zh: dda42e4197d80bfe
-/moonweaveai-dsh-sandbox-windows-acl/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/when-to-choose-it:
   en: 510d0b1ef7db159d
   zh: dc2cf25b3db14c63
-/moonweaveai-dsh-sandbox-windows-acl/use-this-package/direct-api:
+/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/direct-api:
   en: 16596607bbccc2a3
   zh: 30bc370a5281bf0d
-/moonweaveai-dsh-sandbox-windows-acl/use-this-package/what-confinement-gives-you:
+/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/what-confinement-gives-you:
   en: 289e65bddf20dd79
   zh: 7ff72ed64c4b4d1c
-/moonweaveai-dsh-sandbox-windows-acl/use-this-package/failures-and-recovery:
+/moonweaveai-cantilune-sandbox-windows-acl/use-this-package/failures-and-recovery:
   en: 7fc0707debb1e67c
   zh: e3b5529bf82f868e
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation:
   en: c2cde86c85c2c619
   zh: a29a114e591f9d3f
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation/mechanism:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/mechanism:
   en: a37ea37f2d527693
   zh: 749b5a263d0e1534
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation/modes-and-token-lists:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/modes-and-token-lists:
   en: 9c8d9af84f9abd99
   zh: 1c82b355aa5f210f
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation/the-confinement-runner:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/the-confinement-runner:
   en: 0847de0e53e50061
   zh: 90fa3dcaf080c3be
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation/verified-boundaries:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/verified-boundaries:
   en: ad02570eae90037f
   zh: fd78c2318de18dda
-/moonweaveai-dsh-sandbox-windows-acl/understand-the-implementation/header-verification-and-source-map:
-  en: ae8d967e8b55f995
-  zh: 3fd137a1785fc9c2
-/moonweaveai-dsh-sandbox-windows-acl/further-exploration:
+/moonweaveai-cantilune-sandbox-windows-acl/understand-the-implementation/header-verification-and-source-map:
+  en: d441b54cf6acf966
+  zh: 40fa9d77cadc3ddb
+/moonweaveai-cantilune-sandbox-windows-acl/further-exploration:
   en: 7850da9522bf984b
   zh: a9f2273a85bafcf9
-/moonweaveai-dsh-sandbox-windows-acl/model-experience:
+/moonweaveai-cantilune-sandbox-windows-acl/model-experience:
   en: bbb19594a2c2e4d4
   zh: 075a65d9b9182aad
-/moonweaveai-dsh-sandbox-windows-acl/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-sandbox-windows-acl/model-experience/kv-cache-effect:
   en: 817eb1b7de13872e
   zh: 06fe175e41e7459b
-/moonweaveai-dsh-sandbox-windows-acl/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work:
   en: 046831a864786b2a
   zh: 4a261fbab3396ea4
-/moonweaveai-dsh-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651
-/moonweaveai-dsh-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note/future-warnings-and-cleanup-surfaces:
+/moonweaveai-cantilune-sandbox-windows-acl/known-limitations-and-deferred-work/dev-note/future-warnings-and-cleanup-surfaces:
   en: 8872c7b4c8ce1cc7
   zh: c7fb4eefa013c7b0

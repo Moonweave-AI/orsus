@@ -20,7 +20,7 @@
  * the browser module; distinct active Loader sources for that package are a
  * composition error. Bundle content changes reach the graph only through
  * {@link ClientModuleRegistry.rebuilt}.
- * @module @moonweaveai/dsh-client-modules
+ * @module @moonweaveai/cantilune-client-modules
  */
 
 import { createHash } from 'node:crypto'
@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 import type { Entry } from '@moonweaveai/cordis-plugin-loader'
-import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
+import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
 import { exactPackageSpecifier, parseDshClient, stripClientSuffix } from './client/manifest.ts'
 import type { WebBootBatch, WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease } from './client/manifest.ts'
 
@@ -569,7 +569,7 @@ export function orderByModuleGraph(entries: readonly WebBootEntry[]): WebBootEnt
 }
 
 /** Bootstrap package whose ordinary client bundle supplies the module-system implementation. */
-const CLIENT_MODULES_ID = '@moonweaveai/dsh-client-modules'
+const CLIENT_MODULES_ID = '@moonweaveai/cantilune-client-modules'
 
 /** Dynamic bundles grouped into the parser bootstrap batch before the Vite shell. */
 const PARSER_PRELOAD_IDS = [CLIENT_MODULES_ID] as const
@@ -883,10 +883,10 @@ export class ClientModuleRegistry extends Service {
     }
     const { packageName, path: pkgPath } = located
     const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as Record<string, unknown>
-    const dsh = pkg.dsh
+    const pkgConfig = pkg.cantilune ?? pkg.dsh
     const decl = parseDshClient(
       packageName,
-      dsh !== null && typeof dsh === 'object' ? (dsh as Record<string, unknown>).client : undefined,
+      pkgConfig !== null && typeof pkgConfig === 'object' ? (pkgConfig as Record<string, unknown>).client : undefined,
     )
     if (decl === undefined || decl.platform !== 'web') {
       this.pkgMeta.set(sourceKey, null)

@@ -5,57 +5,57 @@
 /:
   en: 28ad3e760b3bbabc
   zh: b5461943b1126c66
-/moonweaveai-dsh-experimental-otel-genai:
-  en: 1d51d18e7afca857
-  zh: 3ad94bdb6808606a
-/moonweaveai-dsh-experimental-otel-genai/summary:
+/moonweaveai-cantilune-experimental-otel-genai:
+  en: 8a9b8480f4496322
+  zh: bc1df67116cd3545
+/moonweaveai-cantilune-experimental-otel-genai/summary:
   en: 5add738260c69cc9
   zh: a2abb1ccd1ed1765
-/moonweaveai-dsh-experimental-otel-genai/table-of-contents:
+/moonweaveai-cantilune-experimental-otel-genai/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-otel-genai/use-this-package:
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-otel-genai/use-this-package/when-to-choose-it:
-  en: ce8ec6a60090eb1c
-  zh: de7a9f0d9eebb1aa
-/moonweaveai-dsh-experimental-otel-genai/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package/when-to-choose-it:
+  en: f14216205d458dc7
+  zh: 8e1f1fd762b6a7b7
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package/minimal-configuration:
   en: d96c6dd566f8ca8a
   zh: 8eafffde7deb1c79
-/moonweaveai-dsh-experimental-otel-genai/use-this-package/spans:
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package/spans:
   en: 38d68d29dcbbfbde
   zh: 43cec05db9427e76
-/moonweaveai-dsh-experimental-otel-genai/use-this-package/metrics:
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package/metrics:
   en: 8daea942060f9ba4
   zh: c39f605460146083
-/moonweaveai-dsh-experimental-otel-genai/use-this-package/content-capture:
+/moonweaveai-cantilune-experimental-otel-genai/use-this-package/content-capture:
   en: bbdb37ad0603efec
   zh: 518e9250c9aef55e
-/moonweaveai-dsh-experimental-otel-genai/understand-the-implementation:
+/moonweaveai-cantilune-experimental-otel-genai/understand-the-implementation:
   en: dcf678680a89e0ee
   zh: ad66931a09c0fe27
-/moonweaveai-dsh-experimental-otel-genai/further-exploration:
-  en: 34e860beb791b688
-  zh: bb11456905daeaec
-/moonweaveai-dsh-experimental-otel-genai/model-experience:
+/moonweaveai-cantilune-experimental-otel-genai/further-exploration:
+  en: a717e5ae634b74b4
+  zh: cd0011c26adc4b49
+/moonweaveai-cantilune-experimental-otel-genai/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export:
+/moonweaveai-cantilune-experimental-otel-genai/model-experience/opentelemetry-genai-export:
   en: c96f7f9a10386b56
   zh: 638a307513fabdfa
-/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/what-the-model-sees:
+/moonweaveai-cantilune-experimental-otel-genai/model-experience/opentelemetry-genai-export/what-the-model-sees:
   en: 004c7162ec1ff602
   zh: daaba1e0976fd6c0
-/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/token-effect:
+/moonweaveai-cantilune-experimental-otel-genai/model-experience/opentelemetry-genai-export/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-dsh-experimental-otel-genai/model-experience/opentelemetry-genai-export/kv-cache-effect:
+/moonweaveai-cantilune-experimental-otel-genai/model-experience/opentelemetry-genai-export/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: a92b788fcc8c3978
-/moonweaveai-dsh-experimental-otel-genai/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-otel-genai/known-limitations-and-deferred-work:
   en: 851971de227bdad9
   zh: 94c80dc9c89f4b05
-/moonweaveai-dsh-experimental-otel-genai/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-otel-genai/known-limitations-and-deferred-work/dev-note:
   en: 846318c6b01633fd
   zh: 261a9ed83dc9a364

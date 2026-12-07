@@ -13,33 +13,37 @@ import {
   loadProfile,
   PluginPackages,
   type Profile,
-} from '@moonweaveai/dsh-app-boot'
-import { provideCmdline } from '@moonweaveai/dsh-cmdline'
-import { SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { Agent } from '@moonweaveai/dsh-agent'
+} from '@moonweaveai/cantilune-app-boot'
+import { provideCmdline } from '@moonweaveai/cantilune-cmdline'
+import { SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { bundlePatchPaths, composeEntries } from '@moonweaveai/dsh-app-boot'
+import { bundlePatchPaths, composeEntries } from '@moonweaveai/cantilune-app-boot'
 import { createPluginProfile } from '../../desktop/src/project-manager.ts'
 /** Profile entry ids whose volatile fields these scenarios edit through Settings. */
 const SETTINGS_NAMESPACE = 'agent-preset-registry'
 const SUBAGENT_MODEL_SELECTION_SETTINGS_NAMESPACE = 'subagent-model-selection-settings'
-import { applyChildComposition, childSessionMeta } from '@moonweaveai/dsh-subagent'
-import { ToolCallId, LlmAdapter, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-compaction-basic'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
+import { applyChildComposition, childSessionMeta } from '@moonweaveai/cantilune-subagent'
+import { ToolCallId, LlmAdapter, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-compaction-basic'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
 // Type-only: resolves `ctx.get('sessionProjections')` and `ctx.get('tokenMeter')`.
-import type {} from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-token-meter'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-token-meter'
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
-const { boot } = createRequire(import.meta.url)(join(REPO_ROOT, 'packages/boot/app-boot/lib/index.js')) as typeof import('@moonweaveai/dsh-app-boot')
+const { boot } = createRequire(import.meta.url)(join(REPO_ROOT, 'packages/boot/app-boot/lib/index.js')) as typeof import('@moonweaveai/cantilune-app-boot')
 /** The shipped Web surface: the dsh-base and dsh-web-app bundle patches over an empty profile. */
 const BASE_PATCH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE = join(REPO_ROOT, 'packages/bundle/web-app')
-const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }).dsh.bundle)
+const webManifest = JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as {
+  cantilune?: { bundle: { patch: string[] } }
+  dsh?: { bundle: { patch: string[] } }
+}
+const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (webManifest.cantilune ?? webManifest.dsh)!.bundle)
 const webPatches = (label: string): PatchOptions[] => WEB_PATCHES.flatMap(file => loadOverlayPatches(label, file))
 const CODEX_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-codex')
 const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-claude-code')
@@ -139,7 +143,7 @@ async function bootWeb(
     // A deployment-level skill on the host registry's GLOBAL layer — the same
     // registration shape a repository plugin's skill root uses. The layered
     // skills test below proves it reaches preset-composed agents.
-    { insert: [{ id: 'skill-badge', name: import.meta.resolve('@moonweaveai/dsh-skill-badge') }] },
+    { insert: [{ id: 'skill-badge', name: import.meta.resolve('@moonweaveai/cantilune-skill-badge') }] },
     { id: 'modules', disabled: true },
     // The physical Connection row owns the disabled HTTP server. bootWeb
     // supplies only its in-process registries so Host services still prove
@@ -159,8 +163,8 @@ async function bootWeb(
     // supplies `directoryPicker` without one.
     { id: 'directory-picker', disabled: true },
     { insert: [
-      { id: 'directory-picker-browse', name: '@moonweaveai/dsh-host-directory-picker-browse' },
-      { id: 'ui-directory-picker-browse', name: '@moonweaveai/dsh-client-ui-directory-picker-browse' },
+      { id: 'directory-picker-browse', name: '@moonweaveai/cantilune-host-directory-picker-browse' },
+      { id: 'ui-directory-picker-browse', name: '@moonweaveai/cantilune-client-ui-directory-picker-browse' },
     ] },
     { id: 'agent-preset-registry', config: { default: 'standard' } },
     ...extra,
@@ -169,7 +173,7 @@ async function bootWeb(
   const profileDir = join(home, 'profiles', surface)
   await mkdir(profileDir, { recursive: true })
   if (surface === 'desktop') createPluginProfile(profileDir)
-  else if (profileBundles === undefined) initProfile(profileDir, ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app'])
+  else if (profileBundles === undefined) initProfile(profileDir, ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'])
   // Product Bundles are installed into the Profile, not the dsh app. Model
   // pnpm's package link for only the selected products; their own production
   // dependencies resolve from the linked workspace packages, while shared
@@ -206,8 +210,11 @@ async function bootWeb(
   await mkdir(fixtureDir, { recursive: true })
   await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: fixtureName, version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
   await writeFile(join(fixtureDir, 'cordis.patch.yml'), JSON.stringify(overrides))
-  const manifest = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-  manifest.dsh.profile.bundles.push(fixtureName)
+  const manifest = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8')) as {
+    cantilune?: { profile: { bundles: string[] } }
+    dsh?: { profile: { bundles: string[] } }
+  }
+  ;(manifest.cantilune ?? manifest.dsh)!.profile.bundles.push(fixtureName)
   await writeFile(join(profileDir, 'package.json'), JSON.stringify(manifest))
   const resolution = await createRuntimeResolution({ installAnchor: INSTALL_ANCHOR, home, profile })
   const rootConfig = join(profileDir, 'cordis.yml')
@@ -215,7 +222,7 @@ async function bootWeb(
   return await boot('dsh-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
-      startedBundles: profileBundles ?? ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app'],
+      startedBundles: profileBundles ?? ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'],
       overlays: [], telemetryDisabledEnv: '1' })
     await bootCtx.plugin(PluginPackages, { resolution })
     bootCtx.provide('connection', {
@@ -682,7 +689,7 @@ describe.each(['web', 'desktop'] as const)('%s native subagent bundles', (surfac
     const root = await mkdtemp(join(tmpdir(), `dsh-${surface}-native-bundles-`))
     onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
     return await bootWeb(root, extra, installed.map(packageDir), [
-      '@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app', ...installed.map(product => `@moonweaveai/dsh-subagent-${product}`),
+      '@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', ...installed.map(product => `@moonweaveai/cantilune-subagent-${product}`),
     ], surface)
   }
 
@@ -752,13 +759,13 @@ describe('a user preset declared from the shipped cordis rows', () => {
 
   it('mounts beside the shipped `cordis` preset and reads the shared Host inspect providers', async () => {
     // The Host inspect providers are one process-global set registered by the
-    // host composition (`@moonweaveai/dsh-tool-cordis/host`); each preset's
+    // host composition (`@moonweaveai/cantilune-tool-cordis/host`); each preset's
     // `tool-cordis` row only registers the tools. Before that split the copy
     // failed to mount: its row re-registered provider "Service".
     const root = await mkdtemp(join(tmpdir(), 'dsh-copied-preset-'))
-    const cordis = composeEntries([webPatches('test')]).find(row => row.id === 'preset-cordis')!.config as import('@moonweaveai/dsh-agent-preset-registry').PresetDefinition
+    const cordis = composeEntries([webPatches('test')]).find(row => row.id === 'preset-cordis')!.config as import('@moonweaveai/cantilune-agent-preset-registry').PresetDefinition
     const copyCtx = await bootWeb(root, [{ insert: [{
-      id: 'preset-cordis-copy', name: '@moonweaveai/dsh-agent-preset',
+      id: 'preset-cordis-copy', name: '@moonweaveai/cantilune-agent-preset',
       config: { ...cordis, id: 'cordis-copy', name: 'Cordis copy' },
     }] }])
     try {
@@ -824,7 +831,7 @@ describe('a user preset declared from the shipped cordis rows', () => {
           expect(page.isError, resultText(page)).toBe(false)
           return (JSON.parse(resultText(page)) as ConfigPage).data
         }
-        const toolsRows = await listConfigs({ name: '@moonweaveai/dsh-tools' }, 'copied-preset-inspect-configs')
+        const toolsRows = await listConfigs({ name: '@moonweaveai/cantilune-tools' }, 'copied-preset-inspect-configs')
         const toolsRow = toolsRows.entries[0]
         expect(toolsRow).toMatchObject({ patchId: 'tools', status: 'schema' })
         expect(toolsRows).toMatchObject({ total: 1, nextOffset: null })

@@ -1,9 +1,9 @@
 /** Delayed credential snapshots cannot authorize native account or retained reads after disconnection. */
 import { gunzipSync } from 'node:zlib'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import FeedController from '../src/index.ts'

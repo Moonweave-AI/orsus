@@ -5,45 +5,45 @@
 /:
   en: f55d62d235c3a1f3
   zh: 62063508c0ba87ad
-/moonweaveai-dsh-experimental-translator:
-  en: f869753c0dfac3a3
-  zh: 589c34d248387904
-/moonweaveai-dsh-experimental-translator/summary:
+/moonweaveai-cantilune-experimental-translator:
+  en: 5676909b7c41fa74
+  zh: 72f1132a54a67900
+/moonweaveai-cantilune-experimental-translator/summary:
   en: dbfd4283d49cc598
   zh: 1717743620294ec6
-/moonweaveai-dsh-experimental-translator/table-of-contents:
+/moonweaveai-cantilune-experimental-translator/table-of-contents:
   en: d152484eb41ac6b4
   zh: 91dd6a6ee0635d20
-/moonweaveai-dsh-experimental-translator/use-this-package:
+/moonweaveai-cantilune-experimental-translator/use-this-package:
   en: 320bfcaf48c59617
   zh: 0f2796cdda8cc067
-/moonweaveai-dsh-experimental-translator/understand-the-implementation:
+/moonweaveai-cantilune-experimental-translator/understand-the-implementation:
   en: 26bdde8357a1bb43
   zh: 727c36c494dc644a
-/moonweaveai-dsh-experimental-translator/further-exploration:
+/moonweaveai-cantilune-experimental-translator/further-exploration:
   en: 17792a9fe5429633
   zh: b51e5e3c30b0e14d
-/moonweaveai-dsh-experimental-translator/model-experience:
+/moonweaveai-cantilune-experimental-translator/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt:
+/moonweaveai-cantilune-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt:
   en: 75b37930051f9b46
   zh: e79f28804416b939
-/moonweaveai-dsh-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/what-the-model-sees:
+/moonweaveai-cantilune-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/what-the-model-sees:
   en: 8e7fa23dc157c1ea
   zh: 3d483952fed2b2cd
-/moonweaveai-dsh-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/what-the-model-sees/fixed-translation-instruction:
+/moonweaveai-cantilune-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/what-the-model-sees/fixed-translation-instruction:
   en: cd064594a1c325af
   zh: 736f9213f65c0b78
-/moonweaveai-dsh-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/token-effect:
+/moonweaveai-cantilune-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/token-effect:
   en: 2c861639b3fb7d79
   zh: a2da98b36f27da41
-/moonweaveai-dsh-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/kv-cache-effect:
+/moonweaveai-cantilune-experimental-translator/model-experience/auxiliary-flash-translation-system-prompt/kv-cache-effect:
   en: e6120b67c2543395
   zh: af321d4edf9212fe
-/moonweaveai-dsh-experimental-translator/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-translator/known-limitations-and-deferred-work:
   en: 2c00a5295af60b8f
   zh: b235aa5343c72a71
-/moonweaveai-dsh-experimental-translator/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-translator/known-limitations-and-deferred-work/dev-note:
   en: 7a35e2caae6683e3
   zh: b1e531eeef424c1b

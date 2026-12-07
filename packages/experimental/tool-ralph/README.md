@@ -3,7 +3,7 @@ description: "The model-facing ralph tool: a fixed foreground fresh-agent loop t
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-ralph
+# @moonweaveai/cantilune-tool-ralph
 
 English | [中文](README.zh.md)
 

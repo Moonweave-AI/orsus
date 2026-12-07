@@ -1,8 +1,8 @@
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { describe, expect, it, vi } from 'vitest'
-import type { SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
-import { SettingsDescribeMirror } from '@moonweaveai/dsh-client-ui-settings/src/client/settings-mirror.ts'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import type { SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
+import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 import {
   PermissionPresetSettingsController, permissionDefaultOf,
 } from '../src/client/settings-store.ts'

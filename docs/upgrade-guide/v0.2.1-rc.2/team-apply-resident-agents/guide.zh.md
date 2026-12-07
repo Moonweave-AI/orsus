@@ -15,7 +15,7 @@ description: canti_team_apply create 现在通过智能体生命周期创建 res
 
 ## 迁移
 
-1. 在每个允许智能体创建团队成员的 profile 中加载 `@moonweaveai/dsh-experimental-resident-profile-controller`。已包含组织的随附 profile 已加载它。
+1. 在每个允许智能体创建团队成员的 profile 中加载 `@moonweaveai/cantilune-experimental-resident-profile-controller`。已包含组织的随附 profile 已加载它。
 2. 从 `id` 读取所创建智能体的身份；通过 `canti_team_query` 读取其模型与权限，而不是旧的创建结果。
 3. 把读取新建成员 `AgentRecord` 字段的脚本改为使用 `residentProfile.getProfile`。
 4. 运行 `canti_team_apply`，确认 `canti_team_query` 以 `kind: 'ai'` 列出该智能体，且活动日志出现 `canti_team_apply.create` 行。

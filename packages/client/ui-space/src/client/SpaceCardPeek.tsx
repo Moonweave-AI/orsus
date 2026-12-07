@@ -1,7 +1,7 @@
 /** Side-peek body of one database card: its title, fields and trash command. */
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Button, SidePeekContext } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PeekOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
+import { Button, SidePeekContext } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PeekOwnerProps } from '@moonweaveai/cantilune-client-ui-layout/client'
 import type { SpaceInjected } from './index.ts'
 import { readSpaceCardPeekId, spaceCard } from './card-peek.ts'
 import { SpacePageTitle } from './SpacePageTitle.tsx'

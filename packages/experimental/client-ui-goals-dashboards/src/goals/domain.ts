@@ -2,7 +2,7 @@
  * Host owner of the `goal` workspace kind: the entity reader and the goal actions over `ctx.objectives`. The objectives
  * service stays the storage owner; this class validates, maps ids and enums, plans activity text and undo, and serves the
  * shared-task-rate binding resolver of the Space.
- * @module @moonweaveai/dsh-experimental-client-ui-goals-dashboards/goals/domain
+ * @module @moonweaveai/cantilune-experimental-client-ui-goals-dashboards/goals/domain
  */
 
 import { Context } from '@moonweaveai/cordis'
@@ -10,17 +10,17 @@ import {
   CheckInId, KeyResultId, LinkedProjectId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_UNIT_CHARS, ObjectiveId,
   KeyResultBound, ObjectivesAuthorityDenied, ObjectivesInvalid, ObjectivesLimitExceeded,
   type BindingReading, type KeyResultView, type MemberRef, type Objective, type ObjectiveCheckIn, type ObjectiveConfidence,
-} from '@moonweaveai/dsh-experimental-objectives'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-space'
+} from '@moonweaveai/cantilune-experimental-objectives'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-space'
 import {
   EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown, type ActionDefinition, type ActionPlan, type ApplyOutcome, type Binding,
   type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary, type I18nText, type WorkspaceActor,
   type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { canInheritSpaceAccess } from '../space-access.ts'
 import { LOCAL_SPACE, type LocalPageScope } from '../local-space.ts'
 import { GOAL_KIND, GOAL_TITLE_MAX, type GoalCheckInEntity, type GoalFields, type GoalHealth, type GoalKeyResultEntity } from './entity.ts'
@@ -92,7 +92,7 @@ function summarizeGoal(entity: WorkspaceEntity): EntitySummary {
     ...(badge === undefined ? {} : { badge }),
     icon: 'goal',
     statusTone,
-    href: `dsh://${GOAL_KIND}/${encodeURIComponent(String(entity.id))}`,
+    href: `cantilune://${GOAL_KIND}/${encodeURIComponent(String(entity.id))}`,
   }
 }
 
@@ -222,15 +222,17 @@ export class GoalsDomain {
     if (!this.serves(actor)) return { status: 'none' }
     const trimmed = query.trim()
     if (trimmed === '') return { status: 'none' }
-    const prefix = `dsh://${GOAL_KIND}/`
     let normalized = trimmed
-    if (trimmed.startsWith(prefix)) {
-      const rawId = trimmed.slice(prefix.length)
-      try {
-        normalized = decodeURIComponent(rawId)
-      } catch (_err: unknown) {
-        // Keep raw suffix when URI percent-encoding is malformed.
-        normalized = rawId
+    for (const prefix of [`cantilune://${GOAL_KIND}/`, `dsh://${GOAL_KIND}/`]) {
+      if (trimmed.startsWith(prefix)) {
+        const rawId = trimmed.slice(prefix.length)
+        try {
+          normalized = decodeURIComponent(rawId)
+        } catch (_err: unknown) {
+          // Keep raw suffix when URI percent-encoding is malformed.
+          normalized = rawId
+        }
+        break
       }
     }
     const direct = this.read(normalized, actor) ?? (normalized === trimmed ? undefined : this.read(trimmed, actor))

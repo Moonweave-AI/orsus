@@ -1,10 +1,10 @@
 /**
  * Model tools `evidence_add`, `evidence_link`, `evidence_verify`, and `evidence_query` over `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-evidence/tools
+ * @module @moonweaveai/cantilune-experimental-evidence/tools
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import type { CallSeqs } from './call-seqs.ts'
 import { EvidenceError } from './errors.ts'
 import { linkedSources } from './links.ts'

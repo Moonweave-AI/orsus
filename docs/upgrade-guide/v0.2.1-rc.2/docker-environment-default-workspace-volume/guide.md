@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-Earlier releases mounted only the volumes named in the environment request, so `/workspace` was part of the read-only root file system unless the request declared a volume for it. Now `@moonweaveai/dsh-experimental-environment-docker` creates one named volume per environment, `<namePrefix>-vol-<id>-workspace-default`, and mounts it at `/workspace`. The volume carries the provider's environment labels, survives suspend, and is removed when the environment is destroyed without `keepVolumes`. A request volume for the same mount path, or named `workspace-default`, replaces it.
+Earlier releases mounted only the volumes named in the environment request, so `/workspace` was part of the read-only root file system unless the request declared a volume for it. Now `@moonweaveai/cantilune-experimental-environment-docker` creates one named volume per environment, `<namePrefix>-vol-<id>-workspace-default`, and mounts it at `/workspace`. The volume carries the provider's environment labels, survives suspend, and is removed when the environment is destroyed without `keepVolumes`. A request volume for the same mount path, or named `workspace-default`, replaces it.
 
 This affects operators of the Docker provider and callers that relied on a read-only `/workspace`.
 

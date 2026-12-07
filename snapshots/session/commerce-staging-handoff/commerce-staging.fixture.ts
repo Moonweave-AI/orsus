@@ -4,10 +4,10 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import type { WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import type { WorkspaceDomainService } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import * as packLife from '../../../packages/experimental/pack-life/src/index.ts'
 
 export const name = 'commerce-staging-handoff-fixture'

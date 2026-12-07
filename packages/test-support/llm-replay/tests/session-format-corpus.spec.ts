@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import { SessionFormatUnsupportedMigrationError } from '@moonweaveai/dsh-session-format-catalog'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import { SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format-catalog'
 import { expectedUnsupported, unversionedProtocolFixtures, SESSION_REPLAY_CARRIER_VERSIONS } from './session-format-corpus-inventory.ts'
 import { parseSessionLog } from '../src/index.ts'
 

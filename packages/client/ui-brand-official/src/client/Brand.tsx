@@ -1,5 +1,5 @@
-import { CantiluneMark } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SidebarBrandMarkOwnerProps } from '@moonweaveai/dsh-client-ui-sidebar/client'
+import { CantiluneMark } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SidebarBrandMarkOwnerProps } from '@moonweaveai/cantilune-client-ui-sidebar/client'
 
 /**
  * Render the Cantilune mark with the presentation requested by its host surface.

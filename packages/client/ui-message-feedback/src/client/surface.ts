@@ -3,12 +3,12 @@
  * dialog controller, plus the routing between them. A message target puts a
  * selected judgment through the message controller; the Session target records
  * through the `sessionFeedback` Remote.
- * @module @moonweaveai/dsh-client-ui-message-feedback/client/surface
+ * @module @moonweaveai/cantilune-client-ui-message-feedback/client/surface
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { FeedbackRecord } from '@moonweaveai/dsh-command-feedback/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { FeedbackRecord } from '@moonweaveai/cantilune-command-feedback/types'
 import { MessageFeedbackController, describe, type MessageFeedbackActionResult } from './controller.ts'
 import { FeedbackDialogController } from './dialog.ts'
 

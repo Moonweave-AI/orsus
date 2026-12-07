@@ -1,11 +1,11 @@
 /** Project business commands delegate to their existing authorized, durable owners. */
-import type { InferArgs, ToolRunContext } from '@moonweaveai/dsh-tools'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { InferArgs, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { parameters } from './parameters.ts'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { brandString } from '@moonweaveai/dsh-brand'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/cantilune-brand'
 
 /** Closed command alternatives retain each owning operation's strict argument schema. */
 export const projectCommandParameters = {

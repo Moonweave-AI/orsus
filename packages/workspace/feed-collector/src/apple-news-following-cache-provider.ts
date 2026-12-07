@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 import { currentAppleNewsUser } from './apple-news-cache-consent.ts'
 import { AppleNewsCacheError, AppleNewsCachedChannelAccount, appleNewsChannelId,

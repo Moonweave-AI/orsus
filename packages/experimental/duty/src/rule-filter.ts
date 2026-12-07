@@ -1,10 +1,10 @@
 /**
  * Rule filtering stage of the duty admission pipeline: cooldowns, deduplication,
  * quiet hours, and daily activation caps.
- * @module @moonweaveai/dsh-experimental-duty/rule-filter
+ * @module @moonweaveai/cantilune-experimental-duty/rule-filter
  */
 
-import type { Charter, DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Charter, DutyId, DutySpec, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { checkQuietHours } from './quiet-hours.ts'
 import type { TriggerEvent } from './types.ts'
 

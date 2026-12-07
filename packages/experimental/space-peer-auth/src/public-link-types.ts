@@ -1,6 +1,6 @@
 /** Wire fields for owner-authorized public document links. */
 
-import type { TypertResource } from '@moonweaveai/dsh-typert-protocol'
+import type { TypertResource } from '@moonweaveai/cantilune-typert-protocol'
 import type { SpaceMemberSearchPageId } from './protocol.ts'
 
 /** Page targeted by a link operation. */
@@ -33,7 +33,7 @@ export interface PublishedPublicPageLink {
   readonly revisionId: string
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface TypertResourceMap {
     /** Stable Space page addressed by a publication operation. */
     'space-page': TypertResource<SpaceMemberSearchPageId>

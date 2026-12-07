@@ -16,12 +16,12 @@ import type { Volatile } from '@moonweaveai/cordis'
 
 import type { CacheRetention, ChatTemplateKwargValue, ModelThinkingLevel, Provider, ThinkingBudgets, Transport } from '@earendil-works/pi-ai'
 import z from '@moonweaveai/schemastery'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { resolveRetryPolicy, RetryPolicySchema } from '@moonweaveai/dsh-llm'
-import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@moonweaveai/dsh-llm'
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { resolveRetryPolicy, RetryPolicySchema } from '@moonweaveai/cantilune-llm'
+import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@moonweaveai/cantilune-llm'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import {
   CACHE_CONTROL_FORMATS,
   CHAT_TEMPLATE_VARS,

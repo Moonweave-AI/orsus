@@ -1,6 +1,6 @@
 /** Managed Chromium profile policy: no saved cards, payment addresses, or passwords. @module */
 
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { BrowserEnvironmentError } from './errors.ts'
 
 /** Managed policy directory loaded by the Chromium distribution in env-gui. */

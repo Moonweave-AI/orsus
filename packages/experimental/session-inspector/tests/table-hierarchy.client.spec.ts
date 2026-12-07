@@ -1,7 +1,7 @@
 /** Disclosure state and sticky ancestors use the same depth-first row hierarchy. */
 
 import { expect, it } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { InspectorTableHierarchy, inspectorRowCollapsed, type InspectorDisclosure, type InspectorRow } from '../src/client/views/table-model.ts'
 import { InspectorRecordSource } from '../src/client/views/table-model.ts'
 

@@ -1,10 +1,10 @@
 /** API-key configuration resolved together with one Messages endpoint generation. */
 import type { Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { credentialRef, type CredentialRef } from '@moonweaveai/dsh-credentials'
-import type { LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { cantiluneConfigFields, type Config as ProtocolConfig, plainOptions as protocolOptions, resolveAdapterOptions as resolveProtocolOptions } from '@moonweaveai/dsh-llm-cantilune'
-import type { Options as ProtocolOptions, CantiluneConnectionOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { credentialRef, type CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { cantiluneConfigFields, type Config as ProtocolConfig, plainOptions as protocolOptions, resolveAdapterOptions as resolveProtocolOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import type { Options as ProtocolOptions, CantiluneConnectionOptions } from '@moonweaveai/cantilune-llm-cantilune'
 
 const modelsTimeout = z.number().step(1).min(1).max(2_147_483_647).default(5_000)
 

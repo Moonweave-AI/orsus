@@ -1,10 +1,10 @@
 /**
  * Task plan and agreement fields on the task management surface.
- * @module @moonweaveai/dsh-client-ui-space/client/SpaceTaskManagement
+ * @module @moonweaveai/cantilune-client-ui-space/client/SpaceTaskManagement
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconCheckOutlineRegular, IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './SpacePage.module.css'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'

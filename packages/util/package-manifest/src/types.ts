@@ -1,7 +1,7 @@
 /**
  * Shared declarations for package.json fields and plugin display metadata.
  * Each reader owns JSON validation and resolved defaults.
- * @module @moonweaveai/dsh-package-manifest/types
+ * @module @moonweaveai/cantilune-package-manifest/types
  */
 
 /** Package identity and metadata; local profile readers may accept a partial declaration. */
@@ -20,9 +20,11 @@ export interface DshPackageManifest {
   dependencies?: Record<string, string>
   /** Compatible versions of packages supplied by the consuming project. */
   peerDependencies?: Record<string, string>
-  /** Runtime requirements; DSH compatibility is declarative until a reader enforces it. */
+  /** Runtime requirements; Cantilune compatibility is declarative until a reader enforces it. */
   engines?: DshEnginesManifest
-  /** DSH-specific author declarations. */
+  /** Cantilune-specific author declarations. */
+  cantilune?: DshManifest
+  /** Legacy alias for `cantilune`; readers fall back to this field when `cantilune` is absent. */
   dsh?: DshManifest
 }
 
@@ -81,7 +83,9 @@ export interface PluginLocalizedMeta {
 
 /** Runtime version requirements under `package.json.engines`. */
 export interface DshEnginesManifest {
-  /** Compatible DSH versions as a SemVer range, including an exact version. */
+  /** Compatible Cantilune versions as a SemVer range, including an exact version. */
+  cantilune?: string
+  /** Legacy alias for `engines.cantilune`. */
   dsh?: string
   /** Compatible Node.js versions. */
   node?: string

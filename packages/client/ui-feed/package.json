@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-feed",
+  "name": "@moonweaveai/cantilune-client-ui-feed",
   "description": "Feed source catalog and reader",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,28 +35,28 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-feed-collector": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
-    "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
-    "@moonweaveai/dsh-client-ui-settings": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-feed-collector": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-plugin-manager": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-settings": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
     "react": "^18.2.0",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react-dom": "^18.2.0"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-layout",
-        "@moonweaveai/dsh-client-ui-plugin-manager",
-        "@moonweaveai/dsh-client-ui-primitives"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-layout",
+        "@moonweaveai/cantilune-client-ui-plugin-manager",
+        "@moonweaveai/cantilune-client-ui-primitives"
       ],
       "platform": "web"
     }

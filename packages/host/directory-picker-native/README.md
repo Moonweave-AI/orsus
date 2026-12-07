@@ -3,7 +3,7 @@ description: "Native-OS-chooser backend of the directory-picker seam: opens one 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-host-directory-picker-native
+# @moonweaveai/cantilune-host-directory-picker-native
 
 English | [中文](README.zh.md)
 

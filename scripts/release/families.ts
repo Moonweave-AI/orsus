@@ -35,7 +35,7 @@ const INSTALL_SECTIONS = ['dependencies', 'optionalDependencies'] as const
 const PEER_SECTIONS = ['peerDependencies'] as const
 
 /** The workspace root manifest, which is never a release member. */
-const WORKSPACE_ROOT_PACKAGE = '@moonweaveai/dsh-root'
+const WORKSPACE_ROOT_PACKAGE = '@moonweaveai/cantilune-root'
 
 /** One peer declaration the publish order leaves unordered. */
 interface DroppedPeerEdge {
@@ -345,13 +345,13 @@ export abstract class ReleaseFamily {
 }
 
 /** Release packages and apps: one shared version across the whole family. */
-class DshFamily extends ReleaseFamily {
-  readonly id = 'dsh'
+class CantiluneFamily extends ReleaseFamily {
+  readonly id = 'cantilune'
   readonly patterns = [
     'packages/*/*/package.json',
     'apps/*/package.json',
   ] as const
-  readonly tagPrefix = 'dsh-v'
+  readonly tagPrefix = 'v'
 
   /** Require current artifacts from a complete official client build. */
   override verifyBuildArtifacts(root: string): void {
@@ -366,13 +366,13 @@ class DshFamily extends ReleaseFamily {
     const versions = new Set(members.map(member => member.version))
     if (versions.size !== 1) {
       const detail = members.map(member => `${member.directory}: ${member.version}`).join('\n')
-      throw new Error(`dsh release members must share one version:\n${detail}`)
+      throw new Error(`cantilune release members must share one version:\n${detail}`)
     }
   }
 
   /**
    * The single family prefix: every member shares one version, so one tag names it.
-   * @returns `dsh-v`.
+   * @returns `v`.
    */
   tagPrefixFor(): string {
     return this.tagPrefix
@@ -382,7 +382,7 @@ class DshFamily extends ReleaseFamily {
     const separator = version.indexOf('-')
     if (separator === -1) return undefined
     const [channel] = version.slice(separator + 1).split('.')
-    if (channel === 'alpha' || channel === 'canary') return channel
+    if (channel === 'alpha' || channel === 'beta' || channel === 'canary') return channel
     return 'next'
   }
 
@@ -397,7 +397,7 @@ class DshFamily extends ReleaseFamily {
 
   /** Publish every advertised on-demand package before the installation that offers it. */
   protected override publicationPrerequisites(member: ReleaseMember): readonly string[] {
-    return member.name === '@moonweaveai/dsh' ? ON_DEMAND_BUNDLES : []
+    return member.name === '@moonweaveai/cantilune' ? ON_DEMAND_BUNDLES : []
   }
 
   /** Require the packed DSH runtime graph to stay on the shared exact release version. */
@@ -407,7 +407,7 @@ class DshFamily extends ReleaseFamily {
       const dependencies = manifest[section]
       if (dependencies === null || typeof dependencies !== 'object' || Array.isArray(dependencies)) continue
       for (const [name, range] of Object.entries(dependencies)) {
-        if (name !== '@moonweaveai/dsh' && !name.startsWith('@moonweaveai/dsh-')) continue
+        if (name !== '@moonweaveai/cantilune' && !name.startsWith('@moonweaveai/cantilune-')) continue
         if (range !== member.version) {
           throw new Error(`${member.name}: packed ${section}.${name} must equal ${member.version}, got ${String(range)}`)
         }
@@ -415,7 +415,7 @@ class DshFamily extends ReleaseFamily {
     }
   }
 
-  readonly installedEntry = { packageName: '@moonweaveai/dsh', binPath: 'lib/bin.js' }
+  readonly installedEntry = { packageName: '@moonweaveai/cantilune', binPath: 'lib/bin.js' }
 }
 
 /** `vendor/*`: every package keeps its own version line, so every package has its own tag. */
@@ -467,7 +467,7 @@ class VendorFamily extends ReleaseFamily {
 
 /** Every release family this module owns, in workflow order. */
 function releaseFamilies(): readonly ReleaseFamily[] {
-  return [new DshFamily(), new VendorFamily()]
+  return [new CantiluneFamily(), new VendorFamily()]
 }
 
 /**
@@ -476,7 +476,8 @@ function releaseFamilies(): readonly ReleaseFamily[] {
  * @returns The family.
  */
 export function releaseFamily(id: string): ReleaseFamily {
-  const family = releaseFamilies().find(candidate => candidate.id === id)
+  const normalized = id === 'dsh' ? 'cantilune' : id
+  const family = releaseFamilies().find(candidate => candidate.id === normalized)
   if (family === undefined) {
     const known = releaseFamilies().map(candidate => candidate.id).join(', ')
     throw new Error(`unknown release family ${id}; expected one of ${known}`)

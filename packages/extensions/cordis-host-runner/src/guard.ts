@@ -10,16 +10,16 @@
  * VM-realm schemas and canonical values are rebuilt as host objects, while rendered content and
  * presentation metadata are shape-checked before entering the registry. Common JSON-Schema spellings are normalized when they
  * have one meaning; invalid vocabulary fails during registration with a teaching error.
- * @module @moonweaveai/dsh-cordis-host-runner/guard
+ * @module @moonweaveai/cantilune-cordis-host-runner/guard
  */
 
 import { Context } from '@moonweaveai/cordis'
 import type { Plugin } from '@moonweaveai/cordis'
-import { scopeOf } from '@moonweaveai/dsh-scope'
-import { assertSupportedJsonSchema, defineTool } from '@moonweaveai/dsh-tools'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
+import { assertSupportedJsonSchema, defineTool } from '@moonweaveai/cantilune-tools'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 const DYNAMIC_TOOL = Symbol('cordis-host-runner.dynamic-tool')
 const SCHEMA_TYPES = new Set<unknown>(['string', 'number', 'integer', 'boolean', 'null', 'object', 'array', 'json'])
@@ -744,7 +744,7 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
   }
   const get = (name: string): unknown => readService(name, false)
   // The browser half builds the same façade over its own Context
-  // (`@moonweaveai/dsh-cordis-client-runner`, whose CTX_VERBS names this one its
+  // (`@moonweaveai/cantilune-cordis-client-runner`, whose CTX_VERBS names this one its
   // twin), and the sameness is the point: a package author meets ONE contract on
   // both halves. Folding them together is not available — the two halves compile
   // in separate programs where `Context` merges different service keys — so the

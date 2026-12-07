@@ -1,7 +1,7 @@
 /** Native Top Viewers fields and request binding from TikTok's current desktop LIVE client. */
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FeedCollection } from '@moonweaveai/dsh-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
 import { loadOpenCliCommand, openCliFeedDescriptors, runFeedCommand } from '../../src/feed-adapters.ts'
 import { FeedAuthRequiredError, FeedUnavailableError, feedPageActorKey } from '../../src/feed-descriptor.ts'
 import { tiktokLiveRankingsFeed } from '../../src/feed-sources/wave7/tiktok-live-rankings.ts'

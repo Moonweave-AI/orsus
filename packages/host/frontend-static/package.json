@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-host-frontend-static",
+  "name": "@moonweaveai/cantilune-host-frontend-static",
   "description": "SPA dist server for the Web shell: owns the webserver fallback seat, serving explicit index entries and static assets with traversal rejection and 404 misses",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,8 +27,8 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -36,9 +36,9 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-credentials-local": "workspace:*",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-credentials-local": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

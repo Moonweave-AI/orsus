@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-app-boot",
+  "name": "@moonweaveai/cantilune-app-boot",
   "description": "Shared boot glue for the app bins: .env loading, fail-loud Loader guards, snapshot-aware config resolution, and the Loader boot sequence",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,8 +32,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-atomic-write": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-atomic-write": "workspace:*",
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
     "@eslint-community/regexpp": "^4.12.2",
     "ajv": "^8.20.0",
     "js-yaml": "^4.3.2",
@@ -45,8 +45,8 @@
     "@moonweaveai/cordis-plugin-group": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
@@ -55,9 +55,9 @@
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-timer": "workspace:~",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
     "@types/js-yaml": "^4.0.9",
     "@types/semver": "^7.8.0",
     "@moonweaveai/cordis": "workspace:~"

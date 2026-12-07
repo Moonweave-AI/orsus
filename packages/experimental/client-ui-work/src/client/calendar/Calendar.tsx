@@ -3,7 +3,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { CalendarClock, CalendarRange, ChevronDown, Diamond, History, ListChecks, ListFilter, MoreHorizontal, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { ActivityDialog, ApprovalBanners } from '../projects/Activity.tsx'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
 import { MilestonesDialog } from '../projects/Dialogs.tsx'

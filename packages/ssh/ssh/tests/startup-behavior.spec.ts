@@ -4,7 +4,7 @@ import { Duplex, PassThrough } from 'node:stream'
 import { Context, Service } from '@moonweaveai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
+import { SshRpcPeer } from '@moonweaveai/cantilune-remote-helper'
 import { SshConnection } from '../src/index.ts'
 import type { Config } from '../src/index.ts'
 

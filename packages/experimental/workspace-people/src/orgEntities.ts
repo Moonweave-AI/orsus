@@ -1,10 +1,10 @@
 /**
  * Entity projections of organization circles and roles, shared by the team actions and the departure cascade.
- * @module @moonweaveai/dsh-experimental-workspace-people/orgEntities
+ * @module @moonweaveai/cantilune-experimental-workspace-people/orgEntities
  */
 
-import { RoleId, type Circle, type CircleId, type MemberRef, type Role } from '@moonweaveai/dsh-experimental-org'
-import { EntityId, type EntityPatch, type WorkspaceEntity } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { RoleId, type Circle, type CircleId, type MemberRef, type Role } from '@moonweaveai/cantilune-experimental-org'
+import { EntityId, type EntityPatch, type WorkspaceEntity } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { ROLE_KIND, TEAM_KIND, bump, putPatch, revOf, type PeopleContext, type PeopleEnv } from './support.ts'
 
 /**

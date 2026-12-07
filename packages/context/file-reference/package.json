@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-file-reference",
+  "name": "@moonweaveai/cantilune-file-reference",
   "description": "File-reference discovery contract and shared @file grammar",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,11 +36,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
-import { mountSessionMcp } from '@moonweaveai/dsh-experimental-browser-use-runtime/mcp'
+import { mountSessionMcp } from '@moonweaveai/cantilune-experimental-browser-use-runtime/mcp'
 import * as Provider from '../src/index.ts'
 
-vi.mock('@moonweaveai/dsh-experimental-browser-use-runtime/mcp', async importOriginal => ({
-  ...await importOriginal<typeof import('@moonweaveai/dsh-experimental-browser-use-runtime/mcp')>(),
+vi.mock('@moonweaveai/cantilune-experimental-browser-use-runtime/mcp', async importOriginal => ({
+  ...await importOriginal<typeof import('@moonweaveai/cantilune-experimental-browser-use-runtime/mcp')>(),
   mountSessionMcp: vi.fn(),
 }))
 afterEach(() => vi.clearAllMocks())

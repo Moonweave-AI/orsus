@@ -3,7 +3,7 @@ description: "面向用户与维护者的 subagent 委派 seam，用于选择提
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent
+# @moonweaveai/cantilune-subagent
 
 [English](README.md) | 中文
 
@@ -34,9 +34,9 @@ kind: "package-reference"
 挂载服务、提供方与委派工具。提供方按配置名称注册，每个工具行选择一个提供方。最小配置如下：
 
 ```yaml
-- name: '@moonweaveai/dsh-subagent'
-- name: '@moonweaveai/dsh-subagent-spawn-in-process'
-- name: '@moonweaveai/dsh-tool-subagent'
+- name: '@moonweaveai/cantilune-subagent'
+- name: '@moonweaveai/cantilune-subagent-spawn-in-process'
+- name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: spawn
     toolName: subagent

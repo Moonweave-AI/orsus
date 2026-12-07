@@ -9,11 +9,11 @@ import SessionStore, {
   type CreateSessionOptions,
   type SessionEvent,
   type SessionHeader,
-} from '@moonweaveai/dsh-session'
-import { createSessionFormatCatalogWithChildren } from '@moonweaveai/dsh-session-format-catalog'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { createDeveloperMessage, createAssistantMessage, createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-session'
+import { createSessionFormatCatalogWithChildren } from '@moonweaveai/cantilune-session-format-catalog'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { createDeveloperMessage, createAssistantMessage, createSystemMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import * as SessionLogCantilune from '../src/index.ts'
 import type { CantiluneSessionLogExtension, CantiluneSessionLogWireEvent, CantiluneSessionLogWireSurfaceOp } from '../src/types.ts'
 

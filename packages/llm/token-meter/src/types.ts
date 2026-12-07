@@ -1,11 +1,11 @@
 /**
  * Public configuration and measurement vocabulary for replay token metering.
  *
- * @module @moonweaveai/dsh-token-meter/types
+ * @module @moonweaveai/cantilune-token-meter/types
  */
 
-import type { TokenUsage } from '@moonweaveai/dsh-llm'
-import type { SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session/types'
+import type { TokenUsage } from '@moonweaveai/cantilune-llm'
+import type { SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session/types'
 
 export type { ContextBreakdownProjection, ContextPressureProjection, TokenUsageProjection } from './projection.ts'
 

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { Message, ToolSchema } from '@moonweaveai/dsh-llm'
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
-import type { PiAiProviderProfile } from '@moonweaveai/dsh-llm-pi-ai'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import type { PiAiProviderProfile } from '@moonweaveai/cantilune-llm-pi-ai'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { assemble, type AssembledResult } from './assemble.ts'
 
 /**

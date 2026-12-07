@@ -1,6 +1,6 @@
 /** SDK fixture for native registry changes and unmodified Cantilune request observation. */
 import { appendFile } from 'node:fs/promises'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 
 export const name = 'sdk-dynamic-tool-cache-fixture'
 export const inject = ['tools', 'systemPrompt', 'cantiluneLlmApiExtensions']

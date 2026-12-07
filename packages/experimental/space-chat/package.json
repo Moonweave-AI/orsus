@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-space-chat",
+  "name": "@moonweaveai/cantilune-experimental-space-chat",
   "description": "Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -35,49 +35,49 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-time": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-duty": {
+    "@moonweaveai/cantilune-experimental-duty": {
       "optional": true
     },
-    "@moonweaveai/dsh-space": {
+    "@moonweaveai/cantilune-space": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-reference": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-skill-filesystem": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-storage-json": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tool-skill": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-reference": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill-filesystem": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage-json": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tool-skill": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

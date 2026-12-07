@@ -2,14 +2,14 @@
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
 import ToolRuntime, {
   defineContentToolFixture,
   type ToolDefinition,
   type ToolExecutionInput,
   type ToolExecutionMode,
-} from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-tools'
 
 const testToolSignal = new AbortController().signal
 

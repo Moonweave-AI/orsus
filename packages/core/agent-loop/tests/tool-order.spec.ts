@@ -1,4 +1,4 @@
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 /**
  * Loop-level tool-order determinism: the request/header event — and therefore the frozen
  * request the adapter receives — carries the assembly's canonical tool order (system-prompt's
@@ -9,15 +9,15 @@ import { createUserMessage } from '@moonweaveai/dsh-llm'
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId, foldRequestHeader } from '@moonweaveai/dsh-session'
-import SystemPrompt, { TOOL_ORDER_REST } from '@moonweaveai/dsh-system-prompt'
-import type { Config as SystemPromptConfig } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId, foldRequestHeader } from '@moonweaveai/cantilune-session'
+import SystemPrompt, { TOOL_ORDER_REST } from '@moonweaveai/cantilune-system-prompt'
+import type { Config as SystemPromptConfig } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
 
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
 async function harness(adapter: MockAdapter, toolOrder?: SystemPromptConfig['toolOrder']) {

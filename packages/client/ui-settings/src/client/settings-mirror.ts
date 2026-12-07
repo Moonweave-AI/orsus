@@ -10,8 +10,8 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
 
 /** The full `settings.describe` answer the mirror serves. */
 export interface SettingsDescribeView {

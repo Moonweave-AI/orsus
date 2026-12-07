@@ -1,10 +1,10 @@
 /** Tool additions bind to one historical request header across Session lifecycle paths. */
 import { describe, expect, it } from 'vitest'
-import { createDeveloperMessage } from '@moonweaveai/dsh-llm'
-import type { ToolSchema } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import { buildForkSeed } from '@moonweaveai/dsh-session/fork'
+import { createDeveloperMessage } from '@moonweaveai/cantilune-llm'
+import type { ToolSchema } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { buildForkSeed } from '@moonweaveai/cantilune-session/fork'
 import { foldSurface } from '../src/surface.ts'
 
 const first: ToolSchema = { name: 'search', description: 'First', parameters: { type: 'object' } }

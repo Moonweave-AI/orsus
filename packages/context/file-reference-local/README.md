@@ -3,7 +3,7 @@ description: "Local-workspace @file completion provider for users and maintainer
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-file-reference-local
+# @moonweaveai/cantilune-file-reference-local
 
 English | [中文](README.zh.md)
 
@@ -34,7 +34,7 @@ Mount this provider when `@file` completion should discover the Harness host's o
 The defaults suit a typical workspace, so the minimal mount needs no configuration:
 
 ```yaml
-- name: '@moonweaveai/dsh-file-reference-local'
+- name: '@moonweaveai/cantilune-file-reference-local'
   config:
     maxResults: 20
 ```

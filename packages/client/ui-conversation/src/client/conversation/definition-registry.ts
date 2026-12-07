@@ -1,5 +1,5 @@
 import { Service, type Context } from '@moonweaveai/cordis'
-import { notifySubscribers } from '@moonweaveai/dsh-client-store'
+import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
 
 /** Shared lifecycle and stable-entry storage for one Conversation Definition registry. */
 export abstract class ConversationDefinitionRegistry<Definition> {

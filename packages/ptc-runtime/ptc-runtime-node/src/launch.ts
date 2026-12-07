@@ -1,8 +1,8 @@
 /** Select source or built bootstrap assets in the mounted execution world. */
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { FileSystem } from '@moonweaveai/dsh-fs'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { FileSystem } from '@moonweaveai/cantilune-fs'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 /** Deployment-owned worker invocation in the subprocess execution world. */
 export type LaunchConfig = {
@@ -67,7 +67,7 @@ function scriptBootstrapArgs(
     return [mapped(fileURLToPath(new URL(`./${moduleName}.js`, import.meta.url))), String(maxMessageBytes)]
   }
   const entry = mapped(fileURLToPath(new URL(`./${moduleName}.ts`, import.meta.url)))
-  const subprocess = dirname(fileURLToPath(import.meta.resolve('@moonweaveai/dsh-subprocess/package.json')))
+  const subprocess = dirname(fileURLToPath(import.meta.resolve('@moonweaveai/cantilune-subprocess/package.json')))
   const helper = mapped(resolve(subprocess, 'src/control.ts'))
   const main = persistent ? 'runPersistentMain' : 'runNodeMain'
   const source = `const {openInheritedControlChannel}=await import(${JSON.stringify(pathToFileURL(helper).href)});const {${main}}=await import(${JSON.stringify(pathToFileURL(entry).href)});await ${main}(openInheritedControlChannel(),${maxMessageBytes},process);`

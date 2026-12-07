@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /** Preferences remain staged until one explicit Settings save. */
-import type { TranslationProvider } from '@moonweaveai/dsh-experimental-translator/types'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { TranslationProvider } from '@moonweaveai/cantilune-experimental-translator/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { bindSnapshotSelector, makeTranslate, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
+import { bindSnapshotSelector, makeTranslate, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
 import { TranslationPreferencesForm } from '../src/client/preferences-form.ts'
 import { TranslationSettings, type TranslationSettingsProps } from '../src/client/TranslationSettings.tsx'
 import type { CotTranslationPreferences } from '../src/preferences.ts'

@@ -3,13 +3,13 @@
 /* jscpd:ignore-start -- both shipped providers import the same shared packages. */
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { LlmResolvedModelInfo, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { LlmResolvedModelInfo, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import {
   normalizeSessionTitle,
   SessionTitleProviderId,
   type SessionTitleUserMessage,
-} from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-session-title'
 import {
   executeSessionTitleLlm,
   resolveSessionTitleLlmConfig,
@@ -17,7 +17,7 @@ import {
   type ResolvedSessionTitleLlmConfig,
   type SessionTitleLlmConfig,
   type SessionTitleLlmResponse,
-} from '@moonweaveai/dsh-session-title-llm'
+} from '@moonweaveai/cantilune-session-title-llm'
 /* jscpd:ignore-end */
 
 export const name = 'session-title-all-prompts-llm'

@@ -1,21 +1,21 @@
 /**
  * Basic replay-aware compaction backend.
  *
- * @module @moonweaveai/dsh-compaction-basic
+ * @module @moonweaveai/cantilune-compaction-basic
  */
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { CompactionEngine, ManualCompactionError } from '@moonweaveai/dsh-compaction'
-import type { CompactionResult, CompactionTrigger } from '@moonweaveai/dsh-compaction'
-import type { Session, SessionSeq } from '@moonweaveai/dsh-session'
-import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@moonweaveai/dsh-llm'
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
-import type { CommandId } from '@moonweaveai/dsh-commands/brand'
+import { CompactionEngine, ManualCompactionError } from '@moonweaveai/cantilune-compaction'
+import type { CompactionResult, CompactionTrigger } from '@moonweaveai/cantilune-compaction'
+import type { Session, SessionSeq } from '@moonweaveai/cantilune-session'
+import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@moonweaveai/cantilune-llm'
+import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
+import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
 // Type-only: makes the optional sibling service available to `ctx.get()`.
-import type {} from '@moonweaveai/dsh-compaction-tool-result-pruner'
+import type {} from '@moonweaveai/cantilune-compaction-tool-result-pruner'
 import {
   resolveCompactSpec,
   resolveConfig,

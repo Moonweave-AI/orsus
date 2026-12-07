@@ -3,13 +3,13 @@ description: "Transport-agnostic remote-helper protocol, schemas, stream authent
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-remote-helper
+# @moonweaveai/cantilune-remote-helper
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/dsh-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/dsh-fs-remote-helper`, `@moonweaveai/dsh-subprocess-remote-helper`, and `@moonweaveai/dsh-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
+`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/cantilune-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/cantilune-fs-remote-helper`, `@moonweaveai/cantilune-subprocess-remote-helper`, and `@moonweaveai/cantilune-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
 
 ## Table of Contents
 

@@ -1,7 +1,7 @@
 /** Browser-safe formatting shared by Session and Host reminder catalogs. */
-import type { Translate } from '@moonweaveai/dsh-client-ui-slots'
-import type { ScheduleRecord } from '@moonweaveai/dsh-schedule/client'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Translate } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ScheduleRecord } from '@moonweaveai/cantilune-schedule/client'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { CronDescriptionKey } from './task-cron.ts'
 import { cronPreview, parseCronExpression } from './task-cron.ts'
 

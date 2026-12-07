@@ -3,26 +3,26 @@
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/dsh-agent'
-import { AttachmentError } from '@moonweaveai/dsh-attachment'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/cantilune-agent'
+import { AttachmentError } from '@moonweaveai/cantilune-attachment'
 import type {
   AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
-} from '@moonweaveai/dsh-attachment'
-import type { FileUploadReceiptId } from '@moonweaveai/dsh-client-file-upload/types'
-import type {} from '@moonweaveai/dsh-client-file-upload'
+} from '@moonweaveai/cantilune-attachment'
+import type { FileUploadReceiptId } from '@moonweaveai/cantilune-client-file-upload/types'
+import type {} from '@moonweaveai/cantilune-client-file-upload'
 import {
   ReasoningEffortId, assistantStreamChunks, createUserMessage, freezeMessage,
-} from '@moonweaveai/dsh-llm'
-import type { MessageSource } from '@moonweaveai/dsh-llm'
-import { buildForkSeed } from '@moonweaveai/dsh-session/fork'
-import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/dsh-session'
-import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
-import { SessionTitleInvalidError } from '@moonweaveai/dsh-session-title'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
-import type { Workspace } from '@moonweaveai/dsh-workspace'
+} from '@moonweaveai/cantilune-llm'
+import type { MessageSource } from '@moonweaveai/cantilune-llm'
+import { buildForkSeed } from '@moonweaveai/cantilune-session/fork'
+import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/cantilune-session'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/cantilune-session-query'
+import { SessionTitleInvalidError } from '@moonweaveai/cantilune-session-title'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import type { Workspace } from '@moonweaveai/cantilune-workspace'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,

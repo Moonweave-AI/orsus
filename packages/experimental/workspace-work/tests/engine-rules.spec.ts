@@ -1,6 +1,6 @@
 /** Schedules and automations kept in a live `ctx.automations` engine: updates, toggles, deletion, refusals, and sample runs. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { setup, type Host } from './harness.ts'
 
 afterEach(() => { vi.useRealTimers() })

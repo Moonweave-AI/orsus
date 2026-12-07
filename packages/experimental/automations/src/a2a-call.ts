@@ -1,10 +1,10 @@
 /**
  * The `a2a-call` executor. A run passes the action's resident as `actor` into `ctx.a2aPeers`.
  * This package does not depend on the A2A package: the client is read from the context at call time.
- * @module @moonweaveai/dsh-experimental-automations/a2a-call
+ * @module @moonweaveai/cantilune-experimental-automations/a2a-call
  */
 
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.ts'
 
 /** Message fields an `a2a-call` sends. */

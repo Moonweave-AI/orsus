@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import { IconEditOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { IconEditOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { diffCardModel } from '../models/diff-card-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'

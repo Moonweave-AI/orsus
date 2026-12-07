@@ -2,16 +2,16 @@
  * Remote namespaces the Session cluster calls. One parameter for one concept:
  * the generated surface a Session and its manager reach the Host through.
  *
- * @module @moonweaveai/dsh-api-session-controller/client/sessions/remotes
+ * @module @moonweaveai/cantilune-api-session-controller/client/sessions/remotes
  */
 
-import type { ClientRemote } from '@moonweaveai/dsh-api-gateway/client'
-import type { CommandSubmitAttachment } from '@moonweaveai/dsh-commands/types'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ClientRemote } from '@moonweaveai/cantilune-api-gateway/client'
+import type { CommandSubmitAttachment } from '@moonweaveai/cantilune-commands/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   SubagentInterruptReceipt, SubagentPromptReceipt, SubagentPromptRequest,
-} from '@moonweaveai/dsh-subagent/client'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-subagent/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type { SessionRemote } from '../transport.ts'
 
 /** Narrow Commands namespace consumed by a Client Session. */

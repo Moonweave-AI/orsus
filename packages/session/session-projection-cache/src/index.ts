@@ -13,25 +13,25 @@
  * next cold read) and a `ver` mismatch discards the row instead of migrating
  * it. Design authority: the session-projection RFC
  * (.agents/notes/proposed/architecture/2026-07-27-session-projection-and-command-log.md).
- * @module @moonweaveai/dsh-session-projection-cache
+ * @module @moonweaveai/cantilune-session-projection-cache
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { snapshotJsonValue } from '@moonweaveai/dsh-util-values'
-import { SessionLogOffset } from '@moonweaveai/dsh-session'
+import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
+import { SessionLogOffset } from '@moonweaveai/cantilune-session'
 import type {
   Session,
   SessionEvent,
   SessionHeader,
   SessionId,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 import type {
   ProjectionCheckpoint,
   ProjectionSnapshot,
   SessionProjectionMap,
-} from '@moonweaveai/dsh-session-projection'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-session-projection'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
 import { projectionCacheDomainSpec } from './spec.ts'
 import type { CheckpointIdentity, CheckpointRecord } from './spec.ts'
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { appearancePresentation, DEFAULT_APPEARANCE, normalizeAppearance } from '../src/member-appearance.ts'
-import { memberPreferencesDomain } from '@moonweaveai/dsh-member-preferences'
-import { DEFAULT_PROFILE } from '@moonweaveai/dsh-member-preferences'
+import { memberPreferencesDomain } from '@moonweaveai/cantilune-member-preferences'
+import { DEFAULT_PROFILE } from '@moonweaveai/cantilune-member-preferences'
 
 describe('normalizeAppearance', () => {
   it.each([

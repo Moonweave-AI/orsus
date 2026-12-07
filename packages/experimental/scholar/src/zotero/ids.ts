@@ -1,9 +1,9 @@
 /**
  * Branded Zotero object keys.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/ids
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Zotero keys are eight characters from this alphabet, which leaves out `0`, `1`, and `O`. */
 const KEY_PATTERN = /^[23456789ABCDEFGHIJKLMNPQRSTUVWXYZ]{8}$/

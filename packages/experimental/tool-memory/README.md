@@ -3,7 +3,7 @@ description: "Three model tools that let a resident recall, remember, and ask to
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-memory
+# @moonweaveai/cantilune-experimental-tool-memory
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Mount this package with a `ctx.memory` provider and the [resident package](../re
 
 ```yaml
 - id: tool-memory
-  name: '@moonweaveai/dsh-experimental-tool-memory'
+  name: '@moonweaveai/cantilune-experimental-tool-memory'
   config:
     defaultRecallLimit: 8
     maxRecallLimit: 25

@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createHash } from 'node:crypto'
-import Storage, { type KvUnit } from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
+import Storage, { type KvUnit } from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import ProjectGraph, { type Config } from '../src/index.ts'
 import type { ProjectGraphAccess } from '../src/types.ts'
@@ -165,7 +165,7 @@ it('rejects invalid and tiny unchanged-result limits, and expires bounded observ
 })
 it('removes contributed current facts on disposal and invalidates readers without returning revoked identities', async () => {
   const { graph, access, task } = await fixture()
-  const { brandString } = await import('@moonweaveai/dsh-brand')
+  const { brandString } = await import('@moonweaveai/cantilune-brand')
   const dispose = graph.registerSource('review-owner', () => ({ watermark: 'review:1', nodes: [{
     id: brandString<import('../src/types.ts').ProjectGraphNodeId>('review:pending'),
     ownerPageId: task.page.id, entityId: 'pending', kind: 'review', title: 'Pending independent review', sourceRevision: '1',
@@ -251,7 +251,7 @@ it('projects delegated fixed versions and reports missing retained evidence with
 })
 it('keeps graph revisions stable when an authoritative source returns the same records in another order', async () => {
   const { graph, access, task } = await fixture()
-  const { brandString } = await import('@moonweaveai/dsh-brand')
+  const { brandString } = await import('@moonweaveai/cantilune-brand')
   let reversed = false
   graph.registerSource('unordered-owner', () => {
     reversed = !reversed
@@ -552,7 +552,7 @@ it('preserves a checkpoint view and rejects replaying its write identity for ano
 
 it('keeps evidence and Session nodes owned only by historical reviews out of the current view', async () => {
   const { graph, access, task } = await fixture()
-  const { brandString } = await import('@moonweaveai/dsh-brand')
+  const { brandString } = await import('@moonweaveai/cantilune-brand')
   const id = brandString<import('../src/types.ts').ProjectGraphNodeId>
   const edgeId = brandString<import('../src/types.ts').ProjectGraphEdgeId>
   graph.registerSource('retained-review-history', () => ({ watermark: 'historical:1', nodes: [

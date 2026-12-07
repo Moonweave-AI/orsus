@@ -1,6 +1,6 @@
 /** Immutable project delivery versions, independent of working pages and execution attempt history. */
 import { createHash } from 'node:crypto'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { acceptanceRequirementDigest } from './task-acceptance.ts'
 import { currentRunArtifacts } from './run-resources.ts'
 import type { SpaceSnapshot } from './public-types.ts'

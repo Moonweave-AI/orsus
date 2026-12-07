@@ -4,13 +4,13 @@ import { expect, it, vi } from 'vitest'
 import { serveYangshipinWidget } from '../src/yangshipin-widget.ts'
 
 const state = 'yangshipin.' + 'a'.repeat(43)
-const url = `dsh-app://yangshipin-widget/challenge?state=${state}`
+const url = `cantilune-app://yangshipin-widget/challenge?state=${state}`
 
 it('serves an uncached isolated document with only the local attempt nonce', async () => {
   const response = serveYangshipinWidget(new Request(url))
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('no-store')
-  expect(response.headers.get('content-security-policy')).toContain('frame-ancestors dsh-app://app')
+  expect(response.headers.get('content-security-policy')).toContain('frame-ancestors cantilune-app://app')
   expect(response.headers.get('content-security-policy')).not.toContain('default-src *')
   expect(response.headers.get('content-security-policy')).toContain('worker-src blob:')
   const html = await response.text()
@@ -65,5 +65,5 @@ it('dynamically loads the publisher SDK and rejects fallback results before targ
     { ret: 0, ticket: 'ticket', randstr: 'random', errorCode: 1001 }, { ret: 0, ticket: 'ticket', randstr: '' }]) callback(value)
   expect(posted.mock.calls.map(([value]) => value.kind)).toEqual(['failed', 'failed', 'failed', 'failed'])
   callback({ ret: 0, ticket: 'ticket', randstr: 'random' })
-  expect(posted).toHaveBeenLastCalledWith({ type: 'yangshipin-tencent', state, kind: 'verified', ticket: 'ticket', randStr: 'random' }, 'dsh-app://app')
+  expect(posted).toHaveBeenLastCalledWith({ type: 'yangshipin-tencent', state, kind: 'verified', ticket: 'ticket', randStr: 'random' }, 'cantilune-app://app')
 })

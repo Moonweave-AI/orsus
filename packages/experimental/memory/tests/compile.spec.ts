@@ -1,6 +1,6 @@
 /** Compiled recall rules: request resolution, token estimate, contradiction grouping by trust, and budget packing. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { describe, expect, it } from 'vitest'
 import {
   EpisodeId, FactId, MemoryService, ProcedureId, ResidentId, comparePreferred, conflictPart, conflictingGroups, describeConflict,

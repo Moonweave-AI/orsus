@@ -30,7 +30,7 @@
       name: './mock-delegating-llm.ts'
 
     - id: subagent-acp
-      name: '@moonweaveai/dsh-subagent-acp'
+      name: '@moonweaveai/cantilune-subagent-acp'
       config:
         providerName: acp
         command: !!js process.execPath

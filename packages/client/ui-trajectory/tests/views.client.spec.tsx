@@ -7,42 +7,42 @@
  * event ledger with its timing overview, and fiber disposal removes the tab.
  * Timeline projection and inclusive focus edge cases ride along.
  */
-import type { GlobalStandardProps, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, type ComponentProps, type FC, type ReactNode } from 'react'
-import { allowAllAccess, bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
-import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
+import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
 import {
   EMPTY_CONVERSATION_SNAPSHOT, UiConversation,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type {
   ConversationBinding, ConversationSnapshot, ConversationViewSnapshotMap, ConvViewProps,
   InputActions, InputState, RequestView, ViewTab,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { EMPTY_CHAT_SNAPSHOT } from '@moonweaveai/cantilune-client-ui-chat/client'
 import type {
   ChatSnapshot, LegacyConversationSlice,
-} from '@moonweaveai/dsh-client-ui-chat/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import type {
   SessionBinding, SessionListState, SessionProjectionMap, SessionSnapshot, UseProjection,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
 import {
   ConversationSession, ConversationSessionHeader,
   type ConversationSessionHeaderProps, type ConversationSessionProps,
-} from '@moonweaveai/dsh-client-ui-conversation/src/client/skeleton/ConversationSession.tsx'
-import { createConversationStore } from '@moonweaveai/dsh-client-ui-conversation/src/client/stores.ts'
-import { zh as conversationZh } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
-import * as localePlugin from '@moonweaveai/dsh-client-locale/client'
-import { apply, inject } from '@moonweaveai/dsh-client-ui-trajectory/client'
-import { apply as nodeApply } from '@moonweaveai/dsh-client-ui-trajectory'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-client-ui-conversation/src/client/skeleton/ConversationSession.tsx'
+import { createConversationStore } from '@moonweaveai/cantilune-client-ui-conversation/src/client/stores.ts'
+import { zh as conversationZh } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
+import * as localePlugin from '@moonweaveai/cantilune-client-locale/client'
+import { apply, inject } from '@moonweaveai/cantilune-client-ui-trajectory/client'
+import { apply as nodeApply } from '@moonweaveai/cantilune-client-ui-trajectory'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import type { TrajectoryTurnModel } from '../src/client/layout.ts'
 import { TrajectoryTimeline as LocalizedTrajectoryTimeline } from '../src/client/TrajectoryTimeline.tsx'
 import {
@@ -338,7 +338,7 @@ function mount(fixture: Awaited<ReturnType<typeof bench>>) {
   )
   const useWorkspaces = emptyWorkspaces()
   const conversation = createConversationStore().create()
-  const externalViewRequest = createSnapshotStore<import('@moonweaveai/dsh-client-ui-conversation/client').ConversationViewRequest | null>(null)
+  const externalViewRequest = createSnapshotStore<import('@moonweaveai/cantilune-client-ui-conversation/client').ConversationViewRequest | null>(null)
   const useConversationViews = bindSnapshotSelector(
     createSnapshotStore<readonly ViewTab[]>(tabsOf(slots)),
   )

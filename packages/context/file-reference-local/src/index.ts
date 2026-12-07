@@ -1,18 +1,18 @@
 /**
  * Local-filesystem implementation of `ctx.fileReferences`.
  *
- * @module @moonweaveai/dsh-file-reference-local
+ * @module @moonweaveai/cantilune-file-reference-local
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import FileReferenceService, {
   FILE_REFERENCE_PROMPT,
   type FileReferenceCandidate,
-} from '@moonweaveai/dsh-file-reference'
-import type {} from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-file-reference'
+import type {} from '@moonweaveai/cantilune-tools'
 import {
   DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES,
   DEFAULT_FILE_SEARCH_MAX_ENTRIES,
@@ -28,8 +28,8 @@ export {
   WorkspaceFileSearch,
 } from './search.ts'
 export type { FileSearchConfig } from './search.ts'
-export { FILE_REFERENCE_PROMPT } from '@moonweaveai/dsh-file-reference'
-export { activeAtToken, formatFileMention } from '@moonweaveai/dsh-file-reference/grammar'
+export { FILE_REFERENCE_PROMPT } from '@moonweaveai/cantilune-file-reference'
+export { activeAtToken, formatFileMention } from '@moonweaveai/cantilune-file-reference/grammar'
 
 /** Local file-reference discovery configuration. */
 export interface Config {

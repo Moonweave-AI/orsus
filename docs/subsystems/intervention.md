@@ -2,7 +2,7 @@
 
 English | [中文](intervention.zh.md)
 
-The intervention subsystem (`ctx.intervention`, provided by [`@moonweaveai/dsh-experimental-intervention`](../../packages/experimental/intervention/README.md)) decides what happens to a message a resident sends without being asked. The resident declares how valuable, urgent and certain the message is through the `notify` tool. The policy delivers it to the human's inbox now, holds it for the next digest, or drops it. Each human has a daily budget, and the thresholds learn from the human's ratings per resident and per agenda class of the [heartbeat](heartbeat.md). The [positive heartbeat Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md) records the decision behind it.
+The intervention subsystem (`ctx.intervention`, provided by [`@moonweaveai/cantilune-experimental-intervention`](../../packages/experimental/intervention/README.md)) decides what happens to a message a resident sends without being asked. The resident declares how valuable, urgent and certain the message is through the `notify` tool. The policy delivers it to the human's inbox now, holds it for the next digest, or drops it. Each human has a daily budget, and the thresholds learn from the human's ratings per resident and per agenda class of the [heartbeat](heartbeat.md). The [positive heartbeat Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md) records the decision behind it.
 
 <a id="decision"></a>
 

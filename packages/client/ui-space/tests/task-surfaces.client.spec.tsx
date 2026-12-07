@@ -2,7 +2,7 @@
 /** Task detail and prepared review retain their actions across structured presentations. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { teamTasks } from '@moonweaveai/dsh-space/types'
+import { teamTasks } from '@moonweaveai/cantilune-space/types'
 import { taskComposerFixture } from './space-api.ts'
 import { SpaceTaskExecution } from '../src/client/SpaceTaskExecution.tsx'
 import { SpaceTaskPeek } from '../src/client/SpaceTaskPeek.tsx'

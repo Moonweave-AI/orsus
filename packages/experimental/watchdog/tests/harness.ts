@@ -1,9 +1,9 @@
 /** Shared Host-side fixtures for watchdog tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SessionStore from '@moonweaveai/dsh-session'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SessionStore from '@moonweaveai/cantilune-session'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
 import { WatchdogHostServiceImpl } from '../src/service.ts'
 import { watchdogDomainSpec } from '../src/schema.ts'
 

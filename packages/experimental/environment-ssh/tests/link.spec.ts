@@ -13,7 +13,7 @@ const fake = vi.hoisted(() => ({
   closeConnection: undefined as (() => void) | undefined,
 }))
 
-vi.mock('@moonweaveai/dsh-ssh', async () => {
+vi.mock('@moonweaveai/cantilune-ssh', async () => {
   const { Service: CordisService } = await import('@moonweaveai/cordis')
   class FakeSshConnection extends CordisService {
     constructor(ctx: Context, config: unknown) {

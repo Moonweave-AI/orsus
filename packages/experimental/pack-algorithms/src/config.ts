@@ -1,12 +1,12 @@
 /**
- * Validated plugin configuration for `@moonweaveai/dsh-experimental-pack-algorithms`.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/config
+ * Validated plugin configuration for `@moonweaveai/cantilune-experimental-pack-algorithms`.
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/config
  */
 
 import z from '@moonweaveai/schemastery'
 import { AlgorithmsPackError } from './errors.ts'
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-algorithms`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-algorithms`; every field has a default. */
 export interface Config {
   /** Program and arguments that wrap benchmark execution with `perf stat` instruction counting. */
   perfCommand: string[]

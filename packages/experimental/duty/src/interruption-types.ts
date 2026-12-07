@@ -1,12 +1,12 @@
 /**
  * Interruption vocabulary: the signal a resident attaches to an outgoing item, per-human settings, feedback
  * verdicts, and the ports that bind the gate to the human inbox and to settings storage.
- * @module @moonweaveai/dsh-experimental-duty/interruption-types
+ * @module @moonweaveai/cantilune-experimental-duty/interruption-types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { FactId } from '@moonweaveai/dsh-experimental-memory/types'
-import type { MemberRef, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { FactId } from '@moonweaveai/cantilune-experimental-memory/types'
+import type { MemberRef, PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Identifies the inbox item a human gave feedback on; the same brand as the human inbox's item id. */
 export type FeedbackItemId = Branded<'InboxItemId'>

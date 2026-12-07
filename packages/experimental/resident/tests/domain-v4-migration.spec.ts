@@ -2,10 +2,10 @@
 
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { descriptorOf, DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
-import { Config as SqliteConfig, SqliteStorageBackend } from '@moonweaveai/dsh-storage-sqlite'
+import Storage from '@moonweaveai/cantilune-storage'
+import { descriptorOf, DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
+import { Config as SqliteConfig, SqliteStorageBackend } from '@moonweaveai/cantilune-storage-sqlite'
 import { expect, it } from 'vitest'
 import { openResidentDomain, residentCharterMigration } from '../src/charter-migration.ts'
 import { resolvePluginPermissions } from '../src/index.ts'
@@ -15,7 +15,7 @@ import { approval, charterDraft, makeRoot } from './harness.ts'
 const stored = { ...approval, at: approval.at.getTime() }
 const capabilities = {
   model: 'mock/legacy', systemPrompt: 'Legacy.', skills: [], mcpServers: ['library'],
-  plugins: ['@moonweaveai/dsh-tool-skill', '@moonweaveai/dsh-tool-todo'],
+  plugins: ['@moonweaveai/cantilune-tool-skill', '@moonweaveai/cantilune-tool-todo'],
 }
 const descriptor = descriptorOf(residentDomainSpec)
 const v3 = { ...descriptor, version: 3 }
@@ -128,7 +128,7 @@ it.each(['json', 'sqlite'] as const)('upgrades stored %s v3 data, keeping every 
   const parsed = residentDomainSpec.tables.charter_revisions.valueSchema.parse(after.tables['charter_revisions']?.['active:1'])
   expect(parsed.charter.capabilities).toEqual(capabilities)
   expect(resolvePluginPermissions(parsed.charter.capabilities!)).toEqual({
-    '@moonweaveai/dsh-tool-skill': 'read', '@moonweaveai/dsh-tool-todo': 'read', 'mcp:library': 'read',
+    '@moonweaveai/cantilune-tool-skill': 'read', '@moonweaveai/cantilune-tool-todo': 'read', 'mcp:library': 'read',
   })
 
   await expect(read(engine, root, v3)).rejects.toMatchObject({ code: 'version-mismatch' })

@@ -2,7 +2,7 @@
  * Built-in `host` environment provider: represents the local Host execution world
  * (`isolation: 'same-world'`) wrapping the mounted local `ctx.fs`, `ctx.subprocess`,
  * and `ctx.sandbox` providers.
- * @module @moonweaveai/dsh-experimental-environment/host-provider
+ * @module @moonweaveai/cantilune-experimental-environment/host-provider
  */
 
 import { abortErrorOf } from './capacity.ts'

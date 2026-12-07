@@ -1,5 +1,5 @@
 /** Public company job lists, keyword search and exact detail from Chinese recruitment sites. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { JSDOM } from 'jsdom'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-office-to-pdf",
+  "name": "@moonweaveai/cantilune-office-to-pdf",
   "description": "Shared Office-to-PDF conversion with bounded queues and caching",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -52,15 +52,15 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-api-workspace-files": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-api-workspace-files": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "dependencies": {
     "@deepseek-ai/libreoffice-kit": "^0.1.5",
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
     "zod": "4.4.3"
   }
 }

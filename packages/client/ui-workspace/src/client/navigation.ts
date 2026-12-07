@@ -1,7 +1,7 @@
 /** Workspace archive and directory UI capability. */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { ClientRemote, DirectoryListing, RemoteFailure } from '@moonweaveai/dsh-api-remotes/client'
+import type { ClientRemote, DirectoryListing, RemoteFailure } from '@moonweaveai/cantilune-api-remotes/client'
 import type {
   ISessions,
   SessionCreateError,
@@ -10,17 +10,17 @@ import type {
   SessionTarget,
   SessionListState,
   SessionSummary,
-} from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
 // Type-only: pulls the `agentPreset` Session projection value into this program.
-import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
-} from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { DraftInitializationOptions, EmptyHeroPresentation } from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { NavigationDestination } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { DraftInitializationOptions, EmptyHeroPresentation } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { SessionHierarchyRegistry } from './session-hierarchy.ts'

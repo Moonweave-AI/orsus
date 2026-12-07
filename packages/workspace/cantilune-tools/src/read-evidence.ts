@@ -1,5 +1,5 @@
 /** Exact successful tool-read metadata, separate from declarations and approval. @module dsh-cantilune-tools/read-evidence */
-import type { DataReference, DataVersion } from '@moonweaveai/dsh-data-tree'
+import type { DataReference, DataVersion } from '@moonweaveai/cantilune-data-tree'
 import type { CantiluneCallContext } from './types.ts'
 
 /** Bounded source identity and returned range; content bytes remain with their source owner. */

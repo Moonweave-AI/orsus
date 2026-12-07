@@ -1,7 +1,7 @@
 /** Edit, delete and restore, reactions, pins, and agent references on stored messages. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { ChatMessageId } from '../src/index.ts'
 import { setup, type ChatHarness } from './harness.ts'
 

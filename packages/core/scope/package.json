@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-scope",
+  "name": "@moonweaveai/cantilune-scope",
   "description": "Scoped-context registration primitive (scope tags, scope-filtered event dispatch) for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

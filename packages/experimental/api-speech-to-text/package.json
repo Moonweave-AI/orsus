@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-api-speech-to-text",
+  "name": "@moonweaveai/cantilune-experimental-api-speech-to-text",
   "description": "Authenticated experimental speech transcription for browser clients",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -51,12 +51,12 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   }
 }

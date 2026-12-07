@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Credentials remain outside revision-fenced configuration and are cleared after failed writes. */
-import type { NativeMessageEpoch } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import type { NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QQSection } from '../src/client/QQSection.tsx'

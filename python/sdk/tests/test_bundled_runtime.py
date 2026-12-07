@@ -55,9 +55,9 @@ def test_bundled_runtime_boots_the_sdk_profile(
     assert init.serverInfo is not None
     assert init.serverInfo.name == "cantilune-sdk-runtime"
     profile = json.loads((tmp_path / "home" / "profiles" / "sdk" / "package.json").read_text())
-    assert profile["dsh"]["profile"]["bundles"] == [
-        "@moonweaveai/dsh-base",
-        "@moonweaveai/dsh-sdk-app",
+    assert (profile.get("cantilune") or profile.get("dsh"))["profile"]["bundles"] == [
+        "@moonweaveai/cantilune-base",
+        "@moonweaveai/cantilune-sdk-app",
     ]
 
 
@@ -92,7 +92,7 @@ def test_bundled_runtime_surfaces_unbundled_plugin_failure(
 ) -> None:
     patch = tmp_path / "missing.patch.yml"
     patch.write_text(json.dumps([{
-        "insert": [{"id": "missing", "name": "@moonweaveai/dsh-does-not-exist"}],
+        "insert": [{"id": "missing", "name": "@moonweaveai/cantilune-does-not-exist"}],
     }]))
 
     client = _client(tmp_path, mode, monkeypatch, patch)
@@ -103,4 +103,4 @@ def test_bundled_runtime_surfaces_unbundled_plugin_failure(
     finally:
         client.close()
 
-    assert "@moonweaveai/dsh-does-not-exist" in str(excinfo.value)
+    assert "@moonweaveai/cantilune-does-not-exist" in str(excinfo.value)

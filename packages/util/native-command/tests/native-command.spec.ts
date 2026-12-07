@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runNativeCommand } from '@moonweaveai/dsh-native-command'
+import { runNativeCommand } from '@moonweaveai/cantilune-native-command'
 
 const node = process.execPath
 

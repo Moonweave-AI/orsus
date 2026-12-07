@@ -1,5 +1,5 @@
 import type { Context } from '@moonweaveai/cordis'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { NS } from '../locale.ts'

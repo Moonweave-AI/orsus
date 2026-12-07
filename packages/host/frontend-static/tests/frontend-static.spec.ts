@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import * as Connection from '@moonweaveai/dsh-client-connection'
-import LocalCredentials from '@moonweaveai/dsh-credentials-local'
-import HttpServer from '@moonweaveai/dsh-host-webserver'
+import * as Connection from '@moonweaveai/cantilune-client-connection'
+import LocalCredentials from '@moonweaveai/cantilune-credentials-local'
+import HttpServer from '@moonweaveai/cantilune-host-webserver'
 import * as FrontendStatic from '../src/index.ts'
 
 let root: string | undefined
@@ -42,17 +42,17 @@ async function loadComposition(): Promise<Context> {
   await mkdir(join(dist, 'empty'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/dsh-credentials-local'",
+    "- name: '@moonweaveai/cantilune-credentials-local'",
     '  config:',
     `    path: '${join(root, '.credentials.yaml')}'`,
     '    watch: false',
-    "- name: '@moonweaveai/dsh-host-webserver'",
+    "- name: '@moonweaveai/cantilune-host-webserver'",
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
-    "- name: '@moonweaveai/dsh-client-connection'",
+    "- name: '@moonweaveai/cantilune-client-connection'",
     '- id: frontend',
-    "  name: '@moonweaveai/dsh-host-frontend-static'",
+    "  name: '@moonweaveai/cantilune-host-frontend-static'",
     '  config:',
     `    distIndex: '${distIndex}'`,
     '',
@@ -63,10 +63,10 @@ async function loadComposition(): Promise<Context> {
   await context.plugin(Loader)
   context.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-credentials-local', LocalCredentials],
-    ['@moonweaveai/dsh-host-webserver', HttpServer],
-    ['@moonweaveai/dsh-client-connection', Connection],
-    ['@moonweaveai/dsh-host-frontend-static', FrontendStatic],
+    ['@moonweaveai/cantilune-credentials-local', LocalCredentials],
+    ['@moonweaveai/cantilune-host-webserver', HttpServer],
+    ['@moonweaveai/cantilune-client-connection', Connection],
+    ['@moonweaveai/cantilune-host-frontend-static', FrontendStatic],
   ])
   context.loader.internal = {
     version: 'v2',

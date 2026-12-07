@@ -1,5 +1,5 @@
 import z from '@moonweaveai/schemastery'
-import { WebhookRuleId } from '@moonweaveai/dsh-webhook'
+import { WebhookRuleId } from '@moonweaveai/cantilune-webhook'
 
 export const name = 'github-webhook-real-e2e-rule'
 export const inject = ['webhookRuntime']

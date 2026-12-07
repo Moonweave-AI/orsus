@@ -3,7 +3,7 @@ description: "Ask questions from the command palette using evidence the current 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-knowledge
+# @moonweaveai/cantilune-experimental-client-ui-knowledge
 
 English | [中文](README.zh.md)
 

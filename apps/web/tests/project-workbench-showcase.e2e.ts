@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/dsh-api-space-controller'
+import type {} from '@moonweaveai/cantilune-api-space-controller'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 
 it('renders the project overview, persists edits, and opens the same task from the board', async () => {

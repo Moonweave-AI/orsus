@@ -2,10 +2,10 @@
  * Agent binding vocabulary: binding modes, the charter `environment` section, and the
  * facts logged by `environment/bound` and `environment/changed`. Contains only types and
  * constants so Client programs can import it.
- * @module @moonweaveai/dsh-experimental-environment/binding-types
+ * @module @moonweaveai/cantilune-experimental-environment/binding-types
  */
 
-import type { CharterEnvironment } from '@moonweaveai/dsh-experimental-resident/types'
+import type { CharterEnvironment } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentIsolation, EnvironmentOwner } from './types.ts'
 

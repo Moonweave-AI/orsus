@@ -8,7 +8,7 @@ import {
   launchAcpTestAgent,
   type AgentUnderTest,
   type LaunchedAcpTestAgent,
-} from '@moonweaveai/dsh-session-snapshot'
+} from '@moonweaveai/cantilune-session-snapshot'
 import { cleanupAcpExampleTest } from './cleanup.ts'
 
 /**

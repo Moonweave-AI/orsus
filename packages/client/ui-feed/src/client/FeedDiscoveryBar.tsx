@@ -1,12 +1,12 @@
 /** Unified cross-source search bar, media-type filters, quick RSS subscriptions, and rich media feed stream. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input, IconSearchOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import { Button, Input, IconSearchOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
 import type {
   FeedFlow, FeedMediaType, FeedReadResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId,
   FeedSubscription, FeedSubscriptionRequest, ParsedFeedItem,
-} from '@moonweaveai/dsh-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import { FeedItem, resolveFeedMediaType, type ReadFeedItem } from './FeedItems.tsx'
 import type { SearchFeed } from './FeedSearch.tsx'
 import css from './FeedPage.module.css'

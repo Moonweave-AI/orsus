@@ -7,17 +7,17 @@
  * imports no provider.
  *
  * Namespace plugin (named exports, no default export).
- * @module @moonweaveai/dsh-tool-lsp
+ * @module @moonweaveai/cantilune-tool-lsp
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import { LspError } from '@moonweaveai/dsh-lsp'
-import type {} from '@moonweaveai/dsh-lsp'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import { LspError } from '@moonweaveai/cantilune-lsp'
+import type {} from '@moonweaveai/cantilune-lsp'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import {
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,

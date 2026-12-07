@@ -6,11 +6,11 @@
  * backend write leaves memory untouched (no divergence between reads and the
  * medium), and events carry values that equal the in-memory state at
  * emission, in write order.
- * @module @moonweaveai/dsh-storage-domain/src/domain
+ * @module @moonweaveai/cantilune-storage-domain/src/domain
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { StorageError, type KvMutation, type KvUnit } from '@moonweaveai/dsh-storage'
+import { StorageError, type KvMutation, type KvUnit } from '@moonweaveai/cantilune-storage'
 import { DomainError } from './error.ts'
 import type { DomainSpec, DomainGlobalSpec, TableKeyOf, TableValueOf } from './spec.ts'
 import type { DomainChanged } from './events.ts'

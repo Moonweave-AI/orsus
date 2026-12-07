@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
-import { databaseSystemFields } from '@moonweaveai/dsh-space/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
+import { databaseSystemFields } from '@moonweaveai/cantilune-space/types'
 import { LIST_NS, type SpaceListKey } from './locales.ts'
 import {
   availableColumns, buildList, cellContext, cellText, fieldValue, indexValues, initialColumns, isField, listSettings,

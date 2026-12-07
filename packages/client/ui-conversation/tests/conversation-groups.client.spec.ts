@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session/types'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   ConversationTimelineSnapshot, ConversationViewBuilder, ConversationViewDefinition, ConversationViewNode,
@@ -12,7 +12,7 @@ import { ConversationNodeAssembler } from '../src/client/conversation/assembler.
 import { ConversationGroupRegistry } from '../src/client/conversation/group-registry.ts'
 import { ConversationViewRegistry } from '../src/client/conversation/view-registry.ts'
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface ConversationGroupDataMap {
     'group-test': number
   }

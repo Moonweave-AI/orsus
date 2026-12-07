@@ -2,8 +2,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { SessionConfigOption, SessionConfigValueId } from '@agentclientprotocol/sdk'
-import { installModelSelection, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/dsh-agent'
-import { ReasoningEffortId, type LlmCallConfig, type LlmRuntime } from '@moonweaveai/dsh-llm'
+import { installModelSelection, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
+import { ReasoningEffortId, type LlmCallConfig, type LlmRuntime } from '@moonweaveai/cantilune-llm'
 
 const MODEL_CONFIG_ID = 'model'
 const REASONING_CONFIG_ID = 'reasoning_effort'

@@ -23,19 +23,19 @@
  * registering into one already depends on it for the declaration. The types
  * therefore live with their declarer.
  */
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { RightbarOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type { RightbarOwnerProps } from '@moonweaveai/cantilune-client-ui-layout/client'
 // The locale plugin's own merge carries the shared `common` vocabulary that the
 // lookup chain consults after this namespace misses.
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { PaneId, TabId, TabRecord } from '@moonweaveai/dsh-client-ui-dockkit'
-import type { SlotHookFactory } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type { PaneId, TabId, TabRecord } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { SlotHookFactory } from '@moonweaveai/cantilune-client-ui-slots'
 import type { TabHookContext } from '../tab-info.ts'
 import type { SidebarRightKey } from '../locales.ts'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './params.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Right-Sidebar chrome, docking-kit vocabulary, and guide copy. */
     sidebarRight: SidebarRightKey

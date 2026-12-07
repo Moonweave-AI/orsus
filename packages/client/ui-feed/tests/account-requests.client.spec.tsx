@@ -2,7 +2,7 @@
 /** Account request hooks: one request at a time, failure mapping, and late results from a superseded request. */
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/cantilune-feed-collector/types'
 import { useCancellableAccountRequest, usePhoneSignIn } from '../src/client/account-requests.ts'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })

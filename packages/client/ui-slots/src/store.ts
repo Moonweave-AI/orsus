@@ -14,4 +14,4 @@ export type {
   StoreHandle,
   StoreInstance,
   StoreSpec,
-} from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-client-store'

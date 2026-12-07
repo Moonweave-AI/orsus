@@ -1,8 +1,8 @@
 /** Package-local scripted child boundary for deterministic tool-subagent tests. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import type {
   SubagentCapabilities,
   SubagentProvider,
@@ -10,7 +10,7 @@ import type {
   SubagentRun,
   SubagentStartRequest,
   SubagentStopReason,
-} from '@moonweaveai/dsh-subagent'
+} from '@moonweaveai/cantilune-subagent'
 
 const DEFAULT_CAPABILITIES: SubagentCapabilities = {
   agentOptions: true,

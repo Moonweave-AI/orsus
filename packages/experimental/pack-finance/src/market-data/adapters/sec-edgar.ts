@@ -2,7 +2,7 @@
  * Read-only point-in-time SEC EDGAR adapter covering full-text search, company submissions, and XBRL
  * companyfacts. Enforces `filingDate <= asOf` and XBRL `filed <= asOf` so restated numbers filed
  * after the cutoff never leak into historical analyses or backtests.
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/adapters/sec-edgar
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/adapters/sec-edgar
  */
 
 import type { FinanceSpec } from '../../config.ts'

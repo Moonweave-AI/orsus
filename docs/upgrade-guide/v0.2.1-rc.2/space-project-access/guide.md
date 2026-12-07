@@ -11,7 +11,7 @@ English | [中文](guide.zh.md)
 
 The workspace `project` and `adopt` Remote requests now require `actorId`. Direct project access requires a current space owner or administrator and an active mount served by this host. Sharing an adopted page does not grant access to neighboring source files. Merely linking or browsing a project no longer needs file adoption.
 
-`saveProject` now records each save as a Data Tree edit, so the Host must mount `@moonweaveai/dsh-data-files`; its file and history budgets apply. Paths containing a backslash or the reserved `.cantilune-data-trash-` name are refused. A save that cannot be completed or confirmed can fail with `space-project/save-failed`.
+`saveProject` now records each save as a Data Tree edit, so the Host must mount `@moonweaveai/cantilune-data-files`; its file and history budgets apply. Paths containing a backslash or the reserved `.cantilune-data-trash-` name are refused. A save that cannot be completed or confirmed can fail with `space-project/save-failed`.
 
 ## Migration
 

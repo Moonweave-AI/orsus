@@ -3,7 +3,7 @@ description: "Interactive user terminals with execution-environment shell defaul
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-api-terminal-controller
+# @moonweaveai/cantilune-api-terminal-controller
 
 English | [中文](README.zh.md)
 

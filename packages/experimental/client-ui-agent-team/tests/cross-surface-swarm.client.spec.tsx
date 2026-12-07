@@ -3,13 +3,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { TeamProjection, TeamSpanId } from '@moonweaveai/dsh-experimental-agent-team/client'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { TeamProjection, TeamSpanId } from '@moonweaveai/cantilune-experimental-agent-team/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
 import { en, zh } from '../src/client/locales.ts'
 import {
   createOrgSnapshotStore,
@@ -51,7 +51,7 @@ function makeCrossSurfaceOrg(now: number): OrgSnapshot {
         roleId: 'role-lead',
         model: 'claude-sonnet-4',
         state: 'working',
-        perms: { '@moonweaveai/dsh-tool-fs': 'write' },
+        perms: { '@moonweaveai/cantilune-tool-fs': 'write' },
       },
       {
         id: 'atlas',
@@ -61,7 +61,7 @@ function makeCrossSurfaceOrg(now: number): OrgSnapshot {
         roleId: 'role-ui',
         model: 'gemini-2.5-pro',
         state: 'working',
-        perms: { '@moonweaveai/dsh-tool-web': 'read' },
+        perms: { '@moonweaveai/cantilune-tool-web': 'read' },
       },
     ],
     teams: [

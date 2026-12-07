@@ -1,7 +1,7 @@
 /** Coordinates onboarding navigation, transitions and the shared native recharge page. */
-import type { ProductEventMap } from '@moonweaveai/dsh-client-product-analytics/client'
+import type { ProductEventMap } from '@moonweaveai/cantilune-client-product-analytics/client'
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'

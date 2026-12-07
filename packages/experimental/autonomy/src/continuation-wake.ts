@@ -1,13 +1,13 @@
 /**
  * Wake of the Session whose call an approved inbox continuation admits.
- * @module @moonweaveai/dsh-experimental-autonomy/continuation-wake
+ * @module @moonweaveai/cantilune-experimental-autonomy/continuation-wake
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
-import { continuationStateOf } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { HumanInboxItem, HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { continuationStateOf } from '@moonweaveai/cantilune-experimental-human-inbox'
 
 interface SessionProjectionsTurnFace {
   stateOf?(session: Agent['session'], key: 'turnBoundary'): {

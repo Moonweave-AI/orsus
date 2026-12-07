@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeMessage, MessageDecoder } from '@moonweaveai/dsh-lsp-stdio'
+import { encodeMessage, MessageDecoder } from '@moonweaveai/cantilune-lsp-stdio'
 
 /** Frame a message the way a server would, for decoder round-trips. */
 function frame(body: string): Buffer {

@@ -15,14 +15,14 @@
   en: f1c2b60e9474111d
   zh: 5de398b5e8554429
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/the-serving-interface-is-a-plugin-inside-the-dsh-application:
-  en: 96c1d1d7ae0c1a49
-  zh: 4e29684ec4943c9d
+  en: bf6f87b589a42221
+  zh: 763550f71d23cb1e
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/plugin-resolution-the-vfs-holds-a-real-package-tree-the-closure-manifest-is-the-deploy-root:
-  en: 25e1022b627bb78e
-  zh: 00c46bb46761ecc1
+  en: 206ad07d7afec11c
+  zh: e3c62681324bb0f4
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/build-pipeline-and-artifacts:
-  en: 6e8d072939b5c4ac
-  zh: b8714a3fcbadeacf
+  en: 34be91f637cdb322
+  zh: 48893bfc65a5070d
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/python-sdk-distribution-two-carriers-exe-for-production-node-for-development:
   en: 5b8d1e4cce93ee15
   zh: 4c3bc037b86b0756

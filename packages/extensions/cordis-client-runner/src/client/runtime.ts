@@ -19,9 +19,9 @@ import type { Loader } from '@moonweaveai/cordis-plugin-loader'
 import type {
   CordisDynamicPackageId, CordisDynamicPluginId, CordisDynamicPluginRunId, DynamicCordisPackage,
   SessionId,
-} from '@moonweaveai/dsh-api-remotes/client'
-import type { ClientModuleSystem } from '@moonweaveai/dsh-client-modules/client'
-import type { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import type { ClientModuleSystem } from '@moonweaveai/cantilune-client-modules/client'
+import type { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { DynamicCordisStyles, evaluateClientHalf, DYNAMIC_CLIENT_REDIRECTS } from './evaluator.ts'
 import type { DynamicCordisEvaluatedPlugin } from './evaluator.ts'
 import { dynamicCordisContext } from './guard.ts'

@@ -1,8 +1,8 @@
 /** Environment-scoped exclusive input lease with in-flight drain and supervised browser registry tests. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
 import {
   Config,
   createEnvironmentPlugin,

@@ -3,7 +3,7 @@ description: "在绑定给智能体的环境内提供桌面显示与计算机操
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-computer-use-env
+# @moonweaveai/cantilune-experimental-computer-use-env
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体绑定到容器、虚拟机或远程环境，其镜像包含桌面（`env-gui`），并且智能体必须在那里而不是宿主机上操作图形应用时，选择本包。将其挂载在 `@moonweaveai/dsh-experimental-environment`、其智能体绑定、`@moonweaveai/dsh-remote-helper` 和 `@moonweaveai/dsh-computer-use` 之后。它占用唯一的 `ctx.computerUse` 提供方位置，因此在同一部署中会取代 macOS 提供方；它复用 `@moonweaveai/dsh-cua` 的 `cua` 请求校验、坐标映射和对象 API。
+当智能体绑定到容器、虚拟机或远程环境，其镜像包含桌面（`env-gui`），并且智能体必须在那里而不是宿主机上操作图形应用时，选择本包。将其挂载在 `@moonweaveai/cantilune-experimental-environment`、其智能体绑定、`@moonweaveai/cantilune-remote-helper` 和 `@moonweaveai/cantilune-computer-use` 之后。它占用唯一的 `ctx.computerUse` 提供方位置，因此在同一部署中会取代 macOS 提供方；它复用 `@moonweaveai/cantilune-cua` 的 `cua` 请求校验、坐标映射和对象 API。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-computer-use-env'
+- name: '@moonweaveai/cantilune-experimental-computer-use-env'
   config:
     idleStopMs: 600000
 ```

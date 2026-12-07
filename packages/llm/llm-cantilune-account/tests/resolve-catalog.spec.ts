@@ -1,8 +1,8 @@
 /** Catalog resolution: version gating, this build's model knowledge, and model overrides. */
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_REQUEST_IMAGE_MAX_BYTES, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { DEFAULT_REQUEST_IMAGE_MAX_BYTES, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
 import type { ModelOverride } from '../src/config.ts'
-import { parseModelListing } from '@moonweaveai/dsh-llm-cantilune'
+import { parseModelListing } from '@moonweaveai/cantilune-llm-cantilune'
 import { resolveAccountCatalog } from '../src/resolve-catalog.ts'
 
 const FLASH = {

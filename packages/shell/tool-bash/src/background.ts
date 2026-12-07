@@ -3,13 +3,13 @@
  * registry records, the pull sources it pumps, and the ring read a foreground
  * call renders when it stops waiting.
  *
- * @module @moonweaveai/dsh-tool-bash/background
+ * @module @moonweaveai/cantilune-tool-bash/background
  */
 
-import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/dsh-sandbox'
-import type { ShellProcess, ShellSandboxInfo } from '@moonweaveai/dsh-shell'
-import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@moonweaveai/dsh-jobs'
+import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
+import type { ShellProcess, ShellSandboxInfo } from '@moonweaveai/cantilune-shell'
+import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@moonweaveai/cantilune-jobs'
 
 /**
  * Sandbox facts worth the terminal detail: a runner that never ran the

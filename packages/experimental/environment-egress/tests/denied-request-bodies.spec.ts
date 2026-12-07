@@ -5,7 +5,7 @@
 
 import { connect as netConnect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { bootEgressHarness, parseErrorPayload, type BootedEgressHarness } from './support/harness.ts'
 import { statusCodes } from './support/proxy-client.ts'
 

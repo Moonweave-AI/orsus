@@ -1,6 +1,6 @@
 /** Installed release version in General Settings for Web and Desktop. */
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { DesktopUpdateView } from '../types.ts'
 import css from './CurrentVersionRow.module.css'
 

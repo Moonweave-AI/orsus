@@ -1,9 +1,9 @@
 /** Read the durable work and maintenance evidence for one extracted commitment candidate. */
 
-import type { MemoryExtractionEvidence } from '@moonweaveai/dsh-experimental-memory'
-import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/dsh-session-persistence'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { MemoryExtractionEvidence } from '@moonweaveai/cantilune-experimental-memory'
+import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import { SessionPersistenceNotFoundError, type SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import type { CommitmentCandidateRef } from './commitments-types.ts'
 import { episodeTrust, formatExtractionPrompt, parseExtractionOutput, settledExtractionOutput } from './episodes.ts'
 import type { residentDomainSpec } from './schema.ts'

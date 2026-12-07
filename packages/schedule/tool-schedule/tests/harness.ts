@@ -1,7 +1,7 @@
 /** Agent-scoped Schedule tool tests reuse the Host Schedule harness and mount the tools under a scope. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
 import * as ToolSchedule from '../src/index.ts'
 
 export { agentFor, harness } from '../../schedule/tests/harness.ts'

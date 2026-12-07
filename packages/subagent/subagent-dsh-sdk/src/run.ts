@@ -1,17 +1,17 @@
 /**
  * Fresh-process SDK subagent client. Drives one child Cantilune
- * runtime over stdio JSON-RPC through `@moonweaveai/dsh-sdk-client` and owns
+ * runtime over stdio JSON-RPC through `@moonweaveai/cantilune-sdk-client` and owns
  * cancellation and quiescent disposal. It publishes after the child
  * handshake, maps child failures to stop reasons, and tears down to
  * quiescence. The SDK client spawns the child rather than using
  * `ctx.subprocess` — the subprocess seam's documented exception for
  * SDK-managed transports — so this driver applies the seam's shared env scrub.
  *
- * @module @moonweaveai/dsh-subagent-dsh-sdk/run
+ * @module @moonweaveai/cantilune-subagent-dsh-sdk/run
  */
 
 import { randomUUID } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import {
   CantiluneHarness,
   type CantiluneHarnessOptions,
@@ -19,12 +19,12 @@ import {
   SdkProtocolError,
   TransportClosedError,
   validatedSessionEvent,
-} from '@moonweaveai/dsh-sdk-client'
-import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { SessionId, TurnEndReason } from '@moonweaveai/dsh-session'
-import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@moonweaveai/dsh-subagent'
-import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@moonweaveai/dsh-subagent'
-import { scrubbedParentEnv } from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-sdk-client'
+import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { SessionId, TurnEndReason } from '@moonweaveai/cantilune-session'
+import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '@moonweaveai/cantilune-subagent'
+import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@moonweaveai/cantilune-subagent'
+import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
 
 /** Resolved spawn spec for an SDK runtime child process (no defaults — see Config). */
 export interface SdkRunSpec {

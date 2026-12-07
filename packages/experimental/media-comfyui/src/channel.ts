@@ -1,9 +1,9 @@
 /**
  * Channel to the ComfyUI server: the environment world, a relay tunnel into it, and the HTTP transport over the tunnel.
- * @module @moonweaveai/dsh-experimental-media-comfyui/channel
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/channel
  */
 
-import { RelayTunnel } from '@moonweaveai/dsh-mcp-client/src/relay.ts'
+import { RelayTunnel } from '@moonweaveai/cantilune-mcp-client/src/relay.ts'
 import { assertLoopbackHost, type Config } from './config.ts'
 import { tunnelTransport, type ComfyTransport } from './transport.ts'
 import type { WorldOpener } from './world.ts'

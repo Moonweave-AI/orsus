@@ -1,24 +1,24 @@
 /**
  * Six model-facing persistent terminal tools. Owner identity comes from the exact
  * tool execution Agent; generic `ctx.jobs` owns background ids and collection.
- * @module @moonweaveai/dsh-tool-terminal
+ * @module @moonweaveai/cantilune-tool-terminal
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import { TerminalSessionId } from '@moonweaveai/dsh-terminal'
-import type { TerminalSendOperation, TerminalSendResult, TerminalSessionId as TerminalSessionIdType, TerminalSignal } from '@moonweaveai/dsh-terminal'
-import type {} from '@moonweaveai/dsh-jobs'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import { TerminalSessionId } from '@moonweaveai/cantilune-terminal'
+import type { TerminalSendOperation, TerminalSendResult, TerminalSessionId as TerminalSessionIdType, TerminalSignal } from '@moonweaveai/cantilune-terminal'
+import type {} from '@moonweaveai/cantilune-jobs'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { sendSource } from './background.ts'
 import { boundTerminalText, renderList, renderRead, renderSend, renderSpawn } from './render.ts'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     'pty-send': 'pty-send'
   }
@@ -162,7 +162,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     text: 'Use a terminal session only when work needs persistent terminal state or interactive stdin; prefer shell/read/write/edit for bounded one-shot operations. Track every terminal session id and close sessions that no longer matter. An inferred_idle or timeout result does not prove the foreground command exited.',
   })
 
-  const TERMINAL_PLUGIN = '@moonweaveai/dsh-tool-terminal'
+  const TERMINAL_PLUGIN = '@moonweaveai/cantilune-tool-terminal'
   const registerTerminalTool = (tool: ToolDefinition, effect: 'read' | 'write'): void => {
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin: TERMINAL_PLUGIN, effect, kind: effect === 'write' ? 'run' : 'read' })
@@ -261,7 +261,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       if (args.run_in_background === true) {
         if (!enableRunInBackground) throw new Error('background terminal sends are disabled by tool-terminal configuration')
         const jobs = ctx.get('jobs')
-        if (jobs === undefined) throw new Error('background terminal sends require @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs')
+        if (jobs === undefined) throw new Error('background terminal sends require @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
         let cancelRequested = false
         let operation: TerminalSendOperation | undefined
         const jobId = jobs.start({

@@ -1,16 +1,16 @@
 /** Inbox projection delivery and queue-operation transport. */
 
 import { describe, expect, onTestFinished } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import type { SessionControlFrame } from '@moonweaveai/dsh-api-session-controller/types'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import type { SessionControlFrame } from '@moonweaveai/cantilune-api-session-controller/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { SessionManager } from '../src/client/sessions/manager.ts'
-import { ok } from '@moonweaveai/dsh-remote-mock'
-import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import { ok } from '@moonweaveai/cantilune-remote-mock'
+import { createClientTest, type ClientTestFixtures, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
 import type { SessionRemotes } from '../src/client/sessions/remotes.ts'
 
-const it = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-api-gateway']) })
+const it = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-api-gateway']) })
 
 function makeManager(remote: ClientTestFixtures['remote']): SessionManager {
   const manager = new SessionManager(remote as unknown as SessionRemotes)

@@ -1,12 +1,12 @@
 /**
  * Egress domain normalization, pattern matching, private-address blocking,
  * and posture/taint policy evaluation.
- * @module @moonweaveai/dsh-experimental-environment-egress/policy
+ * @module @moonweaveai/cantilune-experimental-environment-egress/policy
  */
 
 import { BlockList, isIP } from 'node:net'
-import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { EgressError } from './errors.ts'
 import type {
   EgressDecision,

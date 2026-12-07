@@ -2,9 +2,9 @@
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-api-remote-access'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-api-remote-access'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'

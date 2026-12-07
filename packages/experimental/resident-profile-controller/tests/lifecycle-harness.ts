@@ -2,24 +2,24 @@
 
 import { expect, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Gateway from '@moonweaveai/dsh-api-gateway'
-import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
-import * as Connection from '@moonweaveai/dsh-client-connection'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
-import { Config as BudgetConfig, createBudgetPlugin } from '@moonweaveai/dsh-experimental-budget'
-import { Config as DutyConfig, createDutyPlugin } from '@moonweaveai/dsh-experimental-duty'
-import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/dsh-experimental-human-inbox'
-import { Config as OrgConfig, createOrgPlugin, RoleId } from '@moonweaveai/dsh-experimental-org'
-import { ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident'
-import * as SpacePeerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/dsh-experimental-space-peer-auth/src/protocol.ts'
-import * as ToolMemory from '@moonweaveai/dsh-experimental-tool-memory'
-import * as workforcePlugin from '@moonweaveai/dsh-experimental-workforce'
-import Space from '@moonweaveai/dsh-space'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
+import Gateway from '@moonweaveai/cantilune-api-gateway'
+import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
+import * as Connection from '@moonweaveai/cantilune-client-connection'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { Config as BudgetConfig, createBudgetPlugin } from '@moonweaveai/cantilune-experimental-budget'
+import { Config as DutyConfig, createDutyPlugin } from '@moonweaveai/cantilune-experimental-duty'
+import { Config as InboxConfig, createHumanInboxPlugin } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { Config as OrgConfig, createOrgPlugin, RoleId } from '@moonweaveai/cantilune-experimental-org'
+import { ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident'
+import * as SpacePeerAuth from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import { spacePeerBindRoute, spacePeerProofHeader } from '@moonweaveai/cantilune-experimental-space-peer-auth/src/protocol.ts'
+import * as ToolMemory from '@moonweaveai/cantilune-experimental-tool-memory'
+import * as workforcePlugin from '@moonweaveai/cantilune-experimental-workforce'
+import Space from '@moonweaveai/cantilune-space'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { bootHost, type Disk } from '../../resident/tests/threads-fixtures.ts'
@@ -27,8 +27,8 @@ import ResidentProfileController from '../src/index.ts'
 import type { ConfigInput } from '../src/config.ts'
 import type { CreateAgentRequest } from '../src/types.ts'
 
-export const TODO = '@moonweaveai/dsh-tool-todo'
-export const MEMORY = '@moonweaveai/dsh-experimental-tool-memory'
+export const TODO = '@moonweaveai/cantilune-tool-todo'
+export const MEMORY = '@moonweaveai/cantilune-experimental-tool-memory'
 export const MCP = 'mcp:github'
 
 type Failure = { readonly code: string; readonly message: string; readonly details?: unknown }
@@ -52,7 +52,7 @@ const hostTools = {
     ctx.tools.attestEffect(mcp, { plugin: MCP, effect: 'write' })
     const own = plainTool('resident_charter')
     ctx.tools.register(own)
-    ctx.tools.attestEffect(own, { plugin: '@moonweaveai/dsh-experimental-tool-resident', effect: 'read', intrinsic: true })
+    ctx.tools.attestEffect(own, { plugin: '@moonweaveai/cantilune-experimental-tool-resident', effect: 'read', intrinsic: true })
     ctx.tools.register(plainTool('unattested_probe'))
   },
 }

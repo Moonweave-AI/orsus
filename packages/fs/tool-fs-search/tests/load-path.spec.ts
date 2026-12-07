@@ -1,5 +1,5 @@
 /**
- * Real-load-path guard for @moonweaveai/dsh-tool-fs-search. `tool-fs-search` is
+ * Real-load-path guard for @moonweaveai/cantilune-tool-fs-search. `tool-fs-search` is
  * a NAMESPACE plugin with `inject` — so a stray `export default apply` would
  * make the cordis Loader's `unwrapExports` (`exports.default ?? exports`)
  * collapse the module to the bare `apply` function, DROPPING `inject`. The
@@ -14,14 +14,14 @@
  * red, revert.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import * as toolFsSearch from '@moonweaveai/dsh-tool-fs-search'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import * as toolFsSearch from '@moonweaveai/cantilune-tool-fs-search'
 
 describe('dsh-tool-fs-search real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {

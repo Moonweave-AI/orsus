@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
+import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
 
 let root: string | undefined
 let context: Context | undefined
@@ -23,7 +23,7 @@ describe('jobs-local through a real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-jobs-local-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/dsh-jobs-local'",
+      "- name: '@moonweaveai/cantilune-jobs-local'",
       '  config:',
       '    maxConcurrentJobsPerOwner: 1',
       '',
@@ -41,7 +41,7 @@ describe('jobs-local through a real Loader composition', () => {
       resolveSync() { throw new Error('unexpected Loader resolution') },
       load() { throw new Error('unexpected Loader source load') },
       async import(specifier: string) {
-        if (specifier === '@moonweaveai/dsh-jobs-local') return LocalJobRegistry
+        if (specifier === '@moonweaveai/cantilune-jobs-local') return LocalJobRegistry
         throw new Error(`unexpected Loader import: ${specifier}`)
       },
     }

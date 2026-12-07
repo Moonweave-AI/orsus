@@ -1,13 +1,13 @@
 /**
  * Service Provider of `ctx.residentControls` over Resident admission and thread restrictions.
- * @module @moonweaveai/dsh-experimental-resident/src/controls
+ * @module @moonweaveai/cantilune-experimental-resident/src/controls
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { ResidentArchived, ResidentNotFound, ResidentInputInvalid } from './errors.ts'
 import { ResidentControlsClosed, ResidentOffboardingFenceConflict, ThreadFreezeStale, ThreadNotFrozen } from './controls-errors.ts'
 import type {

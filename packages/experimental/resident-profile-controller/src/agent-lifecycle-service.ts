@@ -1,10 +1,10 @@
 /**
  * Service Definition of `ctx.agentLifecycle`: agent lifecycle operations for an agent caller. The Service Provider is
  * the resident profile controller; the consumers are model tools such as `agent_create`.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-lifecycle-service
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/agent-lifecycle-service
  */
 
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
 import type {
   ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult, UpdateAgentRequest,
   UpdateAgentResult,

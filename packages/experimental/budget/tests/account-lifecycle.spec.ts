@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { agentEvents } from '@moonweaveai/dsh-agent'
-import { mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import { agentEvents } from '@moonweaveai/cantilune-agent'
+import { mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
 import { BudgetAccountId, budgetAccountDomainSpec, BudgetServiceImpl, budgetEntryDomainSpec } from '../src/index.ts'
 import { mountBudget, openLedger, stop } from './harness.ts'
 

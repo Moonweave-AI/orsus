@@ -9,572 +9,572 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: d6c2b1ac4ea05852
-  zh: a2ccaa15f8f2cb09
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
-  en: 739df9ce474aafe9
-  zh: 739df9ce474aafe9
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-activity-undo:
+  en: e82912719f30ad8a
+  zh: fd57014d65c936ee
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools:
+  en: 49873ac9bf0f3919
+  zh: 49873ac9bf0f3919
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-activity-undo:
   en: 9dcaf18058cff048
   zh: fc0a25b6a4ac9084
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-agent-control:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-agent-control:
   en: 84040714fe52e5cf
   zh: 5a28912185965f10
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-agent-dispatch:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-agent-dispatch:
   en: 7283c9bb37722478
   zh: 094d53b17c10ba81
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-agent-observe:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-agent-observe:
   en: 6162e672366adb1b
   zh: 6a141276066567f1
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-artifact-submit:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-artifact-submit:
   en: cb7457508dfca296
   zh: 647691bcd063c8ee
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-content-edit:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-content-edit:
   en: bfc0c6709251fca9
   zh: 4a60fee2b07e91c3
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-content-find:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-content-find:
   en: f2b01f41a673fe6f
   zh: 14662302ee608caa
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-content-organize:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-content-organize:
   en: 9ff31edeb0418b10
   zh: 415601bec6fdbd92
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-content-read:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-content-read:
   en: eff234b42567f0a5
   zh: 513bf98e337ab868
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-project-apply:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-project-apply:
   en: 87194fae4090d4e5
   zh: be155cab799ceb32
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-project-plan:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-project-plan:
   en: 78ba9c64fcfb06a2
   zh: d0fc168032c93312
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-project-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-project-query:
   en: 856e73865e4f67c3
   zh: 44e0964488b38156
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-project-run:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-project-run:
   en: 06a9be60d08fa083
   zh: c5008cf1ba8a6548
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-review-decide:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-review-decide:
   en: 52217fdc394c1b51
   zh: abeb39a456e8ead3
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-review-request:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-review-request:
   en: df80f412523cac99
   zh: a4129fe7d1a7d320
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-space-apply:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-space-apply:
   en: 0eca20a9494f5cee
   zh: 35e74afa02c27e60
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-space-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-space-query:
   en: ab0e3872ebe5fcec
   zh: edb2c7ef098d6499
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-task-apply:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-task-apply:
   en: 5a772e11ea948a12
   zh: 9ca3147218ab7985
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-task-plan:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-task-plan:
   en: 10aa313c347f6265
   zh: 5bbabf0e08a74b4f
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-task-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-task-query:
   en: 71568bf76e48767f
   zh: f00d65aac3cc4764
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-task-transition:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-task-transition:
   en: 4fabe513eaaf2337
   zh: 70129fb022ae7247
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-team-apply:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-team-apply:
   en: 05e01986074d37bb
   zh: fbef2c918af2e96e
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/canti-team-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/canti-team-query:
   en: 2c6caab7423c990d
   zh: 75078513466751c3
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-change-apply:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-change-apply:
   en: 228bd7ce9a8f678d
   zh: a8d2aa8c5b8ead5c
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-change-observe:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-change-observe:
   en: eac11b037a514007
   zh: c43aaa7a49620b89
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-history-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-history-query:
   en: 760d54e89e622b2f
   zh: 9f6470a1525c4086
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-object-read:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-object-read:
   en: 464b5b27a4355a75
   zh: 95aa997193055950
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-reference-resolve:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-reference-resolve:
   en: 32abeaafcbdd7a29
   zh: ad858b3f7bfc15bc
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-snapshot-create:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-snapshot-create:
   en: 848d50e6858b8f1c
   zh: 73f69dda8a7b31a2
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/data-tree-query:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/data-tree-query:
   en: 72c7c0ed544bd61f
   zh: 0758cfa0a95340af
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-checkpoint:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-checkpoint:
   en: 79ed6fb8cb5644a3
   zh: d90e648d5f6415fb
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-command:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-command:
   en: 9628be7aff56ef4c
   zh: 65c975975bf5acbc
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-execution-next:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-execution-next:
   en: 471b3612701bcdb1
   zh: 8afe9abb560d67db
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-graph-changes:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-graph-changes:
   en: 15cdea8d0d28d72e
   zh: d8ce12c5929df787
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-graph-expand:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-graph-expand:
   en: 3e7beb963b59c5d0
   zh: 47cdd8fbe5b8dcc8
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-graph-inspect:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-graph-inspect:
   en: dea48a13de4d46ef
   zh: d020260006dbbfde
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-graph-overview:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-graph-overview:
   en: f291a30f09d9988d
   zh: 43597de82d56b895
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-graph-path:
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-graph-path:
   en: c1bd720037e7dc2c
   zh: 9fb7d35c716409ed
-/tool-schema-catalog/moonweaveai-dsh-cantilune-tools/project-review-request:
-  en: e9e71cdac8de2e98
+/tool-schema-catalog/moonweaveai-cantilune-cantilune-tools/project-review-request:
+  en: 77f38c747d1e8416
   zh: 344152994e42fea2
-/tool-schema-catalog/moonweaveai-dsh-feed-collector:
-  en: c822f261fde14144
-  zh: c822f261fde14144
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/canti-feed-read:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector:
+  en: 34e5e0a6708263d5
+  zh: 34e5e0a6708263d5
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/canti-feed-read:
   en: bdf268ef50722adc
   zh: dcc60e3381a1fa3f
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/canti-feed-search:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/canti-feed-search:
   en: a8c38d5eb599e981
   zh: d7c284ed8b8d33b5
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-list:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/feed-list:
   en: 138c566409613407
   zh: 027bbdb15b5d875d
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-read:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/feed-read:
   en: 6946c6edc455956d
   zh: 204c289f226dab5c
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-search:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/feed-search:
   en: cdf818e251e0c07e
   zh: b342c4cb8f9c3c03
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-sources:
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/feed-sources:
   en: 364fdc29ce09c377
   zh: 930be5e8954d3739
-/tool-schema-catalog/moonweaveai-dsh-feed-collector/feed-subscribe:
-  en: dccfa87f664e4f42
+/tool-schema-catalog/moonweaveai-cantilune-feed-collector/feed-subscribe:
+  en: 42bbc6c745f9aa25
   zh: 510eedcc3096bc2f
-/tool-schema-catalog/moonweaveai-dsh-plugin-manager:
-  en: ba1acf46fabe0e00
-  zh: ba1acf46fabe0e00
-/tool-schema-catalog/moonweaveai-dsh-plugin-manager/plugin-manager:
-  en: d8f99f4382317312
+/tool-schema-catalog/moonweaveai-cantilune-plugin-manager:
+  en: 8e13c55b1b3a9c9a
+  zh: 8e13c55b1b3a9c9a
+/tool-schema-catalog/moonweaveai-cantilune-plugin-manager/plugin-manager:
+  en: fdd357bacf9e63bc
   zh: f39dfdc178fb9a29
-/tool-schema-catalog/moonweaveai-dsh-plugin-market:
-  en: acdd2bd192aaad09
-  zh: acdd2bd192aaad09
-/tool-schema-catalog/moonweaveai-dsh-plugin-market/plugin-market:
-  en: d857ebd79721be37
+/tool-schema-catalog/moonweaveai-cantilune-plugin-market:
+  en: a0d528f0afdf9e06
+  zh: a0d528f0afdf9e06
+/tool-schema-catalog/moonweaveai-cantilune-plugin-market/plugin-market:
+  en: d3966b6da07f02b7
   zh: e264aa2f49d8da7d
-/tool-schema-catalog/moonweaveai-dsh-mcp-resources:
-  en: 7dd4229c8df93829
-  zh: 7dd4229c8df93829
-/tool-schema-catalog/moonweaveai-dsh-mcp-resources/list-mcp-resource-templates:
+/tool-schema-catalog/moonweaveai-cantilune-mcp-resources:
+  en: 9cebb8022edf4675
+  zh: 9cebb8022edf4675
+/tool-schema-catalog/moonweaveai-cantilune-mcp-resources/list-mcp-resource-templates:
   en: 96275ece9d040944
   zh: 1fa9744642601ece
-/tool-schema-catalog/moonweaveai-dsh-mcp-resources/list-mcp-resources:
+/tool-schema-catalog/moonweaveai-cantilune-mcp-resources/list-mcp-resources:
   en: bf4236607199d61e
   zh: 82f4f749dcabc89f
-/tool-schema-catalog/moonweaveai-dsh-mcp-resources/read-mcp-resource:
-  en: 3b1947c3763af8d0
+/tool-schema-catalog/moonweaveai-cantilune-mcp-resources/read-mcp-resource:
+  en: 335bebd17c2e48d2
   zh: 87f76632fc0b8512
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native:
-  en: f4460a446ba4da48
-  zh: f4460a446ba4da48
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-act:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native:
+  en: 4abd52f16cfb2370
+  zh: 4abd52f16cfb2370
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-act:
   en: c4b27bf62c534dcc
   zh: 70c53824ed57ac23
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-extract:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-extract:
   en: ec7462ab99848155
   zh: 632fe0249040708e
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-navigate:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-navigate:
   en: ef97f063a037a006
   zh: 27727ccc908e007f
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-observe:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-observe:
   en: 2068f1baa0a59e1b
   zh: 5743c7b33e2c5ccb
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-screenshot:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-screenshot:
   en: 4910ab327694ee97
   zh: 17e79e4366cb636d
-/tool-schema-catalog/moonweaveai-dsh-experimental-browser-use-stagehand-native/stagehand-tabs:
-  en: 752903f15bcb7312
+/tool-schema-catalog/moonweaveai-cantilune-experimental-browser-use-stagehand-native/stagehand-tabs:
+  en: 02a63640de7435e7
   zh: ece13c14a3fb9fcf
-/tool-schema-catalog/moonweaveai-dsh-tool-ask-user:
-  en: 5ba2bde7e23db32e
-  zh: 5ba2bde7e23db32e
-/tool-schema-catalog/moonweaveai-dsh-tool-ask-user/ask-user-question:
-  en: 1da5181c1945f57d
+/tool-schema-catalog/moonweaveai-cantilune-tool-ask-user:
+  en: c7a94668ad458208
+  zh: c7a94668ad458208
+/tool-schema-catalog/moonweaveai-cantilune-tool-ask-user/ask-user-question:
+  en: 7398a6e15b189917
   zh: dfdd5217207f8cee
-/tool-schema-catalog/moonweaveai-dsh-tools:
-  en: 79d7814b37efd306
-  zh: 79d7814b37efd306
-/tool-schema-catalog/moonweaveai-dsh-tools/run-code:
-  en: 0f2f4b70a7c308e9
+/tool-schema-catalog/moonweaveai-cantilune-tools:
+  en: 5808d7a9c1cb6cfe
+  zh: 5808d7a9c1cb6cfe
+/tool-schema-catalog/moonweaveai-cantilune-tools/run-code:
+  en: 25013a46def68c96
   zh: c5a6080ed9121eb8
-/tool-schema-catalog/moonweaveai-dsh-plan-mode:
-  en: 758035b13e4bfa4e
-  zh: 758035b13e4bfa4e
-/tool-schema-catalog/moonweaveai-dsh-plan-mode/exit-plan-mode:
-  en: d9f666802bdd4ae4
+/tool-schema-catalog/moonweaveai-cantilune-plan-mode:
+  en: 9c28d0a6868bea82
+  zh: 9c28d0a6868bea82
+/tool-schema-catalog/moonweaveai-cantilune-plan-mode/exit-plan-mode:
+  en: c623c0749270357a
   zh: ba12c3e2d732e580
-/tool-schema-catalog/moonweaveai-dsh-tool-bash:
-  en: e973390966a70b53
-  zh: e973390966a70b53
-/tool-schema-catalog/moonweaveai-dsh-tool-bash/bash:
-  en: 722600c8ca22f016
-  zh: 764c6455e5fdba2c
-/tool-schema-catalog/moonweaveai-dsh-tool-present:
-  en: 1becf39564bcbcba
-  zh: 1becf39564bcbcba
-/tool-schema-catalog/moonweaveai-dsh-tool-present/present:
-  en: 9172aed9b29d9b33
+/tool-schema-catalog/moonweaveai-cantilune-tool-bash:
+  en: f9f3bbd6c90bf0f9
+  zh: f9f3bbd6c90bf0f9
+/tool-schema-catalog/moonweaveai-cantilune-tool-bash/bash:
+  en: 781b63abd39a77e4
+  zh: 60191955d492b77f
+/tool-schema-catalog/moonweaveai-cantilune-tool-present:
+  en: 56a08fe7001c644e
+  zh: 56a08fe7001c644e
+/tool-schema-catalog/moonweaveai-cantilune-tool-present/present:
+  en: f913227789e07496
   zh: a027cb01fe82aee3
-/tool-schema-catalog/moonweaveai-dsh-tool-pwsh:
-  en: 24c04e5e07ee4ea4
-  zh: 24c04e5e07ee4ea4
-/tool-schema-catalog/moonweaveai-dsh-tool-pwsh/pwsh:
-  en: 877a21d2f16b31cc
-  zh: e2b8416b58304a87
-/tool-schema-catalog/moonweaveai-dsh-tool-cordis:
-  en: d54b6628117291ea
-  zh: d54b6628117291ea
-/tool-schema-catalog/moonweaveai-dsh-tool-cordis/cordis-inspect-list:
+/tool-schema-catalog/moonweaveai-cantilune-tool-pwsh:
+  en: ee436279e077cf7e
+  zh: ee436279e077cf7e
+/tool-schema-catalog/moonweaveai-cantilune-tool-pwsh/pwsh:
+  en: 1a84cb65a71eb622
+  zh: d2f6189423431514
+/tool-schema-catalog/moonweaveai-cantilune-tool-cordis:
+  en: 785777bb08a44560
+  zh: 785777bb08a44560
+/tool-schema-catalog/moonweaveai-cantilune-tool-cordis/cordis-inspect-list:
   en: 594e5b42047969cc
   zh: 72189ca21345c210
-/tool-schema-catalog/moonweaveai-dsh-tool-cordis/cordis-inspect-query:
-  en: 633974aa631c5eda
+/tool-schema-catalog/moonweaveai-cantilune-tool-cordis/cordis-inspect-query:
+  en: b84707893b72fbc3
   zh: d44f223e78b69770
-/tool-schema-catalog/moonweaveai-dsh-tool-bash-persistent:
-  en: 2bd940f30f941c1a
-  zh: 2bd940f30f941c1a
-/tool-schema-catalog/moonweaveai-dsh-tool-bash-persistent/bash:
-  en: 816468a91ea3f171
+/tool-schema-catalog/moonweaveai-cantilune-tool-bash-persistent:
+  en: c6aec8449cbf16b3
+  zh: c6aec8449cbf16b3
+/tool-schema-catalog/moonweaveai-cantilune-tool-bash-persistent/bash:
+  en: b7d9cb3d7e794cd1
   zh: d37665e59f143ede
-/tool-schema-catalog/moonweaveai-dsh-tool-pwsh-persistent:
-  en: 86b696d4e9afd9f9
-  zh: 86b696d4e9afd9f9
-/tool-schema-catalog/moonweaveai-dsh-tool-pwsh-persistent/pwsh:
-  en: 504b83e06fd992ba
+/tool-schema-catalog/moonweaveai-cantilune-tool-pwsh-persistent:
+  en: 81d109cdfffc95eb
+  zh: 81d109cdfffc95eb
+/tool-schema-catalog/moonweaveai-cantilune-tool-pwsh-persistent/pwsh:
+  en: adb8a8c4301ba6b0
   zh: 31a2dfacb26f2a1b
-/tool-schema-catalog/moonweaveai-dsh-tool-str-replace-editor:
-  en: 32225b458b785578
-  zh: 32225b458b785578
-/tool-schema-catalog/moonweaveai-dsh-tool-str-replace-editor/str-replace-editor:
-  en: b84666aecc0ba6f5
+/tool-schema-catalog/moonweaveai-cantilune-tool-str-replace-editor:
+  en: c0275dc578700564
+  zh: c0275dc578700564
+/tool-schema-catalog/moonweaveai-cantilune-tool-str-replace-editor/str-replace-editor:
+  en: 4337e0c341efd243
   zh: 9545078f16a4f44e
-/tool-schema-catalog/moonweaveai-dsh-tool-fs:
-  en: 6d9b208dcce8bc1c
-  zh: 6d9b208dcce8bc1c
-/tool-schema-catalog/moonweaveai-dsh-tool-fs/edit:
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs:
+  en: f7bce854a13bfd10
+  zh: f7bce854a13bfd10
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs/edit:
   en: 5b6a252adde51af6
   zh: 7aa172a5d8b9cbd2
-/tool-schema-catalog/moonweaveai-dsh-tool-fs/read:
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs/read:
   en: 94bfc5b03c63baef
   zh: 339338a0e74696c3
-/tool-schema-catalog/moonweaveai-dsh-tool-fs/read-image:
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs/read-image:
   en: f6f7a1140066ce04
   zh: d528e01a0939795a
-/tool-schema-catalog/moonweaveai-dsh-tool-fs/write:
-  en: 10008cf95544f994
-  zh: fdda6445c0630b55
-/tool-schema-catalog/moonweaveai-dsh-tool-fs-search:
-  en: 76c0ec6b0ad4d642
-  zh: 76c0ec6b0ad4d642
-/tool-schema-catalog/moonweaveai-dsh-tool-fs-search/glob:
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs/write:
+  en: 722c3d7a5d5cf4e4
+  zh: 848495e4ec0221d6
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs-search:
+  en: e48a9b716381507a
+  zh: e48a9b716381507a
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs-search/glob:
   en: 3ba734ba7852cdd5
   zh: c6ce31ff2c195520
-/tool-schema-catalog/moonweaveai-dsh-tool-fs-search/grep:
-  en: 9f1b0799abe565d4
+/tool-schema-catalog/moonweaveai-cantilune-tool-fs-search/grep:
+  en: c4880f0f671435e7
   zh: 7dc375efffdc9568
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal:
-  en: 0011a5f31b57badc
-  zh: 0011a5f31b57badc
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-close:
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal:
+  en: aef3be2b0241761b
+  zh: aef3be2b0241761b
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-close:
   en: 4da73ab1c95aadc6
   zh: 998471bc4f5af00a
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-list:
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-list:
   en: 4cde2b1d38f93e04
   zh: 2c93f43d54ec9da2
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-open:
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-open:
   en: 7051c20587ae426d
   zh: 39a6aad70d643fbc
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-read:
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-read:
   en: 833b47cca9b00b9d
   zh: 24b3db5b48f0446a
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-send:
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-send:
   en: 60a8805611533884
   zh: 50e4ac6e7f7b9b0a
-/tool-schema-catalog/moonweaveai-dsh-tool-terminal/terminal-signal:
-  en: c2560da584b860b8
+/tool-schema-catalog/moonweaveai-cantilune-tool-terminal/terminal-signal:
+  en: 820b2b94f5960387
   zh: 985f5c169ccad1e2
-/tool-schema-catalog/moonweaveai-dsh-tool-goal:
-  en: b5f3b1088b8902a0
-  zh: b5f3b1088b8902a0
-/tool-schema-catalog/moonweaveai-dsh-tool-goal/create-goal:
+/tool-schema-catalog/moonweaveai-cantilune-tool-goal:
+  en: 2b14cab096e4bdfc
+  zh: 2b14cab096e4bdfc
+/tool-schema-catalog/moonweaveai-cantilune-tool-goal/create-goal:
   en: 9ae877cdf8a641a3
   zh: f83c3c09e80e4190
-/tool-schema-catalog/moonweaveai-dsh-tool-goal/get-goal:
+/tool-schema-catalog/moonweaveai-cantilune-tool-goal/get-goal:
   en: 0b517f13dfde11fe
   zh: b7ee7482e8ecde56
-/tool-schema-catalog/moonweaveai-dsh-tool-goal/update-goal:
-  en: 0a7e8c5ee7165cab
+/tool-schema-catalog/moonweaveai-cantilune-tool-goal/update-goal:
+  en: 65dbcdbbb5929ba6
   zh: 8a79f0a35e7531c5
-/tool-schema-catalog/moonweaveai-dsh-tool-schedule:
-  en: e46abd95ddc2150e
-  zh: e46abd95ddc2150e
-/tool-schema-catalog/moonweaveai-dsh-tool-schedule/schedule-create:
+/tool-schema-catalog/moonweaveai-cantilune-tool-schedule:
+  en: 896cbeb60d669b45
+  zh: 896cbeb60d669b45
+/tool-schema-catalog/moonweaveai-cantilune-tool-schedule/schedule-create:
   en: 606fc2b8d62ba044
   zh: 7523e106168c2ab2
-/tool-schema-catalog/moonweaveai-dsh-tool-schedule/schedule-delete:
+/tool-schema-catalog/moonweaveai-cantilune-tool-schedule/schedule-delete:
   en: 5fc994535c95cd6b
   zh: 1910b545d7b92379
-/tool-schema-catalog/moonweaveai-dsh-tool-schedule/schedule-list:
+/tool-schema-catalog/moonweaveai-cantilune-tool-schedule/schedule-list:
   en: 5bcfc051e364df29
   zh: b77e60c123800eb1
-/tool-schema-catalog/moonweaveai-dsh-tool-schedule/schedule-update:
-  en: 7a7576e1fd9ba821
+/tool-schema-catalog/moonweaveai-cantilune-tool-schedule/schedule-update:
+  en: d21dd94e128ff773
   zh: 806a4492a7487035
-/tool-schema-catalog/moonweaveai-dsh-tool-lsp:
-  en: 8bd12467fbb4dbb1
-  zh: 8bd12467fbb4dbb1
-/tool-schema-catalog/moonweaveai-dsh-tool-lsp/lsp:
-  en: d0cf24ee9ddd5a6c
-  zh: 97bb0a95ce95a24c
-/tool-schema-catalog/moonweaveai-dsh-tool-ralph:
-  en: eda9ab901a202e6c
-  zh: eda9ab901a202e6c
-/tool-schema-catalog/moonweaveai-dsh-tool-ralph/ralph:
-  en: 7c68955d1865e2fc
+/tool-schema-catalog/moonweaveai-cantilune-tool-lsp:
+  en: f196a9a18e496941
+  zh: f196a9a18e496941
+/tool-schema-catalog/moonweaveai-cantilune-tool-lsp/lsp:
+  en: d42e8a4ccd7da324
+  zh: b3774e000bf80827
+/tool-schema-catalog/moonweaveai-cantilune-tool-ralph:
+  en: 692e8228e80d8447
+  zh: 692e8228e80d8447
+/tool-schema-catalog/moonweaveai-cantilune-tool-ralph/ralph:
+  en: 9d07a09ae2fd790a
   zh: 64a27e54d683c7d8
-/tool-schema-catalog/moonweaveai-dsh-tool-skill:
-  en: 64361ab853768571
-  zh: 64361ab853768571
-/tool-schema-catalog/moonweaveai-dsh-tool-skill/skill:
-  en: dae1b8abcc4bafcb
+/tool-schema-catalog/moonweaveai-cantilune-tool-skill:
+  en: cc2ac1b04b9fd289
+  zh: cc2ac1b04b9fd289
+/tool-schema-catalog/moonweaveai-cantilune-tool-skill/skill:
+  en: a605b35c58b0fe13
   zh: dccfd89025246ebb
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query:
-  en: 3531ba9ffe594609
-  zh: 3531ba9ffe594609
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query/session-event-read:
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query:
+  en: 5a94f5ee243364e7
+  zh: 5a94f5ee243364e7
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query/session-event-read:
   en: 285bab0bd6b50949
   zh: 9c839e05237a7226
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query/session-event-search:
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query/session-event-search:
   en: 5cd9f05b83f5797e
   zh: dc6880566b0c5138
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query/session-event-trace:
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query/session-event-trace:
   en: de64e837459d7313
   zh: 60bfcb3691ab862c
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query/session-search:
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query/session-search:
   en: c7bc2ee2892bf0e9
   zh: 1cd6a5d6f7494ca1
-/tool-schema-catalog/moonweaveai-dsh-tool-session-query/session-trace:
-  en: 27482d630b29d696
+/tool-schema-catalog/moonweaveai-cantilune-tool-session-query/session-trace:
+  en: 56c003cf2c20de0f
   zh: 013a84c09993b10f
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent:
-  en: 10153d4873fbf185
-  zh: 10153d4873fbf185
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent/list-subagent-models:
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent:
+  en: 6f15bcd064a101b5
+  zh: 6f15bcd064a101b5
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent/list-subagent-models:
   en: c89084b31ffccbce
   zh: d7b3b7000f2d2be9
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent/subagent:
-  en: 651116cb6abed7bf
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent/subagent:
+  en: 65f6f42c6df38842
   zh: 8f707e237483a2f0
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent-control:
-  en: 4da1d598bd1a4afc
-  zh: 4da1d598bd1a4afc
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent-control/interrupt-agent:
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent-control:
+  en: 1100e2e351f37b19
+  zh: 1100e2e351f37b19
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent-control/interrupt-agent:
   en: 9190a32df5e10ddd
   zh: 48e1b05956d63e26
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent-control/list-agents:
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent-control/list-agents:
   en: ae22e8543d123c39
   zh: 0991a73ef49bcdea
-/tool-schema-catalog/moonweaveai-dsh-tool-subagent-control/send-message:
-  en: d88d6b363abe3850
+/tool-schema-catalog/moonweaveai-cantilune-tool-subagent-control/send-message:
+  en: 01261835cae3449f
   zh: 4845d769cbddec93
-/tool-schema-catalog/moonweaveai-dsh-tool-jobs:
-  en: 92527bea66927fb5
-  zh: 92527bea66927fb5
-/tool-schema-catalog/moonweaveai-dsh-tool-jobs/job-kill:
+/tool-schema-catalog/moonweaveai-cantilune-tool-jobs:
+  en: 3e38c7a23190366c
+  zh: 3e38c7a23190366c
+/tool-schema-catalog/moonweaveai-cantilune-tool-jobs/job-kill:
   en: 14294cc1988ae768
   zh: 80a9152bdc02723f
-/tool-schema-catalog/moonweaveai-dsh-tool-jobs/job-list:
+/tool-schema-catalog/moonweaveai-cantilune-tool-jobs/job-list:
   en: 0c37fb1fed979d72
   zh: 5ea9d07f5a4a8a6c
-/tool-schema-catalog/moonweaveai-dsh-tool-jobs/job-output:
-  en: 272c4450885cb0dc
+/tool-schema-catalog/moonweaveai-cantilune-tool-jobs/job-output:
+  en: bb4e3eb5c5d4f38d
   zh: 089e65ddacdd0b32
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team:
-  en: d5d91ba6fcf34c30
-  zh: d5d91ba6fcf34c30
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/dispatch-swarm-wave:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team:
+  en: c973f9f5d7f7e4bc
+  zh: c973f9f5d7f7e4bc
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/dispatch-swarm-wave:
   en: bc235c889ebc6b57
   zh: d0b301192206f2b5
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/handoff-teammate:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/handoff-teammate:
   en: 67796993ad68c9ac
   zh: c48edcb530cc92b3
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/interrupt-agent:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/interrupt-agent:
   en: c3c7af05ceb9f8c9
   zh: ec379e0b42110c6a
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/list-agents:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/list-agents:
   en: f9457f033f75f00a
   zh: a2d60ec44118c34c
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/query-team-memory:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/query-team-memory:
   en: 9cbc62dc8ac198b4
   zh: 2da9933800d11964
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/record-team-insight:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/record-team-insight:
   en: 05f7032b978ceb3d
   zh: 7c1fc2eb5c14a96c
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/send-message:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/send-message:
   en: ec50e6a0b86aecc6
   zh: 29c8728536a5adf1
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/spawn-teammate:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/spawn-teammate:
   en: 02d6cc746e234b99
   zh: 49bc60ac098bca48
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/team-task-create:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/team-task-create:
   en: 91e84febe063c3bd
   zh: 550555d0f44f603b
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/team-task-get:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/team-task-get:
   en: 1c6ae0aba0b8041d
   zh: f8d634387b74121d
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/team-task-list:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/team-task-list:
   en: 2084d494aae8798a
   zh: e4c136c91028a7b1
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/team-task-update:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/team-task-update:
   en: 2eac7360ba68b1bd
   zh: b5d676bf288c245e
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-team/wait-agent:
-  en: ee86b5f079885c5e
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-team/wait-agent:
+  en: 458248d123ea4a44
   zh: 7622ec108d8a551b
-/tool-schema-catalog/moonweaveai-dsh-tool-todo:
-  en: 11050975246ee97a
-  zh: 11050975246ee97a
-/tool-schema-catalog/moonweaveai-dsh-tool-todo/todo-write:
-  en: 498bb47e253f24e8
+/tool-schema-catalog/moonweaveai-cantilune-tool-todo:
+  en: d92204f36c60c283
+  zh: d92204f36c60c283
+/tool-schema-catalog/moonweaveai-cantilune-tool-todo/todo-write:
+  en: 29ff4f7028589963
   zh: 8a2059f39bbdb596
-/tool-schema-catalog/moonweaveai-dsh-tool-working-directory:
-  en: 08fec587fdfc54d3
-  zh: 08fec587fdfc54d3
-/tool-schema-catalog/moonweaveai-dsh-tool-working-directory/working-directory:
-  en: 64ffdfcb3e5aa0df
+/tool-schema-catalog/moonweaveai-cantilune-tool-working-directory:
+  en: b84b023985b10d45
+  zh: b84b023985b10d45
+/tool-schema-catalog/moonweaveai-cantilune-tool-working-directory/working-directory:
+  en: b3382cab1541216b
   zh: e77770c1bca84ea2
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-worktree:
-  en: a6d1da57de873ac2
-  zh: a6d1da57de873ac2
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-worktree/create-worktree:
-  en: 3258a9530e6718d8
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-worktree:
+  en: 398debc9cbe6f626
+  zh: 398debc9cbe6f626
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-worktree/create-worktree:
+  en: ca024ea7e6e51d74
   zh: 193b048f39c4ee77
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-memory:
-  en: dcbe93833ec47324
-  zh: dcbe93833ec47324
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-memory/memory-recall:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-memory:
+  en: 202cb26e08e79653
+  zh: 202cb26e08e79653
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-memory/memory-recall:
   en: 79ace468d4e0e482
   zh: 9bbe3633483c1944
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-memory/memory-remember:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-memory/memory-remember:
   en: d5915d3dd82d75d9
   zh: fd752b3d547cf8d0
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-memory/memory-request-forget:
-  en: bef13f8bd52cf632
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-memory/memory-request-forget:
+  en: 1a916ccaefdfdbce
   zh: ffd3a4bc2fbfdfad
-/tool-schema-catalog/moonweaveai-dsh-experimental-intervention:
-  en: 74ddd3af1b5334cb
-  zh: 74ddd3af1b5334cb
-/tool-schema-catalog/moonweaveai-dsh-experimental-intervention/notify:
-  en: f7a08fa87b9ab925
+/tool-schema-catalog/moonweaveai-cantilune-experimental-intervention:
+  en: 4a5efd543b53fa43
+  zh: 4a5efd543b53fa43
+/tool-schema-catalog/moonweaveai-cantilune-experimental-intervention/notify:
+  en: b24842bdb0fbeb08
   zh: c34bab4436debd48
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-resident:
-  en: 3bec37e9d9ecaac3
-  zh: 3bec37e9d9ecaac3
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-resident/resident-charter-read:
-  en: fb88f1041947aa25
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-resident:
+  en: b6a663ce7753e5ea
+  zh: b6a663ce7753e5ea
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-resident/resident-charter-read:
+  en: c604e8826373e99a
   zh: 03082ea1993eaefd
-/tool-schema-catalog/moonweaveai-dsh-experimental-capability-catalog:
-  en: 48b4b631989d3a1e
-  zh: 48b4b631989d3a1e
-/tool-schema-catalog/moonweaveai-dsh-experimental-capability-catalog/capability-find:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-capability-catalog:
+  en: 6c80f09c01a848f2
+  zh: 6c80f09c01a848f2
+/tool-schema-catalog/moonweaveai-cantilune-experimental-capability-catalog/capability-find:
   en: 12f17a6e1ae3f81e
   zh: 12f17a6e1ae3f81e
-/tool-schema-catalog/moonweaveai-dsh-experimental-capability-catalog/capability-request:
-  en: 34b2e7b9ee62d54a
+/tool-schema-catalog/moonweaveai-cantilune-experimental-capability-catalog/capability-request:
+  en: b1172cee70e73a71
   zh: f7cc6b87b57b9c99
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-environment:
-  en: f9961ef2a89a201f
-  zh: f9961ef2a89a201f
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-environment/environment:
-  en: 5b4d55fed0faf57c
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-environment:
+  en: 217e91ceb3cc314a
+  zh: 217e91ceb3cc314a
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-environment/environment:
+  en: 22f301ed0805d70b
   zh: 0e5d4b0c91de3b73
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus:
-  en: 5e8bdc2453df14e7
-  zh: 5e8bdc2453df14e7
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus/bus-list-threads:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-bus:
+  en: 3b8481ac10630320
+  zh: 3b8481ac10630320
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-bus/bus-list-threads:
   en: 7bfdb571c156e507
   zh: a386342f441a1d17
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus/bus-send:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-bus/bus-send:
   en: 722ffd2abed508e9
   zh: 45a3275b9b81df8d
-/tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus/bus-thread-read:
-  en: 0974cdd3f2b0d3dd
+/tool-schema-catalog/moonweaveai-cantilune-experimental-tool-agent-bus/bus-thread-read:
+  en: 9b3239dca7d16c90
   zh: 02adb839902ad8b5
-/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life:
-  en: cc506139780566cb
-  zh: cc506139780566cb
-/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/commerce-checkout:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-pack-life:
+  en: 807d37096603e421
+  zh: 807d37096603e421
+/tool-schema-catalog/moonweaveai-cantilune-experimental-pack-life/commerce-checkout:
   en: 7c588c58441fa05d
   zh: 82343d4eb32009ef
-/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/ledger-import:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-pack-life/ledger-import:
   en: e25e4c0666cac393
   zh: 4d8fadac4f6d20b9
-/tool-schema-catalog/moonweaveai-dsh-experimental-pack-life/ledger-review:
-  en: 3dded32d30eca874
+/tool-schema-catalog/moonweaveai-cantilune-experimental-pack-life/ledger-review:
+  en: 96a383eca12c9828
   zh: ae3531b3cda3b066
-/tool-schema-catalog/moonweaveai-dsh-tool-recall:
-  en: 41f5108132032ff1
-  zh: 41f5108132032ff1
-/tool-schema-catalog/moonweaveai-dsh-tool-recall/history-recall:
-  en: e4e1e6d1ba2cc4b1
+/tool-schema-catalog/moonweaveai-cantilune-tool-recall:
+  en: d62bcdbfde93377f
+  zh: d62bcdbfde93377f
+/tool-schema-catalog/moonweaveai-cantilune-tool-recall/history-recall:
+  en: bac326ed7b7e0f34
   zh: 418788df827d18ef
-/tool-schema-catalog/moonweaveai-dsh-experimental-render:
-  en: c3a8a9f00bf1d6a8
-  zh: c3a8a9f00bf1d6a8
-/tool-schema-catalog/moonweaveai-dsh-experimental-render/look:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-render:
+  en: 78c377447c307e1f
+  zh: 78c377447c307e1f
+/tool-schema-catalog/moonweaveai-cantilune-experimental-render/look:
   en: e8b4c33dec048284
   zh: ba24f077ef2fefb9
-/tool-schema-catalog/moonweaveai-dsh-experimental-render/render:
-  en: 77a938ab871b0a27
+/tool-schema-catalog/moonweaveai-cantilune-experimental-render/render:
+  en: 74364fc25552d764
   zh: 82d054ceee7abf36
-/tool-schema-catalog/moonweaveai-dsh-experimental-evidence:
-  en: b2eccd49f46d996e
-  zh: b2eccd49f46d996e
-/tool-schema-catalog/moonweaveai-dsh-experimental-evidence/evidence-add:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-evidence:
+  en: 30a8d78ca7fc6185
+  zh: 30a8d78ca7fc6185
+/tool-schema-catalog/moonweaveai-cantilune-experimental-evidence/evidence-add:
   en: 7e31e8d721fcb143
   zh: afa796b842710050
-/tool-schema-catalog/moonweaveai-dsh-experimental-evidence/evidence-link:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-evidence/evidence-link:
   en: bba78b6a958ebc17
   zh: a037fe9aab37bd16
-/tool-schema-catalog/moonweaveai-dsh-experimental-evidence/evidence-query:
+/tool-schema-catalog/moonweaveai-cantilune-experimental-evidence/evidence-query:
   en: f46734ad0919f1fe
   zh: db486027214811b2
-/tool-schema-catalog/moonweaveai-dsh-experimental-evidence/evidence-verify:
-  en: 421f012ad6dd5b4f
+/tool-schema-catalog/moonweaveai-cantilune-experimental-evidence/evidence-verify:
+  en: 28f2e1b9acf0a75a
   zh: 274781a732e7fdf3
-/tool-schema-catalog/moonweaveai-dsh-tool-workflow:
-  en: 9421ea185b64a5f9
-  zh: 9421ea185b64a5f9
-/tool-schema-catalog/moonweaveai-dsh-tool-workflow/workflow:
-  en: 93eedcbd38aeeda5
+/tool-schema-catalog/moonweaveai-cantilune-tool-workflow:
+  en: 678f4ba48c40bd60
+  zh: 678f4ba48c40bd60
+/tool-schema-catalog/moonweaveai-cantilune-tool-workflow/workflow:
+  en: f6b9a24c1c60df69
   zh: 9521894794848afc
-/tool-schema-catalog/moonweaveai-dsh-tool-workspace-dependencies:
-  en: 1ad262b184de952f
-  zh: 1ad262b184de952f
-/tool-schema-catalog/moonweaveai-dsh-tool-workspace-dependencies/load-workspace-dependencies:
-  en: d2245ea7ec976398
+/tool-schema-catalog/moonweaveai-cantilune-tool-workspace-dependencies:
+  en: 88615b42afceafa6
+  zh: 88615b42afceafa6
+/tool-schema-catalog/moonweaveai-cantilune-tool-workspace-dependencies/load-workspace-dependencies:
+  en: dac9385bea2eef86
   zh: 529e26ab656e82cd
-/tool-schema-catalog/moonweaveai-dsh-tool-web:
-  en: 2978f1648ffb293e
-  zh: 2978f1648ffb293e
-/tool-schema-catalog/moonweaveai-dsh-tool-web/web-fetch:
+/tool-schema-catalog/moonweaveai-cantilune-tool-web:
+  en: 5c2d4862d5b7dd0f
+  zh: 5c2d4862d5b7dd0f
+/tool-schema-catalog/moonweaveai-cantilune-tool-web/web-fetch:
   en: 8673f203aea9bdf2
   zh: 4e17783ffdf34c83
-/tool-schema-catalog/moonweaveai-dsh-tool-web/web-search:
+/tool-schema-catalog/moonweaveai-cantilune-tool-web/web-search:
   en: cc1ad38bf0006710
   zh: 324eacb827a09e93

@@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Button, IconBrowseOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Input, Menu,
   MenuItemButton, Modal, Sheet, Tag, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ManagedAgentPreset, ManagedAgentTool } from '@moonweaveai/dsh-agent-preset-registry/types'
-import type { ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ManagedAgentPreset, ManagedAgentTool } from '@moonweaveai/cantilune-agent-preset-registry/types'
+import type { ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { AgentPresetSectionState, ManagedPresetSettings } from './section-store.ts'
 import { isBuiltInPreset, presetDisplayText } from './locales.ts'
 import { requiresCodingTools } from './settings-store.ts'

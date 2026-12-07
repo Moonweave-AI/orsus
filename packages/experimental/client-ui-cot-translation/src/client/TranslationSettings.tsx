@@ -1,9 +1,9 @@
 /** Provider, language, and external-service disclosure on the Plugins page. */
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
 import { useEffect, useId } from 'react'
-import type { TranslationProvider } from '@moonweaveai/dsh-experimental-translator/types'
-import { Button, SettingsForm, SettingsValueField, Tag } from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { TranslationProvider } from '@moonweaveai/cantilune-experimental-translator/types'
+import { Button, SettingsForm, SettingsValueField, Tag } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import { NS, formLabels } from './locales.ts'
 import type { TranslationFormInjected } from './preferences-form.ts'
 import css from './Translation.module.css'

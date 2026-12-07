@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.channels` and its adapters.
- * @module @moonweaveai/dsh-experimental-channels/errors
+ * @module @moonweaveai/cantilune-experimental-channels/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable machine-routable failure codes of the channels subsystem. Messages name fields and ids, never message

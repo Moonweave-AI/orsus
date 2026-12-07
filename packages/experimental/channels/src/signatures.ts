@@ -2,7 +2,7 @@
  * Platform signature and decryption primitives of the webhook adapters, built on `node:crypto`: SHA-1 and HMAC-SHA256
  * digests, ed25519 verification with raw keys, the QQ bot key derivation, and WeCom callback decryption. Every
  * function takes key material as an argument and keeps none.
- * @module @moonweaveai/dsh-experimental-channels/signatures
+ * @module @moonweaveai/cantilune-experimental-channels/signatures
  */
 
 import { createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 'node:crypto'

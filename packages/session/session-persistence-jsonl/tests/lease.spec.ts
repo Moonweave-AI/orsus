@@ -17,14 +17,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionHeader } from '@moonweaveai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionHeader } from '@moonweaveai/cantilune-session'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
   SessionPersistenceNotFoundError,
-} from '@moonweaveai/dsh-session-persistence'
-import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
+} from '@moonweaveai/cantilune-session-persistence'
+import type { SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
 import * as JsonlSessionPersistence from '../src/index.ts'
 import { LEASE_FILENAME, SessionWriteLease } from '../src/lease.ts'
 import type { JsonlSessionHandle } from '../src/storage.ts'

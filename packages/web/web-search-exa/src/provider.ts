@@ -3,16 +3,16 @@
  * highlight contents). It maps the first non-blank highlight to `snippet`, maps
  * `publishedDate` to `publishedAt`, drops entries without a snippet, and omits `content`
  * because Exa returns no generated answer.
- * @module @moonweaveai/dsh-web-search-exa/provider
+ * @module @moonweaveai/cantilune-web-search-exa/provider
  */
 
-import { WebError } from '@moonweaveai/dsh-web'
+import { WebError } from '@moonweaveai/cantilune-web'
 import type {
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
   WebSearchSource,
-} from '@moonweaveai/dsh-web'
+} from '@moonweaveai/cantilune-web'
 import type { ExaError, ExaResult, ExaSearchResponse } from './types.ts'
 
 /** Stable id this provider registers under. */

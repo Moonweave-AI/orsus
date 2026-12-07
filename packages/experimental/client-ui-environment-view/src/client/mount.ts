@@ -1,13 +1,13 @@
 /** Remote contribution, tab type, locale, and body registration of the Environment tab. @module */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
-import { PluginArtworkTerminal } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
+import { PluginArtworkTerminal } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { ViewSurface } from '../types.ts'
 import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
@@ -17,7 +17,7 @@ import { en, NS, zh } from './locales.ts'
 export const ENVIRONMENT_KIND = 'environment'
 
 /** Implementation identity and keyed slot key of the tab. */
-export const ENVIRONMENT_ID = '@moonweaveai/dsh-experimental-client-ui-environment-view'
+export const ENVIRONMENT_ID = '@moonweaveai/cantilune-experimental-client-ui-environment-view'
 
 /** Services required to mount the Remote and the tab. */
 export const inject = ['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'uiWorkspace']

@@ -1,7 +1,7 @@
 /** Registered public collection and retained detail against the two live providers. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { nativeFeedDetailRoutes } from '../../src/public-api.ts'

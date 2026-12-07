@@ -5,84 +5,84 @@
 /:
   en: bbfebdbf5e3e5f9d
   zh: edf764961ee87619
-/moonweaveai-dsh-experimental-scholar:
-  en: 00858ad468780922
-  zh: a6f29c2cdae6e614
-/moonweaveai-dsh-experimental-scholar/summary:
+/moonweaveai-cantilune-experimental-scholar:
+  en: 50d7487c0b941640
+  zh: 5a1e21384f71d9cc
+/moonweaveai-cantilune-experimental-scholar/summary:
   en: c30ac470dd4fc735
   zh: 418c4ad8f430b252
-/moonweaveai-dsh-experimental-scholar/table-of-contents:
+/moonweaveai-cantilune-experimental-scholar/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-scholar/use-this-package:
+/moonweaveai-cantilune-experimental-scholar/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-scholar/use-this-package/when-to-choose-it:
-  en: da4c10f45f63aa57
-  zh: c1f53175c83874de
-/moonweaveai-dsh-experimental-scholar/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-scholar/use-this-package/when-to-choose-it:
+  en: 3f8ebb38f0692ae4
+  zh: bdd42f8db4f1098d
+/moonweaveai-cantilune-experimental-scholar/use-this-package/minimal-configuration:
   en: f32002911b8c95a4
   zh: 97e51e058552d5d8
-/moonweaveai-dsh-experimental-scholar/use-this-package/calling-the-service:
+/moonweaveai-cantilune-experimental-scholar/use-this-package/calling-the-service:
   en: d444a8244f92e3cf
   zh: 049bc846d9551b29
-/moonweaveai-dsh-experimental-scholar/use-this-package/launching-the-mcp-server-in-an-environment:
-  en: 387f220dbdc4eccb
-  zh: 0c9109025b781d6a
-/moonweaveai-dsh-experimental-scholar/use-this-package/connecting-a-zotero-library:
+/moonweaveai-cantilune-experimental-scholar/use-this-package/launching-the-mcp-server-in-an-environment:
+  en: 85a0661555aa4300
+  zh: 6102158ae09883af
+/moonweaveai-cantilune-experimental-scholar/use-this-package/connecting-a-zotero-library:
   en: 5a68e8becffa33dc
   zh: 4aca4822df6eb7b6
-/moonweaveai-dsh-experimental-scholar/use-this-package/watching-the-literature:
-  en: 396f7fcc701f7325
-  zh: d06c54198d2ca8b8
-/moonweaveai-dsh-experimental-scholar/understand-the-implementation:
+/moonweaveai-cantilune-experimental-scholar/use-this-package/watching-the-literature:
+  en: fb5cf7fd7b8bc0cd
+  zh: 7f697f47dfa1859b
+/moonweaveai-cantilune-experimental-scholar/understand-the-implementation:
   en: f39eb7f78e634951
   zh: eed07e5cf3eb09df
-/moonweaveai-dsh-experimental-scholar/further-exploration:
+/moonweaveai-cantilune-experimental-scholar/further-exploration:
   en: 590930bbb50a72db
   zh: 4c1a2215f01793a3
-/moonweaveai-dsh-experimental-scholar/model-experience:
+/moonweaveai-cantilune-experimental-scholar/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service:
+/moonweaveai-cantilune-experimental-scholar/model-experience/scholar-service:
   en: 63271282cea9c22d
   zh: 8183ee4515fd3675
-/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/what-the-model-sees:
+/moonweaveai-cantilune-experimental-scholar/model-experience/scholar-service/what-the-model-sees:
   en: 8873f5935e7265ea
   zh: f15835a0b098500f
-/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/token-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/scholar-service/token-effect:
   en: 5f4effb69f3b288f
   zh: 89055197b3a0548e
-/moonweaveai-dsh-experimental-scholar/model-experience/scholar-service/kv-cache-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/scholar-service/kv-cache-effect:
   en: d519d84157b6e49b
   zh: 99af35817deffad1
-/moonweaveai-dsh-experimental-scholar/model-experience/literature-funnel:
+/moonweaveai-cantilune-experimental-scholar/model-experience/literature-funnel:
   en: 4572d880219612c1
   zh: e0de1a4f66c63047
-/moonweaveai-dsh-experimental-scholar/model-experience/literature-funnel/what-the-model-sees:
+/moonweaveai-cantilune-experimental-scholar/model-experience/literature-funnel/what-the-model-sees:
   en: 65f9292c7bb7cbb7
   zh: 6c0ac8b64ad1855c
-/moonweaveai-dsh-experimental-scholar/model-experience/literature-funnel/token-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/literature-funnel/token-effect:
   en: f5bf114072435af8
   zh: 3fa90785fa877aa1
-/moonweaveai-dsh-experimental-scholar/model-experience/literature-funnel/kv-cache-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/literature-funnel/kv-cache-effect:
   en: 22b10d99cfc87f41
   zh: 5405808eb3fba069
-/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools:
+/moonweaveai-cantilune-experimental-scholar/model-experience/zotero-tools:
   en: 0a9059277073e25b
   zh: 93f91a97c5942bf9
-/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/what-the-model-sees:
+/moonweaveai-cantilune-experimental-scholar/model-experience/zotero-tools/what-the-model-sees:
   en: aea152986b80077e
   zh: 0aea8d8a70a8bf9d
-/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/token-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/zotero-tools/token-effect:
   en: 36a21f7a521c5f0d
   zh: 5117591cb0274b67
-/moonweaveai-dsh-experimental-scholar/model-experience/zotero-tools/kv-cache-effect:
+/moonweaveai-cantilune-experimental-scholar/model-experience/zotero-tools/kv-cache-effect:
   en: ab0f07a1f1136e18
   zh: 1b4bc509dd1a553c
-/moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-scholar/known-limitations-and-deferred-work:
   en: 3d83d6ec6414d88b
   zh: ac1005fe3c3728fe
-/moonweaveai-dsh-experimental-scholar/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-scholar/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 6c5f9788c6536776

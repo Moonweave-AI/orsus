@@ -1,6 +1,6 @@
 /**
  * Browser-only host runtime: the harness Cordis tree inside a dedicated Web Worker.
- * @module @moonweaveai/dsh-experimental-webworker-runtime
+ * @module @moonweaveai/cantilune-experimental-webworker-runtime
  */
 export {
   createAlsRuntime,

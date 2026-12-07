@@ -1,9 +1,9 @@
 /** Host-owned Mastodon OAuth and authorized feed reads. */
 import { createHash, randomBytes } from 'node:crypto'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/dsh-credentials'
-import type { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
+import type { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
 import {
   mastodonAuthorizeUrl, mastodonEndpoint, mastodonOrigin,
   mastodonRegistrationFields, mastodonRevokeFields, mastodonTokenFields, parseMastodonAccountId,

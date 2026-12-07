@@ -1,9 +1,9 @@
 /**
  * Integrative decision rounds. Objection rounds stand until a consent round resets the count.
- * @module @moonweaveai/dsh-experimental-org/decisions
+ * @module @moonweaveai/cantilune-experimental-org/decisions
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { OrgInvalid } from './errors.ts'
 import type { DecisionEntry, DecisionRound, DecisionRoundKind, MemberRef } from './types.ts'
 

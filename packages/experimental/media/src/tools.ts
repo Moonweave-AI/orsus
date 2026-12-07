@@ -1,12 +1,12 @@
 /**
  * Model tools `image_generate`, `image_edit`, and `speech_synthesize`.
- * @module @moonweaveai/dsh-experimental-media/tools
+ * @module @moonweaveai/cantilune-experimental-media/tools
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { AttachmentId, type FileAttachmentRef, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { AttachmentId, type FileAttachmentRef, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { MediaError } from './errors.ts'
 import { EDIT_PARAMETERS, GENERATE_PARAMETERS, IMAGE_OUTPUT, SPEECH_OUTPUT, SPEECH_PARAMETERS } from './schemas.ts'
 import type { MediaService } from './service.ts'

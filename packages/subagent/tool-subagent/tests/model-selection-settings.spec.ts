@@ -3,17 +3,17 @@ import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-direc
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { assembleContextFor } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { Session, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import { bindScopeParent, createScope, scopeOf, scopeTarget } from '@moonweaveai/dsh-scope'
+import { assembleContextFor } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { Session, SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { bindScopeParent, createScope, scopeOf, scopeTarget } from '@moonweaveai/cantilune-scope'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import * as SubagentSpawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import * as SubagentSpawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
 import * as tool from '../src/index.ts'
 import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
 import {
@@ -373,7 +373,7 @@ describe('SubagentModelSelectionConfig', () => {
       provider: 'missing',
       modelSelectionSettings: true,
       maxDepth: 'provider-managed',
-    })).rejects.toThrow('requires @moonweaveai/dsh-tool-subagent/model-selection-settings')
+    })).rejects.toThrow('requires @moonweaveai/cantilune-tool-subagent/model-selection-settings')
     await withoutSettings.fiber.dispose()
 
     const withoutAgent = await boot(false)

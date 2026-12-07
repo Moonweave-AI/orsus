@@ -5,7 +5,7 @@ const boot = vi.hoisted(() => ({
   run: vi.fn(),
   applyIndexInjections: vi.fn(async () => {}),
 }))
-vi.mock('@moonweaveai/dsh-client-web', () => ({
+vi.mock('@moonweaveai/cantilune-client-web', () => ({
   AppWebEntry: class { run = boot.run },
   applyIndexInjections: boot.applyIndexInjections,
 }))

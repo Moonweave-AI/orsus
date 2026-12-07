@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -10,7 +10,7 @@ import {
   type EnvironmentLeaseHolder,
   type EnvironmentOwner,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import { apply, Config, createEnvironmentDockerPlugin, inject, name, type EgressRequest, type EgressSeam } from '../src/index.ts'
 import { FakeEngine } from './support/fake-engine.ts'
 import { HOST, IMAGE, expectCode, privateRoot, removeRoot } from './support/fixtures.ts'

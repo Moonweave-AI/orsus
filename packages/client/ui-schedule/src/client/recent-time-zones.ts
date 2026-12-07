@@ -1,6 +1,7 @@
 /** Browser-local recently selected IANA time zones. */
 
-const STORAGE_KEY = 'dsh.schedule.recent-time-zones.v1'
+const STORAGE_KEY = 'cantilune.schedule.recent-time-zones.v1'
+const LEGACY_STORAGE_KEY = 'dsh.schedule.recent-time-zones.v1'
 const LIMIT = 5
 
 /** First-run choices follow the device rather than guessing location from UI language. */
@@ -16,7 +17,7 @@ function defaults(system: string): readonly string[] {
 export function loadRecentTimeZones(system: string): readonly string[] {
   if (typeof localStorage === 'undefined') return defaults(system)
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
     if (raw === null) return defaults(system)
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return defaults(system)

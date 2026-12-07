@@ -1,7 +1,7 @@
 /** Literature funnel service: watches, polling, ranked digests, notification, indexing, and failure paths. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { LiteratureError } from '../src/literature/errors.ts'
 import { paperKey } from '../src/literature/ids.ts'
 import type { PollReport } from '../src/literature/types.ts'

@@ -5,51 +5,51 @@
 /:
   en: 94ee43dddb605a56
   zh: 1928b76cbc58ca5a
-/moonweaveai-dsh-host-plugin-inventory:
-  en: 4c2f5ccb4b74dca0
-  zh: b7e0299a1c342bda
-/moonweaveai-dsh-host-plugin-inventory/summary:
+/moonweaveai-cantilune-host-plugin-inventory:
+  en: cb7fc4cd97d7a5dd
+  zh: bdcc273e5f9f91f7
+/moonweaveai-cantilune-host-plugin-inventory/summary:
   en: 103ae63994bb9291
   zh: 3b2658a7a6064e4b
-/moonweaveai-dsh-host-plugin-inventory/table-of-contents:
+/moonweaveai-cantilune-host-plugin-inventory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-host-plugin-inventory/use-this-package:
+/moonweaveai-cantilune-host-plugin-inventory/use-this-package:
   en: 10bbb42c37ba25d2
   zh: d628b1c9db7847e4
-/moonweaveai-dsh-host-plugin-inventory/use-this-package/what-a-snapshot-contains:
+/moonweaveai-cantilune-host-plugin-inventory/use-this-package/what-a-snapshot-contains:
   en: c8afdb1aec1c97bd
   zh: 0a8a765e02caab91
-/moonweaveai-dsh-host-plugin-inventory/use-this-package/per-preset-compositions:
+/moonweaveai-cantilune-host-plugin-inventory/use-this-package/per-preset-compositions:
   en: dfc89b14d4c0d21e
   zh: 062b233951ed157b
-/moonweaveai-dsh-host-plugin-inventory/use-this-package/what-you-can-and-cannot-do-with-it:
+/moonweaveai-cantilune-host-plugin-inventory/use-this-package/what-you-can-and-cannot-do-with-it:
   en: 387f87777eef7ec5
   zh: badcd90c8840f870
-/moonweaveai-dsh-host-plugin-inventory/understand-the-implementation:
+/moonweaveai-cantilune-host-plugin-inventory/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
-/moonweaveai-dsh-host-plugin-inventory/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-host-plugin-inventory/understand-the-implementation/design-concept:
   en: 48a7d7ce9170c859
   zh: 21a44bf23d9c5c89
-/moonweaveai-dsh-host-plugin-inventory/understand-the-implementation/the-phase-mapping:
+/moonweaveai-cantilune-host-plugin-inventory/understand-the-implementation/the-phase-mapping:
   en: 67fd54c8c49f6dbc
   zh: f6743f8f5c34b886
-/moonweaveai-dsh-host-plugin-inventory/understand-the-implementation/source-map:
+/moonweaveai-cantilune-host-plugin-inventory/understand-the-implementation/source-map:
   en: 0182cb9dbcff5eae
   zh: fce809d7b06d2ed8
-/moonweaveai-dsh-host-plugin-inventory/further-exploration:
+/moonweaveai-cantilune-host-plugin-inventory/further-exploration:
   en: c7869f271b4ae276
   zh: b603e84522acb17a
-/moonweaveai-dsh-host-plugin-inventory/model-experience:
+/moonweaveai-cantilune-host-plugin-inventory/model-experience:
   en: c3e5d5439c1a56fe
   zh: 32804643402d54ea
-/moonweaveai-dsh-host-plugin-inventory/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-host-plugin-inventory/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-host-plugin-inventory/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-host-plugin-inventory/known-limitations-and-deferred-work:
   en: 6c1380959d4f5b13
   zh: dab0c5c64b88a273
-/moonweaveai-dsh-host-plugin-inventory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-host-plugin-inventory/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

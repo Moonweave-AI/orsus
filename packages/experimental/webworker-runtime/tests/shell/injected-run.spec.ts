@@ -11,11 +11,11 @@
  * VFS as well would pass either way.
  */
 import { describe, expect, it } from 'vitest'
-import { runShellCommand } from '@moonweaveai/dsh-experimental-webworker-runtime/src/shell/interpret.ts'
-import { filesystemError } from '@moonweaveai/dsh-experimental-webworker-runtime/src/shell/fs-access.ts'
+import { runShellCommand } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/shell/interpret.ts'
+import { filesystemError } from '@moonweaveai/cantilune-experimental-webworker-runtime/src/shell/fs-access.ts'
 import type {
   ShellDirent, ShellFileSystem, ShellRunOutcome, ShellStats,
-} from '@moonweaveai/dsh-experimental-webworker-runtime/src/shell/types.ts'
+} from '@moonweaveai/cantilune-experimental-webworker-runtime/src/shell/types.ts'
 
 const WORKSPACE = '/dsh/workspace'
 

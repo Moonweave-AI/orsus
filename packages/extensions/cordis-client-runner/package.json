@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-cordis-client-runner",
+  "name": "@moonweaveai/cantilune-cordis-client-runner",
   "description": "Browser half of dynamic dual-half plugin packages: event subscription, closure evaluation, guard facade, and loader entries",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,13 +26,13 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-modules",
-        "@moonweaveai/dsh-client-ui-theme"
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-modules",
+        "@moonweaveai/cantilune-client-ui-theme"
       ],
       "platform": "web"
     }
@@ -47,13 +47,13 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-client-modules": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-theme": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-client-modules": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-theme": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "react": "^18.2.0",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "files": [
     "locale/*.json",

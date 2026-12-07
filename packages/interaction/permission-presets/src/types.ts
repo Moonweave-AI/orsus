@@ -6,7 +6,7 @@
  * browser half-entry's re-export) for client aggregates — with zero content
  * duplication.
  *
- * @module @moonweaveai/dsh-permission-presets/types
+ * @module @moonweaveai/cantilune-permission-presets/types
  */
 
 /** Presentation for an available preset or the derived `custom` current value. */
@@ -49,7 +49,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionMap {
     /**
      * The session's current permission, folded from the three whole-value

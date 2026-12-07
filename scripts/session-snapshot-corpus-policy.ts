@@ -1,7 +1,7 @@
 /** Retained V3 replay inputs, current-writer fixtures, and bounded older migration coverage. */
 
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import type { SnapshotSessionFormatManifest } from '@moonweaveai/dsh-session-snapshot'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import type { SnapshotSessionFormatManifest } from '@moonweaveai/cantilune-session-snapshot'
 
 /** One owning scenario's selected parent and child generations. */
 export interface SnapshotCorpusScenarioGenerations {

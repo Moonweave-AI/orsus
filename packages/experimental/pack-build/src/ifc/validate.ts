@@ -1,9 +1,9 @@
 /**
  * ISO 10303-21 / IFC schema and reference-integrity validator.
- * @module @moonweaveai/dsh-experimental-pack-build/ifc/validate
+ * @module @moonweaveai/cantilune-experimental-pack-build/ifc/validate
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { stringAttr } from './parser.ts'
 import type { IfcDocument, IfcValidationIssue, IfcValidationReport, IfcValue } from './types.ts'
 

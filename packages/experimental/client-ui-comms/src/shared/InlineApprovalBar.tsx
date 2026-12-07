@@ -1,13 +1,13 @@
 /**
  * Shared inline permission approval bar rendered above channel and session composers.
  *
- * @module @moonweaveai/dsh-experimental-client-ui-comms/shared/InlineApprovalBar
+ * @module @moonweaveai/cantilune-experimental-client-ui-comms/shared/InlineApprovalBar
  */
 
 import { useState, type ReactNode } from 'react'
-import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/dsh-client-ui-approval/client'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/cantilune-client-ui-approval/client'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { InboxEntity } from '../kinds.ts'
 import css from '../messages/ChannelApprovalBar.module.css'
 import type { ApprovalCards } from './approval-cards.ts'

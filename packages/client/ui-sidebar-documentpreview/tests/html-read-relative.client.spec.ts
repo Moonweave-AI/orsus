@@ -1,7 +1,7 @@
 /** HTML URL decoding stays local; workspace reads leave path resolution and authorization to the Host. */
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import { sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
 import { createReadHtmlRelative } from '../src/client/html/read-relative.ts'
 import type { ReadHtmlRelated } from '../src/client/html/read-relative.ts'
 

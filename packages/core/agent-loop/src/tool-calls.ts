@@ -12,10 +12,10 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createToolResultMessage, type ToolCallBlock } from '@moonweaveai/dsh-llm'
-import type { Session, SessionSeq, ToolEffectKind, UserMessage } from '@moonweaveai/dsh-session'
-import { TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type ToolExecutionInput, type ToolExecutionMode, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { createToolResultMessage, type ToolCallBlock } from '@moonweaveai/cantilune-llm'
+import type { Session, SessionSeq, ToolEffectKind, UserMessage } from '@moonweaveai/cantilune-session'
+import { TOOL_ABORTED_BEFORE_DISPATCH, TOOL_RUNTIME_SCHEDULER, type ToolExecutionInput, type ToolExecutionMode, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 /** One tool call after argument parsing, ready to schedule. */
 interface PlannedCall {

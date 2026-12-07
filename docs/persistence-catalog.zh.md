@@ -383,7 +383,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
   commandId: CommandId
   kind: 'success' | 'error'
   text?: string
-  sourceEventSeq?: import('@moonweaveai/dsh-session/types').SessionSeq
+  sourceEventSeq?: import('@moonweaveai/cantilune-session/types').SessionSeq
 }
 ```
 
@@ -1048,11 +1048,11 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 /** Records that the configured endpoint accepted one delivery through `throughSeq`. */
 'session-log-cantilune/delivery-accepted': {
   /** Session identity the accepted delivery carried; inherited fork markers retain the parent's id. */
-  sessionId: import('@moonweaveai/dsh-session/types').SessionId
+  sessionId: import('@moonweaveai/cantilune-session/types').SessionId
   /** Accepted Session format generation; absence identifies version 0. */
   sessionFormatVersion?: number
   /** Last canonical event included in the accepted request. */
-  throughSeq: import('@moonweaveai/dsh-session/types').SessionSeq
+  throughSeq: import('@moonweaveai/cantilune-session/types').SessionSeq
 }
 ```
 
@@ -4338,7 +4338,7 @@ SHA-256: `c49ce332849456f34b6bcc58693c5c4b2751db74a8df2832e313d21dd8be40d0`
 
 SHA-256: `83da72c6857601c75da11212ef847f57d457b9c99f0a82246dcdff3e26700239`
 
-来源：[`packages/context/agent-instructions/src/render.ts:53`](../packages/context/agent-instructions/src/render.ts)
+来源：[`packages/context/agent-instructions/src/render.ts:56`](../packages/context/agent-instructions/src/render.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

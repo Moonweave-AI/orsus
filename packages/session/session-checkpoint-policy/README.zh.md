@@ -3,7 +3,7 @@ description: "面向用户与维护者的语义会话持久性检查点说明，
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-checkpoint-policy
+# @moonweaveai/cantilune-session-checkpoint-policy
 
 [English](README.md) | 中文
 
@@ -37,10 +37,10 @@ kind: "package-reference"
 
 ```yaml
 - id: session-persistence
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
 
 - id: session-checkpoints
-  name: '@moonweaveai/dsh-session-checkpoint-policy'
+  name: '@moonweaveai/cantilune-session-checkpoint-policy'
 ```
 
 ### 什么会变得持久

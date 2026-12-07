@@ -6,9 +6,9 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { AutonomyDraftId } from '@moonweaveai/dsh-experimental-autonomy'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { AutonomyDraftId } from '@moonweaveai/cantilune-experimental-autonomy'
 import { agentOf, boot, charter, turnToken } from '../../../autonomy/tests/harness.ts'
 import { WatchdogRunner } from '../../src/runner.ts'
 import { watchdogDomainSpec } from '../../src/schema.ts'

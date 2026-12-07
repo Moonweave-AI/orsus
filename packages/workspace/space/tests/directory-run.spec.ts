@@ -1,8 +1,8 @@
 /** A person's run of a directory agent reaches only the task's pages, and only while the run executes. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import SpaceRegistry, { type SpaceDirectoryAgent, type SpaceDirectoryRunHost } from '../src/index.ts'
 import { contentReferenceLink } from '../src/references.ts'

@@ -3,7 +3,7 @@ description: "目标树：带负责人和参与者的目标，以及取值跟随
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-objectives
+# @moonweaveai/cantilune-experimental-objectives
 
 [English](README.md) | 中文
 
@@ -31,7 +31,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-objectives'
+- name: '@moonweaveai/cantilune-experimental-objectives'
   config:
     refreshMinutes: 15
 ```

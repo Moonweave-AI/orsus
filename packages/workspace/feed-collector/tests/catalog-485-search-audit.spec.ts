@@ -1,5 +1,5 @@
 /** Audit tests verifying 100% search coverage across all 485 feedCatalog entries and anti-noise search gates. */
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { describe, expect, it, vi } from 'vitest'
 import { feedCatalog } from '../src/catalog.ts'
 import {

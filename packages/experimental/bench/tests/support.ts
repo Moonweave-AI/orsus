@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/dsh-experimental-environment'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Config as EnvironmentConfig, createEnvironmentPlugin } from '@moonweaveai/cantilune-experimental-environment'
 import { createFakeProvider, type FakeProviderHarness, type FakeProviderOptions } from '../../environment/tests/support.ts'
 import {
   BenchRunId,

@@ -1,11 +1,11 @@
 /** Live Session projection state with reconnect baselines. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Deque } from '@moonweaveai/dsh-deque'
+import { Deque } from '@moonweaveai/cantilune-deque'
 import type {
   Session, SessionId,
-} from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   SessionControlBaseline,
   SessionControlFrame,

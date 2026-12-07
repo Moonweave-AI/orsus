@@ -5,12 +5,12 @@ import {
 import {
   DisclosureRow, IconChevronRightOutlineRegular, StateDot,
   type DisclosureRowProps, type StateDotState,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionListState, SessionTarget } from '@moonweaveai/dsh-api-session-controller/client'
-import { shallowEqual } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionListState, SessionTarget } from '@moonweaveai/cantilune-api-session-controller/client'
+import { shallowEqual } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
 import type { WorkflowRunKey } from './locales.ts'
 import type {
   WorkflowRunMemberData, WorkflowRunPhaseData, WorkflowRunStatus,

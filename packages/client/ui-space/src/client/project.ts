@@ -1,6 +1,6 @@
 /** Durable links and transient, scope-owned project editor state. */
-import type { SpaceBodyValue } from '@moonweaveai/dsh-api-space-controller/types'
-import type { DataObject, DataVersion } from '@moonweaveai/dsh-data-tree/types'
+import type { SpaceBodyValue } from '@moonweaveai/cantilune-api-space-controller/types'
+import type { DataObject, DataVersion } from '@moonweaveai/cantilune-data-tree/types'
 
 /** A direct child returned by the authorized directory reader. */
 export interface ProjectEntry {

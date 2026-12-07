@@ -5,7 +5,7 @@
  * phase force-stops any ranges the service still owns. It has no config: every
  * disposition and limit arrives on the spec, so deployment-varying choices
  * stay with the caller's config (the bash executor's, the LSP host's, …).
- * @module @moonweaveai/dsh-subprocess-local
+ * @module @moonweaveai/cantilune-subprocess-local
  */
 
 import { constants } from 'node:fs'
@@ -16,15 +16,15 @@ import type { Duplex } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
 import type * as NodePty from 'node-pty'
 import type { IPtyForkOptions, IWindowsPtyForkOptions } from 'node-pty'
-import { createLazyRequire } from '@moonweaveai/dsh-lazy-require'
-import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@moonweaveai/dsh-subprocess'
+import { createLazyRequire } from '@moonweaveai/cantilune-lazy-require'
+import { SubprocessRuntime, SubprocessExecutableNotFoundError } from '@moonweaveai/cantilune-subprocess'
 import type {
   SubprocessHandle,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalEnvironment,
   SubprocessTerminalSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-subprocess'
 import {
   bindManagedProcess,
   childEnv,

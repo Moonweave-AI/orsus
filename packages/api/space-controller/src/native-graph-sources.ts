@@ -1,8 +1,8 @@
 /** Live review and project-execution metadata contributed by their existing owners. */
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ProjectGraphEdge, ProjectGraphEdgeId, ProjectGraphNodeId, ProjectGraphSourceNode } from '@moonweaveai/dsh-project-graph'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ProjectGraphEdge, ProjectGraphEdgeId, ProjectGraphNodeId, ProjectGraphSourceNode } from '@moonweaveai/cantilune-project-graph'
 
 /** Register summaries without copying evidence, findings, credentials or source content.
  * @param ctx - Host containing the current domain owners and graph service.

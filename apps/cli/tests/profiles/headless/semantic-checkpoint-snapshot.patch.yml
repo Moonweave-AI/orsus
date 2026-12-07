@@ -15,7 +15,7 @@
 
 - insert:
     - id: replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         file: !!js process.env.DSH_SNAPSHOT_FILE
         overrideFile: !!js process.env.DSH_SNAPSHOT_OVERRIDE

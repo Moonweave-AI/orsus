@@ -3,7 +3,7 @@ description: "Space 自动化引擎：触发器、条件，以及数据、智能
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-automations
+# @moonweaveai/cantilune-experimental-automations
 
 [English](README.md) | 中文
 
@@ -35,7 +35,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-automations'
+- name: '@moonweaveai/cantilune-experimental-automations'
   config:
     maxRulesPerScope: 100
 ```
@@ -143,7 +143,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 `schedule` 规则采用一种计时：`everyMinutes`（按纪元对齐）、`weekly`（星期集合加当天的分钟数，按 `utcOffsetMinutes`）或五段式 `cron` 表达式（按 `utcOffsetMinutes`）。纯函数 `nextFire`、`nextFires` 和 `firesBetween` 计算触发时间，并从 `/types` 导出，因此编辑器预览的时间与引擎使用的相同。引擎每 `scheduleTickSeconds` 检查一次，每个时段只触发一次；Host 停机期间错过的时段不会补发。
 
-`overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行，`queue`（默认）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`creatingRun(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/dsh-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
+`overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行，`queue`（默认）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`creatingRun(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/cantilune-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
 
 ### 存储
 

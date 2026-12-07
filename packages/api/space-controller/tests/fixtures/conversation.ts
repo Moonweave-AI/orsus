@@ -1,12 +1,12 @@
 /** Real private AI conversations, restored in a second profile process. */
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { installLlmReplay } from '@moonweaveai/dsh-llm-replay'
-import { pageMutationRevision } from '@moonweaveai/dsh-space'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { installLlmReplay } from '@moonweaveai/cantilune-llm-replay'
+import { pageMutationRevision } from '@moonweaveai/cantilune-space'
 import type {} from '../../src/index.ts'
 
 /** Profile plugin identity. */

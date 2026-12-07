@@ -1,14 +1,14 @@
 /**
  * Zotero connector (`ctx.zotero`): reads of the owner's Zotero library with `Last-Modified-Version` incremental sync, and
  * approval-bound writes. The API key comes from `ctx.credentials` on every request; every write is a `publish`-class action.
- * @module @moonweaveai/dsh-experimental-scholar/zotero
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-tools'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-tools'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveZoteroSpec } from './zotero/config.ts'
 import { zoteroKeyReader } from './zotero/credential.ts'
 import { ZoteroServiceImpl } from './zotero/service.ts'

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { api } from './space-api.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'

@@ -1,5 +1,5 @@
 /** Public native search and article detail for Chinese publishing sources. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { d03DocumentInputs } from './d03-documents.ts'
 import { doubanReadInputs } from './d03-douban.ts'
 import { jianshuSubscription } from './d03-jianshu.ts'

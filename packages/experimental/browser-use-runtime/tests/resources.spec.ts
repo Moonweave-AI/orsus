@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionResources } from '../src/index.ts'
 

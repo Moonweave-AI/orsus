@@ -3,23 +3,23 @@ import { join } from 'node:path'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
-import * as Domain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import DataTree from '@moonweaveai/dsh-data-tree'
-import ProjectGraph from '@moonweaveai/dsh-project-graph'
-import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
-import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SpaceController from '@moonweaveai/dsh-api-space-controller'
-import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as SessionTurnOutline from '@moonweaveai/dsh-session-turn-outline'
-import { titleProjectionDefinition } from '@moonweaveai/dsh-session-title'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
+import * as Domain from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import DataTree from '@moonweaveai/cantilune-data-tree'
+import ProjectGraph from '@moonweaveai/cantilune-project-graph'
+import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
+import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SpaceController from '@moonweaveai/cantilune-api-space-controller'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as SessionTurnOutline from '@moonweaveai/cantilune-session-turn-outline'
+import { titleProjectionDefinition } from '@moonweaveai/cantilune-session-title'
 import { createSessionTestController } from '../../../packages/api/session-controller/tests/test-remote.ts'
-import { freezeMessage, MessageId } from '@moonweaveai/dsh-llm'
+import { freezeMessage, MessageId } from '@moonweaveai/cantilune-llm'
 import { build } from 'vite'
 import { chromium } from 'playwright'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
@@ -93,7 +93,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { SpaceDocumentEditor } from ${source('ui-space/src/client/SpaceDocumentEditor.tsx')}
     import ${source('web/src/base.css')}
     import { SpaceDocumentBlock } from ${source('ui-space/src/client/SpaceDocumentBlocks.tsx')}
-    import { parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
+    import { parseContentReferenceLink } from '@moonweaveai/cantilune-space/references'
     import { parseProjectLink, projectLink, projectScope } from ${source('ui-space/src/client/project.ts')}
     import { SpaceScreenStore } from ${source('ui-space/src/client/store.ts')}
     import { createSpaceActions } from ${source('ui-space/src/client/space-actions.ts')}
@@ -190,7 +190,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     configFile: false,
     root: join(REPO_ROOT, 'apps/web'),
     logLevel: 'error',
-    resolve: { alias: { '@moonweaveai/dsh-space/references': join(REPO_ROOT, 'packages/workspace/space/src/references.ts') } },
+    resolve: { alias: { '@moonweaveai/cantilune-space/references': join(REPO_ROOT, 'packages/workspace/space/src/references.ts') } },
     plugins: [
       {
         name: 'space-project-parser-worker',

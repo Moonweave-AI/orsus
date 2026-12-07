@@ -4,8 +4,8 @@
  * The page owns the slot and passes the selected view with the database data.
  */
 
-import type {} from '@moonweaveai/dsh-client-ui-slots'
-import type { ActivityOrigin, ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, TeamMember, ViewRecord } from '@moonweaveai/dsh-space/types'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
+import type { ActivityOrigin, ActivityViewConfig, DatabaseRecord, PageRecord, SpaceSnapshot, TeamMember, ViewRecord } from '@moonweaveai/cantilune-space/types'
 
 /** A page below the database: a row, or a descendant of a row. */
 export type SpaceViewRow = PageRecord & { readonly id: string }
@@ -56,7 +56,7 @@ export interface SpaceActivityTimelineOwnerProps extends SpaceActivityContext {
   readonly openPage: (pageId: string) => void
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotMap {
     /**
      * Display of the selected saved view when the kind has a registered renderer

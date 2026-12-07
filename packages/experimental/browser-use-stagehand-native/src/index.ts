@@ -1,22 +1,22 @@
 /**
  * Stagehand browser tools with one native browser runtime per live Session.
- * @module @moonweaveai/dsh-experimental-browser-use-stagehand-native
+ * @module @moonweaveai/cantilune-experimental-browser-use-stagehand-native
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
-import { BrowserUseProviderName } from '@moonweaveai/dsh-browser-use/brand'
-import { SessionResources } from '@moonweaveai/dsh-experimental-browser-use-runtime'
-import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
+import { BrowserUseProviderName } from '@moonweaveai/cantilune-browser-use/brand'
+import { SessionResources } from '@moonweaveai/cantilune-experimental-browser-use-runtime'
+import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
 import { z } from 'zod'
 import { browserInputs, stagehandModelSchema, StagehandDrainError } from './native.ts'
 import type { BrowserMethod, NativeBrowserRuntime, StagehandModelConfig } from './native.ts'
 import { openBrowserWorker } from './worker-client.ts'
 import { launchChromium } from './launch.ts'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-browser-use'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-browser-use'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-tools'
 
 /** Cordis identity for the native Stagehand provider. */
 export const name = 'experimental-browser-use-stagehand-native'
@@ -190,7 +190,7 @@ function mountTools(ctx: Context, resources: SessionResources<BrowserResource>):
     })
     ctx.tools.register(toolDef)
     ctx.tools.attestEffect(toolDef, {
-      plugin: '@moonweaveai/dsh-experimental-browser-use-stagehand-native',
+      plugin: '@moonweaveai/cantilune-experimental-browser-use-stagehand-native',
       effect: readMethods.has(method) ? 'read' : 'write',
     })
   }

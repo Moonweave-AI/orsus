@@ -5,13 +5,13 @@
  * base. `web.searchProvider` and `web.fetchProvider` select them. A Session on the
  * Cantilune account route authenticates with the account token when the account
  * service allows the endpoint; every other request uses the configured key.
- * @module @moonweaveai/dsh-web-cantilune-api
+ * @module @moonweaveai/cantilune-web-cantilune-api
  */
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-agent'
-import type { Session } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-agent'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-web'
 import { CantiluneFetchApiProvider } from './fetch.ts'
 import { CANTILUNE_DEFAULT_COUNT, CANTILUNE_WEB_API_BASE_URL, CantiluneSearchApiProvider } from './search.ts'
 import { cantiluneWebAuth } from './transport.ts'

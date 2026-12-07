@@ -4,11 +4,11 @@
  * 1. An {@link InputValidator} that applies field aliases, value aliases, date/UTC-day coercion,
  *    entity-reference normalization, flat-or-nested patch envelopes, and strict unknown-key rejection;
  * 2. Machine-readable {@link ActionInputSchemaInfo} powering `workspace_schema` and self-healing `remediation`.
- * @module @moonweaveai/dsh-experimental-workspace-domain/schema-kit
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/schema-kit
  */
 
-import { parseEntityUri, scanEntityRefs } from '@moonweaveai/dsh-entity-ref/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { parseEntityUri, scanEntityRefs } from '@moonweaveai/cantilune-entity-ref/types'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { InputValidator } from './definition.ts'
 import type { ActionFieldSchemaInfo, ActionInputSchemaInfo, ActionRemediation } from './types.ts'
 
@@ -479,7 +479,7 @@ export const schemaKit = {
   },
 
   /**
-   * Entity identifier field that strips `dsh://<kind>/<id>`, `[[kind:id]]`, or shorthand prefixes down to canonical id.
+   * Entity identifier field that strips `cantilune://<kind>/<id>`, legacy `dsh://<kind>/<id>`, `[[kind:id]]`, or shorthand prefixes down to canonical id.
    * @param kind - optional expected entity kind.
    * @param opts - field aliases and description.
    * @returns semantic entity reference field.
@@ -491,7 +491,7 @@ export const schemaKit = {
         required: true,
         refKind: kind,
         aliases: opts.aliases,
-        description: opts.description ?? (kind === undefined ? 'Entity identifier or dsh:// URI.' : `${kind} id or dsh://${kind}/<id> URI.`),
+        description: opts.description ?? (kind === undefined ? 'Entity identifier or cantilune:// URI.' : `${kind} id or cantilune://${kind}/<id> URI.`),
         example: opts.example ?? (kind === undefined ? '<entity-id>' : `<${kind}-id>`),
       },
       (raw, fieldName) => {

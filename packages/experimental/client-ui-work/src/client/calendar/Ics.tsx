@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react'
 import { Copy, Download, TriangleAlert } from 'lucide-react'
-import { Dialog, QuietArea, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Dialog, QuietArea, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { useDo, useT, useWork, type Block } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 

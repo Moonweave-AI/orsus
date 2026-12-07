@@ -1,18 +1,18 @@
 import { chmod, mkdtemp, mkdir, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import * as AgentInstructions from '@moonweaveai/dsh-agent-instructions'
-import LlmRuntime, { createUserMessage, ToolCallId, type Message, type MessageSource, type StreamChunk } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId, SessionSeq, type SessionEvent, type SurfaceIntent, type UserMessage } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop, { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
-import { FileSystem, FsTargetKey, FsVersion } from '@moonweaveai/dsh-fs'
+import * as AgentInstructions from '@moonweaveai/cantilune-agent-instructions'
+import LlmRuntime, { createUserMessage, ToolCallId, type Message, type MessageSource, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId, SessionSeq, type SessionEvent, type SurfaceIntent, type UserMessage } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop, { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import { FileSystem, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -22,21 +22,21 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '@moonweaveai/dsh-fs'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import { resolveReadDeny } from '@moonweaveai/dsh-sandbox'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-fs'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import { resolveReadDeny } from '@moonweaveai/cantilune-sandbox'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
 import type {
   ToolExecution,
   ToolExecutionToken,
-} from '@moonweaveai/dsh-tools'
-import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+} from '@moonweaveai/cantilune-tools'
+import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
 import {
   discoverBaselineInstructionFiles,
   loadBaselineInstructions,
   renderAgentInstructions,
-} from '@moonweaveai/dsh-agent-instructions'
+} from '@moonweaveai/cantilune-agent-instructions'
 import {
   applyInstructionVersionUpdates,
   baselineInstructionState,
@@ -44,14 +44,14 @@ import {
   type InstructionVersionCache,
 } from '../src/state.ts'
 import { resolveConfig } from '../src/config.ts'
-import { AGENTS_GLOBAL_DIRECTORY, candidateScopeKey, renderInstructionChanges, renderAgentInstructionSet, USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE } from '../src/render.ts'
+import { AGENTS_GLOBAL_DIRECTORY, candidateScopeKey, renderInstructionChanges, renderAgentInstructionSet, scopeForDisplayPath, USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE } from '../src/render.ts'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
-} from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'downstream': { kind: 'downstream' } & ContextFormed
     'other': { kind: 'other' } & ContextFormed
@@ -80,6 +80,7 @@ let nextStubSession = 1
 // that root pin `DSH_AGENTS_HOME`; the rest read this absent root.
 const absentAgentsHome = await mkdtemp(join(tmpdir(), 'dsh-absent-agents-'))
 beforeEach(() => {
+  vi.stubEnv('CANTILUNE_AGENTS_HOME', absentAgentsHome)
   vi.stubEnv('DSH_AGENTS_HOME', absentAgentsHome)
 })
 afterAll(async () => {
@@ -110,11 +111,13 @@ async function write(path: string, content: string): Promise<void> {
  * @param home - absolute harness home that `$DSH_HOME` names.
  */
 function pinHarnessHome(home: string): void {
+  vi.stubEnv('CANTILUNE_HOME', home)
   vi.stubEnv('DSH_HOME', home)
 }
 
 /** Pin the shared agents root for the current test; the plugin resolves it from the process environment. */
 function pinAgentsHome(home: string): void {
+  vi.stubEnv('CANTILUNE_AGENTS_HOME', home)
   vi.stubEnv('DSH_AGENTS_HOME', home)
 }
 
@@ -407,7 +410,7 @@ describe('workspace context instruction discovery', () => {
       const files = await discoverBaselineInstructionFiles({ cwd })
 
       expect(files.map(file => file.displayPath)).toEqual([
-        '$DSH_HOME/AGENTS.md',
+        '$CANTILUNE_HOME/AGENTS.md',
         'AGENTS.md',
         'CLAUDE.md',
         join('packages', 'CLAUDE.md'),
@@ -694,6 +697,7 @@ describe('workspace context instruction discovery', () => {
     // the home dirs point at an empty dir so the default ~/.dsh holds no global
     // scope. Windows homedir() reads USERPROFILE (not HOME), so both must be
     // stubbed or a real ~/.dsh/AGENTS.md would otherwise leak in.
+    vi.stubEnv('CANTILUNE_HOME', '')
     vi.stubEnv('DSH_HOME', '')
     vi.stubEnv('HOME', emptyHome)
     if (process.platform === 'win32') vi.stubEnv('USERPROFILE', emptyHome)
@@ -726,7 +730,7 @@ describe('workspace context instruction discovery', () => {
       const files = await discoverBaselineInstructionFiles({ cwd: root, dshHome: ownerHome })
       const loaded = await loadBaselineInstructions({ cwd: root, dshHome: ownerHome, maxBytes: 65536 })
 
-      expect(files).toEqual([{ absolutePath: join(ownerHome, 'AGENTS.md'), displayPath: '$DSH_HOME/AGENTS.md' }])
+      expect(files).toEqual([{ absolutePath: join(ownerHome, 'AGENTS.md'), displayPath: '$CANTILUNE_HOME/AGENTS.md' }])
       expect(loaded?.text).toContain('owner-resolved rule')
       expect(loaded?.text).not.toContain('environment rule')
     } finally {
@@ -742,11 +746,12 @@ describe('workspace context instruction discovery', () => {
     const envHome = await tempRepo()
     try {
       await write(join(envHome, 'AGENTS.md'), 'env global rule')
+      vi.stubEnv('CANTILUNE_HOME', '')
       vi.stubEnv('DSH_HOME', envHome)
 
       const files = await discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files).toEqual([{ absolutePath: join(envHome, 'AGENTS.md'), displayPath: '$DSH_HOME/AGENTS.md' }])
+      expect(files).toEqual([{ absolutePath: join(envHome, 'AGENTS.md'), displayPath: '$CANTILUNE_HOME/AGENTS.md' }])
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
@@ -760,18 +765,29 @@ describe('workspace context instruction discovery', () => {
     const envAgents = await tempRepo()
     try {
       await write(join(envAgents, 'AGENTS.md'), 'env shared rule')
+      vi.stubEnv('CANTILUNE_AGENTS_HOME', '')
       vi.stubEnv('DSH_AGENTS_HOME', envAgents)
 
       pinHarnessHome(emptyHome)
       const files = await discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files).toEqual([{ absolutePath: join(envAgents, 'AGENTS.md'), displayPath: '$DSH_AGENTS_HOME/AGENTS.md' }])
+      expect(files).toEqual([{ absolutePath: join(envAgents, 'AGENTS.md'), displayPath: '$CANTILUNE_AGENTS_HOME/AGENTS.md' }])
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
       await rm(emptyHome, { recursive: true, force: true })
       await rm(envAgents, { recursive: true, force: true })
     }
+  })
+
+  it('recognizes both cantilune and legacy dsh user-global display paths', () => {
+    expect(scopeForDisplayPath('~/.cantilune/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('~/.dsh/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('$CANTILUNE_HOME/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('$DSH_HOME/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('~/.agents/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('$CANTILUNE_AGENTS_HOME/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
+    expect(scopeForDisplayPath('$DSH_AGENTS_HOME/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
   })
 
   it('loads both user-global roots with the harness home first', async () => {
@@ -788,8 +804,8 @@ describe('workspace context instruction discovery', () => {
       const loaded = await loadBaselineInstructions({ cwd: root, maxBytes: 65536 })
       const text = loaded?.text ?? ''
 
-      expect(text).toContain('Instructions from: $DSH_HOME/AGENTS.md\n\nharness home rule')
-      expect(text).toContain('Instructions from: $DSH_AGENTS_HOME/AGENTS.md\n\nshared agents rule')
+      expect(text).toContain('Instructions from: $CANTILUNE_HOME/AGENTS.md\n\nharness home rule')
+      expect(text).toContain('Instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md\n\nshared agents rule')
       expect(text.indexOf('harness home rule')).toBeLessThan(text.indexOf('shared agents rule'))
     } finally {
       vi.unstubAllEnvs()
@@ -807,11 +823,13 @@ describe('workspace context instruction discovery', () => {
 
       // A set environment variable would override the homedir default and
       // relabel the root, so both homes must fall back to the stubbed OS home.
+      vi.stubEnv('CANTILUNE_HOME', '')
       vi.stubEnv('DSH_HOME', '')
+      vi.stubEnv('CANTILUNE_AGENTS_HOME', '')
       vi.stubEnv('DSH_AGENTS_HOME', '')
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
       const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
 
       expect(files.map(file => file.displayPath)).toEqual(['~/.agents/AGENTS.md'])
@@ -831,10 +849,11 @@ describe('workspace context instruction discovery', () => {
       await write(join(home, '.dsh/AGENTS.md'), 'global default rule')
 
       // A set DSH_HOME would override the homedir default and relabel the home.
+      vi.stubEnv('CANTILUNE_HOME', '')
       vi.stubEnv('DSH_HOME', '')
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
       const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
 
       expect(files.map(file => file.displayPath)).toEqual(['~/.dsh/AGENTS.md'])
@@ -855,7 +874,7 @@ describe('workspace context instruction discovery', () => {
 
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
       pinHarnessHome('~/.dsh')
       const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
 
@@ -878,7 +897,7 @@ describe('workspace context instruction discovery', () => {
       pinHarnessHome(root)
       const files = await discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files).toEqual([{ absolutePath: join(root, 'AGENTS.md'), displayPath: '$DSH_HOME/AGENTS.md' }])
+      expect(files).toEqual([{ absolutePath: join(root, 'AGENTS.md'), displayPath: '$CANTILUNE_HOME/AGENTS.md' }])
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
@@ -1466,7 +1485,7 @@ describe('workspace context request injection', () => {
       const contexts = original.session.snapshotEvents().filter(event => event.type === 'user/message'
         && event.data.source.kind === 'agent-instructions')
       expect(contexts).toHaveLength(1)
-      expect(derivedText(original)).toContain('omitted $DSH_HOME/AGENTS.md')
+      expect(derivedText(original)).toContain('omitted $CANTILUNE_HOME/AGENTS.md')
       expect(derivedText(original)).not.toContain('global instruction')
       await syncAgentInstructions(ctx, original)
       await syncAgentInstructions(ctx, original)
@@ -2061,7 +2080,7 @@ describe('workspace context request injection', () => {
         kind: 'agent-instructions',
         changes: [{ action: 'remove', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE) }],
       })
-      expect(blocksText(pending?.content)).toContain('Instructions removed: $DSH_AGENTS_HOME/AGENTS.md')
+      expect(blocksText(pending?.content)).toContain('Instructions removed: $CANTILUNE_AGENTS_HOME/AGENTS.md')
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
@@ -2088,7 +2107,7 @@ describe('workspace context request injection', () => {
       await syncAgentInstructions(ctx, agent)
 
       const text = blocksText((await agentInstructionsOf(agent))?.content)
-      expect(text).toContain('Additional instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+      expect(text).toContain('Additional instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
       expect(text).toContain('These user-global instructions apply to all work.')
       expect(text).toContain('shared delta rule')
       expect(text).not.toContain(AGENTS_GLOBAL_DIRECTORY)
@@ -2127,7 +2146,7 @@ describe('workspace context request injection', () => {
         await composeBaselinePrefix(ctx, agent)
 
         expect(derivedText(agent).match(/shared global rule/g)).toHaveLength(1)
-        expect(derivedText(agent)).not.toContain('$DSH_AGENTS_HOME/AGENTS.md')
+        expect(derivedText(agent)).not.toContain('$CANTILUNE_AGENTS_HOME/AGENTS.md')
         await syncAgentInstructions(ctx, agent)
         expect(agent.inbox.nextStep.filter(message => message.source.kind === 'agent-instructions')).toEqual([])
 
@@ -2153,14 +2172,14 @@ describe('workspace context request injection', () => {
             {
               action: winner === 'edit' ? 'replace' : 'remove',
               scope: sk(USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE),
-              path: '$DSH_HOME/AGENTS.md',
+              path: '$CANTILUNE_HOME/AGENTS.md',
             },
-            { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$DSH_AGENTS_HOME/AGENTS.md' },
+            { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$CANTILUNE_AGENTS_HOME/AGENTS.md' },
           ],
         })
         const recoveredText = blocksText(pending[0]?.content)
-        expect(recoveredText).toContain(`${winner === 'edit' ? 'Updated instructions from:' : 'Instructions removed:'} $DSH_HOME/AGENTS.md`)
-        expect(recoveredText).toContain('Additional instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+        expect(recoveredText).toContain(`${winner === 'edit' ? 'Updated instructions from:' : 'Instructions removed:'} $CANTILUNE_HOME/AGENTS.md`)
+        expect(recoveredText).toContain('Additional instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
         expect(recoveredText).toContain('These user-global instructions apply to all work.')
         expect(recoveredText.match(/shared global rule/g)).toHaveLength(1)
         if (winner === 'edit') expect(recoveredText).toContain('new harness rule')
@@ -2228,8 +2247,8 @@ describe('workspace context request injection', () => {
           { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE) },
         ],
       })
-      expect(blocksText(recovered.content)).toContain('Updated instructions from: $DSH_HOME/AGENTS.md')
-      expect(blocksText(recovered.content)).toContain('Additional instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+      expect(blocksText(recovered.content)).toContain('Updated instructions from: $CANTILUNE_HOME/AGENTS.md')
+      expect(blocksText(recovered.content)).toContain('Additional instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
       expect(blocksText(recovered.content)).not.toContain('Additional instructions from: AGENTS.md')
       await appendAdditionalContexts(ctx, agent)
       await syncAgentInstructions(ctx, agent)
@@ -2257,7 +2276,7 @@ describe('workspace context request injection', () => {
       const agent = await stubAgent(root)
       const baseline = baselineInstructionState([{
         absolutePath: harnessPath,
-        displayPath: '$DSH_HOME/AGENTS.md',
+        displayPath: '$CANTILUNE_HOME/AGENTS.md',
         content: 'shared global rule',
         version: FsVersion('harness-v1'),
       }])
@@ -2288,8 +2307,8 @@ describe('workspace context request injection', () => {
       expect(recovered?.context.source).toMatchObject({
         kind: 'agent-instructions',
         changes: [
-          { action: 'replace', scope: sk(USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$DSH_HOME/AGENTS.md' },
-          { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$DSH_AGENTS_HOME/AGENTS.md' },
+          { action: 'replace', scope: sk(USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$CANTILUNE_HOME/AGENTS.md' },
+          { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$CANTILUNE_AGENTS_HOME/AGENTS.md' },
         ],
       })
       expect(blocksText(recovered?.context.content)).toContain('These user-global instructions apply to all work.')
@@ -2323,8 +2342,8 @@ describe('workspace context request injection', () => {
       await syncAgentInstructions(ctx, agent)
 
       const text = blocksText((await agentInstructionsOf(agent))?.content)
-      expect(text).toContain('Instructions removed: $DSH_HOME/AGENTS.md')
-      expect(text).toContain('Additional instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+      expect(text).toContain('Instructions removed: $CANTILUNE_HOME/AGENTS.md')
+      expect(text).toContain('Additional instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
       expect(text).toContain('shared global rule')
       expect(text).not.toContain('agents-global')
     } finally {
@@ -2401,8 +2420,8 @@ describe('workspace context request injection', () => {
         await mountAgentInstructionsPlugin(ctx, { maxBytes: 65536 })
         const agent = await stubAgent(root)
         await composeBaselinePrefix(ctx, agent)
-        expect(derivedText(agent)).toContain('Instructions from: $DSH_HOME/AGENTS.md')
-        expect(derivedText(agent)).toContain('Instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+        expect(derivedText(agent)).toContain('Instructions from: $CANTILUNE_HOME/AGENTS.md')
+        expect(derivedText(agent)).toContain('Instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
 
         if (formation === 'shared-edited') {
           fs.entries.set(sharedPath, { type: 'file', content: duplicateText, version: FsVersion('shared-v2') })
@@ -2414,9 +2433,9 @@ describe('workspace context request injection', () => {
         expect(removal.source.changes).toContainEqual({
           action: 'remove',
           scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE),
-          path: '$DSH_AGENTS_HOME/AGENTS.md',
+          path: '$CANTILUNE_AGENTS_HOME/AGENTS.md',
         })
-        expect(blocksText(removal.content)).toContain('Instructions removed: $DSH_AGENTS_HOME/AGENTS.md')
+        expect(blocksText(removal.content)).toContain('Instructions removed: $CANTILUNE_AGENTS_HOME/AGENTS.md')
         await appendAdditionalContexts(ctx, agent)
 
         fs.readTargets.length = 0
@@ -2437,13 +2456,13 @@ describe('workspace context request injection', () => {
             {
               action: winner === 'edit' ? 'replace' : 'remove',
               scope: sk(USER_GLOBAL_DIRECTORY, USER_GLOBAL_FILE),
-              path: '$DSH_HOME/AGENTS.md',
+              path: '$CANTILUNE_HOME/AGENTS.md',
             },
-            { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$DSH_AGENTS_HOME/AGENTS.md' },
+            { action: 'set', scope: sk(AGENTS_GLOBAL_DIRECTORY, USER_GLOBAL_FILE), path: '$CANTILUNE_AGENTS_HOME/AGENTS.md' },
           ],
         })
         const promotedText = blocksText(promotion.content)
-        expect(promotedText).toContain('Additional instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+        expect(promotedText).toContain('Additional instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
         expect(promotedText).toContain('These user-global instructions apply to all work.')
         expect(promotedText.match(/global rule B/g)).toHaveLength(1)
         expect(fs.readTargets.filter(path => path === sharedPath)).toHaveLength(1)
@@ -2892,8 +2911,8 @@ describe('workspace context request injection', () => {
 
       const text = derivedText(agent)
       expect(text.match(/shared global rule/g)).toHaveLength(1)
-      expect(text).toContain('Instructions from: $DSH_HOME/AGENTS.md')
-      expect(text).not.toContain('Instructions from: $DSH_AGENTS_HOME/AGENTS.md')
+      expect(text).toContain('Instructions from: $CANTILUNE_HOME/AGENTS.md')
+      expect(text).not.toContain('Instructions from: $CANTILUNE_AGENTS_HOME/AGENTS.md')
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
@@ -3493,7 +3512,7 @@ describe('workspace context request injection', () => {
       pinHarnessHome(home)
       const files = await discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files.map(file => file.displayPath)).toEqual(['$DSH_HOME/AGENTS.md'])
+      expect(files.map(file => file.displayPath)).toEqual(['$CANTILUNE_HOME/AGENTS.md'])
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })
@@ -3520,7 +3539,7 @@ describe('workspace context request injection', () => {
           },
         }
       })
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
       pinHarnessHome(home)
       await isolated.loadBaselineInstructions({ cwd: root, maxBytes: 65536 })
       observedStats.clear()
@@ -3556,7 +3575,7 @@ describe('workspace context request injection', () => {
           },
         }
       })
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
 
       pinHarnessHome(home)
       const rendered = await isolated.loadBaselineInstructions({ cwd: root, maxBytes: 65536 })
@@ -3595,7 +3614,7 @@ describe('workspace context request injection', () => {
           },
         }
       })
-      const isolated = await import('@moonweaveai/dsh-agent-instructions')
+      const isolated = await import('@moonweaveai/cantilune-agent-instructions')
 
       pinHarnessHome(home)
       await expect(isolated.loadBaselineInstructions({ cwd, maxBytes: 65536 }))

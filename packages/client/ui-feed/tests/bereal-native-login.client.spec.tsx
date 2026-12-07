@@ -3,14 +3,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedPage } from '../src/client/FeedPage.tsx'
 import { BeRealNativeLogin } from '../src/client/BeRealNativeLogin.tsx'
 import { en } from '../src/client/locales.ts'
 
-beforeEach(() => { vi.stubGlobal('location', new URL('dsh-app://app/')) })
+beforeEach(() => { vi.stubGlobal('location', new URL('cantilune-app://app/')) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const state = brandString<BeRealNativeAuthorizationState>('bereal.' + 'a'.repeat(43))
 const challenge: BeRealNativeAuthorization = { state, expiresAt: '2099-11-07T00:00:00Z', status: 'challenge',
@@ -37,7 +37,7 @@ function frame(): HTMLIFrameElement {
   return element
 }
 function signals(element: HTMLIFrameElement) {
-  window.dispatchEvent(new MessageEvent('message', { source: element.contentWindow, origin: 'dsh-app://bereal-widget',
+  window.dispatchEvent(new MessageEvent('message', { source: element.contentWindow, origin: 'cantilune-app://bereal-widget',
     data: { type: 'bereal-prelude', state, kind: 'signals', validation: '1b29db95-03e7-4ad7-862a-29004da0a3c6' } }))
 }
 async function requestCode(element: HTMLIFrameElement) {
@@ -53,7 +53,7 @@ it('waits for SDK proof, an explicit SMS request and OTP acceptance before publi
   await screen.findByTitle('BeReal verification widget')
   expect(m.begin).toHaveBeenCalledExactlyOnceWith('+33123456789', false)
   expect(frame().getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
-  expect(frame().getAttribute('src')).toBe(`dsh-app://bereal-widget/challenge?state=${state}`)
+  expect(frame().getAttribute('src')).toBe(`cantilune-app://bereal-widget/challenge?state=${state}`)
   expect(frame().getAttribute('src')).not.toContain('+33123456789')
   expect(screen.queryByLabelText('SMS code')).toBeNull()
   expect(screen.queryByLabelText(/token|blob|validation/i)).toBeNull()
@@ -77,8 +77,8 @@ it('rejects foreign source, wrong attempt, foreign origin and duplicate frame co
   const activeFrame = frame()
   const data = { type: 'bereal-prelude', state, kind: 'signals', validation: '1b29db95-03e7-4ad7-862a-29004da0a3c6' }
   await act(async () => {
-    window.dispatchEvent(new MessageEvent('message', { source: window, origin: 'dsh-app://bereal-widget', data }))
-    window.dispatchEvent(new MessageEvent('message', { source: activeFrame.contentWindow, origin: 'dsh-app://bereal-widget', data: { ...data, state: 'other' } }))
+    window.dispatchEvent(new MessageEvent('message', { source: window, origin: 'cantilune-app://bereal-widget', data }))
+    window.dispatchEvent(new MessageEvent('message', { source: activeFrame.contentWindow, origin: 'cantilune-app://bereal-widget', data: { ...data, state: 'other' } }))
     window.dispatchEvent(new MessageEvent('message', { source: activeFrame.contentWindow, origin: 'https://bere.al', data }))
   })
   expect(m.completeWidget).not.toHaveBeenCalled()

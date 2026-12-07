@@ -13,7 +13,7 @@
  * The image packer is this transform's only caller: it lowers every JavaScript
  * entry it packs and records `LOWERING_VERSION` in the image manifest, so the
  * worker wraps those bodies without carrying a compiler of its own.
- * @module @moonweaveai/dsh-experimental-webworker-runtime/src/compile/transform
+ * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/compile/transform
  */
 import { parse } from 'acorn'
 

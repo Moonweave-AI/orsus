@@ -1,13 +1,13 @@
 /** Registration of the `workload` view renderer and its dictionaries. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
 import { WorkloadView } from './WorkloadView.tsx'
 import { en, WORKLOAD_NS, zh, type SpaceWorkloadKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Space workload view copy. */
     'space-workload': SpaceWorkloadKey

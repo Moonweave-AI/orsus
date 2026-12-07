@@ -1,7 +1,7 @@
 /** Browser command service, with one keyboard adapter per plugin lifetime. */
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 import { ShortcutRegistry } from './registry.ts'
 import { detectEnvironment, installKeyboard } from './dom.ts'
 import { bindingIssue, initialShortcutConfig, normalizeBinding, overlappingBindings, presentBinding } from '../protocol.ts'

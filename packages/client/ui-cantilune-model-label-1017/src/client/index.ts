@@ -1,12 +1,12 @@
 /** Temporary 1017 badge for the two official Cantilune model routes. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-model-selection/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-model-selection/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { CantiluneModelLabel } from './CantiluneModelLabel.tsx'
 import { en, zh, type LabelKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The temporary model release badge. */
     'cantilune-model-label-1017': LabelKey

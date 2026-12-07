@@ -4,8 +4,8 @@
  * reviews in one session keep their own choices; the bucket ends with the
  * tab record's signal.
  */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/dsh-client-store'
-import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
+import type { TabId } from '@moonweaveai/cantilune-client-ui-dockkit'
 
 /** One review tab's choices. */
 export interface ReviewTabState {

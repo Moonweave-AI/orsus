@@ -1,5 +1,5 @@
 /** Read authorized room history through the owner's existing Element session. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, FeedUnavailableError, type FeedCommand, type FeedPageActor } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://app.element.io'

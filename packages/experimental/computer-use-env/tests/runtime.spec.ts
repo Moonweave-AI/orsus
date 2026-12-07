@@ -1,21 +1,21 @@
 /** Provider registration, the `cua` tool, Agent placement, and screenshot handling over fake services. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { brandString } from '@moonweaveai/dsh-brand'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
-import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import {
   InputLeaseController,
   SupervisedBrowserRegistry,
   type EnvironmentBinding,
   type EnvironmentId,
   type EnvironmentOwner,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import * as ComputerEnvironment from '../src/index.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 import { parseRequest } from '../src/session.ts'

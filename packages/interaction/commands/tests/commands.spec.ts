@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createScope } from '@moonweaveai/dsh-scope'
-import type { Scope } from '@moonweaveai/dsh-scope'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import CommandRuntime, { CommandDefinitionId, parseCommand, type CommandDefinition } from '@moonweaveai/dsh-commands'
-import { AttachmentStore } from '@moonweaveai/dsh-attachment'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import type { Scope } from '@moonweaveai/cantilune-scope'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import CommandRuntime, { CommandDefinitionId, parseCommand, type CommandDefinition } from '@moonweaveai/cantilune-commands'
+import { AttachmentStore } from '@moonweaveai/cantilune-attachment'
 
 function command(name: string, text = `ran:${name}`): CommandDefinition {
   return {

@@ -1,16 +1,16 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { ToolCallId } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
-import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
-import type WorkingDirectoryService from '@moonweaveai/dsh-working-directory'
+import LlmRuntime, { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
+import ToolRuntime, { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import { ResidentSessionUnbound, type ResidentCharterService, type ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
+import type WorkingDirectoryService from '@moonweaveai/cantilune-working-directory'
 import * as Autonomy from '../src/index.ts'
 import { AutonomyDraftId, type AutonomyActionRecord } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, boot, charter, mountCapOwners, mountPolicySeat, textOf, turnToken, type Host } from './harness.ts'
@@ -760,7 +760,7 @@ describe('MCP server allow list', () => {
       execute: () => { host.calls.push(name); return Promise.resolve('ran') },
     }
     host.ctx.tools.register(definition)
-    host.ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-mcp-resources', effect: 'read' })
+    host.ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-mcp-resources', effect: 'read' })
   }
 
   it('refuses a read-classified MCP tool whose server the charter does not list', async () => {
@@ -853,7 +853,7 @@ describe('MCP server allow list', () => {
     const rogueTool = registerMcpTool(host, 'rogue')
     const agent = mcpResident(host, ['files'], {
       levels: { read: 4, 'write-domain': 4, 'message-human': 4, workforce: 3, 'external-send': 4 },
-      pluginPermissions: { '@moonweaveai/dsh-mcp-resources': 'read', 'mcp:files': 'write' },
+      pluginPermissions: { '@moonweaveai/cantilune-mcp-resources': 'read', 'mcp:files': 'write' },
     })
     host.ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>({ kind: 'allow' }), { prepend: true })
     const resourceRes = await host.run(agent, 'read_mcp_resource', { server: 'rogue', uri: 'secret://doc' })
@@ -876,14 +876,14 @@ describe('MCP server allow list', () => {
     registerResourceRead(host, 'read_mcp_resource')
     const agent = mcpResident(host, ['files'], {
       levels: { read: 2 },
-      pluginPermissions: { '@moonweaveai/dsh-mcp-resources': 'read', 'mcp:files': 'read' },
+      pluginPermissions: { '@moonweaveai/cantilune-mcp-resources': 'read', 'mcp:files': 'read' },
     })
     host.ctx.on('approval/request', () => {
       const current = host.charters.get(agent.id)!
       host.charters.set(agent.id, {
         ...current,
         revision: current.revision + 1,
-        capabilities: capabilities([], { '@moonweaveai/dsh-mcp-resources': 'read' }),
+        capabilities: capabilities([], { '@moonweaveai/cantilune-mcp-resources': 'read' }),
       })
       return Promise.resolve<ApprovalOutcome>('allowed-once')
     })

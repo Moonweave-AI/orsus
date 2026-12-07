@@ -1,5 +1,5 @@
 /** Modification timestamps for specific publicly readable collaborative documents. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { ParsedFeedItem } from '../../types.ts'
 import { optionalRecord as record } from '../../value-readers.ts'

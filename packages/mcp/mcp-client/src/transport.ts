@@ -9,7 +9,7 @@
 import type { OAuthClientProvider, Transport } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { scrubbedParentEnv } from '@moonweaveai/dsh-subprocess'
+import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
 import type { Config } from './index.ts'
 
 /**

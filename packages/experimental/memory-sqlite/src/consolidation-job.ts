@@ -1,10 +1,10 @@
 /** Background-job ownership for one resident's nightly consolidation. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ConsolidationReport, ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import type { JobOutcome } from '@moonweaveai/dsh-jobs'
+import type { ConsolidationReport, ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import type { JobOutcome } from '@moonweaveai/cantilune-jobs'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     memoryConsolidation: 'memory-consolidation'
   }

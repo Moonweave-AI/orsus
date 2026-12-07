@@ -2,14 +2,14 @@
  * Systems pack (software and distributed systems): OpenTofu/Terraform JSON plan reviewer, OpenTelemetry trace
  * incident analyzer, sensitive deploy/publish action-class safety classifier, bundled engineering skills,
  * role and duty templates, and evaluation suite.
- * @module @moonweaveai/dsh-experimental-pack-systems
+ * @module @moonweaveai/cantilune-experimental-pack-systems
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
 import { Config, resolveConfig } from './config.ts'
 import { SystemsPackServiceImpl, type SystemsPackService } from './service.ts'
 import { loadBundledSystemsSkills } from './skills.ts'
@@ -64,9 +64,9 @@ export function apply(ctx: Context, config: Config): void {
       const iacTool = createIacPlanReviewTool(scope, service)
       const traceTool = createTraceAnalyzeTool(scope, service)
       yield scope.tools.register(iacTool)
-      yield scope.tools.attestEffect(iacTool, { plugin: '@moonweaveai/dsh-experimental-pack-systems', effect: 'read' })
+      yield scope.tools.attestEffect(iacTool, { plugin: '@moonweaveai/cantilune-experimental-pack-systems', effect: 'read' })
       yield scope.tools.register(traceTool)
-      yield scope.tools.attestEffect(traceTool, { plugin: '@moonweaveai/dsh-experimental-pack-systems', effect: 'read' })
+      yield scope.tools.attestEffect(traceTool, { plugin: '@moonweaveai/cantilune-experimental-pack-systems', effect: 'read' })
     }, 'pack-systems.tools')
   })
 

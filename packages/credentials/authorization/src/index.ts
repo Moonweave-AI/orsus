@@ -23,12 +23,12 @@
  * })
  * ```
  *
- * @module @moonweaveai/dsh-authorization
+ * @module @moonweaveai/cantilune-authorization
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { CredentialKey, CredentialRecord } from '@moonweaveai/dsh-credentials'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import type { CredentialKey, CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 import type {
   AuthorizationEntry, AuthorizationMethod, AuthorizationNotice, AuthorizationOutcome, AuthorizationPrompt,

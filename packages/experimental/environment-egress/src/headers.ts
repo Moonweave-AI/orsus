@@ -1,6 +1,6 @@
 /**
  * Hop-by-hop header filtering shared by the credential gateway and the plain HTTP forward proxy.
- * @module @moonweaveai/dsh-experimental-environment-egress/headers
+ * @module @moonweaveai/cantilune-experimental-environment-egress/headers
  */
 
 import type { IncomingHttpHeaders } from 'node:http'

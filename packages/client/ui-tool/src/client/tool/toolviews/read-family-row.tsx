@@ -7,8 +7,8 @@
 // row assembly lives here once instead of being copied per tool.
 
 import type { ReactNode } from 'react'
-import { IconBrowseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { IconBrowseOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 import { ToolRow, type ToolRowProps } from '../components/ToolRow.tsx'

@@ -3,7 +3,7 @@ kind: package-reference
 description: Message plugin configuration controls shared by Web and Desktop.
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-messages
+# @moonweaveai/cantilune-experimental-client-ui-messages
 
 English | [中文](README.zh.md)
 
@@ -21,7 +21,7 @@ This optional browser plugin contributes configuration controls to the message p
 <a id="composition"></a>
 ## Composition
 
-The optional [message bundle](../messages-profile/README.md) mounts this plugin alongside `@moonweaveai/dsh-experimental-messages`, whose row id is `messages`. The page registers for `@moonweaveai/dsh-experimental-messages-profile#messages` in `plugins.row.config`. It is withdrawn when this browser plugin unloads. Neither plugin is added to the shipped default composition.
+The optional [message bundle](../messages-profile/README.md) mounts this plugin alongside `@moonweaveai/cantilune-experimental-messages`, whose row id is `messages`. The page registers for `@moonweaveai/cantilune-experimental-messages-profile#messages` in `plugins.row.config`. It is withdrawn when this browser plugin unloads. Neither plugin is added to the shipped default composition.
 
 <a id="editing"></a>
 ## Editing

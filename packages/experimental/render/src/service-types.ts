@@ -1,14 +1,14 @@
 /**
  * Host-facing render interfaces: the execution world a render runs in and the `ctx.render` service contract.
  * These reference filesystem, subprocess, and agent types, so Client programs import `./types.ts` instead.
- * @module @moonweaveai/dsh-experimental-render/service-types
+ * @module @moonweaveai/cantilune-experimental-render/service-types
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { FileSystem } from '@moonweaveai/dsh-fs'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { FileSystem } from '@moonweaveai/cantilune-fs'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 import type { LookRequest, LookResult, RenderRequest, RenderResult, RenderSpec } from './types.ts'
 
 type EnvironmentBinding = NonNullable<ReturnType<Context['environmentBindings']['current']>>

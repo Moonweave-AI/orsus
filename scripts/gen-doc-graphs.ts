@@ -8,9 +8,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { projectCordisCatalog } from '@moonweaveai/dsh-typert-generator'
+import { projectCordisCatalog } from '@moonweaveai/cantilune-typert-generator'
 import { CORDIS_CATALOG_POLICY } from './gen-cordis-catalog.ts'
-import type { EventEntry, ServiceEntry } from '@moonweaveai/dsh-typert-generator'
+import type { EventEntry, ServiceEntry } from '@moonweaveai/cantilune-typert-generator'
 import {
   collectPackageGraph,
   escapeMermaidLabel as escLabel,

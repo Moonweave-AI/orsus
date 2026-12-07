@@ -1,6 +1,6 @@
 /** Shared fixtures for the unit specs: resolved settings over a fake engine, specs, and a temporary socket root. */
 import { mkdtemp, rm } from 'node:fs/promises'
-import { EnvironmentError, EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError, EnvironmentId, ImageRef, type EnvironmentSpec } from '@moonweaveai/cantilune-experimental-environment'
 import { expect } from 'vitest'
 import { Config, resolveDockerSpec, type ConfigInput, type DockerSpec, type HostFacts } from '../../src/index.ts'
 

@@ -3,25 +3,25 @@ import { render, cleanup } from '@testing-library/react'
 import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
 import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
 import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { CommandContribution, CommandUiContract } from '@moonweaveai/dsh-client-ui-commands/client'
-import type { ISession, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { CommandContribution, CommandUiContract } from '@moonweaveai/cantilune-client-ui-commands/client'
+import type { ISession, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionBehaviorOverrides } from '@moonweaveai/dsh-client-test-runtime'
+} from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionBehaviorOverrides } from '@moonweaveai/cantilune-client-test-runtime'
 import {
   apply, inject, type ComposerBarInjected, type ConversationInjected,
   type ConversationSessionHeaderInjected, type ConversationSessionInjected, type ViewTab,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 import { createConversationStore } from '../src/client/stores.ts'
 import type { SessionInputShell } from '../src/client/input/facade.ts'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -310,7 +310,7 @@ describe('Conversation inject API', () => {
     let removeCustom: (() => void) | undefined
     try {
       await b.runtime.flush()
-      localStorage.setItem(`dsh.conversation.${ROOT}`, JSON.stringify({
+      localStorage.setItem(`cantilune.conversation.${ROOT}`, JSON.stringify({
         draft: '', view: 'custom', viewRequest: null,
       }))
 

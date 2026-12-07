@@ -1,10 +1,10 @@
 /** Shared harness: a real Cordis context with the evidence ledger and the verify plugin over fake environment ports. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   Config,
   VerifyError,

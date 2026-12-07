@@ -4,8 +4,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ResidentId, pluginPermission } from '@moonweaveai/dsh-experimental-resident'
-import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
+import { ResidentId, pluginPermission } from '@moonweaveai/cantilune-experimental-resident'
+import { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox'
 import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
 import type { CreateAgentResult } from '../src/types.ts'
 import { boot, TODO } from './lifecycle-harness.ts'

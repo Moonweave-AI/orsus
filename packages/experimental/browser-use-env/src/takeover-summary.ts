@@ -6,10 +6,10 @@
  */
 
 import { posix } from 'node:path'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { diffWorkspace, listWorkspace, type WorkspaceListing } from '@moonweaveai/dsh-experimental-environment'
-import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { diffWorkspace, listWorkspace, type WorkspaceListing } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { Config } from './config.ts'
 import type { BrowserProbe, CookieFact, ProbeOpener } from './takeover-probe.ts'
 import type { BrowserEnvironmentService } from './index.ts'

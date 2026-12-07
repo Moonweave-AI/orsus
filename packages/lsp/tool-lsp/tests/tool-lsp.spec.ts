@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import Lsp, { LspProviderId, type LspProvider, type LspProviderQuery, type LspQueryResult } from '@moonweaveai/dsh-lsp'
-import * as ToolLsp from '@moonweaveai/dsh-tool-lsp'
-import { DEFAULT_LSP_TOOL_TIMEOUT_MS, LSP_PROMPT_TEXT } from '@moonweaveai/dsh-tool-lsp'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import Lsp, { LspProviderId, type LspProvider, type LspProviderQuery, type LspQueryResult } from '@moonweaveai/cantilune-lsp'
+import * as ToolLsp from '@moonweaveai/cantilune-tool-lsp'
+import { DEFAULT_LSP_TOOL_TIMEOUT_MS, LSP_PROMPT_TEXT } from '@moonweaveai/cantilune-tool-lsp'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 
 /** A scripted provider recording queries; `respond` yields the result or throws. */
 function stubProvider(

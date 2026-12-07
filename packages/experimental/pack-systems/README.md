@@ -3,7 +3,7 @@ description: "Domain pack systems (software and distributed systems): OpenTofu/T
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-systems
+# @moonweaveai/cantilune-experimental-pack-systems
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack systems equips software and distributed-systems agents with an OpenT
 
 ### When to choose it
 
-Choose this pack for software and distributed-systems engineering agents. Apply `cordis.patch.yml` (or mount `@moonweaveai/dsh-experimental-pack-systems` directly) in an agent profile; `ctx.systemsPack` mounts unconditionally and automatically wires `ctx.tools`, `ctx.autonomy`, `ctx.skills`, and `ctx.evidence` whenever those services are present. List `@moonweaveai/dsh-experimental-pack-systems/suite` in the `suites` configuration of `@moonweaveai/dsh-experimental-bench` to run the evaluation suite.
+Choose this pack for software and distributed-systems engineering agents. Apply `cordis.patch.yml` (or mount `@moonweaveai/cantilune-experimental-pack-systems` directly) in an agent profile; `ctx.systemsPack` mounts unconditionally and automatically wires `ctx.tools`, `ctx.autonomy`, `ctx.skills`, and `ctx.evidence` whenever those services are present. List `@moonweaveai/cantilune-experimental-pack-systems/suite` in the `suites` configuration of `@moonweaveai/cantilune-experimental-bench` to run the evaluation suite.
 
 ### Capability table
 
@@ -40,7 +40,7 @@ Choose this pack for software and distributed-systems engineering agents. Apply 
 | Model tools | `src/tools.ts` | `systems_review_iac_plan`, `systems_analyze_traces` |
 | Bundled skills | `skills/` | `architecture-design-doc`, `iac-plan-review`, `kind-cluster-bringup`, `trace-incident-analysis` |
 | Role and duty templates | `src/templates/roles.ts` | `systems-architect`, `site-reliability-engineer`; four charter-ready duty templates |
-| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/dsh-experimental-pack-systems` |
+| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/cantilune-experimental-pack-systems` |
 | System tools image | `image/Dockerfile` | `FROM ${PARENT_IMAGE}` with OpenTofu (`tofu`/`terraform`), `kubectl`, `kind`, `Helm`, `otelcol-contrib`, and `Grafana` |
 | Language toolchain | `pixi.toml` | Python 3.12, PyYAML, JSON Schema, pytest, OpenTelemetry Python SDK, Prometheus client |
 | Evaluation suite | `eval/`, `src/suite.ts` | six deterministic keyless fixture tasks covering SWE-bench Verified style unified-diff patches, IaC plan correctness, and OTel trace incident triage |

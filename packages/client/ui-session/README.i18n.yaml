@@ -5,27 +5,27 @@
 /:
   en: af287bddb3c67f95
   zh: 162d447352ac8366
-/moonweaveai-dsh-client-ui-session:
-  en: 69ff94578f995c43
-  zh: 9364ce31c1bf9672
-/moonweaveai-dsh-client-ui-session/summary:
+/moonweaveai-cantilune-client-ui-session:
+  en: eb96d9eee06b1ed1
+  zh: 7b206c9ca1c7e979
+/moonweaveai-cantilune-client-ui-session/summary:
   en: 539c6140c2ba6cd6
   zh: b45ec9cc41acd825
-/moonweaveai-dsh-client-ui-session/table-of-contents:
+/moonweaveai-cantilune-client-ui-session/table-of-contents:
   en: 12e1ffc25a2d6695
   zh: 321156dea1356e55
-/moonweaveai-dsh-client-ui-session/access-hooks:
+/moonweaveai-cantilune-client-ui-session/access-hooks:
   en: ea727319bd49dd1a
   zh: c740aeacb4ef6744
-/moonweaveai-dsh-client-ui-session/model-experience:
+/moonweaveai-cantilune-client-ui-session/model-experience:
   en: cb2d4451e8bf8520
   zh: 6d3adbb930d90c59
-/moonweaveai-dsh-client-ui-session/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-session/model-experience/kv-cache-effect:
   en: 209b4471032b0f9d
   zh: 6c2e39ac1dedf71c
-/moonweaveai-dsh-client-ui-session/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-session/known-limitations-and-deferred-work:
   en: 61ef65087e3d4ac8
   zh: 01b38db2957f9096
-/moonweaveai-dsh-client-ui-session/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-session/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

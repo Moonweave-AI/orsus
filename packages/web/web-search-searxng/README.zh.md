@@ -3,7 +3,7 @@ description: "ctx.web 的 SearXNG 搜索提供方：一次 JSON 搜索请求变�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-searxng
+# @moonweaveai/cantilune-web-search-searxng
 
 [English](README.md) | 中文
 
@@ -34,10 +34,10 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/cantilune-web'
   config:
     searchProvider: searxng
-- name: '@moonweaveai/dsh-web-search-searxng'
+- name: '@moonweaveai/cantilune-web-search-searxng'
 ```
 
 | 字段 | 默认 | 含义 |

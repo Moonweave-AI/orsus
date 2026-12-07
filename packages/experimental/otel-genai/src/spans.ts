@@ -1,11 +1,11 @@
 /**
  * Mapping of Session events to OpenTelemetry GenAI spans.
- * @module @moonweaveai/dsh-experimental-otel-genai/spans
+ * @module @moonweaveai/cantilune-experimental-otel-genai/spans
  */
 
 import { SpanKind, SpanStatusCode, trace, ROOT_CONTEXT, type Context as OtelContext, type Span, type Tracer } from '@opentelemetry/api'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 import { scrubCaptured } from './scrub.ts'
 
 /** Version of the OpenTelemetry GenAI semantic conventions whose attribute names the spans use. */

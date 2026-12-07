@@ -5,63 +5,63 @@
 /:
   en: 68ff17b596cbc6aa
   zh: 8c6f3d309403ba81
-/moonweaveai-dsh-headless:
-  en: 62e8c6e777a78c41
-  zh: 98ecdd68d6edbe98
-/moonweaveai-dsh-headless/summary:
+/moonweaveai-cantilune-headless:
+  en: e3adf1ce8d145e6d
+  zh: a24b2b283cddd3d5
+/moonweaveai-cantilune-headless/summary:
   en: 2c31f2cf129ed020
   zh: 2b34e3640b011475
-/moonweaveai-dsh-headless/table-of-contents:
+/moonweaveai-cantilune-headless/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-headless/use-this-package:
+/moonweaveai-cantilune-headless/use-this-package:
   en: 4447012f4c84100d
   zh: faf579ae9f04c096
-/moonweaveai-dsh-headless/use-this-package/running-a-one-shot-task:
-  en: e429e6326c682521
-  zh: 9992334427c214e9
-/moonweaveai-dsh-headless/use-this-package/credentials:
+/moonweaveai-cantilune-headless/use-this-package/running-a-one-shot-task:
+  en: 89f6fcc33659bf17
+  zh: 431ff62c0d54d838
+/moonweaveai-cantilune-headless/use-this-package/credentials:
   en: ca558c28cf783ad6
   zh: cf7f3340fc5de255
-/moonweaveai-dsh-headless/use-this-package/choosing-the-session-identity:
+/moonweaveai-cantilune-headless/use-this-package/choosing-the-session-identity:
   en: dbaa2fac63910a4c
   zh: 4fd5c17815ca444b
-/moonweaveai-dsh-headless/use-this-package/machine-readable-output:
-  en: 2804a96e88857b16
-  zh: fe20dc0fb9962785
-/moonweaveai-dsh-headless/use-this-package/when-to-use-it:
+/moonweaveai-cantilune-headless/use-this-package/machine-readable-output:
+  en: 1c9639212d0e94d5
+  zh: f5ca846ada49ae49
+/moonweaveai-cantilune-headless/use-this-package/when-to-use-it:
   en: 5262b93dcef0d489
   zh: 1638965b2aabcd38
-/moonweaveai-dsh-headless/use-this-package/help-and-task-errors:
+/moonweaveai-cantilune-headless/use-this-package/help-and-task-errors:
   en: ecd381558cf7b0e7
   zh: a351efbf4a1a2ac5
-/moonweaveai-dsh-headless/understand-the-implementation:
+/moonweaveai-cantilune-headless/understand-the-implementation:
   en: be1b73a6d0ee3902
   zh: bdba099685d68b27
-/moonweaveai-dsh-headless/understand-the-implementation/run-flow:
+/moonweaveai-cantilune-headless/understand-the-implementation/run-flow:
   en: 3729fbdc598637da
   zh: 254c6961b65b9e2b
-/moonweaveai-dsh-headless/understand-the-implementation/patch-surface-over-base:
+/moonweaveai-cantilune-headless/understand-the-implementation/patch-surface-over-base:
   en: a22752c052878579
   zh: 1e42c946d8673eeb
-/moonweaveai-dsh-headless/understand-the-implementation/exit-mapping:
-  en: c2466d3d8a26177a
-  zh: b75743bfa2e7723a
-/moonweaveai-dsh-headless/understand-the-implementation/source-map:
+/moonweaveai-cantilune-headless/understand-the-implementation/exit-mapping:
+  en: 4427389cf6ecdfb8
+  zh: 08fe1afef3c5e58d
+/moonweaveai-cantilune-headless/understand-the-implementation/source-map:
   en: d82278600e0efdbd
   zh: 0f546bdba164ef25
-/moonweaveai-dsh-headless/further-exploration:
+/moonweaveai-cantilune-headless/further-exploration:
   en: 5bf8e5253b6b4ab2
   zh: 7ad9c1f333935c2f
-/moonweaveai-dsh-headless/model-experience:
+/moonweaveai-cantilune-headless/model-experience:
   en: c5a0991833f64dd7
   zh: 46f9feb255778f11
-/moonweaveai-dsh-headless/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-headless/model-experience/kv-cache-effect:
   en: 0b0f74b412c7c6d8
   zh: 6e8f918d0c4bf342
-/moonweaveai-dsh-headless/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-headless/known-limitations-and-deferred-work:
   en: 3a6dc9666d852219
   zh: b764f203815e179e
-/moonweaveai-dsh-headless/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-headless/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

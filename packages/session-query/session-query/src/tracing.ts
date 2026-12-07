@@ -1,13 +1,13 @@
 /** One-shot session-lineage and event-relationship tracing helpers. */
 
-import { currentSessionMessageProjections } from '@moonweaveai/dsh-session-format-catalog/message-projections'
-import { foldSurface, isSurfaceEvent, snapshotSessionEvent } from '@moonweaveai/dsh-session'
+import { currentSessionMessageProjections } from '@moonweaveai/cantilune-session-format-catalog/message-projections'
+import { foldSurface, isSurfaceEvent, snapshotSessionEvent } from '@moonweaveai/cantilune-session'
 import type {
   SessionEvent,
   SessionId,
   SessionSeq,
   SurfaceEvent,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 import { SessionQueryError } from './config.ts'
 import type {
   SessionEventRecord,

@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   CapabilityCatalog, CapabilityInstallations, type CapabilityEntry, type CapabilityInstaller, type CapabilityInstalledData,
   type InstallApproval,

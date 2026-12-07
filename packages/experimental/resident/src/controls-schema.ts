@@ -1,10 +1,10 @@
 /**
  * Stored form of thread freezes: the record schema of the `thread_freezes` table.
- * @module @moonweaveai/dsh-experimental-resident/src/controls-schema
+ * @module @moonweaveai/cantilune-experimental-resident/src/controls-schema
  */
 
 import { z } from 'zod'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import type { ThreadFreezeRecord } from './controls-types.ts'
 import { ResidentId, TopicKey } from './types.ts'
 

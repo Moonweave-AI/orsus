@@ -5,7 +5,7 @@ import {
 } from '../src/environment-rules.ts'
 import { EnvironmentActivity, MAX_ACTIVITY_WINDOW_MINUTES } from '../src/environment-activity.ts'
 import type { WatchdogEnvironmentSample } from '../src/types.ts'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 
 const thresholds: EnvironmentThresholds = {
   cpuCores: 2, cpuSustainedSeconds: 120, diskMiB: 1000, crashLoopRestarts: 3, egressRequests: 50, egressDenied: 10, windowMinutes: 10,

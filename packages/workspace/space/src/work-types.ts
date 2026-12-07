@@ -1,7 +1,7 @@
 /**
  * Request and result types of the Space work surface: task keys, select-property options, activity records,
  * attempt control, and bulk task operations.
- * @module @moonweaveai/dsh-space/src/work-types
+ * @module @moonweaveai/cantilune-space/src/work-types
  */
 
 import type { AuditRecord } from './spec.ts'

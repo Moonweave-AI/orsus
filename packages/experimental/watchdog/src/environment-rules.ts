@@ -1,7 +1,7 @@
 /**
  * Watchdog rules over environment samples: runaway CPU or disk, crash loops, and egress floods.
  * Every function is pure; the runner supplies the observed rate and duration.
- * @module @moonweaveai/dsh-experimental-watchdog/environment-rules
+ * @module @moonweaveai/cantilune-experimental-watchdog/environment-rules
  */
 
 import type { TargetedRuleResult } from './rules.ts'

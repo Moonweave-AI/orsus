@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import CommandRuntime, { type CommandResult } from '@moonweaveai/dsh-commands'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import CommandRuntime, { type CommandResult } from '@moonweaveai/cantilune-commands'
 import {
   CompactionId,
   CompactionEngine,
@@ -11,9 +11,9 @@ import {
   type CompactionResult,
   type CompactionTrigger,
   type ManualCompactAgentContext,
-} from '@moonweaveai/dsh-compaction'
-import { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import * as commandCompact from '@moonweaveai/dsh-command-compact'
+} from '@moonweaveai/cantilune-compaction'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import * as commandCompact from '@moonweaveai/cantilune-command-compact'
 
 const COMPACTION_ID = CompactionId('command-compact-test')
 
@@ -153,7 +153,7 @@ function expectLastLifecycle(
   return runEvent.data.commandId
 }
 
-describe('@moonweaveai/dsh-command-compact registration', () => {
+describe('@moonweaveai/cantilune-command-compact registration', () => {
   it('registers one argument-free command with Loader-safe exports and disposes it', async () => {
     const test = await harness()
     expect(commandCompact.name).toBe('command-compact')
@@ -162,7 +162,7 @@ describe('@moonweaveai/dsh-command-compact registration', () => {
     const loader = Object.create(Loader.prototype) as Loader
     expect(loader.unwrapExports(commandCompact)).toBe(commandCompact)
     expect(test.ctx.commands.list(test.agent)).toContainEqual({
-      definitionId: '@moonweaveai/dsh-command-compact',
+      definitionId: '@moonweaveai/cantilune-command-compact',
       name: 'compact',
       description: 'Compact older conversation history',
     })

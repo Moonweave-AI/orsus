@@ -6,8 +6,8 @@
  * stream, and this module only wires them into `ctx.resources`.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-gateway/client'
-import type {} from '@moonweaveai/dsh-client-resources/client'
+import type {} from '@moonweaveai/cantilune-api-gateway/client'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
 import { ChangeFeed } from './change-feed.ts'
 import { createFileResourceProvider } from './provider.ts'
 

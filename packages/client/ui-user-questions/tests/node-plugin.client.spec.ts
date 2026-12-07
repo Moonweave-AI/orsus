@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import UserQuestionService from '@moonweaveai/dsh-user-questions'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import UserQuestionService from '@moonweaveai/cantilune-user-questions'
 import { apply } from '../src/index.ts'
 
 let ctx: Context | undefined

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { matchOrgResident, resolveSessionOrgResident, resolveSessionSwarmModeFromWorkspace } from '../src/org-bridge.ts'
 
 const hosts: Context[] = []

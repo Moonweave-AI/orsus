@@ -1,11 +1,11 @@
 /**
  * Role and duty templates for design residents: product designer and design-systems steward charters,
  * plus standing duties for DTCG token audits, visual QA review, and SVG/asset hygiene patrols.
- * @module @moonweaveai/dsh-experimental-pack-design/templates
+ * @module @moonweaveai/cantilune-experimental-pack-design/templates
  */
 
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { CharterDraft, DutyId, DutySpec, PageRef, ScopeRef } from '@moonweaveai/dsh-experimental-resident/types'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { CharterDraft, DutyId, DutySpec, PageRef, ScopeRef } from '@moonweaveai/cantilune-experimental-resident/types'
 import { DESIGN_SKILL_NAMES } from './skills.ts'
 
 /** Deployment-owned references required to instantiate a design role charter draft. */

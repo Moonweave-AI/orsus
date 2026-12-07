@@ -3,7 +3,7 @@ description: "Budget ledger and spending-rate breakers for resident, circle, and
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-budget
+# @moonweaveai/cantilune-experimental-budget
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose it to keep a durable micros ledger of resident model spend and to refuse 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-budget'
+- name: '@moonweaveai/cantilune-experimental-budget'
   config:
     breakerWindowMinutes: 15
 ```

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** The hierarchy bar and the side-peek panel over real registries and real sheets. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { bindSnapshotSelector } from '@moonweaveai/dsh-client-test-runtime'
-import { RightPanelContext, Sheet, type RightPanelHost } from '@moonweaveai/dsh-client-ui-primitives'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
+import { RightPanelContext, Sheet, type RightPanelHost } from '@moonweaveai/cantilune-client-ui-primitives'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'

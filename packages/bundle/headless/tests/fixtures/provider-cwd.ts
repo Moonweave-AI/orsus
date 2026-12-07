@@ -1,7 +1,7 @@
 /** Empty POSIX filesystem fixture whose execution coordinates differ from the Harness host. */
 import { posix } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { FileSystem, FsError, FsTargetKey, FsVersion, type FsTarget, type FsInfo } from '@moonweaveai/dsh-fs'
+import { FileSystem, FsError, FsTargetKey, FsVersion, type FsTarget, type FsInfo } from '@moonweaveai/cantilune-fs'
 import schema from '@moonweaveai/schemastery'
 
 /** Deployment coordinates for the deterministic provider. */

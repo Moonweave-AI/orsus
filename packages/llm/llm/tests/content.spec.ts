@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
-import type { AttachmentStore, ImageMediaType } from '@moonweaveai/dsh-attachment'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import type { AttachmentStore, ImageMediaType } from '@moonweaveai/cantilune-attachment'
 import {
   ToolCallId,
   contentHasFile,

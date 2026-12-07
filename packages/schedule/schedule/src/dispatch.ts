@@ -2,8 +2,8 @@
 
 import { createHash } from 'node:crypto'
 import { type Context, Service } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import {
   firstCronScheduleTarget, firstEveryScheduleTarget, parseCronInput,
   resolveCronOccurrence, resolveEveryOccurrence, ScheduleInputError, ScheduleLogError,

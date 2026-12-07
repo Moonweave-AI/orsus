@@ -1,7 +1,7 @@
 /** Surface history of the restricted maintenance turns that reuse one Session. */
 
-import { createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
-import type { Session } from '@moonweaveai/dsh-session'
+import { createUserMessage, type MessageSource } from '@moonweaveai/cantilune-llm'
+import type { Session } from '@moonweaveai/cantilune-session'
 
 /**
  * Replace every surface node after the system head with one logged marker, so a maintenance turn's request

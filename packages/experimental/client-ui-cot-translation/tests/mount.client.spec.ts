@@ -1,19 +1,19 @@
 /** The optional namespace and both UI contributions leave with the plugin. */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 import { expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { InjectParams, StoredEntry } from '@moonweaveai/dsh-client-ui-slots'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
-import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { InjectParams, StoredEntry } from '@moonweaveai/cantilune-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
+import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@moonweaveai/cantilune-typert-protocol'
 import type { CotTranslationPreferences, CotTranslationSnapshot } from '../src/preferences.ts'
 import type { TranslationBodyInjected } from '../src/client/TranslationBody.tsx'
 import type { TranslationFormInjected } from '../src/client/preferences-form.ts'
 import { inject, mountTranslation } from '../src/client/mount.ts'
 
-const contribution: TypertRemoteContribution = { package: '@moonweaveai/dsh-experimental-client-ui-cot-translation', descriptors: [] }
+const contribution: TypertRemoteContribution = { package: '@moonweaveai/cantilune-experimental-client-ui-cot-translation', descriptors: [] }
 const sourceSessionId = SessionId('reasoning-source')
 
 async function fixture(failure = false, preferences: CotTranslationPreferences = { provider: 'bing', targetLanguage: 'auto' }) {
@@ -103,7 +103,7 @@ it('registers translated reasoning and preferences, adopts accepted choices, and
     b.setCatalog({ maxTextChars: 12, availableProviders: ['bing', 'google'], preferences: { provider: 'bing', targetLanguage: 'ja' } })
     b.scope.publish({ value: { provider: 'bing', targetLanguage: 'ja' } })
     await vi.waitFor(() => { expect(body.hooks.preferences.getSnapshot()).toEqual({ provider: 'bing', targetLanguage: 'ja' }) })
-    expect(b.ctx.slots.entries('plugins.bundle.config')[0]?.options).toMatchObject({ key: '@moonweaveai/dsh-experimental-cot-translation-bundle' })
+    expect(b.ctx.slots.entries('plugins.bundle.config')[0]?.options).toMatchObject({ key: '@moonweaveai/cantilune-experimental-cot-translation-bundle' })
     expect(b.ctx.slots.entries('plugins.bundle.config')[0]!.inject!()).toHaveProperty('hooks.translationForm')
     const request = { text: 'original', provider: 'bing' as const, targetLanguage: 'ja' }, signal = new AbortController().signal
     expect(await body.translate(request, signal)).toBe('translated')
@@ -130,7 +130,7 @@ it.each(['limits', 'registration'])('rolls back the Remote when %s fails', async
 
 it('loads the browser entry through its generated optional Remote contribution', async () => {
   const b = await fixture()
-  vi.doMock('@moonweaveai/dsh-experimental-client-ui-cot-translation/remote', () => ({ default: contribution }))
+  vi.doMock('@moonweaveai/cantilune-experimental-client-ui-cot-translation/remote', () => ({ default: contribution }))
   try {
     const browser = await import('../src/client/index.ts')
     expect(browser.inject).toEqual(inject)
@@ -141,7 +141,7 @@ it('loads the browser entry through its generated optional Remote contribution',
     expect(b.unmount).toHaveBeenCalledOnce()
   } finally {
     await b.ctx.fiber.dispose()
-    vi.doUnmock('@moonweaveai/dsh-experimental-client-ui-cot-translation/remote')
+    vi.doUnmock('@moonweaveai/cantilune-experimental-client-ui-cot-translation/remote')
   }
 })
 

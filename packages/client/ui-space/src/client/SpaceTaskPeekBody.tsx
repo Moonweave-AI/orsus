@@ -1,8 +1,8 @@
 /** Side-peek body of one task: the shared task detail for the Space and viewer that opened it. */
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { SidePeekContext } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PeekOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { SidePeekContext } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PeekOwnerProps } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
 import { readSpaceTaskPeekId, spaceTask } from './task-peek.ts'
 import { SpaceExecutionOverlays } from './SpacePage.tsx'

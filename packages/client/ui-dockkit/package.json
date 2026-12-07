@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-dockkit",
+  "name": "@moonweaveai/cantilune-client-ui-dockkit",
   "description": "Docking layout kit: split-tree engine with invertible operations, and the React components that render and drive it (zero cordis)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -24,8 +24,8 @@
   "license": "MIT",
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react-dom": "^18.2.0",
     "react": "^18.2.0",

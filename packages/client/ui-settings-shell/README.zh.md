@@ -3,7 +3,7 @@ description: "dsh Web 客户端插件页上的终端执行器设置页：shell �
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-settings-shell
+# @moonweaveai/cantilune-client-ui-settings-shell
 
 [English](README.md) | 中文
 

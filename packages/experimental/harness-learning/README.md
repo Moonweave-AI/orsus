@@ -3,7 +3,7 @@ description: "Gated harness learning: mine failed or costly turns, negative feed
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-harness-learning
+# @moonweaveai/cantilune-experimental-harness-learning
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose this package when recurring tool failures, cost overruns, dismissed notif
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-harness-learning'
+- name: '@moonweaveai/cantilune-experimental-harness-learning'
   config:
     regressionTolerance: 0
     minEvalImprovement: 0.05
@@ -46,7 +46,7 @@ Choose this package when recurring tool failures, cost overruns, dismissed notif
 
 | Field | Default | Meaning |
 |---|---|---|
-| `traceThresholds` | `TraceConfig({})` | Deterministic trace grader thresholds shared with `@moonweaveai/dsh-experimental-bench`. |
+| `traceThresholds` | `TraceConfig({})` | Deterministic trace grader thresholds shared with `@moonweaveai/cantilune-experimental-bench`. |
 | `regressionTolerance` | `0` | Largest accepted pass-rate drop on the regression set; `0` requires zero regressed cases. |
 | `minEvalImprovement` | `0.05` | Smallest required pass-rate or score gain on the extracted eval set. |
 | `maxMinedIncidents` | `100` | Maximum incidents returned by one mining pass. |
@@ -64,7 +64,7 @@ An unknown config key, a half-set learner model route, a non-positive limit, or 
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-harness-learning'
+import type {} from '@moonweaveai/cantilune-experimental-harness-learning'
 
 declare const ctx: Context
 

@@ -1,6 +1,6 @@
 /** Host lookup of durable resident Session ownership for authorization. */
 
-import type { Session, SessionHeader, SessionId } from '@moonweaveai/dsh-session'
+import type { Session, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
 import type { ResidentId } from './types.ts'
 
 const MAX_ANCESTORS = 128

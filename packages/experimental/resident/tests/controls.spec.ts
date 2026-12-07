@@ -1,9 +1,9 @@
 /** Resident thread controls: persistent freezes, kept input, stale bindings, and editor-only release. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { ToolDefinition, ToolExecution, ToolExecutionToken } from '@moonweaveai/dsh-tools'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId, SessionUseDenied } from '@moonweaveai/dsh-session'
+import type { ToolDefinition, ToolExecution, ToolExecutionToken } from '@moonweaveai/cantilune-tools'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId, SessionUseDenied } from '@moonweaveai/cantilune-session'
 import {
   CharterApprovalRejected, CharterVerificationFailed, ResidentArchived, ResidentControlsClosed, ResidentId, ResidentNotFound,
   ResidentThreadFrozen, ThreadFreezeStale, ThreadNotFrozen, TopicKey,

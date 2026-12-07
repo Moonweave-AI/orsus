@@ -5,14 +5,14 @@
  * `dsh-web-search-cantilune`, so neither plugin depends on the other; the
  * `jscpd:ignore` regions mark those repeats
  * ([rationale](../../../../.agents/notes/implemented/feature/2026-10-15-cantilune-search-fetch-api.md)).
- * @module @moonweaveai/dsh-web-cantilune-api/transport
+ * @module @moonweaveai/cantilune-web-cantilune-api/transport
  */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent'
-import { credentialRef, type CredentialRef } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-cantilune-account'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { WebError } from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-agent'
+import { credentialRef, type CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-cantilune-account'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { WebError } from '@moonweaveai/cantilune-web'
 
 const ACCOUNT_PROVIDER = 'cantilune-account'
 const USER_AGENT = 'cantilune/0.0.1'

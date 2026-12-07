@@ -1,10 +1,10 @@
 /** Conversion of workspace store results and cache views into what the Goals page reads. */
-import type { EntityOf, KindView, StoreResult, StoreUndo } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityOf, KindView, StoreResult, StoreUndo } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { GoalFields } from './entity.ts'
 import type { GoalOutcome, GoalsView } from './Goals.tsx'
 import { reasonKey } from './model.ts'
 
-declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** The goal kind served by the Goals Host domain. */
     goal: GoalFields

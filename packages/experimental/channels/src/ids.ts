@@ -1,9 +1,9 @@
 /**
  * Branded identifiers and principal vocabulary of `ctx.channels`.
- * @module @moonweaveai/dsh-experimental-channels/ids
+ * @module @moonweaveai/cantilune-experimental-channels/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one conversation with one external counterpart on one adapter. */
 export type ChannelThreadId = Branded<'ChannelThreadId'>

@@ -1,12 +1,12 @@
 /**
  * MCP stdio server over a {@link ScholarService}: the read operations `search`, `lookup`, `openAccess`, `dailyPapers`, `venuePapers`,
  * `authorPapers`, and `citations`, for environments that hold no Host services. `arxivSource` is not served.
- * @module @moonweaveai/dsh-experimental-scholar/mcp-server
+ * @module @moonweaveai/cantilune-experimental-scholar/mcp-server
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { StdioServerTransport, serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { createMemoryCacheStore } from './cache.ts'

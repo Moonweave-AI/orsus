@@ -1,6 +1,6 @@
 /** Ordered preference writes and notices that survive the settings panel. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { ConfigForm } from '@moonweaveai/dsh-client-ui-settings/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
 
 /** Fields exposed by the Session-log plugin. */
 export interface UploadSettings {

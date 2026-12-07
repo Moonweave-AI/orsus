@@ -1,14 +1,14 @@
 /** Reconnect-safe Workspace baseline and increment producer. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Deque } from '@moonweaveai/dsh-deque'
-import type { DomainChanged } from '@moonweaveai/dsh-storage-domain'
-import type { Workspace, WorkspaceRecord } from '@moonweaveai/dsh-workspace'
+import { Deque } from '@moonweaveai/cantilune-deque'
+import type { DomainChanged } from '@moonweaveai/cantilune-storage-domain'
+import type { Workspace, WorkspaceRecord } from '@moonweaveai/cantilune-workspace'
 import {
   workspaceDomainState,
   workspaceRecord,
   WorkspaceId,
-} from '@moonweaveai/dsh-workspace'
+} from '@moonweaveai/cantilune-workspace'
 import type {
   WorkspaceBaseline,
   WorkspaceFollowFrame,

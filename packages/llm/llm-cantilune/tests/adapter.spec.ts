@@ -1,33 +1,33 @@
 /** HTTP lifecycle, routing and optional Cordis services under real composition. */
-import { installAccountTaskCancellation, type CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import type { AnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
+import { installAccountTaskCancellation, type CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import type { AnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, LoggerLevel, Service } from '@moonweaveai/cordis'
-import LocalAttachments from '@moonweaveai/dsh-attachment-local'
-import AgentRegistry, { installModelSelection } from '@moonweaveai/dsh-agent'
-import type { Agent, ModelSelectionRef } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
+import LocalAttachments from '@moonweaveai/cantilune-attachment-local'
+import AgentRegistry, { installModelSelection } from '@moonweaveai/cantilune-agent'
+import type { Agent, ModelSelectionRef } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Message } from '@moonweaveai/dsh-llm'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import LocalCredentials from '@moonweaveai/dsh-credentials-local'
+import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Message } from '@moonweaveai/cantilune-llm'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import LocalCredentials from '@moonweaveai/cantilune-credentials-local'
 import { profileComposition } from '../../../settings/settings/tests/profile-composition.ts'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
 import { CantiluneAdapter } from '../src/adapter.ts'
 import { object } from '../src/replay.ts'
 import { CantiluneFileStore } from '../src/file-store.ts'
-import * as Messages from '@moonweaveai/dsh-llm-cantilune-api-key'
-import * as AccountProvider from '@moonweaveai/dsh-llm-cantilune-account'
+import * as Messages from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import * as AccountProvider from '@moonweaveai/cantilune-llm-cantilune-account'
 import { adapter, assemble, chunks, MODEL, options, prepareExtensions, server, sse, textEvents, user, sourceModuleLoader } from './helpers.ts'
 
 const cleanup: (() => Promise<unknown>)[] = []
@@ -57,7 +57,7 @@ async function send(agent: Agent, text: string) {
   expect(agent.session.snapshotEvents().at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'completed' } } })
 }
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'saved-notice': { kind: 'saved-notice' }
   }
@@ -262,7 +262,7 @@ describe('direct Messages HTTP', () => {
       resolveAuth: () => Promise.resolve({ headers: { 'x-api-key': 'fixture-key' },
         onRequestError: async () => { throw new Error('credential storage unavailable') },
       }),
-      resolveUserId: () => 'fixture-user' as import('@moonweaveai/dsh-anonymous-user-id').AnonymousUserId,
+      resolveUserId: () => 'fixture-user' as import('@moonweaveai/cantilune-anonymous-user-id').AnonymousUserId,
       prepareExtensions,
     })
     await expect(chunks(llm.stream(options()))).rejects.toMatchObject({ code: 'AUTH', failure: { status: 401 } })
@@ -310,11 +310,11 @@ describe('Cordis provider composition', () => {
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-llm', LlmRuntime], ['@moonweaveai/dsh-llm-cantilune-api-key', Messages], ['@moonweaveai/dsh-llm-cantilune-account', AccountProvider],
-      ['@moonweaveai/dsh-credentials-local', LocalCredentials],
-      ['@moonweaveai/dsh-agent', AgentRegistry], ['@moonweaveai/dsh-agent-loop', AgentLoop],
-      ['@moonweaveai/dsh-session', SessionStore], ['@moonweaveai/dsh-session-projection', SessionProjectionRegistry],
-      ['@moonweaveai/dsh-system-prompt', SystemPrompt], ['@moonweaveai/dsh-tools', ToolRuntime],
+      ['@moonweaveai/cantilune-llm', LlmRuntime], ['@moonweaveai/cantilune-llm-cantilune-api-key', Messages], ['@moonweaveai/cantilune-llm-cantilune-account', AccountProvider],
+      ['@moonweaveai/cantilune-credentials-local', LocalCredentials],
+      ['@moonweaveai/cantilune-agent', AgentRegistry], ['@moonweaveai/cantilune-agent-loop', AgentLoop],
+      ['@moonweaveai/cantilune-session', SessionStore], ['@moonweaveai/cantilune-session-projection', SessionProjectionRegistry],
+      ['@moonweaveai/cantilune-system-prompt', SystemPrompt], ['@moonweaveai/cantilune-tools', ToolRuntime],
     ])
     // The importer supplies source modules while Loader still owns configuration and effects.
     for (const name of modules.keys()) {

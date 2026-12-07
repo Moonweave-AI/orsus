@@ -1,11 +1,11 @@
 /**
  * Vocabulary of the trace graders: event references, typed findings per grader, and the ports through which the
  * graders read data that no Session event carries.
- * @module @moonweaveai/dsh-experimental-bench/traces/types
+ * @module @moonweaveai/cantilune-experimental-bench/traces/types
  */
 
-import type { FeedbackVerdict } from '@moonweaveai/dsh-experimental-intervention/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { FeedbackVerdict } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 
 /** Name of one deterministic trace grader. */
 export type TraceGrader = 'loop' | 'repeated-failure' | 'cost' | 'approvals' | 'interruption' | 'silent-ticks'

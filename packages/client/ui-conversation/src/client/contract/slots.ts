@@ -1,21 +1,21 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import type { SessionSnapshot } from '@moonweaveai/dsh-api-session-controller/client'
-import type { FileUploadReceiptId } from '@moonweaveai/dsh-client-file-upload/client'
-import type { ImageLightboxLabels } from '@moonweaveai/dsh-client-ui-primitives'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import type { SessionSnapshot } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { FileUploadReceiptId } from '@moonweaveai/cantilune-client-file-upload/client'
+import type { ImageLightboxLabels } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
 import type {
   MaybeSnapshotSelectorHook, ObservableSnapshot, SnapshotSelectorHook,
-} from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-client-store'
 import type {
   FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotHookFactory,
-} from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionPendingInteraction } from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+} from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionPendingInteraction } from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 import type { ComposerBlock } from './composer-blocks.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
 import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
@@ -186,7 +186,7 @@ export type ConversationHeaderMenuOpenState = readonly [open: boolean, setOpen: 
 /** Hook returning the header Session menu's open-state pair so entries can dismiss the menu after acting. */
 export type UseConversationHeaderMenuOpenState = () => ConversationHeaderMenuOpenState
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
     'conversation.user.text': {

@@ -6,18 +6,18 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import {
   ConversationNodeAssembler, type ConversationLocationDataSource, type ConversationLocationDataStore,
   type ConversationMatch, type ConversationNodeDefinition, type ConversationStartMatch,
   type ConversationTimelineSnapshot, type ConversationTurnDataMap,
   type ConversationViewDefinition, type ConversationViewNode, type ToolResultNode, type TurnLocation,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionLiveEventEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
-import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionLiveEventEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/cantilune-schedule/client'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import { ScheduleTurnCard, type ScheduleTurnCardProps } from '../src/client/ScheduleTurnCard.tsx'
 import { zoneLabel } from '../src/client/schedule-format.ts'
 import {

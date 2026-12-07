@@ -1,9 +1,9 @@
 /**
  * Intervention vocabulary: requests, decisions, stored records, context ports, and the service interface.
- * @module @moonweaveai/dsh-experimental-intervention/types
+ * @module @moonweaveai/cantilune-experimental-intervention/types
  */
 
-import type { HeartbeatWindow, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { HeartbeatWindow, PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { FeedbackVerdict, InterventionClass, NotificationId } from './ids.ts'
 
 export type { FeedbackVerdict, InterventionClass, NotificationId }

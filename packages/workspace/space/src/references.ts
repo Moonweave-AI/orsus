@@ -1,6 +1,6 @@
 /**
  * Portable page, project, and conversation links, plus legacy prose page links.
- * @module @moonweaveai/dsh-space/src/references
+ * @module @moonweaveai/cantilune-space/src/references
  */
 
 import { z } from 'zod'

@@ -5,78 +5,78 @@
 /:
   en: a4a75d423f70c4de
   zh: a60816274b877a80
-/moonweaveai-dsh-subagent-fork-in-process:
-  en: 026a5f2c965608e4
-  zh: da23366d36a75432
-/moonweaveai-dsh-subagent-fork-in-process/summary:
+/moonweaveai-cantilune-subagent-fork-in-process:
+  en: 95a92c0b8f3348c4
+  zh: b514d6a484619206
+/moonweaveai-cantilune-subagent-fork-in-process/summary:
   en: 97309f84ffe50ba9
   zh: ce4121b0823b7c7f
-/moonweaveai-dsh-subagent-fork-in-process/table-of-contents:
+/moonweaveai-cantilune-subagent-fork-in-process/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-subagent-fork-in-process/use-this-package:
+/moonweaveai-cantilune-subagent-fork-in-process/use-this-package:
   en: 71affc798c840594
   zh: 258a2932c3c04841
-/moonweaveai-dsh-subagent-fork-in-process/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-subagent-fork-in-process/use-this-package/when-to-choose-it:
   en: 05090df7cc302c6a
   zh: bd988019ba062e0a
-/moonweaveai-dsh-subagent-fork-in-process/use-this-package/seed-boundary:
+/moonweaveai-cantilune-subagent-fork-in-process/use-this-package/seed-boundary:
   en: f4dfd1ce652f019b
   zh: 9bb75239491f07cc
-/moonweaveai-dsh-subagent-fork-in-process/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-subagent-fork-in-process/use-this-package/minimal-configuration:
   en: 28b14feef71eafc1
   zh: f1361658b0c0e958
-/moonweaveai-dsh-subagent-fork-in-process/use-this-package/what-a-fork-delegation-does:
+/moonweaveai-cantilune-subagent-fork-in-process/use-this-package/what-a-fork-delegation-does:
   en: 461063deda821a1b
   zh: 18d2d41d64884f22
-/moonweaveai-dsh-subagent-fork-in-process/understand-the-implementation:
+/moonweaveai-cantilune-subagent-fork-in-process/understand-the-implementation:
   en: 6a0fe4b9cc780aaa
   zh: 50cd69ceb8296827
-/moonweaveai-dsh-subagent-fork-in-process/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-subagent-fork-in-process/understand-the-implementation/design-concept:
   en: 49c8725fee5330ed
   zh: 9050680f2011820a
-/moonweaveai-dsh-subagent-fork-in-process/understand-the-implementation/source-map:
+/moonweaveai-cantilune-subagent-fork-in-process/understand-the-implementation/source-map:
   en: f1f45255fd9f71c1
   zh: 9a3f016b8fe9754a
-/moonweaveai-dsh-subagent-fork-in-process/understand-the-implementation/run-flow:
+/moonweaveai-cantilune-subagent-fork-in-process/understand-the-implementation/run-flow:
   en: cca92ec964b4314b
   zh: edd8ecd4b59dbe8f
-/moonweaveai-dsh-subagent-fork-in-process/understand-the-implementation/lifecycle-binding:
+/moonweaveai-cantilune-subagent-fork-in-process/understand-the-implementation/lifecycle-binding:
   en: 8dad0155ed1b32d2
   zh: f4d82d5ede03c4d7
-/moonweaveai-dsh-subagent-fork-in-process/further-exploration:
+/moonweaveai-cantilune-subagent-fork-in-process/further-exploration:
   en: ca725c4cc8425925
   zh: d91835e8a119b97b
-/moonweaveai-dsh-subagent-fork-in-process/model-experience:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/child-agent-history-and-envelope:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/child-agent-history-and-envelope:
   en: 91a5bd22001586e9
   zh: 456e5bf20881a70d
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/what-the-model-sees:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/what-the-model-sees:
   en: d4d51c5937bab67c
   zh: e7c07b5a38d68d8e
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/token-effect:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/token-effect:
   en: 19b588baaa87126b
   zh: 7010e93bbe7d71ba
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/kv-cache-effect:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/kv-cache-effect:
   en: 1e8f8bbab3052b39
   zh: 1efff4da78d60ef9
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/parent-tool-result-indirectly:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/parent-tool-result-indirectly:
   en: 75d061c2151624a7
   zh: 71e58e020b60ff90
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/what-the-model-sees:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/what-the-model-sees:
   en: 54d10ba4da6cdece
   zh: bb9cb4d685098483
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/token-effect:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/token-effect:
   en: 8c81bab3c5d6a38a
   zh: 44c798432a4bfdfb
-/moonweaveai-dsh-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/kv-cache-effect:
+/moonweaveai-cantilune-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: 3d6bc05b9eadfbc2
-/moonweaveai-dsh-subagent-fork-in-process/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-subagent-fork-in-process/known-limitations-and-deferred-work:
   en: 193d3fea02c7ec47
   zh: 8a616bcfb97a99c1
-/moonweaveai-dsh-subagent-fork-in-process/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-subagent-fork-in-process/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

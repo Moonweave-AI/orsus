@@ -1,16 +1,16 @@
 /**
  * The workspace domain engine: registries, authority, approval replay, activity, undo, and the change stream.
- * @module @moonweaveai/dsh-experimental-workspace-domain/service
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/service
  */
 
 import { randomUUID } from 'node:crypto'
-import { formatEntityUri } from '@moonweaveai/dsh-entity-ref/types'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
-import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/dsh-space'
-import type { TeamActivity } from '@moonweaveai/dsh-space/types'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import { formatEntityUri } from '@moonweaveai/cantilune-entity-ref/types'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/cantilune-space'
+import type { TeamActivity } from '@moonweaveai/cantilune-space/types'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { EntityBacklinkGraph } from './backlinks.ts'
 import { executeWorkspaceBatch, storedBatchInverseSchema, WORKSPACE_BATCH_INVERSE_OPERATION, type StoredBatchInverse } from './batch.ts'
 import type {

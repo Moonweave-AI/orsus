@@ -5,11 +5,11 @@ import { pathToFileURL } from 'node:url'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
-import type { ApprovalService } from '@moonweaveai/dsh-user-approval'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { DutyService } from '@moonweaveai/cantilune-experimental-duty'
+import type { ApprovalService } from '@moonweaveai/cantilune-user-approval'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Connectors from '../src/index.ts'
 import * as GoogleModule from '../src/google.ts'
@@ -63,7 +63,7 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
   const transports = new FakeTransports()
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@moonweaveai/dsh-experimental-connectors'",
+    "- name: '@moonweaveai/cantilune-experimental-connectors'",
     '  config:',
     '    listener: true',
     '    listenPort: 0',
@@ -72,10 +72,10 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
   ].join('\n'))
 
   const modules = new Map<string, object>([
-    ['@moonweaveai/dsh-experimental-connectors', Connectors],
-    ['@moonweaveai/dsh-experimental-connectors/google', GoogleModule],
-    ['@moonweaveai/dsh-experimental-connectors/microsoft', MicrosoftModule],
-    ['@moonweaveai/dsh-experimental-connectors/imap-caldav', ImapCaldavModule],
+    ['@moonweaveai/cantilune-experimental-connectors', Connectors],
+    ['@moonweaveai/cantilune-experimental-connectors/google', GoogleModule],
+    ['@moonweaveai/cantilune-experimental-connectors/microsoft', MicrosoftModule],
+    ['@moonweaveai/cantilune-experimental-connectors/imap-caldav', ImapCaldavModule],
   ])
   context = new Context()
   context.baseUrl = `${pathToFileURL(root).href}/`
@@ -109,7 +109,7 @@ async function compose(accounts: (base: string) => string[]): Promise<Compositio
 }
 
 const google = (base: string): string[] => [
-  "- name: '@moonweaveai/dsh-experimental-connectors/google'",
+  "- name: '@moonweaveai/cantilune-experimental-connectors/google'",
   '  config:',
   '    enabled: true',
   '    instance: g1',
@@ -124,7 +124,7 @@ const google = (base: string): string[] => [
 ]
 
 const microsoft = (base: string): string[] => [
-  "- name: '@moonweaveai/dsh-experimental-connectors/microsoft'",
+  "- name: '@moonweaveai/cantilune-experimental-connectors/microsoft'",
   '  config:',
   '    enabled: true',
   '    instance: m1',
@@ -136,7 +136,7 @@ const microsoft = (base: string): string[] => [
 ]
 
 const imap = [
-  "- name: '@moonweaveai/dsh-experimental-connectors/imap-caldav'",
+  "- name: '@moonweaveai/cantilune-experimental-connectors/imap-caldav'",
   '  config:',
   '    enabled: true',
   '    instance: i1',
@@ -175,14 +175,14 @@ describe('real Loader composition', () => {
   })
 
   it('leaves a connector disabled unless it is enabled, registering nothing', { timeout: 60_000 }, async () => {
-    const { ctx } = await compose(() => ['google', 'microsoft', 'imap-caldav'].flatMap(module => [`- name: '@moonweaveai/dsh-experimental-connectors/${module}'`, '  config:', `    instance: unused-${module}`]))
+    const { ctx } = await compose(() => ['google', 'microsoft', 'imap-caldav'].flatMap(module => [`- name: '@moonweaveai/cantilune-experimental-connectors/${module}'`, '  config:', `    instance: unused-${module}`]))
     expect(ctx.connectors.list()).toEqual([])
   })
 
   it('fails loud at load for an enabled connector without its required settings', { timeout: 60_000 }, async () => {
-    const { ctx } = await compose(() => ["- name: '@moonweaveai/dsh-experimental-connectors/google'", '  config:', '    enabled: true', '    instance: g1'])
+    const { ctx } = await compose(() => ["- name: '@moonweaveai/cantilune-experimental-connectors/google'", '  config:', '    enabled: true', '    instance: g1'])
     expect(ctx.connectors.list()).toEqual([])
     const failed = [...ctx.loader.entries()].filter(entry => entry.fiber?.state === FiberState.FAILED).map(entry => entry.options.name)
-    expect(failed).toEqual(['@moonweaveai/dsh-experimental-connectors/google'])
+    expect(failed).toEqual(['@moonweaveai/cantilune-experimental-connectors/google'])
   })
 })

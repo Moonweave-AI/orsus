@@ -47,9 +47,9 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'web-search-searxng')).toBeDefined()
     expect(rows.find(row => row.id === 'web-fetch-http')).toBeDefined()
     expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/dsh-subagent-codex')
-    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/dsh-subagent-claude-code')
-    expect(manifest.dependencies).toHaveProperty('@moonweaveai/dsh-web-fetch-http')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-codex')
+    expect(manifest.dependencies).not.toHaveProperty('@moonweaveai/cantilune-subagent-claude-code')
+    expect(manifest.dependencies).toHaveProperty('@moonweaveai/cantilune-web-fetch-http')
   })
 
   it('gates each shell stack by platform with a symmetric disabled expression', () => {

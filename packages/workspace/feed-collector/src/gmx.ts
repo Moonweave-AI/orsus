@@ -1,7 +1,7 @@
 /** Read-only IMAP for fixed mailbox providers. App passwords stay in Host credentials. */
 import { randomUUID } from 'node:crypto'
 import { connect as connectTls } from 'node:tls'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import PostalMime, { decodeWords } from 'postal-mime'
 import { FeedAccountError } from './account-errors.ts'
 import { readableAlertText } from './mail-text.ts'

@@ -3,7 +3,7 @@ description: "Canonical Session-log ratings, categories, and notes for finalized
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-message-feedback
+# @moonweaveai/cantilune-message-feedback
 
 English | [中文](README.zh.md)
 

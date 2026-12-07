@@ -2,11 +2,11 @@
  * Action-class safety classifier for the systems pack: classifies `apply`, `deploy`, and `push` tool and shell
  * invocations (`terraform apply`, `tofu apply`, `kubectl apply`, `helm upgrade`/`install`, `git push`, container
  * image pushes, etc.) into the sensitive Stage 2 action classes (`deploy` and `publish`) defined in
- * `@moonweaveai/dsh-experimental-autonomy`.
- * @module @moonweaveai/dsh-experimental-pack-systems/safety/classifier
+ * `@moonweaveai/cantilune-experimental-autonomy`.
+ * @module @moonweaveai/cantilune-experimental-pack-systems/safety/classifier
  */
 
-import type { ActionClassification, ClassifierCall } from '@moonweaveai/dsh-experimental-autonomy'
+import type { ActionClassification, ClassifierCall } from '@moonweaveai/cantilune-experimental-autonomy'
 import type { ResolvedConfig } from '../config.ts'
 
 /** Registered name of the IaC plan review model tool. */

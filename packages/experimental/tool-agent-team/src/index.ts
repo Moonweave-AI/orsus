@@ -2,18 +2,18 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { TeamTaskId } from '@moonweaveai/dsh-experimental-agent-team'
-import type { ResolvedOrgResident, ResolvedSessionSwarmMode, SwarmWaveTaskInput, TeamMemberView } from '@moonweaveai/dsh-experimental-agent-team'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { InferValue, ToolDefinition, ValueSchemaSpec } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { TeamTaskId } from '@moonweaveai/cantilune-experimental-agent-team'
+import type { ResolvedOrgResident, ResolvedSessionSwarmMode, SwarmWaveTaskInput, TeamMemberView } from '@moonweaveai/cantilune-experimental-agent-team'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { InferValue, ToolDefinition, ValueSchemaSpec } from '@moonweaveai/cantilune-tools'
 
 /** Cordis plugin name. */
 export const name = 'tool-agent-team'
 /** Services required by the Team tool plugin. */
 export const inject = ['agents', 'agentTeams', 'tools', 'systemPrompt']
 
-const PLUGIN_ID = '@moonweaveai/dsh-experimental-tool-agent-team'
+const PLUGIN_ID = '@moonweaveai/cantilune-experimental-tool-agent-team'
 
 /** Tool routing configuration. */
 export interface Config {

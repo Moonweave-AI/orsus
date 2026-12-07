@@ -2,12 +2,12 @@
  * Browser-facing subagent prompt and interrupt request validation plus the
  * stable prompt failure codes returned by the Remote surface.
  *
- * @module @moonweaveai/dsh-subagent
+ * @module @moonweaveai/cantilune-subagent
  */
 
-import { AttachmentError } from '@moonweaveai/dsh-attachment'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { AttachmentError } from '@moonweaveai/cantilune-attachment'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { z } from 'zod'
 import { SubagentError } from './error.ts'
 

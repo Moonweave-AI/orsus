@@ -1,15 +1,15 @@
 /** Takeover state: start and return seam, tool gate, timeout, release, and the logged events. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { Context, type Events } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock, type FakeClock, MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock, type FakeClock, MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { bootAuditInbox } from '../../human-inbox/tests/audit-harness.ts'
 import { Config } from '../src/config.ts'
 import type { ViewId } from '../src/types.ts'
 import { EnvironmentTakeover, takeoverView } from '../src/takeover.ts'
-import type { ToolDispatchExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import type { EnvironmentChangedData } from '@moonweaveai/dsh-experimental-environment'
+import type { ToolDispatchExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { EnvironmentChangedData } from '@moonweaveai/cantilune-experimental-environment'
 import { agentOf, bindingsOf, eid, environmentsOf, fakeOf, provideRequestContext, sid, type FakeAgent, type Place } from './support/helpers.ts'
 
 const RAN = fakeOf<ToolExecutionResult>({ isError: false, value: 'ran' })

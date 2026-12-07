@@ -1,6 +1,6 @@
 /**
  * Pure request-projection geometry shared by model routes and provider-side
- * request pricing. @module @moonweaveai/dsh-attachment/request-projection
+ * request pricing. @module @moonweaveai/cantilune-attachment/request-projection
  */
 
 /** Integer width and height of one projected image. */

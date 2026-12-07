@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Context, LoggerLevel } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import type { CantiluneLlmApiExtensionRequest } from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { SessionId } from '@moonweaveai/dsh-session'
-import * as Cantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import type { CantiluneLlmApiExtensionRequest } from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import * as Cantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { adapter, assemble, options, sse, textEvents } from './helpers.ts'
 
-declare module '@moonweaveai/dsh-cantilune-llm-api-extensions' {
+declare module '@moonweaveai/cantilune-cantilune-llm-api-extensions' {
   interface CantiluneLlmApiExtensionMap {
     dsh_messages_test: { value: string }
   }

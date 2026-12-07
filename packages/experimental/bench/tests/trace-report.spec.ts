@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { NotificationRecord } from '@moonweaveai/dsh-experimental-intervention/types'
+import type { NotificationRecord } from '@moonweaveai/cantilune-experimental-intervention/types'
 import {
   BenchError, BenchRunId, defineRubricSuite, interventionFeedback, parseRubric, reportRunTraces, sessionQueryReader, TraceConfig,
   type BenchSuite, type BenchTask, type TraceSessionSource,

@@ -4,10 +4,10 @@ import { queryObjects } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { type RawData } from 'ws'
 import { Context, symbols } from '@moonweaveai/cordis'
-import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/dsh-client-connection'
-import WebServer from '@moonweaveai/dsh-host-webserver'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type { AppReady } from '@moonweaveai/dsh-cmdline'
+import { apply as applyConnection, inject as connectionInject } from '@moonweaveai/cantilune-client-connection'
+import WebServer from '@moonweaveai/cantilune-host-webserver'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { AppReady } from '@moonweaveai/cantilune-cmdline'
 import {
   Remote,
   remoteErrorOf,
@@ -19,11 +19,11 @@ import {
   type TypertContextMap,
   type TypertContextWire,
   RemoteError,
-} from '@moonweaveai/dsh-typert-protocol'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
-import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
+} from '@moonweaveai/cantilune-typert-protocol'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'fixture/rejected': { readonly retryable: boolean }
     'fixture/broken': { readonly count: bigint }
@@ -36,7 +36,7 @@ import TypertGatewayService, {
   type TypertRemoteEventDispatch,
   type TypertRemoteEventInvocation,
   type TypertRemoteEventOutcome,
-} from '@moonweaveai/dsh-api-gateway'
+} from '@moonweaveai/cantilune-api-gateway'
 import { z } from 'zod'
 import type {
   RemoteEventClientId,

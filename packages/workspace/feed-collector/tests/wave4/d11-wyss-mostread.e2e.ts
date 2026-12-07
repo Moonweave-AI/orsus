@@ -1,7 +1,7 @@
 /** Live Wyss Institute annual board selection and exact retained article read. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 

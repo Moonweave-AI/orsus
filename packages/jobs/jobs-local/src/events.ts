@@ -1,14 +1,14 @@
 /**
  * Event routing for the local registry: subscriptions file by filter, and
  * every commit dispatches once to each matching listener with containment.
- * @module @moonweaveai/dsh-jobs-local/events
+ * @module @moonweaveai/cantilune-jobs-local/events
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { AnonymousEntries, ScopedLayers, scopeOf } from '@moonweaveai/dsh-scope'
-import type { ScopeLayer } from '@moonweaveai/dsh-scope'
-import type { JobEvent, JobEventFilter, JobEventListener } from '@moonweaveai/dsh-jobs'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { AnonymousEntries, ScopedLayers, scopeOf } from '@moonweaveai/cantilune-scope'
+import type { ScopeLayer } from '@moonweaveai/cantilune-scope'
+import type { JobEvent, JobEventFilter, JobEventListener } from '@moonweaveai/cantilune-jobs'
 
 /** One registered listener and the filter it declared. */
 interface Subscription {

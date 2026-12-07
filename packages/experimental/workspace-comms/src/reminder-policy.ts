@@ -1,12 +1,12 @@
 /**
  * Authority over the sender and recipients of Schedule reminders that a signed-in member sets over RPC.
- * @module @moonweaveai/dsh-experimental-workspace-comms/reminder-policy
+ * @module @moonweaveai/cantilune-experimental-workspace-comms/reminder-policy
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-schedule'
-import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import type {} from '@moonweaveai/cantilune-schedule'
+import type {} from '@moonweaveai/cantilune-space'
 
 /**
  * Register a Schedule reminder policy while `schedule`, `verifiedSpaceMember` and `spaceRegistry` are all mounted.

@@ -1,7 +1,7 @@
 /** Generic unary RPC contracts shared by the Host and Client Connection halves. */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { PeerScope, Principal } from '@moonweaveai/dsh-typert-protocol'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { PeerScope, Principal } from '@moonweaveai/cantilune-typert-protocol'
 
 /** Construction options for an in-process Peer. */
 export interface PeerOptions {

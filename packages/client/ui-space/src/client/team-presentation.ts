@@ -1,5 +1,5 @@
 /** Localized task states, configured models, and durable Teams activity facts. */
-import type { TeamActivity, TeamTask } from '@moonweaveai/dsh-space/types'
+import type { TeamActivity, TeamTask } from '@moonweaveai/cantilune-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'

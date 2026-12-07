@@ -1,9 +1,9 @@
 /** Public feed collection for authenticated Cantilune clients. */
 import { Service, type Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { Remote, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
 import z from '@moonweaveai/schemastery'
-import { DEFAULT_USER_AGENT, HttpFetchProvider, requestAlternatePublicGet } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT, HttpFetchProvider, requestAlternatePublicGet } from '@moonweaveai/cantilune-web-fetch-http'
 import { FeedAccountError } from './account-errors.ts'
 import { AppleNewsCacheError, AppleNewsCachedChannelAccount, createAppleNewsCacheSystem, appleNewsChannelId,
   type AppleNewsCachedChannelProvider } from './apple-news-cache-provider.ts'

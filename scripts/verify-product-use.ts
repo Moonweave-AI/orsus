@@ -79,15 +79,17 @@ export function verifyProductUse(
     const manifest = JSON.parse(readFileSync(resolve(root, path), 'utf8')) as {
       name: string
       exports?: Record<string, unknown>
+      cantilune?: { bundle?: DshBundleManifest; client?: unknown }
       dsh?: { bundle?: DshBundleManifest; client?: unknown }
     }
     if (typeof manifest.name !== 'string' || manifest.name === '') throw new Error(`${path}: missing package name`)
     if (packages.has(manifest.name)) throw new Error(`${path}: duplicate package name ${manifest.name}`)
     const remote = manifest.exports?.['./remote']
-    const pkg: Package = { directory: dirname(path), name: manifest.name, client: manifest.dsh?.client !== undefined,
+    const meta = manifest.cantilune ?? manifest.dsh
+    const pkg: Package = { directory: dirname(path), name: manifest.name, client: meta?.client !== undefined,
       generatedRemote: isRecord(remote) && remote.default === './lib/typert.remote-client.js'
         && remote.types === './lib/typert.remote-client.d.ts',
-      ...(manifest.dsh?.bundle === undefined ? {} : { bundle: manifest.dsh.bundle }) }
+      ...(meta?.bundle === undefined ? {} : { bundle: meta.bundle }) }
     packages.set(pkg.name, pkg)
     directories.set(resolve(root, pkg.directory), pkg)
   }
@@ -155,7 +157,7 @@ export function verifyProductUse(
     if (target !== undefined) scanSource(target, reach)
     else if (pkg !== undefined && !/\.(?:json|css|svg|ya?ml)$/.test(specifier)) {
       failures.push(`${display(from)}: ${specifier} does not resolve to workspace source; add a tsconfig.base.json paths mapping`)
-    } else if (pkg === undefined && specifier.startsWith('@moonweaveai/dsh-')) {
+    } else if (pkg === undefined && specifier.startsWith('@moonweaveai/cantilune-')) {
       failures.push(`${display(from)}: unknown workspace package ${specifier}`)
     }
   }

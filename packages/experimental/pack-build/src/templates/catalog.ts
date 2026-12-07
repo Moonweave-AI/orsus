@@ -1,6 +1,6 @@
 /**
  * Built-in role and duty templates for the build domain pack: CAD Engineer, BIM Coordinator, and Structural Analyst.
- * @module @moonweaveai/dsh-experimental-pack-build/templates/catalog
+ * @module @moonweaveai/cantilune-experimental-pack-build/templates/catalog
  */
 
 import { BUILD_NEVER_ACTIONS } from '../safety/guard.ts'

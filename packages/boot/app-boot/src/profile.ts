@@ -18,7 +18,7 @@
  * profile directory. Pnpm-managed entries in the profile's `node_modules`
  * resolve first. The runtime resolution supplies packages carried by the
  * installation and selected bundles to Node's ESM and CommonJS resolvers.
- * @module @moonweaveai/dsh-app-boot/profile
+ * @module @moonweaveai/cantilune-app-boot/profile
  */
 
 import { createRequire } from 'node:module'
@@ -27,8 +27,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { load as parseYaml } from 'js-yaml'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
-import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import type { DshBundleManifest, DshPackageManifest } from '@moonweaveai/dsh-package-manifest'
+import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import type { DshBundleManifest, DshPackageManifest } from '@moonweaveai/cantilune-package-manifest'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
@@ -179,25 +179,25 @@ export function resolveProfileDir(name: string, home: string = resolveDshHome())
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
   acp: {
-    bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-acp-app'],
+    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-acp-app'],
   },
   web: {
-    bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app'],
+    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'],
   },
   headless: {
-    bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-headless'],
+    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-headless'],
   },
   sdk: {
-    bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-sdk-app'],
+    bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-sdk-app'],
   },
   'sdk-minimal': {
-    bundles: ['@moonweaveai/dsh-sdk-minimal'],
+    bundles: ['@moonweaveai/cantilune-sdk-minimal'],
   },
 }
 
 /** Installation-owned bundle tuples normalized to the shipped template. */
 const INSTALLATION_OWNED_PROFILE_TUPLES: Record<string, readonly string[]> = {
-  headless: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app', '@moonweaveai/dsh-headless'],
+  headless: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app', '@moonweaveai/cantilune-headless'],
 }
 
 /**
@@ -207,11 +207,11 @@ const INSTALLATION_OWNED_PROFILE_TUPLES: Record<string, readonly string[]> = {
 const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   // The Web composition mounts Schedule itself
   // ([upgrade guide](../../../../docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md)).
-  '@moonweaveai/dsh-experimental-schedule-bundle',
+  '@moonweaveai/cantilune-experimental-schedule-bundle',
 ])
 
 /** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
-export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/dsh-base']
+export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/cantilune-base']
 
 /**
  * The bundles the dsh installation ships for a person to switch on: each a
@@ -222,19 +222,19 @@ export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/dsh-bas
  * [admission](../../../../.agents/notes/implemented/architecture/2026-09-21-experimental-capabilities-as-optional-bundles.md)).
  */
 export const OPTIONAL_BUNDLES: readonly string[] = [
-  '@moonweaveai/dsh-experimental-session-search',
-  '@moonweaveai/dsh-experimental-ralph-bundle',
-  '@moonweaveai/dsh-experimental-terminal-bundle',
-  '@moonweaveai/dsh-experimental-badge-skill-bundle',
-  '@moonweaveai/dsh-experimental-session-titles-bundle',
-  '@moonweaveai/dsh-experimental-agent-team-profile',
-  '@moonweaveai/dsh-experimental-voice-input-bundle',
-  '@moonweaveai/dsh-experimental-cot-translation-bundle',
-  '@moonweaveai/dsh-experimental-auto-review',
-  '@moonweaveai/dsh-experimental-inspector-profile',
-  '@moonweaveai/dsh-experimental-messages-profile',
-  '@moonweaveai/dsh-experimental-plugin-market-bundle',
-  '@moonweaveai/dsh-experimental-tool-worktree',
+  '@moonweaveai/cantilune-experimental-session-search',
+  '@moonweaveai/cantilune-experimental-ralph-bundle',
+  '@moonweaveai/cantilune-experimental-terminal-bundle',
+  '@moonweaveai/cantilune-experimental-badge-skill-bundle',
+  '@moonweaveai/cantilune-experimental-session-titles-bundle',
+  '@moonweaveai/cantilune-experimental-agent-team-profile',
+  '@moonweaveai/cantilune-experimental-voice-input-bundle',
+  '@moonweaveai/cantilune-experimental-cot-translation-bundle',
+  '@moonweaveai/cantilune-experimental-auto-review',
+  '@moonweaveai/cantilune-experimental-inspector-profile',
+  '@moonweaveai/cantilune-experimental-messages-profile',
+  '@moonweaveai/cantilune-experimental-plugin-market-bundle',
+  '@moonweaveai/cantilune-experimental-tool-worktree',
 ]
 
 const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
@@ -272,7 +272,7 @@ export function initProfile(
       name: `dsh-profile-${basename(dir)}`,
       private: true,
       dependencies: {},
-      dsh: { profile: { bundles: [...bundles] } },
+      cantilune: { profile: { bundles: [...bundles] } },
     }
     writeFileSync(manifestPath, JSON.stringify(manifest, undefined, 2) + '\n')
   }
@@ -636,19 +636,34 @@ export function writeProfileManifest(dir: string, manifest: ProfileManifest): vo
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, undefined, 2) + '\n')
 }
 
+/** Normalize legacy `@moonweaveai/dsh` / `@moonweaveai/dsh-*` bundle names to `@moonweaveai/cantilune*`. */
+function normalizeLegacyBundleName(name: string): string {
+  if (name === '@moonweaveai/dsh') return '@moonweaveai/cantilune'
+  if (name.startsWith('@moonweaveai/dsh-')) return `@moonweaveai/cantilune-${name.slice('@moonweaveai/dsh-'.length)}`
+  return name
+}
+
+/** Read persisted profile bundles from `cantilune.profile.bundles` or legacy `dsh.profile.bundles`, normalizing legacy names. */
+function readProfileBundles(manifest: ProfileManifest): string[] | undefined {
+  const bundles = (manifest.cantilune ?? manifest.dsh)?.profile?.bundles
+  return bundles?.map(normalizeLegacyBundleName)
+}
+
 /** Return whether two bundle lists have the same values in the same order. */
 function sameBundles(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-/** Return `manifest` with `dsh.profile.bundles` replaced, preserving all other fields. */
+/** Return `manifest` with `cantilune.profile.bundles` replaced, preserving all other fields. */
 function withBundles(manifest: ProfileManifest, bundles: readonly string[]): ProfileManifest {
+  const current = manifest.cantilune ?? manifest.dsh
+  const { dsh: _legacyDsh, ...rest } = manifest
   return {
-    ...manifest,
-    dsh: {
-      ...manifest.dsh,
+    ...rest,
+    cantilune: {
+      ...current,
       profile: {
-        ...manifest.dsh?.profile,
+        ...current?.profile,
         bundles: [...bundles],
       },
     },
@@ -662,7 +677,7 @@ function withBundles(manifest: ProfileManifest, bundles: readonly string[]): Pro
 function normalizeShippedProfile(name: string, dir: string, manifest: ProfileManifest): ProfileManifest {
   const installationOwned = INSTALLATION_OWNED_PROFILE_TUPLES[name]
   const template = PROFILE_TEMPLATES[name]
-  const bundles = manifest.dsh?.profile?.bundles
+  const bundles = readProfileBundles(manifest)
   if (template === undefined || bundles === undefined) return manifest
   const isRetiredTuple = installationOwned !== undefined && sameBundles(bundles, installationOwned)
   if (!isRetiredTuple) return manifest
@@ -676,7 +691,7 @@ function normalizeShippedProfile(name: string, dir: string, manifest: ProfileMan
  * manifest back only when it listed one.
  */
 function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileManifest {
-  const bundles = manifest.dsh?.profile?.bundles ?? []
+  const bundles = readProfileBundles(manifest) ?? []
   const kept = bundles.filter(bundle => !RETIRED_BUNDLES.has(bundle))
   if (kept.length === bundles.length) return manifest
   const normalized = withBundles(manifest, kept)
@@ -769,7 +784,7 @@ function pinnedProfilePackageDir(profileDir: string, packageName: string): strin
 /**
  * Resolve one bundle package's directory: a commit-pinned copy installed directly in the profile first, then the
  * installation anchor, then the profile directory. Keeping installation ahead of unpinned profile copies ensures
- * `@moonweaveai/dsh-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
+ * `@moonweaveai/cantilune-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
  * same-name, same-version application copy from shadowing a pinned profile copy.
  * Resolution does not require the package to export `./package.json`.
  * @param binName - the diagnostic prefix on the thrown error.
@@ -813,7 +828,7 @@ export function loadProfileDirectory(
   options: { userLayer?: boolean } = {},
 ): Profile {
   const manifest = dropRetiredBundles(dir, readProfileManifest(binName, dir))
-  const bundles = manifest.dsh?.profile?.bundles ?? []
+  const bundles = readProfileBundles(manifest) ?? []
   const layers: ProfileLayer[] = []
   const skippedBundles: SkippedBundle[] = []
   const exemptions = bundles.length === 0 ? {} : readProfileVersionExemptions(dir)
@@ -821,9 +836,9 @@ export function loadProfileDirectory(
     try {
       const packageDir = resolveBundleDir(binName, packageName, installAnchor, dir)
       const bundleManifest = readProfileManifest(binName, packageDir)
-      const bundle = bundleManifest.dsh?.bundle
+      const bundle = (bundleManifest.cantilune ?? bundleManifest.dsh)?.bundle
       if (bundle === undefined) {
-        throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no dsh.bundle in its package.json`)
+        throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no cantilune.bundle in its package.json`)
       }
       // A bundle is not a plugin row, so row admission never reads its own dsh requirements.
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)

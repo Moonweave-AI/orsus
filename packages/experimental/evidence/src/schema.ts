@@ -1,12 +1,12 @@
 /**
  * Durable Zod schemas and storage domain specification for the `evidence` domain
  * (tables `claims`, `sources`, `claim_sources`, `claim_status_changes`, and `runs`).
- * @module @moonweaveai/dsh-experimental-evidence/schema
+ * @module @moonweaveai/cantilune-experimental-evidence/schema
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import {
   CLAIM_KINDS,

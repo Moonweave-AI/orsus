@@ -9,7 +9,7 @@ import {
   type ScholarCacheEntry,
 } from '../src/index.ts'
 import { AutoClock, bootScholar, recorded, rejectedWith, reply, scripted, specFor, type BootedScholar } from './support/harness.ts'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 let booted: BootedScholar | undefined
 

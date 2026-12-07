@@ -5,33 +5,33 @@
 /:
   en: 492c18403fe67bc0
   zh: 547cb261324c7691
-/moonweaveai-dsh-experimental-api-speech-to-text:
-  en: cc68a6f9e84ffc47
-  zh: de5b4138cad7cff7
-/moonweaveai-dsh-experimental-api-speech-to-text/summary:
+/moonweaveai-cantilune-experimental-api-speech-to-text:
+  en: 966cd76f45c739d7
+  zh: b7366e688af3ec3c
+/moonweaveai-cantilune-experimental-api-speech-to-text/summary:
   en: 81978b4b6c035754
   zh: f1a08200eb31c020
-/moonweaveai-dsh-experimental-api-speech-to-text/table-of-contents:
+/moonweaveai-cantilune-experimental-api-speech-to-text/table-of-contents:
   en: d152484eb41ac6b4
   zh: 364c80ee00a374ff
-/moonweaveai-dsh-experimental-api-speech-to-text/use-this-package:
+/moonweaveai-cantilune-experimental-api-speech-to-text/use-this-package:
   en: 23efd2789fe70cd9
   zh: 3edd559ee5975742
-/moonweaveai-dsh-experimental-api-speech-to-text/understand-the-implementation:
+/moonweaveai-cantilune-experimental-api-speech-to-text/understand-the-implementation:
   en: cffe2ab0b7cd0b8b
   zh: 5fd4f71cb083de80
-/moonweaveai-dsh-experimental-api-speech-to-text/further-exploration:
+/moonweaveai-cantilune-experimental-api-speech-to-text/further-exploration:
   en: 5c64426add9d79d6
   zh: 4e06aa2ead8d2ccd
-/moonweaveai-dsh-experimental-api-speech-to-text/model-experience:
+/moonweaveai-cantilune-experimental-api-speech-to-text/model-experience:
   en: 3c5a85f8b7129ce8
   zh: d5f491ca88d9a810
-/moonweaveai-dsh-experimental-api-speech-to-text/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-api-speech-to-text/model-experience/kv-cache-effect:
   en: b5ec79db2e1d0dbc
   zh: e5aff567ae5ee6fc
-/moonweaveai-dsh-experimental-api-speech-to-text/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-api-speech-to-text/known-limitations-and-deferred-work:
   en: 067a5c6a1772f2eb
   zh: 6973c5a4a950c5cf
-/moonweaveai-dsh-experimental-api-speech-to-text/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-api-speech-to-text/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

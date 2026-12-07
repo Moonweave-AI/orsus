@@ -26,7 +26,7 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
-const ORG_PROFILE_PACKAGE = '@moonweaveai/dsh-experimental-org-system-profile'
+const ORG_PROFILE_PACKAGE = '@moonweaveai/cantilune-experimental-org-system-profile'
 const STAGE2_DOMAIN_PACK_DIRS = [
   'pack-ai-research',
   'pack-algorithms',
@@ -39,8 +39,8 @@ const STAGE2_DOMAIN_PACK_DIRS = [
   'pack-systems',
 ] as const
 const REQUIRED_DEV_BUNDLES = [
-  '@moonweaveai/dsh-base',
-  '@moonweaveai/dsh-web-app',
+  '@moonweaveai/cantilune-base',
+  '@moonweaveai/cantilune-web-app',
   ORG_PROFILE_PACKAGE,
 ] as const
 const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
@@ -101,7 +101,7 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   if (!existsSync(orgProfileDir)) return
   const profileDir = join(home, 'profiles', 'desktop')
   mkdirSync(join(profileDir, 'node_modules', '@moonweaveai'), { recursive: true })
-  ensureOrgProfileSymlink(orgProfileDir, join(profileDir, 'node_modules', '@moonweaveai', 'dsh-experimental-org-system-profile'))
+  ensureOrgProfileSymlink(orgProfileDir, join(profileDir, 'node_modules', '@moonweaveai', 'cantilune-experimental-org-system-profile'))
 
   const manifestPath = join(profileDir, 'package.json')
   let manifest: Record<string, unknown>
@@ -122,13 +122,13 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   for (const dirName of STAGE2_DOMAIN_PACK_DIRS) {
     const packDir = resolve(repositoryRoot, 'packages', 'experimental', dirName)
     if (!existsSync(packDir)) continue
-    const pkgName = `@moonweaveai/dsh-experimental-${dirName}`
-    ensureOrgProfileSymlink(packDir, join(profileDir, 'node_modules', '@moonweaveai', `dsh-experimental-${dirName}`))
+    const pkgName = `@moonweaveai/cantilune-experimental-${dirName}`
+    ensureOrgProfileSymlink(packDir, join(profileDir, 'node_modules', '@moonweaveai', `cantilune-experimental-${dirName}`))
     linkedDeps[pkgName] = `link:${packDir}`
   }
   manifest.dependencies = linkedDeps
-  const existingDsh = isRecord(manifest.dsh) ? manifest.dsh : {}
-  const existingProfile = isRecord(existingDsh.profile) ? existingDsh.profile : {}
+  const existingCantilune = isRecord(manifest.cantilune) ? manifest.cantilune : isRecord(manifest.dsh) ? manifest.dsh : {}
+  const existingProfile = isRecord(existingCantilune.profile) ? existingCantilune.profile : {}
   const existingBundles = Array.isArray(existingProfile.bundles)
     ? existingProfile.bundles.filter((entry): entry is string => typeof entry === 'string')
     : []
@@ -136,8 +136,8 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   for (const required of REQUIRED_DEV_BUNDLES) {
     if (!bundles.includes(required)) bundles.push(required)
   }
-  manifest.dsh = {
-    ...existingDsh,
+  manifest.cantilune = {
+    ...existingCantilune,
     profile: { ...existingProfile, bundles },
   }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 2)}\n`)

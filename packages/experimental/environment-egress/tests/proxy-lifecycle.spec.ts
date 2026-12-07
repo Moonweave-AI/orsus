@@ -6,7 +6,7 @@
 
 import { connect as netConnect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { clientHello, sniExtension } from './support/client-hello.ts'
 import { sendGateway } from './support/gateway-client.ts'
 import {

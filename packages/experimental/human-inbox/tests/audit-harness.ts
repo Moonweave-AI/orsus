@@ -1,9 +1,9 @@
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import { Config, createHumanInboxPlugin } from '../src/index.ts'
 
 export const alice: MemberRef = { kind: 'human', principal: 'alice' }

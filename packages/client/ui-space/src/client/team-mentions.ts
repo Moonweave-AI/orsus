@@ -1,7 +1,7 @@
 /** Member mentions resolve existing identities and act only from the committed Send hook. */
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import type { DraftReference } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { TeamMember } from '@moonweaveai/dsh-space/types'
+import type { DraftReference } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { TeamMember } from '@moonweaveai/cantilune-space/types'
 
 /** Portable identity retained when a member is renamed. */
 export interface TeamMemberReference { readonly spaceId: string; readonly memberId: string }

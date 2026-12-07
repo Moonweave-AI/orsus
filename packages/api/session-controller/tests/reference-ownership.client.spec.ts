@@ -3,15 +3,15 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import type {
   SessionReference, SessionReferenceSource, SessionRetainInfo,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { ok, type RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import { createClientTest, webApp, type TestClient } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { createClientTest, webApp, type TestClient } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
 import { ClientSessions } from '../src/client/sessions/service.ts'
 import { FOLLOW, followScript, type HistoryAnswer } from './remote/session.client.ts'
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     referenceTestView: unknown
     referenceTestWork: unknown
@@ -22,7 +22,7 @@ const viewSource: SessionReferenceSource = 'referenceTestView'
 const workSource: SessionReferenceSource = 'referenceTestWork'
 const ID = SessionId('reference-session')
 const EMPTY_HISTORY = ok({ records: [], hasMore: false })
-const it = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-api-gateway']) })
+const it = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-api-gateway']) })
 
 async function bench(mock: RemoteMock, start: () => Promise<TestClient>, listed = true) {
   const client = await start()

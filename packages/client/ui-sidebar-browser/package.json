@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-sidebar-browser",
+  "name": "@moonweaveai/cantilune-client-ui-sidebar-browser",
   "description": "Sandboxed Web browser tabs for the right Sidebar",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,12 +29,12 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-workspace-controller",
-        "@moonweaveai/dsh-client-ui-sidebar-right",
-        "@moonweaveai/dsh-client-ui-session"
+        "@moonweaveai/cantilune-api-workspace-controller",
+        "@moonweaveai/cantilune-client-ui-sidebar-right",
+        "@moonweaveai/cantilune-client-ui-session"
       ],
       "platform": "web"
     }
@@ -49,17 +49,17 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-workspace-controller": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-shortcuts": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-ui-dockkit": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-session": "workspace:*",
-    "@moonweaveai/dsh-client-ui-sidebar-right": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-api-workspace-controller": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-shortcuts": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-dockkit": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-sidebar-right": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

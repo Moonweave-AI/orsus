@@ -1,4 +1,4 @@
-import OTel from '@moonweaveai/dsh-otel'
+import OTel from '@moonweaveai/cantilune-otel'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import { once } from 'node:events'
 import { gunzipSync } from 'node:zlib'

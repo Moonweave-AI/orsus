@@ -3,13 +3,13 @@
  * API. Exports the `LlmRuntime` default, the abstract `LlmAdapter` for
  * provider backends, and `BlockAssembler` for chunk assembly.
  *
- * @module @moonweaveai/dsh-llm
+ * @module @moonweaveai/cantilune-llm
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { CredentialUsage } from '@moonweaveai/dsh-credentials'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { deepFreeze } from '@moonweaveai/dsh-util-values'
+import type { CredentialUsage } from '@moonweaveai/cantilune-credentials'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import { deepFreeze } from '@moonweaveai/cantilune-util-values'
 import type {
   GenerateOptions,
   RequestMessage,
@@ -44,7 +44,7 @@ import { normalizeApiKey } from './api-key.ts'
 import {
   contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates,
 } from './content.ts'
-import type { FileAttachmentRef, ImageAttachmentRef, ImageRequestTarget } from '@moonweaveai/dsh-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef, ImageRequestTarget } from '@moonweaveai/cantilune-attachment'
 
 export * from './attribution.ts'
 export * from './brand.ts'

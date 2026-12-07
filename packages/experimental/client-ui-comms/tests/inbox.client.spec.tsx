@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
 import { createInboxContainer } from '../src/inbox/container.ts'

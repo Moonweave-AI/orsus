@@ -8,11 +8,11 @@
  * disposes it with the scope fiber.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
 import type {
   ArbitrateKey, ArbitrateOutcome, CommandClaim, DraftReference, PickOutcome, ReferenceInsert,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { detectTrigger } from '../core/detect.ts'
 import { MENU_CLOSED, menuReduce, seedGroups } from '../core/menu.ts'
 import type { MenuEvent, MenuState, TriggerHit } from '../core/contract.ts'

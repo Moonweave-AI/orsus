@@ -13,7 +13,7 @@
  * override equal to the composition default is still an override.
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
 
 /** What the model reads of one Host entry's form. */
 export interface SettingsFormScopeSnapshot<T> {

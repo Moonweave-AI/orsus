@@ -1,9 +1,9 @@
 /** Owner-driven phone, image challenge and SMS verification for the native Maimai feeds. */
 import { useState } from 'react'
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { FeedAccountResult, MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion,
-  MaimaiNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+  MaimaiNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './FeedPage.module.css'
 import { usePhoneSignIn } from './account-requests.ts'
 import { ConnectedAccountActions, SmsCodeForm } from './AccountSignInControls.tsx'

@@ -11,7 +11,7 @@
  *
  * ```yaml
  * - id: llm
- *   name: '@moonweaveai/dsh-llm-pi-ai'
+ *   name: '@moonweaveai/cantilune-llm-pi-ai'
  *   config:
  *     providers:
  *       # Catalog route: everything but the credential comes from pi-ai.
@@ -52,18 +52,18 @@
  *               max: ultra
  * ```
  *
- * @module @moonweaveai/dsh-llm-pi-ai
+ * @module @moonweaveai/cantilune-llm-pi-ai
  */
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-settings'
 
 import type {} from '@moonweaveai/cordis-plugin-loader'
 
 import type { Context } from '@moonweaveai/cordis'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@moonweaveai/dsh-llm'
-import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-fs'
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@moonweaveai/cantilune-llm'
+import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-fs'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'

@@ -6,7 +6,7 @@
 # adapter fields around `retryPolicy`, while the app patch re-pins the recorded
 # flash model and restates its base fields.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
@@ -22,24 +22,24 @@
       - id: deepseek-v4-pro
 
 - id: agent-default-model
-  name: '@moonweaveai/dsh-agent-default-model'
+  name: '@moonweaveai/cantilune-agent-default-model'
   config:
     provider: cantilune-official
     model: cantilune-v4-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.

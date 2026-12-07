@@ -2,10 +2,10 @@
  * Service Definition of `ctx.workspaceDomain`: the registries that kind owners fill, and the calls the Remote and
  * agent tools make. Providers register kinds and actions; consumers call `act`, `undo`, `query`, `activity`, and watch
  * the change stream.
- * @module @moonweaveai/dsh-experimental-workspace-domain/definition
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/definition
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { SchemaKit } from './schema-kit.ts'
 import type {
   ActionInverse, ActionSchemaInfo, ActivityFilter, ActivityPage, ActResult, AuthKind, BacklinkEntry,

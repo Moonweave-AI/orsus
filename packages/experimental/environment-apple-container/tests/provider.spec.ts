@@ -1,4 +1,4 @@
-/** Unit tests for `@moonweaveai/dsh-experimental-environment-apple-container` over a fake CLI runner. */
+/** Unit tests for `@moonweaveai/cantilune-experimental-environment-apple-container` over a fake CLI runner. */
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import {
   MemoryStorageMedia,
   mountMemoryStorageDomain,
   type FakeClock,
-} from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -22,8 +22,8 @@ import {
   type EnvironmentOwner,
   type EnvironmentSpec,
   type RemoteHelperConnection,
-} from '@moonweaveai/dsh-experimental-environment'
-import { streamEndpointSchema } from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-experimental-environment'
+import { streamEndpointSchema } from '@moonweaveai/cantilune-remote-helper'
 import {
   AppleContainerEnvironmentProvider,
   apply,
@@ -103,7 +103,7 @@ describe('configuration validation and explicit resolution', () => {
     expect(resolved.helperIntegrityPath).toBe('/opt/cantilune/helper.sha256')
     expect(resolved.workspace).toBe('/workspace')
     expect(resolved.readOnlyRootfs).toBe(true)
-    expect(resolved.volumesDirectory).toBe('/Users/owner/.dsh/environments/apple-container/volumes')
+    expect(resolved.volumesDirectory).toBe('/Users/owner/.cantilune/environments/apple-container/volumes')
     expect(resolved.socketDirectory).toBe('/tmp/dsh-ac-501')
 
     const noUid = resolveAppleContainerConfig(Config({}), { ...MACOS26_HOST, uid: undefined })
@@ -449,7 +449,7 @@ describe('apple-container provider through ctx.environments', () => {
     // Injected vsockDialerFactory returning a custom dialer connects via vsock.
     const vsockServer = await startFakeHybridVsock(tempDir, 5252)
     extraCleanups.push(() => vsockServer.close())
-    const { hybridVsockDialer } = await import('@moonweaveai/dsh-remote-helper')
+    const { hybridVsockDialer } = await import('@moonweaveai/cantilune-remote-helper')
     const withFactory = new AppleContainerEnvironmentProvider({
       spec: baseSpec,
       cli: fakeCli.runner,

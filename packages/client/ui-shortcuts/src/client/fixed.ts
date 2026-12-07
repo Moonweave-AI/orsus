@@ -1,6 +1,6 @@
 /** Menu reservations contributed by the product's shortcut reference integration. */
-import type { ShortcutFixedCommand, ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { ShortcutFixedCommand, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 
 /**
  * Describe shared menu actions for display and conflict checking.

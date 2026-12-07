@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EnvironmentLease } from '@moonweaveai/dsh-experimental-environment'
+import type { EnvironmentLease } from '@moonweaveai/cantilune-experimental-environment'
 import { readEnvironmentFile, resolveDeclared } from '../src/artifacts.ts'
 import { BenchError } from '../src/index.ts'
 import { fakeHelper } from './helper.ts'

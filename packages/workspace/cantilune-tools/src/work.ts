@@ -1,13 +1,13 @@
 /** Native task and independent-review callbacks over the authorized Space ledger. @module dsh-cantilune-tools/work */
 
 import { createHash } from 'node:crypto'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import SpaceRegistry, { pageMutationRevision, SpaceStateError, transitionTask, taskProgress } from '@moonweaveai/dsh-space'
-import type { TaskEvidenceReadRecord } from '@moonweaveai/dsh-space'
-import type { PageRecord, TaskMetaRecord, TaskStatus, SpaceSnapshot, RunWritePreconditions, ProseBlock } from '@moonweaveai/dsh-space/types'
-import { assertNever, snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
-import { structuredPlan } from '@moonweaveai/dsh-space/types'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import SpaceRegistry, { pageMutationRevision, SpaceStateError, transitionTask, taskProgress } from '@moonweaveai/cantilune-space'
+import type { TaskEvidenceReadRecord } from '@moonweaveai/cantilune-space'
+import type { PageRecord, TaskMetaRecord, TaskStatus, SpaceSnapshot, RunWritePreconditions, ProseBlock } from '@moonweaveai/cantilune-space/types'
+import { assertNever, snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { structuredPlan } from '@moonweaveai/cantilune-space/types'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
 import type { CantiluneArguments, CantiluneExecution } from './types.ts'
 
 /** Actual successful reviewer read metadata; these observations never modify a producer candidate. */

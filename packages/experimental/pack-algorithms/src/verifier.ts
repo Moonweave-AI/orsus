@@ -1,10 +1,10 @@
 /**
  * `solver-model` verifier registered on `ctx.verifiers` when mounted: validates DIMACS CNF,
  * SMT-LIB2, and CPLEX LP/MIP models and optionally verifies SAT variable assignments.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/verifier
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/verifier
  */
 
-import type { Verdict, Verifier } from '@moonweaveai/dsh-experimental-verify'
+import type { Verdict, Verifier } from '@moonweaveai/cantilune-experimental-verify'
 import { z } from 'zod'
 import { validateSolverModel, verifyDimacsModel } from './solvers.ts'
 

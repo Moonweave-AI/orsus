@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/user-model.md
 /user-model:
-  en: 6f1c4c77a91e0f39
-  zh: c3b8304b9d381255
+  en: 65915c8e732ce0a0
+  zh: b0c61bcd6915c497
 /user-model/items:
   en: b6757d0b7cd06f7a
   zh: fa4698c1b9c81054

@@ -3,7 +3,7 @@ description: "面向启用官方 DeepSeek 请求元数据的部署，增量上�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-log-cantilune
+# @moonweaveai/cantilune-session-log-cantilune
 
 [English](README.md) | 中文
 

@@ -4,7 +4,7 @@
 
 - insert:
     - id: resident
-      name: '@moonweaveai/dsh-experimental-resident'
+      name: '@moonweaveai/cantilune-experimental-resident'
       config:
         maxResidents: 24
         threadIdleCloseMinutes: 120
@@ -13,31 +13,31 @@
         requireReadIsolation: true
 
     - id: autonomy
-      name: '@moonweaveai/dsh-experimental-autonomy'
+      name: '@moonweaveai/cantilune-experimental-autonomy'
 
     - id: human-inbox
-      name: '@moonweaveai/dsh-experimental-human-inbox'
+      name: '@moonweaveai/cantilune-experimental-human-inbox'
 
     - id: memory-sqlite
-      name: '@moonweaveai/dsh-experimental-memory-sqlite'
+      name: '@moonweaveai/cantilune-experimental-memory-sqlite'
       config:
         consolidationCron: '0 3 * * *'
         untrustedRecallWeight: 0.3
 
     - id: tool-memory
-      name: '@moonweaveai/dsh-experimental-tool-memory'
+      name: '@moonweaveai/cantilune-experimental-tool-memory'
 
     - id: tool-resident
-      name: '@moonweaveai/dsh-experimental-tool-resident'
+      name: '@moonweaveai/cantilune-experimental-tool-resident'
 
     - id: space-peer-auth
-      name: '@moonweaveai/dsh-experimental-space-peer-auth'
+      name: '@moonweaveai/cantilune-experimental-space-peer-auth'
 
     - id: resident-profile-controller
-      name: '@moonweaveai/dsh-experimental-resident-profile-controller'
+      name: '@moonweaveai/cantilune-experimental-resident-profile-controller'
 
     - id: command-palette
-      name: '@moonweaveai/dsh-experimental-client-ui-command-palette'
+      name: '@moonweaveai/cantilune-experimental-client-ui-command-palette'
 
     - id: client-ui-knowledge
-      name: '@moonweaveai/dsh-experimental-client-ui-knowledge'
+      name: '@moonweaveai/cantilune-experimental-client-ui-knowledge'

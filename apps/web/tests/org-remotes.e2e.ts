@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-client-ui-home-inbox'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
@@ -25,7 +25,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
   try {
     // The scaffold installs its route-only model after Loader startup. Duty resolves its model when mounted.
     const dutyPath = new URL('../../../packages/experimental/duty/lib/index.js', import.meta.url).href
-    const duty = await import(dutyPath) as typeof import('@moonweaveai/dsh-experimental-duty')
+    const duty = await import(dutyPath) as typeof import('@moonweaveai/cantilune-experimental-duty')
     await scaffold.ctx.plugin(duty, duty.Config({ triageModel: 'cantilune-official/cantilune-v4-flash' }))
     await scaffold.ctx.loader.await()
 

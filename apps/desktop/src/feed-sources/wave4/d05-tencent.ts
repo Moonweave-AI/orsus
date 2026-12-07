@@ -1,5 +1,5 @@
 /** Read-only Tencent Web watchlist quotes from the account’s selected group. */
-import { parseTencentSecurityQuote, tencentQuoteUrl, tencentSecuritySymbol } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { parseTencentSecurityQuote, tencentQuoteUrl, tencentSecuritySymbol } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, FeedAuthRequiredError, type LocalFeedReader, type FeedPageActor, type FeedCommand } from '../../feed-descriptor.ts'
 
 const origin = 'https://gu.qq.com'

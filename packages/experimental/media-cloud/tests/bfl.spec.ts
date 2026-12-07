@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/dsh-experimental-media'
+import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/cantilune-experimental-media'
 import { timerSleep } from '../src/http.ts'
-import { solidPng } from '@moonweaveai/dsh-experimental-media/replay'
+import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
 import { BFL_MODELS, BFL_ROUTES, Config, apply, createBflProvider, inject, name, resolveRoute, validateConfig, type ConfigInput } from '../src/bfl.ts'
 import { NEVER, TEST_KEY, failure, harness, hangUntilAborted, jsonResponse, loadFixture, type Exchange, type Harness } from './support.ts'
 

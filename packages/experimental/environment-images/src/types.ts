@@ -1,10 +1,10 @@
 /**
  * Types of the environment image recipes, catalog, SBOM manifest, and cache plan.
- * @module @moonweaveai/dsh-experimental-environment-images/types
+ * @module @moonweaveai/cantilune-experimental-environment-images/types
  */
 
-import type { ImageRef } from '@moonweaveai/dsh-experimental-environment'
-import type { EnvironmentLazyService, EnvironmentVolumeSpec } from '@moonweaveai/dsh-experimental-environment/types'
+import type { ImageRef } from '@moonweaveai/cantilune-experimental-environment'
+import type { EnvironmentLazyService, EnvironmentVolumeSpec } from '@moonweaveai/cantilune-experimental-environment/types'
 
 /** Platforms every image is built for. */
 export const IMAGE_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const

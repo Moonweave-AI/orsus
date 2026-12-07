@@ -3,7 +3,7 @@ description: "Objective tree: objectives with an owner and participants, and key
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-objectives
+# @moonweaveai/cantilune-experimental-objectives
 
 English | [中文](README.zh.md)
 
@@ -31,7 +31,7 @@ Choose it when a workspace states an aim, breaks it into objectives, and wants e
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-objectives'
+- name: '@moonweaveai/cantilune-experimental-objectives'
   config:
     refreshMinutes: 15
 ```

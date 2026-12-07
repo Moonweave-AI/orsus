@@ -2,18 +2,18 @@
  * Attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`)
  * backed by `ctx.browserEnvironment.run(...)` so every browser action streams live in the Environment panel
  * and respects human Takeover input leases.
- * @module @moonweaveai/dsh-experimental-browser-use-env/tools
+ * @module @moonweaveai/cantilune-experimental-browser-use-env/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { WebSocket, type RawData } from 'ws'
 import type { BrowserEnvironmentService } from './index.ts'
 import type { BrowserEndpoint } from './session.ts'
 
 /** Package identifier used to attest browser-use-env tools. */
-export const BROWSER_ENV_PLUGIN = '@moonweaveai/dsh-experimental-browser-use-env'
+export const BROWSER_ENV_PLUGIN = '@moonweaveai/cantilune-experimental-browser-use-env'
 
 const CDP_TIMEOUT_MS = 15_000
 const MAX_SNAPSHOT_CHARS = 12_000

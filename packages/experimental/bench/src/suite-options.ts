@@ -3,10 +3,10 @@
  * the subset size, the cost bound of one task, and what the owner supplies for suites that need a prebuilt image, a
  * GPU, or a hosted service. {@link SuiteOptions} is the `suiteOptions.<suite id>` section of the plugin
  * configuration; {@link BenchSuiteFactory} is what a suite module exports to receive it.
- * @module @moonweaveai/dsh-experimental-bench/suite-options
+ * @module @moonweaveai/cantilune-experimental-bench/suite-options
  */
 
-import { isDigestPinnedImageRef } from '@moonweaveai/dsh-experimental-environment'
+import { isDigestPinnedImageRef } from '@moonweaveai/cantilune-experimental-environment'
 import z from '@moonweaveai/schemastery'
 import { BenchError } from './errors.ts'
 import type { BenchSuite } from './types.ts'

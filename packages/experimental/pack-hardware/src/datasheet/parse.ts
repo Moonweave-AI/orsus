@@ -2,11 +2,11 @@
  * Structured datasheet extractor over S2-10 parsed Markdown and Markdown tables: parses pinouts,
  * absolute maximum and recommended ratings, timing tables, and register bitfield maps with every
  * extracted value linked to its source page locator for `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-pack-hardware/datasheet/parse
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/datasheet/parse
  */
 
 import { createHash } from 'node:crypto'
-import type { EvidenceService, SourceRecord } from '@moonweaveai/dsh-experimental-evidence'
+import type { EvidenceService, SourceRecord } from '@moonweaveai/cantilune-experimental-evidence'
 import { PackHardwareError } from '../errors.ts'
 import type {
   DatasheetSpec,

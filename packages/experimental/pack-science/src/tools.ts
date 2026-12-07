@@ -1,9 +1,9 @@
 /**
  * In-process read-only scientific connector tools backed by {@link ScienceConnectorsService}.
- * @module @moonweaveai/dsh-experimental-pack-science/tools
+ * @module @moonweaveai/cantilune-experimental-pack-science/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import type { ScienceConnectorsService } from './types.ts'
 
 /** Registered tool name for NCBI Entrez search. */

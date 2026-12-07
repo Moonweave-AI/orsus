@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { containerBody, effectiveVolumes, environmentIdOf, gpuDeviceRequest, labelsOf, namesOf, tunnelRelayCommand, volumeLabelsOf, volumeNameOf, type EgressAttachment } from '../src/index.ts'
 import { dockerSpec, ENV_ID, IMAGE, specFor } from './support/fixtures.ts'
 

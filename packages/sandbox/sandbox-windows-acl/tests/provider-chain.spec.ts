@@ -10,8 +10,8 @@
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
+import type { SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
 const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }

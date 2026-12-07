@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-skill-office",
+  "name": "@moonweaveai/cantilune-skill-office",
   "description": "Bundled Word, PowerPoint, and Excel workflows and LibreOffice Kit operations",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,11 +27,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~"

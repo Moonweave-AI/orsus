@@ -1,12 +1,12 @@
 /**
- * Validated configuration schema and explicit request-to-spec resolution for `@moonweaveai/dsh-experimental-pack-finance`.
+ * Validated configuration schema and explicit request-to-spec resolution for `@moonweaveai/cantilune-experimental-pack-finance`.
  * Every deployment-varying parameter (SEC User-Agent, base URLs, credential gateway route, polite rate limits,
  * point-in-time cutoff policy, backtest thresholds, and safety guard patterns) is validated here, and any
  * trading/money-movement key descriptor is refused at load before services register.
- * @module @moonweaveai/dsh-experimental-pack-finance/config
+ * @module @moonweaveai/cantilune-experimental-pack-finance/config
  */
 
-import { isValidIsoDay } from '@moonweaveai/dsh-experimental-research-loop'
+import { isValidIsoDay } from '@moonweaveai/cantilune-experimental-research-loop'
 import z from '@moonweaveai/schemastery'
 import { PackFinanceError } from './errors.ts'
 import { assertNoTradingKeys, type FinanceKeyDescriptor } from './safety/guard.ts'

@@ -1,8 +1,8 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { FeedAccountResult, BeRealNativeAuthorization, BeRealNativeAuthorizationState,
-  BeRealNativeCompletion, BeRealNativeConnection } from '@moonweaveai/dsh-feed-collector/types'
+  BeRealNativeCompletion, BeRealNativeConnection } from '@moonweaveai/cantilune-feed-collector/types'
 import { useReplaceablePhoneSignIn } from './account-requests.ts'
 import { ConnectedAccountActions, PhoneEntryForm, SmsCodeForm } from './AccountSignInControls.tsx'
 import { BeRealPreludeChallenge } from './BeRealPreludeChallenge.tsx'

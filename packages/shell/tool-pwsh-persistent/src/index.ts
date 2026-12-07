@@ -2,18 +2,18 @@
    the PowerShell counterpart shares the session registry, polling loop, and reset contract by design. */
 /**
  * Model-facing persistent `pwsh` tool over the owner-scoped PTY seam.
- * @module @moonweaveai/dsh-tool-pwsh-persistent
+ * @module @moonweaveai/cantilune-tool-pwsh-persistent
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/dsh-output-retention'
-import type { TerminalReadResult, TerminalSessionId } from '@moonweaveai/dsh-terminal'
-import { deadline, timeoutOf } from '@moonweaveai/dsh-timeout'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { truncateWithoutSplittingSurrogatePair } from '@moonweaveai/cantilune-output-retention'
+import type { TerminalReadResult, TerminalSessionId } from '@moonweaveai/cantilune-terminal'
+import { deadline, timeoutOf } from '@moonweaveai/cantilune-timeout'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 
 // TODO: Replace the file-search advice; arbitrary command output need not come from a searchable file.
 const TRUNCATED_MESSAGE = '<response clipped><NOTE>To save on context only part of this file has been shown to you. You should retry this tool after you have searched inside the file with Select-String in order to find the line numbers of what you are looking for.</NOTE>'
@@ -450,7 +450,7 @@ function registerPersistentPwsh(ctx: Context, config: ResolvedConfig): void {
     presentCall: args => ({ card: 'terminal', title: args.command }),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-pwsh-persistent', effect: 'write', kind: 'run' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-pwsh-persistent', effect: 'write', kind: 'run' })
 }
 
 export const name = 'tool-pwsh-persistent'

@@ -2,13 +2,13 @@
  * Egress tunnel of an `admin-only` environment: the in-image relay runs in an Engine exec, each connection it accepts
  * becomes a framed sub-stream on the exec's stdio, and the Host opens the matching egress listener connection for it, so
  * policy, audit, credential injection, and taint see the same connection a Unix-socket relay would produce.
- * @module @moonweaveai/dsh-experimental-environment-docker/tunnel
+ * @module @moonweaveai/cantilune-experimental-environment-docker/tunnel
  */
 
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
-import { waitUnlessAborted } from '@moonweaveai/dsh-experimental-environment'
-import type { ExecSession } from '@moonweaveai/dsh-remote-helper'
+import { waitUnlessAborted } from '@moonweaveai/cantilune-experimental-environment'
+import type { ExecSession } from '@moonweaveai/cantilune-remote-helper'
 import { TunnelError } from './errors.ts'
 import { encodeFrame, FRAME, FRAME_MAX_PAYLOAD_BYTES, FrameDecoder } from './tunnel-frames.ts'
 

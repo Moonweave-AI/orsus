@@ -4,10 +4,10 @@
  * every input write, and how each send settled, formatted for a failure message so a
  * lost controlled-prompt fast path names the state that lost it.
  */
-import type { SubprocessTerminalForeground, SubprocessTerminalHandle } from '@moonweaveai/dsh-subprocess'
-import type { TerminalSendOperation, TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/dsh-terminal'
-import { CONTROLLED_PROMPT, TerminalSanitizer } from '@moonweaveai/dsh-terminal-bash/src/sanitize.ts'
-import type { SanitizedChunk } from '@moonweaveai/dsh-terminal-bash/src/sanitize.ts'
+import type { SubprocessTerminalForeground, SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
+import type { TerminalSendOperation, TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/cantilune-terminal'
+import { CONTROLLED_PROMPT, TerminalSanitizer } from '@moonweaveai/cantilune-terminal-bash/src/sanitize.ts'
+import type { SanitizedChunk } from '@moonweaveai/cantilune-terminal-bash/src/sanitize.ts'
 import { vi } from 'vitest'
 
 /** First line of the formatted timeline; a failure message carrying it needs no second print. */

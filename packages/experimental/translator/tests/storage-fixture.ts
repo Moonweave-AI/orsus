@@ -1,11 +1,11 @@
 /** Loader-owned anonymous provider, live Sessions, and restartable real JSONL storage. */
 import type { Context, Fiber } from '@moonweaveai/cordis'
 import type { ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
-import { boot } from '@moonweaveai/dsh-app-boot'
-import { createAssistantMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/dsh-session'
-import type { SessionHandle } from '@moonweaveai/dsh-session-persistence'
-import * as JsonlPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import { boot } from '@moonweaveai/cantilune-app-boot'
+import { createAssistantMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq, type Session, type SessionEvent, type SessionHeader } from '@moonweaveai/cantilune-session'
+import type { SessionHandle } from '@moonweaveai/cantilune-session-persistence'
+import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
 import { once } from 'node:events'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -95,16 +95,16 @@ export async function storageFixture(cleanups: Array<() => Promise<void>>, optio
   const origin = `http://127.0.0.1:${address.port}`, path = join(root, 'cordis.yml'), storedRoot = join(root, 'sessions')
   const config = { bingEndpoint: `${origin}/bing`, googleEndpoint: `${origin}/google`, timeoutMs: 60_000 }
   await writeFile(path, JSON.stringify([
-    ...options.withSessions === false ? [] : [{ id: 'sessions', name: '@moonweaveai/dsh-session' }],
+    ...options.withSessions === false ? [] : [{ id: 'sessions', name: '@moonweaveai/cantilune-session' }],
     ...options.withPersistence === false ? [] : [
-      { id: 'storage', name: '@moonweaveai/dsh-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
+      { id: 'storage', name: '@moonweaveai/cantilune-session-persistence-jsonl', config: { root: storedRoot, compression: 'none' } },
     ],
-    { id: 'translator', name: '@moonweaveai/dsh-experimental-translator', config },
+    { id: 'translator', name: '@moonweaveai/cantilune-experimental-translator', config },
   ]))
   const start = () => boot('translator-storage', path, [], (host) => {
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-session', SessionStore], ['@moonweaveai/dsh-session-persistence-jsonl', JsonlPersistence],
-      ['@moonweaveai/dsh-experimental-translator', Translator],
+      ['@moonweaveai/cantilune-session', SessionStore], ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlPersistence],
+      ['@moonweaveai/cantilune-experimental-translator', Translator],
     ])
     const loader: ModuleLoaderV2 = {
       version: 'v2', loadCache: new Map(),

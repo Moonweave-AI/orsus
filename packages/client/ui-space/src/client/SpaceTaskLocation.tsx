@@ -1,6 +1,6 @@
 /** Authorized task destinations share the page hierarchy used by navigation. */
-import { IconFolderOpenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
+import { IconFolderOpenOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { spacePagePath } from './page-location.ts'

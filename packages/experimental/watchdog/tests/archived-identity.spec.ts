@@ -1,11 +1,11 @@
 /** A Session that requests a tool under an archived resident raises and delivers one `archived-identity-acted` incident. */
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { InboxItemId, type HumanInboxItem, type HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
-import { ResidentArchived, type ResidentControlService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, type MemberRef, type PrincipalId, type ResidentState } from '@moonweaveai/dsh-experimental-resident/types'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { InboxItemId, type HumanInboxItem, type HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { ResidentArchived, type ResidentControlService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, type MemberRef, type PrincipalId, type ResidentState } from '@moonweaveai/cantilune-experimental-resident/types'
 import { WatchdogHostServiceImpl } from '../src/service.ts'
 import { hostHarness } from './harness.ts'
 

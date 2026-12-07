@@ -1,15 +1,15 @@
 /** Command identity and localized input spelling over the effective Host catalog. */
-import type { CommandDescriptor } from '@moonweaveai/dsh-commands/types'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import type { CommandDescriptor } from '@moonweaveai/cantilune-commands/types'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
 import { en, zh } from './locales.ts'
 
 const BUILTINS = {
-  goal: '@moonweaveai/dsh-command-goal',
-  plan: '@moonweaveai/dsh-plan-mode',
-  feedback: '@moonweaveai/dsh-command-feedback',
-  compact: '@moonweaveai/dsh-command-compact',
-  permission: '@moonweaveai/dsh-permission-presets',
-  export: '@moonweaveai/dsh-session-log-export',
+  goal: '@moonweaveai/cantilune-command-goal',
+  plan: '@moonweaveai/cantilune-plan-mode',
+  feedback: '@moonweaveai/cantilune-command-feedback',
+  compact: '@moonweaveai/cantilune-command-compact',
+  permission: '@moonweaveai/cantilune-permission-presets',
+  export: '@moonweaveai/cantilune-session-log-export',
 } as const
 
 /** Names whose first-party definitions have localized client presentation. */

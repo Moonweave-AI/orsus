@@ -5,8 +5,8 @@
  */
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { doneSchema, preparedSchema } from '@moonweaveai/dsh-remote-helper'
-import type { EnvironmentLease, RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
+import { doneSchema, preparedSchema } from '@moonweaveai/cantilune-remote-helper'
+import type { EnvironmentLease, RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
 const targets = await discoverTargets()

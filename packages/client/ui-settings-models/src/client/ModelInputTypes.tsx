@@ -1,7 +1,7 @@
 /** Input-type declarations shared by the Cantilune and pi-ai catalog editors. */
 
 import type { ReactNode } from 'react'
-import { Checkbox } from '@moonweaveai/dsh-client-ui-primitives'
+import { Checkbox } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { CantiluneModelDraft } from './CantiluneModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
 import styles from './ModelsSection.module.css'

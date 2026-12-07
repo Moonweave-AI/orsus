@@ -1,14 +1,14 @@
-import OTel from '@moonweaveai/dsh-otel'
+import OTel from '@moonweaveai/cantilune-otel'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
-import { recordFeedback } from '@moonweaveai/dsh-command-feedback'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import { recordFeedback } from '@moonweaveai/cantilune-command-feedback'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
 import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../src/index.ts'
 
 const seen: string[] = []

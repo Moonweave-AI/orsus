@@ -5,7 +5,7 @@
 
 - insert:
     - id: web-search-cantilune
-      name: '@moonweaveai/dsh-web-search-cantilune'
+      name: '@moonweaveai/cantilune-web-search-cantilune'
       config:
         apiKey: snapshot-key
         # The fixture maps this recorded authority to its OS-assigned listener.

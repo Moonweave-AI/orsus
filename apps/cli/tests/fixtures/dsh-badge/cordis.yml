@@ -1,6 +1,6 @@
 - insert:
     - id: skill-badge
-      name: '@moonweaveai/dsh-skill-badge'
+      name: '@moonweaveai/cantilune-skill-badge'
 
 - id: skill-filesystem
   config:

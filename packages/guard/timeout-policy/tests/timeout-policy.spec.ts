@@ -1,5 +1,5 @@
 /**
- * Unit + real-load-path coverage for @moonweaveai/dsh-tool-call-timeout-policy. The
+ * Unit + real-load-path coverage for @moonweaveai/cantilune-tool-call-timeout-policy. The
  * timeout-wins cases drive the deadline under fake timers (deterministic — no
  * wall-clock race) and use a COOPERATIVE tool that settles only when its
  * `exec.signal` aborts, mirroring how a real capability forwards the signal and
@@ -9,11 +9,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import { ToolCallId, HarnessError } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture, TOOL_ABORTED, type ToolExecutionInput, type PostToolDecision } from '@moonweaveai/dsh-tools'
-import * as timeoutPolicy from '@moonweaveai/dsh-tool-call-timeout-policy'
-import { TOOL_TIMEOUT } from '@moonweaveai/dsh-tool-call-timeout-policy'
+import { ToolCallId, HarnessError } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture, TOOL_ABORTED, type ToolExecutionInput, type PostToolDecision } from '@moonweaveai/cantilune-tools'
+import * as timeoutPolicy from '@moonweaveai/cantilune-tool-call-timeout-policy'
+import { TOOL_TIMEOUT } from '@moonweaveai/cantilune-tool-call-timeout-policy'
 
 const testToolSignal = new AbortController().signal
 

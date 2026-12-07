@@ -1,6 +1,6 @@
 /** Host-prepared task execution review and confirmation actions. */
 import { Button, FileTypeIcon, IconDeliverDocRegular, IconFolderOpenOutlineRegular,
-  IconNewChatOutlineRegular, IconBrowseOutlineRegular, Modal, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+  IconNewChatOutlineRegular, IconBrowseOutlineRegular, Modal, StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceInjected } from './index.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import type { SpaceScreen } from './store.ts'

@@ -12,12 +12,12 @@ import { describe, expect, it } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import { useSyncExternalStore } from 'react'
-import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionProviderComponent, StoredEntry } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type { SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionProviderComponent, StoredEntry } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import type {
   ScopedStandardSourceBinding, SlotRendererHost, SlotScopeAdapter, StandardSourceBinding,
-} from '@moonweaveai/dsh-client-ui-renderer/client'
+} from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { createSlotRenderer } from '../src/client/scoped-slots.tsx'
 
 type SessionBinding = ScopedStandardSourceBinding

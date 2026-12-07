@@ -16,19 +16,19 @@ import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (`commands/change` rides the allowlist) into this program.
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { CommandResult } from '@moonweaveai/dsh-commands/types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { CommandResult } from '@moonweaveai/cantilune-commands/types'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { rankByName } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   CandidateRequest, ClientSessionContext, CommandClaim, PickOutcome, InputTriggerCandidate, InputTriggerPick,
   SubmitAttachment, SubmitEnvelope, SubmitOutcome,
-} from '@moonweaveai/dsh-client-ui-input-trigger/client'
+} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
 import type { CommandContribution, CommandDecoration, CommandUiContract, PaletteCommand } from './contract.ts'
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
@@ -37,7 +37,7 @@ import { builtinRowFace, sectionRows } from './presentation.ts'
 import { claimToken } from './resolution.ts'
 import type { TokenSegment } from './popup.ts'
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     /** A command-catalog fetch waiting for initial history and its RPC result. */
     commandCatalog: unknown

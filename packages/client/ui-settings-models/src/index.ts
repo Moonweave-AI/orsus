@@ -1,7 +1,7 @@
 /** Host configuration and page bootstrap for Models credential onboarding. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-host-webserver'
+import type {} from '@moonweaveai/cantilune-host-webserver'
 import { type Config, ONBOARDING_CONFIG_GLOBAL } from './onboarding-config.ts'
 
 export { Config } from './onboarding-config.ts'

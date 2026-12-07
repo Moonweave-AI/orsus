@@ -2,7 +2,7 @@
 
 [English](heartbeat.md) | 中文
 
-心跳子系统（`ctx.heartbeat`，由 [`@moonweaveai/dsh-experimental-heartbeat`](../../packages/experimental/heartbeat/README.zh.md) 提供）运行常驻智能体的例行 tick。它建立在 [duty](duty.zh.md) 的心跳源与准入之上。tick 带轻量上下文，没有事需要人处理时静默结束，智能体忙碌时等待，并且只花费该智能体预算的每日份额。其决策记录在[积极心跳 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.zh.md)中。
+心跳子系统（`ctx.heartbeat`，由 [`@moonweaveai/cantilune-experimental-heartbeat`](../../packages/experimental/heartbeat/README.zh.md) 提供）运行常驻智能体的例行 tick。它建立在 [duty](duty.zh.md) 的心跳源与准入之上。tick 带轻量上下文，没有事需要人处理时静默结束，智能体忙碌时等待，并且只花费该智能体预算的每日份额。其决策记录在[积极心跳 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.zh.md)中。
 
 <a id="charter-section"></a>
 

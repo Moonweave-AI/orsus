@@ -1,4 +1,4 @@
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { gunzipSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'

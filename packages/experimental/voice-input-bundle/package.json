@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-voice-input-bundle",
+  "name": "@moonweaveai/cantilune-experimental-voice-input-bundle",
   "description": "Experimental voice input with local SenseVoice; downloads its runtime on first use",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -33,10 +33,10 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-experimental-speech-to-text-sensevoice": "workspace:*",
-    "@moonweaveai/dsh-experimental-api-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-voice-input": "workspace:*"
+    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-experimental-speech-to-text-sensevoice": "workspace:*",
+    "@moonweaveai/cantilune-experimental-api-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-ui-voice-input": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -46,7 +46,7 @@
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "js-yaml": "^4.3.2"
   },
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

@@ -1,8 +1,8 @@
 /** General settings row and persistent shell notice for API log uploads. */
-import { Switch, Toast } from '@moonweaveai/dsh-client-ui-primitives'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Switch, Toast } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { ConfigFormSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { UploadMutation, UploadSettings } from './upload-preference.ts'
 import css from './UploadRow.module.css'
 

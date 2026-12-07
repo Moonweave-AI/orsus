@@ -2,7 +2,7 @@
  * Deterministic shell safety floor applied before automatic execution, including under Full access.
  * Catches catastrophic host-wipe commands (filesystem root/home deletion, raw disk formatting/overwrite,
  * and shell fork bombs) without interfering with ordinary development or research commands.
- * @module @moonweaveai/dsh-experimental-autonomy/safety-floor
+ * @module @moonweaveai/cantilune-experimental-autonomy/safety-floor
  */
 
 /** Stable identifier of a safety-floor rule violation. */

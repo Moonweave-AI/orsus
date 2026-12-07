@@ -3,9 +3,9 @@
 import { timingSafeEqual } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import type { Context } from '@moonweaveai/cordis'
-import type { ConnectionUnaryPeer } from '@moonweaveai/dsh-client-connection'
-import type { PeerScope } from '@moonweaveai/dsh-typert-protocol'
-import { MAX_CLOCK_DELAY_MS, type Clock } from '@moonweaveai/dsh-util-time'
+import type { ConnectionUnaryPeer } from '@moonweaveai/cantilune-client-connection'
+import type { PeerScope } from '@moonweaveai/cantilune-typert-protocol'
+import { MAX_CLOCK_DELAY_MS, type Clock } from '@moonweaveai/cantilune-util-time'
 import { WatchdogConfigError } from './errors.ts'
 import { WATCHDOG_METHODS } from './types.ts'
 

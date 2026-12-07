@@ -16,20 +16,20 @@
  * artifact is the formatted result saved through `ctx.spillStore.saveText()`
  * ({@link trySaveFormattedResult}).
  *
- * @module @moonweaveai/dsh-tool-fs-search/search-core
+ * @module @moonweaveai/cantilune-tool-fs-search/search-core
  */
 
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { canonicalPath, isReadDenied } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import { ItemRetainer, TextRetainer } from '@moonweaveai/dsh-output-retention'
-import type { RetainedItems } from '@moonweaveai/dsh-output-retention'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
-import type { SaveTextSpill, SpillRef } from '@moonweaveai/dsh-spill'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { canonicalPath, isReadDenied } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import { ItemRetainer, TextRetainer } from '@moonweaveai/cantilune-output-retention'
+import type { RetainedItems } from '@moonweaveai/cantilune-output-retention'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import type { SaveTextSpill, SpillRef } from '@moonweaveai/cantilune-spill'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 
 /**
  * Default cap on the complete raw `rg` stdout the tools will parse (the
@@ -40,7 +40,7 @@ export const RAW_OUTPUT_MAX_BYTES = 20_000_000
 /**
  * Default cooperative tool-call timeout budget in milliseconds (the `timeoutMs`
  * config), attached to both tool definitions for
- * `@moonweaveai/dsh-tool-call-timeout-policy` to enforce through `exec.signal`.
+ * `@moonweaveai/cantilune-tool-call-timeout-policy` to enforce through `exec.signal`.
  */
 export const SEARCH_TIMEOUT_MS = 30_000
 
@@ -192,7 +192,7 @@ export function resolveRgPath(): Promise<string> {
  * complete raw stdout. The working directory is the calling agent's session
  * current directory when available, else
  * `process.cwd()`. `exec.signal` is forwarded so the cooperative tool timeout
- * (`@moonweaveai/dsh-tool-call-timeout-policy`) and caller cancellation terminate the
+ * (`@moonweaveai/cantilune-tool-call-timeout-policy`) and caller cancellation terminate the
  * process tree.
  *
  * The spawn is unconfined (a plain `ctx.subprocess` call), so `--no-config`
@@ -359,9 +359,9 @@ export function previewLine(line: string, maxBytes: number): string {
 /**
  * Apply the shared inline cap to a canonical `grep` match list: preview each
  * retained line to `maxLineBytes` and keep the first `maxMatches`. The single
- * retention pass both the model-facing render ({@link module:@moonweaveai/dsh-tool-fs-search/grep}
+ * retention pass both the model-facing render ({@link module:@moonweaveai/cantilune-tool-fs-search/grep}
  * `formatGrepOutput`) and the search-card projection
- * ({@link module:@moonweaveai/dsh-tool-fs-search/presentation} `grepSearchMeta`)
+ * ({@link module:@moonweaveai/cantilune-tool-fs-search/presentation} `grepSearchMeta`)
  * consume, so text and card never disagree about which matches survived.
  *
  * @param matches - every match the search parsed (the canonical value's matches).

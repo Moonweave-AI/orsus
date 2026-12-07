@@ -1,11 +1,11 @@
 /**
  * Agent identity and plan progress shown in conversations and the sidebar.
- * @module @moonweaveai/dsh-client-ui-space/client/SpaceConversationIdentity
+ * @module @moonweaveai/cantilune-client-ui-space/client/SpaceConversationIdentity
  */
 
-import { Avatar as DsAvatar, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { AgentRecord } from '@moonweaveai/dsh-api-space-controller/types'
+import { Avatar as DsAvatar, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { AgentRecord } from '@moonweaveai/cantilune-api-space-controller/types'
 import type { SpaceInjected } from './index.ts'
 import css from './SpacePage.module.css'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'

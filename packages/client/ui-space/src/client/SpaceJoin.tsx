@@ -1,7 +1,7 @@
 /** Space-local invitation acceptance and member sign-in. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Button, CantiluneMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, CantiluneMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceManagementFlows.module.css'

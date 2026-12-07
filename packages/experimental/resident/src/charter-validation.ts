@@ -2,7 +2,7 @@
  * Charter validation at save: approvals, protected fields, caps, and
  * references. The resident registry runs it before every provision,
  * amendment, and archive transaction.
- * @module @moonweaveai/dsh-experimental-resident/src/charter-validation
+ * @module @moonweaveai/cantilune-experimental-resident/src/charter-validation
  */
 
 import { CharterApprovalRejected, CharterApprovalRequired, CharterInvalid } from './charter-errors.ts'

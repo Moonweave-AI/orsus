@@ -12,8 +12,8 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterEach, describe, expect, it, onTestFailed } from 'vitest'
-import { deriveReplayScript, parseSessionLog, type ReplayEntry } from '@moonweaveai/dsh-llm-replay'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { deriveReplayScript, parseSessionLog, type ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,

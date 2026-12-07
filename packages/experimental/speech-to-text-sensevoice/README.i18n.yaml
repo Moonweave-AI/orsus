@@ -5,33 +5,33 @@
 /:
   en: 2c603fb20d2332f0
   zh: 2efd7f2811fe18bb
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice:
-  en: 6f62f160bf3743bd
-  zh: c1ab31d18de46963
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/summary:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice:
+  en: cb71ecbd9c86a2e6
+  zh: be0005244aa6ec72
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/summary:
   en: 3d96e31f42eec217
   zh: 9738184df0d5c781
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/table-of-contents:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/table-of-contents:
   en: d152484eb41ac6b4
   zh: 364c80ee00a374ff
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/use-this-package:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/use-this-package:
   en: 5205fc2456b2c2c2
   zh: ed9dbcb71d48eb98
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/understand-the-implementation:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/understand-the-implementation:
   en: d014ffd7d400cb04
   zh: bc1a23e8bb3bdcca
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/further-exploration:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/further-exploration:
   en: 5c64426add9d79d6
   zh: 4e06aa2ead8d2ccd
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/model-experience:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/model-experience:
   en: 3c5a85f8b7129ce8
   zh: d5f491ca88d9a810
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/model-experience/kv-cache-effect:
   en: b5ec79db2e1d0dbc
   zh: e5aff567ae5ee6fc
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/known-limitations-and-deferred-work:
   en: c9a41fba4d25fe72
   zh: 9453cca1d6806549
-/moonweaveai-dsh-experimental-speech-to-text-sensevoice/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-speech-to-text-sensevoice/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Direct User A -> User B account switches refresh sessions and publish a new client identity epoch. */
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AccountDetails, AccountUserId, AccountView } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountDetails, AccountUserId, AccountView } from '@moonweaveai/cantilune-cantilune-account/types'
 import { apply } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })

@@ -7,8 +7,8 @@ import { Context } from '@moonweaveai/cordis'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, credentialKeyScope, credentialRef, parseCredentialKey } from '@moonweaveai/dsh-credentials'
-import type { CredentialKey, CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, credentialKeyScope, credentialRef, parseCredentialKey } from '@moonweaveai/cantilune-credentials'
+import type { CredentialKey, CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */

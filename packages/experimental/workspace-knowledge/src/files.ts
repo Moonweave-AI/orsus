@@ -4,7 +4,7 @@
  * The `file` kind: files and folders of a Space's mounted directory with identities that survive rename and move, a
  * restorable DSH trash, and the file actions. The directory on disk is the owner of the bytes; the `file` table owns identity,
  * trash state, and the agent that wrote last.
- * @module @moonweaveai/dsh-experimental-workspace-knowledge/files
+ * @module @moonweaveai/cantilune-experimental-workspace-knowledge/files
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -16,7 +16,7 @@ import {
   type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch,
   type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { DOC_KIND, fileReferencesOf, isDoc } from './docs.ts'
 import type { KnowledgePorts } from './ports.ts'
 import { FILE_KINDS, type FileRecord, type NoticeRow, type TabRecord } from './schema.ts'
@@ -173,7 +173,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       title,
       ...(kind === undefined ? {} : { badge: kind }),
       icon: kind === 'folder' ? 'folder' : 'file',
-      href: `dsh://${FILE_KIND}/${String(fileEntity.id)}`,
+      href: `cantilune://${FILE_KIND}/${String(fileEntity.id)}`,
     }
   }
   const summarizeFileRow = (row: FileRecord): EntitySummary => {
@@ -183,7 +183,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       ...(relPath !== row.name ? { subtitle: relPath } : {}),
       badge: row.kind,
       icon: row.kind === 'folder' ? 'folder' : 'file',
-      href: `dsh://${FILE_KIND}/${row.id}`,
+      href: `cantilune://${FILE_KIND}/${row.id}`,
     }
   }
 
@@ -195,7 +195,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const stripped = raw.startsWith(`dsh://${FILE_KIND}/`) ? raw.slice(`dsh://${FILE_KIND}/`.length) : raw
+        const canonicalPrefix = `cantilune://${FILE_KIND}/`
+        const legacyPrefix = `dsh://${FILE_KIND}/`
+        const stripped = raw.startsWith(canonicalPrefix)
+          ? raw.slice(canonicalPrefix.length)
+          : raw.startsWith(legacyPrefix)
+            ? raw.slice(legacyPrefix.length)
+            : raw
         const direct = files().get(stripped)
         if (direct !== undefined && direct.spaceId === actor.spaceId) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizeFileRow(direct) }
@@ -272,7 +278,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           title,
           icon: 'tab',
-          href: `dsh://${TAB_KIND}/${String(item.id)}`,
+          href: `cantilune://${TAB_KIND}/${String(item.id)}`,
         }
       },
     },
@@ -314,7 +320,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           title,
           ...(kind === undefined ? {} : { badge: kind }),
           icon: 'notice',
-          href: `dsh://${NOTICE_KIND}/${String(item.id)}`,
+          href: `cantilune://${NOTICE_KIND}/${String(item.id)}`,
         }
       },
     },

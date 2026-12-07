@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { scopeOf } from '@moonweaveai/dsh-scope'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
 import { Config } from '../src/index.ts'
 import * as ToolMemory from '../src/index.ts'
 import { setup, teardown } from './harness.ts'

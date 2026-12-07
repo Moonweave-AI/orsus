@@ -3,13 +3,13 @@ description: "Isomorphic dsh:// entity reference URI codec, lossless prose scann
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-entity-ref
+# @moonweaveai/cantilune-entity-ref
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`@moonweaveai/dsh-entity-ref` defines the single canonical entity reference URI grammar (`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`), a zero-dependency lossless scanner that extracts inline and standalone-embed entity references without matching code blocks or escaped syntax, and the `ctx.entityRefs` Cordis service for plugin-registered shorthand prefix rules. Both Host plugins (for backlink indexing) and Client bundles (for polymorphic chip and embed rendering) share the pure `@moonweaveai/dsh-entity-ref/types` entrypoint.
+`@moonweaveai/cantilune-entity-ref` defines the single canonical entity reference URI grammar (`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`), a zero-dependency lossless scanner that extracts inline and standalone-embed entity references without matching code blocks or escaped syntax, and the `ctx.entityRefs` Cordis service for plugin-registered shorthand prefix rules. Both Host plugins (for backlink indexing) and Client bundles (for polymorphic chip and embed rendering) share the pure `@moonweaveai/cantilune-entity-ref/types` entrypoint.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Import `@moonweaveai/dsh-entity-ref/types` in browser-safe or isomorphic modules for `formatEntityUri`, `parseEntityUri`, `scanEntityRefs`, and `extractEntityRefs`. Mount `@moonweaveai/dsh-entity-ref` on a Host Cordis context to expose `ctx.entityRefs` and let domain plugins register additional shorthand prefix rules via `ctx.entityRefs.registerPrefix`.
+Import `@moonweaveai/cantilune-entity-ref/types` in browser-safe or isomorphic modules for `formatEntityUri`, `parseEntityUri`, `scanEntityRefs`, and `extractEntityRefs`. Mount `@moonweaveai/cantilune-entity-ref` on a Host Cordis context to expose `ctx.entityRefs` and let domain plugins register additional shorthand prefix rules via `ctx.entityRefs.registerPrefix`.
 
 -----
 

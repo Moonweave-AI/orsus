@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 import { describe, expect, it, vi } from 'vitest'
 import { createMcpToolDefinition } from '../src/index.ts'
 

@@ -1,4 +1,4 @@
-import { CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import type {
   CredentialInfo,
   CredentialKey,
@@ -7,7 +7,7 @@ import type {
   CredentialRecordInfo,
   CredentialRef,
   ResolvedCredential,
-} from '@moonweaveai/dsh-credentials'
+} from '@moonweaveai/cantilune-credentials'
 
 /**
  * In-memory credentials provider for the authorization suite. Only the record

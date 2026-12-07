@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createUserMessage, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
+import LlmRuntime, { createUserMessage, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 const configurations = new WeakMap<Context, Awaited<ReturnType<typeof liveConfig>>>()
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
-import { PiAiAdapter } from '@moonweaveai/dsh-llm-pi-ai'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import { PiAiAdapter } from '@moonweaveai/cantilune-llm-pi-ai'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import { getAllBuiltinModels, getBuiltinModels, getBuiltinProviders } from '@earendil-works/pi-ai/providers/all'
 import { AssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
@@ -19,7 +19,7 @@ import { assemble } from './assemble.ts'
 import { memoryAuth } from './auth-double.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

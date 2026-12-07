@@ -1,13 +1,13 @@
 /**
  * Autonomy of agents as the lab names it: `ask` or `full`, per agent or as the workspace default. Each choice is a
  * named charter vector of the resident package, so `ask` keeps workforce changes at L2 and `full` lifts them to L3.
- * @module @moonweaveai/dsh-experimental-workspace-people/autonomy
+ * @module @moonweaveai/cantilune-experimental-workspace-people/autonomy
  */
 
-import { ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { scopedTxTable } from '@moonweaveai/dsh-storage-domain'
+import { ResidentId, type ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { scopedTxTable } from '@moonweaveai/cantilune-storage-domain'
 import { DEFAULT_AUTONOMY_KEY, alignCharter, defaultAutonomy, overrideOf, type Autonomy } from './charterAutonomy.ts'
 import { personEntity } from './people.ts'
 import type { Catalog } from './plugins.ts'

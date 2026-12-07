@@ -1,5 +1,5 @@
 /** Inline exit status for a settled command. */
-import { Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { Tag } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './ExitCodeBadge.module.css'
 
 /**

@@ -1,7 +1,7 @@
 /** Register the Goals page contribution and polymorphic `goal` entity adapter. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
+import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
 import { inject as goalsInject, PANEL_ID, registerGoals } from '../goals/mount.ts'
 import { NS } from '../goals/locales.ts'
 import { registerGoalEntityAdapter } from './entity-adapter.tsx'

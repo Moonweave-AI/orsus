@@ -1,12 +1,12 @@
 /**
  * The `theme` kind and the lab's theme actions, as adapters over the per-member preferences.
- * @module @moonweaveai/dsh-experimental-workspace-people/themes
+ * @module @moonweaveai/cantilune-experimental-workspace-people/themes
  */
 
-import type { CustomTheme, MemberPreferencesView, ThemeSpec } from '@moonweaveai/dsh-member-preferences/types'
+import type { CustomTheme, MemberPreferencesView, ThemeSpec } from '@moonweaveai/cantilune-member-preferences/types'
 import {
   EntityId, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
 import {
   THEME_KIND, dropPatch, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, translate,
   type PeopleContext, type PeopleEnv,

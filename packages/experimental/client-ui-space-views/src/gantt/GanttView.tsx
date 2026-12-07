@@ -1,8 +1,8 @@
 /** Saved Gantt view: date bars, critical path, today, and dependency warnings when a bar is dragged. */
 
 import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
 import { GANTT_NS } from './locales.ts'
 import {
   buildGantt, dependencyConflicts, formatDay, ganttSettings, localToday, textId, writeDates,

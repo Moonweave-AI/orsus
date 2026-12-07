@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-resident-profile-controller",
+  "name": "@moonweaveai/cantilune-experimental-resident-profile-controller",
   "description": "Host controller for resident profiles, memory corrections, and charter drafts",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -45,121 +45,121 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-memory": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-experimental-budget": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-memory": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workforce": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-org": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
-    "@moonweaveai/dsh-experimental-objectives": "workspace:*",
-    "@moonweaveai/dsh-experimental-automations": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-schedule": "workspace:*"
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-experimental-objectives": "workspace:*",
+    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-chat": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-schedule": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
-    "@moonweaveai/dsh-experimental-duty": "workspace:*",
-    "@moonweaveai/dsh-experimental-memory": "workspace:*",
-    "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
-    "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-experimental-budget": "workspace:*",
+    "@moonweaveai/cantilune-experimental-duty": "workspace:*",
+    "@moonweaveai/cantilune-experimental-memory": "workspace:*",
+    "@moonweaveai/cantilune-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workforce": "workspace:*",
+    "@moonweaveai/cantilune-space": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
+    "@moonweaveai/cantilune-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/cantilune-experimental-org": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*",
-    "@moonweaveai/dsh-tool-todo": "workspace:*",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
-    "@moonweaveai/dsh-experimental-objectives": "workspace:*",
-    "@moonweaveai/dsh-experimental-automations": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-schedule": "workspace:*"
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-experimental-tool-memory": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*",
+    "@moonweaveai/cantilune-tool-todo": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-experimental-objectives": "workspace:*",
+    "@moonweaveai/cantilune-experimental-automations": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-chat": "workspace:*",
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-schedule": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-experimental-budget": {
+    "@moonweaveai/cantilune-experimental-budget": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-duty": {
+    "@moonweaveai/cantilune-experimental-duty": {
       "optional": true
     },
-    "@moonweaveai/dsh-agent-preset-registry": {
+    "@moonweaveai/cantilune-agent-preset-registry": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-workforce": {
+    "@moonweaveai/cantilune-experimental-workforce": {
       "optional": true
     },
-    "@moonweaveai/dsh-skill": {
+    "@moonweaveai/cantilune-skill": {
       "optional": true
     },
     "@moonweaveai/cordis-plugin-loader": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-agent-bus": {
+    "@moonweaveai/cantilune-experimental-agent-bus": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-org": {
+    "@moonweaveai/cantilune-experimental-org": {
       "optional": true
     },
-    "@moonweaveai/dsh-llm": {
+    "@moonweaveai/cantilune-llm": {
       "optional": true
     },
-    "@moonweaveai/dsh-tools": {
+    "@moonweaveai/cantilune-tools": {
       "optional": true
     },
-    "@moonweaveai/dsh-app-boot": {
+    "@moonweaveai/cantilune-app-boot": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-objectives": {
+    "@moonweaveai/cantilune-experimental-objectives": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-automations": {
+    "@moonweaveai/cantilune-experimental-automations": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-space-chat": {
+    "@moonweaveai/cantilune-experimental-space-chat": {
       "optional": true
     },
-    "@moonweaveai/dsh-experimental-autonomy": {
+    "@moonweaveai/cantilune-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/dsh-schedule": {
+    "@moonweaveai/cantilune-schedule": {
       "optional": true
     }
   },

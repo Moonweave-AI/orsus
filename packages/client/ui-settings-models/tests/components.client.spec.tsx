@@ -5,11 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Schema from '@moonweaveai/schemastery'
 import { Context } from '@moonweaveai/cordis'
-import { bindSnapshotSelector, RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import { bindSnapshotSelector, RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 import type {
   CredentialInfo, RemoteResult, SettingsNamespaceView,
-} from '@moonweaveai/dsh-api-remotes/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import {
   ModelsSection, needsSetup, providerCopy, providerTargetLabel, removeProviderProfile,
 } from '../src/client/ModelsSection.tsx'
@@ -20,7 +20,7 @@ import {
   CantiluneModelsEditor, formatCapacity, modelDrafts, parseCapacity, validateCantiluneModels,
 } from '../src/client/CantiluneModelsEditor.tsx'
 import { apiKeyFailure } from '../src/client/apiKey.ts'
-import { SettingsDescribeMirror } from '@moonweaveai/dsh-client-ui-settings/src/client/settings-mirror.ts'
+import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
 import { deriveKeyRef, ModelsSettingsStore } from '../src/client/store.ts'
 import { createModelsOperations, recommendedModelForProvider } from '../src/client/operations.ts'
 import type { ModelsOperations } from '../src/client/operations.ts'

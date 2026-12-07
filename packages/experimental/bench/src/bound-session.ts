@@ -3,21 +3,21 @@
  * the environment binding, so every file, process, and shell tool of the Agent runs in the environment. It then
  * reads usage from the recorded Session and copies the Session log and declared files out before the environment
  * is destroyed.
- * @module @moonweaveai/dsh-experimental-bench/bound-session
+ * @module @moonweaveai/cantilune-experimental-bench/bound-session
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, type SessionEvent, type SessionHeader, type SessionId } from '@moonweaveai/dsh-session'
-import { sessionFormatLogFilename } from '@moonweaveai/dsh-session-format'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-session-query'
-import type {} from '@moonweaveai/dsh-subagent'
-import type {} from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-experimental-environment'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { installModelSelection, type Agent, type ModelSelectionRef } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, type SessionEvent, type SessionHeader, type SessionId } from '@moonweaveai/cantilune-session'
+import { sessionFormatLogFilename } from '@moonweaveai/cantilune-session-format'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-session-query'
+import type {} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
 import { readEnvironmentFile, resolveDeclared, type ArtifactStore } from './artifacts.ts'
 import { BenchError } from './errors.ts'
 import { runSetup } from './setup.ts'

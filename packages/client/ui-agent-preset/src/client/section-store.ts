@@ -1,8 +1,8 @@
 /** Preset roster, the new-task default and the read-only composition viewer for the settings section. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { AgentPresetRow, ManagedAgentPreset } from '@moonweaveai/dsh-agent-preset-registry/types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { AgentPresetRow, ManagedAgentPreset } from '@moonweaveai/cantilune-agent-preset-registry/types'
 import { AGENT_PRESET_SETTINGS_NS, requiresCodingTools, writeDefaultPreset } from './settings-store.ts'
 
 /** Registry settings served by Hosts that accept direct preset writes. */

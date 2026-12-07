@@ -2,13 +2,13 @@
 /** FontFamilyRow behavior: the field shows the persisted list, blur and Enter
  * commit the normalized input, and the field follows store changes. Also
  * covers the font-list normalization it relies on. */
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/dsh-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
 import { FontFamilyRow } from '../src/client/FontFamilyRow.tsx'
 import type { FontFamilyRowComponentProps } from '../src/client/FontFamilyRow.tsx'
 import { createFontRowStore } from '../src/client/settings-store.ts'

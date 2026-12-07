@@ -2,13 +2,13 @@
  * Model-facing literal edit, unique-match by default. It obtains an optional guard from the
  * single intent slot, calls `ctx.fs.editText` without a separate stat, then records the observed
  * version; no policy means an unconditional atomic edit.
- * @module @moonweaveai/dsh-tool-fs/src/edit
+ * @module @moonweaveai/cantilune-tool-fs/src/edit
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { DiffCallView, DiffResultView, ToolResult } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-fs'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { DiffCallView, DiffResultView, ToolResult } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-fs'
 import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { mutationResult } from './mutation-result.ts'
@@ -169,5 +169,5 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController): void 
     },
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'write' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'write' })
 }

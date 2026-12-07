@@ -3,20 +3,20 @@
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import semver from 'semver'
-import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@moonweaveai/dsh-app-boot'
-import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVersion } from '@moonweaveai/dsh-plugin-market-index'
-import type { BundleInfo } from '@moonweaveai/dsh-plugin-manager/types'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@moonweaveai/cantilune-app-boot'
+import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVersion } from '@moonweaveai/cantilune-plugin-market-index'
+import type { BundleInfo } from '@moonweaveai/cantilune-plugin-manager/types'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
 import { normalizeIndexUrl } from './index-url.ts'
 import { parseIndexInWorker } from './parse-thread.ts'
 import { MarketSearch } from './search.ts'
 import { rankPlugins } from './rank.ts'
-import { importPublisherKeys, type PublisherKeys } from '@moonweaveai/dsh-plugin-manager/signature'
+import { importPublisherKeys, type PublisherKeys } from '@moonweaveai/cantilune-plugin-manager/signature'
 import { riskTagsOf, trustOf } from './trust.ts'
 // Type-only: the `pluginManager` service, `settings.update`, and the Loader's `loader/volatile-update` event.
-import type {} from '@moonweaveai/dsh-plugin-manager'
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-plugin-manager'
+import type {} from '@moonweaveai/cantilune-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {
   MarketCharter, MarketCompatibility, MarketIndexSummary, MarketInstallation, MarketListingEntry, MarketListingVersion,
@@ -393,7 +393,15 @@ function installationOf(name: string, version: string, bundles: readonly BundleI
 function compatibilityOf(
   name: string, version: MarketVersion, exemptions: Readonly<Record<string, readonly string[]>>, runtimeVersion: string,
 ): MarketCompatibility {
-  const manifest = { name, version: version.version, ...version.engines.dsh === undefined ? {} : { engines: { dsh: version.engines.dsh } } }
+  const manifest = {
+    name,
+    version: version.version,
+    ...version.engines.cantilune !== undefined
+      ? { engines: { cantilune: version.engines.cantilune } }
+      : version.engines.dsh !== undefined
+        ? { engines: { dsh: version.engines.dsh } }
+        : {},
+  }
   const issue = evaluatePluginCompatibility(manifest, exemptions, runtimeVersion)
   if (issue === undefined) return { compatible: true }
   return { compatible: false, runtimeVersion: issue.runtimeVersion, requirements: issue.requirements, exempted: issue.exempted }

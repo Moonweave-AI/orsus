@@ -3,8 +3,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SessionSeq } from '@moonweaveai/dsh-session'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionSeq } from '@moonweaveai/cantilune-session'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   evaluateExternalSendRate,
   evaluateGoalHijack,

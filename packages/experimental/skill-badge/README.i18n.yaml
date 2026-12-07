@@ -5,51 +5,51 @@
 /:
   en: c32f79a869ebd48a
   zh: 44e64fb59fa75e57
-/moonweaveai-dsh-skill-badge:
-  en: 29790cd1ee95cb83
-  zh: 1112383ec8446d40
-/moonweaveai-dsh-skill-badge/summary:
+/moonweaveai-cantilune-skill-badge:
+  en: 19715de24b1d9270
+  zh: 84d929f1661a88b5
+/moonweaveai-cantilune-skill-badge/summary:
   en: 63894b7ecec98f44
   zh: 16a7e8bf734b1b51
-/moonweaveai-dsh-skill-badge/table-of-contents:
+/moonweaveai-cantilune-skill-badge/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-skill-badge/use-this-package:
+/moonweaveai-cantilune-skill-badge/use-this-package:
   en: 0da087eb29c565b0
   zh: ec86044ef1255440
-/moonweaveai-dsh-skill-badge/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-skill-badge/use-this-package/when-to-choose-it:
   en: 2fc89224e7ef9233
   zh: f0ba4370f6f0ab89
-/moonweaveai-dsh-skill-badge/use-this-package/enable-the-plugin:
-  en: 1163f37b4eff4eeb
-  zh: d37afa56c64a8440
-/moonweaveai-dsh-skill-badge/use-this-package/what-the-badge-skill-provides:
+/moonweaveai-cantilune-skill-badge/use-this-package/enable-the-plugin:
+  en: 6eac1bd22ef34147
+  zh: d228c00f2d7aaf28
+/moonweaveai-cantilune-skill-badge/use-this-package/what-the-badge-skill-provides:
   en: 7144db5613266a9b
   zh: d1b7edf6c1253e9a
-/moonweaveai-dsh-skill-badge/use-this-package/observable-success-and-failures:
+/moonweaveai-cantilune-skill-badge/use-this-package/observable-success-and-failures:
   en: dd749b384f657fa8
   zh: d2ab3f5adf29bd33
-/moonweaveai-dsh-skill-badge/understand-the-implementation:
+/moonweaveai-cantilune-skill-badge/understand-the-implementation:
   en: 63465b0133f30e85
   zh: 84bebb7c1fe0ceba
-/moonweaveai-dsh-skill-badge/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-skill-badge/understand-the-implementation/design-concept:
   en: 52ff92fad6d26ee9
   zh: 071c7859c158513d
-/moonweaveai-dsh-skill-badge/understand-the-implementation/source-map:
+/moonweaveai-cantilune-skill-badge/understand-the-implementation/source-map:
   en: 259b9b2073da8ddd
   zh: e0d621f0a3b0470c
-/moonweaveai-dsh-skill-badge/further-exploration:
+/moonweaveai-cantilune-skill-badge/further-exploration:
   en: 1b5434b8bcbd5b0b
   zh: d170cddf3837e655
-/moonweaveai-dsh-skill-badge/model-experience:
+/moonweaveai-cantilune-skill-badge/model-experience:
   en: b9912bc3f1ba0680
   zh: e288cc67b6d079f6
-/moonweaveai-dsh-skill-badge/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-skill-badge/model-experience/kv-cache-effect:
   en: 5b5bcb4fc0513bef
   zh: 67a1d939c6a18c2e
-/moonweaveai-dsh-skill-badge/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-skill-badge/known-limitations-and-deferred-work:
   en: c7e405ebbc1d4602
   zh: 05a57fb4359da265
-/moonweaveai-dsh-skill-badge/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-skill-badge/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

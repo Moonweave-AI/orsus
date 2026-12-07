@@ -1,6 +1,6 @@
 /** Collect authenticated publisher alert mail from one saved Gmail browser session. */
 import type { IPage } from '@jackwener/opencli/types'
-import { decodeGmailOriginal } from '@moonweaveai/dsh-feed-collector/collection'
+import { decodeGmailOriginal } from '@moonweaveai/cantilune-feed-collector/collection'
 import { FeedAuthRequiredError, FeedUnavailableError, type FeedCommand, type FeedPageActor, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://mail.google.com'

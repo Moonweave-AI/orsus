@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SESSION_FORMAT_VERSION, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import { CompactionId } from '@moonweaveai/dsh-compaction'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
+import { SESSION_FORMAT_VERSION, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import { CompactionId } from '@moonweaveai/cantilune-compaction'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
 import LlmRuntime, {
   AssistantStreamAccumulator,
   BlockAssembler,
@@ -18,7 +18,7 @@ import LlmRuntime, {
   LlmAdapter,
   StreamChunk,
   type ToolResultMessage,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 import {
   type Config,
   type ReplayEntry,
@@ -36,7 +36,7 @@ import {
   resolveScriptedEntry,
 } from '../src/index.ts'
 
-declare module '@moonweaveai/dsh-cantilune-llm-api-extensions/types' {
+declare module '@moonweaveai/cantilune-cantilune-llm-api-extensions/types' {
   interface CantiluneLlmApiExtensionMap {
     test_replay: { readonly version: 1 }
   }
@@ -232,8 +232,8 @@ async function drain(iter: AsyncIterable<StreamChunk>): Promise<StreamChunk[]> {
 describe('Session format package parity', () => {
   it('refuses catalog and Session version skew at module load', async () => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       return {
         ...actual,
         sessionFormatCatalog: {
@@ -246,7 +246,7 @@ describe('Session format package parity', () => {
       await expect(import('../src/index.ts'))
         .rejects.toThrow(`format catalog v${SESSION_FORMAT_VERSION + 1} does not match Session v${SESSION_FORMAT_VERSION}`)
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -255,8 +255,8 @@ describe('Session format package parity', () => {
 describe('fixture format diagnostics', () => {
   it('attaches the header line to a restore-construction failure', async () => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -274,15 +274,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: decoder exploded')
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('attaches the header line to a restore-finalization failure', async () => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -305,15 +305,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: Session event 99 restore finalization failed')
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('falls back to the header when a source-range diagnostic has no matching physical prefix', async () => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -336,15 +336,15 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([])))
         .toThrow('session snapshot line 1: sourceEventSeqs synthetic unmatched failure')
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
 
   it('maps a non-Error row failure to its physical row', async () => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       let row = 0
       return {
         ...actual,
@@ -373,7 +373,7 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl(events)))
         .toThrow('session snapshot line 3: row decoder exploded')
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -387,8 +387,8 @@ describe('fixture format diagnostics', () => {
     ['out-of-range logical event', 'Session event 99 is malformed', 1],
   ])('maps a %s finalization diagnostic to its source line', async (_label, message, line) => {
     vi.resetModules()
-    vi.doMock('@moonweaveai/dsh-session-format-catalog', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('@moonweaveai/dsh-session-format-catalog')>()
+    vi.doMock('@moonweaveai/cantilune-session-format-catalog', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@moonweaveai/cantilune-session-format-catalog')>()
       return {
         ...actual,
         createSessionFormatCatalogWithChildren: () => ({
@@ -410,7 +410,7 @@ describe('fixture format diagnostics', () => {
       expect(() => replay.parseSessionLog(sessionJsonl([event])))
         .toThrow(`session snapshot line ${line}: ${message}`)
     } finally {
-      vi.doUnmock('@moonweaveai/dsh-session-format-catalog')
+      vi.doUnmock('@moonweaveai/cantilune-session-format-catalog')
       vi.resetModules()
     }
   })
@@ -427,7 +427,7 @@ describe('parseSessionLog', () => {
       message: {
         id: expect.stringMatching(/^v2-to-v3-system-/) as unknown,
         role: 'system',
-        source: { kind: 'plugin', plugin: '@moonweaveai/dsh-system-prompt' },
+        source: { kind: 'plugin', plugin: '@moonweaveai/cantilune-system-prompt' },
         content: [],
       },
     },

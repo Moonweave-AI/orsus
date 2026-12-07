@@ -1,8 +1,8 @@
 /** Incrementally highlighted source; the document owner supplies the accumulated text and wrap preference. */
 import type { ReactNode, RefCallback } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import { CodeBlock, languageForPath } from '@moonweaveai/dsh-client-ui-primitives'
-import { parseFileAddress } from '@moonweaveai/dsh-util-workspace-path'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import { CodeBlock, languageForPath } from '@moonweaveai/cantilune-client-ui-primitives'
+import { parseFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import type {} from './locales.ts'
 import css from './CodeBody.module.css'

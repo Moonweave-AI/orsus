@@ -1,8 +1,8 @@
 /** Subprocess runtime and environment lease for an attached desktop. @module */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
+import type { WorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
 import { EnvironmentViewError } from './errors.ts'
 
 /**

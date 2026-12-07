@@ -1,7 +1,7 @@
 /**
  * Test-only replay provider: deterministic images and speech, no network and no model. Load it only in tests and
  * keyless snapshot sessions; it is not a vendor adapter.
- * @module @moonweaveai/dsh-experimental-media/replay
+ * @module @moonweaveai/cantilune-experimental-media/replay
  */
 
 import { createHash } from 'node:crypto'

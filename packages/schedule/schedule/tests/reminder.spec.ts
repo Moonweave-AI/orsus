@@ -1,7 +1,7 @@
 /** Tasks that name Inbox recipients announce each acknowledged delivery after it is durable. */
 import type { Context } from '@moonweaveai/cordis'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAfterScheduleRecord, createEveryScheduleRecord, ScheduleId } from '../src/domain.ts'
 import type { ScheduleTask } from '../src/storage.ts'

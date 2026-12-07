@@ -3,7 +3,7 @@ description: "Loader integration for generated Typert artifacts: how mounted pac
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-typert-loader
+# @moonweaveai/cantilune-typert-loader
 
 English | [中文](README.zh.md)
 
@@ -32,8 +32,8 @@ Mount this plugin in a Host Loader composition that loads packages publishing ge
 Load the registry and the loader; the loader defaults to discovering every Loader entry:
 
 ```yaml
-- name: '@moonweaveai/dsh-typert-registry'
-- name: '@moonweaveai/dsh-typert-loader'
+- name: '@moonweaveai/cantilune-typert-registry'
+- name: '@moonweaveai/cantilune-typert-loader'
 ```
 
 | Field | Default | Meaning |

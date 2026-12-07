@@ -8,20 +8,20 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import * as systemPromptPlugin from '@moonweaveai/dsh-system-prompt'
-import * as toolsPlugin from '@moonweaveai/dsh-tools'
-import * as fsPlugin from '@moonweaveai/dsh-fs-local'
-import * as toolFsPlugin from '@moonweaveai/dsh-tool-fs'
-import * as sessionPlugin from '@moonweaveai/dsh-session'
-import * as sessionProjectionPlugin from '@moonweaveai/dsh-session-projection'
-import * as workingDirectoryPlugin from '@moonweaveai/dsh-working-directory'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import * as queryPlugin from '@moonweaveai/dsh-session-query-sqlite'
-import * as referencePlugin from '@moonweaveai/dsh-session-reference'
-import * as spillPlugin from '@moonweaveai/dsh-spill-local'
-import { sessionDir } from '@moonweaveai/dsh-spill-local'
+import { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import * as systemPromptPlugin from '@moonweaveai/cantilune-system-prompt'
+import * as toolsPlugin from '@moonweaveai/cantilune-tools'
+import * as fsPlugin from '@moonweaveai/cantilune-fs-local'
+import * as toolFsPlugin from '@moonweaveai/cantilune-tool-fs'
+import * as sessionPlugin from '@moonweaveai/cantilune-session'
+import * as sessionProjectionPlugin from '@moonweaveai/cantilune-session-projection'
+import * as workingDirectoryPlugin from '@moonweaveai/cantilune-working-directory'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import * as queryPlugin from '@moonweaveai/cantilune-session-query-sqlite'
+import * as referencePlugin from '@moonweaveai/cantilune-session-reference'
+import * as spillPlugin from '@moonweaveai/cantilune-spill-local'
+import { sessionDir } from '@moonweaveai/cantilune-spill-local'
 import * as sourcePlugin from './fixtures/source-session.ts'
 
 let context: Context | undefined
@@ -46,16 +46,16 @@ describe('session-reference real Loader composition', () => {
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-session', sessionPlugin],
-      ['@moonweaveai/dsh-session-projection', sessionProjectionPlugin],
-      ['@moonweaveai/dsh-working-directory', workingDirectoryPlugin],
-      ['@moonweaveai/dsh-system-prompt', systemPromptPlugin],
-      ['@moonweaveai/dsh-tools', toolsPlugin],
-      ['@moonweaveai/dsh-fs-local', fsPlugin],
-      ['@moonweaveai/dsh-tool-fs', toolFsPlugin],
-      ['@moonweaveai/dsh-session-query-sqlite', queryPlugin],
-      ['@moonweaveai/dsh-session-reference', referencePlugin],
-      ['@moonweaveai/dsh-spill-local', spillPlugin],
+      ['@moonweaveai/cantilune-session', sessionPlugin],
+      ['@moonweaveai/cantilune-session-projection', sessionProjectionPlugin],
+      ['@moonweaveai/cantilune-working-directory', workingDirectoryPlugin],
+      ['@moonweaveai/cantilune-system-prompt', systemPromptPlugin],
+      ['@moonweaveai/cantilune-tools', toolsPlugin],
+      ['@moonweaveai/cantilune-fs-local', fsPlugin],
+      ['@moonweaveai/cantilune-tool-fs', toolFsPlugin],
+      ['@moonweaveai/cantilune-session-query-sqlite', queryPlugin],
+      ['@moonweaveai/cantilune-session-reference', referencePlugin],
+      ['@moonweaveai/cantilune-spill-local', spillPlugin],
       ['./source-session.ts', sourcePlugin],
     ])
     ctx.loader.internal = {

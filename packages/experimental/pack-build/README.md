@@ -3,7 +3,7 @@ description: "Domain pack build (construction, CAD, BIM): STEP/IFC-SPF parser an
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-build
+# @moonweaveai/cantilune-experimental-pack-build
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack build (construction, CAD, BIM) provides `ctx.buildPack` with an ISO 
 
 ### When to choose it
 
-Choose this pack for agents working on parametric code-CAD (CadQuery, build123d, OpenSCAD, FreeCAD headless), BIM/IFC modeling (IfcOpenShell), rendered CAD inspection (`render` and `look`), parameter search (`evolve`), or preliminary FEA (CalculiX, gmsh, FEniCS light). Add `cordis.patch.yml` to the agent profile to wire `@moonweaveai/dsh-experimental-evidence`, `@moonweaveai/dsh-experimental-render`, `@moonweaveai/dsh-experimental-evolve`, and `@moonweaveai/dsh-experimental-pack-build`. Optional services (`skills`, `residents`, `autonomy`) attach automatically when mounted. List `@moonweaveai/dsh-experimental-pack-build/suite` in the `suites` of `@moonweaveai/dsh-experimental-bench` to run the evaluation set.
+Choose this pack for agents working on parametric code-CAD (CadQuery, build123d, OpenSCAD, FreeCAD headless), BIM/IFC modeling (IfcOpenShell), rendered CAD inspection (`render` and `look`), parameter search (`evolve`), or preliminary FEA (CalculiX, gmsh, FEniCS light). Add `cordis.patch.yml` to the agent profile to wire `@moonweaveai/cantilune-experimental-evidence`, `@moonweaveai/cantilune-experimental-render`, `@moonweaveai/cantilune-experimental-evolve`, and `@moonweaveai/cantilune-experimental-pack-build`. Optional services (`skills`, `residents`, `autonomy`) attach automatically when mounted. List `@moonweaveai/cantilune-experimental-pack-build/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to run the evaluation set.
 
 ### Capability table
 
@@ -82,7 +82,7 @@ The keyless evaluation suite (`eval/manifest.json`, `eval/tasks.json`, `src/suit
 
 #### What the model sees
 
-Mounting `@moonweaveai/dsh-experimental-pack-build` registers `build_ifc_query` (`query`, `validate`, `edit` actions over IFC-SPF text), `build_check_compliance` (advisory building compliance screening with optional millimeter overrides), and `build_check_dimensions` (code-CAD geometry and tolerance verification). Any tool call attempting to stamp or seal a real engineering or architectural design is denied by the `tools/pre-execute` safety guard with an explicit refusal message.
+Mounting `@moonweaveai/cantilune-experimental-pack-build` registers `build_ifc_query` (`query`, `validate`, `edit` actions over IFC-SPF text), `build_check_compliance` (advisory building compliance screening with optional millimeter overrides), and `build_check_dimensions` (code-CAD geometry and tolerance verification). Any tool call attempting to stamp or seal a real engineering or architectural design is denied by the `tools/pre-execute` safety guard with an explicit refusal message.
 
 #### Token effect
 

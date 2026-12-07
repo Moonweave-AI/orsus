@@ -3,7 +3,7 @@ description: "目录选择 seam 的应用内浏览后端：为 web GUI 宿主提
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-host-directory-picker-browse
+# @moonweaveai/cantilune-host-directory-picker-browse
 
 [English](README.md) | 中文
 

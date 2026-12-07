@@ -2,11 +2,11 @@
 
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { createNativeTeamExecution } from '../src/team.ts'
 
 const contexts: Context[] = []

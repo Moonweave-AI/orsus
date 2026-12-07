@@ -1,9 +1,9 @@
 /**
  * Revision-checked read and write operations on per-member preferences.
- * @module @moonweaveai/dsh-member-preferences/service
+ * @module @moonweaveai/cantilune-member-preferences/service
  */
 
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { memberPreferencesDomain, profileSchema, themeSpecSchema, type ProfileRow, type ThemeRow } from './schema.ts'
 import type {
   CustomTheme, MemberPreferencesChange, MemberPreferencesErrorCode, MemberPreferencesView, MemberProfile, MemberProfilePatch, ThemeSpec,

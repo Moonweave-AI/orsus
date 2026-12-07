@@ -13,14 +13,14 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import * as storageJson from '@moonweaveai/dsh-storage-json'
-import * as storageDomain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import * as memberPreferences from '@moonweaveai/dsh-member-preferences'
-import * as org from '@moonweaveai/dsh-experimental-org'
-import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
-import * as people from '@moonweaveai/dsh-experimental-workspace-people'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as storageJson from '@moonweaveai/cantilune-storage-json'
+import * as storageDomain from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
+import * as org from '@moonweaveai/cantilune-experimental-org'
+import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
+import * as people from '@moonweaveai/cantilune-experimental-workspace-people'
 
 /** Fixed test password of the demo members in an isolated home. */
 export const DEMO_PASSWORD = 'demo-password-only'
@@ -220,12 +220,12 @@ export async function seedAgents(host: HostCaller): Promise<number> {
  * @param defaultHome - the product default home that must never be seeded.
  * @returns the absolute home directory.
  */
-export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.dsh')): string {
+export function homeFromArgs(argv: readonly string[], defaultHome = join(homedir(), '.cantilune')): string {
   const at = argv.indexOf('--home')
   const value = at < 0 ? undefined : argv[at + 1]
   if (value === undefined || value === '') throw new Error('seed-people-demo: pass --home <isolated directory>')
   const home = resolve(value)
-  if (home === resolve(defaultHome)) throw new Error('seed-people-demo: refusing to seed the default home; pass an isolated directory')
+  if (home === resolve(defaultHome) || home === resolve(homedir(), '.dsh')) throw new Error('seed-people-demo: refusing to seed the default home; pass an isolated directory')
   return home
 }
 

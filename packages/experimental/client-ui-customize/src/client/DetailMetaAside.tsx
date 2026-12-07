@@ -1,11 +1,11 @@
 /**
  * Shared right-hand metadata aside and agent-usage row for Plugin and Skill detail pages.
  *
- * @module @moonweaveai/dsh-experimental-client-ui-customize/src/client/DetailMetaAside.tsx
+ * @module @moonweaveai/cantilune-experimental-client-ui-customize/src/client/DetailMetaAside.tsx
  */
 
 import type { ReactNode } from 'react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { CustomizeT } from './locales.ts'
 import css from './Customize.module.css'
 

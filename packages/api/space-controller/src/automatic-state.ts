@@ -1,6 +1,6 @@
 /** Portable durable progress for automatic review and project verification. */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Exact owner of an unsuccessful independent review; null means no recorded failure. */
 export const nativeReviewFailureCode = z.enum([

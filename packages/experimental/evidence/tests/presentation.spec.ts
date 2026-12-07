@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ToolResult } from '@moonweaveai/dsh-tools'
+import type { ToolResult } from '@moonweaveai/cantilune-tools'
 import {
   presentAddCall,
   presentAddResult,

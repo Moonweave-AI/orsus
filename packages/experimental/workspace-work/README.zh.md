@@ -3,7 +3,7 @@ description: "工作区领域的工作模块：项目、任务、里程碑、已
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-workspace-work
+# @moonweaveai/cantilune-experimental-workspace-work
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 `ctx.workspaceDomain` 和 `ctx.storageDomain` 之后挂载本包。组织 profile 会挂载它。它没有配置项。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-workspace-work'
+- name: '@moonweaveai/cantilune-experimental-workspace-work'
 ```
 
 ### 类型与动作

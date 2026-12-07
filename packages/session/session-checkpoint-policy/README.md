@@ -3,7 +3,7 @@ description: "Semantic session durability checkpoints for users and maintainers 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-session-checkpoint-policy
+# @moonweaveai/cantilune-session-checkpoint-policy
 
 English | [中文](README.zh.md)
 
@@ -37,10 +37,10 @@ No configuration fields exist; the plugin is a single load beside one persistenc
 
 ```yaml
 - id: session-persistence
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
 
 - id: session-checkpoints
-  name: '@moonweaveai/dsh-session-checkpoint-policy'
+  name: '@moonweaveai/cantilune-session-checkpoint-policy'
 ```
 
 ### What becomes durable

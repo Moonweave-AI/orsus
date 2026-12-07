@@ -4,10 +4,10 @@
  * and ReviewTab diff rendering, split mode, and Comment-to-Chat actions.
  */
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SidebarRightOpenTab, SidebarRightTabInfo, TabId } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { JobsSnapshot } from '@moonweaveai/dsh-api-job-controller/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SidebarRightOpenTab, SidebarRightTabInfo, TabId } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { JobsSnapshot } from '@moonweaveai/cantilune-api-job-controller/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildSplitRows,

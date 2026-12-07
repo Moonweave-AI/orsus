@@ -1,6 +1,6 @@
 /** Owner-local Lizhi FM issued grant and explicitly requested password-login lifecycle. */
 import { randomUUID } from 'node:crypto'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 import { lizhiNativeGrantSchema, LizhiNativeProtocol } from './audio-lizhi-native-protocol.ts'
 import type { LizhiNativeAuthorization, LizhiNativeAuthorizationState, LizhiNativeConnection } from './audio-lizhi-native-types.ts'

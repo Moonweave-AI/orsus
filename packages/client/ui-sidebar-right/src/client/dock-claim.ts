@@ -1,6 +1,6 @@
 /** The right column's share of the frame's single right-side panel. */
-import type { IRightPanel } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { IRightPanel } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 /** Follows the drawn column and holds the frame's right side as a dock while it is shown. */
 export interface DockClaim {

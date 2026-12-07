@@ -5,36 +5,36 @@
 /:
   en: e5a2fddbf7e87185
   zh: 6a416161c9fb4a42
-/moonweaveai-dsh-lazy-require:
-  en: 7443265d233202ea
-  zh: 63df9e14f6af26bb
-/moonweaveai-dsh-lazy-require/summary:
+/moonweaveai-cantilune-lazy-require:
+  en: bb358b305e8f8c80
+  zh: 8794642be76995b2
+/moonweaveai-cantilune-lazy-require/summary:
   en: 3a49032ebd0b88ed
   zh: 0a54994d3ada3131
-/moonweaveai-dsh-lazy-require/table-of-contents:
+/moonweaveai-cantilune-lazy-require/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-lazy-require/use-this-package:
+/moonweaveai-cantilune-lazy-require/use-this-package:
   en: fcc361ec6f3eedb6
   zh: be2fee303fcdba1a
-/moonweaveai-dsh-lazy-require/understand-the-implementation:
+/moonweaveai-cantilune-lazy-require/understand-the-implementation:
   en: 4344e07bfc2f4ea7
   zh: aa9127a1a2f199d8
-/moonweaveai-dsh-lazy-require/understand-the-implementation/source-map:
+/moonweaveai-cantilune-lazy-require/understand-the-implementation/source-map:
   en: 483265845e364e38
   zh: bd45f2adbd18f020
-/moonweaveai-dsh-lazy-require/further-exploration:
+/moonweaveai-cantilune-lazy-require/further-exploration:
   en: a298452c8de02534
   zh: c8e542eb859c09db
-/moonweaveai-dsh-lazy-require/model-experience:
+/moonweaveai-cantilune-lazy-require/model-experience:
   en: 2e5c9a1971d91c2e
   zh: f3618c564abc7f1c
-/moonweaveai-dsh-lazy-require/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-lazy-require/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
-/moonweaveai-dsh-lazy-require/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-lazy-require/known-limitations-and-deferred-work:
   en: 2a27f7f398a68bf4
   zh: bea423499191a7aa
-/moonweaveai-dsh-lazy-require/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-lazy-require/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

@@ -1,9 +1,9 @@
 /**
  * Cantilune Search API provider: one direct request per search, without an
  * auxiliary model request.
- * @module @moonweaveai/dsh-web-cantilune-api/search
+ * @module @moonweaveai/cantilune-web-cantilune-api/search
  */
-import type { WebSearchProvider, WebSearchRequest, WebSearchResult } from '@moonweaveai/dsh-web'
+import type { WebSearchProvider, WebSearchRequest, WebSearchResult } from '@moonweaveai/cantilune-web'
 import {
   dispatchCantiluneWeb, hasCantiluneWebCredential, invalidResponse, isRecord,
   type CantiluneWebAuth, type CantiluneWebGuidance,

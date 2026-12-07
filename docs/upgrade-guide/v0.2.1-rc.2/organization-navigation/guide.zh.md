@@ -15,7 +15,7 @@ description: "团队人员页面与扁平侧栏列表改为两个导航分组、
 
 ## 迁移
 
-1. 启用 `@moonweaveai/dsh-experimental-org-system-profile` 以获得组织页面；未启用时侧栏只列出已挂载插件提供的页面。
+1. 启用 `@moonweaveai/cantilune-experimental-org-system-profile` 以获得组织页面；未启用时侧栏只列出已挂载插件提供的页面。
 2. 在组织页面创建智能体，不再从“人员”页面创建。在“组织”提供替代之前，调用仅供 API 使用的 `teams.saveHuman` Remote 方法设置人员职责；客户端没有对应界面。
 3. 自定义代码如果以 `org-chart`、`org-residents`、`workforce`、`teams` 为 id 注册 `sidebar.panellist` 并期望独立行，现在它们渲染在“协作与组织”或“团队功能”内。`schedules` 显示在“团队功能”中。`packages/client/ui-sidebar/src/client/navigation.ts` 布局之外的 id 仍作为独立行显示在分组条目之后。
 4. 确认迁移成功：打开 Web 配置，打开“项目与任务”，切换两个页签，从详情页返回来源页。

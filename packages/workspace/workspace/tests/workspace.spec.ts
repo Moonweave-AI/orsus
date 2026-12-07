@@ -4,14 +4,14 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import type { StorageBackend } from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import type { DomainChanged } from '@moonweaveai/dsh-storage-domain'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionHeader } from '@moonweaveai/dsh-session'
-import { SessionPersistenceRevision } from '@moonweaveai/dsh-session-persistence'
-import type { SessionPersistenceSnapshot } from '@moonweaveai/dsh-session-persistence'
+import Storage from '@moonweaveai/cantilune-storage'
+import type { StorageBackend } from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import type { DomainChanged } from '@moonweaveai/cantilune-storage-domain'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionHeader } from '@moonweaveai/cantilune-session'
+import { SessionPersistenceRevision } from '@moonweaveai/cantilune-session-persistence'
+import type { SessionPersistenceSnapshot } from '@moonweaveai/cantilune-session-persistence'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import WorkspaceRegistry, {
   WorkspaceId,
@@ -1553,7 +1553,7 @@ describe('first-use Workspace preparation', () => {
 })
 
 // The registry knows no family: the providers merge theirs, and this suite merges its own.
-declare module '@moonweaveai/dsh-workspace/types' {
+declare module '@moonweaveai/cantilune-workspace/types' {
   interface SessionActivityKindMap {
     probe: true
     'probe-items': true

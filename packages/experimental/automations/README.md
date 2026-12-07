@@ -3,7 +3,7 @@ description: "Space automation engine: triggers, conditions, and data, agent, an
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-automations
+# @moonweaveai/cantilune-experimental-automations
 
 English | [中文](README.zh.md)
 
@@ -35,7 +35,7 @@ Choose it when a page, database, or project should carry rules such as "when a t
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-automations'
+- name: '@moonweaveai/cantilune-experimental-automations'
   config:
     maxRulesPerScope: 100
 ```
@@ -143,7 +143,7 @@ Each dispatch stores one `automation_run` before any action starts, with receipt
 
 `schedule` rules take one timing: `everyMinutes` (aligned to the epoch), `weekly` (weekdays and a minute of the day at `utcOffsetMinutes`), or a five-field `cron` expression at `utcOffsetMinutes`. The pure `nextFire`, `nextFires`, and `firesBetween` functions compute fire times and are exported from `/types` so an editor previews the same times the engine uses. The engine checks every `scheduleTickSeconds` and fires each slot once; slots missed while the Host was down are not replayed.
 
-`overlap` decides what a new run does while an earlier run of the same rule is still open (running or waiting for approval): `allow` runs both, `skip` records a `skipped` run, `queue` (the default) waits behind the earlier run in the scope's queue, and `cancel` ends the earlier run as `cancelled`, expiring its pending approvals, then runs. `previewRunNow(id)` and `runNow(id, editor, confirmedRevision)` start one run by hand for the authorizer without matching the trigger or conditions; the same authorization, overlap policy, receipts, and approvals apply, and the run records `manualBy`. `ownerAgentRule` and `recurringTaskRule` build the standard rules for an owner agent (`ask-resident` with `autonomyCap`) and a recurring task (`create-record`); `creatingRun(pageId)` finds the run that created a record. When `ctx.humanInbox` is present, `schedule/reminder-delivered` events from `@moonweaveai/dsh-schedule` post a `reminder` inbox item to each reminder participant. `record.due` rules scan the scope page's records every `dueScanMinutes` and fire once per record, due time, and lead.
+`overlap` decides what a new run does while an earlier run of the same rule is still open (running or waiting for approval): `allow` runs both, `skip` records a `skipped` run, `queue` (the default) waits behind the earlier run in the scope's queue, and `cancel` ends the earlier run as `cancelled`, expiring its pending approvals, then runs. `previewRunNow(id)` and `runNow(id, editor, confirmedRevision)` start one run by hand for the authorizer without matching the trigger or conditions; the same authorization, overlap policy, receipts, and approvals apply, and the run records `manualBy`. `ownerAgentRule` and `recurringTaskRule` build the standard rules for an owner agent (`ask-resident` with `autonomyCap`) and a recurring task (`create-record`); `creatingRun(pageId)` finds the run that created a record. When `ctx.humanInbox` is present, `schedule/reminder-delivered` events from `@moonweaveai/cantilune-schedule` post a `reminder` inbox item to each reminder participant. `record.due` rules scan the scope page's records every `dueScanMinutes` and fire once per record, due time, and lead.
 
 ### Storage
 

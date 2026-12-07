@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-title-llm",
+  "name": "@moonweaveai/cantilune-session-title-llm",
   "description": "Shared LLM generation policy for Cantilune session-title providers",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,20 +28,20 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-title": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-title": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-title": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-title": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*"
   }
 }

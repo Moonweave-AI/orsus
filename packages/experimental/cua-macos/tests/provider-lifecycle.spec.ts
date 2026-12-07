@@ -7,26 +7,26 @@ import { setImmediate } from 'node:timers/promises'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Timer from '@moonweaveai/cordis-plugin-timer'
-import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/dsh-app-boot'
-import ConfigEditor from '@moonweaveai/dsh-config-editor'
-import Settings from '@moonweaveai/dsh-settings'
-import Hmr from '@moonweaveai/dsh-hmr'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
-import LocalAttachmentStore from '@moonweaveai/dsh-attachment-local'
-import FileSystem from '@moonweaveai/dsh-fs-local'
-import UserQuestions from '@moonweaveai/dsh-user-questions'
-import NodeRuntime from '@moonweaveai/dsh-ptc-runtime-node'
-import Sandbox from '@moonweaveai/dsh-sandbox-local'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import Subprocess from '@moonweaveai/dsh-subprocess'
+import { initProfile, mountRootInclude, readProfilePatches, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import ConfigEditor from '@moonweaveai/cantilune-config-editor'
+import Settings from '@moonweaveai/cantilune-settings'
+import Hmr from '@moonweaveai/cantilune-hmr'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
+import LocalAttachmentStore from '@moonweaveai/cantilune-attachment-local'
+import FileSystem from '@moonweaveai/cantilune-fs-local'
+import UserQuestions from '@moonweaveai/cantilune-user-questions'
+import NodeRuntime from '@moonweaveai/cantilune-ptc-runtime-node'
+import Sandbox from '@moonweaveai/cantilune-sandbox-local'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import Subprocess from '@moonweaveai/cantilune-subprocess'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
 import * as NativeProvider from '../src/index.ts'
-import type { NativeClient } from '@moonweaveai/dsh-cua/native-client'
+import type { NativeClient } from '@moonweaveai/cantilune-cua/native-client'
 import type { NativeBuildSpec } from '../src/native-build.ts'
 
 const native = vi.hoisted(() => ({
@@ -40,8 +40,8 @@ vi.mock('../src/native-build.ts', async importOriginal => ({
   nativeHostArchitecture: native.architecture,
   prepareNativeExecutable: native.prepare,
 }))
-vi.mock('@moonweaveai/dsh-cua/native-client', async importOriginal => ({
-  ...await importOriginal<typeof import('@moonweaveai/dsh-cua/native-client')>(),
+vi.mock('@moonweaveai/cantilune-cua/native-client', async importOriginal => ({
+  ...await importOriginal<typeof import('@moonweaveai/cantilune-cua/native-client')>(),
   NativeClient: class {
     disposed = false
     constructor(...args: ConstructorParameters<typeof NativeClient>) {

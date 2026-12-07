@@ -1,6 +1,6 @@
 /** Bucket local usage into the account page's charts. */
 
-import type { UsageCall, UsageDay, UsageMessage, UsagePoint, UsageReport as ScannedUsage } from '@moonweaveai/dsh-api-session-controller/types'
+import type { UsageCall, UsageDay, UsageMessage, UsagePoint, UsageReport as ScannedUsage } from '@moonweaveai/cantilune-api-session-controller/types'
 
 export type { UsageCall, UsageDay, UsageMessage, UsagePoint }
 

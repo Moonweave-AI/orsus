@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, DEFAULT_PROFILE, MAX_FAVORITE_PLACES, isQuietNow, MemberPreferencesError, minutesOfDay, type MemberPreferencesChange, type ThemeSpec } from '../src/index.ts'
 

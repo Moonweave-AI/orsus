@@ -7,7 +7,7 @@ import { request } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
@@ -16,7 +16,7 @@ import {
   type EnvironmentActor,
   type EnvironmentOwner,
   type EnvironmentRecord,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import { Config, createEnvironmentDockerPlugin, describeEngine, EngineClient, type DataStreams, type EngineFlavor } from '../../src/index.ts'
 
 /** One runtime under test. */

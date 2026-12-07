@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-subprocess",
+  "name": "@moonweaveai/cantilune-subprocess",
   "description": "Subprocess seam (ctx.subprocess) for the Cantilune \u2014 managed process groups, bounded spill-backed output, and escalated kills behind one abstract service",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -33,11 +33,11 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-http-proxy": "workspace:*"
+    "@moonweaveai/cantilune-http-proxy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-http-proxy": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*"
+    "@moonweaveai/cantilune-http-proxy": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*"
   }
 }

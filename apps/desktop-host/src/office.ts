@@ -5,8 +5,8 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runtimeArchivePath } from './office-engine.ts'
 import type { Context } from '@moonweaveai/cordis'
-import * as officeSkills from '@moonweaveai/dsh-skill-office'
-import * as workspaceDependencies from '@moonweaveai/dsh-tool-workspace-dependencies'
+import * as officeSkills from '@moonweaveai/cantilune-skill-office'
+import * as workspaceDependencies from '@moonweaveai/cantilune-tool-workspace-dependencies'
 
 /** Loader identity for the application-owned Office composition. */
 export const name = 'desktop-office'

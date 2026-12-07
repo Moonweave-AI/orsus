@@ -1,6 +1,6 @@
 /**
  * Shared vocabulary of the per-source adapters: the adapter interface, URL building, response parsing, and normalization helpers.
- * @module @moonweaveai/dsh-experimental-scholar/sources/common
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/common
  */
 
 import { z } from 'zod'

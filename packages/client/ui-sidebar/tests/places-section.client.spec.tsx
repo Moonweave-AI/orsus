@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import { FavoritesSection, RecentSection, type PlacesSectionProps } from '../src/client/PlacesSection.tsx'
 import { en } from '../src/client/locales.ts'
 import type { Place, Places } from '../src/client/places.ts'

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import { ToolCallId, MessageId } from '@moonweaveai/dsh-llm'
-import { SessionSeq, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
+import { ToolCallId, MessageId } from '@moonweaveai/cantilune-llm'
+import { SessionSeq, type Session, type SessionEvent } from '@moonweaveai/cantilune-session'
 import { assistantUpdates, toolCallUpdate, toolResultUpdate } from '../src/updates.ts'
 
 /** Minimal committed assistant event for pure update projection tests. */

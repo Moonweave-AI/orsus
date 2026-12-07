@@ -3,33 +3,33 @@
  * headless Wayland compositor) starts in the environment on the first `cua` call and stops after a configured idle
  * time; screenshots, AT-SPI accessibility trees, and input run as commands in the environment through the
  * remote helper. The package registers as the computer-use provider and serves the shared `cua` object API.
- * @module @moonweaveai/dsh-experimental-computer-use-env
+ * @module @moonweaveai/cantilune-experimental-computer-use-env
  */
 
 import { Buffer } from 'node:buffer'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { ComputerUseProviderName } from '@moonweaveai/dsh-computer-use/brand'
-import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/dsh-cua/protocol'
-import type { CuaAppHandle, CuaOperation } from '@moonweaveai/dsh-cua/api'
-import { renderResult } from '@moonweaveai/dsh-cua'
-import { NativeError } from '@moonweaveai/dsh-cua/native-client'
-import { leasedWorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
-import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
-import { SessionResources } from '@moonweaveai/dsh-experimental-browser-use-runtime'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { ComputerUseProviderName } from '@moonweaveai/cantilune-computer-use/brand'
+import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/cantilune-cua/protocol'
+import type { CuaAppHandle, CuaOperation } from '@moonweaveai/cantilune-cua/api'
+import { renderResult } from '@moonweaveai/cantilune-cua'
+import { NativeError } from '@moonweaveai/cantilune-cua/native-client'
+import { leasedWorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { WorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import { SessionResources } from '@moonweaveai/cantilune-experimental-browser-use-runtime'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { DesktopPool, type OwnedDisplay, type SupervisedBrowserAccess } from './desktop.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
 import { AgentDesktopSession, placementOf } from './session.ts'
-import type {} from '@moonweaveai/dsh-computer-use'
-import type {} from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-remote-helper'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-computer-use'
+import type {} from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-remote-helper'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-tools'
 
 export { ComputerEnvironmentError } from './errors.ts'
 export type { ComputerEnvironmentErrorCode } from './errors.ts'
@@ -210,7 +210,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     }
     yield ctx.tools.register(cuaTool)
     yield ctx.tools.attestEffect(cuaTool, {
-      plugin: '@moonweaveai/dsh-experimental-computer-use-env',
+      plugin: '@moonweaveai/cantilune-experimental-computer-use-env',
       effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
     })
     yield ctx.systemPrompt.section({
@@ -218,7 +218,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       text: () => ctx.get('ptcRuntime')?.programFormat !== 'repl' ? GUIDANCE : `${GUIDANCE}
 
 Persistent PTC initialization:
-var { connectCua } = await import(${JSON.stringify(import.meta.resolve('@moonweaveai/dsh-cua/bridge'))});
+var { connectCua } = await import(${JSON.stringify(import.meta.resolve('@moonweaveai/cantilune-cua/bridge'))});
 var cua = connectCua(() => tools.cua, text => console.log(text));`,
     })
   }, `${name}.runtime`)

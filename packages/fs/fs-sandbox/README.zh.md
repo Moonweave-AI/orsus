@@ -3,7 +3,7 @@ description: "强制沙箱的 `ctx.fs` 后端：面向把模型文件变更限�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-fs-sandbox
+# @moonweaveai/cantilune-fs-sandbox
 
 [English](README.md) | 中文
 
@@ -32,11 +32,11 @@ kind: "package-reference"
 先加载共享策略服务，再加载此后端，最后加载工具；编辑前读取策略插件仍为可选。
 
 ```yaml
-- name: '@moonweaveai/dsh-sandbox-policy'
-- name: '@moonweaveai/dsh-fs-sandbox'
+- name: '@moonweaveai/cantilune-sandbox-policy'
+- name: '@moonweaveai/cantilune-fs-sandbox'
   config:
     cwd: /absolute/path/to/workspace
-- name: '@moonweaveai/dsh-tool-fs'
+- name: '@moonweaveai/cantilune-tool-fs'
 ```
 
 后端的配置与本地后端完全相同（`cwd` 解析默认值与 `diffBasisMaxBytes` 覆写上限）；[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-fs-sandbox)是完整配置的真源。

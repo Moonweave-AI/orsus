@@ -1,9 +1,9 @@
 /**
  * Daily-life template catalog and simulated trial service provided at `ctx.packLife`.
- * @module @moonweaveai/dsh-experimental-pack-life/templates/service
+ * @module @moonweaveai/cantilune-experimental-pack-life/templates/service
  */
 
-import type { CharterDraft, DutySpec } from '@moonweaveai/dsh-experimental-resident/types'
+import type { CharterDraft, DutySpec } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { CommerceGuardService } from '../commerce/guard.ts'
 import type { ResolvedConfig } from '../config.ts'
 import { PackLifeError } from '../errors.ts'

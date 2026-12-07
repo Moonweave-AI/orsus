@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { SlotTestRuntime } from '@moonweaveai/cantilune-client-test-runtime'
 import { buildRenderApp } from '../src/client/app.tsx'
 
 let runtime: SlotTestRuntime | undefined

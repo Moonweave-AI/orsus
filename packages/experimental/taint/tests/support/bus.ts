@@ -1,14 +1,14 @@
 /** The production agent bus and bus tools mounted into a taint test Host, with real Agents as the resident threads. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/dsh-experimental-agent-bus'
-import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, type ResidentId as ResidentIdType } from '@moonweaveai/dsh-experimental-resident/types'
-import * as ToolAgentBus from '@moonweaveai/dsh-experimental-tool-agent-bus'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createAgentBusPlugin, Config as BusConfig } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, type ResidentId as ResidentIdType } from '@moonweaveai/cantilune-experimental-resident/types'
+import * as ToolAgentBus from '@moonweaveai/cantilune-experimental-tool-agent-bus'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 /** Resident threads of a bus Host. */
 export interface BusThreads {

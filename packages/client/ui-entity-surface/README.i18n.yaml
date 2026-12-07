@@ -5,36 +5,36 @@
 /:
   en: 4be7b9d74245a86b
   zh: e6be056766dcf833
-/moonweaveai-dsh-client-ui-entity-surface:
-  en: a728895b04a5b513
-  zh: e032cda03eb85a77
-/moonweaveai-dsh-client-ui-entity-surface/summary:
-  en: 2e0e4cd023dfcfa4
-  zh: 80de62924f723eac
-/moonweaveai-dsh-client-ui-entity-surface/table-of-contents:
+/moonweaveai-cantilune-client-ui-entity-surface:
+  en: 08799b159f6d6e3b
+  zh: 7079e65caa87cb74
+/moonweaveai-cantilune-client-ui-entity-surface/summary:
+  en: a8893496eb1bd5ab
+  zh: c86acffe5e766859
+/moonweaveai-cantilune-client-ui-entity-surface/table-of-contents:
   en: d152484eb41ac6b4
   zh: 08a967488634f3a2
-/moonweaveai-dsh-client-ui-entity-surface/use-this-package:
+/moonweaveai-cantilune-client-ui-entity-surface/use-this-package:
   en: 287f95c2b9fe142c
   zh: eaf981052b9ed8a6
-/moonweaveai-dsh-client-ui-entity-surface/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-entity-surface/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: c8011788e17a2cd6
-/moonweaveai-dsh-client-ui-entity-surface/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-ui-entity-surface/understand-the-implementation/source-map:
   en: a34e046942f57147
   zh: c995e604dd446173
-/moonweaveai-dsh-client-ui-entity-surface/further-exploration:
-  en: e397cd303cb2f51d
-  zh: 622f03a094f61240
-/moonweaveai-dsh-client-ui-entity-surface/model-experience:
+/moonweaveai-cantilune-client-ui-entity-surface/further-exploration:
+  en: 27559c4bff4aed54
+  zh: c904d8928ba9992b
+/moonweaveai-cantilune-client-ui-entity-surface/model-experience:
   en: ef9f72f0658ab789
   zh: 6061b999076c39bc
-/moonweaveai-dsh-client-ui-entity-surface/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-entity-surface/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 173d6d7020e6aae1
-/moonweaveai-dsh-client-ui-entity-surface/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-entity-surface/known-limitations-and-deferred-work:
   en: 92c5e4bf4aac3ac7
   zh: aa648f500df2f385
-/moonweaveai-dsh-client-ui-entity-surface/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-entity-surface/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: d48cfc3ae7242f28

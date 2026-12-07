@@ -1,4 +1,4 @@
-import type { ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
+import type { ProductEvent } from '@moonweaveai/cantilune-client-product-analytics/types'
 import type { WelcomeModel, WelcomeProvider, WelcomeSaveResult } from './welcome-api.ts'
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 

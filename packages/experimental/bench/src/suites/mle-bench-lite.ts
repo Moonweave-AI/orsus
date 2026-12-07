@@ -5,7 +5,7 @@
  * submission is valid and reaches the medal threshold the owner chose. License: MIT for the benchmark code;
  * competition data stays under the rules of each competition and is not redistributable. No data ships in this
  * package.
- * @module @moonweaveai/dsh-experimental-bench/suites/mle-bench-lite
+ * @module @moonweaveai/cantilune-experimental-bench/suites/mle-bench-lite
  */
 
 import { z } from 'zod'

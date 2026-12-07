@@ -1,5 +1,5 @@
 - insert:
     - id: worktree
-      name: '@moonweaveai/dsh-experimental-worktree'
+      name: '@moonweaveai/cantilune-experimental-worktree'
     - id: tool-worktree
-      name: '@moonweaveai/dsh-experimental-tool-worktree'
+      name: '@moonweaveai/cantilune-experimental-tool-worktree'

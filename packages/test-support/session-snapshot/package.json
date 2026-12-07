@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-snapshot",
+  "name": "@moonweaveai/cantilune-session-snapshot",
   "description": "Session-log snapshot core with an ACP protocol adapter, expected-output normalization, and fixture invariants",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,32 +29,32 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-llm-replay": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
+    "@moonweaveai/cantilune-llm-replay": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-session-format": "workspace:*",
     "js-yaml": "^4.3.2",
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-http-proxy": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-http-proxy": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-loop": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
-    "@moonweaveai/dsh-sandbox-policy": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-subagent": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-user-questions": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-sandbox-policy": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-subagent": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-user-questions": "workspace:*",
     "@types/js-yaml": "^4.0.9",
-    "@moonweaveai/dsh-http-proxy": "workspace:*"
+    "@moonweaveai/cantilune-http-proxy": "workspace:*"
   }
 }

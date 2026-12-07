@@ -1,14 +1,14 @@
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
-import ApprovalService from '@moonweaveai/dsh-user-approval'
-import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
+import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
 import { expect, it, vi } from 'vitest'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { registerConversationAuthorization } from '../../../api/space-controller/src/conversation-native.ts'
@@ -22,7 +22,7 @@ import { installFeedTools, listFeedCatalog } from '../src/model-tools.ts'
 import type { FeedSearchResult } from '../src/types.ts'
 import type { WechatPublisherId } from '../src/wechat-message-provider.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'unattributed': { kind: 'unattributed' }
   }
@@ -62,10 +62,10 @@ it('records owner-authorized feed results and withholds them from unattributed p
       await agent.whenIdle()
     }
     expect(ctx.tools.attestedEffect(ctx.tools.get('canti_feed_search')!)).toEqual({
-      plugin: '@moonweaveai/dsh-feed-collector', effect: 'read', intrinsic: false,
+      plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read', intrinsic: false,
     })
     expect(ctx.tools.attestedEffect(ctx.tools.get('canti_feed_read')!)).toEqual({
-      plugin: '@moonweaveai/dsh-feed-collector', effect: 'read', intrinsic: false,
+      plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read', intrinsic: false,
     })
     expect(search).toHaveBeenCalledTimes(1)
     expect(approval).toHaveBeenCalledTimes(1)
@@ -379,7 +379,7 @@ it('exposes feed_list, source-optional feed_search, and feed_read across Work Se
     const harness = await mountAgentLoopTestHarness(ctx)
     for (const name of ['feed_list', 'feed_search', 'feed_read', 'canti_feed_search', 'canti_feed_read']) {
       expect(ctx.tools.attestedEffect(ctx.tools.get(name)!)).toEqual({
-        plugin: '@moonweaveai/dsh-feed-collector', effect: 'read', intrinsic: false,
+        plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read', intrinsic: false,
       })
     }
     ctx.llm.registerAdapter(['mock'], new MockAdapter([
@@ -499,10 +499,10 @@ it('exposes feed_sources across all 485 catalog sources, feed_subscribe write to
 
     const harness = await mountAgentLoopTestHarness(ctx)
     expect(ctx.tools.attestedEffect(ctx.tools.get('feed_sources')!)).toEqual({
-      plugin: '@moonweaveai/dsh-feed-collector', effect: 'read', intrinsic: false,
+      plugin: '@moonweaveai/cantilune-feed-collector', effect: 'read', intrinsic: false,
     })
     expect(ctx.tools.attestedEffect(ctx.tools.get('feed_subscribe')!)).toEqual({
-      plugin: '@moonweaveai/dsh-feed-collector', effect: 'write', intrinsic: false,
+      plugin: '@moonweaveai/cantilune-feed-collector', effect: 'write', intrinsic: false,
     })
     ctx.llm.registerAdapter(['mock'], new MockAdapter([
       toolCallResponse('src-all', 'feed_sources', { limit: 500 }), textResponse('all'),

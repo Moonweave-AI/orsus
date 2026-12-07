@@ -11,8 +11,8 @@
  * @module dsh-llm-cantilune/image-tokens
  */
 
-import { longEdgeDimensions } from '@moonweaveai/dsh-attachment'
-import type { ProjectedDimensions } from '@moonweaveai/dsh-attachment'
+import { longEdgeDimensions } from '@moonweaveai/cantilune-attachment'
+import type { ProjectedDimensions } from '@moonweaveai/cantilune-attachment'
 /** Vision patch edge in pixels. */
 const PATCH_SIZE = 14
 /** Per-axis patch-to-token downsampling ratio. */

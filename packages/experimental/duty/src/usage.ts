@@ -1,12 +1,12 @@
 /**
  * Per-turn model usage folded from the usage that Session events record. Nothing is estimated: a turn
  * without a provider sample has no usage, and a turn whose samples report no fee has no cost.
- * @module @moonweaveai/dsh-experimental-duty/usage
+ * @module @moonweaveai/cantilune-experimental-duty/usage
  */
 
-import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-llm-retry/types'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-llm-retry/types'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 import type { DutyTurnUsage } from './types.ts'
 
 interface StepUsage {

@@ -1,12 +1,12 @@
 /** Shared native content operations against the real durable space ledger. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/dsh-space'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { createContentCapabilities } from '../src/content.ts'
 import type { ContentCapabilityContext } from '../src/content.ts'

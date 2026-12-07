@@ -7,7 +7,7 @@ import {
   type CompileOptions, type CompileQuery, type ConsolidationReport, type ConsolidationWindow, type MemoryActor, type MemoryBundle,
   type MemoryEpisode, type MemoryEpisodeItem, type MemoryFact, type MemoryItem, type MemoryPage, type MemoryPageRequest, type MemoryWrite,
   type RecallQuery, type ResidentId,
-} from '@moonweaveai/dsh-experimental-memory'
+} from '@moonweaveai/cantilune-experimental-memory'
 
 interface Row {
   fact: MemoryFact

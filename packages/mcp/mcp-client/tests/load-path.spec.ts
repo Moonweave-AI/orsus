@@ -1,5 +1,5 @@
 /**
- * Real-load-path guard for @moonweaveai/dsh-mcp-client. `mcp-client` is a
+ * Real-load-path guard for @moonweaveai/cantilune-mcp-client. `mcp-client` is a
  * NAMESPACE plugin with `inject` — so a stray `export default apply` would
  * make the cordis Loader's `unwrapExports` (`exports.default ?? exports`)
  * collapse the module to the bare `apply` function, DROPPING `inject`. The
@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import * as mcpClient from '@moonweaveai/dsh-mcp-client'
+import * as mcpClient from '@moonweaveai/cantilune-mcp-client'
 
 describe('dsh-mcp-client real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {

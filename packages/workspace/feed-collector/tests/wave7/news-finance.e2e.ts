@@ -1,7 +1,7 @@
 /** Live anonymous native feeds retain their item identity through collected search and full-text reads. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it } from 'vitest'
 import FeedController from '../../src/index.ts'
 

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/ssh-provider-rename/guide.md
 /:
-  en: a14a7dd745fe91d6
-  zh: d747a328d326f766
+  en: bf7c161fdfd37172
+  zh: f723bd2da04a92dd
 /ssh-provider-packages-renamed-to-remote-helper:
   en: 8c7376fd6176efdb
   zh: 5f6d207ba20b7b63
 /ssh-provider-packages-renamed-to-remote-helper/change:
-  en: 33769dafb432ffc9
-  zh: 9678a5daa4f23e9b
+  en: 7b19324e2105e9e9
+  zh: a3068a6b1c5a68fa
 /ssh-provider-packages-renamed-to-remote-helper/migration:
-  en: 2a6ad919c06ff379
-  zh: 075eb6085f858fca
+  en: ce600d550680dbec
+  zh: a210e1e087066082

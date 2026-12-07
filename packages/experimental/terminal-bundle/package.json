@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-terminal-bundle",
+  "name": "@moonweaveai/cantilune-experimental-terminal-bundle",
   "description": "Keep shell processes alive across tool calls.",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -32,15 +32,15 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-tool-terminal": "workspace:*",
-    "@moonweaveai/dsh-terminal": "workspace:*",
-    "@moonweaveai/dsh-terminal-bash": "workspace:*"
+    "@moonweaveai/cantilune-tool-terminal": "workspace:*",
+    "@moonweaveai/cantilune-terminal": "workspace:*",
+    "@moonweaveai/cantilune-terminal-bash": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

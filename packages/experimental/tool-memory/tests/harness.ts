@@ -2,16 +2,16 @@
 
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import { FactId, MemoryError, ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { FactId, MemoryError, ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as ToolMemory from '../src/index.ts'
-import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/dsh-experimental-resident'
+import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/cantilune-experimental-resident'
 
 export const alice = ResidentId('alice')
 export const NOW = new Date('2026-11-08T12:00:00.000Z')

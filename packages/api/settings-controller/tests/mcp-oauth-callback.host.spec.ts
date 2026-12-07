@@ -1,10 +1,10 @@
 /** The Host route the MCP OAuth redirect lands on. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ConnectionFetchRoute } from '@moonweaveai/dsh-client-connection'
-import McpResources, { type McpServerOAuth } from '@moonweaveai/dsh-mcp-resources'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import type { ConnectionFetchRoute } from '@moonweaveai/cantilune-client-connection'
+import McpResources, { type McpServerOAuth } from '@moonweaveai/cantilune-mcp-resources'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
 import McpController from '../src/mcp.ts'
 import { MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CHANNEL, McpOAuthCallback } from '../src/mcp-oauth-callback.ts'
 

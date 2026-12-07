@@ -1,6 +1,6 @@
 /** Local Apple News Saved Stories selection and its credential-free public metadata transport. */
 import type {} from '@moonweaveai/cordis'
-import type { HttpFetchProvider } from '@moonweaveai/dsh-web-fetch-http'
+import type { HttpFetchProvider } from '@moonweaveai/cantilune-web-fetch-http'
 import type { AppleNewsNativeFeedProvider } from './apple-news-native-provider.ts'
 import type { FeedFlow } from './types.ts'
 

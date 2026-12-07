@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MediaError } from '@moonweaveai/dsh-experimental-media'
+import { MediaError } from '@moonweaveai/cantilune-experimental-media'
 import { ComfyClient, type ComfyClientOptions } from '../src/client.ts'
 import type { ComfyTransport } from '../src/transport.ts'
 import { bodyJson, recorded, replay, type Exchange } from './support/replay.ts'

@@ -1,6 +1,6 @@
 /** Canonical page relations, independently owned claims, and retained legacy identities. */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 import { VerificationCaseId } from './verification-records.ts'
 
 /** Stable identity of one scoped, version-selecting page relation. */

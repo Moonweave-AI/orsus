@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { ExecStdioTransport, resolveExecStdioTransportConfig, type ExecSession } from '@moonweaveai/dsh-remote-helper'
+import { ExecStdioTransport, resolveExecStdioTransportConfig, type ExecSession } from '@moonweaveai/cantilune-remote-helper'
 import { assertSocketRootUsable, createDefaultSocketRoot, longestSocketPathBytes, prepareSocketDirectory, socketDirectoryOf, socketRootLengthProblem } from '../src/index.ts'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { ENV_ID } from './support/fixtures.ts'
 
 const CAPABILITY = '0'.repeat(64)

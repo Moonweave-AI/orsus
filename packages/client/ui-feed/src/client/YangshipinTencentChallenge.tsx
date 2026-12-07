@@ -1,7 +1,7 @@
 /** The publisher's Tencent SDK runs interactively without a fabricated publisher origin or native bridge. */
 import { useEffect, useRef } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer } from '@moonweaveai/dsh-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer } from '@moonweaveai/cantilune-feed-collector/types'
 import css from './FeedPage.module.css'
 
 interface Props extends PropsLocale<'feed'> {
@@ -20,7 +20,7 @@ export function YangshipinTencentChallenge({ state, onVerified, onFailure, t }: 
   useEffect(() => { accepted.current = false }, [state])
   useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
-      if (event.origin !== 'dsh-app://yangshipin-widget' || event.source !== frame.current?.contentWindow || accepted.current) return
+      if (event.origin !== 'cantilune-app://yangshipin-widget' || event.source !== frame.current?.contentWindow || accepted.current) return
       const value = event.data
       if (!value || typeof value !== 'object' || !('type' in value) || value.type !== 'yangshipin-tencent'
         || !('state' in value) || value.state !== state || !('kind' in value)) return
@@ -34,10 +34,10 @@ export function YangshipinTencentChallenge({ state, onVerified, onFailure, t }: 
     window.addEventListener('message', receive)
     return () => { window.removeEventListener('message', receive) }
   }, [state, onVerified, onFailure])
-  if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') {
+  if (location.protocol !== 'cantilune-app:' || location.hostname !== 'app') {
     return <p role="alert">{t('desktopOnly')}</p>
   }
   return <iframe ref={frame} title={t('yangshipinWidget')} sandbox="allow-scripts allow-same-origin"
     className={`${css.nativeVerification} ${css.yangshipinVerification}`}
-    src={`dsh-app://yangshipin-widget/challenge?state=${encodeURIComponent(state)}`} onError={onFailure} />
+    src={`cantilune-app://yangshipin-widget/challenge?state=${encodeURIComponent(state)}`} onError={onFailure} />
 }

@@ -19,7 +19,7 @@ export async function preparePrimaryRuntime(options: { deferSmoke?: boolean } = 
   await preparePayload({ target: resolveDesktopBuildTarget(), output: paths.runtime, cache: paths.downloads, version })
   const target = resolveDesktopBuildTarget()
   await prepareSearxngRuntime(paths.runtime,
-    target === 'win-x64' ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin',
+    target.startsWith('win-') ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin',
     target.endsWith('-arm64') ? 'arm64' : 'x64')
   if (!options.deferSmoke) smokePrimaryRuntime(join(paths.runtime, 'primary-runtime'))
 }

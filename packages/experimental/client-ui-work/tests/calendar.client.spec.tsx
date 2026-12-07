@@ -3,7 +3,7 @@
 /** Calendar page over the store: month and week grids, filters, block dialog, drag and drop, and ICS. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { CalendarContainer } from '../src/client/containers.tsx'
 import { parseIcs, toIcs } from '../src/client/calendar/Ics.tsx'
 import { BlockDialog } from '../src/client/projects/BlockDialog.tsx'

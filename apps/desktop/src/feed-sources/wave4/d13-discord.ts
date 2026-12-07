@@ -1,5 +1,5 @@
 /** Read selected Discord channels through the owner’s isolated Discord Web session. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://discord.com'

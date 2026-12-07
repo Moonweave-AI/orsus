@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, type TestContext } from 'vitest'
-import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@moonweaveai/dsh-app-boot'
+import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@moonweaveai/cantilune-app-boot'
 import yaml from 'js-yaml'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { HOME_PATCH_PATH, MANIFEST_PATH, packVfsImage } from '../src/pack.ts'
@@ -24,10 +24,10 @@ describe('profile roster', () => {
     expect(roster).toEqual(expect.arrayContaining([
       ...bundles,
       // Rows inserted by the base and Web bundles.
-      '@moonweaveai/dsh-plugin-manager', '@moonweaveai/dsh-host-webserver',
+      '@moonweaveai/cantilune-plugin-manager', '@moonweaveai/cantilune-host-webserver',
       // Rows inserted by optional bundles, including grouped ones.
-      '@moonweaveai/dsh-session-title-all-prompts-llm', '@moonweaveai/dsh-experimental-inspector',
-      '@moonweaveai/dsh-tool-session-query',
+      '@moonweaveai/cantilune-session-title-all-prompts-llm', '@moonweaveai/cantilune-experimental-inspector',
+      '@moonweaveai/cantilune-tool-session-query',
     ]))
     expect(new Set(roster).size).toBe(roster.length)
     expect(roster.every(name => name.startsWith('@') || !name.includes('/'))).toBe(true)
@@ -39,7 +39,7 @@ describe('profile roster', () => {
 
   it('names the CLI manifest as the installation', () => {
     expect(installationManifest(repoRoot)).toEqual({
-      name: '@moonweaveai/dsh',
+      name: '@moonweaveai/cantilune',
       manifest: join(repoRoot, 'apps/cli/package.json'),
     })
   })

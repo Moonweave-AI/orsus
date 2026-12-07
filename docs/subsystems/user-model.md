@@ -2,7 +2,7 @@
 
 English | [中文](user-model.zh.md)
 
-The user model (`ctx.userModel`, provided by [`@moonweaveai/dsh-experimental-user-model`](../../packages/experimental/user-model/README.md)) keeps the owner's preferences, routines, and interruption boundaries in [memory](memory.md) under the `user-model` scope. This page records the items, their trust rules, the boundary query, and the injected context.
+The user model (`ctx.userModel`, provided by [`@moonweaveai/cantilune-experimental-user-model`](../../packages/experimental/user-model/README.md)) keeps the owner's preferences, routines, and interruption boundaries in [memory](memory.md) under the `user-model` scope. This page records the items, their trust rules, the boundary query, and the injected context.
 
 <a id="items"></a>
 

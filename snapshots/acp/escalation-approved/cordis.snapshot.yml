@@ -3,23 +3,23 @@
 # raw for fixture harvesting.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: acp
-  name: '@moonweaveai/dsh-acp'
+  name: '@moonweaveai/cantilune-acp'
   config:
     provider: deepseek-official
     model: deepseek-v4-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js process.env.DSH_SNAPSHOT_SESSIONS_ROOT ?? dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -31,7 +31,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official

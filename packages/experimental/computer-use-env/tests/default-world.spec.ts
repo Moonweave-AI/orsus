@@ -1,10 +1,10 @@
 /** The plugin's default world opener leases real environments; mounting it needs no scripted worlds. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {

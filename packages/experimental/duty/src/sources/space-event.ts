@@ -1,8 +1,8 @@
 /** Turn Space ledger events into duty trigger events. */
 
 import { randomUUID } from 'node:crypto'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { TriggerEventId, type TriggerSource } from '../types.ts'
 
 /**

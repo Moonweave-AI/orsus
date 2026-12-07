@@ -1,11 +1,11 @@
 /** Space owner Remote for revocable anonymous document publication. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { isLoopbackHost } from '@moonweaveai/dsh-host-webserver'
-import { PublicDocumentLinkError, spacePublicDocuments } from '@moonweaveai/dsh-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-web-app'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { isLoopbackHost } from '@moonweaveai/cantilune-host-webserver'
+import { PublicDocumentLinkError, spacePublicDocuments } from '@moonweaveai/cantilune-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-web-app'
 import type { VerifiedSpaceMember } from './index.ts'
 import type { SpaceMemberSearchPageId } from './protocol.ts'
 import { publicDocumentPath, servePublicDocument } from './public-link-route.ts'

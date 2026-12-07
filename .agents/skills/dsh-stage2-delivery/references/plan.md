@@ -199,7 +199,7 @@ audit) and evaluation (bench runner, trace graders, regression gates).
 
 ### 5.3 New packages and the seams they extend
 
-All new packages are `@moonweaveai/dsh-experimental-*` unless noted. "Extends" names the existing seam (rule R6). Following the rule that a capability seam is split only when its roles evolve independently, a Service Definition and its tool family share one package unless a second consumer exists, thin HTTP vendor adapters share one package, benchmark suites are subpath modules of the runner, and packs are declarative bundles.
+All new packages are `@moonweaveai/cantilune-experimental-*` unless noted. "Extends" names the existing seam (rule R6). Following the rule that a capability seam is split only when its roles evolve independently, a Service Definition and its tool family share one package unless a second consumer exists, thin HTTP vendor adapters share one package, benchmark suites are subpath modules of the runner, and packs are declarative bundles.
 
 | Package | Role | Extends | Why a new package |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 /** Owner-local Feishu OpenAPI consent for authorized Base and Docx resources. */
 import { randomBytes } from 'node:crypto'
-import { credentialKey, type CredentialProvider } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialProvider } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'

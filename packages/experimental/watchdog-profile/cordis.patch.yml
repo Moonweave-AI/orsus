@@ -4,7 +4,7 @@
 
 - insert:
     - id: watchdog
-      name: '@moonweaveai/dsh-experimental-watchdog/monitor'
+      name: '@moonweaveai/cantilune-experimental-watchdog/monitor'
       config:
         hostUrl: http://127.0.0.1:3080
         hostHeartbeatTimeoutSeconds: 60

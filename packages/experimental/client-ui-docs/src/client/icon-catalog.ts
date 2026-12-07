@@ -1,7 +1,7 @@
 /**
  * Curated icon catalog for the 3-tab Notion-style DocIconPicker: 180+ Lucide vector icons, 10 Notion tint colors,
  * and 130+ categorized emojis with English and Chinese search aliases.
- * @module @moonweaveai/dsh-experimental-client-ui-docs/icon-catalog
+ * @module @moonweaveai/cantilune-experimental-client-ui-docs/icon-catalog
  */
 
 import {

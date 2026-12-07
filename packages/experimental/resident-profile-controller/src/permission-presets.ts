@@ -1,6 +1,6 @@
 /**
  * Permission presets over a plugin catalog: one permission per plugin for each named level of caution.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/permission-presets
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/permission-presets
  */
 
 import type { AgentPluginPermission, AgentPluginView, PermissionPreset, PermissionPresetId } from './types.ts'

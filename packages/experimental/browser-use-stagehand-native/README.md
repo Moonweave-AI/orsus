@@ -3,7 +3,7 @@ description: "Control Chromium through Stagehand native browser operations and e
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-browser-use-stagehand-native
+# @moonweaveai/cantilune-experimental-browser-use-stagehand-native
 
 English | [中文](README.zh.md)
 
@@ -30,8 +30,8 @@ Mount this provider in a profile that supplies Agents, Sessions, the tool regist
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-browser-use'
-- name: '@moonweaveai/dsh-experimental-browser-use-stagehand-native'
+- name: '@moonweaveai/cantilune-browser-use'
+- name: '@moonweaveai/cantilune-experimental-browser-use-stagehand-native'
   config:
     mode: launch
     headless: true

@@ -1,6 +1,6 @@
 /** A parse Worker failure surfaces as a fetch failure of its index. */
 import { Context, Service } from '@moonweaveai/cordis'
-import { remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
+import { remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('../src/parse-thread.ts', () => ({ parseIndexInWorker: () => Promise.reject(new Error('parser crashed')) }))

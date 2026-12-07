@@ -1,6 +1,6 @@
 /** Calendar model: settings, time zones, week start, grids, item building, caps, and day buckets. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
+import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/cantilune-client-ui-space/client'
 import { parseDay } from '../src/gantt/model.ts'
 import {
   CALENDAR_DAY_LIST_CAP, CALENDAR_ITEM_CAP, CALENDAR_MAX_DAY, CALENDAR_MIN_DAY,

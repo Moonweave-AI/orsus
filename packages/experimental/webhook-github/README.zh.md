@@ -3,7 +3,7 @@ description: "面向把已认证 JSON 事件路由到 webhook 运行时的部署
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-webhook-github
+# @moonweaveai/cantilune-webhook-github
 
 [English](README.md) | 中文
 

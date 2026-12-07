@@ -2,7 +2,7 @@
 
 import { access } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   Config as EnvironmentConfig,
@@ -12,7 +12,7 @@ import {
   openEnvironmentDomain,
   type EnvironmentOwner,
   type EnvironmentRecord,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import { createEnvironmentEgressPlugin } from '../src/index.ts'
 import { Config } from '../src/config.ts'
 import { openEgressPolicyDomain } from '../src/schema.ts'

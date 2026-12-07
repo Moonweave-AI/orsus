@@ -3,19 +3,19 @@
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop, { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { agentPresetProjectionDefinition } from '@moonweaveai/dsh-agent-preset-registry'
+import AgentLoop, { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { agentPresetProjectionDefinition } from '@moonweaveai/cantilune-agent-preset-registry'
 import SessionStore, {
   interruptedTurnClosers,
   SessionId,
   SessionLogOffset,
   SessionPreparation,
-} from '@moonweaveai/dsh-session'
-import type { AgentHandle } from '@moonweaveai/dsh-agent'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session'
+import type { AgentHandle } from '@moonweaveai/cantilune-agent'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
 import type {
   SessionEventSearchPage,
   SessionEventSearchRequest,
@@ -23,11 +23,11 @@ import type {
   SessionSearchHit,
   SessionSearchPage,
   SessionSearchRequest,
-} from '@moonweaveai/dsh-session-query'
-import * as SessionStatsPlugin from '@moonweaveai/dsh-session-stats'
-import SessionTitleService from '@moonweaveai/dsh-session-title'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/dsh-session-turn-outline'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
+} from '@moonweaveai/cantilune-session-query'
+import * as SessionStatsPlugin from '@moonweaveai/cantilune-session-stats'
+import SessionTitleService from '@moonweaveai/cantilune-session-title'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
 // These Host-only adapters have no public Node export and are compiled into the benchmark worker.
 import { SessionHistoryController } from '../../packages/api/session-controller/src/history.ts'
 import { installModelSelectionProjection } from '../../packages/api/session-controller/src/model-selection-projection.ts'
@@ -291,7 +291,7 @@ class SessionBenchmarkHost {
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/dsh-session-persistence-jsonl': import.meta.resolve('@moonweaveai/dsh-session-persistence-jsonl'),
+  '@moonweaveai/cantilune-session-persistence-jsonl': import.meta.resolve('@moonweaveai/cantilune-session-persistence-jsonl'),
 })
 
 const [root, scenarioValue] = process.argv.slice(2)

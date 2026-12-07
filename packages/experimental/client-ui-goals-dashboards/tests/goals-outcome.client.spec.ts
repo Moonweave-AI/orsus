@@ -1,6 +1,6 @@
 /** Conversion of store results and the cache of the goal kind. */
 import { describe, expect, it, vi } from 'vitest'
-import type { StoreResult, StoreUndo } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { StoreResult, StoreUndo } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { outcomeOf, viewOf } from '../src/goals/outcome.ts'
 
 const applied = (undo?: StoreUndo): StoreResult => ({ ok: true, value: null, id: 'a1' as never, patches: [], ...undo === undefined ? {} : { undo } })

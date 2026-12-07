@@ -1,7 +1,7 @@
 /**
  * Project-file reads and creation for mounted pages.
  * The host that serves the directory is the writer. Callers pass a relative path.
- * @module @moonweaveai/dsh-api-space-controller/src/mount
+ * @module @moonweaveai/cantilune-api-space-controller/src/mount
  */
 
 import { createHash, randomBytes } from 'node:crypto'
@@ -9,7 +9,7 @@ import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'no
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
 import type { SpaceProjectDirectoryValue } from './types.ts'
-import { namesRepositoryMetadata } from '@moonweaveai/dsh-workspace'
+import { namesRepositoryMetadata } from '@moonweaveai/cantilune-workspace'
 
 /** A project file the page renderer can show. */
 export type ProjectBody =

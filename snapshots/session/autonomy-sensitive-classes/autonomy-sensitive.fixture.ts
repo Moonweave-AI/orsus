@@ -1,8 +1,8 @@
 /** Gate the sensitive Stage 2 action classes of a resident Session: each call waits for a human decision in the inbox. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
 import type { Stage2ActionClass } from '../../../packages/experimental/autonomy/src/index.ts'

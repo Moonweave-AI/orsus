@@ -1,11 +1,11 @@
 /** The plugin mounts the Remote, follows the member lease, provides the store, and releases everything on unload. */
 import { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeRemote, label } from './fake-remote.client.ts'
 
 const contribution = { namespace: 'workspace' }
-vi.mock('@moonweaveai/dsh-experimental-workspace-domain/remote', () => ({ default: contribution }))
+vi.mock('@moonweaveai/cantilune-experimental-workspace-domain/remote', () => ({ default: contribution }))
 
 const { apply, inject } = await import('../src/client/index.ts')
 

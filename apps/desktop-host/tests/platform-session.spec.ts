@@ -1,5 +1,5 @@
 import { Context } from '@moonweaveai/cordis'
-import { CantiluneAccount, type AccountView, type PlatformSession } from '@moonweaveai/dsh-cantilune-account'
+import { CantiluneAccount, type AccountView, type PlatformSession } from '@moonweaveai/cantilune-cantilune-account'
 import { expect, it } from 'vitest'
 import { installPlatformSessionPublisher } from '../src/platform-session.ts'
 

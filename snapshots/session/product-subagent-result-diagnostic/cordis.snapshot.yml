@@ -2,7 +2,7 @@
 # provider/tool and replace only the external model adapter.
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -18,12 +18,12 @@
     - id: subagent-result-diagnostic
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/subagent-result-diagnostic.ts'
     - id: tool-subagent-codex
-      name: '@moonweaveai/dsh-tool-subagent'
+      name: '@moonweaveai/cantilune-tool-subagent'
       config:
         provider: snapshot-diagnostic
         toolName: subagent_codex
         maxDepth: provider-managed
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true

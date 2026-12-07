@@ -1,7 +1,7 @@
 /** Test-only Loader plugin that creates a disarmed goal at the first real step edge. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-goal'
+import type {} from '@moonweaveai/cantilune-goal'
 
 export const name = 'seed-goal'
 export const inject = ['goals']

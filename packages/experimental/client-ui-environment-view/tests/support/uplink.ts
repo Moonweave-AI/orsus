@@ -1,6 +1,6 @@
 /** A hand-driven uplink and a frame collector for stream tests. */
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { PeerId, RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { PeerId, RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { fakeOf } from './helpers.ts'
 
 /** Uplink the test feeds item by item. */

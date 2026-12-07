@@ -4,13 +4,13 @@ import { nativeDataCapabilities, nativeDataReferenceReadable, type NativeDataAut
 /** Native application access authorized by the latest local-owner RPC prompt. @module dsh-api-space-controller/conversation-native */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-user-approval'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-user-approval'
 import { ContentCapabilityError, createContentCapabilities, createNativeAgencyExecution, createNativeProjectExecution,
-  createNativeTeamExecution, createNativeWorkExecution } from '@moonweaveai/dsh-cantilune-tools'
-import type { CantiluneArguments, CantiluneExecution, CantiluneOperation, NativeAgencyContext } from '@moonweaveai/dsh-cantilune-tools'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+  createNativeTeamExecution, createNativeWorkExecution } from '@moonweaveai/cantilune-cantilune-tools'
+import type { CantiluneArguments, CantiluneExecution, CantiluneOperation, NativeAgencyContext } from '@moonweaveai/cantilune-cantilune-tools'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import { intersectPreset } from './gates.ts'
 import { nativeReviewObservation } from './native-review-observation.ts'
@@ -41,7 +41,7 @@ interface ConversationAuthorization {
   }>
 }
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Current caller, product selection, and delivered native attempt notices reconstructed from the Session. */
     nativeConversationAuthorization: ConversationAuthorization

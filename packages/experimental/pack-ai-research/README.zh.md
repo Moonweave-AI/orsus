@@ -3,7 +3,7 @@ description: "AI 研究领域包：基于 /cache 的 PyTorch CPU/CUDA 与可选 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-ai-research
+# @moonweaveai/cantilune-experimental-pack-ai-research
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于复现 AI/ML 论文、规划并运行多种子消融实验、生成带证据的实验报告和 LaTeX 宏、校验手稿或准备发布包的智能体。把 `cordis.patch.yml` 应用到智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/dsh-experimental-bench` 的 `suites` 中列出 `@moonweaveai/dsh-experimental-pack-ai-research/suite` 以运行评测。
+适用于复现 AI/ML 论文、规划并运行多种子消融实验、生成带证据的实验报告和 LaTeX 宏、校验手稿或准备发布包的智能体。把 `cordis.patch.yml` 应用到智能体配置，挂载共享 `/cache` 卷，并在 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 中列出 `@moonweaveai/cantilune-experimental-pack-ai-research/suite` 以运行评测。
 
 ### 能力表
 

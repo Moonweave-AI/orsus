@@ -1,10 +1,10 @@
 /**
  * Idle budget: how much of a resident's day heartbeat turns may spend without a human request.
- * @module @moonweaveai/dsh-experimental-heartbeat/budget
+ * @module @moonweaveai/cantilune-experimental-heartbeat/budget
  */
 
-import type { DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty'
-import type { BudgetPolicy } from '@moonweaveai/dsh-experimental-resident/types'
+import type { DutyLedgerRecord } from '@moonweaveai/cantilune-experimental-duty'
+import type { BudgetPolicy } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Prefix of the event ids that the duty heartbeat source mints; ledger rows with it belong to heartbeat turns. */
 export const HEARTBEAT_EVENT_PREFIX = 'heartbeat:'

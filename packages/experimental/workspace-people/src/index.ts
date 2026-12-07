@@ -2,23 +2,23 @@
  * People kinds of the workspace domain: `person` (members and agents), `team`, `role`, and `space`, with the lab's
  * member, agent, team, role, assignment, and space actions. Each kind reads the service that owns its data, and each
  * action changes it through that service.
- * @module @moonweaveai/dsh-experimental-workspace-people
+ * @module @moonweaveai/cantilune-experimental-workspace-people
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { scopedKey, scopedTxTable, type DomainTransactionTable } from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-org'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller'
-import type {} from '@moonweaveai/dsh-experimental-workspace-domain'
-import type {} from '@moonweaveai/dsh-space'
-import type {} from '@moonweaveai/dsh-member-preferences'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-plugin-manager'
-import type {} from '@moonweaveai/dsh-mcp-resources'
-import type {} from '@moonweaveai/dsh-skill'
+import { scopedKey, scopedTxTable, type DomainTransactionTable } from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-org'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-resident-profile-controller'
+import type {} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type {} from '@moonweaveai/cantilune-space'
+import type {} from '@moonweaveai/cantilune-member-preferences'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-plugin-manager'
+import type {} from '@moonweaveai/cantilune-mcp-resources'
+import type {} from '@moonweaveai/cantilune-skill'
 import { registerAutonomy } from './autonomy.ts'
 import { backfillLegacyResidentPermissions, type Autonomy } from './charterAutonomy.ts'
 import { personEntity, registerPeople } from './people.ts'

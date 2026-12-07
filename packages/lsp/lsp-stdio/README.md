@@ -3,7 +3,7 @@ description: "The stdio language-server provider for ctx.lsp: configured server 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-lsp-stdio
+# @moonweaveai/cantilune-lsp-stdio
 
 English | [中文](README.zh.md)
 
@@ -32,10 +32,10 @@ Mount this provider when a deployment has local language servers — for example
 The `servers` record maps each stable provider id to one server command. The provider resolves every executable at load after credential scrubbing, so a bad entry prevents every provider from registering; processes launch lazily on the first matching query.
 
 ```yaml
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-subprocess-local'
-- name: '@moonweaveai/dsh-lsp'
-- name: '@moonweaveai/dsh-lsp-stdio'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-subprocess-local'
+- name: '@moonweaveai/cantilune-lsp'
+- name: '@moonweaveai/cantilune-lsp-stdio'
   config:
     servers:
       typescript:
@@ -43,7 +43,7 @@ The `servers` record maps each stable provider id to one server command. The pro
         args: ['--stdio']
         extensionToLanguage:
           '.ts': typescript
-- name: '@moonweaveai/dsh-tool-lsp'
+- name: '@moonweaveai/cantilune-tool-lsp'
 ```
 
 | Field | Default | Meaning |

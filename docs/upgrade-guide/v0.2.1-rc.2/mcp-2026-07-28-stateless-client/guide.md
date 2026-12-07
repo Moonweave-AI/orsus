@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-`@moonweaveai/dsh-mcp-client` now speaks only MCP 2026-07-28: every request carries the protocol version and client capabilities, and no session is initialized. Previously the client probed the server and fell back to the 2025-11-25 `initialize` handshake. A server that answers only `initialize` now fails the connection (and `testMcpServer`) with the SDK's negotiation error.
+`@moonweaveai/cantilune-mcp-client` now speaks only MCP 2026-07-28: every request carries the protocol version and client capabilities, and no session is initialized. Previously the client probed the server and fell back to the 2025-11-25 `initialize` handshake. A server that answers only `initialize` now fails the connection (and `testMcpServer`) with the SDK's negotiation error.
 
 The client declares only the elicitation capability and the Tasks extension. Elicitation requests are declined. Roots, Sampling and Logging are not provided, so a server that asks for them through a Multi Round-Trip Request fails that call.
 

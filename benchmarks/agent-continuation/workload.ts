@@ -1,10 +1,10 @@
 /** Reviewed synthetic tool history shared by continuation and child-catalog measurements. */
 
-import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm/assistant-stream'
-import { MessageId, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, StreamChunk } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
+import { MessageId, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 
 /** Workload dimensions, independent of environment and recorded user material. */
 export const WORKLOAD = {

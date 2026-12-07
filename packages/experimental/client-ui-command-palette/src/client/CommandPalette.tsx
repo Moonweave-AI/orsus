@@ -17,8 +17,8 @@ import {
   IconSlidersTwoOutlineRegular,
   IconEnhanceOutlineRegular,
   EmptyState, Modal, MenuSurface, Toast, lab,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import { parseQuery } from './filter.ts'
 import type { CommandPaletteInjected, PaletteFilter, PaletteRow, PaletteSection } from './types.ts'
 import css from './CommandPalette.module.css'

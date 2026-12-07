@@ -1,5 +1,5 @@
 /** Browser-safe views of owner-driven Yangshipin native phone verification. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Opaque local phone verification attempt. */
 export type YangshipinNativeAuthorizationState = Branded<'YangshipinNativeAuthorizationState'>

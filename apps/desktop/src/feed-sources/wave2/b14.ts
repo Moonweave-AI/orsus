@@ -1,6 +1,6 @@
 /** Desktop session feeds for wave 2 group b14. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { fanboxCreatorRequest, fanboxCreatorSummary } from '../wave6/fanbox-creator-summary.ts'
 

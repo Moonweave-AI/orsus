@@ -3,7 +3,7 @@ description: "Per-Session taint state and sink gating: the lowest trust that inf
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-taint
+# @moonweaveai/cantilune-experimental-taint
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Choose this package when an Agent mixes untrusted input with tools that can send
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-taint'
+- name: '@moonweaveai/cantilune-experimental-taint'
   config:
     sinks:
       external-send: approve
@@ -67,8 +67,8 @@ A plugin classifies its own tools by attesting read-only tools with `ctx.tools.a
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-taint'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-experimental-taint'
 
 declare const ctx: Context
 declare const session: Session

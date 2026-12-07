@@ -3,7 +3,7 @@ description: "面向组合持久 agent（智能体）身份的维护者，说明
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-resident
+# @moonweaveai/cantilune-experimental-resident
 
 [English](README.md) | 中文
 
@@ -31,7 +31,7 @@ kind: "package-reference"
 
 章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`dsh-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。可选的 `heartbeat` 分区（`CharterHeartbeat`：间隔、抖动、时区、活跃与静默时段、检查清单和闲置预算份额）配置 `dsh-experimental-heartbeat` 的 tick；resident 只校验并存储它，运行时从不读取，变更需要审批。
 
-`capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/dsh-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
+`capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/cantilune-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
 
 章程的 `role` 是可选的。`resident:identity` 渲染首个对该常驻 agent 作答的 `registerRoleTitles` 来源所返回的角色名，否则渲染章程的 `role`：一个角色为 `Role: "<title>"`，零个或多个为 `Roles: [...]`。
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-resident'
+- name: '@moonweaveai/cantilune-experimental-resident'
   config:
     maxResidents: 24
 ```
@@ -69,7 +69,7 @@ kind: "package-reference"
 
 ### 知识问答
 
-`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。问答线程、命令面板模式、按提问者授权的检索，以及保存为页面或创建任务，由 `@moonweaveai/dsh-experimental-client-ui-knowledge` 提供。
+`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。问答线程、命令面板模式、按提问者授权的检索，以及保存为页面或创建任务，由 `@moonweaveai/cantilune-experimental-client-ui-knowledge` 提供。
 
 本包不回答问题，不搜索 Session，不召回记忆，也不创建页面。
 
@@ -133,7 +133,7 @@ kind: "package-reference"
 
 注册表并不了解预设、技能、Space 或审批收件箱。拥有这些答案的提供方通过 `registerCharterResolver` 回答；`CharterResolver` 只实现它所拥有的检查（`hasPreset`、`hasSkill`、`hasScope`、`hasHuman`、`verifyApproval`）。只要任一实现了该检查的解析器确认，对象即存在；审批结论必须全部为 `accepted`。当调用所需的检查没有解析器实现，或某个解析器抛出异常时，调用以 `CharterVerificationFailed` 拒绝而不是猜测，并且不写入任何内容。
 
-`@moonweaveai/dsh-experimental-resident/types` 为客户端包导出浏览器安全的类型（`ResidentId`、`Charter`、`DutySpec`、`AutonomyLevel`、`ActionClass`、`MemberRef`、`ResidentView`）。
+`@moonweaveai/cantilune-experimental-resident/types` 为客户端包导出浏览器安全的类型（`ResidentId`、`Charter`、`DutySpec`、`AutonomyLevel`、`ActionClass`、`MemberRef`、`ResidentView`）。
 
 <a id="work-threads"></a>
 ### 工作线程
@@ -148,7 +148,7 @@ Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承
 
 卸载插件时，新的与排队中的打开请求会以 `ResidentThreadsClosed` 拒绝。插件等待已开始的线程操作完成后再释放存储领域。插件所属的线程 Agent 会停止。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。
 
-需要其他时间源的 Host 或测试加载 `createResidentPlugin({ clock })`，它基于 `@moonweaveai/dsh-util-time` 的 `Clock` 构建同一个插件。
+需要其他时间源的 Host 或测试加载 `createResidentPlugin({ clock })`，它基于 `@moonweaveai/cantilune-util-time` 的 `Clock` 构建同一个插件。
 
 -----
 

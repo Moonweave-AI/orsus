@@ -14,12 +14,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { LAUNCHER_FAILURE_EXIT } from '@moonweaveai/node-addon-system/landlock-run'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '@moonweaveai/dsh-sandbox'
-import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
 import {
   LocalSandboxProvider,
-} from '@moonweaveai/dsh-sandbox-local'
-import type { Config } from '@moonweaveai/dsh-sandbox-local'
+} from '@moonweaveai/cantilune-sandbox-local'
+import type { Config } from '@moonweaveai/cantilune-sandbox-local'
 import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from '../src/profiles.ts'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
@@ -231,7 +231,7 @@ describe('the platform chains', () => {
   })
 
   // The win32 chain's argv contract, denial dialect, and runner-failure rules
-  // live in @moonweaveai/dsh-sandbox-windows-acl/tests/provider-chain.spec.ts
+  // live in @moonweaveai/cantilune-sandbox-windows-acl/tests/provider-chain.spec.ts
   // (platform-independent assertions that run in every CI lane, including
   // Windows where this package's POSIX-only suites are excluded).
 

@@ -1,12 +1,12 @@
 import { Context } from '@moonweaveai/cordis'
-import WorkingDirectory from '@moonweaveai/dsh-working-directory'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/dsh-tool-fs'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 
 /**
  * Build the real fs-tool stack for with-key e2e tests. Agents have no session

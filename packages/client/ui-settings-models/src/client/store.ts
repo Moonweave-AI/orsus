@@ -11,10 +11,10 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {
   CredentialInfo, LlmConfigurableProvider, LlmNativeAuth, LlmProviderInfo, ModelProviderGroup,
   ModelSelection, SettingsNamespaceView,
-} from '@moonweaveai/dsh-api-remotes/client'
-import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SettingsDescribeFace } from '@moonweaveai/dsh-client-ui-settings/client'
+} from '@moonweaveai/cantilune-api-remotes/client'
+import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SettingsDescribeFace } from '@moonweaveai/cantilune-client-ui-settings/client'
 import { readModelCatalog } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 

@@ -2,8 +2,8 @@
 /** Existing conversation choices remain explicit and searchable in the assistant. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
 import { AssistantSessionPicker, assistantSessionChoices } from '../src/client/assistant-session-picker.tsx'
 import { en } from '../src/client/locales.ts'
 

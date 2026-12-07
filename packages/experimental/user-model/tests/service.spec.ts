@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FactId } from '@moonweaveai/dsh-experimental-memory'
+import { FactId } from '@moonweaveai/cantilune-experimental-memory'
 import { UserModelError, type UserModelItem } from '../src/index.ts'
 import { NOW, alice, human, setup, source, teardown } from './harness.ts'
 

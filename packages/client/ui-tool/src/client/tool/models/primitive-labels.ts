@@ -7,8 +7,8 @@ import type {
   ReadBlockLabels,
   SearchBlockLabels,
   WebBlockLabels,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 
 type T = TranslateNS<'conversation'>
 

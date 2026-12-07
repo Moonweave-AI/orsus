@@ -1,8 +1,8 @@
 /** Teams scope stays visible beside the normal assistant composer until explicitly added to its draft. */
 import { useState } from 'react'
-import { Button, ReferenceChip, Tooltip, IconCloseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, ReferenceChip, Tooltip, IconCloseOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceScreen } from './store.ts'
 import { conversationContextLocation, teamCollaborationContext, type TeamCollaborationContext } from './team-collaboration.ts'
 import css from './SpaceTeamContext.module.css'

@@ -1,8 +1,8 @@
 /** Page-store join: directory × namespaces × credentials, with last-good rows on failure. */
 import { describe, expect, it } from 'vitest'
-import type { RpcResponse } from '@moonweaveai/dsh-api-remotes/client'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import { SettingsDescribeMirror } from '@moonweaveai/dsh-client-ui-settings/src/client/settings-mirror.ts'
+import type { RpcResponse } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
 import { settingsSchema } from './settings-schema.client.ts'
 import { deriveKeyRef, joinProviderDirectory, ModelsSettingsStore, providerUsable } from '../src/client/store.ts'
 

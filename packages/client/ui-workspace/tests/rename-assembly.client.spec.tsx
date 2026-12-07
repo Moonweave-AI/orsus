@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 /**
  * The session-rename assembly chain on SlotTestRuntime (real apply, real
  * WorkspaceBrowser occupying the sidebar hole, the shipped row actions and
@@ -16,14 +16,14 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
-import type { ISession } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceId } from '@moonweaveai/dsh-api-workspace-controller/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/dsh-session/types'
-import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import { RemoteError, SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import { MenuItemButton } from '@moonweaveai/dsh-client-ui-primitives'
-import { apply, inject } from '@moonweaveai/dsh-client-ui-workspace/client'
+import type { ISession } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { WorkspaceId } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
+import type { PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import { RemoteError, SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import { MenuItemButton } from '@moonweaveai/cantilune-client-ui-primitives'
+import { apply, inject } from '@moonweaveai/cantilune-client-ui-workspace/client'
 
 // The service reads its initial locale from the browser; these specs assert
 // the shipped Chinese copy, so they state the browser they assume.

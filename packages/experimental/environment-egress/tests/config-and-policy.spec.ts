@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { CONFIG_KEYS, Config, resolveEgressSpec, type ConfigInput } from '../src/config.ts'
 import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
 import { evaluateEgressDomain, isNonPublicIpAddress, isPrivateOrInternalHost, isValidServiceName, normalizeRepositoryPath, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'

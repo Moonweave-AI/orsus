@@ -3,7 +3,7 @@ description: "SQLite provider for ctx.memory, for hosts and maintainers configur
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-memory-sqlite
+# @moonweaveai/cantilune-experimental-memory-sqlite
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 `ctx.memoryExtractionEvidence` checks one resident’s episode and extraction receipt in a single read. It compares the original input digest and all episode fields, including the ordered commitment candidates, against the supplied extraction. It reads no current facts and changes no records.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-memory-sqlite'
+- name: '@moonweaveai/cantilune-experimental-memory-sqlite'
   config:
     consolidationCron: '0 3 * * *'
     untrustedRecallWeight: 0.3

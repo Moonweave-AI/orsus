@@ -1,11 +1,11 @@
 /** Bounded project queries share the resource lifetime and current-person checks of other Teams views. */
 import type { Context } from '@moonweaveai/cordis'
-import type { ResourceProvider } from '@moonweaveai/dsh-client-resources/client'
-import type { ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
+import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
+import type { ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
 import { projectGraphEdgeKinds, projectGraphNodeKinds } from './project-graph-presentation.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface ResourceProtocolMap { /** Authorized bounded project relationships. */ 'project-graph': ProjectGraphResult }
 }
 

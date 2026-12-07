@@ -1,8 +1,8 @@
 /** Browser entry for the Space saved-view renderers. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import remote from '@moonweaveai/dsh-experimental-client-ui-space-views/remote'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import remote from '@moonweaveai/cantilune-experimental-client-ui-space-views/remote'
 import { inject as viewInject, registerViews } from './views.ts'
 
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'

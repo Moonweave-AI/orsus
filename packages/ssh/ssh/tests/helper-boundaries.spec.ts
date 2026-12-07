@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
+import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { createHelperHarness } from './fixtures/helper.ts'
@@ -18,7 +18,7 @@ import {
   preparedSchema,
   resolveExecStdioTransportConfig,
   targetSchema,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 
 const entryPath = fileURLToPath(new URL('../src/helper-entry.ts', import.meta.url))
 const nextSchema = z.object({ done: z.boolean(), value: z.string() })

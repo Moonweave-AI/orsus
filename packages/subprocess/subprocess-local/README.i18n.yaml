@@ -5,66 +5,66 @@
 /:
   en: 6569fcd132144a11
   zh: 2f632189747feb07
-/moonweaveai-dsh-subprocess-local:
-  en: 9440b25509f8717b
-  zh: edb768cf1e4da5d9
-/moonweaveai-dsh-subprocess-local/summary:
+/moonweaveai-cantilune-subprocess-local:
+  en: 82051932196315ad
+  zh: 5057bb4e39f81577
+/moonweaveai-cantilune-subprocess-local/summary:
   en: ea90a41d1f8feca7
   zh: a44f4b25ba0bdd48
-/moonweaveai-dsh-subprocess-local/table-of-contents:
+/moonweaveai-cantilune-subprocess-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-subprocess-local/use-this-package:
+/moonweaveai-cantilune-subprocess-local/use-this-package:
   en: a26b360a0d1b847a
   zh: c0e1139451e51fc8
-/moonweaveai-dsh-subprocess-local/use-this-package/mounting-the-provider:
+/moonweaveai-cantilune-subprocess-local/use-this-package/mounting-the-provider:
   en: 7fe1c62a71f22310
   zh: 25fe64af82c42004
-/moonweaveai-dsh-subprocess-local/use-this-package/resolving-executables:
+/moonweaveai-cantilune-subprocess-local/use-this-package/resolving-executables:
   en: b770dddf2a9c3d1e
   zh: f5cb27e63a589a1b
-/moonweaveai-dsh-subprocess-local/use-this-package/collecting-output:
+/moonweaveai-cantilune-subprocess-local/use-this-package/collecting-output:
   en: 8dc283e0b25399c9
   zh: 9c129dce09e36c91
-/moonweaveai-dsh-subprocess-local/use-this-package/control-transport:
+/moonweaveai-cantilune-subprocess-local/use-this-package/control-transport:
   en: 7f14cd108b614c98
   zh: da54e49e2b1896d2
-/moonweaveai-dsh-subprocess-local/use-this-package/running-terminal-sessions:
+/moonweaveai-cantilune-subprocess-local/use-this-package/running-terminal-sessions:
   en: cc8e9b90f1d2e3de
   zh: f85fdcd1c783bbfc
-/moonweaveai-dsh-subprocess-local/use-this-package/shutdown-behavior:
+/moonweaveai-cantilune-subprocess-local/use-this-package/shutdown-behavior:
   en: cd0b8a5dc61335a5
   zh: ac5077a9ac277141
-/moonweaveai-dsh-subprocess-local/use-this-package/what-can-go-wrong:
+/moonweaveai-cantilune-subprocess-local/use-this-package/what-can-go-wrong:
   en: 1e1ce532b004c92b
   zh: ca7274b7a9207a5d
-/moonweaveai-dsh-subprocess-local/understand-the-implementation:
+/moonweaveai-cantilune-subprocess-local/understand-the-implementation:
   en: 531a48766c666ea0
   zh: b40df533a2fd7244
-/moonweaveai-dsh-subprocess-local/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-subprocess-local/understand-the-implementation/design-concept:
   en: e4958ac8e71de757
   zh: 713114f106717f9a
-/moonweaveai-dsh-subprocess-local/understand-the-implementation/source-map:
+/moonweaveai-cantilune-subprocess-local/understand-the-implementation/source-map:
   en: 3d5fd99e4ad1f7af
   zh: 241490c1052f415c
-/moonweaveai-dsh-subprocess-local/understand-the-implementation/main-flow:
+/moonweaveai-cantilune-subprocess-local/understand-the-implementation/main-flow:
   en: 6b6e17fa0d1b39b7
   zh: 0b40691719ce658f
-/moonweaveai-dsh-subprocess-local/understand-the-implementation/safety-invariants:
+/moonweaveai-cantilune-subprocess-local/understand-the-implementation/safety-invariants:
   en: 8a1c2f5be5ac659c
   zh: 5c108bd23a7eee85
-/moonweaveai-dsh-subprocess-local/further-exploration:
+/moonweaveai-cantilune-subprocess-local/further-exploration:
   en: 328fb18baac7c122
   zh: 72d0d9c02ac09595
-/moonweaveai-dsh-subprocess-local/model-experience:
+/moonweaveai-cantilune-subprocess-local/model-experience:
   en: a39b4c2a8755aff2
   zh: 1c13e5e0f7db3dab
-/moonweaveai-dsh-subprocess-local/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-subprocess-local/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: d75d48f485447a74
-/moonweaveai-dsh-subprocess-local/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-subprocess-local/known-limitations-and-deferred-work:
   en: 4b45e4e4ca67af72
   zh: 5185485974cd3fa0
-/moonweaveai-dsh-subprocess-local/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-subprocess-local/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,13 +1,13 @@
 /**
  * Model tools for the agent bus: `bus_send`, `bus_thread_read`, and `bus_list_threads`.
- * @module @moonweaveai/dsh-experimental-tool-agent-bus
+ * @module @moonweaveai/cantilune-experimental-tool-agent-bus
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { AutonomyService } from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type {} from '@moonweaveai/dsh-experimental-taint'
-import type {} from '@moonweaveai/dsh-tools'
+import type { AutonomyService } from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
+import type {} from '@moonweaveai/cantilune-experimental-taint'
+import type {} from '@moonweaveai/cantilune-tools'
 import { classifyBusCall, classifyBusSink, labelBusResult } from './classify.ts'
 import { createBusTools } from './tools.ts'
 
@@ -27,7 +27,7 @@ export const inject = ['tools', 'agentBus', 'residentBindings']
  * @param ctx - tool registry, agent bus, and resident session bindings.
  */
 export function apply(ctx: Context): void {
-  const plugin = '@moonweaveai/dsh-experimental-tool-agent-bus'
+  const plugin = '@moonweaveai/cantilune-experimental-tool-agent-bus'
   for (const tool of createBusTools({ bus: ctx.agentBus, bindings: ctx.residentBindings })) {
     ctx.tools.register(tool)
     ctx.tools.attestEffect(tool, { plugin, effect: tool.name === 'bus_send' ? 'write' : 'read' })

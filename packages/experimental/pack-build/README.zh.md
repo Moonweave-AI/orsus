@@ -3,7 +3,7 @@ description: "建造领域包（施工、CAD、BIM）：STEP/IFC-SPF 解析与�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-build
+# @moonweaveai/cantilune-experimental-pack-build
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于从事参数化代码 CAD（CadQuery、build123d、OpenSCAD、无头 FreeCAD）、BIM/IFC 建模（IfcOpenShell）、CAD 视图渲染审查（`render` 与 `look`）、参数搜索（`evolve`）或初步有限元分析（CalculiX、gmsh、轻量 FEniCS）的智能体。把 `cordis.patch.yml` 加入智能体配置，即可挂载 `@moonweaveai/dsh-experimental-evidence`、`@moonweaveai/dsh-experimental-render`、`@moonweaveai/dsh-experimental-evolve` 与 `@moonweaveai/dsh-experimental-pack-build`。可选服务（`skills`、`residents`、`autonomy`）在挂载时自动接入。把 `@moonweaveai/dsh-experimental-pack-build/suite` 列入 `@moonweaveai/dsh-experimental-bench` 的 `suites` 即可运行评测集。
+适用于从事参数化代码 CAD（CadQuery、build123d、OpenSCAD、无头 FreeCAD）、BIM/IFC 建模（IfcOpenShell）、CAD 视图渲染审查（`render` 与 `look`）、参数搜索（`evolve`）或初步有限元分析（CalculiX、gmsh、轻量 FEniCS）的智能体。把 `cordis.patch.yml` 加入智能体配置，即可挂载 `@moonweaveai/cantilune-experimental-evidence`、`@moonweaveai/cantilune-experimental-render`、`@moonweaveai/cantilune-experimental-evolve` 与 `@moonweaveai/cantilune-experimental-pack-build`。可选服务（`skills`、`residents`、`autonomy`）在挂载时自动接入。把 `@moonweaveai/cantilune-experimental-pack-build/suite` 列入 `@moonweaveai/cantilune-experimental-bench` 的 `suites` 即可运行评测集。
 
 ### 能力表
 
@@ -82,7 +82,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-挂载 `@moonweaveai/dsh-experimental-pack-build` 会注册 `build_ifc_query`（对 IFC-SPF 文本执行 `query`、`validate`、`edit`）、`build_check_compliance`（带可选毫米阈值覆盖的参考性建筑合规筛查）和 `build_check_dimensions`（代码 CAD 几何与公差校验）。任何企图对真实工程或建筑设计盖章或认证的工具调用都会被 `tools/pre-execute` 安全闸门拦截并返回明确拒绝说明。
+挂载 `@moonweaveai/cantilune-experimental-pack-build` 会注册 `build_ifc_query`（对 IFC-SPF 文本执行 `query`、`validate`、`edit`）、`build_check_compliance`（带可选毫米阈值覆盖的参考性建筑合规筛查）和 `build_check_dimensions`（代码 CAD 几何与公差校验）。任何企图对真实工程或建筑设计盖章或认证的工具调用都会被 `tools/pre-execute` 安全闸门拦截并返回明确拒绝说明。
 
 #### Token 影响
 

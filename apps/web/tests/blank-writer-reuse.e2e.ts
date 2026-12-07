@@ -2,8 +2,8 @@
 
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { SessionHandle } from '@moonweaveai/dsh-session-persistence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionHandle } from '@moonweaveai/cantilune-session-persistence'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
 

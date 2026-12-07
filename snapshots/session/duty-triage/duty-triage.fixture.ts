@@ -1,8 +1,8 @@
 /** Run one classification in the production daily Resident triage Session. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
 import { Config as DutyConfig, createDutyPlugin, TriggerEventId } from '../../../packages/experimental/duty/src/index.ts'
 import { Config as ResidentConfig, DutyId, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'

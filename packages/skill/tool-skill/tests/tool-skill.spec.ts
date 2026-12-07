@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId, type Message } from '@moonweaveai/dsh-llm'
-import type { ContextFormed, MessageSource } from '@moonweaveai/dsh-llm'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
+import { createUserMessage, ToolCallId, type Message } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed, MessageSource } from '@moonweaveai/cantilune-llm'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
 import {
   SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent, type UserMessage,
-} from '@moonweaveai/dsh-session'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import AgentRegistry, { agentEvents, type Agent, type PreStepDecision } from '@moonweaveai/dsh-agent'
-import SkillRegistry from '@moonweaveai/dsh-skill'
-import * as SkillFileSystem from '@moonweaveai/dsh-skill-filesystem'
-import * as toolSkill from '@moonweaveai/dsh-tool-skill'
+} from '@moonweaveai/cantilune-session'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import AgentRegistry, { agentEvents, type Agent, type PreStepDecision } from '@moonweaveai/cantilune-agent'
+import SkillRegistry from '@moonweaveai/cantilune-skill'
+import * as SkillFileSystem from '@moonweaveai/cantilune-skill-filesystem'
+import * as toolSkill from '@moonweaveai/cantilune-tool-skill'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'dsh-tool-skill': { kind: 'dsh-tool-skill' } & ContextFormed
     'later-contribution': { kind: 'later-contribution' } & ContextFormed

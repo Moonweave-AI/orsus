@@ -1,7 +1,7 @@
 /** One-shot commands inside an environment world. @module */
 
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { ComputerEnvironmentError } from './errors.ts'
 
 /** Result of a command that exited. */

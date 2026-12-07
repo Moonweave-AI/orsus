@@ -18,7 +18,7 @@
 
 ## 1. 生成脚手架
 
-1. 运行 `pnpm run gen-pack <name>`。名称为小写短横线形式，不带 `pack-` 前缀；包名为 `@moonweaveai/dsh-experimental-pack-<name>`，位于 `packages/experimental/pack-<name>`。生成器拒绝无效名称或已存在的目录，且从不覆盖文件。
+1. 运行 `pnpm run gen-pack <name>`。名称为小写短横线形式，不带 `pack-` 前缀；包名为 `@moonweaveai/cantilune-experimental-pack-<name>`，位于 `packages/experimental/pack-<name>`。生成器拒绝无效名称或已存在的目录，且从不覆盖文件。
 2. 运行 `pnpm install` 让工作区链接该包，然后在 `packages/experimental/README.md` 和 `README.zh.md` 的表格中添加一行。
 3. 用 `pnpm run -s verify-package-meta` 和 `pnpm run -s verify-package-dependencies` 验证。
 

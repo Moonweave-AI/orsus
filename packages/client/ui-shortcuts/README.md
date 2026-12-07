@@ -3,7 +3,7 @@ description: "Browse the commands available in the current window and find them 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-shortcuts
+# @moonweaveai/cantilune-client-ui-shortcuts
 
 English | [中文](README.zh.md)
 

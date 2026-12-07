@@ -1,21 +1,21 @@
 /**
  * Tool operation orchestration over session-query service capabilities.
  *
- * @module @moonweaveai/dsh-tool-session-query/operations
+ * @module @moonweaveai/cantilune-tool-session-query/operations
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import {
   SessionQueryError,
   type SessionEventSearchPage,
   type SessionEventSurface,
   type SessionRecord,
   type SessionSearchCursor,
-} from '@moonweaveai/dsh-session-query'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-session-query'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { toolInput } from './input.ts'
 import { presentation } from './presentation.ts'
 import { serviceBoundary } from './service-boundary.ts'

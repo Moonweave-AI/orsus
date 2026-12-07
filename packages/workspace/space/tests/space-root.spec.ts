@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import SpaceRegistry, { SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
 
 const disposers: (() => Promise<void>)[] = []

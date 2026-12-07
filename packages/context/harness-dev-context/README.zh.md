@@ -3,7 +3,7 @@ description: "面向 Web GUI 用户与维护者的模型上下文：给出 Canti
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-harness-dev-context
+# @moonweaveai/cantilune-harness-dev-context
 
 [English](README.md) | 中文
 

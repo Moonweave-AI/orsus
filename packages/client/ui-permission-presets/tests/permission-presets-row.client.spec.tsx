@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@moonweaveai/dsh-client-test-runtime'
-import type { SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
+import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
 import { PermissionRow, type PermissionRowProps } from '../src/client/PermissionRow.tsx'
 import { zh } from '../src/client/locales.ts'
-import { SettingsDescribeMirror } from '@moonweaveai/dsh-client-ui-settings/src/client/settings-mirror.ts'
+import { SettingsDescribeMirror } from '@moonweaveai/cantilune-client-ui-settings/src/client/settings-mirror.ts'
 import { PermissionPresetSettingsController } from '../src/client/settings-store.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.

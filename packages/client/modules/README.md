@@ -3,7 +3,7 @@ description: "Client module system for the web GUI: the host composes the boot g
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-modules
+# @moonweaveai/cantilune-client-modules
 
 English | [中文](README.zh.md)
 

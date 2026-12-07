@@ -5,54 +5,54 @@
 /:
   en: 00a7ac59f751e4d0
   zh: 35334966b956621d
-/moonweaveai-dsh-loader-smoke:
-  en: 67a4b380d5f9c01f
-  zh: a5b10312eed9e189
-/moonweaveai-dsh-loader-smoke/summary:
+/moonweaveai-cantilune-loader-smoke:
+  en: 080c5260cc22c094
+  zh: d6338bca40bdf6cb
+/moonweaveai-cantilune-loader-smoke/summary:
   en: b7b36ca4623a546e
   zh: 8c9be89d36f19423
-/moonweaveai-dsh-loader-smoke/table-of-contents:
+/moonweaveai-cantilune-loader-smoke/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-loader-smoke/use-this-package:
+/moonweaveai-cantilune-loader-smoke/use-this-package:
   en: 682780f6cbeb85cb
   zh: 07a2458db985471a
-/moonweaveai-dsh-loader-smoke/use-this-package/booting-an-application-fixture:
+/moonweaveai-cantilune-loader-smoke/use-this-package/booting-an-application-fixture:
   en: e2144d78d4e83030
   zh: b3e415f69dac20a2
-/moonweaveai-dsh-loader-smoke/use-this-package/testing-a-shipped-profile:
+/moonweaveai-cantilune-loader-smoke/use-this-package/testing-a-shipped-profile:
   en: aa24542429ab0917
   zh: 0725fd0950e0993b
-/moonweaveai-dsh-loader-smoke/use-this-package/driving-a-fixture-turn:
+/moonweaveai-cantilune-loader-smoke/use-this-package/driving-a-fixture-turn:
   en: c99402b3d2219738
   zh: cbff00f4bfb7d625
-/moonweaveai-dsh-loader-smoke/use-this-package/source-or-built-mode:
+/moonweaveai-cantilune-loader-smoke/use-this-package/source-or-built-mode:
   en: 312abd1eddcc5015
   zh: 4fb5c6842f4d49d1
-/moonweaveai-dsh-loader-smoke/use-this-package/what-can-go-wrong:
+/moonweaveai-cantilune-loader-smoke/use-this-package/what-can-go-wrong:
   en: cd38599b474efc54
   zh: 353237fb992a1b1c
-/moonweaveai-dsh-loader-smoke/understand-the-implementation:
+/moonweaveai-cantilune-loader-smoke/understand-the-implementation:
   en: 3ffb8df759bf5071
   zh: a93d3dd6472d9782
-/moonweaveai-dsh-loader-smoke/understand-the-implementation/design:
+/moonweaveai-cantilune-loader-smoke/understand-the-implementation/design:
   en: f3407557b8aafb9c
   zh: 06c9faf218c69829
-/moonweaveai-dsh-loader-smoke/understand-the-implementation/source-map:
+/moonweaveai-cantilune-loader-smoke/understand-the-implementation/source-map:
   en: 1dd2e4e1cd1fad2d
   zh: 4783ddacfbcf2cd5
-/moonweaveai-dsh-loader-smoke/further-exploration:
+/moonweaveai-cantilune-loader-smoke/further-exploration:
   en: f6719ecd2dbb7870
   zh: 758b46fefe666dbd
-/moonweaveai-dsh-loader-smoke/model-experience:
+/moonweaveai-cantilune-loader-smoke/model-experience:
   en: 27696a3c4d31d171
   zh: 48b6df074e0b0911
-/moonweaveai-dsh-loader-smoke/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-loader-smoke/model-experience/kv-cache-effect:
   en: c204a02c386ca3a0
   zh: ce9b24304f9644aa
-/moonweaveai-dsh-loader-smoke/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-loader-smoke/known-limitations-and-deferred-work:
   en: a3e0e21178bb00cc
   zh: f3dc6139370330f6
-/moonweaveai-dsh-loader-smoke/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-loader-smoke/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

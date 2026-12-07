@@ -1,7 +1,7 @@
 /** One task body shared by the side peek and the full Work page: fields, relations, plan and runs. */
 import { Fragment, type ReactNode } from 'react'
-import { teamTasks } from '@moonweaveai/dsh-space/types'
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { teamTasks } from '@moonweaveai/cantilune-space/types'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { SpaceTaskPeek } from './SpaceTaskPeek.tsx'

@@ -1,6 +1,6 @@
-/** JSON string-prefix accounting for the outer-output ledger. @module @moonweaveai/dsh-ptc-runtime-node/output-json */
+/** JSON string-prefix accounting for the outer-output ledger. @module @moonweaveai/cantilune-ptc-runtime-node/output-json */
 
-import type { PtcJsonValue } from '@moonweaveai/dsh-ptc-runtime'
+import type { PtcJsonValue } from '@moonweaveai/cantilune-ptc-runtime'
 
 type IntrinsicCallable = (this: unknown, ...args: unknown[]) => unknown
 

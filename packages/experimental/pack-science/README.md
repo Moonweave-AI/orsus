@@ -3,7 +3,7 @@ description: "Science pack: pixi scientific stack over /cache, read-only connect
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-science
+# @moonweaveai/cantilune-experimental-pack-science
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack `science`: a declarative scientific research bundle combining a `pix
 
 ### When to choose it
 
-Choose this pack for agents conducting computational biology, structural bioinformatics, cheminformatics, formal mathematical verification, or scientific literature extraction. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume for multi-environment toolchain reuse, and list `@moonweaveai/dsh-experimental-pack-science/suite` in `@moonweaveai/dsh-experimental-bench` `suites` to run its evaluation.
+Choose this pack for agents conducting computational biology, structural bioinformatics, cheminformatics, formal mathematical verification, or scientific literature extraction. Apply `cordis.patch.yml` to the agent's profile, mount the shared `/cache` volume for multi-environment toolchain reuse, and list `@moonweaveai/cantilune-experimental-pack-science/suite` in `@moonweaveai/cantilune-experimental-bench` `suites` to run its evaluation.
 
 ### Capability table
 
@@ -39,7 +39,7 @@ Choose this pack for agents conducting computational biology, structural bioinfo
 | Read-only scientific connectors & MCP server | `src/connectors.ts`, `src/mcp.ts` (`./mcp`, `./mcp-server`) | NCBI Entrez, UniProt, RCSB PDB, AlphaFold DB, ChEMBL, Reactome, ClinicalTrials.gov, and Galaxy with SHA-256 evidence descriptors and polite rate limits |
 | Verifiers & cache-reuse checks | `src/verifiers.ts` | Registers `science-hash` on `ctx.verifiers`, supplies Lean 4 / Z3 / SymPy `formal` artifact builders, and provides `inspectSharedCacheReuse` |
 | Bundled Agent Skills | `skills/*/SKILL.md` | `bioinformatics-sequence-structure`, `cheminformatics-rdkit`, `formal-proof-lean-z3`, `scientific-literature-extraction` |
-| Role & duty templates | `src/templates.ts` | Four scientific role templates and four standing duty templates compatible with `@moonweaveai/dsh-experimental-resident` |
+| Role & duty templates | `src/templates.ts` | Four scientific role templates and four standing duty templates compatible with `@moonweaveai/cantilune-experimental-resident` |
 | Evaluation suite | `eval/manifest.json`, `eval/tasks.json`, `src/suite.ts` | Deterministic fixtures covering ScienceAgentBench, SciAgentArena, SCI-AGENT-EXAM, Lean 4 proofs, and `/cache` reuse |
 
 ### Latest evaluation results

@@ -1,5 +1,5 @@
 /** Owner-safe views for the native Lizhi password-login attempt. Credentials remain Host-only. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Opaque local attempt; it is never a provider credential. */
 export type LizhiNativeAuthorizationState = Branded<'LizhiNativeAuthorizationState'>

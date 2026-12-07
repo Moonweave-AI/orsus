@@ -3,25 +3,25 @@
  * tools through nested executions scheduled under the native concurrency
  * contract; each sub-dispatch is logged for reconstruction, while only the
  * outer curated result enters model history.
- * @module @moonweaveai/dsh-tools/src/ptc
+ * @module @moonweaveai/cantilune-tools/src/ptc
  */
 
 import { symbols, type Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { createUserMessage, HarnessError } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { createUserMessage, HarnessError } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /** Images deferred from a successful PTC subcall's final result. */
     'ptc-mode': { kind: 'ptc-mode' }
   }
 }
 
-import type { ContentBlock, ToolCallId, ToolSchema } from '@moonweaveai/dsh-llm'
-import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
-import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '@moonweaveai/dsh-sandbox'
-import type { SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
-import type { ApprovalService } from '@moonweaveai/dsh-user-approval'
-import { deepFreeze, snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type { ContentBlock, ToolCallId, ToolSchema } from '@moonweaveai/cantilune-llm'
+import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
+import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxExecutionPolicy } from '@moonweaveai/cantilune-sandbox'
+import type { ApprovalService } from '@moonweaveai/cantilune-user-approval'
+import { deepFreeze, snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { defineTool, parameterSchemaSpecToJsonSchema } from './schema.ts'
 import { PtcCalls } from './ptc-calls.ts'
 import { TOOL_RUNTIME_SCHEDULER } from './index.ts'

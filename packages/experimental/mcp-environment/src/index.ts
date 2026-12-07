@@ -3,19 +3,19 @@
  * owning Agent. The server's stdio process and port-forward relays then run inside that environment, so they are
  * visible only there.
  *
- * @module @moonweaveai/dsh-experimental-mcp-environment
+ * @module @moonweaveai/cantilune-experimental-mcp-environment
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { McpPlacementProvider, McpPlacementRequest, McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
-import type { EnvironmentLease } from '@moonweaveai/dsh-experimental-environment'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { McpPlacementProvider, McpPlacementRequest, McpPlacementTarget } from '@moonweaveai/cantilune-mcp-client'
+import type { EnvironmentLease } from '@moonweaveai/cantilune-experimental-environment'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { McpPlacementError } from './errors.ts'
-import type {} from '@moonweaveai/dsh-remote-helper'
+import type {} from '@moonweaveai/cantilune-remote-helper'
 
 export { McpPlacementError } from './errors.ts'
 export type { McpPlacementErrorCode } from './errors.ts'

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import * as PackLife from '../src/index.ts'
 import { boot, textOf } from './host.ts'
 

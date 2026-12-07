@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-inspector",
+  "name": "@moonweaveai/cantilune-experimental-inspector",
   "description": "Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -27,7 +27,7 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [],
       "platform": "web",
@@ -46,8 +46,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "open": "^11.0.2",
     "serve-static": "^2.2.1",
@@ -59,26 +59,26 @@
   "devDependencies": {
     "chrome-devtools-frontend": "1.0.1638082",
     "@types/serve-static": "^2.2.0",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
-    "@moonweaveai/dsh-client-shortcuts": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
+    "@moonweaveai/cantilune-client-shortcuts": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
     "react": "^18.2.0",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-host-webserver": "workspace:*",
-    "@moonweaveai/dsh-cmdline": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-host-webserver": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
     "@types/ws": "^8.18.1",
     "playwright": "^1.49.0",
     "tsx": "^4.23.13",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-client-modules": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-client-modules": "workspace:*"
   }
 }

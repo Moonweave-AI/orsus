@@ -1,7 +1,7 @@
 /** Docs surfaces over the Space access-request, template and block-author Remotes. */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AccessRequestRecord, BlockAuthor, PageRecord } from '@moonweaveai/dsh-space/types'
+import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { AccessRequestRecord, BlockAuthor, PageRecord } from '@moonweaveai/cantilune-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceDocsAccess.module.css'
 

@@ -1,7 +1,7 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapters for all work domain kinds (`task`, `project`, `milestone`,
  * `run`, `block`, `schedule`, `automation`), backed by `ctx.workspaceStore`.
- * @module @moonweaveai/dsh-experimental-client-ui-work/client/entity-adapters
+ * @module @moonweaveai/cantilune-experimental-client-ui-work/client/entity-adapters
  */
 
 import type { ReactNode } from 'react'
@@ -9,14 +9,14 @@ import {
   EntityEmbedShell,
   EntityHoverFrame,
   type EntityStatusTone,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   EntityRegistryService,
   EntityRenderProps,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { KindName, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { KindName, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { Translate } from './locales.ts'
 import { formatDay } from './model.ts'
 import type {

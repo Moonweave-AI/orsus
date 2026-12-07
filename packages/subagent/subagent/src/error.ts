@@ -1,10 +1,10 @@
 /**
  * Typed failures shared by subagent service and provider operations.
  *
- * @module @moonweaveai/dsh-subagent
+ * @module @moonweaveai/cantilune-subagent
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /** Typed failure for the subagent seam. */
 export class SubagentError extends HarnessError {

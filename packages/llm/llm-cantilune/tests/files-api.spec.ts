@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
-import { LlmError, userAgent } from '@moonweaveai/dsh-llm'
+import { LlmError, userAgent } from '@moonweaveai/cantilune-llm'
 import { CantiluneFileId } from '../src/file-id.ts'
 import {
   CantiluneFilesClient,

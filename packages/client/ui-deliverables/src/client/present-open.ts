@@ -1,6 +1,6 @@
 /** Shared native-open status for delivery cards, the changed-files card, and closing-message file mentions. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { changedFileUrl } from '../changes.ts'
 import { presentedFileUrl, PRESENT_HOST_ROUTE, isPresentedHost, type PresentedAction, type PresentedHost } from '../presented.ts'
 

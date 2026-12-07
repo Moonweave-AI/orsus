@@ -1,7 +1,7 @@
 /** Schedule-owned durable timing for plugin dispatch without a Session target. */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { MIN_EVERY_INTERVAL_SECONDS, parseCronInput, ScheduleId as brandScheduleId } from './domain.ts'
 import type { ScheduleId } from './types.ts'

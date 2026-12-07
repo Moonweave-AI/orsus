@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-skill-badge",
+  "name": "@moonweaveai/cantilune-skill-badge",
   "description": "Bundled dsh badge skill provider for Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -31,11 +31,11 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

@@ -1,6 +1,6 @@
 /**
  * Pure boundary matching: topic and hours rules, with quiet-hour windows that may cross midnight.
- * @module @moonweaveai/dsh-experimental-user-model/boundary
+ * @module @moonweaveai/cantilune-experimental-user-model/boundary
  */
 
 import { UserModelError } from './errors.ts'

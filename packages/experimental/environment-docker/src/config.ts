@@ -1,12 +1,12 @@
 /**
  * Deployment configuration of the Docker-compatible environment provider: schema and load-time
  * resolution into explicit settings.
- * @module @moonweaveai/dsh-experimental-environment-docker/config
+ * @module @moonweaveai/cantilune-experimental-environment-docker/config
  */
 
 import { isAbsolute, join, parse, resolve } from 'node:path'
-import { volumeMountPathProblem } from '@moonweaveai/dsh-experimental-environment'
-import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/dsh-remote-helper'
+import { volumeMountPathProblem } from '@moonweaveai/cantilune-experimental-environment'
+import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/cantilune-remote-helper'
 import z from '@moonweaveai/schemastery'
 import { socketRootLengthProblem } from './socket-directory.ts'
 import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
@@ -18,7 +18,7 @@ const MAX_TIMER_MS = 2_147_483_647
 /** Oldest Engine API minor version the provider's request bodies require (`1.41`). */
 export const MIN_API_MINOR = 41
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-docker`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-docker`. */
 export interface Config {
   /** Engine Unix socket; empty reads `DOCKER_HOST` (`unix://` only) at load. */
   socketPath: string

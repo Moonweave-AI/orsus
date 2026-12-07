@@ -2,13 +2,13 @@
 import { realpath } from 'node:fs/promises'
 import { relative, isAbsolute } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import { WorkspaceId } from '@moonweaveai/dsh-workspace'
-import type { CantiluneExecution, NativeReadObserver } from '@moonweaveai/dsh-cantilune-tools'
-import { createNativeDataExecution } from '@moonweaveai/dsh-cantilune-tools'
-import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/dsh-data-tree'
-import type {} from '@moonweaveai/dsh-data-tree'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import type { Session } from '@moonweaveai/cantilune-session'
+import { WorkspaceId } from '@moonweaveai/cantilune-workspace'
+import type { CantiluneExecution, NativeReadObserver } from '@moonweaveai/cantilune-cantilune-tools'
+import { createNativeDataExecution } from '@moonweaveai/cantilune-cantilune-tools'
+import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/cantilune-data-tree'
+import type {} from '@moonweaveai/cantilune-data-tree'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 
 /** Fresh Host authority; this value never comes from tool arguments. */
 export interface NativeDataAuthority {

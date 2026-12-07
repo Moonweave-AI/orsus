@@ -3,7 +3,7 @@ description: "Sign in through the system browser and keep the account credential
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cantilune-account-platform
+# @moonweaveai/cantilune-cantilune-account-platform
 
 English | [中文](README.zh.md)
 

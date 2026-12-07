@@ -3,7 +3,7 @@ description: "Host reader of the plugin market indexes a user configures, with i
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-plugin-market
+# @moonweaveai/cantilune-plugin-market
 
 English | [中文](README.zh.md)
 

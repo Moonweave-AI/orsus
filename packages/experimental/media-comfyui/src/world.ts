@@ -1,14 +1,14 @@
 /**
  * Leases the GPU environment and mounts a subprocess runtime over its connection, so relay processes run inside it.
- * @module @moonweaveai/dsh-experimental-media-comfyui/world
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/world
  */
 
 import { Context } from '@moonweaveai/cordis'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { MediaError } from '@moonweaveai/dsh-experimental-media'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
-import type {} from '@moonweaveai/dsh-remote-helper'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { MediaError } from '@moonweaveai/cantilune-experimental-media'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
+import type {} from '@moonweaveai/cantilune-remote-helper'
 
 /** The execution world of the environment: where its processes run, held until closed. */
 export interface ComfyWorld {

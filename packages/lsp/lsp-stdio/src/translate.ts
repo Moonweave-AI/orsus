@@ -2,7 +2,7 @@
  * Pure protocol translation for the local host: what the server's capabilities allow, and how its
  * `Location`/`LocationLink`/`Hover` payloads normalize into the seam's closed result unions. No I/O
  * or process state — every function here is a pure transform, which the fake-stdio tests pin exactly.
- * @module @moonweaveai/dsh-lsp-stdio/translate
+ * @module @moonweaveai/cantilune-lsp-stdio/translate
  */
 
 import type {
@@ -10,9 +10,9 @@ import type {
   LspLocation,
   LspOperation,
   LspRange,
-} from '@moonweaveai/dsh-lsp'
-import { LspError } from '@moonweaveai/dsh-lsp'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-lsp'
+import { LspError } from '@moonweaveai/cantilune-lsp'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type {
   WireHover,
   WireLocation,

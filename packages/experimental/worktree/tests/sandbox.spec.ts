@@ -3,8 +3,8 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SandboxUnavailableError, writableRoots } from '@moonweaveai/dsh-sandbox'
-import LocalSandbox from '@moonweaveai/dsh-sandbox-local'
+import { SandboxUnavailableError, writableRoots } from '@moonweaveai/cantilune-sandbox'
+import LocalSandbox from '@moonweaveai/cantilune-sandbox-local'
 import { filterCommand, git, harness, repository, testAgent } from './harness.ts'
 
 let ctx: Context | undefined

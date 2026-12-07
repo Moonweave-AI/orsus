@@ -30,7 +30,7 @@ import examplePreview from './assets/example-preview.svg'
 import examplePreviewZh from './assets/example-preview.zh.svg'
 
 // One entry in the existing Map<string, Readonly<Record<'en' | 'zh', string>>>.
-['@moonweaveai/dsh-example-bundle', { en: examplePreview, zh: examplePreviewZh }]
+['@moonweaveai/cantilune-example-bundle', { en: examplePreview, zh: examplePreviewZh }]
 ```
 
 保留映射中必需的 `en` 和 `zh` 类型。不添加包元数据、Host 读取方法、导出的配图资源或第三方声明入口。可参考现有的双语预览配图。语音图中的转写文字是说明性示例，不是录音结果。

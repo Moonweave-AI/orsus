@@ -1,10 +1,10 @@
 /** Per-invocation plans use resolved Conversation locations for final Turn artifacts. */
-import type {} from '@moonweaveai/dsh-tools/types'
-import type { ChatNode } from '@moonweaveai/dsh-client-ui-chat/client'
-import type { ConversationNodeDefinition } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-tools/types'
+import type { ChatNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ConversationNodeDefinition } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { submittedPlan, type SubmittedPlan } from './plan.ts'
 
-declare module '@moonweaveai/dsh-client-ui-chat/client' {
+declare module '@moonweaveai/cantilune-client-ui-chat/client' {
   interface ChatNodeDataMap {
     /** Complete plan submitted through exit_plan_mode, including rejected or dismissed reviews. */
     'submitted-plan': SubmittedPlan

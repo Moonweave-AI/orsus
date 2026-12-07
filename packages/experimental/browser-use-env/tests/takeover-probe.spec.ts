@@ -1,7 +1,7 @@
 /** The DevTools probe over a fake browser: page visits after the baseline, cookie digests, failures, and teardown. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { socketProbeOpener, type BrowserProbe } from '../src/takeover-probe.ts'
 import { CdpClient } from './support/cdp-client.ts'
 import { FakeBrowser } from './support/fake-browser.ts'

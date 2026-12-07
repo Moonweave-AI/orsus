@@ -1,7 +1,7 @@
 /**
  * HTTP to the ComfyUI server over relay streams. Each request uses its own relay process to open a TCP connection
  * inside the leased environment.
- * @module @moonweaveai/dsh-experimental-media-comfyui/transport
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/transport
  */
 
 import { request as httpRequest } from 'node:http'

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/cantilune-tools'
 
 export const name = 'workspace-context-global-failure'
 export const inject = ['fs']

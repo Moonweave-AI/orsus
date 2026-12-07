@@ -1,6 +1,6 @@
 /**
  * Reads which environment the Session's Agent is bound to, for the Files tab and the Terminal context line.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/environment
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/environment
  */
 
 import { useEffect, useState } from 'react'

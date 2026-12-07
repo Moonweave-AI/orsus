@@ -18,10 +18,10 @@
  * @module dsh-sandbox-policy/session-mode
  */
 
-import type { Session } from '@moonweaveai/dsh-session'
-import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * The session's sandbox mode was switched — log-only (like `approval/*`;

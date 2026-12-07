@@ -2,9 +2,9 @@
 /** Confirmed type filters compose with folding, live rows, raw details, and picked-row navigation. */
 
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { InspectorTable, type InspectorTableProps } from '../src/client/views/InspectorTable.tsx'
 import type { InspectorRecord, InspectorRow } from '../src/client/views/table-model.ts'

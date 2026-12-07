@@ -1,22 +1,22 @@
 /** Plan-mode control, persistent Chat cards, and Session-backed sidebar previews. */
-import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.plan seat).
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 // Type-only: pulls the `plan` SessionProjectionMap merge for useProjection.
-import type {} from '@moonweaveai/dsh-plan-mode/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-api-session-controller/remote'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type {} from '@moonweaveai/dsh-client-ui-user-questions/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-resources/client'
-import { extractMarkdownPlainText } from '@moonweaveai/dsh-client-ui-primitives'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import type {} from '@moonweaveai/cantilune-plan-mode/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/remote'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/cantilune-client-ui-user-questions/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
+import { extractMarkdownPlainText } from '@moonweaveai/cantilune-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { PlanCards, PlanReviewOpen, type PlanCardsInjected, type PlanOpenInjected, type PlanReviewOpenInjected } from './PlanCard.tsx'
 import { PlanPreview, PlanTitle } from './PlanPreview.tsx'
 import { planDefinition } from './plan-definition.ts'
@@ -31,7 +31,7 @@ export type { PlanKey } from './locales.ts'
 export { planProgress } from './plan-steps.ts'
 export type { PlanProgress, PlanStep, PlanStepStatus, PlanTodoEntry } from './plan-steps.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The composer plan chip's copy. */
     plan: PlanKey
@@ -61,7 +61,7 @@ export const inject = ['slots', 'remote', 'remote.commands', 'remote.session', '
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-plan: dictionaries')
 
-  const previewId = '@moonweaveai/dsh-client-ui-plan'
+  const previewId = '@moonweaveai/cantilune-client-ui-plan'
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.uiConversation.events.register(planDefinition), 'ui-plan: conversation definition')
   ctx.effect(() => ctx.resources.register(planResourceProvider(ctx.remote.session)), 'ui-plan: resources')

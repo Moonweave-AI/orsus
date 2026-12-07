@@ -1,6 +1,6 @@
 - insert:
     - id: workspace-dependencies
-      name: '@moonweaveai/dsh-tool-workspace-dependencies'
+      name: '@moonweaveai/cantilune-tool-workspace-dependencies'
       config:
         source: !!js process.cwd() + '/runtime-source'
         root: !!js process.cwd() + '/runtime-installed'

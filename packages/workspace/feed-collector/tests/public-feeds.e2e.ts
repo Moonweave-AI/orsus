@@ -1,7 +1,7 @@
 /** Opt-in public provider reads, retained searches, and item opens depend on upstream availability. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { describe, expect, it } from 'vitest'
 import FeedController from '../src/index.ts'
 import { routes } from '../src/routes.ts'

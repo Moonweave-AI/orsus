@@ -3,7 +3,7 @@ description: "Permission preset surfaces for the Web GUI: the Settings default r
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-permission-presets
+# @moonweaveai/cantilune-client-ui-permission-presets
 
 English | [中文](README.zh.md)
 

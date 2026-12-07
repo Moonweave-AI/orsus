@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, unlink, write
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { resolveExampleLaunch, type ExampleMode } from '@moonweaveai/dsh-loader-smoke'
+import { resolveExampleLaunch, type ExampleMode } from '@moonweaveai/cantilune-loader-smoke'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
 
@@ -114,11 +114,11 @@ export function testProfileResolution(mode: ExampleMode): void {
       const ancestorLeaf = join(home, 'node_modules', externalLeafName)
       await writePackage(pluginDir, {
         name: pluginName, version: '1.0.0', exports, dependencies: { [externalName]: '*' },
-        peerDependencies: { '@moonweaveai/dsh-tools': '*' }, devDependencies: { '@moonweaveai/dsh-tools': '*' },
+        peerDependencies: { '@moonweaveai/cantilune-tools': '*' }, devDependencies: { '@moonweaveai/cantilune-tools': '*' },
       }, {
         'index.mjs': [
           `export { external } from '${externalName}'`,
-          "import Tools from '@moonweaveai/dsh-tools'",
+          "import Tools from '@moonweaveai/cantilune-tools'",
           'export { Tools as PluginTools }',
           'export function apply() {}',
         ].join('\n'),
@@ -138,20 +138,20 @@ export function testProfileResolution(mode: ExampleMode): void {
       }
       const staleTools = join(root, 'stale-tools')
       const staleToolsLink = join(sharedModules, '@moonweaveai', 'dsh-tools')
-      await writePackage(staleTools, { name: '@moonweaveai/dsh-tools', version: '0.0.0', exports }, {
+      await writePackage(staleTools, { name: '@moonweaveai/cantilune-tools', version: '0.0.0', exports }, {
         'index.mjs': "export default class Tools {}\nexport const TOOL_RUNTIME_SCHEDULER = Symbol()\nthrow new Error('STALE_DSH_TOOLS')",
         'index.cjs': "throw new Error('STALE_DSH_TOOLS')",
       })
       const sourceDir = join(sourcePackageDir, 'src')
-      const toolsCjsExpression = mode === 'lib' ? "require.resolve('@moonweaveai/dsh-tools')" : 'null'
+      const toolsCjsExpression = mode === 'lib' ? "require.resolve('@moonweaveai/cantilune-tools')" : 'null'
       await mkdir(sourceDir, { recursive: true })
       // The ESM-only source hook does not map CommonJS exports to source, so its CJS probe uses a fixture-owned peer.
       await writePackage(sourcePackageDir, {
-        name: 'source-package', version: '1.0.0', peerDependencies: { '@moonweaveai/dsh-tools': '*', [leafName]: '*' },
+        name: 'source-package', version: '1.0.0', peerDependencies: { '@moonweaveai/cantilune-tools': '*', [leafName]: '*' },
       }, {
         'src/query.mjs': [
           "import { createRequire } from 'node:module'",
-          "import Tools from '@moonweaveai/dsh-tools'",
+          "import Tools from '@moonweaveai/cantilune-tools'",
           'export { Tools as SourceTools }',
           'const require = createRequire(import.meta.url)',
           `export const sourceToolsCjs = ${toolsCjsExpression}`,
@@ -178,12 +178,12 @@ export function testProfileResolution(mode: ExampleMode): void {
       // The probe imports from the profile, where the bundle's transitive dependencies need fallback.
       await writePackage(profileDir, {
         name: 'resolution-profile', private: true, dependencies: { [bundleName]: '*', [pluginName]: '*' },
-        dsh: { profile: { bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-headless', bundleName] } },
+        dsh: { profile: { bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-headless', bundleName] } },
       }, {
         'probe.mjs': [
           "import { createRequire } from 'node:module'",
           "import { getEnvironmentData } from 'node:worker_threads'",
-          "import Tools, { TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/dsh-tools'",
+          "import Tools, { TOOL_RUNTIME_SCHEDULER } from '@moonweaveai/cantilune-tools'",
           `import { leaf } from '${leafName}'`,
           `import { leaf as bridgeLeaf } from '${bridgeName}'`,
           `import { external } from '${externalName}'`,
@@ -198,7 +198,7 @@ export function testProfileResolution(mode: ExampleMode): void {
           '  ctx.effect(() => ready.onReady(() => {',
           `    const cjs = require('${leafName}').leaf`,
           `    const externalCjs = require('${externalName}').external`,
-          "    const entries = getEnvironmentData('@moonweaveai/dsh-app-boot/profile-resolution').resolution.entries",
+          "    const entries = getEnvironmentData('@moonweaveai/cantilune-app-boot/profile-resolution').resolution.entries",
           '    const evidence = {',
           '      execArgv: process.execArgv, esm: leaf, cjs,',
           '      sameEsmLeaf: leaf === bridgeLeaf,',

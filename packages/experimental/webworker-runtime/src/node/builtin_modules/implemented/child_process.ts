@@ -12,7 +12,7 @@
  *
  * What stays impossible is what needs a real process: synchronous execution
  * (`execSync`, and `spawnSync` for a known program) and `fork`.
- * @module @moonweaveai/dsh-experimental-webworker-runtime/src/node/builtin_modules/implemented/child_process
+ * @module @moonweaveai/cantilune-experimental-webworker-runtime/src/node/builtin_modules/implemented/child_process
  */
 
 import { Buffer } from 'buffer'

@@ -1,8 +1,8 @@
 /** Redacted recent-conversation excerpt for one Session. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { SessionQueryError } from '@moonweaveai/dsh-session-query'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { SessionQueryError } from '@moonweaveai/cantilune-session-query'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import {
   SESSION_EXCERPT_MAX_CHARACTERS,
   SESSION_EXCERPT_MAX_MESSAGES,

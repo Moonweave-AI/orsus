@@ -3,7 +3,7 @@
  * seam returns decoded text without response headers and cannot carry the `User-Agent` and `Retry-After`
  * handling polite pools need or binary arXiv archives, so this module is the one place scholar requests
  * leave the process. It follows redirects only inside the request's allowed hosts and caps every body.
- * @module @moonweaveai/dsh-experimental-scholar/transport
+ * @module @moonweaveai/cantilune-experimental-scholar/transport
  */
 
 import { readBoundedBody } from './body.ts'

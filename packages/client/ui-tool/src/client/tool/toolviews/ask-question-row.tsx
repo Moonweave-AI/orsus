@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
-import { IconQuestionOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconQuestionOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent/types'
-import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-agent/types'
+import type { InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 // Also merges the userQuestions key into SessionProjectionMap for useProjection.
 import type {
   AskUserQuestionAnswerItem, AskUserQuestionItem, AskUserQuestionOption,
-} from '@moonweaveai/dsh-user-questions/types'
+} from '@moonweaveai/cantilune-user-questions/types'
 import type { ToolCallViewProps, UserQuestionRecord } from '../../contract/slots.ts'
 import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import { singleResultText } from '../models/raw-tool-call.ts'

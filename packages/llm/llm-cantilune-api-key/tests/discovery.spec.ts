@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
 import { expect, it, vi } from 'vitest'
 import * as ApiKey from '../src/index.ts'
 

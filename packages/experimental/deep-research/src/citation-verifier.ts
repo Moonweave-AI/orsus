@@ -2,11 +2,11 @@
  * Citation verifier registered under `ctx.verifiers` as `'citation'`. Rejects any citation whose
  * claim is missing or retracted, whose excerpt is missing or absent from source text, or whose
  * excerpt contradicts or fails to support the citing sentence.
- * @module @moonweaveai/dsh-experimental-deep-research/citation-verifier
+ * @module @moonweaveai/cantilune-experimental-deep-research/citation-verifier
  */
 
-import { ClaimId, SourceId, type EvidenceService } from '@moonweaveai/dsh-experimental-evidence'
-import type { Finding, Verdict, Verifier } from '@moonweaveai/dsh-experimental-verify'
+import { ClaimId, SourceId, type EvidenceService } from '@moonweaveai/cantilune-experimental-evidence'
+import type { Finding, Verdict, Verifier } from '@moonweaveai/cantilune-experimental-verify'
 import { z } from 'zod'
 import type { CitationJudgePort } from './ports.ts'
 import type { CitationCheckSummary } from './types.ts'

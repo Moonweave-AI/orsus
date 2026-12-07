@@ -1,9 +1,9 @@
 /** Promotes verified native media bytes to durable Cantilune attachments before returning tool content. */
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
-import type { AttachmentStore, ImageAttachmentRef, FileAttachmentRef, ImageMediaType } from '@moonweaveai/dsh-attachment'
-import type { ToolOutputDefinition } from '@moonweaveai/dsh-tools'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
+import type { AttachmentStore, ImageAttachmentRef, FileAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
+import type { ToolOutputDefinition } from '@moonweaveai/cantilune-tools'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
 import type { ServiceCall } from './service.ts'
 import { MessageError } from './errors.ts'
 

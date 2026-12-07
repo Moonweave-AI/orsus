@@ -2,15 +2,15 @@
  * The `skill` kind: skills a workspace writes for its agents, stored in the people domain, with the lab's skill
  * actions. A skill that is on, not a draft, and not in the trash is also registered with the skill registry
  * (`ctx.skills`, optional) so an agent can load it by name; its assignment to agents is recorded on the row.
- * @module @moonweaveai/dsh-experimental-workspace-people/skills
+ * @module @moonweaveai/cantilune-experimental-workspace-people/skills
  */
 
-import type {} from '@moonweaveai/dsh-skill'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/cantilune-skill'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
 import {
   EntityId, type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
-import { scopedKey, scopedTable, scopedTxTable, unscopeKey } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { scopedKey, scopedTable, scopedTxTable, unscopeKey } from '@moonweaveai/cantilune-storage-domain'
 import type { SkillRecord } from './schema.ts'
 import { humanizePackageName } from './plugins.ts'
 import {

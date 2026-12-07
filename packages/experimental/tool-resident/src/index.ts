@@ -1,14 +1,14 @@
 /** Model tool for reading the calling resident's applied charter. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-resident-profile-controller'
-import { defineTool, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { classifyCantiluneCall } from '@moonweaveai/dsh-cantilune-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-resident-profile-controller'
+import { defineTool, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { classifyCantiluneCall } from '@moonweaveai/cantilune-cantilune-tools'
 import { createLifecycleTools } from './lifecycle-tools.ts'
 import { READ_OUTPUT } from './schemas.ts'
 
-const PLUGIN = '@moonweaveai/dsh-experimental-tool-resident'
+const PLUGIN = '@moonweaveai/cantilune-experimental-tool-resident'
 
 /** Cordis plugin name. */
 export const name = 'tool-resident'

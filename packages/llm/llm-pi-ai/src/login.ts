@@ -9,8 +9,8 @@
 
 import type { AuthEvent, AuthPrompt, AuthType, Provider } from '@earendil-works/pi-ai'
 import type { Context } from '@moonweaveai/cordis'
-import type { AuthorizationMethod, AuthorizationPrompt, AuthorizationSession } from '@moonweaveai/dsh-authorization'
-import { isCredentialKeySegment } from '@moonweaveai/dsh-credentials'
+import type { AuthorizationMethod, AuthorizationPrompt, AuthorizationSession } from '@moonweaveai/cantilune-authorization'
+import { isCredentialKeySegment } from '@moonweaveai/cantilune-credentials'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'
 import { recordKeyFor } from './auth.ts'
 import type { PiAiAuthInjection } from './adapter.ts'

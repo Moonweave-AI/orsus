@@ -1,9 +1,9 @@
 /**
  * Record rules and storage helpers of the append-only audit stream.
- * @module @moonweaveai/dsh-experimental-human-inbox/audit-stream
+ * @module @moonweaveai/cantilune-experimental-human-inbox/audit-stream
  */
 
-import type { DomainTransaction, DomainTransactionTable } from '@moonweaveai/dsh-storage-domain'
+import type { DomainTransaction, DomainTransactionTable } from '@moonweaveai/cantilune-storage-domain'
 import { AUDIT_TAKEOVER_PHASES } from './audit-stream-types.ts'
 import type { AuditDetailValue, AuditStreamKind, AuditStreamQuery, AuditStreamRecord, NewAuditStreamRecord } from './audit-stream-types.ts'
 import { AuditStreamInvalid, AuditStreamRewriteRefused } from './errors.ts'

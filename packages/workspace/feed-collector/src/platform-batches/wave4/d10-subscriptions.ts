@@ -1,5 +1,5 @@
 /** Public publisher and repository streams selected as local subscriptions. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import { parseFeed } from '../../parse.ts'
 import { repositoryChannelInputs } from '../../routes/repository-channel.ts'

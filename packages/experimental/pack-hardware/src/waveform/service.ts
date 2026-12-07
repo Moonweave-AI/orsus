@@ -2,7 +2,7 @@
  * Waveform service: opens VCD, SPICE raw, and FST (via {@link FstAdapterPort}) files, retains open
  * handles in memory, and exposes signal listing, transition search, setup/hold checks, delay,
  * frequency, and WaveDrom export operations.
- * @module @moonweaveai/dsh-experimental-pack-hardware/waveform/service
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/service
  */
 
 import { readFile } from 'node:fs/promises'

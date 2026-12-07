@@ -1,5 +1,5 @@
 /** Shared validation for Host configuration and browser preference drafts. */
-import type { TranslationProvider } from '@moonweaveai/dsh-experimental-translator/types'
+import type { TranslationProvider } from '@moonweaveai/cantilune-experimental-translator/types'
 
 export type { CotTranslationPreferences, CotTranslationSnapshot } from './types.ts'
 

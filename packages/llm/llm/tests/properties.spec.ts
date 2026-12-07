@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { BlockAssembler } from '@moonweaveai/dsh-llm'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { BlockAssembler } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 
 // A small pool of indices so collisions (duplicate-index bugs) are common.
 const indexArb = fc.integer({ min: 0, max: 4 })

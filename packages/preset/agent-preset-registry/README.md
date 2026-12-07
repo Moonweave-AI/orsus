@@ -3,7 +3,7 @@ description: "Choose an Agent’s tools, prompt sections and skills through decl
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-agent-preset-registry
+# @moonweaveai/cantilune-agent-preset-registry
 
 English | [中文](README.zh.md)
 
@@ -35,11 +35,11 @@ The roster reports selection-locked preset IDs. A blank Session using such a pre
 
 ```yaml
 - id: agent-preset-registry
-  name: '@moonweaveai/dsh-agent-preset-registry'
+  name: '@moonweaveai/cantilune-agent-preset-registry'
   config:
     default: standard
 - id: preset-standard
-  name: '@moonweaveai/dsh-agent-preset'
+  name: '@moonweaveai/cantilune-agent-preset'
   config:
     id: standard
     plugins: []

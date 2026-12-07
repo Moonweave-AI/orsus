@@ -1,6 +1,6 @@
 /**
  * Europe PMC adapter: REST `search` with `resultType=core` for search and lookup by `SRC:ID`.
- * @module @moonweaveai/dsh-experimental-scholar/sources/europe-pmc
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/europe-pmc
  */
 
 import { z } from 'zod'

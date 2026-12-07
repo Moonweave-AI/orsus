@@ -12,13 +12,13 @@
  * armed claim folds with zero delta because bounded state cannot reconstruct
  * the replaced range; this preserves replay at the cost of possible drift.
  *
- * @module @moonweaveai/dsh-token-meter/surface-projection
+ * @module @moonweaveai/cantilune-token-meter/surface-projection
  */
 
-import { deriveEventMessage, isSurfaceEvent, SessionSeq } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { deriveEventMessage, isSurfaceEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).
-import type {} from '@moonweaveai/dsh-compaction'
+import type {} from '@moonweaveai/cantilune-compaction'
 import { estimateMessage } from './estimate.ts'
 
 /**

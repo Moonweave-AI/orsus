@@ -1,8 +1,8 @@
 /** Unit tests for keyless per-source live search, URL normalization, placeholder excerpt filtering, and source-scoped mode: 'all'. */
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { feedCatalog } from '../src/catalog.ts'
 import FeedController from '../src/index.ts'

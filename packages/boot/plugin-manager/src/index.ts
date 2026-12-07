@@ -4,22 +4,22 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
 import { Context } from '@moonweaveai/cordis'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import type { PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import z from '@moonweaveai/schemastery'
-import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
-import { pluginEntryId, readPluginInventory } from '@moonweaveai/dsh-host-plugin-inventory'
+import { TypertRemoteService, Remote } from '@moonweaveai/cantilune-typert-protocol'
+import { pluginEntryId, readPluginInventory } from '@moonweaveai/cantilune-host-plugin-inventory'
 import {
   readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, composeEntries,
   readProfilePatches, OPTIONAL_BUNDLES, bundlePatchPaths,
   evaluatePluginCompatibility, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, PROFILE_COMPATIBILITY_FILENAME,
   OFFICIAL_ON_DEMAND_CATALOG, getDshRuntimeVersion, ResolutionRestartRequired,
-} from '@moonweaveai/dsh-app-boot'
-import type {} from '@moonweaveai/dsh-hmr'
-import type { ProfileContext, ProfileManifest } from '@moonweaveai/dsh-app-boot'
+} from '@moonweaveai/cantilune-app-boot'
+import type {} from '@moonweaveai/cantilune-hmr'
+import type { ProfileContext, ProfileManifest } from '@moonweaveai/cantilune-app-boot'
 import { bundleManifest, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
 import { classifyInstallFailure } from './install-failure.ts'
 import { hasInvalidSignature, importPublisherKeys, type PublisherKeys } from './signature.ts'
@@ -27,8 +27,8 @@ import { officialBundleInstallTarget } from './official-install-target.ts'
 import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, type ParsedInstallSpec } from './install-spec.ts'
 import { attributeFailure, normalizeRegistry, NPMMIRROR_REGISTRY, registryPlan } from './registry.ts'
 import { flatten, profilePatchRowIds, writePluginEnabled } from './patch.ts'
-import { diffPermissions, parsePermissions } from '@moonweaveai/dsh-package-manifest'
-import type { DshPermissionsManifest } from '@moonweaveai/dsh-package-manifest'
+import { diffPermissions, parsePermissions } from '@moonweaveai/cantilune-package-manifest'
+import type { DshPermissionsManifest } from '@moonweaveai/cantilune-package-manifest'
 import { incompatiblePlugin, ManagementFailure } from './failure.ts'
 import { approveBuilds, recordPendingBuilds } from './build-approval.ts'
 import { checkGithubConnection } from './github-connection.ts'
@@ -72,15 +72,15 @@ export interface Config {
 const REGISTRY_URL = /^https?:\/\/\S+$/
 
 const protectedModules = new Set([
-  '@moonweaveai/dsh-plugin-manager', '@moonweaveai/cordis-plugin-loader',
-  '@moonweaveai/cordis-plugin-include', '@moonweaveai/dsh-api-gateway',
-  '@moonweaveai/dsh-host-webserver', '@moonweaveai/dsh-client-modules',
-  '@moonweaveai/dsh-client-ui-plugin-manager',
-  '@moonweaveai/dsh-host-plugin-inventory', '@moonweaveai/dsh-typert-registry',
-  '@moonweaveai/dsh-api-remotes', '@moonweaveai/dsh-api-remote-access',
-  '@moonweaveai/cordis-plugin-timer', '@moonweaveai/dsh-client-connection',
-  '@moonweaveai/dsh-host-frontend-static', '@moonweaveai/dsh-tools',
-  '@moonweaveai/dsh-hmr',
+  '@moonweaveai/cantilune-plugin-manager', '@moonweaveai/cordis-plugin-loader',
+  '@moonweaveai/cordis-plugin-include', '@moonweaveai/cantilune-api-gateway',
+  '@moonweaveai/cantilune-host-webserver', '@moonweaveai/cantilune-client-modules',
+  '@moonweaveai/cantilune-client-ui-plugin-manager',
+  '@moonweaveai/cantilune-host-plugin-inventory', '@moonweaveai/cantilune-typert-registry',
+  '@moonweaveai/cantilune-api-remotes', '@moonweaveai/cantilune-api-remote-access',
+  '@moonweaveai/cordis-plugin-timer', '@moonweaveai/cantilune-client-connection',
+  '@moonweaveai/cantilune-host-frontend-static', '@moonweaveai/cantilune-tools',
+  '@moonweaveai/cantilune-hmr',
 ])
 
 /** The profile files an installation writes and a failed or cancelled one restores. */
@@ -128,8 +128,8 @@ interface InstallationManifest {
 
 /** What a package manifest says about the package: identity, one-liner, and whether it is a bundle. */
 function inspectionOf(kind: 'registry' | 'path', manifest: object, registry: Registry): Extract<PluginSpecInspection, { status: 'accepted' }> {
-  const dsh = (manifest as { dsh?: unknown }).dsh
-  const declared = typeof dsh === 'object' && dsh !== null ? dsh as { bundle?: unknown } : undefined
+  const meta = (manifest as { cantilune?: unknown; dsh?: unknown }).cantilune ?? (manifest as { dsh?: unknown }).dsh
+  const declared = typeof meta === 'object' && meta !== null ? meta as { bundle?: unknown } : undefined
   const bundle = declared !== undefined && typeof declared.bundle === 'object' && declared.bundle !== null
   const name = stringField(manifest, 'name')
   const version = stringField(manifest, 'version')
@@ -176,7 +176,7 @@ type Reload = Pick<ChangeResult, 'warnings' | 'restartReason'>
 
 /** The bundles a profile manifest selects. */
 function bundleSelection(manifest: ProfileManifest): readonly string[] {
-  return manifest.dsh?.profile?.bundles ?? []
+  return (manifest.cantilune ?? manifest.dsh)?.profile?.bundles ?? []
 }
 
 /**
@@ -198,7 +198,7 @@ function specPackageName(spec: string, dependencies: Readonly<Record<string, str
 /** The package name a local directory declares, or `undefined` without a readable manifest. */
 function packageName(dir: string): string | undefined {
   try {
-    return readProfileManifest('dsh', dir).name
+    return readProfileManifest('cantilune', dir).name
   } catch (_error) {
     // pnpm reports the unreadable directory itself.
     return undefined
@@ -313,7 +313,7 @@ export class PluginManager extends TypertRemoteService {
    */
   @Remote
   async listPlugins(): Promise<PluginInfo[]> {
-    const rows = flatten(composeEntries([readProfilePatches('dsh', this.profile)]))
+    const rows = flatten(composeEntries([readProfilePatches('cantilune', this.profile)]))
     const snapshot = await readPluginInventory(this.ctx)
     return snapshot.entries.map((entry) => {
       const actual = [...this.ctx.loader.entries()].find(row => row.id === entry.entryId)
@@ -339,7 +339,7 @@ export class PluginManager extends TypertRemoteService {
    */
   @Remote
   listBundles(): Promise<BundleInfo[]> {
-    const manifest = readProfileManifest('dsh', this.profile.dir)
+    const manifest = readProfileManifest('cantilune', this.profile.dir)
     const exemptions = readProfileVersionExemptions(this.profile.dir)
     const selected = bundleSelection(manifest)
     const recorded = manifest.dependencies ?? {}
@@ -389,9 +389,9 @@ export class PluginManager extends TypertRemoteService {
         version = info.version
         const compatibility = evaluatePluginCompatibility(info, exemptions)
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
-        const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+        const dir = resolveBundleDir('cantilune', name, this.profile.installAnchor, this.profile.dir)
         const meta = offered?.meta ?? readPluginMeta(info.name ?? name, pathToFileURL(join(dir, 'package.json')).href)
-        const declaredPermissions = permissionsOf(info.dsh?.permissions).permissions
+        const declaredPermissions = permissionsOf((info.cantilune ?? info.dsh)?.permissions).permissions
         bundles.push({ name, official, availability, ...target, ...(version === undefined ? {} : { version }),
           ...(info.description === undefined || info.description === '' ? {} : { description: info.description }),
           ...meta === undefined ? {} : { meta },
@@ -447,7 +447,7 @@ export class PluginManager extends TypertRemoteService {
     const info = (await this.listBundles()).find(bundle => bundle.name === target.name && bundle.installed)
     if (info === undefined) return { status: 'refused', reason: `${target.name} is not an installed bundle` }
     const installedManifest = bundleManifest(info.name, this.profile.dir, this.profile.installAnchor)
-    const installed = permissionsOf(installedManifest?.dsh?.permissions)
+    const installed = permissionsOf((installedManifest?.cantilune ?? installedManifest?.dsh)?.permissions)
     const problems = [
       ...installed.problem === undefined ? [] : [`installed: ${installed.problem}`],
       ...target.permissionsProblem === undefined ? [] : [`target: ${target.permissionsProblem}`],
@@ -495,7 +495,7 @@ export class PluginManager extends TypertRemoteService {
       if (!(error instanceof InvalidInstallSpecError)) throw error
       return refused('invalid-spec', error.reason)
     }
-    const manifest = readProfileManifest('dsh', this.profile.dir)
+    const manifest = readProfileManifest('cantilune', this.profile.dir)
     const installation = JSON.parse(readFileSync(this.profile.installAnchor, 'utf8')) as InstallationManifest
     const known = new Set([
       ...bundleSelection(manifest), ...Object.keys(manifest.dependencies ?? {}), ...Object.keys(installation.dependencies ?? {}),
@@ -622,7 +622,7 @@ export class PluginManager extends TypertRemoteService {
       if (spec.trim() === '' || spec.startsWith('-')) throw new ManagementFailure('invalid-spec')
       if (options?.pin !== undefined) parsePin(options.pin)
       if (stopped()) throw new InstallCancelledError()
-      const before = readProfileManifest('dsh', this.profile.dir).dependencies ?? {}
+      const before = readProfileManifest('cantilune', this.profile.dir).dependencies ?? {}
       // With HMR, an installed package is removed before another version is installed, so its plugins stop first.
       const known = specPackageName(spec, before, this.profile.dir)
       if (this.ownerContext.get('hmr') !== undefined && known !== undefined && Object.hasOwn(before, known)) {
@@ -693,7 +693,7 @@ export class PluginManager extends TypertRemoteService {
           }
           throw new Error(run.output)
         }
-        const after = readProfileManifest('dsh', this.profile.dir).dependencies ?? {}
+        const after = readProfileManifest('cantilune', this.profile.dir).dependencies ?? {}
         const installed = Object.keys(after).filter(name => before[name] !== after[name])
         // Without HMR a repeated installation can leave the saved dependency as it was.
         if (installed.length === 0) {
@@ -704,13 +704,14 @@ export class PluginManager extends TypertRemoteService {
         if (installed.length !== 1 || target === undefined) throw new ManagementFailure('ambiguous-install')
         name = target
         if (options?.pin !== undefined && !lockedPinMatches(this.profile.dir, name, options.pin)) throw new ManagementFailure('content-mismatch')
-        const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+        const dir = resolveBundleDir('cantilune', name, this.profile.installAnchor, this.profile.dir)
         const manifest = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
-        if (manifest?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
+        const bundle = (manifest?.cantilune ?? manifest?.dsh)?.bundle
+        if (manifest === undefined || bundle === undefined) throw new ManagementFailure('not-bundle')
         if (hasInvalidSignature(manifest, this.publishers)) throw new ManagementFailure('invalid-signature')
         const compatibility = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
-        for (const file of bundlePatchPaths(dir, manifest.dsh.bundle)) loadOverlayPatches('dsh', file)
+        for (const file of bundlePatchPaths(dir, bundle)) loadOverlayPatches('cantilune', file)
         version = manifest.version
         this.installedFrom.set(name, used)
       } catch (error) {
@@ -729,7 +730,7 @@ export class PluginManager extends TypertRemoteService {
         // Without HMR the replaced package's plugins keep running until the restart the result already reports.
         if (Object.hasOwn(before, name) && this.ownerContext.get('hmr') === undefined) return
         // A selected bundle's own rows must start.
-        const selected = bundleSelection(readProfileManifest('dsh', this.profile.dir)).includes(name)
+        const selected = bundleSelection(readProfileManifest('cantilune', this.profile.dir)).includes(name)
         Object.assign(result, await this.publishAndReload(selected ? this.bundleRows(name).map(row => row.id) : []))
       })
     }, { stage: 'install', target: spec, enabled: options?.enabled !== false }, 'install')
@@ -808,11 +809,11 @@ export class PluginManager extends TypertRemoteService {
 
   /** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */
   private declaredRows(name: string, info: ProfileManifest): Pick<BundleInfo, 'rows' | 'overrides' | 'profileOverrides'> {
-    const bundle = info.dsh?.bundle
+    const bundle = (info.cantilune ?? info.dsh)?.bundle
     /* v8 ignore next -- bundleManifest answers only manifests that declare a patch */
     if (bundle === undefined) return { rows: [], overrides: [], profileOverrides: [] }
-    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
-    const patches: PatchOptions[] = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('dsh', file))
+    const dir = resolveBundleDir('cantilune', name, this.profile.installAnchor, this.profile.dir)
+    const patches: PatchOptions[] = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('cantilune', file))
     // One entry per row id: the Loader keeps a single entry for an id, whichever layer declared it last.
     const live = new Map<string, { entryId: PluginEntryId; baseUrl: string | undefined }>()
     for (const entry of this.ctx.loader.entries()) {
@@ -895,7 +896,7 @@ export class PluginManager extends TypertRemoteService {
   }
 
   private async selectBundle(name: string, enabled: boolean): Promise<void> {
-    const manifest = readProfileManifest('dsh', this.profile.dir)
+    const manifest = readProfileManifest('cantilune', this.profile.dir)
     const previous = bundleSelection(manifest)
     if (enabled || !previous.includes(name)) {
       const metadata = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
@@ -911,7 +912,9 @@ export class PluginManager extends TypertRemoteService {
     }
     const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter(item => item !== name)
     if (JSON.stringify(previous) === JSON.stringify(bundles)) return
-    manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles } }
+    const current = manifest.cantilune ?? manifest.dsh
+    delete manifest.dsh
+    manifest.cantilune = { ...current, profile: { ...current?.profile, bundles } }
     await saveManifest(this.profile.dir, manifest)
     if (enabled) this.protectsManager(name)
   }
@@ -926,10 +929,11 @@ export class PluginManager extends TypertRemoteService {
    */
   scopedRows(name: string): EntryOptions[] {
     const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
-    if (info?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
+    const bundle = (info?.cantilune ?? info?.dsh)?.bundle
+    if (bundle === undefined) throw new ManagementFailure('not-bundle')
     if (this.protectsManager(name)) throw new ManagementFailure('management-required')
-    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
-    return composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))])
+    const dir = resolveBundleDir('cantilune', name, this.profile.installAnchor, this.profile.dir)
+    return composeEntries([bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('cantilune', file))])
   }
 
   /**
@@ -947,9 +951,10 @@ export class PluginManager extends TypertRemoteService {
 
   private bundleRows(name: string): EntryOptions[] {
     const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
-    if (info?.dsh?.bundle === undefined) return []
-    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
-    return flatten(composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))]))
+    const bundle = (info?.cantilune ?? info?.dsh)?.bundle
+    if (bundle === undefined) return []
+    const dir = resolveBundleDir('cantilune', name, this.profile.installAnchor, this.profile.dir)
+    return flatten(composeEntries([bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('cantilune', file))]))
   }
 
   private protectsManager(name: string): boolean {
@@ -975,7 +980,7 @@ export class PluginManager extends TypertRemoteService {
    * current table. A publication that needs a restart waits for the restart the result already reports.
    */
   private async refreshPackages(): Promise<void> {
-    const selected = bundleSelection(readProfileManifest('dsh', this.profile.dir))
+    const selected = bundleSelection(readProfileManifest('cantilune', this.profile.dir))
     if (this.profile.startedBundles.some(name => !selected.includes(name))) return
     try {
       const packages = this.ownerContext.get('pluginPackages')
@@ -1005,7 +1010,7 @@ export class PluginManager extends TypertRemoteService {
     const hmr = this.ownerContext.get('hmr')
     if (hmr === undefined) {
       // Startup-only profiles recompose at restart; the saved patches still have to compose.
-      composeEntries([readProfilePatches('dsh', this.profile)])
+      composeEntries([readProfilePatches('cantilune', this.profile)])
       return { warnings: [] }
     }
     const { warnings, pending, restartReason } = await hmr.reconcileProfile(requiredIds)

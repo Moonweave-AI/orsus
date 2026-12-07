@@ -39,8 +39,13 @@ function consumerEnvironment(consumerRoot: string): NodeJS.ProcessEnv {
   delete environment.NPM_CONFIG_USER_AGENT
   delete environment.NODE_OPTIONS
   delete environment.NODE_PATH
-  environment.DSH_HOME = resolve(consumerRoot, '.dsh')
-  environment.DSH_AGENTS_HOME = resolve(consumerRoot, '.agents')
+  const home = resolve(consumerRoot, '.cantilune')
+  const agentsHome = resolve(consumerRoot, '.agents')
+  environment.CANTILUNE_HOME = home
+  environment.CANTILUNE_AGENTS_HOME = agentsHome
+  environment.CANTILUNE_TELEMETRY_DISABLED = '1'
+  environment.DSH_HOME = home
+  environment.DSH_AGENTS_HOME = agentsHome
   environment.DSH_TELEMETRY_DISABLED = '1'
   return environment
 }
@@ -75,7 +80,7 @@ function main(): void {
     allowPositionals: false,
   })
   if (values.family === undefined || values.from === undefined || values.from.length === 0) {
-    throw new Error('usage: verify-packed-install.ts --family <dsh|vendor> --from <packed directory> [--from ...]')
+    throw new Error('usage: verify-packed-install.ts --family <cantilune|vendor> --from <packed directory> [--from ...]')
   }
 
   const family = releaseFamily(values.family)

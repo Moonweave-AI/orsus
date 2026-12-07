@@ -1,17 +1,17 @@
 /**
  * Synchronous SQL layer of the memory provider: one method per statement group, transactional where it writes.
- * @module @moonweaveai/dsh-experimental-memory-sqlite/src/store
+ * @module @moonweaveai/cantilune-experimental-memory-sqlite/src/store
  */
 
 import { createHash } from 'node:crypto'
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   EpisodeId, FactId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId, conflictPart, formatActor, isTrustAtLeast,
   type ExtractionId, type MemoryActor, type MemoryEpisode, type MemoryExtraction, type MemoryExtractionReceipt,
   type MemoryFact, type MemoryNotes, type MemoryProcedure, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
   type ProcedureQuery, type ProcedureWrite, type Trust,
-} from '@moonweaveai/dsh-experimental-memory'
+} from '@moonweaveai/cantilune-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { conflictKey, decodeVector, encodeVector, entityKey, similarity } from './search.ts'
 import { consolidateFacts } from './consolidation.ts'

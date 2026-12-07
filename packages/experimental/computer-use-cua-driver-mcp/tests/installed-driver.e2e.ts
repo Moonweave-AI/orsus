@@ -1,10 +1,10 @@
 /** Explicit opt-in compatibility check against an installed Cua Driver executable. */
 import { isAbsolute } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import ComputerUse from '@moonweaveai/dsh-computer-use'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import ComputerUse from '@moonweaveai/cantilune-computer-use'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import { expect, it } from 'vitest'
 import * as Provider from '../src/index.ts'
 

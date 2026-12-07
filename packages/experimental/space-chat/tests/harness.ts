@@ -1,18 +1,18 @@
 /** In-memory host for space-chat tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
-import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus/types'
-import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
-import type { ResidentChangeListener, ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
+import type { AgentBusService } from '@moonweaveai/cantilune-experimental-agent-bus/types'
+import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty/types'
+import type { ResidentChangeListener, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentThreadRecord, type ResidentView,
-} from '@moonweaveai/dsh-experimental-resident/types'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-experimental-resident/types'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { Config, createSpaceChatPlugin, type ChatTaskStore, type SpaceChatService } from '../src/index.ts'
 
 /** Test host with bus, chat, and optional task store. */

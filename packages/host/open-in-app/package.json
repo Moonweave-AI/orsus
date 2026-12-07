@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-host-open-in-app",
+  "name": "@moonweaveai/cantilune-host-open-in-app",
   "description": "Host half of open-in-app: resolved application catalog, icons, and the launch endpoint as three webServer routes",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -38,9 +38,9 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-native-command": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-native-command": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
@@ -49,6 +49,6 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-host-webserver": "workspace:*"
+    "@moonweaveai/cantilune-host-webserver": "workspace:*"
   }
 }

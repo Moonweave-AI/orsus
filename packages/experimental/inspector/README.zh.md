@@ -3,7 +3,7 @@ description: "面向 Host 与浏览器 Client Cordis 运行时的实验性 Chrom
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-inspector
+# @moonweaveai/cantilune-experimental-inspector
 
 [English](README.md) | 中文
 
@@ -105,7 +105,7 @@ Worker 监听后，Host 会记录一个 `devtools://` URL。同一个 Worker 提
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { InspectorJsonValue } from '@moonweaveai/dsh-experimental-inspector'
+import type { InspectorJsonValue } from '@moonweaveai/cantilune-experimental-inspector'
 
 declare const ctx: Context
 declare const topic: string

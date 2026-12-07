@@ -1,6 +1,6 @@
 /** Live record of the latest answered approval per Session, shown as a folded row. */
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { ApprovalDecision } from './contract/slots.ts'
 
 /** One answered approval. The Session log already records the outcome; this record only keeps the card visible until reload. */

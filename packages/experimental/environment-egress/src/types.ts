@@ -2,13 +2,13 @@
  * Types shared across the environment egress subsystem: gateway services,
  * git credential entries, egress policy records, audit events, and the
  * `ctx.egress` service interface. Contains only types — no runtime code.
- * @module @moonweaveai/dsh-experimental-environment-egress/types
+ * @module @moonweaveai/cantilune-experimental-environment-egress/types
  */
 
 import type { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import type { EgressPolicyRef, EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import type { EgressPolicyRef, EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 
 /** How the credential gateway injects a resolved secret into an outbound upstream request. */
 export type CredentialInjectionRule =
@@ -123,7 +123,7 @@ export interface EgressHostFacts {
   readonly uid?: number | undefined
 }
 
-/** Validated deployment settings of `@moonweaveai/dsh-experimental-environment-egress`. */
+/** Validated deployment settings of `@moonweaveai/cantilune-experimental-environment-egress`. */
 export interface EgressSpec {
   /** Default egress posture applied by `resolve()` when a request omits `posture`. */
   readonly posture: EgressPosture
@@ -397,7 +397,7 @@ export interface EgressMount {
 
 /**
  * Inputs for attaching one environment's internal network to the egress gateway and proxy.
- * Structurally compatible with `@moonweaveai/dsh-experimental-environment-docker`'s `EgressRequest`.
+ * Structurally compatible with `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressRequest`.
  */
 export interface EgressAttachRequest {
   /** Environment the network belongs to. */
@@ -412,7 +412,7 @@ export interface EgressAttachRequest {
 
 /**
  * Container settings and teardown handle returned by {@link EgressService.attach}.
- * Structurally compatible with `@moonweaveai/dsh-experimental-environment-docker`'s `EgressAttachment`.
+ * Structurally compatible with `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressAttachment`.
  */
 export interface EgressAttachment {
   /**
@@ -495,7 +495,7 @@ export type DnsResolver = (hostname: string, signal?: AbortSignal) => Promise<re
 
 /**
  * Service interface mounted on `ctx.egress`.
- * Satisfies `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam` directly.
+ * Satisfies `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressSeam` directly.
  */
 export interface EgressService {
   /**

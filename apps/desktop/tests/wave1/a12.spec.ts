@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IPage } from '@jackwener/opencli/types'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { JSDOM } from 'jsdom'
 import { FeedAuthRequiredError } from '../../src/feed-descriptor.ts'
 import { feeds } from '../../src/feed-sources/wave1/a12.ts'

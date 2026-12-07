@@ -1,18 +1,18 @@
 /**
  * Duty admission vocabulary: branded ids, trigger events, admission decisions,
  * and ledger types for resident agents.
- * @module @moonweaveai/dsh-experimental-duty/types
+ * @module @moonweaveai/cantilune-experimental-duty/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ContentBlock, UserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { ContentBlock, UserMessage } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ResidentIdentityFields } from '@moonweaveai/cantilune-experimental-resident'
 import type {
   AutonomyLevel, DutyId, MemberRef, ResidentId, TopicKey,
-} from '@moonweaveai/dsh-experimental-resident/types'
+} from '@moonweaveai/cantilune-experimental-resident/types'
 
-export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+export type { DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Identifies one trigger event submitted to the admission pipeline. */
 export type TriggerEventId = Branded<'TriggerEventId'>

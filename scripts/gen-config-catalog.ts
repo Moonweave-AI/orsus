@@ -67,7 +67,7 @@ interface Paste {
 
 /** One package's catalog entry. */
 export interface CatalogEntry {
-  /** npm package name, e.g. `@moonweaveai/dsh-agent-loop`. */
+  /** npm package name, e.g. `@moonweaveai/cantilune-agent-loop`. */
   pkg: string
   /** Repo-relative package dir, e.g. `packages/core/agent-loop`. */
   dir: string

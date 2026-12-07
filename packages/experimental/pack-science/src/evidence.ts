@@ -1,7 +1,7 @@
 /**
  * Canonical SHA-256 hashing for sequences, structures, and connector payloads, plus structured evidence
  * source descriptors compatible with `ctx.evidence.addSource()`.
- * @module @moonweaveai/dsh-experimental-pack-science/evidence
+ * @module @moonweaveai/cantilune-experimental-pack-science/evidence
  */
 
 import {
@@ -11,7 +11,7 @@ import {
   type EvidenceService,
   type SourceInput,
   type SourceRecord,
-} from '@moonweaveai/dsh-experimental-evidence'
+} from '@moonweaveai/cantilune-experimental-evidence'
 import { PackScienceError } from './errors.ts'
 import type { ScienceConnectorId, ScienceEvidenceSource } from './types.ts'
 

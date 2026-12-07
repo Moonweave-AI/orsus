@@ -10,10 +10,10 @@ import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import LocalFileSystem from '@moonweaveai/dsh-fs-local'
-import Lsp, { type LspQueryRequest, type LspQueryResult } from '@moonweaveai/dsh-lsp'
-import * as LspLocal from '@moonweaveai/dsh-lsp-stdio'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import LocalFileSystem from '@moonweaveai/cantilune-fs-local'
+import Lsp, { type LspQueryRequest, type LspQueryResult } from '@moonweaveai/cantilune-lsp'
+import * as LspLocal from '@moonweaveai/cantilune-lsp-stdio'
 
 // The server binary is a dev dependency of this package; resolve its pnpm-hoisted .bin path.
 const serverBin = join(

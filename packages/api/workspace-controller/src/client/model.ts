@@ -1,9 +1,9 @@
 /** Client-side Workspace state model shared by Remote transport and UI projection. */
 
-import { notifySubscribers } from '@moonweaveai/dsh-client-store'
-import type {} from '@moonweaveai/dsh-api-workspace-controller/remote'
-import { isRemoteFailure } from '@moonweaveai/dsh-api-gateway/client'
-import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@moonweaveai/dsh-typert-protocol'
+import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
+import type {} from '@moonweaveai/cantilune-api-workspace-controller/remote'
+import { isRemoteFailure } from '@moonweaveai/cantilune-api-gateway/client'
+import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@moonweaveai/cantilune-typert-protocol'
 import type {
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,

@@ -5,15 +5,15 @@
  *
  * Bridges directly to Host `ctx.automations` when mounted, subscribing to `onRun()` for live SSE patches,
  * and falls back to the local work storage domain tables when `ctx.automations` is unmounted (unit tests).
- * @module @moonweaveai/dsh-experimental-workspace-work/automations
+ * @module @moonweaveai/cantilune-experimental-workspace-work/automations
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import {
   EntityId, WorkspaceActionInvalid,
   type EntityFilter, type EntityPage, type EntityPatch, type EntitySummary, type SemanticField,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
-} from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { opaqueId, slug } from './ids.ts'
 import {
   ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, toJson, undoPatch, type Access, type ListedAccess, type Row, type WorkDomain,
@@ -140,7 +140,7 @@ function summarizeSchedule(entity: WorkspaceEntity): EntitySummary {
     badge: paused ? 'paused' : 'active',
     icon: SCHEDULE_KIND,
     statusTone: paused ? 'neutral' : 'success',
-    href: `dsh://${SCHEDULE_KIND}/${String(entity.id)}`,
+    href: `cantilune://${SCHEDULE_KIND}/${String(entity.id)}`,
   }
 }
 
@@ -156,7 +156,7 @@ function summarizeAutomation(entity: WorkspaceEntity): EntitySummary {
     badge: enabled ? 'on' : 'off',
     icon: AUTOMATION_KIND,
     statusTone: enabled ? 'success' : 'neutral',
-    href: `dsh://${AUTOMATION_KIND}/${String(entity.id)}`,
+    href: `cantilune://${AUTOMATION_KIND}/${String(entity.id)}`,
   }
 }
 

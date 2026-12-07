@@ -1,8 +1,8 @@
 /** Graph and activity labels keep source facts and name only what the source declares. */
 import { expect, it } from 'vitest'
-import type { ProjectGraphNode, ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
-import type { TeamActivity } from '@moonweaveai/dsh-space/types'
-import type { DataObject, DataReference } from '@moonweaveai/dsh-data-tree/types'
+import type { ProjectGraphNode, ProjectGraphResult } from '@moonweaveai/cantilune-project-graph/types'
+import type { TeamActivity } from '@moonweaveai/cantilune-space/types'
+import type { DataObject, DataReference } from '@moonweaveai/cantilune-data-tree/types'
 import { mergeProjectGraph, projectGraphFileReference, projectGraphModel, projectGraphNodeLabel, projectGraphReference,
   projectGraphState } from '../src/client/project-graph-presentation.ts'
 import { teamActivityText, teamModelName } from '../src/client/team-presentation.ts'

@@ -2,7 +2,7 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import Storage from '@moonweaveai/dsh-storage'
+import Storage from '@moonweaveai/cantilune-storage'
 import { defineDomain, descriptorOf, DomainFacility, domainTable } from '../src/index.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from './helpers/memory-backend.ts'
 

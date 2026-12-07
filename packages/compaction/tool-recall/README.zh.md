@@ -3,7 +3,7 @@ description: "面向智能体开发者的模型侧 history_recall 工具说明�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-recall
+# @moonweaveai/cantilune-tool-recall
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 ### 最小可用组合
 
 ```yaml
-- name: '@moonweaveai/dsh-tool-recall'
+- name: '@moonweaveai/cantilune-tool-recall'
 ```
 
 ### 配置

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ClockError, MAX_CLOCK_DELAY_MS, normalizeTimerDelay, systemClock } from '@moonweaveai/dsh-util-time'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { ClockError, MAX_CLOCK_DELAY_MS, normalizeTimerDelay, systemClock } from '@moonweaveai/cantilune-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 
 const START = new Date('2026-11-08T09:00:00.000Z')
 

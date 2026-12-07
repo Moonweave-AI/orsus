@@ -1,10 +1,10 @@
 /**
  * Minimal Chrome DevTools Protocol client for one Agent's browser endpoint: it follows the newest page of the Agent's
  * browser context, streams its screencast, and applies human input to it.
- * @module @moonweaveai/dsh-experimental-client-ui-environment-view/cdp
+ * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/cdp
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import { WebSocket, type RawData } from 'ws'
 import { z } from 'zod'
 import { EnvironmentViewError } from './errors.ts'

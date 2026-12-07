@@ -3,7 +3,7 @@ description: "The model-facing history_recall tool for agent developers: list th
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-recall
+# @moonweaveai/cantilune-tool-recall
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Mount this plugin next to a compaction backend when the model should be able to 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-tool-recall'
+- name: '@moonweaveai/cantilune-tool-recall'
 ```
 
 ### Configuration

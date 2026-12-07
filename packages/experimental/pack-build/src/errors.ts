@@ -1,6 +1,6 @@
 /**
  * Failures of the build domain pack, each carrying a stable machine-readable error code.
- * @module @moonweaveai/dsh-experimental-pack-build/errors
+ * @module @moonweaveai/cantilune-experimental-pack-build/errors
  */
 
 /** Stable machine-readable codes of {@link PackBuildError}. */

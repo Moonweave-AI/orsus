@@ -3,7 +3,7 @@ description: "Virtualized raw Session log and Chat group/node tables with stream
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-session-inspector
+# @moonweaveai/cantilune-experimental-session-inspector
 
 English | [中文](README.zh.md)
 

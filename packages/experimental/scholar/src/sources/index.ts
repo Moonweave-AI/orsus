@@ -1,6 +1,6 @@
 /**
  * Registry of the per-source adapters.
- * @module @moonweaveai/dsh-experimental-scholar/sources
+ * @module @moonweaveai/cantilune-experimental-scholar/sources
  */
 
 import type { ScholarSource } from '../ids.ts'

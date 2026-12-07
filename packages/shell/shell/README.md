@@ -3,7 +3,7 @@ description: "The shell executor seam for developers and maintainers choosing, c
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-shell
+# @moonweaveai/cantilune-shell
 
 English | [中文](README.zh.md)
 
@@ -57,7 +57,7 @@ The seam is not an executor: mount exactly one provider per composition, and the
 
 ```yaml
 - id: bash
-  name: '@moonweaveai/dsh-bash-local'
+  name: '@moonweaveai/cantilune-bash-local'
   config:
     cwd: /path/to/workspace
 ```

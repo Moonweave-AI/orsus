@@ -2,7 +2,7 @@
  * Interactive Notion-style block components rendered by DocPage's `special` callback:
  * subpage, page_link, image (with Lightbox), video (YouTube/Bilibili/Vimeo/HTML5), audio, file, bookmark,
  * inline_db, linked_db, toc, math, button, breadcrumbs, tabs, synced, toggle_h1..h3, columns, and ai_block.
- * @module @moonweaveai/dsh-experimental-client-ui-docs/NotionBlocks
+ * @module @moonweaveai/cantilune-experimental-client-ui-docs/NotionBlocks
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -12,7 +12,7 @@ import {
   FilePlus2, FileText, Film, Globe, Image as ImageIcon, Link2, Music, Play, Plus, RefreshCw, Settings2, Sigma,
   Sparkles, Trash2, Upload, X, ZoomIn,
 } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { DocsController } from './controller.ts'
 import { DatabaseSurface } from './DatabaseSurface.tsx'
 import type { DocsT } from './locales.ts'

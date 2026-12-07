@@ -3,7 +3,7 @@ description: "Shared React UI atoms for the dsh web client: controls, icons, mar
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-client-ui-primitives
+# @moonweaveai/cantilune-client-ui-primitives
 
 English | [中文](README.zh.md)
 
@@ -44,7 +44,7 @@ Compose feature UI from these atoms whenever the web client needs a standard con
 <a id="component-catalog"></a>
 ### Component catalog
 
-Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy. The `lab` namespace (`import { lab } from '@moonweaveai/dsh-client-ui-primitives'`) holds the design-lab controls: Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState, ErrorState, PageHeader and Spin, plus the shared kit: Avatar, Bot, Input, Select, Switch, MenuItem, Dropdown, Menu, SelectMenu, Picker, TextField, NumberField, Tree, DecisionCard, AgentApproval, ResizablePane, SplitView, PageFrame, the right panel and the inline editors. Kit copy comes from the typed `lab.en` and `lab.zh` dictionaries; supply the active one through `lab.LabCopyContext`, and toasts and the agent theme through `lab.LabToastContext` and `lab.LabThemeContext`.
+Check this table before writing a control in a feature package. A plugin cannot import another plugin's component, so this package is the only place a control can be shared: reuse what fits, and lift a deliberate visual difference into a prop rather than starting a second copy. The `lab` namespace (`import { lab } from '@moonweaveai/cantilune-client-ui-primitives'`) holds the design-lab controls: Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState, ErrorState, PageHeader and Spin, plus the shared kit: Avatar, Bot, Input, Select, Switch, MenuItem, Dropdown, Menu, SelectMenu, Picker, TextField, NumberField, Tree, DecisionCard, AgentApproval, ResizablePane, SplitView, PageFrame, the right panel and the inline editors. Kit copy comes from the typed `lab.en` and `lab.zh` dictionaries; supply the active one through `lab.LabCopyContext`, and toasts and the agent theme through `lab.LabToastContext` and `lab.LabThemeContext`.
 
 | Export | What it is |
 |---|---|
@@ -98,7 +98,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | Fixed-palette 36×36 plugin artwork; `Terminal` supplies the light-blue prompt in plugin cards and sidebar guide entries. `Default` marks plugins without artwork of their own. Def ids are per-instance, so the same artwork repeats safely on one page. |
 | `GuideArtworkBrowser`/`Files` | Fixed-palette 36×36 browser and folder artwork for sidebar guide entries. |
 | `FileTypeIcon`, `classifyFileType`, `fileExtension` | A category-colored 28px file or folder glyph and the shared case-insensitive filename mapping behind it. Code and configuration files use detailed full-color technology glyphs; use `LinkIconMedium` for link-leading glyphs and image previews for image content. |
-| `languageForPath`, `CODE_HIGHLIGHT_EXTENSIONS`, `useCodeHighlighter` | The lazy line-token highlighter shared by code preview and diff review. The filename grammar selection is re-exported from `@moonweaveai/dsh-util-code-language`, the single extension table also behind the read card's persisted short-id `lang` hint. |
+| `languageForPath`, `CODE_HIGHLIGHT_EXTENSIONS`, `useCodeHighlighter` | The lazy line-token highlighter shared by code preview and diff review. The filename grammar selection is re-exported from `@moonweaveai/cantilune-util-code-language`, the single extension table also behind the read card's persisted short-id `lang` hint. |
 
 Four pairs are easy to confuse:
 

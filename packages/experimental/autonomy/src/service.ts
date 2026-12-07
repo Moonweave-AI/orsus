@@ -1,16 +1,16 @@
 /**
  * `ctx.autonomy`: classification, per-Session turn context, and effective levels.
- * @module @moonweaveai/dsh-experimental-autonomy/service
+ * @module @moonweaveai/cantilune-experimental-autonomy/service
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session, SessionEvent, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh-tools'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident'
-import { ACTION_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
-import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Session, SessionEvent, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import type { Charter, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { AUTONOMY_CAPS } from '@moonweaveai/cantilune-experimental-resident'
+import { ACTION_CLASSES } from '@moonweaveai/cantilune-experimental-resident/types'
+import { lastAssistantStreamChunk } from '@moonweaveai/cantilune-llm/assistant-stream'
 import { approvalScopesOf } from './allowance-scope.ts'
 import type { ApprovalScope } from './allowance-types.ts'
 import { STAGE2_ACTION_POLICIES, isStage2ActionClass, type ActionClassPolicy, type Stage2ActionClass } from './action-classes.ts'

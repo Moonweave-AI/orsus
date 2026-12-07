@@ -8,9 +8,9 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { AgentPresetRoster } from '@moonweaveai/dsh-agent-preset-registry/types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { AgentPresetRoster } from '@moonweaveai/cantilune-agent-preset-registry/types'
 import { isBuiltInPreset } from './locales.ts'
 
 /** The agent-preset settings namespace on the host wire. */

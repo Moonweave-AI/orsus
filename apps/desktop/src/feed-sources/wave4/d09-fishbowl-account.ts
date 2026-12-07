@@ -1,5 +1,5 @@
 /** Fishbowl recommendations, posts in a joined Bowl, and the connected member’s own posts. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedAuthRequiredError, FeedUnavailableError, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { list, record, text } from './d01-transport.ts'
 

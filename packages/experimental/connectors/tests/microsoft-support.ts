@@ -1,6 +1,6 @@
 /** Microsoft test world: a Graph-shaped loopback server and the account under test. */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { credentialReader } from '../src/credential.ts'
 import type { ConnectorAccount } from '../src/index.ts'
 import { createMicrosoftAccount, resolveMicrosoftConfig, type ConfigInput as MicrosoftConfigInput } from '../src/microsoft.ts'

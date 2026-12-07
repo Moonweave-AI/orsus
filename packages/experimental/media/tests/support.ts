@@ -6,17 +6,17 @@
 import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   AttachmentError, AttachmentId, AttachmentStore,
   type FileAttachmentRef, type ImageAttachmentLimits, type ImageAttachmentRef, type SaveFileAttachment,
   type SaveImageAttachment, type StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import type { BudgetService, BudgetUsage } from '@moonweaveai/dsh-experimental-budget'
-import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId, type Session, type SessionStore } from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-attachment'
+import type { BudgetService, BudgetUsage } from '@moonweaveai/cantilune-experimental-budget'
+import type { ResidentBindingService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId, type Session, type SessionStore } from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { Config, MediaService, mediaJobDomainSpec, type Config as MediaConfig, type ConfigInput } from '../src/index.ts'
 import { createReplayProvider, type Config as ReplayConfig } from '../src/replay.ts'
 

@@ -3,7 +3,7 @@ description: "Run TypeScript programs in fresh Node processes with the session f
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-ptc-runtime-node
+# @moonweaveai/cantilune-ptc-runtime-node
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this provider in a composition that supplies `fs`, `subprocess`, `sandbox`
 Configure the provider row after its required services are available:
 
 ```yaml
-- name: '@moonweaveai/dsh-ptc-runtime-node'
+- name: '@moonweaveai/cantilune-ptc-runtime-node'
   config:
     executionMode: per-call
     timeoutMs: 120000
@@ -67,7 +67,7 @@ Direct filesystem, network and subprocess operations remain Node operations, sub
 <a id="persistent-repl"></a>
 ### In-memory mode
 
-Set `executionMode: persistent-in-memory` on the existing `@moonweaveai/dsh-ptc-runtime-node` plugin to retain state. Both modes require `fs`, `subprocess`, `sandbox` and `sandboxPolicy`; both apply the selected file sandbox policy. Enable it deliberately with a profile patch:
+Set `executionMode: persistent-in-memory` on the existing `@moonweaveai/cantilune-ptc-runtime-node` plugin to retain state. Both modes require `fs`, `subprocess`, `sandbox` and `sandboxPolicy`; both apply the selected file sandbox policy. Enable it deliberately with a profile patch:
 
 ```yaml
 - id: ptc-runtime

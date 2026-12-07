@@ -1,7 +1,7 @@
 /**
  * Normalization for values thrown by a final LLM adapter boundary.
  *
- * @module @moonweaveai/dsh-llm/adapter-failure
+ * @module @moonweaveai/cantilune-llm/adapter-failure
  */
 
 import { HarnessError } from './error.ts'

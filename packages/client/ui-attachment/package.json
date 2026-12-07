@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-attachment",
+  "name": "@moonweaveai/cantilune-client-ui-attachment",
   "description": "Dynamic attachment presentation plugin for conversation input, message-image, and trajectory image slots",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,15 +26,15 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-chat",
-        "@moonweaveai/dsh-client-ui-conversation",
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-trajectory",
-        "@moonweaveai/dsh-client-ui-tool"
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-chat",
+        "@moonweaveai/cantilune-client-ui-conversation",
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-client-ui-trajectory",
+        "@moonweaveai/cantilune-client-ui-tool"
       ],
       "platform": "web"
     }
@@ -46,17 +46,17 @@
   "license": "MIT",
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-ui-chat": "workspace:*",
-    "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
-    "@moonweaveai/dsh-client-ui-trajectory": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-chat": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-trajectory": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-attachment": "workspace:*",
-    "@moonweaveai/dsh-client-ui-tool": "workspace:*",
+    "@moonweaveai/cantilune-attachment": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-tool": "workspace:*",
     "clsx": "^2.0.0"
   },
   "files": [

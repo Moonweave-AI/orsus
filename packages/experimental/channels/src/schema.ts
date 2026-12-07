@@ -1,11 +1,11 @@
 /**
  * Durable zod schemas and storage domain specifications for the `channel_identity` domain (table `identities`)
  * and the `channel_thread` domain (tables `threads` and `cursors`).
- * @module @moonweaveai/dsh-experimental-channels/schema
+ * @module @moonweaveai/cantilune-experimental-channels/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { ChannelThreadId, ExternalPrincipalId, PRINCIPAL_ROLES, type PrincipalRole } from './ids.ts'
 import type { ChannelCursorRecord, ChannelIdentityRecord, ChannelThreadRecord } from './types.ts'
 

@@ -2,11 +2,11 @@
  * Process launcher for environments reached over a remote-helper connection. It starts the on-demand services of an
  * image (`env-gui`: display, VNC, Chromium) through the helper's process requests, so every provider whose lease
  * carries a `'remote-helper'` connection serves them without provider-specific code.
- * @module @moonweaveai/dsh-experimental-environment/remote-helper-launcher
+ * @module @moonweaveai/cantilune-experimental-environment/remote-helper-launcher
  */
 
 import type { Socket } from 'node:net'
-import { doneSchema, preparedSchema, type RemoteHelperConnection as HelperConnection, type SshProcessId } from '@moonweaveai/dsh-remote-helper'
+import { doneSchema, preparedSchema, type RemoteHelperConnection as HelperConnection, type SshProcessId } from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentProcessLauncherResolver } from './host-types.ts'

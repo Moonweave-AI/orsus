@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.zotero`.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/errors
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable machine-routable failure codes of the Zotero service.

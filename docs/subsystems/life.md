@@ -2,7 +2,7 @@
 
 English | [中文](life.zh.md)
 
-The life pack ([`@moonweaveai/dsh-experimental-pack-life`](../../packages/experimental/pack-life/README.md)) provides two services. `ctx.billsLedger` keeps a Bills and Subscriptions database in a resident's Space, fills it from receipts, invoices, and statements, and turns the checks over it into [heartbeat](heartbeat.md) agenda items. `ctx.commerceGuard` keeps a staging agent on the cart side of a shop and hands the cart to the owner. The pack never moves money: the managed browser profile stores no payment method, and a click on a control that completes a purchase or a binding confirmation is refused in the tool pipeline.
+The life pack ([`@moonweaveai/cantilune-experimental-pack-life`](../../packages/experimental/pack-life/README.md)) provides two services. `ctx.billsLedger` keeps a Bills and Subscriptions database in a resident's Space, fills it from receipts, invoices, and statements, and turns the checks over it into [heartbeat](heartbeat.md) agenda items. `ctx.commerceGuard` keeps a staging agent on the cart side of a shop and hands the cart to the owner. The pack never moves money: the managed browser profile stores no payment method, and a click on a control that completes a purchase or a binding confirmation is refused in the tool pipeline.
 
 <a id="importing-documents"></a>
 

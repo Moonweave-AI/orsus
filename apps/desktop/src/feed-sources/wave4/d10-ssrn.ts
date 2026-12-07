@@ -1,5 +1,5 @@
 /** SSRN author RSS in the anonymous Desktop browser. */
-import { parseSsrnAuthorRss, resolveSsrnAuthorRss } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { parseSsrnAuthorRss, resolveSsrnAuthorRss } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, FeedPublicVerificationRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const API = 'https://api.ssrn.com'

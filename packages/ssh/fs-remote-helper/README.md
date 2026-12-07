@@ -3,7 +3,7 @@ description: "Remote filesystem semantics for consumers sharing files over a nam
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-fs-remote-helper
+# @moonweaveai/cantilune-fs-remote-helper
 
 English | [中文](README.zh.md)
 

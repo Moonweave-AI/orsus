@@ -5,81 +5,81 @@
 /:
   en: d112c03aefc9a73d
   zh: e2ea3f0a9c814a23
-/moonweaveai-dsh-workspace:
-  en: 0e45034a805e2579
-  zh: d7f66ce965f679fa
-/moonweaveai-dsh-workspace/summary:
+/moonweaveai-cantilune-workspace:
+  en: 96c15cf85a7a276a
+  zh: da57d9622c6a3273
+/moonweaveai-cantilune-workspace/summary:
   en: 30aea62cabd8e8a8
   zh: b22b30ef08fd4713
-/moonweaveai-dsh-workspace/table-of-contents:
+/moonweaveai-cantilune-workspace/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-workspace/use-this-package:
+/moonweaveai-cantilune-workspace/use-this-package:
   en: 37d744451570942e
   zh: 7f8200725a1cca54
-/moonweaveai-dsh-workspace/use-this-package/when-to-use-it:
+/moonweaveai-cantilune-workspace/use-this-package/when-to-use-it:
   en: f24dd905d5bcac3e
   zh: 16b91b99fdaf5add
-/moonweaveai-dsh-workspace/use-this-package/setting-up:
+/moonweaveai-cantilune-workspace/use-this-package/setting-up:
   en: f4611634be527eb0
   zh: 89d35d640a2c1cc4
-/moonweaveai-dsh-workspace/use-this-package/creating-and-ordering-projects:
+/moonweaveai-cantilune-workspace/use-this-package/creating-and-ordering-projects:
   en: a092fc7b0db9c299
   zh: 6d7ed93e34237773
-/moonweaveai-dsh-workspace/use-this-package/first-use-workspace:
+/moonweaveai-cantilune-workspace/use-this-package/first-use-workspace:
   en: 217475057b6506ed
   zh: be2312a29499c203
-/moonweaveai-dsh-workspace/use-this-package/grouping-sessions-under-a-project:
+/moonweaveai-cantilune-workspace/use-this-package/grouping-sessions-under-a-project:
   en: 5a68da22516a6a3c
   zh: a229d57acdab882c
-/moonweaveai-dsh-workspace/use-this-package/hiding-and-restoring-sessions-and-removing-projects:
+/moonweaveai-cantilune-workspace/use-this-package/hiding-and-restoring-sessions-and-removing-projects:
   en: 7b298aa5c48501d4
   zh: 8ffeec728c1c13fe
-/moonweaveai-dsh-workspace/understand-the-implementation:
+/moonweaveai-cantilune-workspace/understand-the-implementation:
   en: 447ced401b3b14a8
   zh: 3ce2105605223945
-/moonweaveai-dsh-workspace/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-workspace/understand-the-implementation/design-philosophy:
   en: e969314497b99389
   zh: 82eafc832617a1eb
-/moonweaveai-dsh-workspace/understand-the-implementation/api-behavior:
+/moonweaveai-cantilune-workspace/understand-the-implementation/api-behavior:
   en: 69327adb9ea52680
   zh: fa32eea5019c7abb
-/moonweaveai-dsh-workspace/understand-the-implementation/source-map:
+/moonweaveai-cantilune-workspace/understand-the-implementation/source-map:
   en: 6899c50041c3d1ef
   zh: ea70fda89cc50465
-/moonweaveai-dsh-workspace/understand-the-implementation/durable-shape:
+/moonweaveai-cantilune-workspace/understand-the-implementation/durable-shape:
   en: 056a266f4a15b29d
   zh: e1589f5750662887
-/moonweaveai-dsh-workspace/understand-the-implementation/lifecycle:
+/moonweaveai-cantilune-workspace/understand-the-implementation/lifecycle:
   en: e41db10d48acbf9a
   zh: 457d329fe37ba33c
-/moonweaveai-dsh-workspace/understand-the-implementation/failure-and-recovery:
+/moonweaveai-cantilune-workspace/understand-the-implementation/failure-and-recovery:
   en: 8b53b9369bea6f67
   zh: 612fd3439a23e035
-/moonweaveai-dsh-workspace/further-exploration:
+/moonweaveai-cantilune-workspace/further-exploration:
   en: 642397907af144b3
   zh: 2b35c1a6237db0c0
-/moonweaveai-dsh-workspace/model-experience:
+/moonweaveai-cantilune-workspace/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-workspace/model-experience/workspace-records-and-session-accounts:
+/moonweaveai-cantilune-workspace/model-experience/workspace-records-and-session-accounts:
   en: c5c7dfdfe3cea27f
   zh: 6e75bd1afacba4c4
-/moonweaveai-dsh-workspace/model-experience/workspace-records-and-session-accounts/what-the-model-sees:
+/moonweaveai-cantilune-workspace/model-experience/workspace-records-and-session-accounts/what-the-model-sees:
   en: ab7deb3130db939e
   zh: b717a7fc60146cd3
-/moonweaveai-dsh-workspace/model-experience/workspace-records-and-session-accounts/token-effect:
+/moonweaveai-cantilune-workspace/model-experience/workspace-records-and-session-accounts/token-effect:
   en: 5b83ac7ce1ea1346
   zh: dc56664cd257ab8e
-/moonweaveai-dsh-workspace/model-experience/workspace-records-and-session-accounts/kv-cache-effect:
+/moonweaveai-cantilune-workspace/model-experience/workspace-records-and-session-accounts/kv-cache-effect:
   en: 524afbded27fb06b
   zh: 9dcf8539495e9c68
-/moonweaveai-dsh-workspace/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-workspace/known-limitations-and-deferred-work:
   en: 1a9c71a3dbfc4506
   zh: 87b57414053f4d00
-/moonweaveai-dsh-workspace/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-workspace/known-limitations-and-deferred-work/dev-note:
   en: ac1d08360a93382b
   zh: 6c58749bae9a6e65
-/moonweaveai-dsh-workspace/known-limitations-and-deferred-work/dev-note/open-the-create-path-title-title-parameter:
+/moonweaveai-cantilune-workspace/known-limitations-and-deferred-work/dev-note/open-the-create-path-title-title-parameter:
   en: 65867b2bb7aba416
   zh: 38547efe92828640

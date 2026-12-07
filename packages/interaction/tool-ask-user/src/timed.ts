@@ -3,11 +3,11 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, type ToolExecution } from '@moonweaveai/dsh-tools'
-import { TIMED_WAIT_PARAMETER } from '@moonweaveai/dsh-user-questions'
+import { defineTool, type ToolExecution } from '@moonweaveai/cantilune-tools'
+import { TIMED_WAIT_PARAMETER } from '@moonweaveai/cantilune-user-questions'
 import type {
   AskUserQuestionAnswer, AskUserQuestionRequestEvent,
-} from '@moonweaveai/dsh-user-questions/types'
+} from '@moonweaveai/cantilune-user-questions/types'
 
 function validateTimeout(timeout: number): number {
   if (timeout !== -1 && (!Number.isInteger(timeout) || timeout < 1 || timeout > 2_147_483)) {

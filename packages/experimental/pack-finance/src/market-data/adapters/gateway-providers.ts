@@ -3,7 +3,7 @@
  * `databento`) routed strictly through the Host credential gateway (`credentialGatewayBaseUrl`).
  * Refuses direct raw API keys and fails loud with `FINANCE_CREDENTIAL_GATEWAY_REQUIRED` when the
  * credential gateway is not configured.
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/adapters/gateway-providers
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/adapters/gateway-providers
  */
 
 import type { FinanceSpec, GatewayOnlyAdapterId } from '../../config.ts'

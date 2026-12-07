@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-agent-preset",
+  "name": "@moonweaveai/cantilune-agent-preset",
   "description": "Declare an Agent capability composition in Cordis YAML",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,7 +32,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*"
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
@@ -41,10 +41,10 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-compaction-tool-result-pruner": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*",
-    "@moonweaveai/dsh-skill-filesystem": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-compaction-tool-result-pruner": "workspace:*",
+    "@moonweaveai/cantilune-skill": "workspace:*",
+    "@moonweaveai/cantilune-skill-filesystem": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@types/js-yaml": "^4.0.9",
     "js-yaml": "^4.3.2"

@@ -1,13 +1,13 @@
-import { DutyId, ResidentId, type DutySpec, type ResidentView, type TriggerSpec } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { DutyId, ResidentId, type DutySpec, type ResidentView, type TriggerSpec } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import { describe, expect, it, vi } from 'vitest'
 import {
   DutyScheduleDeliveryError, DutyScheduleTriggerError, dutyScheduleRuleKey, registerDutySchedules, routeTriggerEvent,
   type DutyDispatchRegistration, type DutyScheduleEntry,
   type DutyScheduleHost,
 } from '../src/index.ts'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
 import { TriggerEventId, type AdmissionDecision, type TriggerEvent } from '../src/types.ts'
 
 type Owner = string & { readonly __brand: 'Owner' }

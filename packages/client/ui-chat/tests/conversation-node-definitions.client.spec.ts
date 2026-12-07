@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type {
   ChatConversationViewNode, ChatSnapshot,
-} from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
 import type {
   SessionEventLikeEntry, SessionLiveEventEntry,
-} from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
 import {
   ConversationNodeAssembler,
   type NodeKey,
   type ConversationNodeDefinition,
   type ConversationViewDefinition,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 import { inspectSystemPrompt } from '../../ui-conversation/src/client/contract/system-prompt.ts'
-import { AssistantStreamAccumulator } from '@moonweaveai/dsh-llm/assistant-stream'
-import { LlmAttemptId } from '@moonweaveai/dsh-llm/brand'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
+import { AssistantStreamAccumulator } from '@moonweaveai/cantilune-llm/assistant-stream'
+import { LlmAttemptId } from '@moonweaveai/cantilune-llm/brand'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
@@ -24,7 +24,7 @@ import { compactionDefinition } from '../src/client/conversation-nodes/compactio
 import { unknownFallbackDefinition } from '../src/client/conversation-nodes/fallback.ts'
 import { nextStepInboxDefinition, nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
 import { developerMessageDefinition, messageDefinition } from '../src/client/conversation-nodes/message.ts'
-import { inspectRequestPrompt } from '@moonweaveai/dsh-client-ui-conversation/client'
+import { inspectRequestPrompt } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { requestPromptDefinition, systemMessageDefinition } from '../src/client/conversation-nodes/request-prompt.ts'
 import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
 import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'

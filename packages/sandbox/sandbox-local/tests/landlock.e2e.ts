@@ -5,9 +5,9 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import type { SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
 import { launcherPath } from '@moonweaveai/node-addon-system/landlock-run'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
 
 /**
  * Keyless backend integration through `confine()` and the workspace `landlock-run` launcher, with

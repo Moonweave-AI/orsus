@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { ShellExecutor } from '@moonweaveai/dsh-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/dsh-shell'
-import * as tmuxContext from '@moonweaveai/dsh-tmux-context'
-import type { Config } from '@moonweaveai/dsh-tmux-context'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { ShellExecutor } from '@moonweaveai/cantilune-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/cantilune-shell'
+import * as tmuxContext from '@moonweaveai/cantilune-tmux-context'
+import type { Config } from '@moonweaveai/cantilune-tmux-context'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 /** Empty offset readers for fakes that never produce output. */
 const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: fromByte, lossy: false }) }

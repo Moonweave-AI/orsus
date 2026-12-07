@@ -1,15 +1,15 @@
 /**
  * Semantic tools over trusted Cantilune application operations.
  * Registrations belong to one exact Agent and unwind with the installation owner.
- * @module @moonweaveai/dsh-cantilune-tools
+ * @module @moonweaveai/cantilune-cantilune-tools
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { InferArgs, ParameterSchemaSpec, ToolDefinition, ToolRunContext } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type {} from '@moonweaveai/dsh-system-prompt'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { InferArgs, ParameterSchemaSpec, ToolDefinition, ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import { parameters } from './parameters.ts'
 import { checkDataArguments, dataResultSummary } from './data.ts'
 import { projectCommandParameters, executeProjectCommand, dispatchProjectOperation } from './project-command.ts'
@@ -138,7 +138,7 @@ function makeTool<const S extends ParameterSchemaSpec>(audit: CantiluneOperation
         origin: { kind: 'session-tool-call', sessionId: String(agent.session.id), toolCallId: String(exec.callId) } }, run)
     },
     presentCall: () => ({ card: 'generic', title, kind: 'other' }),
-    ...((name.startsWith('data_') || name.startsWith('project_')) ? { presentResult: (_args: InferArgs<S>, result: import('@moonweaveai/dsh-tools').ToolResult) => {
+    ...((name.startsWith('data_') || name.startsWith('project_')) ? { presentResult: (_args: InferArgs<S>, result: import('@moonweaveai/cantilune-tools').ToolResult) => {
       const meta = result.meta
       if (meta === undefined || meta === null || typeof meta !== 'object' || Array.isArray(meta) || typeof meta['summary'] !== 'string') return undefined
       return { card: 'generic' as const, content: [{ type: 'text' as const, text: meta['summary'] }] }
@@ -219,7 +219,7 @@ export function installCantiluneTools(ctx: Context, agent: Agent, execution: Can
   return ctx.effect(() => dispose, 'cantilune.sessionTools')
 }
 
-const SPACE_CONTROLLER_PLUGIN_ID = '@moonweaveai/dsh-api-space-controller'
+const SPACE_CONTROLLER_PLUGIN_ID = '@moonweaveai/cantilune-api-space-controller'
 
 type CantiluneAutonomyActionClass = 'read' | 'task' | 'write-domain' | 'message-agent' | 'workforce'
 

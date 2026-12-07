@@ -2,7 +2,7 @@
  * Validated configuration schema and explicit request-to-spec resolution for the science pack.
  * Every deployment-varying parameter (base URLs, polite rate limits, timeouts, byte caps, cache root,
  * and docparse server references) lives here rather than in hardcoded constants.
- * @module @moonweaveai/dsh-experimental-pack-science/config
+ * @module @moonweaveai/cantilune-experimental-pack-science/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -51,7 +51,7 @@ export interface DocparseServerRefs {
   grobid: string
 }
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-science`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-science`. */
 export interface Config {
   /** Contact email sent to NCBI Entrez (`email`) and included in the polite `User-Agent` header. */
   contact: string

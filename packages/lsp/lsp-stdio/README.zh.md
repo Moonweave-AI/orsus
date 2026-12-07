@@ -3,7 +3,7 @@ description: "ctx.lsp 的 stdio 语言服务器提供方：配置好的服务器
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-lsp-stdio
+# @moonweaveai/cantilune-lsp-stdio
 
 [English](README.md) | 中文
 
@@ -32,10 +32,10 @@ kind: "package-reference"
 `servers` 记录把每个稳定的提供方 id 映射到一条服务器命令。提供方会在清理 credential 后于加载时解析每个可执行文件，因此一个坏配置项会阻止所有提供方注册；进程在第一次匹配查询时惰性启动。
 
 ```yaml
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-subprocess-local'
-- name: '@moonweaveai/dsh-lsp'
-- name: '@moonweaveai/dsh-lsp-stdio'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-subprocess-local'
+- name: '@moonweaveai/cantilune-lsp'
+- name: '@moonweaveai/cantilune-lsp-stdio'
   config:
     servers:
       typescript:
@@ -43,7 +43,7 @@ kind: "package-reference"
         args: ['--stdio']
         extensionToLanguage:
           '.ts': typescript
-- name: '@moonweaveai/dsh-tool-lsp'
+- name: '@moonweaveai/cantilune-tool-lsp'
 ```
 
 | 字段 | 默认值 | 含义 |

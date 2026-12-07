@@ -2,9 +2,9 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   ConnectionGeneration, ConnectionHandle,
-} from '@moonweaveai/dsh-client-connection/client'
-import { TestRemote } from '@moonweaveai/dsh-client-test-runtime'
-import type { PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
+} from '@moonweaveai/cantilune-client-connection/client'
+import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
+import type { PermissionCatalog } from '@moonweaveai/cantilune-permission-presets/client'
 import { PermissionCatalogDirectory } from '../src/client/catalog.ts'
 
 const FIRST: PermissionCatalog = {

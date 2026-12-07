@@ -2,19 +2,19 @@
  * The `environment` model tool: reports the bound environment, snapshots and restores it, requests approved
  * changes, and forwards a dev-server port to the Host. `restore` and `request_change` are `environment-widen`
  * calls: {@link registerApprovalGate} asks for approval with the change diff before the tool body runs.
- * @module @moonweaveai/dsh-experimental-tool-environment/tool
+ * @module @moonweaveai/cantilune-experimental-tool-environment/tool
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import {
   EnvironmentSnapshotId, ImageRef,
   type EnvironmentActor, type EnvironmentBinding, type EnvironmentId, type EnvironmentRecord, type EnvironmentSnapshotRecord,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { EgressPolicyRecord, EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import { assertNever, type JsonValue } from '@moonweaveai/dsh-util-values'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { EgressPolicyRecord, EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { assertNever, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import type { ApprovalLedger } from './approver.ts'
 import { EnvironmentToolError, reportFailure } from './errors.ts'
 import type { ForwardRegistry } from './forward.ts'

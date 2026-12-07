@@ -2,7 +2,7 @@
 /** Project diagrams preserve dependency order and display only recorded scheduling facts. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/dsh-space/types'
+import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/cantilune-space/types'
 import { projectDatePosition, projectMap } from '../src/client/project-map.ts'
 import { SpaceProjectMap } from '../src/client/SpaceProjectMap.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'

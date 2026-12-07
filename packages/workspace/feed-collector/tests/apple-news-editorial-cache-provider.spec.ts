@@ -2,7 +2,7 @@
 import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppleNewsCacheError } from '../src/apple-news-cache-types.ts'
 import { AppleNewsEditorialCacheAccount, createAppleNewsEditorialCacheSystem, decodeAppleNewsEditorialStores,

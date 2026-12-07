@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { feedCatalog } from '@moonweaveai/dsh-feed-collector/catalog'
+import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
 import { loadOpenCliCommand, normalizeOpenCliRows, openCliFeedDescriptors, readOpenCliFeed } from '../src/feed-adapters.ts'
 import { defineFeedSource, feedPageActorKey, type FeedCommand } from '../src/feed-descriptor.ts'
 import { createFeedFetch } from '../src/feed-http.ts'

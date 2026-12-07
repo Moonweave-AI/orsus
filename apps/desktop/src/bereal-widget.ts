@@ -2,8 +2,8 @@
 import { randomBytes } from 'node:crypto'
 import { serveWebDocument } from './web-document.ts'
 
-const PARENT = 'dsh-app://app'
-const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'unsafe-inline'; connect-src https://edge.prelude.dev data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors dsh-app://app"
+const PARENT = 'cantilune-app://app'
+const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'unsafe-inline'; connect-src https://edge.prelude.dev data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors cantilune-app://app"
 
 /** Serve the owned SDK document and packaged public assets; requests never reach a Host endpoint.
  * @param request - Desktop protocol request for the isolated bereal-widget hostname.
@@ -12,7 +12,7 @@ const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker
  */
 export async function serveBeRealWidget(request: Request, webDist: string): Promise<Response> {
   const url = new URL(request.url)
-  if (url.protocol !== 'dsh-app:' || url.hostname !== 'bereal-widget' || url.username || url.password || url.port || url.hash) return new Response(null, { status: 404 })
+  if (url.protocol !== 'cantilune-app:' || url.hostname !== 'bereal-widget' || url.username || url.password || url.port || url.hash) return new Response(null, { status: 404 })
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   if (url.pathname.startsWith('/assets/')) {
     if (url.search || !/^\/assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:js|wasm)$/u.test(url.pathname)) {

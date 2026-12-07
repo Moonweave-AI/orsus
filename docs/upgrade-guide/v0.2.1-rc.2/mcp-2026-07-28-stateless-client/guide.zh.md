@@ -9,7 +9,7 @@ description: "MCP 客户端固定使用规范版本 2026-07-28，不再回退到
 
 ## 变更
 
-`@moonweaveai/dsh-mcp-client` 现在只使用 MCP 2026-07-28：每个请求都携带协议版本与客户端能力，不再初始化会话。此前客户端会探测服务器，并回退到 2025-11-25 的 `initialize` 握手。仅应答 `initialize` 的服务器现在会使连接（以及 `testMcpServer`）以 SDK 的协商错误失败。
+`@moonweaveai/cantilune-mcp-client` 现在只使用 MCP 2026-07-28：每个请求都携带协议版本与客户端能力，不再初始化会话。此前客户端会探测服务器，并回退到 2025-11-25 的 `initialize` 握手。仅应答 `initialize` 的服务器现在会使连接（以及 `testMcpServer`）以 SDK 的协商错误失败。
 
 客户端只声明 elicitation 能力与 Tasks 扩展。Elicitation 请求会被拒绝。Roots、Sampling 与 Logging 不再提供，因此服务器通过多轮往返请求索取它们时，该次调用失败。
 

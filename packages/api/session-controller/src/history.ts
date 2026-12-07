@@ -1,24 +1,24 @@
 /** Cold Session history pagination and live-event source. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Deque } from '@moonweaveai/dsh-deque'
-import type { AssistantStreamFrame } from '@moonweaveai/dsh-agent'
+import { Deque } from '@moonweaveai/cantilune-deque'
+import type { AssistantStreamFrame } from '@moonweaveai/cantilune-agent'
 import {
   isAppendSurfaceEvent,
   SessionLogOffset,
   SessionSeq,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 import type {
   SessionEvent,
   SessionHeader,
   SessionId,
   SessionLogOffset as SessionLogOffsetType,
   SessionSeqCursor,
-} from '@moonweaveai/dsh-session'
-import { SessionQueryError, type SessionObservation } from '@moonweaveai/dsh-session-query'
-import type {} from '@moonweaveai/dsh-subagent'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-session'
+import { SessionQueryError, type SessionObservation } from '@moonweaveai/cantilune-session-query'
+import type {} from '@moonweaveai/cantilune-subagent'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   SessionAddress,
   SessionAssistantStreamFrame,

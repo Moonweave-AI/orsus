@@ -4,7 +4,7 @@ import {
   Remote,
   RemoteScope,
   remoteMethods,
-} from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-typert-protocol'
 
 class Goals extends TypertRemoteService {
   constructor(ctx: Context) {

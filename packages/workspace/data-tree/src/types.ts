@@ -1,7 +1,7 @@
 /** Source-neutral identities, versions, authorization, and adapter protocol for the Data Tree.
- * @module @moonweaveai/dsh-data-tree/types
+ * @module @moonweaveai/cantilune-data-tree/types
  */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Stable object identity in one authoritative source scope. */
 export interface DataTarget {

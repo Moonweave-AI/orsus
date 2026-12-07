@@ -1,6 +1,6 @@
 /**
  * Outcome facts of a task attempt: changed-line counts per output page and a check-report summary.
- * @module @moonweaveai/dsh-space/src/task-outcome
+ * @module @moonweaveai/cantilune-space/src/task-outcome
  */
 
 import { diffLines } from 'diff'

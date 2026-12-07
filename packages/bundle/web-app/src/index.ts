@@ -1,5 +1,5 @@
 /**
- * @moonweaveai/dsh-web-app — the browser-surface bundle's runtime glue plugin
+ * @moonweaveai/cantilune-web-app — the browser-surface bundle's runtime glue plugin
  * plus the bundle patch (`cordis.patch.yml`, declared by the `dsh.bundle.patch`
  * manifest field). The plugin owns the browser-surface glue: it resolves
  * the built frontend dist (workspace knowledge of this bundle, never user
@@ -9,7 +9,7 @@
  * `publicUrl` replaces the published bind-address URL. Non-loopback
  * HTTP binds trigger an exposure warning. App command-line values arrive
  * through the `webStartup` service expressions in the bundle patch.
- * @module @moonweaveai/dsh-web-app
+ * @module @moonweaveai/cantilune-web-app
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -17,14 +17,14 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { auditStartupEntries } from '@moonweaveai/dsh-app-boot'
-import type {} from '@moonweaveai/dsh-client-connection'
-import * as FrontendStatic from '@moonweaveai/dsh-host-frontend-static'
-import { bindUrlHost, isLoopbackHost } from '@moonweaveai/dsh-host-webserver'
-import { launchedThroughSsh, launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { scrubbedParentEnv } from '@moonweaveai/dsh-subprocess'
+import { auditStartupEntries } from '@moonweaveai/cantilune-app-boot'
+import type {} from '@moonweaveai/cantilune-client-connection'
+import * as FrontendStatic from '@moonweaveai/cantilune-host-frontend-static'
+import { bindUrlHost, isLoopbackHost } from '@moonweaveai/cantilune-host-webserver'
+import { launchedThroughSsh, launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { scrubbedParentEnv } from '@moonweaveai/cantilune-subprocess'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/dsh-shell-env'
+import type {} from '@moonweaveai/cantilune-shell-env'
 import { parsePublicUrl } from './public-url.ts'
 
 /** The Web GUI this process serves, provided by the `web-runtime` row. */
@@ -123,10 +123,10 @@ try {
 function resolveDistIndex(): string {
   const require = createRequire(import.meta.url)
   try {
-    return join(dirname(require.resolve('@moonweaveai/dsh-web-frontend/package.json')), 'dist', 'index.html')
+    return join(dirname(require.resolve('@moonweaveai/cantilune-web-frontend/package.json')), 'dist', 'index.html')
   } catch {
     /* v8 ignore next 2 -- reachable only when the frontend package is absent from the checkout */
-    throw new Error('web-app: @moonweaveai/dsh-web-frontend is not resolvable from this composition')
+    throw new Error('web-app: @moonweaveai/cantilune-web-frontend is not resolvable from this composition')
   }
 }
 

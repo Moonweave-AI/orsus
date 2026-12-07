@@ -2,12 +2,12 @@
  * The ACP profile's command-line and stdin-lifetime provider. A successful
  * parse publishes {@link ACP_APP_STARTUP_SERVICE}; the ACP bridge waits for
  * that service, so help starts no transport.
- * @module @moonweaveai/dsh-acp-app
+ * @module @moonweaveai/cantilune-acp-app
  */
 
 import { Command } from 'commander'
 import type { Context } from '@moonweaveai/cordis'
-import { exitOnStdinEnd, parseCmdline } from '@moonweaveai/dsh-cmdline'
+import { exitOnStdinEnd, parseCmdline } from '@moonweaveai/cantilune-cmdline'
 
 /** Stable Cordis plugin name. */
 export const name = 'acp-app-startup'
@@ -24,12 +24,12 @@ export const ACP_APP_STARTUP_SERVICE = 'acpAppStartup'
  */
 function acpCommand(): Command {
   return new Command()
-    .name('dsh --profile acp')
+    .name('cantilune --profile acp')
     .description('Serve automation clients over Agent Client Protocol stdio.')
     .helpOption('-h, --help', 'show this help')
     .addHelpText('after', `
 Example:
-  dsh --profile acp     serve ACP until the client disconnects
+  cantilune --profile acp     serve ACP until the client disconnects
 `)
 }
 

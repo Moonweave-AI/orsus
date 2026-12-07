@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type PreToolDecision, type ToolExecution, type ToolExecutionResult, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Config, createCapabilityCatalogPlugin, describePlan, FIND_TOOL_NAME, readRequest, REQUEST_TOOL_NAME, resolveRequest,

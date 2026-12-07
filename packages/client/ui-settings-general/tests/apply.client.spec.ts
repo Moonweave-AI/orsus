@@ -6,13 +6,13 @@
  * across Loader rebuilds of the declaring chain.
  */
 import { describe, expect, onTestFinished, vi } from 'vitest'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import { ok, type RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import type { SettingsNamespaceView } from '@moonweaveai/dsh-settings/types'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
-import { graphFromRoster } from '@moonweaveai/dsh-client-test-runtime/src/assembly/roster.ts'
-import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
-import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@moonweaveai/dsh-client-locale/src/locale-settings.ts'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import type { SettingsNamespaceView } from '@moonweaveai/cantilune-settings/types'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import { graphFromRoster } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/roster.ts'
+import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@moonweaveai/cantilune-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
@@ -22,8 +22,8 @@ import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
 
-const SELF = '@moonweaveai/dsh-client-ui-settings-general'
-const SIDEBAR = '@moonweaveai/dsh-client-ui-sidebar'
+const SELF = '@moonweaveai/cantilune-client-ui-settings-general'
+const SIDEBAR = '@moonweaveai/cantilune-client-ui-sidebar'
 const it = createClientTest({ roster: webApp })
 /** The whole roster's first boot pays the cold module transform of every plugin package. */
 const COLD_BOOT_TIMEOUT_MS = 60_000

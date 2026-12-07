@@ -25,12 +25,12 @@
 
 ```ts ignore-check
 import type { Context } from '@moonweaveai/cordis'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-client-resources/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
 
 interface NoteView { readonly title: string; readonly updatedAt: string }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface ResourceProtocolMap { note: NoteView }
 }
 
@@ -62,8 +62,8 @@ export function apply(ctx: Context): void {
 | `failed` | 最新一帧报告了失败 | 保留的上一个 `ok` 值 | 该帧的 `RemoteFailure` |
 
 ```tsx ignore-check
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-api-workspace-files/client'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-api-workspace-files/client'
 
 type Props = PropsRuntime<'sidebar.right.pane.tab'>
 

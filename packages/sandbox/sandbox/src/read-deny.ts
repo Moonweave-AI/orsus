@@ -7,7 +7,7 @@
 
 import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync, statfsSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { SandboxExecutionPolicy } from './index.ts'
 
 /** Canonical read-denial specification, produced by {@link resolveReadDeny}. */

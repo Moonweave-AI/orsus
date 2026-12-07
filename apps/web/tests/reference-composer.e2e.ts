@@ -8,18 +8,18 @@ import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { abbreviateHomePath } from '@moonweaveai/dsh-util-workspace-path'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { abbreviateHomePath } from '@moonweaveai/cantilune-util-workspace-path'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionSeq,
-} from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-reference/types'
-import type {} from '@moonweaveai/dsh-session-title'
-import type {} from '@moonweaveai/dsh-api-space-controller'
-import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
+} from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-reference/types'
+import type {} from '@moonweaveai/cantilune-session-title'
+import type {} from '@moonweaveai/cantilune-api-space-controller'
+import { contentReferenceLink } from '@moonweaveai/cantilune-space/references'
 import {
   assertFixtureInventory,
   captureStableAria,

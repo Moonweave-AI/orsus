@@ -1,7 +1,7 @@
 /** Stateful reconstruction of historical tool definitions for request projection. */
 
-import type { ToolHistory, ToolSchema } from '@moonweaveai/dsh-llm'
-import { deepFreeze } from '@moonweaveai/dsh-util-values'
+import type { ToolHistory, ToolSchema } from '@moonweaveai/cantilune-llm'
+import { deepFreeze } from '@moonweaveai/cantilune-util-values'
 import type { SessionEvent, SessionSeq } from './types.ts'
 
 /** Folds committed headers and developer messages independently of model capability. */

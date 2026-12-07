@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PendingSubmission } from '@moonweaveai/dsh-api-session-controller/client'
-import type { PropsRenderFactories } from '@moonweaveai/dsh-client-ui-slots'
-import type { UserTextFacts } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { JsonBlock, StateDot, TextShimmer } from '@moonweaveai/dsh-client-ui-primitives'
+import type { PendingSubmission } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { PropsRenderFactories } from '@moonweaveai/cantilune-client-ui-slots'
+import type { UserTextFacts } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { JsonBlock, StateDot, TextShimmer } from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'

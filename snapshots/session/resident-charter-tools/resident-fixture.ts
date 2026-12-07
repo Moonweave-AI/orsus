@@ -1,7 +1,7 @@
 /** Deterministic charter for Session replay of the charter read tool. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/cantilune-experimental-resident'
 
 const charter: Charter = {
   residentId: ResidentId('resident-research'),

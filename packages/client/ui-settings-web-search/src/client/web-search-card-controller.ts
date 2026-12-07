@@ -3,11 +3,11 @@
  * namespace. A blank base URL keeps the provider's local default.
  */
 
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
 import {
   SettingsFormModel, settingsTextField,
   type SettingsFieldState, type SettingsFormActions, type SettingsFormShell, type SettingsFormScope,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 
 /** Namespace of the SearXNG search provider. */
 export const WEB_SEARCH_NS = 'web-search-searxng'

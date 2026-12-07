@@ -2,9 +2,9 @@
 
 import { Context, FiberState } from '@moonweaveai/cordis'
 import type { Message } from '@moonweaveai/cordis'
-import type { IndexInjection, WebServer } from '@moonweaveai/dsh-host-webserver'
-import { HostConnectionService } from '@moonweaveai/dsh-client-connection'
-import type { BrowserAuth } from '@moonweaveai/dsh-client-connection/src/browser-auth.ts'
+import type { IndexInjection, WebServer } from '@moonweaveai/cantilune-host-webserver'
+import { HostConnectionService } from '@moonweaveai/cantilune-client-connection'
+import type { BrowserAuth } from '@moonweaveai/cantilune-client-connection/src/browser-auth.ts'
 import open from 'open'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply, Config, inject, name } from '../src/index.ts'

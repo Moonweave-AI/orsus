@@ -1,7 +1,7 @@
 /** Plugin wiring: the module as a plugin, restart recovery of runs, and a ledger whose run row has vanished. */
 
 import { Context } from '@moonweaveai/cordis'
-import { MemoryStorageMedia, mountMemoryStorageDomain, createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { MemoryStorageMedia, mountMemoryStorageDomain, createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as evidencePlugin from '../src/index.ts'
 import { Config, EvidenceServiceImpl, hashContent, openEvidenceDomain } from '../src/index.ts'

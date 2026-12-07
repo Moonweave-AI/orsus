@@ -4,7 +4,7 @@
  * that ignores end of input, so terminating Chromium also asks the container to stop it.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 
 /** Label put on every container the e2e creates. */
 export const E2E_LABEL = 'cantilune.s2-1-e2e'

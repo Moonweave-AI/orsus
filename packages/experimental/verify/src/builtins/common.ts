@@ -1,6 +1,6 @@
 /**
  * Helpers shared by the built-in verifiers: artifact fields, findings, and text inputs.
- * @module @moonweaveai/dsh-experimental-verify/builtins/common
+ * @module @moonweaveai/cantilune-experimental-verify/builtins/common
  */
 
 import { z } from 'zod'

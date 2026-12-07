@@ -7,22 +7,22 @@
 
 import { describe, expect, it, vi, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AttachmentStore from '@moonweaveai/dsh-attachment'
-import LlmRuntime, { LlmAdapter, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AttachmentStore from '@moonweaveai/cantilune-attachment'
+import LlmRuntime, { LlmAdapter, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
 import type {
   GenerateOptions, LlmCallConfig, LlmCallConfigAdapterDefaults, LlmModelInfo,
   LlmModelReasoningInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk,
   UserMessage,
-} from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
-import type { SessionId } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { buildModelCatalog, hasProviderApiKey } from '../src/catalog.ts'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { createSessionTestController, createSessionTestRemote } from './test-remote.ts'
 
 function request<P>(payload: P): P {

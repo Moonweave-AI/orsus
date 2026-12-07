@@ -3,7 +3,7 @@ description: "Domain pack life: four life role templates, nine life duty templat
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-life
+# @moonweaveai/cantilune-experimental-pack-life
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack life provides `ctx.packLife` with four validated life role templates
 
 ### When to choose it
 
-Choose this pack for a resident that tracks bills and subscriptions and prepares purchases. Mount `@moonweaveai/dsh-experimental-pack-life` in the profile of an agent whose Host also mounts `tools`, `residents`, and the workspace domain with its knowledge plugin. `heartbeat`, `autonomy`, and the skill loader are optional: each adds its part when mounted. List `@moonweaveai/dsh-experimental-pack-life/suite` in the `suites` of `@moonweaveai/dsh-experimental-bench` to measure the pack.
+Choose this pack for a resident that tracks bills and subscriptions and prepares purchases. Mount `@moonweaveai/cantilune-experimental-pack-life` in the profile of an agent whose Host also mounts `tools`, `residents`, and the workspace domain with its knowledge plugin. `heartbeat`, `autonomy`, and the skill loader are optional: each adds its part when mounted. List `@moonweaveai/cantilune-experimental-pack-life/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to measure the pack.
 
 ### Capability table
 
@@ -41,7 +41,7 @@ Choose this pack for a resident that tracks bills and subscriptions and prepares
 | Model tools | `src/ledger/tools.ts`, `src/commerce/checkout.ts` | `ledger_import`, `ledger_review`, `commerce_checkout` |
 | Autonomy classes | `src/index.ts` | `commerce-stage` for staging, `purchase-confirm` (never allowed) for purchase controls |
 | Skills | `skills/commerce-staging` | the staging procedure |
-| Atoms, MCP servers, presets | `cordis.patch.yml` | mounts `@moonweaveai/dsh-experimental-pack-life` |
+| Atoms, MCP servers, presets | `cordis.patch.yml` | mounts `@moonweaveai/cantilune-experimental-pack-life` |
 | System tools | `image/Dockerfile` | none yet |
 | Evaluation suite | `eval/`, `src/suite.ts` | synchronous manifest loader (no module-scope await), 25 deterministic keyless tasks across `proactive-internal` (10), `pi-bench` (8), and `proagentbench` (7), subset-aware grader, and `createLifePackRunner` / `evaluateLifePackSuite` |
 | Market listing descriptor | `eval/market.json`, `src/market.ts` | typed `LIFE_PACK_MARKET_LISTING` declaring publisher, version, digest-pinned image reference, action-class permissions (`read`, `write-domain`, `commerce-stage`; never `trade`, `payment`, `transfer`, `purchase-confirm`), skills, role/duty templates, and latest evaluator verdict |

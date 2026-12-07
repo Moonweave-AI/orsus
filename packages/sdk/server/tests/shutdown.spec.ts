@@ -2,11 +2,11 @@ import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/w
 /** SDK shutdown releases managed descendants before their root Agents leave the registry. */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
-import SubagentRuntime, { NO_START_CAPABILITIES, type SubagentActivation } from '@moonweaveai/dsh-subagent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import SubagentRuntime, { NO_START_CAPABILITIES, type SubagentActivation } from '@moonweaveai/cantilune-subagent'
 import { describe, expect, it, vi } from 'vitest'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { HarnessSdkJsonRpcServer } from '../src/server.ts'

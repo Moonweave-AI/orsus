@@ -3,23 +3,23 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@moonweaveai/cordis'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
-import type { CantiluneArguments, CantiluneCallContext, NativeReadObservation } from '@moonweaveai/dsh-cantilune-tools'
-import { nativeTaskRevision, ProjectRunId } from '@moonweaveai/dsh-cantilune-tools'
-import { AcceptanceConsumerId, TaskEvidenceCandidateId, TaskEvidenceReadId, taskEvidenceReadRecord, taskEvidenceReadDurable, makeTaskEvidenceCandidate, acceptanceRequirementDigest, currentRunArtifacts, runArtifactRecord, SpaceStateError , VerificationCaseId } from '@moonweaveai/dsh-space'
-import { structuredPlan } from '@moonweaveai/dsh-space/types'
-import type { RevisionRecord, StructuredPlan, SpaceSnapshot } from '@moonweaveai/dsh-space/types'
-import type { AcceptanceEvent, TaskAcceptanceBaselineResolver, TaskEvidenceCandidate, TaskEvidenceRead } from '@moonweaveai/dsh-space'
-import { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
-import { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/dsh-session'
-import type { TurnEndReason } from '@moonweaveai/dsh-session'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
+import type { CantiluneArguments, CantiluneCallContext, NativeReadObservation } from '@moonweaveai/cantilune-cantilune-tools'
+import { nativeTaskRevision, ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
+import { AcceptanceConsumerId, TaskEvidenceCandidateId, TaskEvidenceReadId, taskEvidenceReadRecord, taskEvidenceReadDurable, makeTaskEvidenceCandidate, acceptanceRequirementDigest, currentRunArtifacts, runArtifactRecord, SpaceStateError , VerificationCaseId } from '@moonweaveai/cantilune-space'
+import { structuredPlan } from '@moonweaveai/cantilune-space/types'
+import type { RevisionRecord, StructuredPlan, SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
+import type { AcceptanceEvent, TaskAcceptanceBaselineResolver, TaskEvidenceCandidate, TaskEvidenceRead } from '@moonweaveai/cantilune-space'
+import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
+import { SessionId, TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
+import type { TurnEndReason } from '@moonweaveai/cantilune-session'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
 import type { ReplyRuntime } from './reply.ts'
 import type { ExecutionSessions } from './execution-sessions.ts'
 import { intersectPreset } from './gates.ts'
@@ -46,7 +46,7 @@ const recoveryProjection = z.object({ marker: z.string().nullable(), consumed: z
   readTurn: z.number().int().nullable(), unresolvedCalls: z.array(z.object({ callId: z.string(), name: z.string() })),
   end: z.object({ turn: z.number().int(), kind: z.string(),
     error: z.object({ code: z.string(), message: z.string() }).nullable(), cancelCause: cancelCause.nullable() }).nullable() })
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionMap { nativeReviewRecovery: z.infer<typeof recoveryProjection> }
   interface SessionProjectionStateMap {
     /** Independent review continuation, actual turn ending and unresolved started tool calls. */
@@ -192,7 +192,7 @@ export class NativeReviewController extends Service {
         }
         return state
       } }))
-    const restrict = (agent: import('@moonweaveai/dsh-agent').Agent | undefined): void => {
+    const restrict = (agent: import('@moonweaveai/cantilune-agent').Agent | undefined): void => {
       if (agent === undefined || this.records === undefined) return
       const record = this.forSession(String(agent.id))
       if (record === undefined) return

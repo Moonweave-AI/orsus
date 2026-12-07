@@ -11,8 +11,8 @@ import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 // Type-only: pulls the plan/mode SessionEventMap merge so the discriminant
 // filter below types as the plan-mode event in the host aggregate.
-import type {} from '@moonweaveai/dsh-plan-mode'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-plan-mode'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   assertFixtureInventory, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,

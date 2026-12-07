@@ -3,7 +3,7 @@ description: "Experimental Chrome DevTools inspection for Host and browser Clien
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-inspector
+# @moonweaveai/cantilune-experimental-inspector
 
 English | [中文](README.zh.md)
 
@@ -105,7 +105,7 @@ Both plugin faces provide the same service:
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { InspectorJsonValue } from '@moonweaveai/dsh-experimental-inspector'
+import type { InspectorJsonValue } from '@moonweaveai/cantilune-experimental-inspector'
 
 declare const ctx: Context
 declare const topic: string

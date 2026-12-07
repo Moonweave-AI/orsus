@@ -6,13 +6,13 @@
  */
 
 import { describe, expect, onTestFinished, vi } from 'vitest'
-import { SessionSeq, type SessionEvent } from '@moonweaveai/dsh-session/types'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { SessionId } from '@moonweaveai/dsh-api-remotes/client'
-import { RemoteStreamCarrierError } from '@moonweaveai/dsh-api-gateway/client'
-import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { ok, type RemoteMock } from '@moonweaveai/dsh-remote-mock'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
+import { SessionSeq, type SessionEvent } from '@moonweaveai/cantilune-session/types'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import { RemoteStreamCarrierError } from '@moonweaveai/cantilune-api-gateway/client'
+import { RemoteError, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
 import { Session } from '../src/client/sessions/session.ts'
 import { SessionEventStream } from '../src/client/transport.ts'
 import type { SessionFollowRequest, SessionPage, SessionPageRequest } from '../src/types.ts'
@@ -23,7 +23,7 @@ import {
 } from './remote/session.client.ts'
 
 /** A Session talks through the Gateway client; its dependency cone is the Typert registry and the Connection. */
-const API_ROSTER = webApp.closure(['@moonweaveai/dsh-api-gateway'])
+const API_ROSTER = webApp.closure(['@moonweaveai/cantilune-api-gateway'])
 const it = createClientTest({ roster: API_ROSTER })
 const SID = 'fk-s1' as SessionId
 const PARENT = 'fk-parent' as SessionId

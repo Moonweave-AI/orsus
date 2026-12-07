@@ -1,7 +1,7 @@
 /**
  * Rename, move and trash operations on entries of a linked project directory.
  * The host that serves the directory is the writer. Callers pass `/`-separated relative paths.
- * @module @moonweaveai/dsh-api-space-controller/src/project-files
+ * @module @moonweaveai/cantilune-api-space-controller/src/project-files
  */
 
 import { randomBytes } from 'node:crypto'

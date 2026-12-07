@@ -1,8 +1,8 @@
 /** Model tool for creating and entering a new Git worktree through the shared runtime. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-worktree'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-worktree'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 
 /** Cordis plugin name. */
 export const name = 'tool-worktree'
@@ -41,5 +41,5 @@ export function apply(ctx: Context): void {
     presentCall: args => ({ card: 'generic', title: 'create_worktree', rawInput: args }),
   })
   ctx.tools.register(worktreeTool)
-  ctx.tools.attestEffect(worktreeTool, { plugin: '@moonweaveai/dsh-experimental-tool-worktree', effect: 'write' })
+  ctx.tools.attestEffect(worktreeTool, { plugin: '@moonweaveai/cantilune-experimental-tool-worktree', effect: 'write' })
 }

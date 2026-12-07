@@ -1,10 +1,10 @@
 /**
  * Validated configuration schema and explicit request-to-spec resolution for
- * `@moonweaveai/dsh-experimental-pack-ai-research`.
- * @module @moonweaveai/dsh-experimental-pack-ai-research/config
+ * `@moonweaveai/cantilune-experimental-pack-ai-research`.
+ * @module @moonweaveai/cantilune-experimental-pack-ai-research/config
  */
 
-import type { BranchEnvMode } from '@moonweaveai/dsh-experimental-research-loop'
+import type { BranchEnvMode } from '@moonweaveai/cantilune-experimental-research-loop'
 import z from '@moonweaveai/schemastery'
 import { PackAiResearchError } from './errors.ts'
 
@@ -21,7 +21,7 @@ const POSIX_ABS_PATH_PATTERN = /^\/[^\s\\]*$/u
 const REPO_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38})\/(?:\*|[a-z0-9._-]{1,100})$/iu
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iu
 
-/** Deployment configuration fields of `@moonweaveai/dsh-experimental-pack-ai-research`. */
+/** Deployment configuration fields of `@moonweaveai/cantilune-experimental-pack-ai-research`. */
 export interface Config {
   /** Default environment image and `pixi` variant (`cpu` or `cuda`). */
   defaultVariant: AiResearchVariant
@@ -106,7 +106,7 @@ export interface AiResearchSpec {
   readonly codingSubagentProvider: string
 }
 
-/** Validated loader configuration schema for `@moonweaveai/dsh-experimental-pack-ai-research`. */
+/** Validated loader configuration schema for `@moonweaveai/cantilune-experimental-pack-ai-research`. */
 export const Config: z<ConfigInput, Config> = z.object({
   defaultVariant: z.union([z.const('cpu'), z.const('cuda')]).default('cpu'),
   cacheRoot: z.string().min(1).default('/cache'),

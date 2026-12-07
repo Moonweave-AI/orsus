@@ -1,7 +1,7 @@
 /**
  * SQLite schema, forward-only migrations, and the open sequence of the memory file. Tables hold valid-time facts with
  * their recording time, entities, episodes, and FTS5 indexes; rows are never deleted.
- * @module @moonweaveai/dsh-experimental-memory-sqlite/src/schema
+ * @module @moonweaveai/cantilune-experimental-memory-sqlite/src/schema
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'

@@ -2,10 +2,10 @@
  * Shared wire protocol for the Cantilune SDK runtime: the
  * newline-delimited JSON-RPC stdio transport plus the named request, result,
  * and notification types both wire ends speak. The runtime server plugin
- * (`@moonweaveai/dsh-sdk-jsonrpc-server`) serves this protocol; SDK clients
- * (`@moonweaveai/dsh-sdk-client`, the Python SDK) drive it.
+ * (`@moonweaveai/cantilune-sdk-jsonrpc-server`) serves this protocol; SDK clients
+ * (`@moonweaveai/cantilune-sdk-client`, the Python SDK) drive it.
  *
- * @module @moonweaveai/dsh-sdk-protocol
+ * @module @moonweaveai/cantilune-sdk-protocol
  */
 
 export { JsonRpcLineTransport, JsonRpcResponseError } from './transport.ts'

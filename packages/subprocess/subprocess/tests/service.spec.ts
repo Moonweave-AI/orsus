@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { PassThrough } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
-import { scrubbedParentEnv, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import { scrubbedParentEnv, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import type {
   SubprocessHandle,
   SubprocessOutputRead,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-subprocess'
 
 /**
  * Minimal concrete service: a hand-built handle. The seam is spawn-only —
@@ -78,9 +78,15 @@ describe('SubprocessRuntime seam', () => {
     await expect(ctx.plugin(SecondService)).rejects.toThrow(/service "subprocess" has been registered/)
   })
 
-  it('scrubbedParentEnv drops credential-shaped and DSH_ names (case-insensitively) but keeps PATH', () => {
+  it('scrubbedParentEnv drops credential-shaped, DSH_, and non-endpoint CANTILUNE_ names (case-insensitively) while keeping endpoints and PATH', () => {
+    const savedBaseUrl = process.env.CANTILUNE_BASE_URL
+    const savedSearchBaseUrl = process.env.CANTILUNE_SEARCH_BASE_URL
     process.env.DSH_SCRUB_PROBE = 'stale'
     process.env.dsh_scrub_probe_lower = 'stale'
+    process.env.CANTILUNE_SCRUB_PROBE = 'stale'
+    process.env.cantilune_scrub_probe_lower = 'stale'
+    process.env.CANTILUNE_BASE_URL = 'https://api.example.invalid'
+    process.env.CANTILUNE_SEARCH_BASE_URL = 'https://search.example.invalid'
     process.env.SCRUB_PROBE_TOKEN = 'secret'
     process.env.SCRUB_PROBE_PASSWORD = 'secret'
     process.env.SCRUB_PROBE_PLAIN = 'visible'
@@ -88,6 +94,10 @@ describe('SubprocessRuntime seam', () => {
       const env = scrubbedParentEnv()
       expect(env.DSH_SCRUB_PROBE).toBeUndefined()
       expect(env.dsh_scrub_probe_lower).toBeUndefined()
+      expect(env.CANTILUNE_SCRUB_PROBE).toBeUndefined()
+      expect(env.cantilune_scrub_probe_lower).toBeUndefined()
+      expect(env.CANTILUNE_BASE_URL).toBe('https://api.example.invalid')
+      expect(env.CANTILUNE_SEARCH_BASE_URL).toBe('https://search.example.invalid')
       expect(env.SCRUB_PROBE_TOKEN).toBeUndefined()
       expect(env.SCRUB_PROBE_PASSWORD).toBeUndefined()
       expect(env.SCRUB_PROBE_PLAIN).toBe('visible')
@@ -95,6 +105,12 @@ describe('SubprocessRuntime seam', () => {
     } finally {
       delete process.env.DSH_SCRUB_PROBE
       delete process.env.dsh_scrub_probe_lower
+      delete process.env.CANTILUNE_SCRUB_PROBE
+      delete process.env.cantilune_scrub_probe_lower
+      if (savedBaseUrl === undefined) delete process.env.CANTILUNE_BASE_URL
+      else process.env.CANTILUNE_BASE_URL = savedBaseUrl
+      if (savedSearchBaseUrl === undefined) delete process.env.CANTILUNE_SEARCH_BASE_URL
+      else process.env.CANTILUNE_SEARCH_BASE_URL = savedSearchBaseUrl
       delete process.env.SCRUB_PROBE_TOKEN
       delete process.env.SCRUB_PROBE_PASSWORD
       delete process.env.SCRUB_PROBE_PLAIN

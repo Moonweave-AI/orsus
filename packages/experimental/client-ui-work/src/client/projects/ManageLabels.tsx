@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Check, Merge, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietField, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietField, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { LABEL_MAX } from './Labels.tsx'
 import { actions, useDo, useT, useWork, type Id, type Label } from './model.tsx'

@@ -1,14 +1,14 @@
 /**
  * OpenAI provider for `ctx.media`: `gpt-image-1` image generation and editing and `gpt-4o-mini-tts` speech.
- * @module @moonweaveai/dsh-experimental-media-cloud/openai
+ * @module @moonweaveai/cantilune-experimental-media-cloud/openai
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ImageMediaType } from '@moonweaveai/dsh-attachment'
+import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
 import {
   MediaError, type ProviderEditRequest, type ProviderGenerateRequest,
   type ProviderImageInput, type ProviderImages, type ProviderSpeech, type ProviderSpeechRequest,
-} from '@moonweaveai/dsh-experimental-media'
+} from '@moonweaveai/cantilune-experimental-media'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import {

@@ -3,7 +3,7 @@ description: "面向部署方与维护者的 MCP 客户端桥接说明，用于�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-mcp-client
+# @moonweaveai/cantilune-mcp-client
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ```yaml
 - id: mcp-github
-  name: '@moonweaveai/dsh-mcp-client'
+  name: '@moonweaveai/cantilune-mcp-client'
   config:
     serverName: github
     transport: stdio
@@ -43,7 +43,7 @@ kind: "package-reference"
       GITHUB_TOKEN: !!js process.env.GITHUB_TOKEN
 
 - id: mcp-web
-  name: '@moonweaveai/dsh-mcp-client'
+  name: '@moonweaveai/cantilune-mcp-client'
   config:
     serverName: web
     transport: streamable-http
@@ -102,7 +102,7 @@ kind: "package-reference"
 
 ### 环境内的服务器
 
-在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/dsh-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
+在智能体作用域的条目上设置 `placement: environment`，并挂载 `@moonweaveai/cantilune-experimental-mcp-environment` 作为提供方，服务器即运行在绑定给其智能体的环境内。stdio 服务器通过环境的子进程运行时启动，只在该环境内可见；`env` 成为环境内的进程环境，不转发宿主机环境。streamable-http 服务器必须已在环境内监听回环地址（`url` 主机为 `127.0.0.1`、`localhost` 或 `[::1]`，协议为 `http`）；每个连接经由在环境内启动的中继进程，因此宿主机上没有任何监听器。条目在没有提供方、没有所属智能体作用域、带有 `oauth` 或 URL 非回环时加载即失败。服务器在其智能体绑定后连接，重新绑定会使其在新环境内重连。`testMcpServer` 将采用此放置的草稿报告为不可测试。
 
 包根导出 `RelayTunnel`，供需要连接到环境内服务的 Host 使用 TCP 流。使用方须先关闭隧道，再释放子进程运行时。
 

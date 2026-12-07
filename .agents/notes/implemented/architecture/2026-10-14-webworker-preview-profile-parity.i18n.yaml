@@ -12,8 +12,8 @@
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/decision/boot-the-same-profile-as-the-served-web-deployment:
-  en: b6b874b9913a07b2
-  zh: d6d32e6959034bfd
+  en: 9eb3ccbd2a0c0401
+  zh: ba8d4bdf4e41a738
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/decision/node-internal-module-interfaces-in-the-worker:
   en: 37d8e809eaa21d25
   zh: 8c7c31bd6f45c823
@@ -24,14 +24,14 @@
   en: 428699f74f19e998
   zh: 2e8fcdbc9616f70b
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/decision/watching-and-client-plugin-delivery:
-  en: 5c5175132c9daebe
-  zh: d66e987891780513
+  en: 7b46733d5e8a234e
+  zh: 66d1685d10e1dbf9
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/alternatives-considered:
   en: 99ee505e82fa9c7c
   zh: 448bc0e160424cbf
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/consequences:
-  en: f305af42870d76e6
-  zh: c1f477b190a206d2
+  en: 8daa710f46ed7b4f
+  zh: 518004722d3fa5d1
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/testing:
   en: 532918df1acd147d
   zh: e476c090d183d0a4

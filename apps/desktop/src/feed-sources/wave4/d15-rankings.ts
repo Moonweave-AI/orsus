@@ -1,6 +1,6 @@
 /** Public rankings with exact provider list selection. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import type { FeedCommand, FeedSourceOptions, LocalFeedReader } from '../../feed-descriptor.ts'
 
 const krOrigin = 'https://www.36kr.com'

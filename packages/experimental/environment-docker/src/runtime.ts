@@ -1,6 +1,6 @@
 /**
  * Engine identification from the `/version` and `/info` documents.
- * @module @moonweaveai/dsh-experimental-environment-docker/runtime
+ * @module @moonweaveai/cantilune-experimental-environment-docker/runtime
  */
 
 import type { EngineVersion, EngineInfo } from './engine.ts'

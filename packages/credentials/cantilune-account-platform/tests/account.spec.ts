@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import { createServer as createTcpServer, connect, Socket } from 'node:net'
 import { join } from 'node:path'
 import { createServer, IncomingMessage, ServerResponse } from 'node:http'
-import WebServer from '@moonweaveai/dsh-host-webserver'
-import AuthorizationService from '@moonweaveai/dsh-authorization'
-import type { AccountClientMetadata } from '@moonweaveai/dsh-cantilune-account'
-import { LocalCredentialProvider } from '@moonweaveai/dsh-credentials-local'
-import { credentialKey, credentialRef } from '@moonweaveai/dsh-credentials'
+import WebServer from '@moonweaveai/cantilune-host-webserver'
+import AuthorizationService from '@moonweaveai/cantilune-authorization'
+import type { AccountClientMetadata } from '@moonweaveai/cantilune-cantilune-account'
+import { LocalCredentialProvider } from '@moonweaveai/cantilune-credentials-local'
+import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
 import { Config, PlatformAccount } from '../src/index.ts'
 import { browserUrl, platformHeaders, platformOrigin, loginOrigin } from '../src/protocol.ts'
 
@@ -1099,7 +1099,7 @@ it('returns no credentials when signed out or disposed', async () => {
   const f = await fixture()
   expect(await f.account.resolveToken('https://api.deepseek.com')).toBeUndefined()
   expect(await f.account.getPlatformSession()).toBeNull()
-  await f.account.cancelSignIn('missing' as import('@moonweaveai/dsh-cantilune-account').SignInAttemptId)
+  await f.account.cancelSignIn('missing' as import('@moonweaveai/cantilune-cantilune-account').SignInAttemptId)
   await f.dispose()
   expect(await f.account.getProfile(clientMetadata())).toBeNull()
   expect(await f.account.getPlatformSession()).toBeNull()

@@ -6,10 +6,10 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { GenericCallView, ToolResult, WebSearchResultView, WebSource } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { WebSearchResult, WebSearchSource } from '@moonweaveai/dsh-web'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { GenericCallView, ToolResult, WebSearchResultView, WebSource } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { WebSearchResult, WebSearchSource } from '@moonweaveai/cantilune-web'
 import { EXTERNAL_WEB_CONTENT_NOTICE } from './trust.ts'
 
 /**
@@ -301,7 +301,7 @@ function mergeSearchResults(
  *   request's `maxResults`.
  * @param maxQueries - the deployment's query cap enforced before provider calls.
  * @param timeoutMs - the cooperative tool-call budget (ms) attached as the tool's
- *   `ToolDefinition.timeoutMs` for `@moonweaveai/dsh-tool-call-timeout-policy` to enforce.
+ *   `ToolDefinition.timeoutMs` for `@moonweaveai/cantilune-tool-call-timeout-policy` to enforce.
  * @param fetchEnabled - whether the same composition exposes `web_fetch`, which
  *   permits recommending that follow-up tool when it is also visible at assembly.
  */
@@ -375,5 +375,5 @@ export function applyWebSearchTool(
     presentResult: (args, result) => presentSearchResult(args, result),
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-web', effect: 'read', kind: 'search' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-web', effect: 'read', kind: 'search' })
 }

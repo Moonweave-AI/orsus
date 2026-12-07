@@ -2,11 +2,11 @@
  * The `commerce_checkout` tool: the agent's handoff of a staged cart to the owner. The call asks for a human decision
  * with the merchant, items, itemized price, and discounts; it moves no money, and the owner completes the payment in
  * the live browser view.
- * @module @moonweaveai/dsh-experimental-pack-life/commerce/checkout
+ * @module @moonweaveai/cantilune-experimental-pack-life/commerce/checkout
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool, validateArgs, type PreToolDecision, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import { defineTool, validateArgs, type PreToolDecision, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import type { ResolvedConfig } from '../config.ts'
 import { PackLifeError } from '../errors.ts'
 import { parseAmountMinor } from '../money.ts'

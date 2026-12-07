@@ -1,7 +1,7 @@
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { SessionProjectionStateMap } from '@moonweaveai/dsh-session-projection/types'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { SessionProjectionStateMap } from '@moonweaveai/cantilune-session-projection/types'
 import { expect } from 'vitest'
 import type { z } from 'zod'
 import {

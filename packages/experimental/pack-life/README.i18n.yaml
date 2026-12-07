@@ -5,78 +5,78 @@
 /:
   en: 4df46632ee381ead
   zh: 484281c6c5822aca
-/moonweaveai-dsh-experimental-pack-life:
-  en: c6396257e99ffbff
-  zh: f11c5668a2473f9f
-/moonweaveai-dsh-experimental-pack-life/summary:
+/moonweaveai-cantilune-experimental-pack-life:
+  en: 09c56f354319018d
+  zh: 5c70427bfdf5643c
+/moonweaveai-cantilune-experimental-pack-life/summary:
   en: 0cb185f46086c41f
   zh: 56313fd9331d7dfc
-/moonweaveai-dsh-experimental-pack-life/table-of-contents:
+/moonweaveai-cantilune-experimental-pack-life/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-pack-life/use-this-package:
+/moonweaveai-cantilune-experimental-pack-life/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-pack-life/use-this-package/when-to-choose-it:
-  en: 16350a10613f0345
-  zh: 3f14e14c46d1b985
-/moonweaveai-dsh-experimental-pack-life/use-this-package/capability-table:
-  en: a362eb62634d9f9e
-  zh: 60795f75efc23747
-/moonweaveai-dsh-experimental-pack-life/use-this-package/configuration:
+/moonweaveai-cantilune-experimental-pack-life/use-this-package/when-to-choose-it:
+  en: bbae9ce533350c97
+  zh: c86d5d4da4270d62
+/moonweaveai-cantilune-experimental-pack-life/use-this-package/capability-table:
+  en: f8110cdeee3a458b
+  zh: 4fd2b1b132c5be55
+/moonweaveai-cantilune-experimental-pack-life/use-this-package/configuration:
   en: 139c555c9390f92d
   zh: 8b0dd57edededed0
-/moonweaveai-dsh-experimental-pack-life/use-this-package/latest-evaluation-results:
+/moonweaveai-cantilune-experimental-pack-life/use-this-package/latest-evaluation-results:
   en: fd284173f5212517
   zh: 3ea8975130081a8b
-/moonweaveai-dsh-experimental-pack-life/understand-the-implementation:
+/moonweaveai-cantilune-experimental-pack-life/understand-the-implementation:
   en: e896d034d1f4faf8
   zh: d117d1ea7f68dc52
-/moonweaveai-dsh-experimental-pack-life/further-exploration:
+/moonweaveai-cantilune-experimental-pack-life/further-exploration:
   en: b91ad539a1fd3201
   zh: 29aff930319ede19
-/moonweaveai-dsh-experimental-pack-life/model-experience:
+/moonweaveai-cantilune-experimental-pack-life/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/ledger-tool-schemas:
   en: f09a53bd8da9ef78
   zh: 92d93a200fdff9be
-/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/ledger-tool-schemas/what-the-model-sees:
   en: 9d2bdca73fd57411
   zh: eacdebdd85aacdf9
-/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/token-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/ledger-tool-schemas/token-effect:
   en: 5c23bcb7c0564e8e
   zh: 9c5ce82b468881b6
-/moonweaveai-dsh-experimental-pack-life/model-experience/ledger-tool-schemas/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/ledger-tool-schemas/kv-cache-effect:
   en: 248311ddb962c653
   zh: cf3c6562bd274903
-/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/checkout-handoff-schema:
   en: 5a04b23d09fa08af
   zh: 0573e0443506feda
-/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/checkout-handoff-schema/what-the-model-sees:
   en: 066d0811255ea86c
   zh: fec98c56dc798f42
-/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/token-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/checkout-handoff-schema/token-effect:
   en: 80c2ee8a97715b8c
   zh: a23bb629909c7b79
-/moonweaveai-dsh-experimental-pack-life/model-experience/checkout-handoff-schema/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/checkout-handoff-schema/kv-cache-effect:
   en: b2089c6ca52dde9a
   zh: 1a4e14773ad430ce
-/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/commerce-staging-skill:
   en: a82e37f8ee078ad9
   zh: a7f8eeb879c565e5
-/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/commerce-staging-skill/what-the-model-sees:
   en: c9565e7b61a96487
   zh: 9838b50109caf44d
-/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/token-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/commerce-staging-skill/token-effect:
   en: b250d4d2f8cf9f54
   zh: fb8c6755b640c34c
-/moonweaveai-dsh-experimental-pack-life/model-experience/commerce-staging-skill/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-life/model-experience/commerce-staging-skill/kv-cache-effect:
   en: 6863fcb6b8f64710
   zh: a75661b5761b860e
-/moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-pack-life/known-limitations-and-deferred-work:
   en: 04a39b410707282d
   zh: 73d91181d51d7145
-/moonweaveai-dsh-experimental-pack-life/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-pack-life/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

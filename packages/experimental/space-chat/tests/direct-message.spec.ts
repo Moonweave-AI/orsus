@@ -1,8 +1,8 @@
 /** Find-or-create of direct messages and the delivery of a human's direct message to an agent. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { TopicKey, DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { TopicKey, DutyId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { frameChatContext, frameChatMessage } from '../src/frame.ts'
 import { chatMessageSchema } from '../src/schema.ts'
 import { setup, respondDuty, view, type ChatHarness } from './harness.ts'

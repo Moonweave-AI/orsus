@@ -1,6 +1,6 @@
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { SubagentPromptRequestId } from '@moonweaveai/dsh-subagent'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { SubagentPromptRequestId } from '@moonweaveai/cantilune-subagent'
 
 export const name = 'subagent-durability-failure'
 export const inject = ['agents', 'sessionPersistence', 'subagents']

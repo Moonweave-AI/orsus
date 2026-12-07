@@ -2,11 +2,11 @@
 
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-api-gateway'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
-import { assertSupportedJsonSchema, validateJsonSchemaValue } from '@moonweaveai/dsh-tools'
-import type { JsonSchemaNode } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-api-gateway'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
+import { assertSupportedJsonSchema, validateJsonSchemaValue } from '@moonweaveai/cantilune-tools'
+import type { JsonSchemaNode } from '@moonweaveai/cantilune-tools'
 import type {
   CordisInspectMethodManifest, CordisInspectPlatform, CordisInspectProviderManifest,
   CordisInspectProviderView, CordisInspectQueryRequest, CordisInspectQueryResolution,

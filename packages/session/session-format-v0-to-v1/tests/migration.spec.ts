@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '@moonweaveai/dsh-session-format'
+import { SessionFormatEventCollector } from '@moonweaveai/cantilune-session-format'
 import type {
   SessionFormatEvent,
   SessionFormatEventRun,
-} from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session-format'
 import {
   RELEASED_V0_EVENT_TYPES,
   releasedV1SessionFormatCodec,

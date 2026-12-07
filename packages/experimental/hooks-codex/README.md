@@ -3,7 +3,7 @@ description: "Run your existing Codex hooks.json hook config during agent runs �
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-hooks-codex
+# @moonweaveai/cantilune-hooks-codex
 
 English | [中文](README.zh.md)
 
@@ -36,7 +36,7 @@ Use it when you own a Codex `hooks.json` and its command hooks should gate promp
 ### Smallest working setup
 
 ```yaml
-- name: '@moonweaveai/dsh-hooks-codex'
+- name: '@moonweaveai/cantilune-hooks-codex'
   config:
     configPath: ./.codex/hooks.json
     model: deepseek-flash

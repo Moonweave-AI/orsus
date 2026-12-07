@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { TokenUsage } from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
-import type { Session, SessionSeq } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import type { ContextPressureProjection, TokenUsageProjection } from '@moonweaveai/dsh-token-meter/client'
-import { RetryId } from '@moonweaveai/dsh-llm-retry'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import { CompactionId } from '@moonweaveai/dsh-compaction'
+import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { TokenUsage } from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/cantilune-session'
+import type { Session, SessionSeq } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import type { ContextPressureProjection, TokenUsageProjection } from '@moonweaveai/cantilune-token-meter/client'
+import { RetryId } from '@moonweaveai/cantilune-llm-retry'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { CompactionId } from '@moonweaveai/cantilune-compaction'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

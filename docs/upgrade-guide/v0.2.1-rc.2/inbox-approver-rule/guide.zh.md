@@ -16,6 +16,6 @@ description: "收件箱中的工具审批只能由组织所有者与管理员、
 
 ## 迁移
 
-1. 列出现在决定审批的人类。让每个人成为组织所有者或管理员，或把该主体加入 `cordis.yml` 中 `@moonweaveai/dsh-experimental-human-inbox` 的 `fallbackApprovers`。
+1. 列出现在决定审批的人类。让每个人成为组织所有者或管理员，或把该主体加入 `cordis.yml` 中 `@moonweaveai/cantilune-experimental-human-inbox` 的 `fallbackApprovers`。
 2. 把决定镜像条目的调用改为使用会话审批卡片或 `approval.request` 应答者。
 3. 以普通成员身份决定一个审批来确认：调用必须以 `InboxDecisionForbidden` 失败，以管理员身份则必须成功。

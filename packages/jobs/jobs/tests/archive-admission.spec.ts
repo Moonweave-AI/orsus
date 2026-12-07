@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { JobId, JobRegistry } from '@moonweaveai/dsh-jobs'
-import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '@moonweaveai/dsh-jobs'
-import type { SessionActivity } from '@moonweaveai/dsh-workspace'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { JobId, JobRegistry } from '@moonweaveai/cantilune-jobs'
+import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '@moonweaveai/cantilune-jobs'
+import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
 
 interface Row {
   readonly id: string

@@ -1,5 +1,5 @@
 /** Owner-local Douban FM grant and trusted-window OAuth attempt lifecycle. */
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 import { FeedAccountError } from './account-errors.ts'
 import { DOUBAN_NATIVE_CALLBACK, doubanNativeAuthorizationUrl, doubanNativeGrantSchema, DoubanNativeProtocol, parseDoubanNativeCallback } from './audio-douban-native-protocol.ts'

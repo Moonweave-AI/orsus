@@ -9,7 +9,7 @@ description: "一个组织页面取代组织架构、成员与智能体和编制
 
 ## 变更
 
-`@moonweaveai/dsh-experimental-client-ui-org` 现在提供一个页面：**组织与智能体**（`org-chart`）。`workforce` 和 `org-residents` 面板已移除。页面没有招聘需求、组建、试用期、离职、复聘、团队模板或团队历史控件。[Workforce](../../../../packages/experimental/workforce/README.zh.md) 服务保留其记录和准入检查；本包无法继续处理待决的招聘需求或中断的离职。
+`@moonweaveai/cantilune-experimental-client-ui-org` 现在提供一个页面：**组织与智能体**（`org-chart`）。`workforce` 和 `org-residents` 面板已移除。页面没有招聘需求、组建、试用期、离职、复聘、团队模板或团队历史控件。[Workforce](../../../../packages/experimental/workforce/README.zh.md) 服务保留其记录和准入检查；本包无法继续处理待决的招聘需求或中断的离职。
 
 传输接口与包的变更：
 
@@ -22,8 +22,8 @@ description: "一个组织页面取代组织架构、成员与智能体和编制
 
 ## 迁移
 
-1. 在 `cordis.yml` 和补丁中，从 `@moonweaveai/dsh-experimental-client-ui-org` 条目删除 `orgChart` 和 `workforce` 键。保留 `spaceId`。
+1. 在 `cordis.yml` 和补丁中，从 `@moonweaveai/cantilune-experimental-client-ui-org` 条目删除 `orgChart` 和 `workforce` 键。保留 `spaceId`。
 2. 在 Remote 客户端中删除对已移除方法的调用。在 `orgChart` 团队和角色消息中发送和读取 `responsibility`。
-3. 替换对 `./workforce-types` 和 `./templates-types` 的导入；编制记录类型来自 `@moonweaveai/dsh-experimental-workforce`。
+3. 替换对 `./workforce-types` 和 `./templates-types` 的导入；编制记录类型来自 `@moonweaveai/cantilune-experimental-workforce`。
 4. 通过组织页面上的**邀请成员**邀请成员。
 5. 确认 Host 启动，侧边栏出现**组织与智能体**，其名册列出空间成员。参见[人员包参考](../../../../packages/experimental/client-ui-people/README.zh.md)。

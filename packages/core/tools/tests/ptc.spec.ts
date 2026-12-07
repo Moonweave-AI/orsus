@@ -1,26 +1,26 @@
-import { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
+import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
-import { createUserMessage, ToolCallId  } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import type { ToolSchema } from '@moonweaveai/dsh-llm'
-import { createScope } from '@moonweaveai/dsh-scope'
-import type { Scope } from '@moonweaveai/dsh-scope'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
-import ToolRuntime, { CodeRunFailedError, RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, defineContentToolFixture, defineTool } from '@moonweaveai/dsh-tools'
-import type { Config, JsonSchemaNode, PostToolDecision, ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
-import ApprovalService, { type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/dsh-user-approval'
-import type { SessionEventMap } from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjections from '@moonweaveai/dsh-session-projection'
+import { createUserMessage, ToolCallId  } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import type { ToolSchema } from '@moonweaveai/cantilune-llm'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import type { Scope } from '@moonweaveai/cantilune-scope'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
+import type { PtcRunRequest, PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import ToolRuntime, { CodeRunFailedError, RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, defineContentToolFixture, defineTool } from '@moonweaveai/cantilune-tools'
+import type { Config, JsonSchemaNode, PostToolDecision, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
+import ApprovalService, { type ApprovalOutcome, type ApprovalRequest } from '@moonweaveai/cantilune-user-approval'
+import type { SessionEventMap } from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjections from '@moonweaveai/cantilune-session-projection'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'order-probe': { kind: 'order-probe' } & ContextFormed
     'test': { kind: 'test' } & ContextFormed
@@ -39,7 +39,7 @@ const testToolSignal = new AbortController().signal
 
 /** A scriptable in-repo PtcRuntime: each test sets `behavior` to drive the bindings however it needs. */
 class FakeRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language: string
   readonly isolation = 'fake'
@@ -2169,7 +2169,7 @@ describe('per-agent presentation', () => {
   })
 
   it('inherits a STANDING preset scope\'s mode down the chain, agents beside it unaffected', async () => {
-    const { bindScopeParent } = await import('@moonweaveai/dsh-scope')
+    const { bindScopeParent } = await import('@moonweaveai/cantilune-scope')
     const { ctx, systemPrompt } = await setup({ mode: 'native' })
     const calls = registerEcho(ctx)
     // The preset's standing scope declares once; the agent only PARENTS to it

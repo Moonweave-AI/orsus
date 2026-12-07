@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Authorization from '@moonweaveai/dsh-authorization'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { LocalCredentialProvider } from '@moonweaveai/dsh-credentials-local'
+import Authorization from '@moonweaveai/cantilune-authorization'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { LocalCredentialProvider } from '@moonweaveai/cantilune-credentials-local'
 import PlatformAccount from '../src/index.ts'
 
 const CLIENT = { version: '0.1.0-test', locale: 'en-US', timezoneOffsetSeconds: 0 }

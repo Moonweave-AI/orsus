@@ -5,39 +5,39 @@
 /:
   en: 1c0a128f03c0c1ca
   zh: 9fb78eaa515d9d0c
-/moonweaveai-dsh-experimental-workspace-domain:
-  en: a1f52d82b3770a39
-  zh: 0c463a522bcdfa38
-/moonweaveai-dsh-experimental-workspace-domain/summary:
+/moonweaveai-cantilune-experimental-workspace-domain:
+  en: 6d7d10730390c71c
+  zh: 76c4cbe5a70424f8
+/moonweaveai-cantilune-experimental-workspace-domain/summary:
   en: 6602f430172c545b
   zh: 922aa04c2481460e
-/moonweaveai-dsh-experimental-workspace-domain/table-of-contents:
+/moonweaveai-cantilune-experimental-workspace-domain/table-of-contents:
   en: d152484eb41ac6b4
   zh: 97c8bce6f125b5b5
-/moonweaveai-dsh-experimental-workspace-domain/use-this-package:
+/moonweaveai-cantilune-experimental-workspace-domain/use-this-package:
   en: ba0930f61473f001
   zh: b26ec43424086591
-/moonweaveai-dsh-experimental-workspace-domain/use-this-package/service:
+/moonweaveai-cantilune-experimental-workspace-domain/use-this-package/service:
   en: 7f4ca8b623cd1e2b
   zh: d128b224bee8675e
-/moonweaveai-dsh-experimental-workspace-domain/use-this-package/remote:
+/moonweaveai-cantilune-experimental-workspace-domain/use-this-package/remote:
   en: aaf00bfa0cd7669a
   zh: 730ca0891faa5acb
-/moonweaveai-dsh-experimental-workspace-domain/understand-the-implementation:
+/moonweaveai-cantilune-experimental-workspace-domain/understand-the-implementation:
   en: e563936aeafd2b84
   zh: 31aca20076068010
-/moonweaveai-dsh-experimental-workspace-domain/further-exploration:
+/moonweaveai-cantilune-experimental-workspace-domain/further-exploration:
   en: 94945ee8823457e6
   zh: 80ba27e1675f708d
-/moonweaveai-dsh-experimental-workspace-domain/model-experience:
+/moonweaveai-cantilune-experimental-workspace-domain/model-experience:
   en: 71298482df77c972
   zh: e9556dd1b4332067
-/moonweaveai-dsh-experimental-workspace-domain/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-workspace-domain/model-experience/kv-cache-effect:
   en: 80587f35ac3de0d0
   zh: 1aea08b13845cf95
-/moonweaveai-dsh-experimental-workspace-domain/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-workspace-domain/known-limitations-and-deferred-work:
   en: 67e8b9f348b2a910
   zh: e86d7bc475b01d92
-/moonweaveai-dsh-experimental-workspace-domain/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-workspace-domain/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

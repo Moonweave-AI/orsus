@@ -1,13 +1,26 @@
 /**
- * Pure isomorphic entity reference URI codec (`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`),
+ * Pure isomorphic entity reference URI codec (`cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]`,
+ * with legacy `dsh://` read/parse compatibility),
  * lossless lexical scanner (ignoring fenced code blocks, inline code spans, and backslash escapes),
  * and shorthand prefix grammar. Zero Node or Cordis runtime dependencies so both Host and Client bundles
- * can import `@moonweaveai/dsh-entity-ref/types`.
- * @module @moonweaveai/dsh-entity-ref/types
+ * can import `@moonweaveai/cantilune-entity-ref/types`.
+ * @module @moonweaveai/cantilune-entity-ref/types
  */
 
 /** Canonical protocol scheme for Cantilune entity references. */
-export const ENTITY_URI_SCHEME = 'dsh://'
+export const ENTITY_URI_SCHEME = 'cantilune://'
+
+/** Legacy protocol scheme accepted on read/parse for backward compatibility. */
+export const LEGACY_ENTITY_URI_SCHEME = 'dsh://'
+
+const ACCEPTED_ENTITY_URI_SCHEMES = [ENTITY_URI_SCHEME, LEGACY_ENTITY_URI_SCHEME] as const
+
+function matchEntityUriScheme(raw: string): string | undefined {
+  for (const scheme of ACCEPTED_ENTITY_URI_SCHEMES) {
+    if (raw.startsWith(scheme)) return scheme
+  }
+  return undefined
+}
 
 /** Presentation tier inferred from how a reference appears in prose. */
 export type EntityRefDisplay = 'inline' | 'embed'
@@ -31,7 +44,7 @@ export interface EntityRef {
   readonly display: EntityRefDisplay
 }
 
-/** Parsed fields of a `dsh://<kind>/<id>[?space=...][#<anchor>]` URI. */
+/** Parsed fields of a `cantilune://<kind>/<id>[?space=...][#<anchor>]` (or legacy `dsh://`) URI. */
 export interface ParsedEntityUri {
   readonly kind: string
   readonly id: string
@@ -71,7 +84,7 @@ export interface EntityPrefixRule {
 
 /** Options controlling {@link scanEntityRefs} and {@link extractEntityRefs}. */
 export interface ScanEntityRefsOptions {
-  /** Shorthand prefix rules to evaluate alongside `dsh://`, Markdown links, and `[[...]]` wikilinks. */
+  /** Shorthand prefix rules to evaluate alongside `cantilune://` (and legacy `dsh://`), Markdown links, and `[[...]]` wikilinks. */
   readonly rules?: readonly EntityPrefixRule[]
   /** When false, skip shorthand prefix scanning and match only explicit URIs, links, and wikilinks. */
   readonly includeShorthand?: boolean
@@ -104,14 +117,14 @@ function safeDecode(value: string): string | undefined {
 }
 
 /**
- * Format a canonical `dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]` URI.
+ * Format a canonical `cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]` URI.
  * @param ref - entity kind, id, and optional space/anchor.
  * @returns canonical URI string.
  */
 export function formatEntityUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' | 'anchor'>): string {
   const kind = ref.kind.trim().toLowerCase()
   if (!KIND_RE.test(kind)) {
-    throw new Error(`Invalid entity kind '${ref.kind}' for dsh:// URI`)
+    throw new Error(`Invalid entity kind '${ref.kind}' for cantilune:// URI`)
   }
   const id = ref.id.trim()
   if (id === '') {
@@ -128,14 +141,15 @@ export function formatEntityUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' |
 }
 
 /**
- * Parse a `dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]` URI.
+ * Parse a `cantilune://<kind>/<id>[?space=<spaceId>][#<anchor>]` (or legacy `dsh://`) URI.
  * @param raw - candidate URI string.
  * @returns parsed components, or undefined when malformed.
  */
 export function parseEntityUri(raw: string): ParsedEntityUri | undefined {
   const trimmed = raw.trim()
-  if (!trimmed.startsWith(ENTITY_URI_SCHEME)) return undefined
-  const body = trimmed.slice(ENTITY_URI_SCHEME.length)
+  const scheme = matchEntityUriScheme(trimmed)
+  if (scheme === undefined) return undefined
+  const body = trimmed.slice(scheme.length)
   if (body === '') return undefined
 
   let main = body
@@ -187,7 +201,7 @@ export function parseEntityUri(raw: string): ParsedEntityUri | undefined {
 }
 
 /**
- * Whether a string is a valid `dsh://` entity URI.
+ * Whether a string is a valid `cantilune://` (or legacy `dsh://`) entity URI.
  * @param raw - candidate string.
  * @returns true when {@link parseEntityUri} succeeds.
  */
@@ -196,7 +210,7 @@ export function isEntityUri(raw: string): boolean {
 }
 
 /**
- * Format an entity reference as a standard Markdown link `[label](dsh://...)`.
+ * Format an entity reference as a standard Markdown link `[label](cantilune://...)`.
  * @param ref - reference fields and optional label.
  * @returns Markdown link string.
  */
@@ -332,8 +346,9 @@ function isStandaloneLine(source: string, start: number, end: number): boolean {
 }
 
 function trimTrailingPunctuation(raw: string): string {
+  const minLength = matchEntityUriScheme(raw)?.length ?? ENTITY_URI_SCHEME.length
   let end = raw.length
-  while (end > ENTITY_URI_SCHEME.length) {
+  while (end > minLength) {
     const last = raw[end - 1] ?? ''
     if (last === '.' || last === '!' || last === '?' || last === ':') {
       end -= 1
@@ -352,8 +367,9 @@ function overlaps(ranges: readonly { readonly start: number; readonly end: numbe
 }
 
 /**
- * Scan text for all entity references (`[label](dsh://...)`, bare `dsh://...`, `[[kind:id|label]]`, and
- * shorthand prefixes such as `CAN-42`) while ignoring fenced code blocks, inline code spans, and backslash escapes.
+ * Scan text for all entity references (`[label](cantilune://...)`, bare `cantilune://...`, legacy `dsh://...`,
+ * `[[kind:id|label]]`, and shorthand prefixes such as `CAN-42`) while ignoring fenced code blocks, inline code
+ * spans, and backslash escapes.
  * @param text - source Markdown or plain prose.
  * @param options - optional custom prefix rules and shorthand toggle.
  * @returns non-overlapping matches sorted in ascending document order.
@@ -364,8 +380,8 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
   const excluded: { readonly start: number; readonly end: number }[] = []
   const segments = collectProseSegments(text)
 
-  // Pass 1: Markdown links `[label](dsh://...)` and embed links `![label](dsh://...)`
-  const mdLinkRe = /(!?)\[([^\]\n]*)\]\((dsh:\/\/[^)\s]+)\)/gu
+  // Pass 1: Markdown links `[label](cantilune://...)` / `[label](dsh://...)` and embed links
+  const mdLinkRe = /(!?)\[([^\]\n]*)\]\(((?:cantilune|dsh):\/\/[^)\s]+)\)/gu
   for (const seg of segments) {
     mdLinkRe.lastIndex = 0
     for (let m = mdLinkRe.exec(seg.text); m !== null; m = mdLinkRe.exec(seg.text)) {
@@ -399,7 +415,7 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
     }
   }
 
-  // Pass 2: Wikilinks `[[kind:id|label]]`, `[[dsh://...|label]]`, and `![[...]]`
+  // Pass 2: Wikilinks `[[kind:id|label]]`, `[[cantilune://...|label]]`, `[[dsh://...|label]]`, and `![[...]]`
   const wikiRe = /(!?)\[\[([^\]\n]+)\]\]/gu
   for (const seg of segments) {
     wikiRe.lastIndex = 0
@@ -418,7 +434,7 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
       const labelPart = pipeIdx >= 0 ? inner.slice(pipeIdx + 1).trim() : undefined
 
       let ref: EntityRef | undefined
-      if (targetPart.startsWith(ENTITY_URI_SCHEME)) {
+      if (matchEntityUriScheme(targetPart) !== undefined) {
         const parsed = parseEntityUri(targetPart)
         if (parsed !== undefined) {
           ref = {
@@ -448,18 +464,26 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
     }
   }
 
-  // Pass 3: Bare `dsh://...` URIs
+  // Pass 3: Bare `cantilune://...` and legacy `dsh://...` URIs
   for (const seg of segments) {
     let searchFrom = 0
     for (;;) {
-      const idx = seg.text.indexOf(ENTITY_URI_SCHEME, searchFrom)
-      if (idx < 0) break
-      let cursor = idx + ENTITY_URI_SCHEME.length
+      let idx = -1
+      let matchedScheme: string | undefined
+      for (const scheme of ACCEPTED_ENTITY_URI_SCHEMES) {
+        const found = seg.text.indexOf(scheme, searchFrom)
+        if (found >= 0 && (idx < 0 || found < idx)) {
+          idx = found
+          matchedScheme = scheme
+        }
+      }
+      if (idx < 0 || matchedScheme === undefined) break
+      let cursor = idx + matchedScheme.length
       while (cursor < seg.text.length && !URI_TAIL_STOP_CHARS.has(seg.text[cursor] ?? '')) cursor += 1
       const candidate = trimTrailingPunctuation(seg.text.slice(idx, cursor))
       const start = seg.start + idx
       const end = start + candidate.length
-      searchFrom = idx + Math.max(candidate.length, ENTITY_URI_SCHEME.length)
+      searchFrom = idx + Math.max(candidate.length, matchedScheme.length)
       if (isEscaped(text, start) || overlaps(matches, start, end) || overlaps(excluded, start, end)) continue
       const parsed = parseEntityUri(candidate)
       if (parsed === undefined) continue

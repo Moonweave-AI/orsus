@@ -3,7 +3,7 @@ description: "Enable machine translation of displayed reasoning from the Plugins
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-experimental-cot-translation-bundle
+# @moonweaveai/cantilune-experimental-cot-translation-bundle
 
 English | [中文](README.zh.md)
 

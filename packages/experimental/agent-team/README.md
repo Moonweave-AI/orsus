@@ -3,7 +3,7 @@ description: "Run named teammates with direct inbox messages and a durable share
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-agent-team
+# @moonweaveai/cantilune-experimental-agent-team
 
 English | [中文](README.zh.md)
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Add this package when one agent needs named helpers in a shared working directory, direct peer messages, and durable roster and task state. Mount it with `@moonweaveai/dsh-experimental-tool-agent-team` to expose the model tools.
+Add this package when one agent needs named helpers in a shared working directory, direct peer messages, and durable roster and task state. Mount it with `@moonweaveai/cantilune-experimental-tool-agent-team` to expose the model tools.
 
 ### When to choose it
 
@@ -39,9 +39,9 @@ The smallest addition to an existing composition is durable session storage plus
 
 ```yaml
 # smallest team setup — durable storage plus both Team packages
-- name: '@moonweaveai/dsh-session-persistence-jsonl'
-- name: '@moonweaveai/dsh-experimental-agent-team'
-- name: '@moonweaveai/dsh-experimental-tool-agent-team'
+- name: '@moonweaveai/cantilune-session-persistence-jsonl'
+- name: '@moonweaveai/cantilune-experimental-agent-team'
+- name: '@moonweaveai/cantilune-experimental-tool-agent-team'
 ```
 
 With the tools installed, the model does the rest on request — for example, "create a teammate named reviewer to check the diff", then "send reviewer the change summary". All limits are optional and validated at startup:
@@ -185,7 +185,7 @@ Each peer message is a user-role message prefixed with its sender name, followed
 
 #### Token effect
 
-Each peer delivery adds the sender prefix plus message content to the target history. Task and roster mutations add no model tokens; their model-facing representation belongs to `@moonweaveai/dsh-experimental-tool-agent-team` results.
+Each peer delivery adds the sender prefix plus message content to the target history. Task and roster mutations add no model tokens; their model-facing representation belongs to `@moonweaveai/cantilune-experimental-tool-agent-team` results.
 
 #### KV Cache effect
 

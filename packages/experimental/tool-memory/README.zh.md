@@ -3,7 +3,7 @@ description: "三个模型工具，让 resident 在自己的长期记忆中召�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-memory
+# @moonweaveai/cantilune-experimental-tool-memory
 
 [English](README.md) | 中文
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-memory
-  name: '@moonweaveai/dsh-experimental-tool-memory'
+  name: '@moonweaveai/cantilune-experimental-tool-memory'
   config:
     defaultRecallLimit: 8
     maxRecallLimit: 25

@@ -5,69 +5,69 @@
 /:
   en: 912430917042f05d
   zh: cc5f981884724309
-/moonweaveai-dsh-experimental-objectives:
-  en: 45152c73fbb17ede
-  zh: 73a3eca2e29c94d7
-/moonweaveai-dsh-experimental-objectives/summary:
+/moonweaveai-cantilune-experimental-objectives:
+  en: 22a9b2e5f38f14f5
+  zh: fdc0c3016dbaf0ba
+/moonweaveai-cantilune-experimental-objectives/summary:
   en: 037c1c1ce0a04625
   zh: 90e1d0d05444d76a
-/moonweaveai-dsh-experimental-objectives/table-of-contents:
+/moonweaveai-cantilune-experimental-objectives/table-of-contents:
   en: b563e4ec4727d0de
   zh: f009bdd6b0122ac6
-/moonweaveai-dsh-experimental-objectives/use-this-package:
+/moonweaveai-cantilune-experimental-objectives/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-objectives/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-objectives/use-this-package/when-to-choose-it:
   en: 542057b5c21846ee
   zh: 7379224363ab9e0c
-/moonweaveai-dsh-experimental-objectives/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-objectives/use-this-package/minimal-configuration:
   en: b4649a206e142dd5
   zh: a496c823bf2bb4b1
-/moonweaveai-dsh-experimental-objectives/use-this-package/using-the-service:
+/moonweaveai-cantilune-experimental-objectives/use-this-package/using-the-service:
   en: 70c098fa47a78fc8
   zh: 54784162048822a8
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/progress:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/progress:
   en: 5f82070c7e4d5787
   zh: 6f3ead76b7493363
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/key-result-states:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/key-result-states:
   en: 0703ca52f76afc36
   zh: 56c8af11321cdf61
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/refresh:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/refresh:
   en: 124db618af14df1e
   zh: 23f27775f5a15b65
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/authority:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/authority:
   en: 08831fee2f78e57c
   zh: b1ff06d87a09eae9
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/tree:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/tree:
   en: 93d89728d0f4ef47
   zh: fd3ae77b9a61449c
-/moonweaveai-dsh-experimental-objectives/understand-the-implementation/storage:
+/moonweaveai-cantilune-experimental-objectives/understand-the-implementation/storage:
   en: a0762914221ad0f0
   zh: 27ea126bd0713f55
-/moonweaveai-dsh-experimental-objectives/further-exploration:
+/moonweaveai-cantilune-experimental-objectives/further-exploration:
   en: 9701afc6a971b580
   zh: ec5dc817cad4bb51
-/moonweaveai-dsh-experimental-objectives/model-experience:
+/moonweaveai-cantilune-experimental-objectives/model-experience:
   en: 215e7ba838619b7b
   zh: 8333052b1b1bd5af
-/moonweaveai-dsh-experimental-objectives/model-experience/objective-records:
+/moonweaveai-cantilune-experimental-objectives/model-experience/objective-records:
   en: 38620258c1613a3d
   zh: 29b69885bd2f5c99
-/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/what-the-model-sees:
+/moonweaveai-cantilune-experimental-objectives/model-experience/objective-records/what-the-model-sees:
   en: a80044b2cbac262b
   zh: 37fbd16b41db7840
-/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/token-effect:
+/moonweaveai-cantilune-experimental-objectives/model-experience/objective-records/token-effect:
   en: dda8bae18a78d921
   zh: cca39d52ec453cf4
-/moonweaveai-dsh-experimental-objectives/model-experience/objective-records/kv-cache-effect:
+/moonweaveai-cantilune-experimental-objectives/model-experience/objective-records/kv-cache-effect:
   en: f06032f39391cc3e
   zh: cbcfb58421ffe702
-/moonweaveai-dsh-experimental-objectives/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-objectives/known-limitations-and-deferred-work:
   en: 28fe8c1610084356
   zh: 140b6a7adb870ff0
-/moonweaveai-dsh-experimental-objectives/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-objectives/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

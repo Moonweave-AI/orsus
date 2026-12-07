@@ -1,7 +1,7 @@
 /**
  * Built-in renderer command lines, limits, and option defaults. They apply only through
  * `resolveSettings()` in `./config.ts`; every value can be replaced from `cordis.yml`.
- * @module @moonweaveai/dsh-experimental-render/defaults
+ * @module @moonweaveai/cantilune-experimental-render/defaults
  */
 
 import type { LookSettings, RenderCommandTemplate, RenderDefaults, RenderKind, RenderLimits, RendererSpec } from './types.ts'

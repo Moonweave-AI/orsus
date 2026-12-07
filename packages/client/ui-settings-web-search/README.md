@@ -3,7 +3,7 @@ description: "The SearXNG web-search settings page on the dsh web client's Plugi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-settings-web-search
+# @moonweaveai/cantilune-client-ui-settings-web-search
 
 English | [中文](README.zh.md)
 

@@ -1,9 +1,9 @@
 /**
  * Typed failures raised by the budget ledger.
- * @module @moonweaveai/dsh-experimental-budget/errors
+ * @module @moonweaveai/cantilune-experimental-budget/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable failure codes for the budget ledger.

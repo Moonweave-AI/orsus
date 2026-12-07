@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sandbox-remote-helper",
+  "name": "@moonweaveai/cantilune-sandbox-remote-helper",
   "description": "Remote POSIX sandbox argv provider over a named remote-helper connection",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,8 +28,8 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*"
+    "@moonweaveai/cantilune-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-remote-helper": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*"
+    "@moonweaveai/cantilune-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*"
   }
 }

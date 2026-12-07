@@ -5,7 +5,7 @@
  *
  * Nothing here imports `undici`, so the module stays loadable in the browser-worker runtime that
  * evaluates `dsh-web-fetch-http` without a Node transport.
- * @module @moonweaveai/dsh-http-proxy/policy
+ * @module @moonweaveai/cantilune-http-proxy/policy
  */
 
 /**

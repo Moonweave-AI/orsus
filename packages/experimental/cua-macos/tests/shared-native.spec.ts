@@ -4,9 +4,9 @@ import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs
 import { createServer, Socket } from 'node:net'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { NativeClientConfig } from '@moonweaveai/dsh-cua/native-client'
+import type { NativeClientConfig } from '@moonweaveai/cantilune-cua/native-client'
 import { createSharedNativeChannel, type NativeChannel } from '../src/shared-native.ts'
 
 const runtime = vi.hoisted(() => ({ source: '', directory: '', foreignOwner: false }))

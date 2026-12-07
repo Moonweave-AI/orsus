@@ -2,4 +2,4 @@
 # OpenTelemetry trace incident analyzer, safety classifier, bundled skills, and role/duty templates).
 - insert:
     - id: pack-systems
-      name: '@moonweaveai/dsh-experimental-pack-systems'
+      name: '@moonweaveai/cantilune-experimental-pack-systems'

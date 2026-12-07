@@ -3,7 +3,7 @@ description: "面向需要跨调用终端状态的 agent（智能体）的 6 个
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-terminal
+# @moonweaveai/cantilune-tool-terminal
 
 [English](README.md) | 中文
 
@@ -43,12 +43,12 @@ kind: "package-reference"
 ### 组合方式
 
 ```yaml
-- name: '@moonweaveai/dsh-terminal'
-- name: '@moonweaveai/dsh-terminal-bash'
-- name: '@moonweaveai/dsh-tool-terminal'
+- name: '@moonweaveai/cantilune-terminal'
+- name: '@moonweaveai/cantilune-terminal-bash'
+- name: '@moonweaveai/cantilune-tool-terminal'
 ```
 
-工具需要 `ctx.terminals`——必须挂载一个后端——以及用于指引章节的系统提示词服务。后台发送还额外要求任务服务及其面向模型的控制器（`@moonweaveai/dsh-tool-jobs`）。
+工具需要 `ctx.terminals`——必须挂载一个后端——以及用于指引章节的系统提示词服务。后台发送还额外要求任务服务及其面向模型的控制器（`@moonweaveai/cantilune-tool-jobs`）。
 
 ### 配置
 
@@ -173,7 +173,7 @@ spawn 返回 id 与有界启动输出。发送与读取返回有界终端文本�
 这些限制说明缺失的面向模型接口面。它们是当前包约束，不是任务积压。
 
 - **没有 TUI 或按键序列接口面**——具名按键序列、全屏 TUI 交互、BEL、调整大小与自动启动均未出现在任何 schema 中。
-- **后台模式要求任务接口面**——`run_in_background` 同时需要 `@moonweaveai/dsh-jobs` 及其面向模型的控制器（`@moonweaveai/dsh-tool-jobs`）；缺少时会拒绝该参数。
+- **后台模式要求任务接口面**——`run_in_background` 同时需要 `@moonweaveai/cantilune-jobs` 及其面向模型的控制器（`@moonweaveai/cantilune-tool-jobs`）；缺少时会拒绝该参数。
 
 <a id="dev-note"></a>
 ### 开发备注

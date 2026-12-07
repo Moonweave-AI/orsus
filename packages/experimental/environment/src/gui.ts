@@ -1,10 +1,10 @@
 /**
  * On-demand services of an environment (the display, VNC, and Chromium of `env-gui`): they start on
  * first use through the environment's own process service and stop after `guiIdleStopMinutes` without activity.
- * @module @moonweaveai/dsh-experimental-environment/gui
+ * @module @moonweaveai/cantilune-experimental-environment/gui
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import { abortErrorOf } from './capacity.ts'
 import { EnvironmentError } from './errors.ts'
 import type { EnvironmentLease, EnvironmentProcessLauncherResolver } from './host-types.ts'

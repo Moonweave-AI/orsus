@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-telemetry-otel",
+  "name": "@moonweaveai/cantilune-session-telemetry-otel",
   "description": "Feedback-authorized Session logs over byte-bounded OpenTelemetry HTTP requests",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -33,32 +33,32 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
-    "@moonweaveai/dsh-command-feedback": "workspace:*",
-    "@moonweaveai/dsh-message-feedback": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-telemetry": "workspace:*",
-    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/cantilune-command-feedback": "workspace:*",
+    "@moonweaveai/cantilune-message-feedback": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-telemetry": "workspace:*",
+    "@moonweaveai/cantilune-anonymous-user-id": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-otel": "workspace:*"
+    "@moonweaveai/cantilune-otel": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-logger-console": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-bash-local": "workspace:*",
-    "@moonweaveai/dsh-command-feedback": "workspace:*",
-    "@moonweaveai/dsh-message-feedback": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-checkpoint-policy": "workspace:*",
-    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
-    "@moonweaveai/dsh-session-telemetry": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
-    "@moonweaveai/dsh-anonymous-user-id": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-bash-local": "workspace:*",
+    "@moonweaveai/cantilune-command-feedback": "workspace:*",
+    "@moonweaveai/cantilune-message-feedback": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-checkpoint-policy": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/cantilune-session-telemetry": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-anonymous-user-id": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-http-proxy": "workspace:*",
-    "@moonweaveai/dsh-otel": "workspace:*"
+    "@moonweaveai/cantilune-http-proxy": "workspace:*",
+    "@moonweaveai/cantilune-otel": "workspace:*"
   }
 }

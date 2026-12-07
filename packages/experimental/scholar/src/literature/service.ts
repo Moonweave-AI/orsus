@@ -1,13 +1,13 @@
 /**
  * The literature funnel service: watch polling, scoring, notification, digest, extraction, and indexing.
- * @module @moonweaveai/dsh-experimental-scholar/literature/service
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/service
  */
 
-import { ContentHash, EvidenceActorId, type ClaimId, type EvidenceService, type SourceInput } from '@moonweaveai/dsh-experimental-evidence'
-import type { InterventionService } from '@moonweaveai/dsh-experimental-intervention'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { UserModelService } from '@moonweaveai/dsh-experimental-user-model'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { ContentHash, EvidenceActorId, type ClaimId, type EvidenceService, type SourceInput } from '@moonweaveai/cantilune-experimental-evidence'
+import type { InterventionService } from '@moonweaveai/cantilune-experimental-intervention'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { UserModelService } from '@moonweaveai/cantilune-experimental-user-model'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { normalizeWatchSpec, watchIdFor, type LiteratureSpec } from './config.ts'
 import type { LiteratureDatabase } from './database.ts'
 import { LiteratureError, failureCode } from './errors.ts'

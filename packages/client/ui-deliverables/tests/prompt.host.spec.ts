@@ -3,8 +3,8 @@
 import { readFile } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { apply, inject } from '../src/index.ts'
 
 let ctx: Context | undefined

@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import Sessions, { SessionId } from '@moonweaveai/dsh-session'
-import SandboxPolicy, { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjections from '@moonweaveai/dsh-session-projection'
+import Sessions, { SessionId } from '@moonweaveai/cantilune-session'
+import SandboxPolicy, { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjections from '@moonweaveai/cantilune-session-projection'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { PtcCalls } from '../src/ptc-calls.ts'
 

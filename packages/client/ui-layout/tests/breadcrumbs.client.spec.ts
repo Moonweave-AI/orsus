@@ -1,4 +1,4 @@
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { expect, it, vi } from 'vitest'
 import { BreadcrumbRegistry, type Crumb } from '../src/client/breadcrumbs.ts'
 import type { MainPanelId, PanelInfo } from '../src/client/service.ts'

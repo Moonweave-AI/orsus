@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { JobId, JobRegistry } from '@moonweaveai/dsh-jobs'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { JobId, JobRegistry } from '@moonweaveai/cantilune-jobs'
 import type {
   JobContentBlock, JobEvent, JobEventFilter, JobEventListener, JobHooks, JobOutcome,
   JobOutputSource, JobOutputRead, JobRead, JobSpec, JobView,
-} from '@moonweaveai/dsh-jobs'
+} from '@moonweaveai/cantilune-jobs'
 
 /** Compile-time probe: does `Shape` carry a `Key` member? */
 type HasKey<Shape, Key extends string> = Key extends keyof Shape ? true : false
@@ -13,7 +13,7 @@ type HasKey<Shape, Key extends string> = Key extends keyof Shape ? true : false
 /**
  * Minimal concrete registry: one canned row. The Service Definition owns the
  * contract only (ids, caller-scoped operations, the event stream); the registry
- * behavior suite lives with `@moonweaveai/dsh-jobs-local`.
+ * behavior suite lives with `@moonweaveai/cantilune-jobs-local`.
  */
 class StubJobRegistry extends JobRegistry {
   readonly subscriptions: { filter: JobEventFilter; listener: JobEventListener }[] = []
@@ -148,7 +148,7 @@ describe('JobRegistry seam', () => {
   it('mounting the abstract seam directly fails loudly at load (stale-composition fence)', async () => {
     const ctx = new Context()
     await expect(ctx.plugin(JobRegistry as typeof StubJobRegistry))
-      .rejects.toThrow(/abstract job registry seam; load an implementation such as @moonweaveai\/dsh-jobs-local/)
+      .rejects.toThrow(/abstract job registry seam; load an implementation such as @moonweaveai\/cantilune-jobs-local/)
   })
 
   it('allows JobOutcome and JobRead to carry optional multimodal ContentBlock arrays while keeping text-only jobs valid', () => {

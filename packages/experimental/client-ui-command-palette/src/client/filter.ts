@@ -1,6 +1,6 @@
 /** Query parsing, section filtering, and ranking for the command palette. */
 
-import { rankByName } from '@moonweaveai/dsh-client-ui-primitives'
+import { rankByName } from '@moonweaveai/cantilune-client-ui-primitives'
 import { PALETTE_SECTIONS } from './types.ts'
 import type { PaletteFilter, PaletteItem, PaletteSection } from './types.ts'
 

@@ -12,8 +12,8 @@ describe('seed-work-demo', () => {
   it('requires an isolated --home and refuses the default home', () => {
     expect(() => homeFromArgs([])).toThrow('--home')
     expect(() => homeFromArgs(['--home', ''])).toThrow('--home')
-    expect(() => homeFromArgs(['--home', '/tmp/default/.dsh'], '/tmp/default/.dsh')).toThrow('default home')
-    expect(homeFromArgs(['--home', '/tmp/work-demo'], '/tmp/default/.dsh')).toBe('/tmp/work-demo')
+    expect(() => homeFromArgs(['--home', '/tmp/default/.cantilune'], '/tmp/default/.cantilune')).toThrow('default home')
+    expect(homeFromArgs(['--home', '/tmp/work-demo'], '/tmp/default/.cantilune')).toBe('/tmp/work-demo')
   })
 
   it('orders projects before their tasks and shifts days from today', () => {

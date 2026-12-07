@@ -10,14 +10,14 @@ import {
   type SessionHeader,
   type SessionLogOffset as SessionLogOffsetType,
   type SessionSeq as SessionSeqType,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 import {
   eventLines, generationLogFilename, projectKey, toHeaderLine,
-} from '@moonweaveai/dsh-session-persistence-jsonl/src/format.ts'
-import { projectionCacheDomainSpec } from '@moonweaveai/dsh-session-projection-cache'
-import { scheduleDomain } from '@moonweaveai/dsh-schedule'
-import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/dsh-subagent'
-import { SUBAGENT_CATALOG_VERSION } from '@moonweaveai/dsh-subagent/src/catalog.ts'
+} from '@moonweaveai/cantilune-session-persistence-jsonl/src/format.ts'
+import { projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
+import { scheduleDomain } from '@moonweaveai/cantilune-schedule'
+import { snapshotSubagentDescriptor, SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
+import { SUBAGENT_CATALOG_VERSION } from '@moonweaveai/cantilune-subagent/src/catalog.ts'
 
 /** Root copied by the preview image's repository adapter. */
 export const VFS_EXAMPLE_ROOT = fileURLToPath(new URL('./fixtures/vfs-example', import.meta.url))

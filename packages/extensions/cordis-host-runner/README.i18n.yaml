@@ -5,66 +5,66 @@
 /:
   en: ac7eacf5f9b1e727
   zh: 61461cb68f91fcce
-/moonweaveai-dsh-cordis-host-runner:
-  en: ada5256629b258e9
-  zh: 815ddd2ed0caf968
-/moonweaveai-dsh-cordis-host-runner/summary:
+/moonweaveai-cantilune-cordis-host-runner:
+  en: 7812f49ea39f54fe
+  zh: f5d7c24f3350a6f8
+/moonweaveai-cantilune-cordis-host-runner/summary:
   en: 8ff708e868c265c4
   zh: 9b727e6b7a15fa64
-/moonweaveai-dsh-cordis-host-runner/table-of-contents:
+/moonweaveai-cantilune-cordis-host-runner/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-cordis-host-runner/use-this-package:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package:
   en: bdaba8036acf80c9
   zh: 2dd8f972c3023a8a
-/moonweaveai-dsh-cordis-host-runner/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package/minimal-configuration:
   en: d120c0bc499aad24
   zh: d9d8d361da1bfd41
-/moonweaveai-dsh-cordis-host-runner/use-this-package/client-inspection:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package/client-inspection:
   en: b4a2fe9e7aa9dee7
   zh: 56f55558809970da
-/moonweaveai-dsh-cordis-host-runner/use-this-package/what-a-run-does:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package/what-a-run-does:
   en: a3c86c081974a710
   zh: 180e1b7824c070d4
-/moonweaveai-dsh-cordis-host-runner/use-this-package/what-happens-to-definitions:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package/what-happens-to-definitions:
   en: d1a8777f171d22bb
   zh: 7f6aa4c2680557b1
-/moonweaveai-dsh-cordis-host-runner/use-this-package/trust-stance:
+/moonweaveai-cantilune-cordis-host-runner/use-this-package/trust-stance:
   en: af859a1591c02386
   zh: 46d3c82713fa9055
-/moonweaveai-dsh-cordis-host-runner/understand-the-implementation:
+/moonweaveai-cantilune-cordis-host-runner/understand-the-implementation:
   en: b0a536c0d00cbdb8
   zh: 08e5d813aa6a612a
-/moonweaveai-dsh-cordis-host-runner/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-cordis-host-runner/understand-the-implementation/design-philosophy:
   en: 2193b1c446b388fc
   zh: 6173e0e3e2df6812
-/moonweaveai-dsh-cordis-host-runner/understand-the-implementation/source-map:
+/moonweaveai-cantilune-cordis-host-runner/understand-the-implementation/source-map:
   en: f567eacc1072b96c
   zh: 7f50499d9740f802
-/moonweaveai-dsh-cordis-host-runner/understand-the-implementation/how-a-run-flows:
-  en: 2d2fc15190c09f64
-  zh: 8347bc05027f862a
-/moonweaveai-dsh-cordis-host-runner/further-exploration:
+/moonweaveai-cantilune-cordis-host-runner/understand-the-implementation/how-a-run-flows:
+  en: 39c9795ee43acc6b
+  zh: f6e9d38d2dec9697
+/moonweaveai-cantilune-cordis-host-runner/further-exploration:
   en: da60ff529d54f059
   zh: 1b635ea5628a6bed
-/moonweaveai-dsh-cordis-host-runner/model-experience:
+/moonweaveai-cantilune-cordis-host-runner/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session:
+/moonweaveai-cantilune-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session:
   en: f53130bb645f50df
   zh: 603361c566527789
-/moonweaveai-dsh-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/what-the-model-sees:
+/moonweaveai-cantilune-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/what-the-model-sees:
   en: 743dbef78fa3a8ad
   zh: 2aa4e404e908cf22
-/moonweaveai-dsh-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/token-effect:
+/moonweaveai-cantilune-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/token-effect:
   en: c7ef63dd8179a97e
   zh: e66545088d00956a
-/moonweaveai-dsh-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/kv-cache-effect:
+/moonweaveai-cantilune-cordis-host-runner/model-experience/run-outcomes-refusals-and-diagnostics-relayed-to-the-owning-session/kv-cache-effect:
   en: bbc4338c3035757a
   zh: f51f4848786d5606
-/moonweaveai-dsh-cordis-host-runner/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-cordis-host-runner/known-limitations-and-deferred-work:
   en: 1f10688ae249a077
   zh: ab2ff597e1769b81
-/moonweaveai-dsh-cordis-host-runner/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-cordis-host-runner/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

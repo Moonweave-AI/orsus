@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { realpathNormalize, WorkspaceId } from '@moonweaveai/dsh-workspace'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { realpathNormalize, WorkspaceId } from '@moonweaveai/cantilune-workspace'
 import { bindReplyRuntime, type ReplyAgents, type ReplySessions } from '../src/session-reply.ts'
 
 const resources: { root: string; ctx: Context }[] = []

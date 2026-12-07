@@ -1,18 +1,18 @@
 /** Registers the target-neutral Conversation assembly, shell, input, and docks. */
-import type {} from '@moonweaveai/dsh-client-product-analytics/client'
+import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { ISessions, SessionBinding } from '@moonweaveai/dsh-api-session-controller/client'
-import { IconPaperclipOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { createSnapshotStore, type BoundActions } from '@moonweaveai/dsh-client-store'
-import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ISessions, SessionBinding } from '@moonweaveai/cantilune-api-session-controller/client'
+import { IconPaperclipOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { createSnapshotStore, type BoundActions } from '@moonweaveai/cantilune-client-store'
+import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 // Type-only service and declaration merges used by this assembly.
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import type { ShortcutCommandId, ShortcutFixedCommand } from '@moonweaveai/dsh-client-shortcuts/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { ShortcutCommandId, ShortcutFixedCommand } from '@moonweaveai/cantilune-client-shortcuts/client'
 import { UiConversation } from './conversation/assembly.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
@@ -25,8 +25,8 @@ import type {
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
 import { countSavedConversationDrafts, createConversationStore, readConversationViewPreference } from './stores.ts'
-import { formatFileMention } from '@moonweaveai/dsh-file-reference/grammar'
-import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
+import { formatFileMention } from '@moonweaveai/cantilune-file-reference/grammar'
+import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/cantilune-util-workspace-path'
 import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
@@ -48,7 +48,7 @@ import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
 import { en, NS, zh, type ConversationKey } from './locales.ts'
 import { CONVERSATION_SETTINGS_NAMESPACE, type ConversationSettings } from '../submission-settings.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Conversation shell, composer, queue, and dock copy. */
     conversation: ConversationKey
@@ -185,7 +185,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   })
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
-  if (typeof window !== 'undefined' && window.location.origin === 'dsh-app://app') {
+  if (typeof window !== 'undefined' && window.location.origin === 'cantilune-app://app') {
     const documentWindow = window as Window & { dshConversationDraftCount?: () => number }
     ctx.effect(() => {
       documentWindow.dshConversationDraftCount = countSavedConversationDrafts

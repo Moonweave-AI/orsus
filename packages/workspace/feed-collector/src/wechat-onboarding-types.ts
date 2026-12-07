@@ -1,5 +1,5 @@
 /** Owner-safe discovery and authorization for the bundled local WeChat article provider. */
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Opaque candidate from one current OS-account discovery; local paths never cross the UI API. */
 export type WechatSetupCandidateId = Branded<'WechatSetupCandidateId'>

@@ -1,7 +1,7 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { DisclosureRow, IconThinkOutlineRegular, TextShimmer } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { DisclosureRow, IconThinkOutlineRegular, TextShimmer } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts'
 import a11yCss from './accessibility.module.css'
 import css from './ReasoningRow.module.css'

@@ -1,7 +1,7 @@
 /** Map a Space failure during form submission to a remote error. */
 
-import type { SpaceStateError } from '@moonweaveai/dsh-space'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import type { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 
 /**
  * Translate a Space refusal into a form error.

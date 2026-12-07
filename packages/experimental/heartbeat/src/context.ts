@@ -1,10 +1,10 @@
 /**
  * Light context of a tick: checklist, agenda, working notes, and a compiled memory bundle; never the charter history.
- * @module @moonweaveai/dsh-experimental-heartbeat/context
+ * @module @moonweaveai/cantilune-experimental-heartbeat/context
  */
 
-import type { AgendaItem } from '@moonweaveai/dsh-experimental-duty'
-import type { MemoryBundle } from '@moonweaveai/dsh-experimental-memory'
+import type { AgendaItem } from '@moonweaveai/cantilune-experimental-duty'
+import type { MemoryBundle } from '@moonweaveai/cantilune-experimental-memory'
 import { AGENDA_CLASSES, NOTHING_TO_REPORT, type AgendaClass } from './ids.ts'
 import type { AgendaCounts, HeartbeatSpec } from './types.ts'
 

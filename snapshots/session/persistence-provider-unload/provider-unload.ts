@@ -1,8 +1,8 @@
 /** Persist an injected consumer's final event during provider-only unload. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
+import type { Session } from '@moonweaveai/cantilune-session'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/dsh-tool-todo'
+import type {} from '@moonweaveai/cantilune-tool-todo'
 import { scheduler } from 'node:timers/promises'
 
 export const name = 'snapshot-persistence-provider-unload'

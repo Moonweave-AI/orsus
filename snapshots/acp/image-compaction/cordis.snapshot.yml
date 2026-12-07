@@ -3,28 +3,28 @@
 # so the strict read_image gate accepts the route and the tool result carries
 # the durable image block.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: acp
-  name: '@moonweaveai/dsh-acp'
+  name: '@moonweaveai/cantilune-acp'
   config:
     provider: deepseek-official
     model: deepseek-v4-flash-vision-exp
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js process.env.DSH_SNAPSHOT_SESSIONS_ROOT ?? './.sessions'
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -33,7 +33,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -66,14 +66,14 @@
                 imageRequestTokens: 384
 
 - id: attachment-local
-  name: '@moonweaveai/dsh-attachment-local'
+  name: '@moonweaveai/cantilune-attachment-local'
 
 # Tight automatic compaction budget sized to the route-priced visual tokens of
 # the scenario's inline images: the text-only history stays under the
 # threshold, so a triggered compaction proves the routed model's image pricing
 # drove the pressure decision.
 - id: compaction-basic
-  name: '@moonweaveai/dsh-compaction-basic'
+  name: '@moonweaveai/cantilune-compaction-basic'
   config:
     headroomTokens: 0
     maxTokens: 8192

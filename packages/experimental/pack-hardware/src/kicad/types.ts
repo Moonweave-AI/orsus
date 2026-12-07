@@ -1,6 +1,6 @@
 /**
  * Data types for KiCad ERC/DRC reports, Gerber fabrication layer validation, and BOM consistency checks.
- * @module @moonweaveai/dsh-experimental-pack-hardware/kicad/types
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/kicad/types
  */
 
 /** Report category produced by KiCad CLI. */

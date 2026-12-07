@@ -1,10 +1,10 @@
 /**
  * Branded identifiers, content addresses, and tuple vocabulary of the evidence ledger.
- * @module @moonweaveai/dsh-experimental-evidence/ids
+ * @module @moonweaveai/cantilune-experimental-evidence/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Content address of one claim: the digest of its kind and text. */
 export type ClaimId = Branded<'ClaimId'>

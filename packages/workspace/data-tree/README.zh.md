@@ -3,7 +3,7 @@ description: "通过稳定引用浏览权威来源、保留精确证据，并协
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-data-tree
+# @moonweaveai/cantilune-data-tree
 
 [English](README.md) | 中文
 

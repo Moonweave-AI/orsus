@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { wechatProcessIdentity } from './live-process.ts'
-import { resolveExampleLaunch } from '@moonweaveai/dsh-loader-smoke'
+import { resolveExampleLaunch } from '@moonweaveai/cantilune-loader-smoke'
 
 const enabled = process.env.CANTILUNE_MESSAGE_PROFILE_LIVE_TEST === '1'
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -43,10 +43,10 @@ it.skipIf(!enabled)('restarts the complete dsh process with continuous WeChat ca
     const bundle = join(profile, 'node_modules/capture-validation-bundle')
     await mkdir(bundle, { recursive: true })
     const dependencies = {
-      '@moonweaveai/dsh-subprocess-local': join(repo, 'packages/subprocess/subprocess-local'),
-      '@moonweaveai/dsh-system-prompt': join(repo, 'packages/core/system-prompt'),
-      '@moonweaveai/dsh-tools': join(repo, 'packages/core/tools'),
-      '@moonweaveai/dsh-experimental-messages': join(repo, 'packages/experimental/messages'),
+      '@moonweaveai/cantilune-subprocess-local': join(repo, 'packages/subprocess/subprocess-local'),
+      '@moonweaveai/cantilune-system-prompt': join(repo, 'packages/core/system-prompt'),
+      '@moonweaveai/cantilune-tools': join(repo, 'packages/core/tools'),
+      '@moonweaveai/cantilune-experimental-messages': join(repo, 'packages/experimental/messages'),
     }
     for (const [name, target] of Object.entries(dependencies)) {
       const link = join(bundle, 'node_modules', name)
@@ -60,10 +60,10 @@ it.skipIf(!enabled)('restarts the complete dsh process with continuous WeChat ca
     const disposed = join(temporary, 'disposed')
     const observer = { account, report, disposed, afterSuccess: 0 }
     const entries = [
-      { id: 'subprocess', name: '@moonweaveai/dsh-subprocess-local' },
-      { id: 'prompt', name: '@moonweaveai/dsh-system-prompt' },
-      { id: 'tools', name: '@moonweaveai/dsh-tools' },
-      { id: 'messages', name: '@moonweaveai/dsh-experimental-messages', config: {
+      { id: 'subprocess', name: '@moonweaveai/cantilune-subprocess-local' },
+      { id: 'prompt', name: '@moonweaveai/cantilune-system-prompt' },
+      { id: 'tools', name: '@moonweaveai/cantilune-tools' },
+      { id: 'messages', name: '@moonweaveai/cantilune-experimental-messages', config: {
         runtimeEnabled: true, home, accountIds: [account], conversationIds: [],
         native: { executable, sha256: createHash('sha256').update(await readFile(executable)).digest('hex'), timeoutMs: 30000, maxInflight: 4, stopTimeoutMs: 10000 },
         wechatSources: [{ id: 'profile-wechat', enabled: true, root, accountId: account, readerExecutable: reader, readerSha256: createHash('sha256').update(await readFile(reader)).digest('hex'), intervalMs: 5000, timeoutMs: 180000, checkIntervalMs: 100, maxTextBytes: 65536, batchRows: 100, batchBytes: 131072 }],

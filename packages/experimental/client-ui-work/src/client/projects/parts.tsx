@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react'
 import { BookOpen, FolderKanban, Receipt, Rocket, UserPlus, type LucideIcon } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { Prio, Status } from './model.tsx'
 import { usePersonOf } from './model.tsx'
 import css from './projects.module.css'

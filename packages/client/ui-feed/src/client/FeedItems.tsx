@@ -1,8 +1,8 @@
 /** Media-distinct feed item cards (Video, Image with Lightbox, Article with Reader Drawer) and localized timestamp formatting. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import type { FeedItemRef, FeedItemResult, FeedMediaType, ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { FeedItemRef, FeedItemResult, FeedMediaType, ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './FeedPage.module.css'
 
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/

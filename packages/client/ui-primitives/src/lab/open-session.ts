@@ -1,6 +1,6 @@
 /** Opens or creates a Host session for a lab page and hands it a prompt, over the loosely typed client services. */
 
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 
 /** Name of a client service {@link openSessionWithPrompt} reads. */
 export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote' | 'sessionController' | 'conversation'

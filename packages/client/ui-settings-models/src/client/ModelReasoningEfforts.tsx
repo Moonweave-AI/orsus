@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconPlusOutlineRegular, IconTrashOutlineRegular, Select, Switch, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconPlusOutlineRegular, IconTrashOutlineRegular, Select, Switch, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { CantiluneModelDraft } from './CantiluneModelsEditor.tsx'
 import { modelDrafts } from './CantiluneModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'

@@ -20,12 +20,12 @@
  * time stays uncounted in every time figure — matching the window, which
  * renders it as an untimed interrupted node.
  *
- * @module @moonweaveai/dsh-session-stats/projection
+ * @module @moonweaveai/cantilune-session-stats/projection
  */
 
 import { z } from 'zod'
-import { assistantStreamFirstTokenTime } from '@moonweaveai/dsh-llm'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import { assistantStreamFirstTokenTime } from '@moonweaveai/cantilune-llm'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 
 
 /** Accumulated whole-log figures (the view is exactly these totals). */
@@ -63,7 +63,7 @@ interface SessionStatsState extends SessionStatsTotals {
   pendingCalls: Record<string, number>
 }
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     sessionStats: SessionStatsState
   }

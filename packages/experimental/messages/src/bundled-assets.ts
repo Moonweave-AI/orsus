@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import type { ProfileContext } from '@moonweaveai/dsh-app-boot'
+import type { ProfileContext } from '@moonweaveai/cantilune-app-boot'
 import type { Config } from './index.ts'
 
 interface BundledExecutable {

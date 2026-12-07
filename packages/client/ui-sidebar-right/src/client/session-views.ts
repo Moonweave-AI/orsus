@@ -1,7 +1,7 @@
 /** Selection and retention policy for independently owned Sidebar Session views. */
-import type { ISessions, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { ISessions, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { SidebarSessionView } from './session-view.ts'
 
 /** The reference is exclusively a framework SessionProvider target, not a business-component service. */

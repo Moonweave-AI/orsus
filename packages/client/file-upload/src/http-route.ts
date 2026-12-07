@@ -1,8 +1,8 @@
 /** Authenticated raw-byte upload route registered on the Connection fetch registry. */
 
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
 import type { FileUploads } from './index.ts'
 import type { FileUploadValue } from './types.ts'
 

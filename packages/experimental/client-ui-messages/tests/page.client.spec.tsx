@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Actual page edits, revision fencing, and failed-save retention. */
-import type { NativeMessageEpoch } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import type { NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react'
 import { afterEach,expect,it,vi } from 'vitest'
 import { Page,type PageProps } from '../src/client/Page.tsx'

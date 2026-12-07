@@ -3,7 +3,7 @@ description: "通过 Playwright MCP 操作 Chromium，为每个活动 Session �
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-browser-use-playwright-mcp
+# @moonweaveai/cantilune-experimental-browser-use-playwright-mcp
 
 [English](README.md) | 中文
 
@@ -28,8 +28,8 @@ kind: "package-reference"
 在创建或恢复 Session 前，将以下条目挂载到已提供 Agent、工具、系统提示词和工作目录服务的 profile 组合中。加载或重新加载此提供方不会接管已经活动的 Session。浏览器安装遵循上游运行时；使用 `executablePath` 选择已有 Chromium 安装。
 
 ```yaml
-- name: '@moonweaveai/dsh-browser-use'
-- name: '@moonweaveai/dsh-experimental-browser-use-playwright-mcp'
+- name: '@moonweaveai/cantilune-browser-use'
+- name: '@moonweaveai/cantilune-experimental-browser-use-playwright-mcp'
   config:
     mode: launch
     headless: true

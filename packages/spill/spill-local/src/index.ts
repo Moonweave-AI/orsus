@@ -1,20 +1,20 @@
 /**
  * `LocalSpillStore`: the host-filesystem implementation of the
- * `@moonweaveai/dsh-spill` storage seam. Persists oversized text to a
+ * `@moonweaveai/cantilune-spill` storage seam. Persists oversized text to a
  * private, session-scoped file (see `./store.ts` for the traversal-safe naming
  * and exclusive owner-only write) and returns a path locator plus local
  * read/grep retrieval guidance. After activation it runs one best-effort
  * startup sweep that reclaims spill files older than `cleanupPeriodDays`.
  *
- * @module @moonweaveai/dsh-spill-local
+ * @module @moonweaveai/cantilune-spill-local
  */
 
 import { Context } from '@moonweaveai/cordis'
 import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import z from '@moonweaveai/schemastery'
-import { SpillLocator, SpillStore } from '@moonweaveai/dsh-spill'
-import type { SaveTextSpill, SpillRef } from '@moonweaveai/dsh-spill'
+import { SpillLocator, SpillStore } from '@moonweaveai/cantilune-spill'
+import type { SaveTextSpill, SpillRef } from '@moonweaveai/cantilune-spill'
 import { gatherSweepRoots, sweepSpillRoots } from './cleanup.ts'
 import type { SweepRoot, WarnFn } from './cleanup.ts'
 import { privateRoot, saveTextFile } from './store.ts'

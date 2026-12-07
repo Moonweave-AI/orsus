@@ -1,20 +1,20 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import BasicCompactionEngine from '@moonweaveai/dsh-compaction-basic'
-import type { BasicCompactionConfig } from '@moonweaveai/dsh-compaction-basic'
-import { selectCompactableRange } from '@moonweaveai/dsh-compaction-basic/src/region.ts'
-import { frameSummary } from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
-import type { SummarizationInput, SummaryResult } from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
-import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/dsh-compaction'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import BasicCompactionEngine from '@moonweaveai/cantilune-compaction-basic'
+import type { BasicCompactionConfig } from '@moonweaveai/cantilune-compaction-basic'
+import { selectCompactableRange } from '@moonweaveai/cantilune-compaction-basic/src/region.ts'
+import { frameSummary } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
+import type { SummarizationInput, SummaryResult } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
+import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/cantilune-compaction'
 import {
   resolveCompactSpec,
   resolveConfig,
   resolveTargetPolicy,
-} from '@moonweaveai/dsh-compaction-basic/src/config.ts'
-import type { CompactionResult } from '@moonweaveai/dsh-compaction'
-import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-compaction-basic/src/config.ts'
+import type { CompactionResult } from '@moonweaveai/cantilune-compaction'
+import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -23,14 +23,14 @@ import type {
   Message,
   StreamChunk,
   TokenUsage,
-} from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import { agentEvents, type Agent, type RequestErrorAction } from '@moonweaveai/dsh-agent'
-import ToolResultPruner from '@moonweaveai/dsh-compaction-tool-result-pruner'
+} from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import { agentEvents, type Agent, type RequestErrorAction } from '@moonweaveai/cantilune-agent'
+import ToolResultPruner from '@moonweaveai/cantilune-compaction-tool-result-pruner'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

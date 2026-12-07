@@ -1,11 +1,11 @@
 /** Mount the revocation service and its restart reconciliation, whether or not offboarding is configured. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-session-persistence'
-import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-session-persistence'
+import type {} from '@moonweaveai/cantilune-space'
 import { pendingOffboardings } from './offboarding-pending.ts'
 import { ResidentRevocation } from './revocation.ts'
 

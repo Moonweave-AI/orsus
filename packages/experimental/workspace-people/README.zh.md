@@ -3,7 +3,7 @@ description: "工作区领域的人员类型：person、team、role 和 space �
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-workspace-people
+# @moonweaveai/cantilune-experimental-workspace-people
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 `workspace-domain` 之后挂载本包，需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.org`、`ctx.residents`、`ctx.agentManagement` 和 `ctx.humanInbox`。组织 profile 会挂载它。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-workspace-people'
+- name: '@moonweaveai/cantilune-experimental-workspace-people'
   config:
     defaultAgentModel: ''
     defaultAutonomy: ask

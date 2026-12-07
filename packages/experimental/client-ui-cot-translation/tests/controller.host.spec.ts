@@ -1,10 +1,10 @@
 /** Remote translation enforces accepted routing and sanitizes provider failures. */
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { TranslationError } from '@moonweaveai/dsh-experimental-translator'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { TranslationProvider, TranslationRequest } from '@moonweaveai/dsh-experimental-translator/types'
+import { TranslationError } from '@moonweaveai/cantilune-experimental-translator'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { TranslationProvider, TranslationRequest } from '@moonweaveai/cantilune-experimental-translator/types'
 import type { CotTranslationPreferences } from '../src/preferences.ts'
 import CotTranslationController from '../src/index.ts'
 

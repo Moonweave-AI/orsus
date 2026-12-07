@@ -1,7 +1,7 @@
 /** Project navigation records. Domain owners retain all task, plan, execution and acceptance writes. */
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Stable graph-local identity, distinct from its authoritative entity id. */
 export type ProjectGraphNodeId = Branded<'ProjectGraphNodeId'>

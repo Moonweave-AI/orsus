@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { credentialKey, credentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialKey, credentialRef } from '@moonweaveai/cantilune-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 describe('LocalCredentialProvider principal vault isolation', () => {

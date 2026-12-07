@@ -1,5 +1,5 @@
 /** Shared settings viewing state for its mouse and command entry points. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/dsh-client-store'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
 
 type State = { open: boolean; activeId: string | undefined }
 type Actions = {

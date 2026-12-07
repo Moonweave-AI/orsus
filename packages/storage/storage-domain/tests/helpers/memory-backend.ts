@@ -15,8 +15,8 @@
  * @module
  */
 
-import { stageKvMutations, StorageError } from '@moonweaveai/dsh-storage'
-import type { KvFacet, KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/dsh-storage'
+import { stageKvMutations, StorageError } from '@moonweaveai/cantilune-storage'
+import type { KvFacet, KvMutation, KvUnit, KvUnitDescriptor, StorageBackend } from '@moonweaveai/cantilune-storage'
 
 /** One unit's medium: tables of records plus the global slot (`null` = never written). */
 export interface MemoryMedium {

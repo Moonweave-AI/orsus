@@ -1,7 +1,7 @@
 /** Minimal native thinking metadata; durable Harness blocks own all response text. */
 
-import { LlmError } from '@moonweaveai/dsh-llm'
-import type { Message, ReplayEnvelope } from '@moonweaveai/dsh-llm'
+import { LlmError } from '@moonweaveai/cantilune-llm'
+import type { Message, ReplayEnvelope } from '@moonweaveai/cantilune-llm'
 
 /** Index-aligned metadata retained alongside each emitted Harness block. */
 export interface ReplayBlock {

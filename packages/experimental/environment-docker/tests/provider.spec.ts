@@ -3,8 +3,8 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
-import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/dsh-remote-helper'
+import { EnvironmentId, ImageRef, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
+import { ExecStdioTransport, SSH_PROTOCOL_VERSION, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
 import {
   DockerEnvironmentProvider,
   prepareSocketDirectory,

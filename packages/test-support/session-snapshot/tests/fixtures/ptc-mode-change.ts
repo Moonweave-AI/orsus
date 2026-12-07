@@ -1,9 +1,9 @@
-import { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
+import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
 /** Change the file policy from outside the active PTC call while a nested tool awaits cancellation. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
+import type { Session } from '@moonweaveai/cantilune-session'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
 
 export const name = 'ptc-mode-change'
 export const inject = ['tools', 'sandboxPolicy']

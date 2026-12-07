@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /** Public Desktop metadata fixtures control resource labels and read submission in the feed panel. */
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { FeedSource, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
-import type { DesktopFeedBridge, DesktopFeedSource } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import type { FeedSource, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DesktopFeedBridge, DesktopFeedSource } from '@moonweaveai/cantilune-feed-collector/desktop-types'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { en } from '../src/client/locales.ts'
 

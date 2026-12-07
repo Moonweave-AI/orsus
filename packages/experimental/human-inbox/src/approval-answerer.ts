@@ -1,21 +1,21 @@
 /**
  * Terminal `approval/request` answerer that puts resident Agents' approval questions to humans through the inbox.
- * @module @moonweaveai/dsh-experimental-human-inbox/approval-answerer
+ * @module @moonweaveai/cantilune-experimental-human-inbox/approval-answerer
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-space'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-space'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
 
-/** Process-shared marker set by `@moonweaveai/dsh-acp` when an ACP client answers an approval request. */
-const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+/** Process-shared marker set by `@moonweaveai/cantilune-acp` when an ACP client answers an approval request. */
+const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
 
 function isAcpApprovalOrigin(req: ApprovalRequestEvent): boolean {
   return Reflect.get(req, ACP_APPROVAL_ORIGIN) === 'acp'

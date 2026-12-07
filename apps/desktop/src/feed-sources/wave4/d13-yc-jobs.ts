@@ -1,5 +1,5 @@
 /** Work at a Startup keyword search with verified public Y Combinator job links. */
-import { parseYcCompanyJobs } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { parseYcCompanyJobs } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, type FeedCommand, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const DIRECTORY = 'https://www.ycombinator.com'

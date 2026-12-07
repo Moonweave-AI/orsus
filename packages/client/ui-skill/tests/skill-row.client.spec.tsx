@@ -2,11 +2,11 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { StartedToolCall, ToolResultNode } from '@moonweaveai/dsh-client-ui-chat/client'
-import type { ToolCallOwnerProps } from '@moonweaveai/dsh-client-ui-tool/client'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+import type { StartedToolCall, ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import type { ToolCallOwnerProps } from '@moonweaveai/cantilune-client-ui-tool/client'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import { SkillRow } from '../src/client/SkillRow.tsx'
 import { zh } from '../src/client/locales.ts'
 

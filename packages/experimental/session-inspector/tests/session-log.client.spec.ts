@@ -1,9 +1,9 @@
 /** Raw log pagination and settlement preserve original delta boundaries. */
 
-import { MutableSessionEventSource } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionEventLikeEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import type { LlmAttemptId, StreamChunk, ToolCallId } from '@moonweaveai/dsh-llm'
+import { MutableSessionEventSource } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionEventLikeEntry } from '@moonweaveai/cantilune-api-session-controller/client'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import type { LlmAttemptId, StreamChunk, ToolCallId } from '@moonweaveai/cantilune-llm'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { SessionLogModel } from '../src/client/views/session-log/model.ts'
 import { InspectorTableHierarchy } from '../src/client/views/table-model.ts'

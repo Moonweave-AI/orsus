@@ -1,7 +1,7 @@
 /** Cantilune Files API transport. @module dsh-llm-cantilune/files-api */
 
-import { attributionHeaders, LlmError } from '@moonweaveai/dsh-llm'
-import type { ImageMediaType } from '@moonweaveai/dsh-attachment'
+import { attributionHeaders, LlmError } from '@moonweaveai/cantilune-llm'
+import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
 import { CantiluneFileId } from './file-id.ts'
 import type { CantiluneFileId as CantiluneFileIdType } from './file-id.ts'
 import { messagesApiRoot, MESSAGES_FILES_BETA } from './messages-api.ts'

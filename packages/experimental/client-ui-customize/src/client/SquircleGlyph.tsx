@@ -1,12 +1,12 @@
 /**
  * Unified squircle icon container for plugins, curated MCP connectors, skills, and feeds.
  * Renders crisp brand SVG marks for curated connectors and normalized inner padding for all icons.
- * @module @moonweaveai/dsh-experimental-client-ui-customize/squircle-glyph
+ * @module @moonweaveai/cantilune-experimental-client-ui-customize/squircle-glyph
  */
 
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { IconLinkOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconLinkOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { ConnectorBrand } from './mcp-templates.ts'
 import type { IconTone } from './icons.ts'
 import css from './Customize.module.css'

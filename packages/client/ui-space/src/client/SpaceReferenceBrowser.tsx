@@ -1,9 +1,9 @@
 /** Hierarchical source selection shared by prose and source editors. */
 import { useEffect, useState } from 'react'
 import { Input, Menu, MenuItemButton, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
-  IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/dsh-space/references'
-import type { SpaceReferenceCandidate, SpaceReferenceCandidatesValue } from '@moonweaveai/dsh-api-space-controller/types'
+  IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/cantilune-space/references'
+import type { SpaceReferenceCandidate, SpaceReferenceCandidatesValue } from '@moonweaveai/cantilune-api-space-controller/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceProjectMentions.module.css'
 

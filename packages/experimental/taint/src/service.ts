@@ -1,24 +1,24 @@
 /**
  * Implementation of `ctx.taint`: the per-Session taint state, result labels, file labels, the sink gate, and
  * the egress signal.
- * @module @moonweaveai/dsh-experimental-taint/service
+ * @module @moonweaveai/cantilune-experimental-taint/service
  */
 
 import { existsSync } from 'node:fs'
 import { dirname, isAbsolute, join, posix, resolve as resolvePath, sep } from 'node:path'
 import { z } from 'zod'
 import { Service, type Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type {} from '@moonweaveai/dsh-working-directory'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import { appendPluginRecord, pluginRecordOf, SessionSeq, type Session, type SessionEvent } from '@moonweaveai/dsh-session'
-import type { SkillSummary } from '@moonweaveai/dsh-skill'
-import type { PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { SinkAsk } from '@moonweaveai/dsh-experimental-autonomy'
-import type { ToolApprovalClaim } from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type {} from '@moonweaveai/cantilune-working-directory'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import { appendPluginRecord, pluginRecordOf, SessionSeq, type Session, type SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SkillSummary } from '@moonweaveai/cantilune-skill'
+import type { PreToolDecision, ToolExecution, ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { SinkAsk } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { ToolApprovalClaim } from '@moonweaveai/cantilune-experimental-human-inbox'
 import type { TaintSpec } from './config.ts'
 import { EgressSignal, leasedEnvironments } from './egress.ts'
 import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintSinkUngated } from './errors.ts'
@@ -67,7 +67,7 @@ const skillCatalogSchema = z.object({
 const SELF_SUMMARY_REF = 'resident:self-summary'
 
 /** Skill definition directory pairs gated as `capability-install` under taint. */
-const SKILL_DIR_PARENTS: ReadonlySet<string> = new Set(['.agents', '.claude', '.dsh'])
+const SKILL_DIR_PARENTS: ReadonlySet<string> = new Set(['.agents', '.cantilune', '.claude', '.dsh'])
 
 /** Whether `path` lies inside or equals `directory`. */
 function withinPath(path: string, directory: string, separator: string): boolean {

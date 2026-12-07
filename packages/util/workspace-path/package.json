@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-util-workspace-path",
+  "name": "@moonweaveai/cantilune-util-workspace-path",
   "description": "Browser-safe Workspace path and display helpers",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

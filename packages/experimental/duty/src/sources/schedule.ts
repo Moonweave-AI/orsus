@@ -1,8 +1,8 @@
 /** Deliver a duty's recurring schedule triggers through Host recurring dispatch. */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { DutyId, ResidentId, TriggerSpec } from '@moonweaveai/dsh-experimental-resident/types'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { DutyId, ResidentId, TriggerSpec } from '@moonweaveai/cantilune-experimental-resident/types'
 import { TriggerEventId, type DutyService, type ActivatedDecision, type CoalescedDecision } from '../types.ts'
 
 /** Named timing source of one scheduled trigger. */

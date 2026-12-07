@@ -1,6 +1,6 @@
 /**
  * Zero-dependency circular deque for queues that retain entries across asynchronous work.
- * @module @moonweaveai/dsh-deque
+ * @module @moonweaveai/cantilune-deque
  */
 
 const MIN_CAPACITY = 16

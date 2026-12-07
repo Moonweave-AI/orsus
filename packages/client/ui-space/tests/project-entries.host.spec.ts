@@ -1,6 +1,6 @@
 /** Rename, move, delete and upload of linked-project entries against a scripted Space Remote. */
 import { describe, expect, it, vi } from 'vitest'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 import { bytesToBase64, followProjectMove, projectScope, projectTabKey, type ProjectEntry, type ProjectTab, type ProjectWorkbenchState } from '../src/client/project.ts'
 import { ProjectStore } from '../src/client/project-store.ts'
 import type { SpaceApi, SpaceScreen } from '../src/client/store-types.ts'

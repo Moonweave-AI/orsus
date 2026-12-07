@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BenchError, type BenchTask, type TaskRunRequest } from '@moonweaveai/dsh-experimental-bench'
+import { BenchError, type BenchTask, type TaskRunRequest } from '@moonweaveai/cantilune-experimental-bench'
 import {
   buildLifePackMarketListing,
   LIFE_DUTY_IDS,
@@ -523,14 +523,14 @@ describe('the life pack market listing descriptor', () => {
     expect(LIFE_PACK_MARKET_LISTING).toEqual(built)
     expect(LIFE_PACK_MARKET_LISTING).toMatchObject({
       schemaVersion: 1,
-      id: 'pack:@moonweaveai/dsh-experimental-pack-life@0.2.1-rc.2',
+      id: 'pack:@moonweaveai/cantilune-experimental-pack-life@0.2.1-rc.2',
       kind: 'pack',
       packName: 'life',
-      packageName: '@moonweaveai/dsh-experimental-pack-life',
+      packageName: '@moonweaveai/cantilune-experimental-pack-life',
       publisher: 'moonweaveai',
       version: '0.2.1-rc.2',
       imageDigest: `sha256:${'0'.repeat(64)}`,
-      suiteExport: '@moonweaveai/dsh-experimental-pack-life/suite',
+      suiteExport: '@moonweaveai/cantilune-experimental-pack-life/suite',
       patchPath: './cordis.patch.yml',
       skills: ['commerce-staging'],
       tools: ['ledger_import', 'ledger_review', 'commerce_checkout'],

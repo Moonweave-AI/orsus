@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEventMap, SessionEventType, SurfaceEventType, SurfaceIntent } from '@moonweaveai/dsh-session'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEventMap, SessionEventType, SurfaceEventType, SurfaceIntent } from '@moonweaveai/cantilune-session'
 
 // Each arbitrary supplies its own surface intent; `build` must not synthesize
 // one or the property would fail to exercise malformed fixture choices.

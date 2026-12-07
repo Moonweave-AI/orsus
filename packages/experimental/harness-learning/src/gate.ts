@@ -2,7 +2,7 @@
  * Regression gate: evaluates each candidate proposal against both the newly extracted evaluation case set and
  * the configured regression set, admitting only proposals that improve the eval set without regressing beyond
  * the configured tolerance.
- * @module @moonweaveai/dsh-experimental-harness-learning/gate
+ * @module @moonweaveai/cantilune-experimental-harness-learning/gate
  */
 
 import { HarnessLearningError } from './errors.ts'

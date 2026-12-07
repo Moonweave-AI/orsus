@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { MessageId, TokenUsage } from '@moonweaveai/dsh-llm'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionHeader, type SessionEvent, type SessionId, type SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
+import type { MessageId, TokenUsage } from '@moonweaveai/cantilune-llm'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionHeader, type SessionEvent, type SessionId, type SessionSeq } from '@moonweaveai/cantilune-session'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
 import { collectUsage, emptyUsageReport, foldUsage } from '../src/usage-report.ts'
 
 const seq = (value: number): SessionSeq => value as SessionSeq

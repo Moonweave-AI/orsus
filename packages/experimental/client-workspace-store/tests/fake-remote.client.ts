@@ -2,12 +2,12 @@
  * A scripted `workspace` Remote: host-side entity lists answer `query` and `get`, every `watch` generation is a source
  * the spec pushes batches into, and the stream supervisor reopens a generation after a scripted carrier drop.
  */
-import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type {
   ActivityFilter, ActivityPage, ActResult, EntityPage, WorkspaceActRequest, WorkspaceChange, WorkspaceEntity, WorkspaceGetRequest,
   WorkspaceQueryRequest, WorkspaceUndoRequest,
-} from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+} from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
 import type { LabelEntity, SupervisedStream, SupervisedStreamOptions, WorkspaceNamespace, WorkspaceRemote } from '../src/client/types.ts'
 
 /** The carrier dropped; the supervisor opens a replacement generation. */

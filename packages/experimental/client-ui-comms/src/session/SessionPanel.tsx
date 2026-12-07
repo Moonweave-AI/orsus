@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   IconBranchOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular, IconShieldOutlineRegular,
   lab, useDismissOnOutsidePointer,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
 import type { GrantChoice } from './CapabilityRequests.tsx'

@@ -1,6 +1,6 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Avatar, Button, Modal, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, Button, Modal, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'

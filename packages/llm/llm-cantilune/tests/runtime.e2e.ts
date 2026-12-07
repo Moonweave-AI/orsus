@@ -1,4 +1,4 @@
-import * as Protocol from '@moonweaveai/dsh-llm-cantilune'
+import * as Protocol from '@moonweaveai/cantilune-llm-cantilune'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,11 +7,11 @@ import { randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId, createMessage, createSystemMessage } from '@moonweaveai/dsh-llm'
-import type { Message, ToolSchema } from '@moonweaveai/dsh-llm'
-import AttachmentStore, { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
-import LocalAttachments from '@moonweaveai/dsh-attachment-local'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId, createMessage, createSystemMessage } from '@moonweaveai/cantilune-llm'
+import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
+import AttachmentStore, { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
+import LocalAttachments from '@moonweaveai/cantilune-attachment-local'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -19,14 +19,14 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import { LocalCredentialProvider } from '@moonweaveai/dsh-credentials-local'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import * as PluginPackageInventoryCantilune from '@moonweaveai/dsh-plugin-package-inventory-cantilune'
-import * as SessionLogCantilune from '@moonweaveai/dsh-session-log-cantilune'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import type { Options as Config } from '@moonweaveai/dsh-llm-cantilune'
+} from '@moonweaveai/cantilune-attachment'
+import { LocalCredentialProvider } from '@moonweaveai/cantilune-credentials-local'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import * as PluginPackageInventoryCantilune from '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
+import * as SessionLogCantilune from '@moonweaveai/cantilune-session-log-cantilune'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import type { Options as Config } from '@moonweaveai/cantilune-llm-cantilune'
 import type { WireRequest } from '../src/wire-types.ts'
 import { assemble, type AssembledResult } from './assemble.ts'
 

@@ -1,7 +1,7 @@
 /** Local account directory. Registration and password checks stay here; the platform grant still authorizes product features. */
 import { newResetCode, resetDigest, resetPolicy } from './password-recovery.ts'
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
-import { credentialKey, type CredentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 
 const KEYLEN = 32

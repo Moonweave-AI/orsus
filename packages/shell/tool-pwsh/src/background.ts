@@ -3,13 +3,13 @@
  * of `dsh-tool-bash`'s background adaptation: the terminal
  * outcome the registry records and the pull sources it pumps.
  *
- * @module @moonweaveai/dsh-tool-pwsh/background
+ * @module @moonweaveai/cantilune-tool-pwsh/background
  */
 
-import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
-import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/dsh-sandbox'
-import type { ShellProcess, ShellSandboxInfo } from '@moonweaveai/dsh-shell'
-import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@moonweaveai/dsh-jobs'
+import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import { escalationHintMarker, sandboxDenialMarker } from '@moonweaveai/cantilune-sandbox'
+import type { ShellProcess, ShellSandboxInfo } from '@moonweaveai/cantilune-shell'
+import type { JobChunk, JobHooks, JobOutcome, JobOutputSource } from '@moonweaveai/cantilune-jobs'
 
 /* jscpd:ignore-start -- deliberate twin of dsh-tool-bash/background.ts (Agent Note). */
 

@@ -1,10 +1,10 @@
 /**
  * Mounts `ctx.workforceProbation` over `ctx.environments` when the probation settings enable it.
- * @module @moonweaveai/dsh-experimental-workforce/probation-host
+ * @module @moonweaveai/cantilune-experimental-workforce/probation-host
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
 import { ProbationConfig, validateProbationConfig } from './probation-config.ts'
 import { ProbationSpawnerImpl } from './probation.ts'
 import type { WorkforceService } from './types.ts'
@@ -22,7 +22,7 @@ export function resolveProbation(ctx: Context, input: Partial<ProbationConfig> |
   if (!config.enabled) return config
   validateProbationConfig(config)
   if (ctx.get('environments') === undefined) {
-    throw new Error('workforce: probation.enabled needs ctx.environments; mount @moonweaveai/dsh-experimental-environment before Workforce or disable probation.')
+    throw new Error('workforce: probation.enabled needs ctx.environments; mount @moonweaveai/cantilune-experimental-environment before Workforce or disable probation.')
   }
   return config
 }

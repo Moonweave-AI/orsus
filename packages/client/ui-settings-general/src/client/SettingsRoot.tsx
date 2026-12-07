@@ -7,8 +7,8 @@ import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
   IconSettingsOutlineMedium, PageFrame, lab,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { ConnectionIndicatorState } from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ConnectionIndicatorState } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
 import type { SettingsKey } from './locales.ts'
 import css from './SettingsRoot.module.css'

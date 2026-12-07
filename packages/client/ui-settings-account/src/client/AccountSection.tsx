@@ -1,9 +1,9 @@
 /** Account settings renders safe Host state and explicit login actions. */
 import { useState } from 'react'
-import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
-import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
+import { Button, Modal } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ThemeSnapshot } from '@moonweaveai/cantilune-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
 import type { PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'

@@ -1,11 +1,11 @@
 /** Daily Duty triage through the shipped AgentLoop and keyless Session persistence. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/dsh-llm'
-import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/dsh-experimental-memory'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import { DutyId, TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident'
+import { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/cantilune-llm'
+import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import { DutyId, TopicKey, type ResidentId } from '@moonweaveai/cantilune-experimental-resident'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, seedThreads, stopHost, storedEvents, threadsOf } from '../../resident/tests/threads-fixtures.ts'

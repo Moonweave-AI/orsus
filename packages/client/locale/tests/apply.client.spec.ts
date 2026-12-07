@@ -3,13 +3,13 @@
  * recovery after an HMR collapse of the declaring entry. */
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/dsh-client-ui-settings/client'
-import { TestRemote } from '@moonweaveai/dsh-client-test-runtime'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/cantilune-client-ui-settings/client'
+import { TestRemote } from '@moonweaveai/cantilune-client-test-runtime'
 import {
   apply, inject, SETTINGS_NS,
-} from '@moonweaveai/dsh-client-locale/client'
-import type { LanguageRowInjected, LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+} from '@moonweaveai/cantilune-client-locale/client'
+import type { LanguageRowInjected, LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '../src/locale-settings.ts'
 import { LanguageRow } from '../src/client/LanguageRow.tsx'
 import type { createLanguageRowStore } from '../src/client/settings-store.ts'

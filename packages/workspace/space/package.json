@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-space",
+  "name": "@moonweaveai/cantilune-space",
   "description": "Product space ledger: pages, revisions, comments, and AI agents over the domain store, intersecting mounted project files without copying them.",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -29,23 +29,23 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-data-tree": "workspace:*",
+    "@moonweaveai/cantilune-data-tree": "workspace:*",
     "diff": "^9.0.0",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*"
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-storage": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-storage-sqlite": "workspace:*",
-    "@moonweaveai/dsh-storage-json": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*"
+    "@moonweaveai/cantilune-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage-sqlite": "workspace:*",
+    "@moonweaveai/cantilune-storage-json": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*"
   },
   "publishConfig": {
     "access": "public"

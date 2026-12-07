@@ -13,16 +13,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import clsx from 'clsx'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import {
   HoverCard, IconArchiveOutlineRegular, IconEditOutlineRegular,
   IconEllipsisOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
   IconNewChatOutlineRegular, IconPinFillRegular, IconTrashOutlineRegular,
   IconTriangleRightFillRegular, IconUnarchiveOutlineRegular, Menu, relativeTime, StateDot, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { StateDotState } from '@moonweaveai/dsh-client-ui-primitives'
-import { abbreviateHomePath } from '@moonweaveai/dsh-util-workspace-path'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { StateDotState } from '@moonweaveai/cantilune-client-ui-primitives'
+import { abbreviateHomePath } from '@moonweaveai/cantilune-util-workspace-path'
 import type { MenuOpenState, SessionRowOwnerProps, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'

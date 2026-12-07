@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ChannelId, SpaceChat } from '@moonweaveai/dsh-experimental-space-chat'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId } from '@moonweaveai/dsh-session/types'
-import type { CollabWaveSnapshot, CollabWaveStep } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { ChannelId, SpaceChat } from '@moonweaveai/cantilune-experimental-space-chat'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { CollabWaveSnapshot, CollabWaveStep } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import {
   createCollabCoordinator,
   lookupCollabCoordinator,

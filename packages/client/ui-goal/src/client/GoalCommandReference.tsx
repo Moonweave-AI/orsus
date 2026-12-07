@@ -1,6 +1,6 @@
 /** Display-only command references; command execution stays with the original command input. */
-import type { UserTextNodeProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { ReferenceChip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { ReferenceChip } from '@moonweaveai/cantilune-client-ui-primitives'
 
 /**
  * Render one confirmed command token without adding an activation action.

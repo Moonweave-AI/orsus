@@ -1,6 +1,6 @@
 /**
  * XML response parsing for the sources that answer in Atom.
- * @module @moonweaveai/dsh-experimental-scholar/sources/xml
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/xml
  */
 
 import { XMLParser } from 'fast-xml-parser'

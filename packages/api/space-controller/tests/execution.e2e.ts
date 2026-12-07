@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import type { ReplayEntry } from '@moonweaveai/dsh-llm-replay'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import type { ReplayEntry } from '@moonweaveai/cantilune-llm-replay'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 
 const credentials = process.env['CANTILUNE_SPACE_TEST_CREDENTIALS']
 const available = Boolean(process.env['CANTILUNE_API_KEY'] || credentials)

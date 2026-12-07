@@ -1,6 +1,6 @@
 /** Review decision tests supply a local transport without starting a model. */
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import NativeReviewController, { type NativeReviewOptions } from '../../src/native-review.ts'
 
 /** Exercises review preparation through a deterministic fixture transport. */

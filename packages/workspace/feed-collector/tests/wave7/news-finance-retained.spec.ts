@@ -1,8 +1,8 @@
 /** Registered native collection, retained search and exact full-text reads share the same item. */
 import { readFileSync } from 'node:fs'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 

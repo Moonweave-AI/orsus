@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import CommandRuntime from '@moonweaveai/dsh-commands'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import CommandRuntime from '@moonweaveai/cantilune-commands'
 import {
   CompactionId,
   CompactionEngine,
@@ -15,9 +15,9 @@ import {
   type CompactionResult,
   type CompactionTrigger,
   type ManualCompactAgentContext,
-} from '@moonweaveai/dsh-compaction'
-import * as commandCompact from '@moonweaveai/dsh-command-compact'
-import { Session, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-compaction'
+import * as commandCompact from '@moonweaveai/cantilune-command-compact'
+import { Session, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
 
 const COMPACTION_ID = CompactionId('loader-command-compact-test')
 
@@ -84,9 +84,9 @@ describe('command-compact real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-command-compact-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/dsh-commands'",
+      "- name: '@moonweaveai/cantilune-commands'",
       "- name: '@test/compact-backend'",
-      "- name: '@moonweaveai/dsh-command-compact'",
+      "- name: '@moonweaveai/cantilune-command-compact'",
       '',
     ].join('\n'))
 
@@ -95,9 +95,9 @@ describe('command-compact real Loader composition', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-commands', CommandRuntime],
+      ['@moonweaveai/cantilune-commands', CommandRuntime],
       ['@test/compact-backend', LoaderCompactionEngine],
-      ['@moonweaveai/dsh-command-compact', commandCompact],
+      ['@moonweaveai/cantilune-command-compact', commandCompact],
     ])
     context.loader.internal = {
       version: 'v2',
@@ -120,7 +120,7 @@ describe('command-compact real Loader composition', () => {
       reserveTurnAdmission: () => () => undefined,
     } as unknown as Agent
     expect(context.commands.list(agent)).toContainEqual({
-      definitionId: '@moonweaveai/dsh-command-compact',
+      definitionId: '@moonweaveai/cantilune-command-compact',
       name: 'compact',
       description: 'Compact older conversation history',
     })

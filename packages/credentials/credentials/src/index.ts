@@ -5,11 +5,11 @@
  * operation, so a changed credential reaches the next operation without any
  * plugin restart, and configuration surfaces describe a reference without
  * ever seeing its value.
- * @module @moonweaveai/dsh-credentials
+ * @module @moonweaveai/cantilune-credentials
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type {
   CredentialCascadeReceipt,
   CredentialChange,

@@ -4,23 +4,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import LocalCredentialProvider from '@moonweaveai/dsh-credentials-local'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import WebRuntime, { WebError } from '@moonweaveai/dsh-web'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import WebRuntime, { WebError } from '@moonweaveai/cantilune-web'
 import {
   CantiluneSearchProvider,
   CANTILUNE_PROVIDER_ID,
-} from '@moonweaveai/dsh-web-search-cantilune'
-import * as cantilunePlugin from '@moonweaveai/dsh-web-search-cantilune'
+} from '@moonweaveai/cantilune-web-search-cantilune'
+import * as cantilunePlugin from '@moonweaveai/cantilune-web-search-cantilune'
 import { citationSnippets, mapAnthropicResponse } from '../src/provider.ts'
-import type { AnthropicResponse } from '@moonweaveai/dsh-web-search-cantilune/src/types.ts'
+import type { AnthropicResponse } from '@moonweaveai/cantilune-web-search-cantilune/src/types.ts'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
-import type { CantiluneSearchProviderOptions } from '@moonweaveai/dsh-web-search-cantilune'
+import type { CantiluneSearchProviderOptions } from '@moonweaveai/cantilune-web-search-cantilune'
 
 const searchProvider = (options: CantiluneSearchProviderOptions): CantiluneSearchProvider =>
   new CantiluneSearchProvider(() => options)

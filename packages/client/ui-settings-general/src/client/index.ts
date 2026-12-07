@@ -10,27 +10,27 @@
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge and its fixed Host facts.
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { ConnectionHandle } from '@moonweaveai/cantilune-client-connection/client'
 // Type-only: pulls the ctx.modules merge.
-import type {} from '@moonweaveai/dsh-client-modules/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
-import { closeTopModal } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-client-modules/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { Crumb, MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import { resolveSlotLabel } from '@moonweaveai/cantilune-client-ui-slots'
+import { closeTopModal } from '@moonweaveai/cantilune-client-ui-primitives'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
 // merge. Cross-plugin collaboration goes through the service, never a value
 // import (client bundle purity gate).
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
 // Type-only: pulls ctx.locale into this program.
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
 import type {
   SettingsOnboardingStep, SettingsRootInjected, SettingsSectionRow,
 } from './shell-contract.ts'
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsPageOutlet, SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
@@ -76,7 +76,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Shell chrome + shell-owned General section copy. */
     settings: SettingsKey

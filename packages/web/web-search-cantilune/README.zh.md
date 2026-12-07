@@ -3,7 +3,7 @@ description: "ctx.web 的 Cantilune 搜索提供方：部署方如何通过 Anth
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-cantilune
+# @moonweaveai/cantilune-web-search-cantilune
 
 [English](README.md) | 中文
 
@@ -36,8 +36,8 @@ kind: "package-reference"
 加载 web 服务与本提供方；密钥在已挂载 `ctx.credentials` 服务时从其解析，否则从进程环境解析。辅助搜索调用有独立的端点设置，使用 Anthropic 兼容基址 `https://api.deepseek.com/anthropic/v1`，并追加 `/messages`。它读取 `$CANTILUNE_SEARCH_BASE_URL`，与会话适配器的 `$CANTILUNE_BASE_URL` 相互独立。
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-search-cantilune'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-search-cantilune'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
     baseURL: https://gateway.internal/anthropic/v1

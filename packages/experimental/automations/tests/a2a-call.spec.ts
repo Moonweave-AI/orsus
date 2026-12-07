@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   AutomationId, AutomationRunId, createA2aCallExecutor, readA2aCallClient,
   type ExternalAction, type ExternalContext,

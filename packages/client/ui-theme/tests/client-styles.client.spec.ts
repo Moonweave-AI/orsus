@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { installThemeStyles } from '../src/client/styles.ts'
 
-const PLUGIN_ID = '@moonweaveai/dsh-client-ui-theme'
+const PLUGIN_ID = '@moonweaveai/cantilune-client-ui-theme'
 
 afterEach(() => {
   document.head.querySelectorAll(`style[data-plugin="${PLUGIN_ID}"]`).forEach((node) => { node.remove() })

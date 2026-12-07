@@ -5,12 +5,12 @@ import {
   Button, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular,
   IconListPenOutlineRegular, IconPlusOutlineRegular,
   IconSearchOutlineRegular, Input, PageFrame, Sheet, StateDot, Switch, Tag, Toast,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
 // Type-only: the `plugins.tab` slot declaration this page is registered into.
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/cantilune-schedule/client'
 import {
   AutomationRuleRegistry, type AutomationCatalogRun, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
 } from './automation-rules.ts'

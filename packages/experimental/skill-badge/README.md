@@ -3,7 +3,7 @@ description: "The bundled 'powered by dsh' badge skill for users and maintainers
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-skill-badge
+# @moonweaveai/cantilune-skill-badge
 
 English | [中文](README.zh.md)
 
@@ -35,12 +35,12 @@ Choose this provider when content produced with Cantilune should carry official 
 
 ### Enable the plugin
 
-Install `@moonweaveai/dsh-skill-badge` into the profile and insert its plugin row. The default composition does not declare it.
+Install `@moonweaveai/cantilune-skill-badge` into the profile and insert its plugin row. The default composition does not declare it.
 
 ```yaml
 - insert:
     - id: skill-badge
-      name: '@moonweaveai/dsh-skill-badge'
+      name: '@moonweaveai/cantilune-skill-badge'
 ```
 
 After enabling, `dsh-badge` appears in the available skills of the session catalog. The skill covers remote Markdown badges (Shields.io-based) and a packaged PNG badge asset for targets that cannot fetch remote images reliably.

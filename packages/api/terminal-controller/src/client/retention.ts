@@ -1,7 +1,7 @@
 /** One reconnecting window hold, shared by all occurrences of a terminal. */
-import type { ClientRemote, RemoteStream } from '@moonweaveai/dsh-api-gateway/client'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { ClientRemote, RemoteStream } from '@moonweaveai/cantilune-api-gateway/client'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { TerminalRetentionFrame, WebTerminalId } from '../types.ts'
 import type { TerminalRemote } from './model.ts'
 

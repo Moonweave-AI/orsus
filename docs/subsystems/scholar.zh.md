@@ -2,7 +2,7 @@
 
 [English](scholar.md) | 中文
 
-学术子系统（`ctx.scholar`，由 [`@moonweaveai/dsh-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。第二个插件 `@moonweaveai/dsh-experimental-scholar/zotero` 提供 `ctx.zotero`：以增量同步读取一个 Zotero 文库，写入则需要批准。第三个插件 `@moonweaveai/dsh-experimental-scholar/literature` 提供 `ctx.literature`：[文献漏斗](#literature-funnel)，它把驻留者监视的论文排序为通知、摘要、Space 数据库行和带定位的证据论断。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
+学术子系统（`ctx.scholar`，由 [`@moonweaveai/cantilune-experimental-scholar`](../../packages/experimental/scholar/README.zh.md) 提供）是十个学术元数据来源的礼貌池客户端，带按来源的速率限制和持久响应缓存。它为每个来源返回同一种规范化记录，并为 as-of 战役应用发表日期截止。同样的操作也由 `lib/mcp-server.js` 通过 MCP stdio 提供，供不含 Host 服务的环境使用。第二个插件 `@moonweaveai/cantilune-experimental-scholar/zotero` 提供 `ctx.zotero`：以增量同步读取一个 Zotero 文库，写入则需要批准。第三个插件 `@moonweaveai/cantilune-experimental-scholar/literature` 提供 `ctx.literature`：[文献漏斗](#literature-funnel)，它把驻留者监视的论文排序为通知、摘要、Space 数据库行和带定位的证据论断。该服务背后的决策记录在[研究引擎 Agent Note](../../.agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.zh.md)中。
 
 <a id="sources-and-operations"></a>
 ## 来源与操作
@@ -71,7 +71,7 @@ Zotero 失败抛出 `ZoteroError`，码为 `ZOTERO_INPUT_INVALID`、`ZOTERO_APPR
 <a id="literature-funnel"></a>
 ## 文献漏斗
 
-`ctx.literature` 由可选的 `@moonweaveai/dsh-experimental-scholar/literature` 插件（`scholar-literature`）提供。它把被监视的来源变成驻留者的排序阅读清单：轮询各监视，用驻留者的活跃战役和用户模型兴趣为每篇未见论文打分，对达到 `notifyThreshold` 的论文附一段话要点通知所有者，把其余论文排入摘要，读取已通知论文的全文，向 Space 数据库每篇论文写一行，并在证据账本中记录带定位的论断。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`zotero` 已挂载时使用。
+`ctx.literature` 由可选的 `@moonweaveai/cantilune-experimental-scholar/literature` 插件（`scholar-literature`）提供。它把被监视的来源变成驻留者的排序阅读清单：轮询各监视，用驻留者的活跃战役和用户模型兴趣为每篇未见论文打分，对达到 `notifyThreshold` 的论文附一段话要点通知所有者，把其余论文排入摘要，读取已通知论文的全文，向 Space 数据库每篇论文写一行，并在证据账本中记录带定位的论断。它需要 `storageDomain`、`scholar`、`evidence`、`intervention`、`userModel`、`workspaceDomain`、`heartbeat`、`web` 和 `residents`；`zotero` 已挂载时使用。
 
 一个监视属于一个驻留者，可选地指明一个战役，并带六种规格之一：`arxiv`（分类和可选查询）、`openreview`（会场 id）、`author`（Semantic Scholar 作者 id）、`citations`（Semantic Scholar 论文 id）、`daily-papers`（Hugging Face 每日论文）或 `feed`（feed-collector 的来源、流和可选资源，仅当所有者持有已启用的订阅时读取）。同一驻留者和战役下相同的规格共用一个 id。监视来自 `addWatch` 或 `watches` Config 列表，每个驻留者至多 `maxWatchesPerResident` 个，存放在 `literature_watch` 存储域（表 `watches`、`papers`、`databases` 和 `digests`）。
 

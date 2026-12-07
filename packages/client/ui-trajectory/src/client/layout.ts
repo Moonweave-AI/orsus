@@ -11,8 +11,8 @@ import type {
   RequestView,
   ToolCallBlock,
   ToolResultNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
 import type {
   TrajectoryCellProps,
   TrajectorySourceBlock,

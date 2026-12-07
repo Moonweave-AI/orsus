@@ -5,8 +5,8 @@ import { Context } from '@moonweaveai/cordis'
 import {
   EntityRegistryService,
   EntityRouterService,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { apply, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
 import { en as messagesEn } from '../src/messages/locales.ts'
 import { en as sessionEn } from '../src/session/locales.ts'

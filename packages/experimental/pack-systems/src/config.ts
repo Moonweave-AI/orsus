@@ -1,13 +1,13 @@
 /**
  * Validated configuration of the systems pack: IaC plan reviewer bounds and policies, OpenTelemetry trace
  * anomaly thresholds, and sensitive deploy/publish command classifiers.
- * @module @moonweaveai/dsh-experimental-pack-systems/config
+ * @module @moonweaveai/cantilune-experimental-pack-systems/config
  */
 
 import z from '@moonweaveai/schemastery'
 import { PackSystemsError } from './errors.ts'
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-systems`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-systems`; every field has a default. */
 export interface Config {
   /** Largest IaC JSON plan accepted in UTF-16 code units. */
   maxPlanBytes: number

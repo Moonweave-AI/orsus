@@ -1,7 +1,7 @@
 /** Installs a private QQ bridge from profile-owned paths without launching it. */
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import { MessageError } from './errors.ts'
 import type { QQBridgeConfig } from './qq-bridge.ts'
 

@@ -1,6 +1,6 @@
 /** Active saved-view renderer kinds from the client slot registry. */
 
-import type { HostObservable, PropsHooks, SlotCore } from '@moonweaveai/dsh-client-ui-slots'
+import type { HostObservable, PropsHooks, SlotCore } from '@moonweaveai/cantilune-client-ui-slots'
 
 /** Hook injected into the Space page for its saved-view routing. */
 export type ViewRendererKindsInjected = PropsHooks<{ viewRendererKinds: HostObservable<readonly string[]> }>

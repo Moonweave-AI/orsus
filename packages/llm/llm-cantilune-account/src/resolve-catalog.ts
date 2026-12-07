@@ -1,10 +1,10 @@
 /** The account catalog: version gating, this build's model knowledge, and deployment overrides. */
 import semver from 'semver'
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import { resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
-import type { CantiluneCatalogModel } from '@moonweaveai/dsh-llm-cantilune'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import type { CantiluneCatalogModel } from '@moonweaveai/cantilune-llm-cantilune'
 import type { ModelOverride } from './config.ts'
-import type { ListedFacts, ListingEntry } from '@moonweaveai/dsh-llm-cantilune'
+import type { ListedFacts, ListingEntry } from '@moonweaveai/cantilune-llm-cantilune'
 
 /** Why this build refuses one listed model before network I/O. */
 export type CatalogRefusal =

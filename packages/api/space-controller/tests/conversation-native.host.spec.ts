@@ -1,51 +1,51 @@
-import ProjectGraph from '@moonweaveai/dsh-project-graph'
-import DataTree from '@moonweaveai/dsh-data-tree'
-import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
+import ProjectGraph from '@moonweaveai/cantilune-project-graph'
+import DataTree from '@moonweaveai/cantilune-data-tree'
+import { spaceAdapter } from '@moonweaveai/cantilune-data-sources/src/space.ts'
 /** Ordinary native tools retain local RPC ownership and current Session permissions. */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import * as Sqlite from '@moonweaveai/dsh-storage-sqlite'
-import * as Domain from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry, { pageMutationRevision } from '@moonweaveai/dsh-space'
-import { structuredPlan } from '@moonweaveai/dsh-space/types'
-import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { StreamChunk, UserMessage } from '@moonweaveai/dsh-llm'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
-import { createScope } from '@moonweaveai/dsh-scope'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import PermissionPresets from '@moonweaveai/dsh-permission-presets'
-import CantiluneToolRegistry, { ProjectRunId } from '@moonweaveai/dsh-cantilune-tools'
-import type { ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
-import * as Space from '@moonweaveai/dsh-cantilune-tools/space'
-import * as Content from '@moonweaveai/dsh-cantilune-tools/content'
-import * as Work from '@moonweaveai/dsh-cantilune-tools/work'
-import * as Agency from '@moonweaveai/dsh-cantilune-tools/agency'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as Sqlite from '@moonweaveai/cantilune-storage-sqlite'
+import * as Domain from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry, { pageMutationRevision } from '@moonweaveai/cantilune-space'
+import { structuredPlan } from '@moonweaveai/cantilune-space/types'
+import SessionStore, { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk, UserMessage } from '@moonweaveai/cantilune-llm'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { SessionRequestId } from '@moonweaveai/cantilune-api-session-controller'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import PermissionPresets from '@moonweaveai/cantilune-permission-presets'
+import CantiluneToolRegistry, { ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
+import type { ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
+import * as Space from '@moonweaveai/cantilune-cantilune-tools/space'
+import * as Content from '@moonweaveai/cantilune-cantilune-tools/content'
+import * as Work from '@moonweaveai/cantilune-cantilune-tools/work'
+import * as Agency from '@moonweaveai/cantilune-cantilune-tools/agency'
 import SpaceController from '../src/index.ts'
 import { assertHelperScope } from '../src/delegation.ts'
 import { recordNativeDispatch } from '../src/native-conversation-context.ts'
 import { notifyProjectRun } from '../src/project-run-notify.ts'
 import { createSessionTestController } from '../../session-controller/tests/test-remote.ts'
-import { GoalService } from '@moonweaveai/dsh-goal'
+import { GoalService } from '@moonweaveai/cantilune-goal'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface PrincipalMap {
     /** Remote caller with no local-owner native access. */
     'native-conversation-test-guest': { readonly kind: 'native-conversation-test-guest' }
   }
 }
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /** Trusted runtime context following a direct user prompt. */
     'native-conversation-test-context': { kind: 'native-conversation-test-context'; form: 'snapshot' | 'instructions' | 'catalog'; sections: { name: string; text: string }[] }

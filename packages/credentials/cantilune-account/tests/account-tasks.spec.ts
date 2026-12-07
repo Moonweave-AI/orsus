@@ -1,6 +1,6 @@
 /** Account cancellation follows logged routes and the owning plugin lifetime. */
 import { Context } from '@moonweaveai/cordis'
-import { LlmError } from '@moonweaveai/dsh-llm'
+import { LlmError } from '@moonweaveai/cantilune-llm'
 import { expect, it, vi } from 'vitest'
 import { installAccountTaskCancellation } from '../src/account-tasks.ts'
 

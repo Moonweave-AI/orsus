@@ -1,5 +1,5 @@
 /** Exact retained Dewu image-post reads from the publisher's public share document. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedItemBody, ParsedFeedItem } from '../../types.ts'
 import { optionalRecord as record } from '../../value-readers.ts'

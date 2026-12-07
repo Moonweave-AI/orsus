@@ -1,16 +1,16 @@
 /**
- * Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`:
+ * Deployment configuration of `@moonweaveai/cantilune-experimental-environment-egress`:
  * Schemastery loader schema and load-time resolution into explicit validated settings.
- * @module @moonweaveai/dsh-experimental-environment-egress/config
+ * @module @moonweaveai/cantilune-experimental-environment-egress/config
  */
 
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
-import { credentialRef, isCredentialRefName } from '@moonweaveai/dsh-credentials'
-import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { credentialRef, isCredentialRefName } from '@moonweaveai/cantilune-credentials'
+import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import z from '@moonweaveai/schemastery'
 import { environmentSocketPaths, MAX_UNIX_SOCKET_PATH_BYTES } from './sockets.ts'
 import { isValidServiceName, normalizeDomainList, normalizeHostname, normalizeRepositoryPath } from './policy.ts'
@@ -66,7 +66,7 @@ export const DEFAULT_BALANCED_ALLOW_DOMAINS: readonly string[] = [
   'developer.mozilla.org',
 ]
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-egress`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-egress`. */
 export interface Config {
   /** Default egress posture applied by `resolve()` (`'balanced'`; tainted turns switch to `'strict'`). */
   posture: EgressPosture

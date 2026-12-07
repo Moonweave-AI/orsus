@@ -1,6 +1,6 @@
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { steamDbWeeklyRankRoute } from '../../src/platform-batches/wave4/d12-steamdb.ts'

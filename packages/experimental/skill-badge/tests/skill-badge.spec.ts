@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import SkillRegistry from '@moonweaveai/dsh-skill'
-import * as SkillBadge from '@moonweaveai/dsh-skill-badge'
+import SkillRegistry from '@moonweaveai/cantilune-skill'
+import * as SkillBadge from '@moonweaveai/cantilune-skill-badge'
 
 describe('dsh-skill-badge', () => {
   it('registers and disposes the bundled badge skill', async () => {

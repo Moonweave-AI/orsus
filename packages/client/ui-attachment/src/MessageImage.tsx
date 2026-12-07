@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { IconLoadingOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { ImageLightbox } from '@moonweaveai/dsh-client-ui-primitives'
-import type { MessageImageLabels } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { IconLoadingOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { ImageLightbox } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { MessageImageLabels } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import css from './MessageImage.module.css'
 
-export type { MessageImageLabels } from '@moonweaveai/dsh-client-ui-conversation/client'
+export type { MessageImageLabels } from '@moonweaveai/cantilune-client-ui-conversation/client'
 
 /** Loads a session-authorized durable image URL and may expose a cached URL synchronously. */
 export type ImageLoader = ((attachment: ImageAttachmentRef) => Promise<string>) & {

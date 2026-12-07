@@ -1,7 +1,7 @@
 /** Account sign-out policy over the latest logged request route. */
 import type { Context } from '@moonweaveai/cordis'
-import { LlmError } from '@moonweaveai/dsh-llm'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import { LlmError } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type {} from './index.ts'
 
 /**

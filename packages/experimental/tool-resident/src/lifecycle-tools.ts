@@ -2,13 +2,13 @@
  * `agent_create`, `agent_configure`, `agent_retire`, and `agent_restore`: thin model-tool wrappers over
  * `ctx.agentLifecycle`. Each is classified `workforce`, so the autonomy gate asks a member at L2 and lets the call
  * run at L3. The service keeps the result inside the calling agent's own permissions.
- * @module @moonweaveai/dsh-experimental-tool-resident/src/lifecycle-tools
+ * @module @moonweaveai/cantilune-experimental-tool-resident/src/lifecycle-tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { AgentPluginPermission } from '@moonweaveai/dsh-experimental-resident-profile-controller'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+import type { AgentPluginPermission } from '@moonweaveai/cantilune-experimental-resident-profile-controller'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { LIFECYCLE_OUTPUT, LIFECYCLE_PARAMETERS } from './schemas.ts'
 
 /** JSON value carried in a tool result. */

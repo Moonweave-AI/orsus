@@ -3,7 +3,7 @@ description: "System-prompt context that tells the model which language to reply
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-reply-language
+# @moonweaveai/cantilune-reply-language
 
 English | [中文](README.zh.md)
 

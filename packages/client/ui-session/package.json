@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-session",
+  "name": "@moonweaveai/cantilune-client-ui-session",
   "description": "Session Controller adapter for React and session-scoped slots",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,13 +26,13 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remote-access",
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-api-session-controller",
-        "@moonweaveai/dsh-client-ui-renderer"
+        "@moonweaveai/cantilune-api-remote-access",
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-api-session-controller",
+        "@moonweaveai/cantilune-client-ui-renderer"
       ],
       "platform": "web"
     }
@@ -47,16 +47,16 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remote-access": "workspace:*",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-remote-mock": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-api-remote-access": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-remote-mock": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "react": "^18.2.0"
   },
   "files": [

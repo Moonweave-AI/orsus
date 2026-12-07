@@ -1,5 +1,5 @@
 /** The Expedia Island Hot List and its ordinary provider verification page. */
-import { EXPEDIA_ISLANDS, expediaIslandRanking } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { EXPEDIA_ISLANDS, expediaIslandRanking } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, FeedPublicVerificationRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const origin = new URL(EXPEDIA_ISLANDS).origin

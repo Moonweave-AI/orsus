@@ -3,12 +3,12 @@
  * finishes the sign-in that is in flight for the callback's `state` and tells the Connectors tab through a
  * same-origin broadcast, so nobody pastes a redirect URL.
  *
- * @module @moonweaveai/dsh-api-settings-controller/src/mcp-oauth-callback.ts
+ * @module @moonweaveai/cantilune-api-settings-controller/src/mcp-oauth-callback.ts
  */
 
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-connection'
+import type {} from '@moonweaveai/cantilune-client-connection'
 
 /** Exact Connection route an MCP server's `oauth.redirectUrl` points at. */
 export const MCP_OAUTH_CALLBACK_PATH = '/api/mcp.oauth-callback'

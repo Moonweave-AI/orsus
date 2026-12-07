@@ -1,6 +1,6 @@
 /** Protocol-independent model capabilities and reasoning choices. */
-import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { LlmModelInfo, LlmResolvedModelInfo } from '@moonweaveai/dsh-llm'
+import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { LlmModelInfo, LlmResolvedModelInfo } from '@moonweaveai/cantilune-llm'
 import type { CantiluneCatalogModel, CantiluneConnectionOptions } from './types.ts'
 
 const OFF_REASONING_EFFORT = ReasoningEffortId('off')

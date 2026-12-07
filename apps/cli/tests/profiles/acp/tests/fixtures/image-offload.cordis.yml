@@ -2,7 +2,7 @@
 # local provider endpoint is supplied by the snapshot test; the real attachment
 # store and ACP bridge carry two uploaded images into one model request.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     apiKeyEnv: DSH_SNAPSHOT_API_KEY
     baseURL: !!js process.env.DSH_SNAPSHOT_BASE_URL
@@ -16,24 +16,24 @@
         inputModalities: [text, image]
 
 - id: acp
-  name: '@moonweaveai/dsh-acp'
+  name: '@moonweaveai/cantilune-acp'
   config:
     provider: cantilune-official
     model: cantilune-v4-flash-vision-exp
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js process.env.DSH_SNAPSHOT_SESSIONS_ROOT ?? './.sessions'
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.
@@ -41,4 +41,4 @@
       Keep answers brief and factual.
 
 - id: attachment-local
-  name: '@moonweaveai/dsh-attachment-local'
+  name: '@moonweaveai/cantilune-attachment-local'

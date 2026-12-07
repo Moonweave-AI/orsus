@@ -1,6 +1,6 @@
 /**
  * The `http` executor. An empty host allowlist denies every request. Credentials are attached only when configured.
- * @module @moonweaveai/dsh-experimental-automations/http-call
+ * @module @moonweaveai/cantilune-experimental-automations/http-call
  */
 
 import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.ts'

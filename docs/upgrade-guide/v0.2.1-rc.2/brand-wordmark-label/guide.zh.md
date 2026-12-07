@@ -9,7 +9,7 @@ description: "公开组件 BrandWordmark 现在必须接收已本地化的 label
 
 ## 变更
 
-`@moonweaveai/dsh-client-ui-primitives` 的 `BrandWordmark` 原先用图形绘制固定名称，现在显示必填 `label` 属性提供的本地化文本。内置侧栏会自动传入该属性。
+`@moonweaveai/cantilune-client-ui-primitives` 的 `BrandWordmark` 原先用图形绘制固定名称，现在显示必填 `label` 属性提供的本地化文本。内置侧栏会自动传入该属性。
 
 ## 迁移
 

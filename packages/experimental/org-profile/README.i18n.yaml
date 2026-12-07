@@ -5,48 +5,48 @@
 /:
   en: 24479abee128ebd7
   zh: 3ebf778fe46c9b6c
-/moonweaveai-dsh-experimental-org-profile:
-  en: 30910be4c86ad5fc
-  zh: e9052614b63a2552
-/moonweaveai-dsh-experimental-org-profile/summary:
+/moonweaveai-cantilune-experimental-org-profile:
+  en: bfd7ff3a6e428e29
+  zh: 37518be66d5b1451
+/moonweaveai-cantilune-experimental-org-profile/summary:
   en: c6e3224afcc25a91
   zh: bd680c46cc1af8e0
-/moonweaveai-dsh-experimental-org-profile/table-of-contents:
+/moonweaveai-cantilune-experimental-org-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
-/moonweaveai-dsh-experimental-org-profile/use-this-package:
+/moonweaveai-cantilune-experimental-org-profile/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-org-profile/use-this-package/install-into-a-profile:
-  en: 7c27698f241e2916
-  zh: f48341ff6b9d6fae
-/moonweaveai-dsh-experimental-org-profile/use-this-package/what-you-get:
+/moonweaveai-cantilune-experimental-org-profile/use-this-package/install-into-a-profile:
+  en: 92f604701b8fd03e
+  zh: 073868c9b4f54649
+/moonweaveai-cantilune-experimental-org-profile/use-this-package/what-you-get:
   en: 6b357851b2c100d2
   zh: c703274698678260
-/moonweaveai-dsh-experimental-org-profile/understand-the-implementation:
+/moonweaveai-cantilune-experimental-org-profile/understand-the-implementation:
   en: 32ef5721797d903d
   zh: 444bbe6458987185
-/moonweaveai-dsh-experimental-org-profile/further-exploration:
+/moonweaveai-cantilune-experimental-org-profile/further-exploration:
   en: 6c02be6b09116185
   zh: b50010976459bac8
-/moonweaveai-dsh-experimental-org-profile/model-experience:
+/moonweaveai-cantilune-experimental-org-profile/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition:
+/moonweaveai-cantilune-experimental-org-profile/model-experience/resident-stack-composition:
   en: e7cfbebb7c083911
   zh: 55bb7bd857a42b88
-/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/what-the-model-sees:
+/moonweaveai-cantilune-experimental-org-profile/model-experience/resident-stack-composition/what-the-model-sees:
   en: 9ba16f77e1f46a64
   zh: 785d0b3cb472b6d7
-/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/token-effect:
+/moonweaveai-cantilune-experimental-org-profile/model-experience/resident-stack-composition/token-effect:
   en: 1e0df7cf53e48a36
   zh: d75a9d9d0fea498b
-/moonweaveai-dsh-experimental-org-profile/model-experience/resident-stack-composition/kv-cache-effect:
+/moonweaveai-cantilune-experimental-org-profile/model-experience/resident-stack-composition/kv-cache-effect:
   en: ac5096e9f485123b
   zh: 39175c988c487c41
-/moonweaveai-dsh-experimental-org-profile/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-org-profile/known-limitations-and-deferred-work:
   en: 4a3a9596f9249259
   zh: 3e0f431787627489
-/moonweaveai-dsh-experimental-org-profile/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-org-profile/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

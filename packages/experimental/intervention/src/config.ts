@@ -1,10 +1,10 @@
 /**
  * Deployment configuration of the intervention plugin: the loader schema and the `resolve()` step that checks the
  * relations between fields.
- * @module @moonweaveai/dsh-experimental-intervention/config
+ * @module @moonweaveai/cantilune-experimental-intervention/config
  */
 
-import { canonicalClientTimeZone } from '@moonweaveai/dsh-util-time'
+import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import { InterventionError } from './errors.ts'
 import type { HeartbeatWindow } from './types.ts'
@@ -41,7 +41,7 @@ export interface Config {
   acceptancePriorWeight: number
   /** Smallest `value * urgency * confidence` that is worth a digest entry; lower messages are dropped. */
   digestMinSignal: number
-  /** Channel threads that receive urgent immediate messages; needs `@moonweaveai/dsh-experimental-channels`. */
+  /** Channel threads that receive urgent immediate messages; needs `@moonweaveai/cantilune-experimental-channels`. */
   channelThreads: string[]
   /** Smallest urgency that sends an immediate message to the channel threads when the human is not active. */
   channelMinUrgency: number

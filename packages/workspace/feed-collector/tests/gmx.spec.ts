@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GmxMailbox, imapLogin, imapSearch, parseImapFetch, readImapSession, type ImapChannel } from '../src/gmx.ts'
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { mailboxProviders } from '../src/mailbox-providers.ts'
 import { mailboxProfile, mailboxSelection } from '../src/routes/mailbox-inputs.ts'
 

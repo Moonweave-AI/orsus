@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-storage-json",
+  "name": "@moonweaveai/cantilune-storage-json",
   "description": "JSON file KV storage backend for the Cantilune storage hub",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,14 +29,14 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

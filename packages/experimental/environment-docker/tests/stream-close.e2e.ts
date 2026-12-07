@@ -6,8 +6,8 @@
 import { text } from 'node:stream/consumers'
 import { afterAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { doneSchema, preparedSchema, streamEndpointSchema } from '@moonweaveai/dsh-remote-helper'
-import type { RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
+import { doneSchema, preparedSchema, streamEndpointSchema } from '@moonweaveai/cantilune-remote-helper'
+import type { RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
 import { Config } from '../src/index.ts'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 

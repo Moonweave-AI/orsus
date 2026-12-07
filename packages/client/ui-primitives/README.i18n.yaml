@@ -5,57 +5,57 @@
 /:
   en: 6da33cc935e210c4
   zh: 752948e68a6e2c32
-/moonweaveai-dsh-client-ui-primitives:
-  en: 3cb8f0c7a51a37eb
-  zh: 18abb1285ca94377
-/moonweaveai-dsh-client-ui-primitives/summary:
+/moonweaveai-cantilune-client-ui-primitives:
+  en: f2c06c6b80d6d137
+  zh: b15cd3b51575bbad
+/moonweaveai-cantilune-client-ui-primitives/summary:
   en: 4fc8c29516df3154
   zh: 7fce39cb8dfc8e14
-/moonweaveai-dsh-client-ui-primitives/table-of-contents:
+/moonweaveai-cantilune-client-ui-primitives/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-primitives/use-this-package:
+/moonweaveai-cantilune-client-ui-primitives/use-this-package:
   en: 89dacb6d66488e51
   zh: 4f9ad5dd61ba78e3
-/moonweaveai-dsh-client-ui-primitives/use-this-package/component-catalog:
-  en: d0bc110ed1d49aec
-  zh: 1e453ff8010ef689
-/moonweaveai-dsh-client-ui-primitives/use-this-package/controls-and-icons:
+/moonweaveai-cantilune-client-ui-primitives/use-this-package/component-catalog:
+  en: be37185c2a0ecaeb
+  zh: d7402112bec125b4
+/moonweaveai-cantilune-client-ui-primitives/use-this-package/controls-and-icons:
   en: 981bb6630e028caa
   zh: 8d9a84e1b27d49ad
-/moonweaveai-dsh-client-ui-primitives/use-this-package/rendering-agent-output:
+/moonweaveai-cantilune-client-ui-primitives/use-this-package/rendering-agent-output:
   en: f97a26681d199613
   zh: 9d0de39972c76ba0
-/moonweaveai-dsh-client-ui-primitives/use-this-package/localizing-copy:
+/moonweaveai-cantilune-client-ui-primitives/use-this-package/localizing-copy:
   en: 4aef65dea11de083
   zh: abc22cd7c65cdf38
-/moonweaveai-dsh-client-ui-primitives/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-primitives/understand-the-implementation:
   en: 0b2418ba89867a5c
   zh: 9457d9caa8b5b938
-/moonweaveai-dsh-client-ui-primitives/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-ui-primitives/understand-the-implementation/source-map:
   en: 44eb32370cbeafe8
   zh: 728009c66375c6bb
-/moonweaveai-dsh-client-ui-primitives/understand-the-implementation/input-modality:
+/moonweaveai-cantilune-client-ui-primitives/understand-the-implementation/input-modality:
   en: cb61e1a37d6c27e5
   zh: 1f3fa79dd5ab2e45
-/moonweaveai-dsh-client-ui-primitives/understand-the-implementation/streaming-markdown:
+/moonweaveai-cantilune-client-ui-primitives/understand-the-implementation/streaming-markdown:
   en: 8bbfa14c27f3bfd7
   zh: 88f7548ac3a114e1
-/moonweaveai-dsh-client-ui-primitives/understand-the-implementation/geometry-and-overflow:
+/moonweaveai-cantilune-client-ui-primitives/understand-the-implementation/geometry-and-overflow:
   en: 45f4cd1ef96bb6d2
   zh: f264d25b780ad1dc
-/moonweaveai-dsh-client-ui-primitives/further-exploration:
+/moonweaveai-cantilune-client-ui-primitives/further-exploration:
   en: e82b713cdb2f954b
   zh: a877f34b148f433f
-/moonweaveai-dsh-client-ui-primitives/model-experience:
+/moonweaveai-cantilune-client-ui-primitives/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
-/moonweaveai-dsh-client-ui-primitives/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-primitives/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-ui-primitives/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-primitives/known-limitations-and-deferred-work:
   en: 22fc14aa3a224552
   zh: aa6309e84ad8c2a3
-/moonweaveai-dsh-client-ui-primitives/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-primitives/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

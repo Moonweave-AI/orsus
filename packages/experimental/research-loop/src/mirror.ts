@@ -1,10 +1,10 @@
 /**
  * Optional Space project mirror adapter (`ctx.workspaceDomain`) projecting a campaign's world-model page
  * and nodes/edges databases into a Space, with a clean no-op fallback when Space is unmounted.
- * @module @moonweaveai/dsh-experimental-research-loop/mirror
+ * @module @moonweaveai/cantilune-experimental-research-loop/mirror
  */
 
-import type { WorkspaceActor, WorkspaceDomainService } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { WorkspaceActor, WorkspaceDomainService } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import type { CampaignSnapshot, CampaignSpaceMirrorRefs, SpaceMirrorPort } from './types.ts'
 
 /** No-op Space mirror used when Space or `ctx.workspaceDomain` is unmounted (for example headless unit runs). */

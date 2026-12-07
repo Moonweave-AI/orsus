@@ -5,7 +5,7 @@
 
 [English](module-graph.md) | 中文
 
-`@moonweaveai/dsh-*` harness 包之间的 peer 依赖关系。peer 表示消费端需要提供共享实例，不包括普通运行时 dependency 或仅开发期关系。该图按 `packages/<group>/<pkg>` 层级分组；边 `a --> b` 表示包 `a` peer 依赖包 `b`。名称中的 `@moonweaveai/dsh-` 前缀已移除。
+`@moonweaveai/cantilune-*` harness 包之间的 peer 依赖关系。peer 表示消费端需要提供共享实例，不包括普通运行时 dependency 或仅开发期关系。该图按 `packages/<group>/<pkg>` 层级分组；边 `a --> b` 表示包 `a` peer 依赖包 `b`。名称中的 `@moonweaveai/cantilune-` 前缀已移除。
 
 ```mermaid
 flowchart TD

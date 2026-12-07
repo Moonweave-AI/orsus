@@ -1,7 +1,7 @@
 /** Office previews retain the authorized source bytes alongside the derived PDF. */
 import { extname } from 'node:path'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { OfficeToPdf, OfficeSourceKey } from '@moonweaveai/dsh-office-to-pdf'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { OfficeToPdf, OfficeSourceKey } from '@moonweaveai/cantilune-office-to-pdf'
 import type { SpaceBodyValue } from './types.ts'
 
 /**

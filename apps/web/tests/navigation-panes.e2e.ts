@@ -13,8 +13,8 @@ import type { Browser, Page, Response } from 'playwright'
 import { chromium } from 'playwright'
 import { strFromU8, unzipSync } from 'fflate'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFailed } from 'vitest'
-import { parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import { SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/dsh-session'
+import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import { SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,

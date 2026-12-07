@@ -1,17 +1,17 @@
 /**
  * Agent bus for resident, circle, and human envelopes, provided as `ctx.agentBus`.
- * @module @moonweaveai/dsh-experimental-agent-bus
+ * @module @moonweaveai/cantilune-experimental-agent-bus
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-org'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-org'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
 import { BusError } from './errors.ts'
 import { orgBusDirectory } from './org-directory.ts'
 import { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'

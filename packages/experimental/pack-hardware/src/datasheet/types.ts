@@ -1,7 +1,7 @@
 /**
  * Data types for extracted datasheet specifications (pinouts, absolute maximum and recommended ratings,
  * timing tables, and register bitfield maps) with page-level evidence locators for `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-pack-hardware/datasheet/types
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/datasheet/types
  */
 
 /** Page-level source locator tying every extracted datasheet value back to its document page. */

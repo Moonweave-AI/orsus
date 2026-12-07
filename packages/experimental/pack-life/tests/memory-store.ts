@@ -1,6 +1,6 @@
 /** In-memory ledger store for service tests. */
 
-import type { WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type { WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import type { LedgerStore, StoredLedger } from '../src/ledger/store.ts'
 import type { LedgerEntry, LedgerEntryId } from '../src/ledger/types.ts'
 

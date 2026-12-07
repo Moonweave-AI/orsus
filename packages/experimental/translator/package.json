@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-translator",
+  "name": "@moonweaveai/cantilune-experimental-translator",
   "description": "Machine translation with reusable Session results",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,33 +36,33 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-timeout": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence": "workspace:*",
-    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence-jsonl": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune-api-key": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune-account": "workspace:*",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-session-log-cantilune": "workspace:*",
-    "@moonweaveai/dsh-session-query-sqlite": "workspace:*"
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune-api-key": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-session-log-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-session-query-sqlite": "workspace:*"
   }
 }

@@ -1,7 +1,7 @@
 /** Masked credential presentation with a per-value reveal control in interactive text. */
 import { useState } from 'react'
-import type { UserTextNodeProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import type { NS } from './locales.ts'
 import { MASK } from './credential-masks.ts'
 import css from './SecretText.module.css'

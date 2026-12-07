@@ -4,13 +4,13 @@
  * text and reasoning come from committed `assistant/message` content, never
  * from a live attempt that may still be retried or discarded, so the stream
  * never carries content the durable log does not contain.
- * @module @moonweaveai/dsh-headless/json-stream
+ * @module @moonweaveai/cantilune-headless/json-stream
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { lastAssistantStreamChunk } from '@moonweaveai/cantilune-llm/assistant-stream'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 
 /** Default per-string and per-key cap applied to every bounded projected payload. */
 export const MAX_STRING_BYTES = 8 * 1024

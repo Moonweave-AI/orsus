@@ -1,6 +1,6 @@
 /**
  * Removal of credentials and Host paths from content that an operator chose to export.
- * @module @moonweaveai/dsh-experimental-otel-genai/scrub
+ * @module @moonweaveai/cantilune-experimental-otel-genai/scrub
  */
 
 /** Replacement for a removed credential value. */

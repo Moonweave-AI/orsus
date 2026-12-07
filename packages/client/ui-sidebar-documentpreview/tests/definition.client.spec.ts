@@ -9,8 +9,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { parseFileAddress, sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
-import { SidebarRightTabRegistry } from '@moonweaveai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
+import { parseFileAddress, sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
+import { SidebarRightTabRegistry } from '@moonweaveai/cantilune-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { TEXTPREVIEW_ID, TEXTPREVIEW_KIND, basenameOf, textDefinition } from '../src/client/definition.ts'
 
 describe('basenameOf', () => {

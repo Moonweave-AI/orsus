@@ -1,8 +1,8 @@
 /** Saved workload view: people by hours against capacity, agents by daily budget and concurrency. */
 
 import { useId, useMemo, type CSSProperties, type ReactNode } from 'react'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
 import { WORKLOAD_NS } from './locales.ts'
 import {
   buildWorkload, formatQuantity, percent, workloadSettings,

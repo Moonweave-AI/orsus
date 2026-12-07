@@ -2,19 +2,19 @@
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { TurnEndReason } from '@moonweaveai/dsh-session'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
-import { ProjectRunId } from '@moonweaveai/dsh-cantilune-tools'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { TurnEndReason } from '@moonweaveai/cantilune-session'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
 
 const projection = z.object({ marker: z.string().nullable(), messageId: z.string().nullable().default(null),
   messageDigest: z.string().nullable().default(null), consumed: z.boolean(),
   end: z.object({ turn: z.number().int(), maxTokens: z.boolean() }).nullable() })
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionMap { nativeProducerContinuation: z.infer<typeof projection> }
   interface SessionProjectionStateMap {
     /** Latest producer continuation delivery and actual terminal turn. */

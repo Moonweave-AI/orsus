@@ -1,17 +1,17 @@
 /**
  * Space chat channels and messages, provided as `ctx.spaceChat`.
- * @module @moonweaveai/dsh-experimental-space-chat
+ * @module @moonweaveai/cantilune-experimental-space-chat
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-space'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-space'
 import type { BusEnvelope } from './types.ts'
 import {
   chatChannelDomainSpec, chatChannelMigration, chatLinkDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec,

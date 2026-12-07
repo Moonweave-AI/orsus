@@ -5,57 +5,57 @@
 /:
   en: ba1a419096a6801e
   zh: 4b541f274daa2341
-/moonweaveai-dsh-experimental-channels:
-  en: a86e356df2e4a852
-  zh: 0303dfa63437efe8
-/moonweaveai-dsh-experimental-channels/summary:
+/moonweaveai-cantilune-experimental-channels:
+  en: f2d00d9d793e1ea3
+  zh: 3e4595b7b44c4b29
+/moonweaveai-cantilune-experimental-channels/summary:
   en: f71153019a37a5b2
   zh: f96ffef91ca241d4
-/moonweaveai-dsh-experimental-channels/table-of-contents:
+/moonweaveai-cantilune-experimental-channels/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-channels/use-this-package:
+/moonweaveai-cantilune-experimental-channels/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-channels/use-this-package/when-to-choose-it:
-  en: b177b0905d120768
-  zh: 6e39941c67f413d6
-/moonweaveai-dsh-experimental-channels/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-channels/use-this-package/when-to-choose-it:
+  en: 5260c59c209d4e6c
+  zh: 36ef009115d7578c
+/moonweaveai-cantilune-experimental-channels/use-this-package/minimal-configuration:
   en: f57a06981b388379
   zh: a72bf22f1289b854
-/moonweaveai-dsh-experimental-channels/use-this-package/providing-the-mail-transport:
+/moonweaveai-cantilune-experimental-channels/use-this-package/providing-the-mail-transport:
   en: 8116e4c1cee45d0a
   zh: 1bc912f6439b6eda
-/moonweaveai-dsh-experimental-channels/use-this-package/sending-from-a-tool-or-controller:
+/moonweaveai-cantilune-experimental-channels/use-this-package/sending-from-a-tool-or-controller:
   en: 45bc35761aba9ff5
   zh: f37821c8162015f7
-/moonweaveai-dsh-experimental-channels/understand-the-implementation:
+/moonweaveai-cantilune-experimental-channels/understand-the-implementation:
   en: fa5389f8abef02a7
   zh: 31cbbd134d4c3039
-/moonweaveai-dsh-experimental-channels/understand-the-implementation/live-wecom-reply-test:
+/moonweaveai-cantilune-experimental-channels/understand-the-implementation/live-wecom-reply-test:
   en: c0a5d5413bbd1f0d
   zh: 0358a4bcc6036229
-/moonweaveai-dsh-experimental-channels/further-exploration:
+/moonweaveai-cantilune-experimental-channels/further-exploration:
   en: 90c7dc30e9122a21
   zh: 3209fbaf08ae82a5
-/moonweaveai-dsh-experimental-channels/model-experience:
+/moonweaveai-cantilune-experimental-channels/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages:
+/moonweaveai-cantilune-experimental-channels/model-experience/inbound-channel-messages:
   en: 75e1a737daff11c6
   zh: c1984acbfb932ff7
-/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/what-the-model-sees:
+/moonweaveai-cantilune-experimental-channels/model-experience/inbound-channel-messages/what-the-model-sees:
   en: 67b89927cade4c71
   zh: 3d5096454e90f063
-/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/token-effect:
+/moonweaveai-cantilune-experimental-channels/model-experience/inbound-channel-messages/token-effect:
   en: 4a504b8f06e9d0dc
   zh: 9662f8fcef7d90d2
-/moonweaveai-dsh-experimental-channels/model-experience/inbound-channel-messages/kv-cache-effect:
+/moonweaveai-cantilune-experimental-channels/model-experience/inbound-channel-messages/kv-cache-effect:
   en: 2248f3c060be81ec
   zh: bf7d163583799539
-/moonweaveai-dsh-experimental-channels/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-channels/known-limitations-and-deferred-work:
   en: 7299d774fb855cfa
   zh: ac53fbfa9d1157a1
-/moonweaveai-dsh-experimental-channels/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-channels/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

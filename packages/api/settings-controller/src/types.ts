@@ -1,15 +1,15 @@
 /**
  * Browser-safe failure vocabulary of the configuration surfaces this package
  * serves. The redacted views themselves live with their seam in
- * `@moonweaveai/dsh-settings/types`, whose Cordis event declarations already
+ * `@moonweaveai/cantilune-settings/types`, whose Cordis event declarations already
  * register that file for the Client compilation face.
  *
- * @module @moonweaveai/dsh-api-settings-controller/types
+ * @module @moonweaveai/cantilune-api-settings-controller/types
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /**
      * Every seam refusal that is not a stale write: an unregistered or malformed

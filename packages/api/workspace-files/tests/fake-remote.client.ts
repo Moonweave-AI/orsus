@@ -3,10 +3,10 @@
  * opened `changes` generation, and a supervisor that runs one generation and
  * classifies its end the way the real one does.
  */
-import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/dsh-typert-protocol'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { streamHandle } from '@moonweaveai/dsh-remote-mock'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { streamHandle } from '@moonweaveai/cantilune-remote-mock'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { WorkspaceFileWatchFrame, WorkspaceFileStat } from '../src/types.ts'
 import type { SupervisedStream, SupervisedStreamOptions, WorkspaceFilesRemote } from '../src/client/remote.ts'
 

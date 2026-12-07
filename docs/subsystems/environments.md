@@ -2,7 +2,7 @@
 
 English | [中文](environments.zh.md)
 
-The environments subsystem (`ctx.environments`, provided by [`@moonweaveai/dsh-experimental-environment`](../../packages/experimental/environment/README.md)) gives residents, work Sessions, subagents, and jobs persistent or ephemeral execution worlds behind one provider interface. An environment supplies filesystem, process, sandbox, terminal, LSP, and PTC execution through either the built-in `host` provider (`isolation: 'same-world'`) or an isolated runtime provider connected over the remote-helper protocol, without changing model tool names or schemas.
+The environments subsystem (`ctx.environments`, provided by [`@moonweaveai/cantilune-experimental-environment`](../../packages/experimental/environment/README.md)) gives residents, work Sessions, subagents, and jobs persistent or ephemeral execution worlds behind one provider interface. An environment supplies filesystem, process, sandbox, terminal, LSP, and PTC execution through either the built-in `host` provider (`isolation: 'same-world'`) or an isolated runtime provider connected over the remote-helper protocol, without changing model tool names or schemas.
 
 ## Records and storage domain
 
@@ -47,12 +47,12 @@ Leases are reference-counted per environment:
 3. **Idle suspend.** Releasing the last active lease on a `running` environment starts a timer for `idleSuspendMinutes` (default `30`). Acquiring a new lease before the timer fires cancels it. When the timer fires with zero active leases, the service calls `provider.pause()` when present (falling back to `provider.stop()`), transitions to `suspended`, frees host capacity, and wakes queued waiters.
 4. **Expiry and disposal.** Releasing, timing out via `holder.ttlMs`, force-suspending, destroying, or disposing the service marks active leases inactive; subsequent `assertActive()` or `requireConnection()` calls fail with `ENVIRONMENT_LEASE_EXPIRED`. Service disposal cancels all timers, rejects queued waiters with `ENVIRONMENT_CLOSED`, closes connections, drains pending storage writes, and closes the `environment` domain last.
 5. **Serialization.** Lease start, suspend, destroy, snapshot, restore, and `updateRecord` for one environment run one at a time. Capacity is reserved only while the environment is running or its start is in flight. `updateRecord` calls the provider's optional `reconfigure()` before writing, and `restore()` fails while leases are active.
-6. **Connections.** A `kind: 'remote-helper'` connection carries `transport` and the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`); calls after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`.
+6. **Connections.** A `kind: 'remote-helper'` connection carries `transport` and the `RemoteHelperConnection` of `@moonweaveai/cantilune-remote-helper` (`ready`, `ptcLaunch`, `request()`, `connectStream()`, `dispose()`); calls after the lease ends fail with `ENVIRONMENT_LEASE_EXPIRED`.
 7. **Restart recovery.** At startup, active lease rows from a prior process become `expired`, `running` records seed the capacity scheduler, and `provisioning` records become `failed`.
 
 ## Docker-compatible provider
 
-The `docker` provider of [`@moonweaveai/dsh-experimental-environment-docker`](../../packages/experimental/environment-docker/README.md) runs each environment as a container of a Docker-compatible Engine and registers with `isolation: 'container'`:
+The `docker` provider of [`@moonweaveai/cantilune-experimental-environment-docker`](../../packages/experimental/environment-docker/README.md) runs each environment as a container of a Docker-compatible Engine and registers with `isolation: 'container'`:
 
 - **Control.** The Engine HTTP API over a configured Unix socket or Windows named pipe (`socketPath` or `DOCKER_HOST`), never a CLI. `probe()` identifies Docker Engine, rootless Podman, OrbStack, Colima, and Docker Desktop from `/version` and `/info`; `rootlessDaemon: 'require'` refuses a rootful daemon, and `runtimeClass` selects a runtime such as gVisor or Kata.
 - **Defaults.** A non-root user, no privileged mode or host network, all capabilities dropped, `no-new-privileges`, the Engine's default seccomp and AppArmor profiles, a read-only root plus named volumes (a default workspace volume at `/workspace` unless the request names that path or `workspaceVolume` is off) and tmpfs mounts, and memory, CPU, and process limits from the spec.
@@ -71,7 +71,7 @@ GPU work and remote clusters reach an agent through the same environment lease a
 
 ## Credential gateway and SNI/DNS egress proxy
 
-[`@moonweaveai/dsh-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:
+[`@moonweaveai/cantilune-experimental-environment-egress`](../../packages/experimental/environment-egress/README.md) mounts `ctx.egress` (`EgressService`), whose `attach()` has the same request and result fields as the Docker provider's `EgressSeam`; the provider takes it from its plugin option or the mounted service, and no TLS interception or CA is installed inside environments:
 
 - **Credential gateway.** Each attached environment owns a Host Unix socket `g.sock` in its socket directory (bind-mounted read-only at `/run/cantilune-egress` in `sockets` mode, reached through the exec tunnel in `admin-only` mode) that the relay serves on the container's loopback as `gateway.cantilune.internal`. Requests to `/<service>/…` verify agent grants (`CREDENTIAL_NOT_GRANTED` for unknown services or ungranted agents, and for a resident owner that is missing, archived, frozen, refused by `residents.denyAdmission()` or workforce admission, or without an active credential grant; open requests are closed before upstream status/headers or on the next chunk when that changes), refuse traversal and encoded separators in the path, resolve `CredentialRef` per request from `ctx.credentials`, inject the secret only on the Host-to-upstream HTTPS hop, and return sanitized errors with no secret values or Host paths. Configured git remotes use the same route and checks: `attach()` returns a shell-single-quoted `GIT_CONFIG_PARAMETERS` entry (which survives `scrubbedParentEnv()`) for the granted remotes that rewrites `https://<host>/<pathPrefix>/` and `https://<host>/<pathPrefix>.git` to the gateway's `/<name>/…` route, and the gateway adds the credential as HTTP Basic authentication on the upstream hop while streaming smart-HTTP requests and responses without buffering. No response or setting the environment can read holds the credential.
 - **SNI/DNS forward proxy.** A per-environment forward proxy evaluates every plain HTTP request on a connection, `CONNECT` tunnels that must open with a ClientHello whose SNI matches the `CONNECT` host, raw TLS by SNI (refusing ECH, ESNI, and missing names), and DNS queries (UDP in the container, bounded length-prefixed frames over a Unix stream on the Host enforcing configured message-size, pending-byte, in-flight, connection, and backpressure limits), without decrypting TLS. It resolves each name once, refuses loopback, private, and metadata answers, dials the address it checked, and enforces `balanced`, `strict`, or `disabled` postures, global and per-environment allow/deny lists, and permitted destination ports, failing refused requests with `EGRESS_DENIED`.
@@ -91,7 +91,7 @@ GPU work and remote clusters reach an agent through the same environment lease a
 
 ## Workbench Files and Terminal tabs
 
-The Session workbench ([`@moonweaveai/dsh-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.md)) reads the environment of a Session whose live Agent is bound through `ctx.environmentBindings`. Its Files tab lists, reads and writes UTF-8 files through the helper connection of the bound lease, confined to the environment workspace and capped at 4 MiB; folder creation and deletion are refused because the helper protocol has no such operations. A bound Session whose lease ended fails closed with a refusal and never shows Host files. The Terminal tab keeps using the Agent's `subprocess` provider, so it runs in the environment once the Agent's realm mounts the environment's subprocess provider; a context line above the tab reports which side it runs on.
+The Session workbench ([`@moonweaveai/cantilune-experimental-client-ui-session-workbench`](../../packages/experimental/client-ui-session-workbench/README.md)) reads the environment of a Session whose live Agent is bound through `ctx.environmentBindings`. Its Files tab lists, reads and writes UTF-8 files through the helper connection of the bound lease, confined to the environment workspace and capped at 4 MiB; folder creation and deletion are refused because the helper protocol has no such operations. A bound Session whose lease ended fails closed with a refusal and never shows Host files. The Terminal tab keeps using the Agent's `subprocess` provider, so it runs in the environment once the Agent's realm mounts the environment's subprocess provider; a context line above the tab reports which side it runs on.
 
 ## Error codes
 
@@ -113,7 +113,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.egress` — `EgressService`
 
-Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam` directly.
+Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressSeam` directly.
 
 ```ts cordis-catalog
 /**

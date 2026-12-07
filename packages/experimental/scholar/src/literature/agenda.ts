@@ -1,10 +1,10 @@
 /**
  * Heartbeat agenda providers of the literature funnel: the `check` provider polls and reports failures, the `learn`
  * provider polls and hands out the reading digest.
- * @module @moonweaveai/dsh-experimental-scholar/literature/agenda
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/agenda
  */
 
-import type { AgendaItem, AgendaProvider } from '@moonweaveai/dsh-experimental-duty'
+import type { AgendaItem, AgendaProvider } from '@moonweaveai/cantilune-experimental-duty'
 import type { LiteratureService, PaperRecord, PollReport } from './types.ts'
 
 const SUMMARY_CHARS = 400

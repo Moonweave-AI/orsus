@@ -3,7 +3,7 @@ description: "内容寻址的主张与来源、约束结果主张的运行可复
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-evidence
+# @moonweaveai/cantilune-experimental-evidence
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当主张需要持久的来源记录时选择本包：带页码与图的文献主张、带数据的测量数字，或带产出运行的结果。加载插件前需先挂载 `@moonweaveai/dsh-storage-domain`。挂载 `ctx.tools` 时，插件还会注册[模型工具与核验](#model-tools-and-verification)中描述的四个证据工具。
+当主张需要持久的来源记录时选择本包：带页码与图的文献主张、带数据的测量数字，或带产出运行的结果。加载插件前需先挂载 `@moonweaveai/cantilune-storage-domain`。挂载 `ctx.tools` 时，插件还会注册[模型工具与核验](#model-tools-and-verification)中描述的四个证据工具。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-evidence'
+- name: '@moonweaveai/cantilune-experimental-evidence'
   config:
     maxClaimTextChars: 2000
     maxExcerptChars: 4000
@@ -63,9 +63,9 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { EvidenceActorId, hashContent } from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { EvidenceActorId, hashContent } from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
 
 declare const ctx: Context
 

@@ -1,6 +1,6 @@
 /** Browser entry for the Web client. */
-import '@moonweaveai/dsh-client-ui-theme/brand-font.css'
-import { AppWebEntry, applyIndexInjections } from '@moonweaveai/dsh-client-web'
+import '@moonweaveai/cantilune-client-ui-theme/brand-font.css'
+import { AppWebEntry, applyIndexInjections } from '@moonweaveai/cantilune-client-web'
 
 interface DesktopBootGlobal {
   dshDesktopBoot?: {

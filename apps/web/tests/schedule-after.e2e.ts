@@ -9,20 +9,20 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { dump } from 'js-yaml'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
+import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
-import { bundlePatchPaths, composeEntries, loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
-import { MessageId, ToolCallId, createUserMessage, LlmAdapter } from '@moonweaveai/dsh-llm'
+import { bundlePatchPaths, composeEntries, loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
+import { MessageId, ToolCallId, createUserMessage, LlmAdapter } from '@moonweaveai/cantilune-llm'
 import { appendDelivery } from '../../../packages/schedule/schedule/src/delivery-history.ts'
-import type { ScheduleTask } from '@moonweaveai/dsh-schedule'
-import type { ContextFormed, GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
+import type { ScheduleTask } from '@moonweaveai/cantilune-schedule'
+import type { ContextFormed, GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   ScheduleId,
   createEveryScheduleRecord,
   foldScheduleEvents,
   type EveryScheduleRecord,
-} from '@moonweaveai/dsh-schedule'
+} from '@moonweaveai/cantilune-schedule'
 import {
   assertFixtureInventory,
   captureStableAria,
@@ -40,7 +40,7 @@ import {
   saveFailureShot,
 } from './support.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'schedule-web-e2e': { kind: 'schedule-web-e2e' } & ContextFormed
   }
@@ -72,7 +72,11 @@ const CATALOG_FIXTURE = join(CATALOG_SNAPSHOT_DIR, 'session.v3.jsonl')
 const CATALOG_EXPECTED = join(CATALOG_SNAPSHOT_DIR, 'catalog.expected.md')
 const BASE_PATCH = fileURLToPath(new URL('../../../packages/bundle/base/cordis.patch.yml', import.meta.url))
 const WEB_BUNDLE = fileURLToPath(new URL('../../../packages/bundle/web-app/', import.meta.url))
-const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }).dsh.bundle)
+const WEB_MANIFEST = JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as {
+  cantilune?: { bundle: { patch: string[] } }
+  dsh?: { bundle: { patch: string[] } }
+}
+const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (WEB_MANIFEST.cantilune ?? WEB_MANIFEST.dsh)!.bundle)
 
 /**
  * Write the overlay that makes every step carry a fresh clock reading.
@@ -900,8 +904,8 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     // The delivered composition carries the Schedule service and its task page;
     // the clock stays preset-level, so no Host row declares it.
     for (const row of [
-      { id: 'schedule', name: '@moonweaveai/dsh-schedule' },
-      { id: 'ui-schedule', name: '@moonweaveai/dsh-client-ui-schedule' },
+      { id: 'schedule', name: '@moonweaveai/cantilune-schedule' },
+      { id: 'ui-schedule', name: '@moonweaveai/cantilune-client-ui-schedule' },
     ]) {
       expect(shipped.filter(entry => entry.id === row.id && entry.name === row.name && entry.disabled !== true))
         .toHaveLength(1)
@@ -921,17 +925,17 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     for (const id of ['preset-standard', 'preset-ptc', 'preset-cordis']) {
       const plugins = presetPlugins(id)
       expect(plugins.filter(row => row.id === 'time-context'
-        && row.name === '@moonweaveai/dsh-time-context')).toHaveLength(1)
+        && row.name === '@moonweaveai/cantilune-time-context')).toHaveLength(1)
       expect(plugins.filter(row => row.id === 'tool-schedule'
-        && row.name === '@moonweaveai/dsh-tool-schedule')).toHaveLength(1)
-      for (const name of ['@moonweaveai/dsh-time-context', '@moonweaveai/dsh-tool-schedule']) {
+        && row.name === '@moonweaveai/cantilune-tool-schedule')).toHaveLength(1)
+      for (const name of ['@moonweaveai/cantilune-time-context', '@moonweaveai/cantilune-tool-schedule']) {
         const matches = plugins.filter(row => row.name === name)
         expect(matches).toHaveLength(1)
         expect(matches[0]?.disabled).not.toBe(true)
       }
     }
-    expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/dsh-time-context'
-      || row.name === '@moonweaveai/dsh-tool-schedule')).toBe(false)
+    expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/cantilune-time-context'
+      || row.name === '@moonweaveai/cantilune-tool-schedule')).toBe(false)
 
     await page.getByRole('button', { name: 'Automations', exact: true }).click()
     const manager = page.getByTestId('task-manager-page')

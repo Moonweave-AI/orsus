@@ -69,30 +69,30 @@ describe('npm resolution benchmark', () => {
       devDependencies: { ignored: '^1.0.0' },
     })
     writeJson(root, 'apps/cli/package.json', {
-      name: '@moonweaveai/dsh',
+      name: '@moonweaveai/cantilune',
       version: '0.1.0',
-      dependencies: { '@moonweaveai/dsh-child': 'workspace:^', external: '^2.0.0' },
+      dependencies: { '@moonweaveai/cantilune-child': 'workspace:^', external: '^2.0.0' },
       devDependencies: { ignored: 'workspace:^' },
     })
     writeJson(root, 'packages/core/child/package.json', {
-      name: '@moonweaveai/dsh-child',
+      name: '@moonweaveai/cantilune-child',
       version: '0.1.0',
     })
 
     const index = buildRegistryIndex(root)
 
     expect(index.get('external')?.get('2.0.0')).toMatchObject({ dependencies: { child: '^1.0.0' } })
-    expect(index.get('@moonweaveai/dsh')?.get('0.1.0')).toEqual({
-      name: '@moonweaveai/dsh',
+    expect(index.get('@moonweaveai/cantilune')?.get('0.1.0')).toEqual({
+      name: '@moonweaveai/cantilune',
       version: '0.1.0',
-      dependencies: { '@moonweaveai/dsh-child': '^0.1.0', external: '^2.0.0' },
+      dependencies: { '@moonweaveai/cantilune-child': '^0.1.0', external: '^2.0.0' },
     })
   })
 
   it('runs npm against the local registry without requesting an archive', async () => {
     const index: RegistryIndex = new Map([[
-      '@moonweaveai/dsh',
-      new Map([['0.1.0', { name: '@moonweaveai/dsh', version: '0.1.0' }]]),
+      '@moonweaveai/cantilune',
+      new Map([['0.1.0', { name: '@moonweaveai/cantilune', version: '0.1.0' }]]),
     ]])
     const result = await benchmarkNpmResolution(index, '0.1.0', 10_000)
 
@@ -104,22 +104,22 @@ describe('npm resolution benchmark', () => {
 
   it('returns npm placement for two aliased package versions without requesting archives', async () => {
     const index: RegistryIndex = new Map([[
-      '@moonweaveai/dsh',
+      '@moonweaveai/cantilune',
       new Map([
-        ['0.1.0', { name: '@moonweaveai/dsh', version: '0.1.0' }],
-        ['0.2.0', { name: '@moonweaveai/dsh', version: '0.2.0' }],
+        ['0.1.0', { name: '@moonweaveai/cantilune', version: '0.1.0' }],
+        ['0.2.0', { name: '@moonweaveai/cantilune', version: '0.2.0' }],
       ]),
     ]])
 
     const result = await resolveNpmPackageLock(index, {
-      '@moonweaveai/dsh': '0.2.0',
-      'dsh-previous': 'npm:@moonweaveai/dsh@0.1.0',
+      '@moonweaveai/cantilune': '0.2.0',
+      'dsh-previous': 'npm:@moonweaveai/cantilune@0.1.0',
     }, 10_000)
 
     expect(result.archiveRequests).toBe(0)
-    expect(result.packageLock.packages['node_modules/@moonweaveai/dsh']?.version).toBe('0.2.0')
+    expect(result.packageLock.packages['node_modules/@moonweaveai/cantilune']?.version).toBe('0.2.0')
     expect(result.packageLock.packages['node_modules/dsh-previous']).toMatchObject({
-      name: '@moonweaveai/dsh',
+      name: '@moonweaveai/cantilune',
       version: '0.1.0',
     })
   })
@@ -139,21 +139,21 @@ describe('npm resolution benchmark', () => {
     process.env.npm_config_omit = 'peer'
     try {
       const index: RegistryIndex = new Map([
-        ['@moonweaveai/dsh', new Map([['0.1.0', {
-          name: '@moonweaveai/dsh',
+        ['@moonweaveai/cantilune', new Map([['0.1.0', {
+          name: '@moonweaveai/cantilune',
           version: '0.1.0',
-          peerDependencies: { '@moonweaveai/dsh-peer': '1.0.0' },
+          peerDependencies: { '@moonweaveai/cantilune-peer': '1.0.0' },
         }]])],
-        ['@moonweaveai/dsh-peer', new Map([['1.0.0', {
-          name: '@moonweaveai/dsh-peer',
+        ['@moonweaveai/cantilune-peer', new Map([['1.0.0', {
+          name: '@moonweaveai/cantilune-peer',
           version: '1.0.0',
         }]])],
       ])
 
-      const result = await resolveNpmPackageLock(index, { '@moonweaveai/dsh': '0.1.0' }, 10_000)
+      const result = await resolveNpmPackageLock(index, { '@moonweaveai/cantilune': '0.1.0' }, 10_000)
 
       expect(result.archiveRequests).toBe(0)
-      expect(result.packageLock.packages['node_modules/@moonweaveai/dsh-peer']?.version).toBe('1.0.0')
+      expect(result.packageLock.packages['node_modules/@moonweaveai/cantilune-peer']?.version).toBe('1.0.0')
     } finally {
       if (previous.userConfig === undefined) delete process.env.npm_config_userconfig
       else process.env.npm_config_userconfig = previous.userConfig

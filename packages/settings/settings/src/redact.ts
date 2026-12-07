@@ -4,7 +4,7 @@
  * each schema-declared secret position and whether it currently holds a value,
  * so a configuration surface can render a write-only input without ever
  * receiving the secret itself.
- * @module @moonweaveai/dsh-settings/redact
+ * @module @moonweaveai/cantilune-settings/redact
  */
 
 import type z from '@moonweaveai/schemastery'

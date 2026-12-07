@@ -3,7 +3,7 @@ description: "基于 `ctx.fs` 的独立 str_replace_editor 工具：供为 agent
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-str-replace-editor
+# @moonweaveai/cantilune-tool-str-replace-editor
 
 [English](README.md) | 中文
 
@@ -34,9 +34,9 @@ kind: "package-reference"
 一个后端、可选地加策略插件，然后是工具；编辑器可与任何终端接口组合。
 
 ```yaml
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-fs-observation-policy'
-- name: '@moonweaveai/dsh-tool-str-replace-editor'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-fs-observation-policy'
+- name: '@moonweaveai/cantilune-tool-str-replace-editor'
 ```
 
 ### 配置

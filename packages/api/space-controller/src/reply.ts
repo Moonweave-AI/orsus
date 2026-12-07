@@ -1,13 +1,13 @@
 /**
  * Turns an @-mention into a real session prompt and stores the assistant text as a reply comment.
- * @module @moonweaveai/dsh-api-space-controller/src/reply
+ * @module @moonweaveai/cantilune-api-space-controller/src/reply
  */
 
 import { addAbortListener } from 'node:events'
-import type { AgentHandle } from '@moonweaveai/dsh-agent'
-import type { SessionPromptRequest } from '@moonweaveai/dsh-api-session-controller'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
-import type { CommentMentioned } from '@moonweaveai/dsh-space'
+import type { AgentHandle } from '@moonweaveai/cantilune-agent'
+import type { SessionPromptRequest } from '@moonweaveai/cantilune-api-session-controller'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
+import type { CommentMentioned } from '@moonweaveai/cantilune-space'
 import { commentPrompt } from './prompt.ts'
 
 /** Explicit directory selection for a new reply or task Session; reused Sessions keep their immutable cwd. */

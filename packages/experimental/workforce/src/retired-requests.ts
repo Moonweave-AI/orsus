@@ -1,11 +1,11 @@
 /**
  * Close the Inbox decisions that no process acts on: requisitions, assembly approvals, offboarding, rehire, and
  * skill promotion requests. Their stored Workforce rows are not changed.
- * @module @moonweaveai/dsh-experimental-workforce/retired-requests
+ * @module @moonweaveai/cantilune-experimental-workforce/retired-requests
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
 
 /** Prefix of the Inbox trigger of every Workforce decision request. */
 export const WORKFORCE_TRIGGER_PREFIX = 'workforce:'

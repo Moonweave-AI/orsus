@@ -1,15 +1,15 @@
 /**
  * Injectable ports for web search, scholarly search, source reading (`web_fetch`, browser, and S2-10 document
  * parsers), query planning, claim extraction, and optional citation judging.
- * @module @moonweaveai/dsh-experimental-deep-research/ports
+ * @module @moonweaveai/cantilune-experimental-deep-research/ports
  */
 
-import type { ParsedDocument } from '@moonweaveai/dsh-experimental-environment-images'
-import { hashContent } from '@moonweaveai/dsh-experimental-evidence'
-import type { ScholarPaper, ScholarService, ScholarSource } from '@moonweaveai/dsh-experimental-scholar'
-import { renderWebBody } from '@moonweaveai/dsh-tool-web'
-import type { WebRuntime } from '@moonweaveai/dsh-web'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { ParsedDocument } from '@moonweaveai/cantilune-experimental-environment-images'
+import { hashContent } from '@moonweaveai/cantilune-experimental-evidence'
+import type { ScholarPaper, ScholarService, ScholarSource } from '@moonweaveai/cantilune-experimental-scholar'
+import { renderWebBody } from '@moonweaveai/cantilune-tool-web'
+import type { WebRuntime } from '@moonweaveai/cantilune-web'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { evaluateCandidateCutoff, evaluateUrlFetchCutoff, type CutoffViolation } from './cutoff.ts'
 import { deriveOriginKey } from './planner.ts'
 import type { DeepResearchSettings } from './settings.ts'

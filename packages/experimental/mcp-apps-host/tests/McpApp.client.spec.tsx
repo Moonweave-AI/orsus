@@ -2,8 +2,8 @@
 /** An app card loads its document, runs it in the locked frame, and tears the channel down with the card. */
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
 import { McpApp, type McpAppActions } from '../src/client/McpApp.tsx'
 import { en } from '../src/client/locales.ts'
 import type { McpAppEntry } from '../src/client/node.ts'

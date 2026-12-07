@@ -1,7 +1,7 @@
 /** React-free contracts between the slot host and an installed renderer. */
 import type { Context } from '@moonweaveai/cordis'
 import type { ReactNode } from 'react'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import type {
   SessionAreaProps, SlotEntryDef, SlotScope, SlotSpec, StoredEntry, StoredFactory, Translate,
 } from './index.ts'

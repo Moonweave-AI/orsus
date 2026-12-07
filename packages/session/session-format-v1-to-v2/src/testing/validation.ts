@@ -1,20 +1,20 @@
-import { BlockAssembler, expandAssistantStream } from '@moonweaveai/dsh-llm'
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import { BlockAssembler, expandAssistantStream } from '@moonweaveai/cantilune-llm'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import {
   SessionFormatError,
   SessionFormatUnsupportedMigrationError,
   sessionFormatCount,
   snapshotSessionFormatJson,
-} from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session-format'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatJsonValue,
-} from '@moonweaveai/dsh-session-format'
+} from '@moonweaveai/cantilune-session-format'
 import {
   assertReleasedPayloadSemantics,
   assertReleasedSurfaceMetadata,
-} from '@moonweaveai/dsh-session-format-v0-to-v1'
+} from '@moonweaveai/cantilune-session-format-v0-to-v1'
 import { RELEASED_V2_EVENT_DISPOSITIONS, RELEASED_V2_EVENT_TYPES } from '../dispositions.ts'
 import {
   assertReleasedV2Keys,

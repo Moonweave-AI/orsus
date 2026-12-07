@@ -1,6 +1,6 @@
 /**
  * Data structures for parsed ISO 10303-21 (STEP / IFC-SPF) documents, queries, edits, and schema validation.
- * @module @moonweaveai/dsh-experimental-pack-build/ifc/types
+ * @module @moonweaveai/cantilune-experimental-pack-build/ifc/types
  */
 
 /**

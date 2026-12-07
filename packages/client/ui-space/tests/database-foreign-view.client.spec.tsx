@@ -8,7 +8,7 @@ import {
   IconGaugeOutlineRegular,
   IconPlanOutlineRegular,
   IconQueueOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { SpaceDatabaseView, type DatabaseProps } from '../src/client/SpaceDatabaseView.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 

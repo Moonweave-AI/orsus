@@ -2,28 +2,28 @@
  * The model-facing `workflow` tool: run a JavaScript orchestration script that fans out
  * subagents, and return the script's final value. It owns the model-facing schema and run lifecycle; script
  * parsing, execution, caps, and cancellation live behind `ctx.workflowEngine`
- * (`@moonweaveai/dsh-workflow`), so a hardened engine swaps in without touching what the model
+ * (`@moonweaveai/cantilune-workflow`), so a hardened engine swaps in without touching what the model
  * sees. Foreground execution awaits `run.result` and always disposes the run; non-completed reasons
  * become tool errors. `run_in_background: true` instead registers the run as an owned `ctx.jobs` job
  * and returns its id immediately — the job's output ring streams live progress, and the run's value
  * arrives with the job's completion notice. Presentation is an args-only generic card
  * titled from `meta.name`. Explicit-ask usage guidance is registered as the tool's own prompt
  * section rather than deployment persona prose.
- * @module @moonweaveai/dsh-tool-workflow
+ * @module @moonweaveai/cantilune-tool-workflow
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { ToolCallView, ToolResultView } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { JobId, JobOutcome, JobToolCall } from '@moonweaveai/dsh-jobs'
-import type { Session, SessionEventMap } from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { ToolCallView, ToolResultView } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { JobId, JobOutcome, JobToolCall } from '@moonweaveai/cantilune-jobs'
+import type { Session, SessionEventMap } from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type {
   WorkflowResult, WorkflowRun, WorkflowRunId, WorkflowStopReason,
-} from '@moonweaveai/dsh-workflow'
+} from '@moonweaveai/cantilune-workflow'
 import { createWorkflowRecordMirror } from './record.ts'
 import type { WorkflowRecordMirror } from './record.ts'
 import type {
@@ -31,7 +31,7 @@ import type {
   ToolWorkflowRunEndData, ToolWorkflowRunStartData,
 } from './types.ts'
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     workflow: 'workflow'
   }
@@ -264,7 +264,7 @@ function startBackgroundRun(
 ): { kind: 'background'; jobId: JobId; runId: WorkflowRunId } {
   const jobs = ctx.get('jobs')
   if (jobs === undefined) {
-    throw new Error('background jobs unavailable: load @moonweaveai/dsh-jobs and @moonweaveai/dsh-tool-jobs')
+    throw new Error('background jobs unavailable: load @moonweaveai/cantilune-jobs and @moonweaveai/cantilune-tool-jobs')
   }
   let run!: WorkflowRun
   const jobId = jobs.start({
@@ -479,5 +479,5 @@ export function apply(ctx: Context, config: Config): void {
     presentResult: (args, result) => presentWorkflowResult(args, result),
   })
   ctx.tools.register(workflowTool)
-  ctx.tools.attestEffect(workflowTool, { plugin: '@moonweaveai/dsh-tool-workflow', effect: 'write' })
+  ctx.tools.attestEffect(workflowTool, { plugin: '@moonweaveai/cantilune-tool-workflow', effect: 'write' })
 }

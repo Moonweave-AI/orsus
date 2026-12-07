@@ -5,15 +5,15 @@
 
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-api-remotes/client'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
-import { SessionSeq } from '@moonweaveai/dsh-session/types'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { ok, type RemoteMock } from '@moonweaveai/dsh-remote-mock'
+import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
+import { SessionSeq } from '@moonweaveai/cantilune-session/types'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import { ok, type RemoteMock } from '@moonweaveai/cantilune-remote-mock'
 import {
   createClientTest, type ClientTestFixtures, webApp,
-} from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
-import type {} from '@moonweaveai/dsh-session-title/client'
+} from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/cantilune-session-title/client'
 import { SessionManager } from '../src/client/sessions/manager.ts'
 import { ClientSessions } from '../src/client/sessions/service.ts'
 import type { SessionRemotes } from '../src/client/sessions/remotes.ts'
@@ -23,7 +23,7 @@ import { FOLLOW, err, followScript, sessionWorld } from './remote/session.client
 const S1 = 'fk-m1' as SessionId
 const S2 = 'fk-m2' as SessionId
 /** Gateway Client cone used by the subagent-catalog and connected-generation cases. */
-const API_ROSTER = webApp.closure(['@moonweaveai/dsh-api-gateway'])
+const API_ROSTER = webApp.closure(['@moonweaveai/cantilune-api-gateway'])
 const it = createClientTest({ roster: API_ROSTER })
 
 type SummaryOver = Partial<{

@@ -5,8 +5,8 @@
  * each physical generation of that stream to its own script. The stream's
  * boot-time opening baseline lives in `remoteDefaultResponses`.
  */
-import { ok, type RemoteTable, type StreamScript } from '@moonweaveai/dsh-remote-mock'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { ok, type RemoteTable, type StreamScript } from '@moonweaveai/cantilune-remote-mock'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type {
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,

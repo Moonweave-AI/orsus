@@ -1,6 +1,6 @@
 /**
  * Deterministic ranking of catalog entries: text relevance, evaluator verdict, and publisher trust.
- * @module @moonweaveai/dsh-experimental-capability-catalog/rank
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/rank
  */
 
 import type {

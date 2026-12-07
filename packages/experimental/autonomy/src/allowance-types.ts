@@ -1,12 +1,12 @@
 /**
  * Service Definition of `ctx.autonomyAllowances`: stored, revocable approvals that cover later calls of one tool
  * for one resident, and the vocabulary of the decision scope a human picks when approving.
- * @module @moonweaveai/dsh-experimental-autonomy/allowance-types
+ * @module @moonweaveai/cantilune-experimental-autonomy/allowance-types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { ActionClass, PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { ActionClass, PrincipalId, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Lifetimes of a stored allowance: one call, the rest of one Session, one hour, or always. */
 export const ALLOWANCE_SCOPES = ['once', 'session', 'hour', 'always'] as const
@@ -245,7 +245,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a valid Space-authenticated Peer. */
     'autonomy-allowance/unauthenticated': { readonly reason: string }

@@ -3,7 +3,7 @@ description: "The ctx.userModel service: the owner's stated preferences, routine
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-user-model
+# @moonweaveai/cantilune-experimental-user-model
 
 English | [中文](README.zh.md)
 

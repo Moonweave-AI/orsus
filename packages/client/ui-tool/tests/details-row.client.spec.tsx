@@ -2,15 +2,15 @@
 /** Recorded detail cards, conservative fallback, and standard row interactions. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ToolResultNode } from '@moonweaveai/dsh-client-ui-chat/client'
-import { IconUsersOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { en } from '@moonweaveai/dsh-client-ui-conversation/src/client/locales.ts'
-import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
+import type { ToolResultNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { IconUsersOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { en } from '@moonweaveai/cantilune-client-ui-conversation/src/client/locales.ts'
+import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
 import { detailsCardModel, todosDetail } from '../src/client/tool/models/details-card-model.ts'
 import { DetailsRow, detailsToolview } from '../src/client/tool/toolviews/details-row.tsx'
-import { useDisclosure } from '@moonweaveai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+import { useDisclosure } from '@moonweaveai/cantilune-client-ui-chat/src/client/chat/use-disclosure.ts'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 
 const t = makeTranslate(en, commonEn)
 const goal = { id: 'goal-1', revision: 2, objective: 'Ship compact cards', phase: 'active', roundsStarted: 2, maxGoalRounds: 8 }

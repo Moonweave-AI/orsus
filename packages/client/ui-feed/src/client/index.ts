@@ -1,13 +1,13 @@
 /** Feed catalog and reader client contribution. */
-import type { WechatSetupState } from '@moonweaveai/dsh-feed-collector/types'
-import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
+import type { WechatSetupState } from '@moonweaveai/cantilune-feed-collector/types'
+import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
 import type { Context } from '@moonweaveai/cordis'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
 import { FeedPluginPage } from './FeedPluginPage.tsx'
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
 import { FeedPage, type FeedInjected } from './FeedPage.tsx'
 import { en, zh } from './locales.ts'
 
@@ -123,7 +123,7 @@ export function apply(ctx: Context): void {
       signal.throwIfAborted()
       const listed = await ctx.remote.pluginManager.listBundles()
       if (!listed.ok) throw new Error(listed.error.message)
-      const bundle = listed.value.find(value => value.name === '@moonweaveai/dsh-experimental-messages-profile')
+      const bundle = listed.value.find(value => value.name === '@moonweaveai/cantilune-experimental-messages-profile')
       if (!bundle || bundle.availability === 'missing' || bundle.error) {
         return { status: 'unavailable', reason: 'native-runtime-missing' }
       }

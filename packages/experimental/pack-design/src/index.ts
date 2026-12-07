@@ -2,13 +2,13 @@
  * Domain pack design: W3C DTCG token validation and export, WCAG 2.1 / APCA color contrast checking,
  * SVG asset hygiene checks, bundled Agent Skills, role and duty templates, and `publish` action-class
  * gating for shared Penpot/Figma design files.
- * @module @moonweaveai/dsh-experimental-pack-design
+ * @module @moonweaveai/cantilune-experimental-pack-design
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { loadAllDesignSkills } from './skills.ts'
 import { createDesignTools, DESIGN_TOOL_NAMES } from './tools.ts'
@@ -32,7 +32,7 @@ export const name = 'pack-design'
 /** Services required before the design pack registers its model tools. */
 export const inject = ['tools']
 
-const PLUGIN = '@moonweaveai/dsh-experimental-pack-design'
+const PLUGIN = '@moonweaveai/cantilune-experimental-pack-design'
 const READ_ONLY_DESIGN_TOOLS: ReadonlySet<string> = new Set(DESIGN_TOOL_NAMES)
 
 /**

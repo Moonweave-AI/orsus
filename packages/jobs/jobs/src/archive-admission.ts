@@ -5,12 +5,12 @@
  * implementation through the seam's constructor, so it holds for each of
  * them through the abstract `list` and `kill` alone.
  *
- * @module @moonweaveai/dsh-jobs
+ * @module @moonweaveai/cantilune-jobs
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type { SessionActivity } from '@moonweaveai/dsh-workspace'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionActivity } from '@moonweaveai/cantilune-workspace'
 import type { JobRegistry } from './index.ts'
 import type { JobView } from './view.ts'
 

@@ -1,11 +1,12 @@
 /** Per-session Conversation store shared by the shell body and header. */
-import { defineStore, type EngineStoreHandle } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { defineStore, type EngineStoreHandle } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { ConversationStoreState } from './contract/views.ts'
 import type { DraftInput, DraftSnapshot } from './contract/draft-editor.ts'
 import { parseStoredDraft } from './draft.ts'
 
-const CONVERSATION_STORE_KEY = 'dsh.conversation'
+const CONVERSATION_STORE_KEY = 'cantilune.conversation'
+const LEGACY_CONVERSATION_STORE_KEY = 'dsh.conversation'
 
 function savedDraft(key: string): DraftSnapshot | undefined {
   const raw = localStorage.getItem(key)
@@ -19,12 +20,18 @@ function savedDraft(key: string): DraftSnapshot | undefined {
  * @returns Number of non-empty persisted conversation drafts, including unopened Sessions.
  */
 export function countSavedConversationDrafts(): number {
-  let count = 0
+  const canonicalPrefix = `${CONVERSATION_STORE_KEY}.`
+  const legacyPrefix = `${LEGACY_CONVERSATION_STORE_KEY}.`
+  const sessionIds = new Set<string>()
   for (let index = 0; index < localStorage.length; index++) {
     const key = localStorage.key(index)
-    if (!key?.startsWith(`${CONVERSATION_STORE_KEY}.`)) continue
+    if (key?.startsWith(canonicalPrefix)) sessionIds.add(key.slice(canonicalPrefix.length))
+    else if (key?.startsWith(legacyPrefix)) sessionIds.add(key.slice(legacyPrefix.length))
+  }
+  let count = 0
+  for (const sessionId of sessionIds) {
     try {
-      const draft = savedDraft(key)
+      const draft = savedDraft(`${canonicalPrefix}${sessionId}`) ?? savedDraft(`${legacyPrefix}${sessionId}`)
       if (draft !== undefined && (draft.text.trim() !== '' || draft.references.length > 0)) count++
     } catch (_error) { /* One malformed or unavailable entry does not invalidate other saved drafts. */ }
   }
@@ -44,7 +51,7 @@ type ConversationActions = {
  * @returns the store handle.
  */
 export function createConversationStore(): EngineStoreHandle<ConversationStoreState, ConversationActions> {
-  return defineStore({
+  const handle = defineStore({
     init: (): ConversationStoreState => ({ draft: '', view: null, viewRequest: null }),
     persist: CONVERSATION_STORE_KEY,
     actions: {
@@ -57,6 +64,41 @@ export function createConversationStore(): EngineStoreHandle<ConversationStoreSt
       completeViewRequest: (d) => { d.viewRequest = null },
     },
   })
+  return {
+    ...handle,
+    create(scopeKey?: string) {
+      const canonicalKey = scopeKey === undefined ? CONVERSATION_STORE_KEY : `${CONVERSATION_STORE_KEY}.${scopeKey}`
+      const legacyKey = scopeKey === undefined ? LEGACY_CONVERSATION_STORE_KEY : `${LEGACY_CONVERSATION_STORE_KEY}.${scopeKey}`
+      const instance = handle.create(scopeKey)
+      if (typeof localStorage !== 'undefined') {
+        try {
+          if (localStorage.getItem(canonicalKey) === null) {
+            const legacyRaw = localStorage.getItem(legacyKey)
+            if (legacyRaw !== null) {
+              const parsed: unknown = JSON.parse(legacyRaw)
+              if (typeof parsed === 'object' && parsed !== null) {
+                instance.store.set({ ...instance.getSnapshot(), ...(parsed as Partial<ConversationStoreState>) })
+              }
+            }
+          }
+        } catch (_error: unknown) {
+          // Malformed legacy entry or unavailable storage falls back to default state.
+        }
+      }
+      return {
+        ...instance,
+        clearPersisted: () => {
+          instance.clearPersisted()
+          if (typeof localStorage === 'undefined') return
+          try {
+            localStorage.removeItem(legacyKey)
+          } catch (_error: unknown) {
+            // Storage failures only skip legacy key cleanup.
+          }
+        },
+      }
+    },
+  }
 }
 
 /**
@@ -68,7 +110,9 @@ export function readConversationDraft(sessionId: SessionId): DraftSnapshot {
   const empty: DraftSnapshot = { text: '', references: [] }
   if (typeof localStorage === 'undefined') return empty
   try {
-    return savedDraft(`${CONVERSATION_STORE_KEY}.${sessionId}`) ?? empty
+    return savedDraft(`${CONVERSATION_STORE_KEY}.${sessionId}`)
+      ?? savedDraft(`${LEGACY_CONVERSATION_STORE_KEY}.${sessionId}`)
+      ?? empty
   } catch (_error: unknown) {
     // Unavailable browser storage or malformed JSON has no usable saved draft.
     return empty
@@ -84,6 +128,7 @@ export function readConversationViewPreference(sessionId: SessionId): string | n
   if (typeof localStorage === 'undefined') return null
   try {
     const raw = localStorage.getItem(`${CONVERSATION_STORE_KEY}.${sessionId}`)
+      ?? localStorage.getItem(`${LEGACY_CONVERSATION_STORE_KEY}.${sessionId}`)
     if (raw === null) return null
     const stored: unknown = JSON.parse(raw)
     if (typeof stored !== 'object' || stored === null || !('view' in stored)) return null

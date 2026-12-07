@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-speech-to-text-sensevoice",
+  "name": "@moonweaveai/cantilune-experimental-speech-to-text-sensevoice",
   "description": "Local SenseVoice ONNX transcription with a managed sherpa-onnx process",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,20 +36,20 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "zod": "4.4.3",
     "sherpa-onnx-node": "1.13.8"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*"
+    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-speech-to-text": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-subprocess-local": "workspace:*",
+    "@moonweaveai/cantilune-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-subprocess-local": "workspace:*",
     "tsx": "^4.23.13"
   }
 }

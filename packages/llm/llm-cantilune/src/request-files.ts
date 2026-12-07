@@ -1,7 +1,7 @@
 /** Shared Files resolution, bounded stale-id recovery, and normalized-image diagnostics. */
 
-import type { RequestImageAttachment } from '@moonweaveai/dsh-attachment'
-import { deadline } from '@moonweaveai/dsh-timeout'
+import type { RequestImageAttachment } from '@moonweaveai/cantilune-attachment'
+import { deadline } from '@moonweaveai/cantilune-timeout'
 import type { CantiluneFileStore, CantiluneFileConnection, CantiluneFilePolicy } from './file-store.ts'
 import type { CantiluneFileId } from './file-id.ts'
 

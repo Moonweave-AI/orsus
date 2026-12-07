@@ -1,12 +1,12 @@
 /** Lazy saved delivery pages owned by the selected task's mounted records view. */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconClockOutlineRegular, IconInfoOutlineRegular,
   IconWarningOutlineRegular, StateDot, Tooltip,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult } from '@moonweaveai/dsh-schedule/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult } from '@moonweaveai/cantilune-schedule/client'
 import { formatScheduleNextRun } from './schedule-format.ts'
 import css from './TaskManagerPage.module.css'
 

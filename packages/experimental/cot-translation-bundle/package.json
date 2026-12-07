@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-cot-translation-bundle",
+  "name": "@moonweaveai/cantilune-experimental-cot-translation-bundle",
   "description": "Experimental machine translation of expanded reasoning",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
@@ -33,8 +33,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-experimental-translator": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-cot-translation": "workspace:*"
+    "@moonweaveai/cantilune-experimental-translator": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-ui-cot-translation": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -44,7 +44,7 @@
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "js-yaml": "^4.3.2"
   },
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

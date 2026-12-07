@@ -3,7 +3,7 @@ description: "Choose session presets and the new-task default in Web, read what 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-agent-preset
+# @moonweaveai/cantilune-client-ui-agent-preset
 
 English | [中文](README.zh.md)
 

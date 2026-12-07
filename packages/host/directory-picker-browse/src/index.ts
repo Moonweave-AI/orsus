@@ -6,7 +6,7 @@
  * serves remote clients the dialog backend cannot. Policy decisions (hidden
  * entries flagged but returned, symlinks followed, whole-filesystem scope) are
  * recorded in the directory-picker seam Agent Note.
- * @module @moonweaveai/dsh-host-directory-picker-browse
+ * @module @moonweaveai/cantilune-host-directory-picker-browse
  */
 
 import { mkdir, opendir, stat } from 'node:fs/promises'
@@ -16,10 +16,10 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import {
   DirectoryPicker, DirectoryPickerError,
-} from '@moonweaveai/dsh-host-directory-picker'
+} from '@moonweaveai/cantilune-host-directory-picker'
 import type {
   DirectoryEntry, DirectoryListing, DirectoryPickerCapability,
-} from '@moonweaveai/dsh-host-directory-picker'
+} from '@moonweaveai/cantilune-host-directory-picker'
 
 /**
  * Ancestor chain from the filesystem root to `target` inclusive — the

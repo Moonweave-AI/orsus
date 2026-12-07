@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.verifiers`.
- * @module @moonweaveai/dsh-experimental-verify/errors
+ * @module @moonweaveai/cantilune-experimental-verify/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 
 /**
  * Stable machine-routable failure codes of the verifier registry.

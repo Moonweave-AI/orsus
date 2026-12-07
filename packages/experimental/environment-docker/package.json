@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-environment-docker",
+  "name": "@moonweaveai/cantilune-experimental-environment-docker",
   "description": "Docker-compatible environment provider running rootless, non-privileged containers over the Engine API",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,16 +32,16 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-remote-helper": "workspace:*"
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-remote-helper": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment": "workspace:*",
-    "@moonweaveai/dsh-experimental-environment-egress": "workspace:*",
-    "@moonweaveai/dsh-remote-helper": "workspace:*",
+    "@moonweaveai/cantilune-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment": "workspace:*",
+    "@moonweaveai/cantilune-experimental-environment-egress": "workspace:*",
+    "@moonweaveai/cantilune-remote-helper": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

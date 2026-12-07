@@ -1,13 +1,13 @@
 /**
  * Human inbox adapter for MCP task mid-task input: an unattended activation's `'mcp/task-input'` request becomes a
  * `question` item whose answer resumes the waiting MCP task.
- * @module @moonweaveai/dsh-experimental-human-inbox/mcp-task-input
+ * @module @moonweaveai/cantilune-experimental-human-inbox/mcp-task-input
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-mcp-client'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-mcp-client'
 import type { HumanInboxProvider } from './service.ts'
 import { sessionRecipients, type SessionMirrorOptions } from './session-mirror.ts'
 import type { InboxItemId, MemberRef } from './types.ts'

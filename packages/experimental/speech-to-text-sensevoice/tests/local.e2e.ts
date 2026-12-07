@@ -1,7 +1,7 @@
 /** Explicit opt-in real SenseVoice inference, including the managed runtime when no overrides are supplied. */
 import { readFile } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocess from '@moonweaveai/dsh-subprocess-local'
+import LocalSubprocess from '@moonweaveai/cantilune-subprocess-local'
 import { expect, it, vi } from 'vitest'
 import { Config } from '../src/config.ts'
 import { SenseVoiceWorker } from '../src/recognizer.ts'

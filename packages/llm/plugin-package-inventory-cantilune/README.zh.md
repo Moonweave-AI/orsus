@@ -3,7 +3,7 @@ description: "面向发送官方 DeepSeek 请求的部署，说明活跃 Loader 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-plugin-package-inventory-cantilune
+# @moonweaveai/cantilune-plugin-package-inventory-cantilune
 
 [English](README.md) | 中文
 

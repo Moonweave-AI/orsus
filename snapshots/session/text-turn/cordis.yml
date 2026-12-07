@@ -3,7 +3,7 @@
 # deterministic test composition and raw persistence needed for recording.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
@@ -14,18 +14,18 @@
         inputModalities: [text, image]
 
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'
+  name: '@moonweaveai/cantilune-sandbox-policy'
   config:
     mode: !!js "process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')"
     workspaceRoot: !!js process.cwd()
 
 - id: approval
-  name: '@moonweaveai/dsh-user-approval'
+  name: '@moonweaveai/cantilune-user-approval'
   config:
     policy: !!js "(process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
@@ -34,7 +34,7 @@
   disabled: true
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
@@ -42,37 +42,37 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: spawn
     toolName: subagent
     maxDepth: 1
 
 - id: tool-subagent-fork
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: fork
     toolName: subagent_fork
     maxDepth: 1
 
 - id: fs-sandbox
-  name: '@moonweaveai/dsh-fs-sandbox'
+  name: '@moonweaveai/cantilune-fs-sandbox'
   config:
     cwd: !!js process.cwd()
 
 - insert:
     - id: hooks-claude-code
-      name: '@moonweaveai/dsh-hooks-claude-code'
+      name: '@moonweaveai/cantilune-hooks-claude-code'
       config:
         configPath: ./hooks.json
 
     - id: hooks-codex
-      name: '@moonweaveai/dsh-hooks-codex'
+      name: '@moonweaveai/cantilune-hooks-codex'
       config:
         configPath: ./codex-hooks.json
 

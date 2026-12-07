@@ -2,11 +2,11 @@
  * IMAP, SMTP, and CalDAV connector: IMAP IDLE with UID-based catch-up for mail, CalDAV polling with sync tokens
  * for the calendar, and the search, read, draft, and event calls the model tools drive. The wire protocols sit
  * behind the typed transport interfaces of this module; a provider of `ctx.imapCaldavTransports` implements them.
- * @module @moonweaveai/dsh-experimental-connectors/imap-caldav
+ * @module @moonweaveai/cantilune-experimental-connectors/imap-caldav
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
 import z from '@moonweaveai/schemastery'
 import {
   accountConfigFields, baseUrl, configFail, credential, integer, resolveAccountSpec, text,

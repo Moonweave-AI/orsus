@@ -1,5 +1,5 @@
 /** Desktop session feeds for wave 2 group b01. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { defineFeedSource, FeedPublicVerificationRequiredError, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const JIN10_FLASH = 'https://flash-api.jin10.com/get_flash_list?channel=-8200&vip=1'

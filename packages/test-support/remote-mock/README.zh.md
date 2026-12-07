@@ -3,7 +3,7 @@ description: "Typert Remote 流量的端点具名 mock：一元应答与流脚�
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-remote-mock
+# @moonweaveai/cantilune-remote-mock
 
 [English](README.md) | 中文
 

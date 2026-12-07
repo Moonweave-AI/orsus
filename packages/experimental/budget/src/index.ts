@@ -1,18 +1,18 @@
 /**
  * Budget ledger for resident, circle, and project model spend, provided as
  * `ctx.budget`.
- * @module @moonweaveai/dsh-experimental-budget
+ * @module @moonweaveai/cantilune-experimental-budget
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type {} from '@moonweaveai/dsh-token-meter'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type {} from '@moonweaveai/cantilune-token-meter'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { budgetAccountDomainSpec, budgetEntryDomainSpec } from './schema.ts'
 import { DEFAULT_LIMIT_RATIOS } from './ledger.ts'
 import { BudgetServiceImpl } from './service.ts'

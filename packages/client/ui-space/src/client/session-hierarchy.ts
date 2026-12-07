@@ -1,7 +1,7 @@
 /** Project authorized workspace locations into the sidebar's domain-independent grouping. */
-import type { SessionHierarchyContribution, SessionHierarchyGroup } from '@moonweaveai/dsh-client-ui-workspace/client'
-import type { WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionHierarchyContribution, SessionHierarchyGroup } from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 

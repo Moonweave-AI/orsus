@@ -1,7 +1,7 @@
 /** Client-supplied request identity and client-safe account state; credentials never cross this projection. */
 import type {} from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Identity of the requesting UI for one account operation; the Host derives Platform request headers from it. */
 export interface AccountClientMetadata {

@@ -1,5 +1,5 @@
 /** Huawei Cloud developer blog posts from the signed-in following tabs. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type LocalFeedReader } from '../../feed-descriptor.ts'
 import { decimal, record, text } from './d01-transport.ts'
 

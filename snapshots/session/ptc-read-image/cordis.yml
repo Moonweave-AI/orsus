@@ -2,29 +2,29 @@
 # store so a nested read_image result can cross the generic rich-result bridge.
 # The live config selects the shipped vision route for manual use.
 - id: agent-default-model
-  name: '@moonweaveai/dsh-agent-default-model'
+  name: '@moonweaveai/cantilune-agent-default-model'
   config:
     provider: cantilune-official
     model: cantilune-v4-flash-vision-exp
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   config:
     maxBytes: 65536
 
 - id: tools
-  name: '@moonweaveai/dsh-tools'
+  name: '@moonweaveai/cantilune-tools'
   config:
     mode: ptc
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: |
       You are a coding assistant powered by the {{model}} model.
@@ -32,4 +32,4 @@
       Verify your work by running the code or tests. Keep answers brief and factual.
 
 - id: attachment-local
-  name: '@moonweaveai/dsh-attachment-local'
+  name: '@moonweaveai/cantilune-attachment-local'

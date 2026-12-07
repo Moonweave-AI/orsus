@@ -5,7 +5,7 @@ import { installRuntimeInterception } from './resolver.ts'
 import type { RuntimeResolution } from '../profile.ts'
 
 const registration = getEnvironmentData(
-  '@moonweaveai/dsh-app-boot/profile-resolution',
+  '@moonweaveai/cantilune-app-boot/profile-resolution',
 ) as {
   resolution: RuntimeResolution
 } | undefined

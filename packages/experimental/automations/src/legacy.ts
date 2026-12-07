@@ -1,7 +1,7 @@
 /**
  * Read-time adaptation of Space property automations and button triggers into rule views. Space still runs
  * them; the engine never dispatches an adapted rule, so stored records and behavior stay as they were.
- * @module @moonweaveai/dsh-experimental-automations/legacy
+ * @module @moonweaveai/cantilune-experimental-automations/legacy
  */
 
 import { AutomationId } from './types.ts'

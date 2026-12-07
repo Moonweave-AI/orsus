@@ -10,8 +10,8 @@
  * @module
  */
 import { useEffect, useMemo } from 'react'
-import type { SidebarRightNavigationParams } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SidebarRightNavigationParams } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { scheduleTaskParams } from './definition.ts'
 import type { TaskTabBindings, TaskTabPage, TaskTabTarget } from './task-tab-bindings.ts'
 

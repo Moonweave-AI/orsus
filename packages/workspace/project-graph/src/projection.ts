@@ -1,11 +1,11 @@
 /** Rebuildable graph projection over current Space records; source content remains in Data Tree. */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { SpaceStateError, pageMutationRevision, currentRunArtifacts } from '@moonweaveai/dsh-space'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { SpaceStateError, pageMutationRevision, currentRunArtifacts } from '@moonweaveai/cantilune-space'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { ProjectGraphAccess, ProjectGraphEdge, ProjectGraphEdgeId, ProjectGraphEdgeKind, ProjectGraphNode, ProjectGraphNodeId, ProjectGraphNodeKind, ProjectGraphRevision } from './types.ts'
 
 /** In-process full projection; consumers apply complete-result limits. */

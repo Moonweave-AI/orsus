@@ -9,17 +9,17 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import SessionStore from '@moonweaveai/dsh-session'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { TodoItem } from '@moonweaveai/dsh-tool-todo'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import UserQuestionService from '@moonweaveai/dsh-user-questions'
-import * as ToolTodo from '@moonweaveai/dsh-tool-todo'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore from '@moonweaveai/cantilune-session'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { TodoItem } from '@moonweaveai/cantilune-tool-todo'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import UserQuestionService from '@moonweaveai/cantilune-user-questions'
+import * as ToolTodo from '@moonweaveai/cantilune-tool-todo'
 
 interface Bench {
   ctx: Context

@@ -5,26 +5,26 @@ import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { agentPresetProjectionDefinition } from '@moonweaveai/dsh-agent-preset-registry'
-import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
-import SessionController from '@moonweaveai/dsh-api-session-controller'
-import { currentSessionMessageProjections } from '@moonweaveai/dsh-session-format-catalog/message-projections'
-import { Session, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/dsh-session-projection-cache'
-import type { CheckpointRecord } from '@moonweaveai/dsh-session-projection-cache'
-import SqliteSessionQueryEngine from '@moonweaveai/dsh-session-query-sqlite'
-import * as SessionStatsPlugin from '@moonweaveai/dsh-session-stats'
-import SessionTitleService from '@moonweaveai/dsh-session-title'
-import * as SessionTurnOutlinePlugin from '@moonweaveai/dsh-session-turn-outline'
-import Storage from '@moonweaveai/dsh-storage'
-import * as StorageDomain from '@moonweaveai/dsh-storage-domain'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
-import * as StorageJson from '@moonweaveai/dsh-storage-json'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { agentPresetProjectionDefinition } from '@moonweaveai/cantilune-agent-preset-registry'
+import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
+import SessionController from '@moonweaveai/cantilune-api-session-controller'
+import { currentSessionMessageProjections } from '@moonweaveai/cantilune-session-format-catalog/message-projections'
+import { Session, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import SessionProjectionCache, { checkpointRecord, projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
+import type { CheckpointRecord } from '@moonweaveai/cantilune-session-projection-cache'
+import SqliteSessionQueryEngine from '@moonweaveai/cantilune-session-query-sqlite'
+import * as SessionStatsPlugin from '@moonweaveai/cantilune-session-stats'
+import SessionTitleService from '@moonweaveai/cantilune-session-title'
+import * as SessionTurnOutlinePlugin from '@moonweaveai/cantilune-session-turn-outline'
+import Storage from '@moonweaveai/cantilune-storage'
+import * as StorageDomain from '@moonweaveai/cantilune-storage-domain'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import * as StorageJson from '@moonweaveai/cantilune-storage-json'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { serializeRecord } from '../../packages/storage/storage-json/src/format.ts'
 import { ANCHOR_COUNT } from './corpus-shape.ts'
@@ -359,10 +359,10 @@ async function measureFork(root: string, ranks: readonly number[]): Promise<Fork
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, Object.fromEntries([
-  '@moonweaveai/dsh-api-session-controller',
-  '@moonweaveai/dsh-session-persistence-jsonl',
-  '@moonweaveai/dsh-session-query-sqlite',
-  '@moonweaveai/dsh-session-projection-cache',
+  '@moonweaveai/cantilune-api-session-controller',
+  '@moonweaveai/cantilune-session-persistence-jsonl',
+  '@moonweaveai/cantilune-session-query-sqlite',
+  '@moonweaveai/cantilune-session-projection-cache',
 ].map(name => [name, import.meta.resolve(name)])))
 
 const USAGE = 'usage: session-corpus.worker.js <root> <anchors anchors...|seed name count|list count|search|fork ranks...>'

@@ -3,7 +3,7 @@ description: "Read-only projection of the current Cordis Loader plugin state wit
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-host-plugin-inventory
+# @moonweaveai/cantilune-host-plugin-inventory
 
 English | [中文](README.zh.md)
 

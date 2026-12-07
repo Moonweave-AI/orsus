@@ -1,18 +1,18 @@
 /**
  * Workspace domain: the registries, authority, activity, undo, and change stream that product areas build entity
  * kinds and actions on. Provided as `ctx.workspaceDomain`; the Remote namespace is `workspace`.
- * @module @moonweaveai/dsh-experimental-workspace-domain
+ * @module @moonweaveai/cantilune-experimental-workspace-domain
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import { InboxItemId, wakeAfterApproval } from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-space'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import { InboxItemId, wakeAfterApproval } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-space'
 import { EntityBacklinkGraph, workspaceEntityGraphSpec } from './backlinks.ts'
 import { WORKSPACE_BATCH_INVERSE_OPERATION } from './batch.ts'
 import { WorkspaceController } from './controller.ts'

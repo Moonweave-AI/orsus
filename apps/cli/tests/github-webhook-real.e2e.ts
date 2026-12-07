@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/dsh-app-boot'
+import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/cantilune-app-boot'
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const BUILT_BIN = join(REPO_ROOT, 'apps/cli/lib/bin.js')
@@ -362,7 +362,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY)('GitHub webhook through the real
     initProfile(profile, PROFILE_TEMPLATES.web!.bundles)
     const manifestPath = join(profile, 'package.json')
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { dependencies: Record<string, string> }
-    for (const name of ['@moonweaveai/dsh-webhook', '@moonweaveai/dsh-webhook-github']) {
+    for (const name of ['@moonweaveai/cantilune-webhook', '@moonweaveai/cantilune-webhook-github']) {
       const directory = dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`)))
       const link = join(profile, 'node_modules', name)
       await mkdir(dirname(link), { recursive: true })

@@ -1,15 +1,15 @@
 /** Browser entry of the Customize and Automations pages: registers both panels, their sidebar entries, breadcrumbs, and config slots. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { Crumb, MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import type {} from '@moonweaveai/dsh-client-ui-settings-models/client'
-import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import type {} from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type { Crumb, MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings-models/client'
+import type {} from '@moonweaveai/cantilune-client-ui-space/client'
+import type {} from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { AutomationsPage } from './Automations.tsx'
 import { Customize } from './Customize.tsx'
 import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
@@ -20,7 +20,7 @@ import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settin
 import { SettingsController } from './settings-controller.ts'
 import type { ConfigSlotsSnapshot, CustomizeNavTarget, CustomizeTab, LocalizedPair, MarketClient, MarketSearchEntry, ModelOption } from './types.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Customize and Automations page copy. */
     customize: CustomizeKey

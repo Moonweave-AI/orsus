@@ -1,9 +1,9 @@
 /**
  * Default HTTP client over `fetch` and the authenticated provider API wrapper that accounts share.
- * @module @moonweaveai/dsh-experimental-connectors/http
+ * @module @moonweaveai/cantilune-experimental-connectors/http
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { ConnectorError } from './errors.ts'
 import { parseJson } from './json.ts'
 import type { ConnectorKind, HttpClient, HttpRequest, HttpResponse } from './types.ts'

@@ -6,10 +6,10 @@ import {
   CANTILUNE_DEFAULT_MAX_TOKENS,
   CANTILUNE_DEFAULT_MAX_USES,
   CANTILUNE_DEFAULT_MODEL,
-} from '@moonweaveai/dsh-web-search-cantilune'
+} from '@moonweaveai/cantilune-web-search-cantilune'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
-import type { CantiluneSearchProviderOptions } from '@moonweaveai/dsh-web-search-cantilune'
+import type { CantiluneSearchProviderOptions } from '@moonweaveai/cantilune-web-search-cantilune'
 
 const searchProvider = (options: CantiluneSearchProviderOptions): CantiluneSearchProvider =>
   new CantiluneSearchProvider(() => options)

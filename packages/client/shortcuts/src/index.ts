@@ -2,7 +2,7 @@
 // Host configuration injection stays with each plugin's validated Config and browser global.
 /* jscpd:ignore-start */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-host-webserver'
+import type {} from '@moonweaveai/cantilune-host-webserver'
 import type { Config } from './config.ts'
 
 export { Config } from './config.ts'

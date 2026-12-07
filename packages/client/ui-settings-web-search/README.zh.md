@@ -3,7 +3,7 @@ description: "dsh web 客户端插件页上的 SearXNG 网页搜索设置页：�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-settings-web-search
+# @moonweaveai/cantilune-client-ui-settings-web-search
 
 [English](README.md) | 中文
 

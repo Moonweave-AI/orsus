@@ -1,8 +1,8 @@
 /** Shared event metadata and semantic-document projection. */
 
-import { currentSessionMessageProjections } from '@moonweaveai/dsh-session-format-catalog/message-projections'
-import { foldSurface } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { currentSessionMessageProjections } from '@moonweaveai/cantilune-session-format-catalog/message-projections'
+import { foldSurface } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
 import type { SessionEventRecord, SessionEventSearchDocument, SessionEventSurface } from './types.ts'
 import { SessionQueryError } from './config.ts'
 import { extractSessionEventText } from './extraction.ts'

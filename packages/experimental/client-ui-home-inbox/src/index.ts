@@ -1,6 +1,6 @@
 /**
  * Host half of the Home page in this package. The browser half is `./client`.
- * @module @moonweaveai/dsh-experimental-client-ui-home-inbox
+ * @module @moonweaveai/cantilune-experimental-client-ui-home-inbox
  */
 
 import type { Context } from '@moonweaveai/cordis'

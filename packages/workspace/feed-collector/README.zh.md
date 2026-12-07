@@ -2,7 +2,7 @@
 description: "读取公开信息流和已连接账号的信息流，搜索保留的快照或支持的平台，并打开条目正文。"
 kind: "package-reference"
 ---
-# @moonweaveai/dsh-feed-collector
+# @moonweaveai/cantilune-feed-collector
 
 [English](README.md) | 中文
 

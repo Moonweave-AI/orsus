@@ -1,6 +1,6 @@
 /** Browser entry for MCP Apps: a conversation node that runs received apps in a sandboxed iframe. */
 import type { Context } from '@moonweaveai/cordis'
-import remote from '@moonweaveai/dsh-experimental-mcp-apps-host/remote'
+import remote from '@moonweaveai/cantilune-experimental-mcp-apps-host/remote'
 import { mountMcpApps } from './mount.ts'
 
 export { inject } from './mount.ts'
@@ -13,7 +13,7 @@ export type { McpAppsKey } from './locales.ts'
 export type { McpAppActions } from './McpApp.tsx'
 export type { McpAppsInjected } from './McpAppsTail.tsx'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap { mcpApps: import('./locales.ts').McpAppsKey }
 }
 

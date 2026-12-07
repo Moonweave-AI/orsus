@@ -1,7 +1,7 @@
 /** Sidebar-owned commands resolved against the currently mounted page. */
-import type { Shortcuts, ShortcutBinding, ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { TranslateNS } from '@moonweaveai/dsh-client-locale/client'
-import { closeTopModal } from '@moonweaveai/dsh-client-ui-primitives'
+import type { Shortcuts, ShortcutBinding, ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-locale/client'
+import { closeTopModal } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SidebarRightController } from './service.ts'
 import type { SidebarRightTarget } from './focus.ts'
 import type {} from './locales.ts'

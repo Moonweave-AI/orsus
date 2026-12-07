@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClientArtifactBaseline, ClientModuleRegistry, WebBootGraph } from '@moonweaveai/dsh-client-modules'
-import type { WebRoute, WebServer } from '@moonweaveai/dsh-host-webserver'
+import type { ClientArtifactBaseline, ClientModuleRegistry, WebBootGraph } from '@moonweaveai/cantilune-client-modules'
+import type { WebRoute, WebServer } from '@moonweaveai/cantilune-host-webserver'
 import { apply, Config, EVENTS_ENDPOINT, inject } from '../src/index.ts'
 
 const POLL_MS = 20

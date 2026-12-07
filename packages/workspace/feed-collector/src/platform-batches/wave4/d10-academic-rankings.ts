@@ -1,6 +1,6 @@
 /** Publisher-selected scholarly and scientific news rankings. */
 import { parse } from 'parse5'
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import type { NativeFeedDetailRoute } from '../../public-api.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedSearchHit, ParsedFeedItem } from '../../types.ts'

@@ -5,8 +5,8 @@ import {
   Button, Input, Menu, IconChecklistOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular,
   IconDeliverDocRegular, IconEllipsisOutlineRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular,
   IconSearchOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, type MenuEntry,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { SpaceSnapshot } from '@moonweaveai/dsh-api-space-controller/types'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SpaceSnapshot } from '@moonweaveai/cantilune-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceDestination } from './navigation.ts'

@@ -1,6 +1,6 @@
 /**
  * Typed taint failures and the identity of tool denials.
- * @module @moonweaveai/dsh-experimental-taint/errors
+ * @module @moonweaveai/cantilune-experimental-taint/errors
  */
 
 /** Error name carried by every taint sink refusal in a tool result. */

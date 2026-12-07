@@ -1,8 +1,8 @@
 /** Derive the domain-agnostic {@link WorkspaceSpaceScope} from the Space screen state and Host Workspaces. */
 
-import type { WorkspaceId, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { WorkspaceSpaceScope } from '@moonweaveai/dsh-client-ui-workspace/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { WorkspaceId, WorkspaceView } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { WorkspaceSpaceScope } from '@moonweaveai/cantilune-client-ui-workspace/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type { SpaceScreen } from './store-types.ts'
 
 const UNSCOPED_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({

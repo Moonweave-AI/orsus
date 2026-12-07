@@ -2,9 +2,9 @@
  * Seven simulated days of one resident's heartbeat on a fake clock. No model is called: a scripted rule answers each
  * tick, and the committed report pins how many ticks ran, stayed silent, reported, deferred, and what they spent.
  */
-import { TriggerEventId, type AgendaItem, type DutyLedgerRecord } from '@moonweaveai/dsh-experimental-duty'
-import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
+import { TriggerEventId, type AgendaItem, type DutyLedgerRecord } from '@moonweaveai/cantilune-experimental-duty'
+import { TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
 import { afterEach, describe, expect, it } from 'vitest'
 import { beatEvent, createRig, runTurn, type Rig } from './harness.ts'
 

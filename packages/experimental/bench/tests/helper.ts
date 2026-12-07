@@ -1,5 +1,5 @@
 import { Socket } from 'node:net'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import type { z } from 'zod'
 
 const PROCESS_ID = 'a7b17d9c-5ebf-40d8-9e82-3d1ddae8517b'

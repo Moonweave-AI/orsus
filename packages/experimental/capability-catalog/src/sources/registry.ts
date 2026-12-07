@@ -1,6 +1,6 @@
 /**
  * The official MCP registry source, filtered by a curated allow list.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/registry
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/registry
  */
 
 import z from 'zod'

@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
 import { Config, createOrgPlugin, RoleId, type Circle, type OrgService } from '../src/index.ts'
 import { roleDomainMigration, roleDomainSpec, roleSchema } from '../src/schema.ts'
 

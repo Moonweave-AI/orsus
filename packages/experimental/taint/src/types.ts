@@ -1,12 +1,12 @@
 /**
  * Taint vocabulary: trust levels, sink classes, the `ctx.taint` service, and the Session record it writes.
  * Contains only types and declaration merges.
- * @module @moonweaveai/dsh-experimental-taint/types
+ * @module @moonweaveai/cantilune-experimental-taint/types
  */
 
-import type { Session } from '@moonweaveai/dsh-session'
-import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { SINK_CLASSES, SINK_POLICIES, TAINT_LEVELS, TAINT_REASONS } from './vocabulary.ts'
 
 /** Trust of influence on the model, from `verified` (clean) to `untrusted`. Same spelling as the autonomy input trust. */
@@ -58,14 +58,14 @@ export interface TaintObservedRecord {
   readonly reason: TaintReason
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface PluginRecordMap {
     /** A tool result or producer lowered the Session's taint level; the record carries labels, never content. */
     'plugin:taint/observed': TaintObservedRecord
   }
 }
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     taint: TaintState
   }

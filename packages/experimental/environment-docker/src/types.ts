@@ -1,11 +1,11 @@
 /**
  * Types shared by the Docker-compatible environment provider: resolved settings, Host facts,
  * Engine API results, and the egress attachment seam.
- * @module @moonweaveai/dsh-experimental-environment-docker/types
+ * @module @moonweaveai/cantilune-experimental-environment-docker/types
  */
 
 import type { Duplex } from 'node:stream'
-import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 
 /** Platforms the Engine can be asked to pull and run. */
 export type DockerPlatform = 'linux/amd64' | 'linux/arm64'

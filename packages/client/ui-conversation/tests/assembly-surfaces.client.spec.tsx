@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
 /** Conversation assembly acceptance independent of Tool presentation. */
 import './control-row-dom.ts'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
-import type { ISession } from '@moonweaveai/dsh-api-session-controller/client'
-import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
+import type { ISession } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import {
   RemoteError, SlotTestRuntime, usePinnedBrowserLanguages, stubConfigForm,
-} from '@moonweaveai/dsh-client-test-runtime'
+} from '@moonweaveai/cantilune-client-test-runtime'
 import { InputHub } from '../src/client/input/hub.ts'
-import { apply, inject, type EmptyWorkspaceOwnerProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+import { apply, inject, type EmptyWorkspaceOwnerProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 
 // jsdom implements no Range geometry (Lexical's scroll-into-view measures the
 // caret with one once the surface is genuinely contenteditable).

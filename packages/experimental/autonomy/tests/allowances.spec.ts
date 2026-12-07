@@ -2,8 +2,8 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import * as Autonomy from '../src/index.ts'
 import { agentOf, boot, charter, ResidentId, residentView, type Host } from './harness.ts'
 

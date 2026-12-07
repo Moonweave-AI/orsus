@@ -3,7 +3,7 @@ description: "Host reverse-proxy credential gateway with credentialed git remote
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-egress
+# @moonweaveai/cantilune-experimental-environment-egress
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Lets isolated agent environments call approved HTTPS APIs, run `git` over HTTPS,
 
 ### When to choose it
 
-Choose this package whenever isolated agent environments (`environment-docker` or future VM/container providers) need outbound network access or authenticated API and `git` operations while keeping secrets strictly on the Host and avoiding any MITM root CA inside environments. Mount `@moonweaveai/dsh-storage-domain` and a `ctx.credentials` provider before loading this plugin.
+Choose this package whenever isolated agent environments (`environment-docker` or future VM/container providers) need outbound network access or authenticated API and `git` operations while keeping secrets strictly on the Host and avoiding any MITM root CA inside environments. Mount `@moonweaveai/cantilune-storage-domain` and a `ctx.credentials` provider before loading this plugin.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-egress'
+- name: '@moonweaveai/cantilune-experimental-environment-egress'
   config:
     posture: balanced
     services:
@@ -72,12 +72,12 @@ The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-exper
 
 ### Attaching an environment and applying live policy updates
 
-`ctx.egress.attach()` has the same request and result fields as `@moonweaveai/dsh-experimental-environment-docker`'s `EgressSeam`, so a provider passes `ctx.egress` as that seam. Re-attaching an environment can only narrow its stored policy; a request from a different principal replaces the policy and drops earlier grants. The `agentId` and each `allowedAgents` entry use the principal format `<owner.kind>:<owner.id>`, for example `resident:researcher-1`. The result lists `env` entries for the relay targets, the read-only `mounts` entry for the socket directory, `extraHosts`, `relays`, the loopback ports the provider must serve inside the environment, and `connect(socket)`, which opens the Host connection of one relay socket for a provider that cannot mount the directory (see `environment-docker`). A start failure releases every socket and fails with `EGRESS_UPSTREAM_ERROR`. `release()` unlinks the sockets and removes the directory unless a successor attachment uses it or the egress service has been disposed.
+`ctx.egress.attach()` has the same request and result fields as `@moonweaveai/cantilune-experimental-environment-docker`'s `EgressSeam`, so a provider passes `ctx.egress` as that seam. Re-attaching an environment can only narrow its stored policy; a request from a different principal replaces the policy and drops earlier grants. The `agentId` and each `allowedAgents` entry use the principal format `<owner.kind>:<owner.id>`, for example `resident:researcher-1`. The result lists `env` entries for the relay targets, the read-only `mounts` entry for the socket directory, `extraHosts`, `relays`, the loopback ports the provider must serve inside the environment, and `connect(socket)`, which opens the Host connection of one relay socket for a provider that cannot mount the directory (see `environment-docker`). A start failure releases every socket and fails with `EGRESS_UPSTREAM_ERROR`. `release()` unlinks the sockets and removes the directory unless a successor attachment uses it or the egress service has been disposed.
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
 
 declare const ctx: Context
 
@@ -163,7 +163,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 
 - **The relay is the provider's job.** This package serves the sockets only. The provider must run a loopback relay for `relays` inside the environment and either mount `mounts` or pass each relay connection to `connect(socket)`, as `environment-docker` does with the `env-core` image's `egress-relay.mjs`. A provider that does not start the relay leaves the environment without egress.
 - **Clients that cannot override their base URL stay Host-side.** Because no TLS-intercepting CA is installed, any SDK or CLI that requires a secret and refuses a custom base URL must run on the Host as an MCP server rather than inside an isolated environment.
-- **Taint comes from the taint plugin or explicit callers.** `@moonweaveai/dsh-experimental-taint` calls `ctx.egress.setTainted` for every environment a tainted Session leases and clears only the marks it set after verified input. Other callers may still call `setTainted(environmentId, boolean)`; a mark one caller set is not cleared by another.
+- **Taint comes from the taint plugin or explicit callers.** `@moonweaveai/cantilune-experimental-taint` calls `ctx.egress.setTainted` for every environment a tainted Session leases and clears only the marks it set after verified input. Other callers may still call `setTainted(environmentId, boolean)`; a mark one caller set is not cleared by another.
 - **Acceptance cases are not ordinary tests.** `tests/secret-egress-adversarial.spec.ts` (relay rig, no container engine) and `environment-docker/tests/egress-adversarial.e2e.ts` (real Docker) are the ADV-15 to ADV-18 and page-injection acceptance cases; do not weaken or delete them. Only the Docker provider consumes the egress seam, so the accepted egress surface is Docker-only; the Apple `container` provider is offline-only ([environments](../../../docs/subsystems/environments.md)).
 - **Git remotes cover smart-HTTP over the relay only.** Git cannot dial a Unix socket, so it reaches the gateway at `gatewayHostname` on the relay's loopback port from `GIT_CONFIG_PARAMETERS`. Dumb-HTTP, Git LFS, and `ssh://` remotes are refused or unrewritten, and an upstream redirect is not rewritten, so a redirected request leaves the gateway without a credential. Set `allowWhenTainted` only for repositories whose credential tolerates taint, since one remote serves both fetch and push.
 - **ClientHello inspection cannot see inside GREASE ECH.** A ClientHello that carries an ECH extension is refused even when the outer SNI is allowed, so clients that always send GREASE ECH need ECH disabled.

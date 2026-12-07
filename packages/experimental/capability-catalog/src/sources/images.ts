@@ -1,9 +1,9 @@
 /**
  * The environment image source: the digest-pinned catalog of `ctx.environmentImages`.
- * @module @moonweaveai/dsh-experimental-capability-catalog/sources/images
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/sources/images
  */
 
-import type { CatalogEntry } from '@moonweaveai/dsh-experimental-environment-images'
+import type { CatalogEntry } from '@moonweaveai/cantilune-experimental-environment-images'
 import { capabilityEntryId } from '../ids.ts'
 import type { CapabilityEntry, CapabilitySource } from '../types.ts'
 

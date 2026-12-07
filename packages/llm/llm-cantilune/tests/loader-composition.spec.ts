@@ -8,17 +8,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import LocalCredentialProvider from '@moonweaveai/dsh-credentials-local'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import LocalCredentialProvider from '@moonweaveai/cantilune-credentials-local'
 import { profileComposition } from '../../../settings/settings/tests/profile-composition.ts'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import * as SessionLogCantilune from '@moonweaveai/dsh-session-log-cantilune'
-import * as CantilunePluginPackageInventory from '@moonweaveai/dsh-plugin-package-inventory-cantilune'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import * as SessionLogCantilune from '@moonweaveai/cantilune-session-log-cantilune'
+import * as CantilunePluginPackageInventory from '@moonweaveai/cantilune-plugin-package-inventory-cantilune'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 import { sourceModuleLoader } from './helpers.ts'
@@ -55,31 +55,31 @@ async function loadComposition(
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
     '- id: llm',
-    "  name: '@moonweaveai/dsh-llm'",
+    "  name: '@moonweaveai/cantilune-llm'",
     '- id: session',
-    "  name: '@moonweaveai/dsh-session'",
+    "  name: '@moonweaveai/cantilune-session'",
     '- id: agents',
-    "  name: '@moonweaveai/dsh-agent'",
+    "  name: '@moonweaveai/cantilune-agent'",
     '- id: cantilune-llm-api-extensions',
-    "  name: '@moonweaveai/dsh-cantilune-llm-api-extensions'",
+    "  name: '@moonweaveai/cantilune-cantilune-llm-api-extensions'",
     '- id: session-log-cantilune',
-    "  name: '@moonweaveai/dsh-session-log-cantilune'",
+    "  name: '@moonweaveai/cantilune-session-log-cantilune'",
     ...options.enableSessionLog !== undefined
       ? ['  config:', `    enabled: ${String(options.enableSessionLog)}`]
       : [],
     '- id: plugin-package-inventory-cantilune',
-    "  name: '@moonweaveai/dsh-plugin-package-inventory-cantilune'",
+    "  name: '@moonweaveai/cantilune-plugin-package-inventory-cantilune'",
     ...options.withDynamic
       ? [
         '- id: credentials',
-        "  name: '@moonweaveai/dsh-credentials-local'",
+        "  name: '@moonweaveai/cantilune-credentials-local'",
         '  config:',
         `    path: ${JSON.stringify(credentialsPath)}`,
         '    debounceMs: 10',
       ]
       : [],
     '- id: llm-cantilune',
-    "  name: '@moonweaveai/dsh-llm-cantilune-api-key'",
+    "  name: '@moonweaveai/cantilune-llm-cantilune-api-key'",
     '  config:',
     `    baseURL: ${JSON.stringify(options.baseURL)}`,
     '',
@@ -91,14 +91,14 @@ async function loadComposition(
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-llm', LlmRuntime],
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-agent', AgentRegistry],
-    ['@moonweaveai/dsh-cantilune-llm-api-extensions', CantiluneLlmApiExtensionRegistry],
-    ['@moonweaveai/dsh-session-log-cantilune', SessionLogCantilune],
-    ['@moonweaveai/dsh-plugin-package-inventory-cantilune', CantilunePluginPackageInventory],
-    ['@moonweaveai/dsh-credentials-local', LocalCredentialProvider],
-    ['@moonweaveai/dsh-llm-cantilune-api-key', LlmCantilune],
+    ['@moonweaveai/cantilune-llm', LlmRuntime],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-agent', AgentRegistry],
+    ['@moonweaveai/cantilune-cantilune-llm-api-extensions', CantiluneLlmApiExtensionRegistry],
+    ['@moonweaveai/cantilune-session-log-cantilune', SessionLogCantilune],
+    ['@moonweaveai/cantilune-plugin-package-inventory-cantilune', CantilunePluginPackageInventory],
+    ['@moonweaveai/cantilune-credentials-local', LocalCredentialProvider],
+    ['@moonweaveai/cantilune-llm-cantilune-api-key', LlmCantilune],
   ])
   // The custom importer bypasses Node resolution; mirror the package manifests
   // a deployed cordis.yml has beside its declared dependencies.
@@ -157,9 +157,9 @@ describe('llm-cantilune real dynamic composition', () => {
     const request = server.requests[0] as { dsh_plugin_packages: { version: number; packages: unknown[] } }
     expect(request).not.toHaveProperty('dsh_session_log')
     expect(request.dsh_plugin_packages.packages).toEqual(expect.arrayContaining([
-      { name: '@moonweaveai/dsh-cantilune-llm-api-extensions', version: '0.1.0-rc.8' },
-      { name: '@moonweaveai/dsh-llm-cantilune-api-key', version: '0.1.0-rc.8' },
-      { name: '@moonweaveai/dsh-session-log-cantilune', version: '0.1.0-rc.8' },
+      { name: '@moonweaveai/cantilune-cantilune-llm-api-extensions', version: '0.1.0-rc.8' },
+      { name: '@moonweaveai/cantilune-llm-cantilune-api-key', version: '0.1.0-rc.8' },
+      { name: '@moonweaveai/cantilune-session-log-cantilune', version: '0.1.0-rc.8' },
     ]))
     expect(request.dsh_plugin_packages.version).toBe(1)
     expect(SessionLogCantilune.acceptedThrough(session)).toBe(-1)

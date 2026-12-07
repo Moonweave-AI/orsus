@@ -1,7 +1,7 @@
 /** Host-owned acknowledgements for exact, already-applied workspace comparisons. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import type { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { CHANGES_REVIEW_PATH } from './changes.ts'
 

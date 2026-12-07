@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, FiberState } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
 import {
   Config, apply, credentialGrantDomainSpec, inject, name, roleTemplateDomainSpec, workforceRecordDomainSpec,
 } from '../src/index.ts'

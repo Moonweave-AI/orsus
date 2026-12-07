@@ -1,10 +1,10 @@
 /**
  * Pure charter rules that need no resolver: which fields an amendment
  * changes, and the autonomy caps.
- * @module @moonweaveai/dsh-experimental-resident/src/charter-policy
+ * @module @moonweaveai/cantilune-experimental-resident/src/charter-policy
  */
 
-import { deepEqualJson } from '@moonweaveai/dsh-util-values'
+import { deepEqualJson } from '@moonweaveai/cantilune-util-values'
 import { AUTONOMY_CAPS, CHARTER_FIELDS, PROTECTED_FIELDS } from './charter-types.ts'
 import type { CharterField, CharterIssue, ProtectedField } from './charter-types.ts'
 import { ACTION_CLASSES } from './types.ts'

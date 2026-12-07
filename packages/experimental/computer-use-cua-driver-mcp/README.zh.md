@@ -3,7 +3,7 @@ description: "通过已安装的 Cua Driver MCP 可执行程序和独占提供�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-computer-use-cua-driver-mcp
+# @moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp
 
 [English](README.md) | 中文
 
@@ -32,8 +32,8 @@ kind: "package-reference"
 将以下条目加入已提供 tools 和 system-prompt 服务的组合。截图还需要附件存储，以及声明支持图像输入的模型路由。
 
 ```yaml
-- name: '@moonweaveai/dsh-computer-use'
-- name: '@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp'
+- name: '@moonweaveai/cantilune-computer-use'
+- name: '@moonweaveai/cantilune-experimental-computer-use-cua-driver-mcp'
   config:
     command: cua-driver
     args: [mcp]

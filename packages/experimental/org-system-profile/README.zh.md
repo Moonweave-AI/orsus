@@ -3,7 +3,7 @@ description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织�
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-experimental-org-system-profile
+# @moonweaveai/cantilune-experimental-org-system-profile
 
 [English](README.md) | 中文
 
@@ -31,10 +31,10 @@ kind: "package-bundle"
 
 ### 安装到 profile
 
-若 profile 已含 `@moonweaveai/dsh-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
+若 profile 已含 `@moonweaveai/cantilune-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
 
 ```sh
-dsh plugin --profile web add @moonweaveai/dsh-experimental-org-system-profile
+dsh plugin --profile web add @moonweaveai/cantilune-experimental-org-system-profile
 dsh --profile web
 ```
 
@@ -44,7 +44,7 @@ dsh --profile web
 dsh plugin --profile web add link:/absolute/path/to/cantilune/packages/experimental/org-system-profile
 ```
 
-profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。`dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-system-profile` 会移除该层。
+profile 必须已含 `@moonweaveai/cantilune-base` 和 `@moonweaveai/cantilune-web-app`，它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。`dsh plugin --profile web remove @moonweaveai/cantilune-experimental-org-system-profile` 会移除该层。
 
 ### 环境设置
 

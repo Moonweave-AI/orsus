@@ -3,7 +3,7 @@
  * and FST waveform files, list hierarchical signals, inspect transition windows around timestamps or
  * assertion failures, measure setup/hold margins, propagation delays, and frequencies, and export WaveDrom
  * JSON specs for `render`.
- * @module @moonweaveai/dsh-experimental-pack-hardware/waveform/mcp-server
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/waveform/mcp-server
  */
 
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'

@@ -5,12 +5,12 @@ import { SpacePublicLinksController } from './public-link-controller.ts'
 import { mountSpaceSaml } from './saml-browser.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { PeerScope } from '@moonweaveai/dsh-client-connection'
-import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/dsh-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { PeerScope } from '@moonweaveai/cantilune-client-connection'
+import { accountOwnerPrincipalId, resolvePeerLogin, type AccountSpaceOwnerIdentity } from '@moonweaveai/cantilune-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/cantilune-util-time'
 import {
   bootstrapLocalOwner,
   type ConfigInput,
@@ -46,7 +46,7 @@ export interface VerifiedSpaceMember {
   readonly principalId: Branded<'SpacePrincipalId'>
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The current request lacks a live verified member. */
     'space-member-search/unauthenticated': {}

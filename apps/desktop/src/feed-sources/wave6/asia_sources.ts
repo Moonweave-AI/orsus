@@ -1,5 +1,5 @@
 /** Saved Investing.com instruments, scoped to the signed-in regional account and portfolio membership. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type LocalFeedReader, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 import { decimal, record, text } from '../wave4/d01-transport.ts'
 

@@ -1,15 +1,15 @@
 /**
  * Browser-safe agent-bus vocabulary: branded ids, envelopes, threads, and the
  * `ctx.agentBus` Service Definition.
- * @module @moonweaveai/dsh-experimental-agent-bus/types
+ * @module @moonweaveai/cantilune-experimental-agent-bus/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 
-export type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
+export type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /** Identifies one bus thread. */
 export type ThreadId = Branded<'ThreadId'>
@@ -295,18 +295,18 @@ export interface AgentBusService {
    * @param resident - resident whose current Bus authorization is checked.
    * @returns true when offboarding revoked the resident's access and fresh approval has not restored it.
    */
-  isResidentRevoked(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): boolean
+  isResidentRevoked(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): boolean
 
   /**
    * Durably deny sends and delivery for a departing resident and remove thread subscriptions.
    * @param resident - identity whose access to revoke; repeating the call is harmless.
    */
-  revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+  revokeResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
   /**
    * Allow newly approved bus work; historical thread subscriptions stay removed.
    * @param resident - identity covered by a new approval verified by the caller.
    */
-  restoreResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+  restoreResident(resident: import('@moonweaveai/cantilune-experimental-resident/types').ResidentId): Promise<void>
   /**
    * Persist one handoff envelope under a durable operation key before ownership changes.
    * Retry preserves its envelope identity; delivery may repeat after an interrupted receipt write.

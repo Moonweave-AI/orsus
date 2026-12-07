@@ -1,8 +1,8 @@
 /** Current-generation benchmark seeds retain the system head across continuation. */
 import { expect, it } from 'vitest'
-import { createSystemMessage } from '@moonweaveai/dsh-llm'
-import { parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
+import { createSystemMessage } from '@moonweaveai/cantilune-llm'
+import { parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
 import { syntheticHistory as browserHistory } from '../long-session-browser/synthetic-history.ts'
 import { syntheticHistory } from './workload.ts'
 

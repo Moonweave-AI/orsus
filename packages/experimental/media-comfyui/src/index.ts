@@ -1,15 +1,15 @@
 /**
  * Media provider that runs ComfyUI workflow templates on a server inside a GPU environment. The server is reached only
  * through relay processes that run in the environment; the Host opens no listener and no network path to it.
- * @module @moonweaveai/dsh-experimental-media-comfyui
+ * @module @moonweaveai/cantilune-experimental-media-comfyui
  */
 
 import { randomInt, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-media'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-media'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { relayChannelOpener, type ChannelOpener } from './channel.ts'
 import { Config, resolveConfig } from './config.ts'
 import { createComfyProvider } from './provider.ts'

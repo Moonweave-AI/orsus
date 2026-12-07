@@ -5,42 +5,42 @@
 /:
   en: e4ac1bc2fef159c0
   zh: a2d724d2cffb6608
-/moonweaveai-dsh-webhook:
-  en: c34e41ce5e74cd96
-  zh: 7fcb23f80f723ee9
-/moonweaveai-dsh-webhook/summary:
+/moonweaveai-cantilune-webhook:
+  en: faa83e7b80a90560
+  zh: bbbf52cd961a48f4
+/moonweaveai-cantilune-webhook/summary:
   en: 406c9bffd5078cb3
   zh: c7e732b80df254a8
-/moonweaveai-dsh-webhook/table-of-contents:
+/moonweaveai-cantilune-webhook/table-of-contents:
   en: 2c6f2175556251ee
   zh: 753d216d980e1735
-/moonweaveai-dsh-webhook/rule-interface:
+/moonweaveai-cantilune-webhook/rule-interface:
   en: d9674188535399ab
   zh: c52fe9b7ebe8fe79
-/moonweaveai-dsh-webhook/session-request:
+/moonweaveai-cantilune-webhook/session-request:
   en: e4d096efc8633575
   zh: b1bf7d45fe76c380
-/moonweaveai-dsh-webhook/composition:
+/moonweaveai-cantilune-webhook/composition:
   en: 6a19f22997772945
   zh: b92bec411e0406bc
-/moonweaveai-dsh-webhook/model-experience:
+/moonweaveai-cantilune-webhook/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-webhook/model-experience/rule-authored-initial-prompt:
+/moonweaveai-cantilune-webhook/model-experience/rule-authored-initial-prompt:
   en: d9d6f7525ae75c28
   zh: 981d9ea68b9e884b
-/moonweaveai-dsh-webhook/model-experience/rule-authored-initial-prompt/what-the-model-sees:
+/moonweaveai-cantilune-webhook/model-experience/rule-authored-initial-prompt/what-the-model-sees:
   en: 44859d5d877a1484
   zh: 0f6c96ff6435167b
-/moonweaveai-dsh-webhook/model-experience/rule-authored-initial-prompt/token-effect:
+/moonweaveai-cantilune-webhook/model-experience/rule-authored-initial-prompt/token-effect:
   en: 13937f95014a6bea
   zh: c61031459298c4ab
-/moonweaveai-dsh-webhook/model-experience/rule-authored-initial-prompt/kv-cache-effect:
+/moonweaveai-cantilune-webhook/model-experience/rule-authored-initial-prompt/kv-cache-effect:
   en: 88b78de3ce71698f
   zh: d13964bad7485d4e
-/moonweaveai-dsh-webhook/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-webhook/known-limitations-and-deferred-work:
   en: 49d9bd7c7c327cc0
   zh: ab94de11bbda1936
-/moonweaveai-dsh-webhook/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-webhook/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

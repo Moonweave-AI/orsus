@@ -5,9 +5,9 @@ import type {
   SwarmAgentState,
   SwarmSpanKind,
   SwarmSpanSnapshot,
-} from '@moonweaveai/dsh-experimental-agent-team/client'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-experimental-agent-team/client'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import {
   resolveSwarmAgent,

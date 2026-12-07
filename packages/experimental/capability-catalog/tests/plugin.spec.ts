@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { BenchRunId, type BenchService } from '@moonweaveai/dsh-experimental-bench'
-import type { EnvironmentImageService } from '@moonweaveai/dsh-experimental-environment-images'
-import type PluginMarket from '@moonweaveai/dsh-plugin-market'
-import type { SkillRegistry } from '@moonweaveai/dsh-skill'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { BenchRunId, type BenchService } from '@moonweaveai/cantilune-experimental-bench'
+import type { EnvironmentImageService } from '@moonweaveai/cantilune-experimental-environment-images'
+import type PluginMarket from '@moonweaveai/cantilune-plugin-market'
+import type { SkillRegistry } from '@moonweaveai/cantilune-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, Config, createCapabilityCatalogPlugin, inject, name, type CapabilityCatalogService } from '../src/index.ts'
 import { fixture, recordedRegistry, registryConfig } from './fixtures.ts'
@@ -92,7 +92,7 @@ async function packDirectory(): Promise<string> {
   directories.push(root)
   const directory = join(root, 'pack-demo')
   await mkdir(join(directory, 'eval'), { recursive: true })
-  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: '@moonweaveai/dsh-experimental-pack-demo', version: '0.1.0' }))
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: '@moonweaveai/cantilune-experimental-pack-demo', version: '0.1.0' }))
   await writeFile(join(directory, 'eval', 'manifest.json'), JSON.stringify({
     suite: 'pack-demo', image: 'x', costPerTaskUsd: 0.1, thresholds: { minPassRate: 0.5, maxCostUsd: 2 },
   }))

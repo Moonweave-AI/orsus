@@ -1,10 +1,10 @@
 /**
  * Source vocabulary and the cache key of the scholar service.
- * @module @moonweaveai/dsh-experimental-scholar/ids
+ * @module @moonweaveai/cantilune-experimental-scholar/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Every scholarly source the service can query. */
 export const SCHOLAR_SOURCES = [

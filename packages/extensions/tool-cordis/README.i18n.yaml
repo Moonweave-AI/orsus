@@ -5,42 +5,42 @@
 /:
   en: 784a82be07311e99
   zh: 85d917ecc6386ec9
-/moonweaveai-dsh-tool-cordis:
-  en: 7f46c3e626aadf9c
-  zh: 0b73e0de820ca915
-/moonweaveai-dsh-tool-cordis/summary:
+/moonweaveai-cantilune-tool-cordis:
+  en: 4a2eaf21b80aebc3
+  zh: 83736f46d059bc2b
+/moonweaveai-cantilune-tool-cordis/summary:
   en: 245a3cd287214bed
   zh: 8687666c28a676cf
-/moonweaveai-dsh-tool-cordis/table-of-contents:
+/moonweaveai-cantilune-tool-cordis/table-of-contents:
   en: d152484eb41ac6b4
   zh: 3a2f21ff0dc3420d
-/moonweaveai-dsh-tool-cordis/use-this-package:
-  en: 37a88c491bce65a6
-  zh: dad8cd179555b2e9
-/moonweaveai-dsh-tool-cordis/understand-the-implementation:
+/moonweaveai-cantilune-tool-cordis/use-this-package:
+  en: dad15e910a6a9dcb
+  zh: 62d6e28fcde12f2c
+/moonweaveai-cantilune-tool-cordis/understand-the-implementation:
   en: ff959016d633c6c0
   zh: d84dfa7e9d73532f
-/moonweaveai-dsh-tool-cordis/further-exploration:
+/moonweaveai-cantilune-tool-cordis/further-exploration:
   en: 1863373f02bcc196
   zh: 3efdbf5569411562
-/moonweaveai-dsh-tool-cordis/model-experience:
+/moonweaveai-cantilune-tool-cordis/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-tool-cordis/model-experience/runtime-inspection:
+/moonweaveai-cantilune-tool-cordis/model-experience/runtime-inspection:
   en: 72ffb7cae674c31a
   zh: 85674f298a78592a
-/moonweaveai-dsh-tool-cordis/model-experience/runtime-inspection/what-the-model-sees:
+/moonweaveai-cantilune-tool-cordis/model-experience/runtime-inspection/what-the-model-sees:
   en: 497be8ef125f8f36
   zh: 6ae263e5d7937fe6
-/moonweaveai-dsh-tool-cordis/model-experience/runtime-inspection/token-effect:
+/moonweaveai-cantilune-tool-cordis/model-experience/runtime-inspection/token-effect:
   en: 5d9791798f8ce57f
   zh: b47984cc13e12cfd
-/moonweaveai-dsh-tool-cordis/model-experience/runtime-inspection/kv-cache-effect:
+/moonweaveai-cantilune-tool-cordis/model-experience/runtime-inspection/kv-cache-effect:
   en: f57a20cd4e76d13c
   zh: 7b673116422bee87
-/moonweaveai-dsh-tool-cordis/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-tool-cordis/known-limitations-and-deferred-work:
   en: 3c135d9cb67790d2
   zh: ff2d0a444f55d28f
-/moonweaveai-dsh-tool-cordis/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-tool-cordis/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

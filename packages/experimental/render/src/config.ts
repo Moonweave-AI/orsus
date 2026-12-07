@@ -1,6 +1,6 @@
 /**
  * Validated plugin configuration and the explicit `resolveSettings()` step that fills every omitted value.
- * @module @moonweaveai/dsh-experimental-render/config
+ * @module @moonweaveai/cantilune-experimental-render/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -94,7 +94,7 @@ export interface LookConfig {
   viewport?: ViewportConfig | undefined
 }
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-render`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-render`. */
 export interface Config {
   /**
    * `'binding'` uses only worlds registered with `registerWorld()`;

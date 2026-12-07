@@ -15,21 +15,21 @@
 # when another isolated provider supplies environments.
 - insert:
     - id: bench-environment
-      name: '@moonweaveai/dsh-experimental-environment'
+      name: '@moonweaveai/cantilune-experimental-environment'
       config:
         providers: !!js "process.env.DSH_BENCH_PROVIDERS ? JSON.parse(process.env.DSH_BENCH_PROVIDERS) : ['docker']"
 
     - id: bench-environment-binding
-      name: '@moonweaveai/dsh-experimental-environment/binding'
+      name: '@moonweaveai/cantilune-experimental-environment/binding'
       config:
         mode: host
 
     - id: bench-environment-docker
-      name: '@moonweaveai/dsh-experimental-environment-docker'
+      name: '@moonweaveai/cantilune-experimental-environment-docker'
       disabled: !!js "process.env.DSH_BENCH_DISABLE_DOCKER === '1'"
 
     - id: bench
-      name: '@moonweaveai/dsh-experimental-bench'
+      name: '@moonweaveai/cantilune-experimental-bench'
       config:
         costCapUsd: !!js "Number(process.env.DSH_BENCH_COST_CAP_USD ?? 80)"
         capWindowHours: !!js "Number(process.env.DSH_BENCH_CAP_WINDOW_HOURS ?? 720)"

@@ -1,9 +1,9 @@
 /** Mount the SDK delegation tool in each fixture Agent's scope. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import * as ToolSubagent from '@moonweaveai/dsh-tool-subagent'
-import type { Config } from '@moonweaveai/dsh-tool-subagent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import * as ToolSubagent from '@moonweaveai/cantilune-tool-subagent'
+import type { Config } from '@moonweaveai/cantilune-tool-subagent'
 
 export const name = 'scoped-tool-subagent'
 export const inject = ['agents', 'subagentModelSelection']

@@ -4,7 +4,7 @@
  * an NVIDIA Host and needs `DSH_ENV_GPU_IMAGE`, a digest-pinned image with the helper and `nvidia-smi`.
  */
 import { afterAll, describe, expect, it } from 'vitest'
-import { EnvironmentError, ImageRef, type EnvironmentLease, type EnvironmentRecord } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError, ImageRef, type EnvironmentLease, type EnvironmentRecord } from '@moonweaveai/cantilune-experimental-environment'
 import { discoverTargets, openStack, type Stack } from './support/runtime.ts'
 
 const targets = await discoverTargets()

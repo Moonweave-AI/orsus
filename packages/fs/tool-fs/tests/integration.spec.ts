@@ -5,23 +5,23 @@
  * messages.
  */
 
-import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/dsh-ptc-runtime'
-import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { FsVersion } from '@moonweaveai/dsh-fs'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/dsh-tools'
-import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@moonweaveai/cantilune-ptc-runtime'
+import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { FsVersion } from '@moonweaveai/cantilune-fs'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@moonweaveai/cantilune-tools'
+import { LocalFileSystem } from '@moonweaveai/cantilune-fs-local'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
 
 const testToolSignal = new AbortController().signal
 

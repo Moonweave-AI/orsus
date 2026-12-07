@@ -2,7 +2,7 @@
 /** The database page hands a saved view of a kind it cannot draw to the `space.database.view` slot. */
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { SlotCore, type HostObservable, type PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { SlotCore, type HostObservable, type PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from './space-api.ts'
 import { zh, type SpaceKey } from '../src/client/locales.ts'

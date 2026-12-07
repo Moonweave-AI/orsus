@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
-import { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { boot, loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { boot, loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 const overlayPath = process.argv[2]
 if (overlayPath === undefined) throw new Error('dsh-badge snapshot requires an overlay path')
@@ -14,8 +14,8 @@ const basePatchPath = fileURLToPath(new URL('../../../../../packages/bundle/base
 // The fixture owns the optional provider; the base bundle has no dependency on it.
 const overlays = loadOverlayPatches('dsh-badge-snapshot', overlayPath).map(patch => patch.insert === undefined ? patch : {
   ...patch,
-  insert: patch.insert.map(row => row.name === '@moonweaveai/dsh-skill-badge'
-    ? { ...row, name: import.meta.resolve('@moonweaveai/dsh-skill-badge') }
+  insert: patch.insert.map(row => row.name === '@moonweaveai/cantilune-skill-badge'
+    ? { ...row, name: import.meta.resolve('@moonweaveai/cantilune-skill-badge') }
     : row),
 })
 const ctx = await boot('dsh-badge-snapshot', rootConfigPath, [

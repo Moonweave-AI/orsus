@@ -1,12 +1,12 @@
 /** Bounded, currently authorized project navigation over authoritative Space records.
- * @module @moonweaveai/dsh-project-graph
+ * @module @moonweaveai/cantilune-project-graph
  */
 import assert from 'node:assert/strict'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { projectGraphDomainSpec } from './spec.ts'
 import { ProjectGraphError } from './errors.ts'
 import {
@@ -20,7 +20,7 @@ import type { ProjectGraphAccess, ProjectGraphChangesRequest, ProjectGraphCheckp
   ProjectGraphNodeId, ProjectGraphOptions, ProjectGraphOverviewRequest, ProjectGraphRevision, ProjectGraphSource, ProjectGraphPathRequest,
   ProjectGraphIndependentAcceptance, ProjectGraphIndependentAcceptanceRequest, ProjectGraphResult,
   ProjectGraphSetTaskOwnerRequest } from './types.ts'
-import '@moonweaveai/dsh-space'
+import '@moonweaveai/cantilune-space'
 
 export type * from './types.ts'
 export { ProjectGraphError } from './errors.ts'

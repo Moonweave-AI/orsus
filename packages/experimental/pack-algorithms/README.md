@@ -3,13 +3,13 @@ description: "Domain pack algorithms: C++23 and Rust counter-measured optimizati
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-algorithms
+# @moonweaveai/cantilune-experimental-pack-algorithms
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Domain pack algorithms (`ctx.algorithmsPack`). The plugin wires counter-based algorithmic optimization and formal verification over `@moonweaveai/dsh-experimental-evolve`, `@moonweaveai/dsh-experimental-verify`, and `@moonweaveai/dsh-experimental-render`. It builds deterministic differential oracle and property-test harnesses, constructs `perf stat` instruction-count and cgroup peak-RSS evaluator plans for `ctx.evolve`, generates Vega-Lite and SVG complexity scaling plots for `ctx.render`, validates and parses SAT/SMT/LP-MIP solver models and outputs, registers a `solver-model` verifier on `ctx.verifiers`, ships three bundled Agent Skills, exports validated role and duty templates, and provides a synchronous keyless evaluation suite covering LiveCodeBench, ALE-Bench, instruction-count optimization, and solver modeling tasks.
+Domain pack algorithms (`ctx.algorithmsPack`). The plugin wires counter-based algorithmic optimization and formal verification over `@moonweaveai/cantilune-experimental-evolve`, `@moonweaveai/cantilune-experimental-verify`, and `@moonweaveai/cantilune-experimental-render`. It builds deterministic differential oracle and property-test harnesses, constructs `perf stat` instruction-count and cgroup peak-RSS evaluator plans for `ctx.evolve`, generates Vega-Lite and SVG complexity scaling plots for `ctx.render`, validates and parses SAT/SMT/LP-MIP solver models and outputs, registers a `solver-model` verifier on `ctx.verifiers`, ships three bundled Agent Skills, exports validated role and duty templates, and provides a synchronous keyless evaluation suite covering LiveCodeBench, ALE-Bench, instruction-count optimization, and solver modeling tasks.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Domain pack algorithms (`ctx.algorithmsPack`). The plugin wires counter-based al
 
 ### When to choose it
 
-Choose this pack for agents implementing algorithms, optimizing C++23 or Rust hot paths with hardware counters, or modeling combinatorial problems in SAT, SMT, or LP/MIP. Add `cordis.patch.yml` to the agent's profile to mount `verify`, `evolve`, `render`, and `pack-algorithms` together; `skills` and `verifiers` attach automatically when mounted. List `@moonweaveai/dsh-experimental-pack-algorithms/suite` in the `suites` of `@moonweaveai/dsh-experimental-bench` to run the evaluation set.
+Choose this pack for agents implementing algorithms, optimizing C++23 or Rust hot paths with hardware counters, or modeling combinatorial problems in SAT, SMT, or LP/MIP. Add `cordis.patch.yml` to the agent's profile to mount `verify`, `evolve`, `render`, and `pack-algorithms` together; `skills` and `verifiers` attach automatically when mounted. List `@moonweaveai/cantilune-experimental-pack-algorithms/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to run the evaluation set.
 
 ### Capability table
 
@@ -40,7 +40,7 @@ Choose this pack for agents implementing algorithms, optimizing C++23 or Rust ho
 | SAT, SMT, and LP/MIP solver helpers | `src/solvers.ts`, `src/verifier.ts` | DIMACS CNF, SMT-LIB2, and CPLEX LP validators, Kissat/CaDiCaL/Z3/HiGHS/SCIP/OR-Tools output parsers, independent CNF verification, and `solver-model` verifier |
 | Bundled Agent Skills | `skills/` | `implement-and-prove-algorithm`, `optimize-hot-path-counters`, and `model-mip-sat-smt` |
 | Role and duty templates | `src/templates.ts` | three roles (`algorithm-engineer`, `performance-optimizer`, `combinatorial-modeler`) and three duties (`correctness-audit`, `hotpath-evolution`, `solver-verification`) |
-| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/dsh-experimental-verify`, `@moonweaveai/dsh-experimental-evolve`, `@moonweaveai/dsh-experimental-render`, and `@moonweaveai/dsh-experimental-pack-algorithms` |
+| Profile overlay | `cordis.patch.yml` | mounts `@moonweaveai/cantilune-experimental-verify`, `@moonweaveai/cantilune-experimental-evolve`, `@moonweaveai/cantilune-experimental-render`, and `@moonweaveai/cantilune-experimental-pack-algorithms` |
 | System image layer | `image/Dockerfile` | C++23 (`g++`/`clang++` with ASan/UBSan/TSan), Rust (`rustc`/`cargo`/`criterion` cache), `linux-perf`, FlameGraph, Valgrind/Cachegrind, Z3, Kissat, CaDiCaL, HiGHS, SCIP |
 | Python toolchain | `pixi.toml` | `ortools`, `highspy`, `pyscipopt`, `z3-solver`, `scipy`, `numpy`, and `matplotlib` resolved over `/cache` |
 | Evaluation suite | `eval/`, `src/suite.ts` | synchronous manifest loader (zero top-level `await`) and deterministic keyless grader for LiveCodeBench, ALE-Bench, instruction-count optimization, and solver modeling |
@@ -76,9 +76,9 @@ Choose this pack for agents implementing algorithms, optimizing C++23 or Rust ho
 
 - [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md): the pack layout and lifecycle rules.
 - [Bench runner subsystem](../../../docs/subsystems/bench.md): suites, thresholds, and cost caps.
-- [`@moonweaveai/dsh-experimental-evolve`](../evolve/README.md): counter-based program evolution and population storage.
-- [`@moonweaveai/dsh-experimental-verify`](../verify/README.md): verifier registry and evidence recording.
-- [`@moonweaveai/dsh-experimental-render`](../render/README.md): Vega-Lite and SVG rendering inside the environment.
+- [`@moonweaveai/cantilune-experimental-evolve`](../evolve/README.md): counter-based program evolution and population storage.
+- [`@moonweaveai/cantilune-experimental-verify`](../verify/README.md): verifier registry and evidence recording.
+- [`@moonweaveai/cantilune-experimental-render`](../render/README.md): Vega-Lite and SVG rendering inside the environment.
 
 <a id="model-experience"></a>
 ## Model Experience

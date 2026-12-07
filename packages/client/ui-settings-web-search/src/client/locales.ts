@@ -1,6 +1,6 @@
 /** Locale bundles for the web-search provider's settings page. */
 
-import type { SettingsFormLabels } from '@moonweaveai/dsh-client-ui-primitives'
+import type { SettingsFormLabels } from '@moonweaveai/cantilune-client-ui-primitives'
 
 /** Locale keys the page renders. */
 export type WebSearchSettingsLocaleKey =

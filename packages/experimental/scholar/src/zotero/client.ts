@@ -1,10 +1,10 @@
 /**
  * Authenticated Zotero request execution: library paths, the API key header, request spacing, `Backoff` and
  * `Retry-After` handling, retries of 429 and 503, and status mapping.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/client
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/client
  */
 
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { parseRetryAfter, SpacingGate } from '../fetcher.ts'
 import type { ZoteroSpec } from './config.ts'
 import { ZoteroError } from './errors.ts'

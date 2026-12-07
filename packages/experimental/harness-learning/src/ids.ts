@@ -1,9 +1,9 @@
 /**
  * Branded identifiers of the harness-learning service.
- * @module @moonweaveai/dsh-experimental-harness-learning/ids
+ * @module @moonweaveai/cantilune-experimental-harness-learning/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one mined incident derived from a Session trace, negative feedback, or watchdog record. */
 export type MinedIncidentId = Branded<'MinedIncidentId'>

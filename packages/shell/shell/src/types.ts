@@ -1,17 +1,17 @@
 /**
  * Execution types for the bash executor seam. Background job semantics belong
- * to `@moonweaveai/dsh-jobs`; this seam exposes only process handles. The
+ * to `@moonweaveai/cantilune-jobs`; this seam exposes only process handles. The
  * managed-environment and captured-output vocabulary is owned by the
  * subprocess seam and re-exported here so bash consumers keep one import
  * root.
  * @module dsh-shell/types
  */
 
-import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import type { CollectedOutput, DshEnvironment, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
+import type { SandboxEnforcement, SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import type { CollectedOutput, DshEnvironment, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
 
-export { DSH_ENV_PREFIX } from '@moonweaveai/dsh-subprocess'
-export type { CollectedOutput, DshEnvironment, DshEnvironmentKey, SubprocessOutputRead, SubprocessOutputReader } from '@moonweaveai/dsh-subprocess'
+export { DSH_ENV_PREFIX } from '@moonweaveai/cantilune-subprocess'
+export type { CollectedOutput, DshEnvironment, DshEnvironmentKey, SubprocessOutputRead, SubprocessOutputReader } from '@moonweaveai/cantilune-subprocess'
 
 /**
  * Non-consuming offset readers over a background process's captured streams,

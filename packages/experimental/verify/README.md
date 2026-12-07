@@ -3,7 +3,7 @@ description: "Verifier registry whose results are evidence claims: executable, r
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-verify
+# @moonweaveai/cantilune-experimental-verify
 
 English | [中文](README.zh.md)
 
@@ -27,12 +27,12 @@ Checks artifacts and records every result as an evidence claim. `ctx.verifiers` 
 
 ### When to choose it
 
-Choose this package when a claim must carry a verdict that a reader can audit: a test run behind "the tests pass", a Lean proof behind a lemma, a table whose numbers must come from data, or a build whose log must be clean. Mount `@moonweaveai/dsh-experimental-evidence` (and its storage domain) before loading the plugin. The package registers no model tools; later work packages add tools that call `ctx.verifiers`. `rubric` and `cross-model` need a model route in the configuration and a parent Agent on each call; every other verifier runs without a model.
+Choose this package when a claim must carry a verdict that a reader can audit: a test run behind "the tests pass", a Lean proof behind a lemma, a table whose numbers must come from data, or a build whose log must be clean. Mount `@moonweaveai/cantilune-experimental-evidence` (and its storage domain) before loading the plugin. The package registers no model tools; later work packages add tools that call `ctx.verifiers`. `rubric` and `cross-model` need a model route in the configuration and a parent Agent on each call; every other verifier runs without a model.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-verify'
+- name: '@moonweaveai/cantilune-experimental-verify'
   config:
     processTimeoutMs: 600000
     crossModelProvider: reviewer-provider
@@ -67,9 +67,9 @@ The [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-exper
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { EvidenceActorId } from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-experimental-verify'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { EvidenceActorId } from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-experimental-verify'
 
 declare const ctx: Context
 

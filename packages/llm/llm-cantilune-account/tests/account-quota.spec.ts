@@ -1,8 +1,8 @@
 /** Account-route quota classification stays separate from API-key and third-party quota. */
 import { Context } from '@moonweaveai/cordis'
-import { BlockAssembler, LlmRuntime } from '@moonweaveai/dsh-llm'
-import type { CantiluneAccount } from '@moonweaveai/dsh-cantilune-account'
-import * as ApiKey from '@moonweaveai/dsh-llm-cantilune-api-key'
+import { BlockAssembler, LlmRuntime } from '@moonweaveai/cantilune-llm'
+import type { CantiluneAccount } from '@moonweaveai/cantilune-cantilune-account'
+import * as ApiKey from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as Account from '../src/index.ts'
 

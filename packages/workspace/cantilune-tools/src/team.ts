@@ -1,8 +1,8 @@
 /** Authorized personnel discovery and creation of confined AI profiles. @module dsh-cantilune-tools/team */
 
-import SpaceRegistry, { SpaceStateError, pageMutationRevision, type SpaceDirectoryAgentCreated, type SpaceDirectoryAgentRequest } from '@moonweaveai/dsh-space'
-import { teamMembers } from '@moonweaveai/dsh-space/types'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import SpaceRegistry, { SpaceStateError, pageMutationRevision, type SpaceDirectoryAgentCreated, type SpaceDirectoryAgentRequest } from '@moonweaveai/cantilune-space'
+import { teamMembers } from '@moonweaveai/cantilune-space/types'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { CantiluneArguments, CantiluneExecution } from './types.ts'
 
 /** Host authority for a selected logical space; delegated executions can deny profile management. */

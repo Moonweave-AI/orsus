@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** Selected native-followed channels require their own permission independently of Saved Stories and direct channel-cache access. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import type { FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import type { FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedPage, type FeedPageProps } from '../src/client/FeedPage.tsx'
 import { en } from '../src/client/locales.ts'

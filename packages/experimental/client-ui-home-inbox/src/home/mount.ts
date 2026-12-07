@@ -1,14 +1,14 @@
 /** Source-safe Home page browser registration: the main panel, its sidebar entry, and the Getting started pill. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { Source } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { MainPanelId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { Source } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { memberPanel } from '../client/member-panel.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import { registerPagePath } from '../client/paths.ts'
@@ -22,7 +22,7 @@ import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
 import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Home page copy. */
     'home': HomeKey
@@ -362,6 +362,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const channelId = (need?.channelId !== undefined && need.channelId.trim() !== '' ? need.channelId.trim() : undefined)
       ?? (inboxItem?.channelId !== undefined && inboxItem.channelId.trim() !== '' ? inboxItem.channelId.trim() : undefined)
       ?? (rawSessionId?.startsWith('chat:') === true ? rawSessionId.slice('chat:'.length).trim() : undefined)
+      ?? hrefTargetOf(targetHref, 'cantilune://group/')
       ?? hrefTargetOf(targetHref, 'dsh://group/')
     if (channelId !== undefined && channelId !== '') {
       const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((targetChannelId: string) => void) | undefined
@@ -372,7 +373,9 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     }
     const sessionId = (rawSessionId !== undefined && rawSessionId.trim() !== '' && !rawSessionId.startsWith('chat:')
       ? rawSessionId.trim()
-      : undefined) ?? hrefTargetOf(targetHref, 'dsh://session/')
+      : undefined)
+      ?? hrefTargetOf(targetHref, 'cantilune://session/')
+      ?? hrefTargetOf(targetHref, 'dsh://session/')
     if (sessionId !== undefined && sessionId !== '') {
       openSessionDirect(sessionId)
       return

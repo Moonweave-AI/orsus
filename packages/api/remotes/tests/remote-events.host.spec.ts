@@ -4,8 +4,8 @@ import type {
   RemoteEventHostInfo,
   TypertRemoteEventInvocation,
   TypertRemoteEventSource,
-} from '@moonweaveai/dsh-api-gateway'
-import { scopeTarget } from '@moonweaveai/dsh-scope'
+} from '@moonweaveai/cantilune-api-gateway'
+import { scopeTarget } from '@moonweaveai/cantilune-scope'
 import { describe, expect, it } from 'vitest'
 import { apply, inject } from '../src/index.ts'
 

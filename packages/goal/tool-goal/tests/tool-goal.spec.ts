@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
-import type { Agent, AgentStatus, Inbox } from '@moonweaveai/dsh-agent'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
-import GoalService, { GoalId } from '@moonweaveai/dsh-goal'
-import type { GoalRef } from '@moonweaveai/dsh-goal'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { MessageSource } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentStatus, Inbox } from '@moonweaveai/cantilune-agent'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import GoalService, { GoalId } from '@moonweaveai/cantilune-goal'
+import type { GoalRef } from '@moonweaveai/cantilune-goal'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { MessageSource } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionLogOffset,
-} from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import type { ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import * as toolGoal from '@moonweaveai/dsh-tool-goal'
-import { createInboxStub } from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import type { ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import * as toolGoal from '@moonweaveai/cantilune-tool-goal'
+import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

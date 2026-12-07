@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-subprocess-local",
+  "name": "@moonweaveai/cantilune-subprocess-local",
   "description": "Local-subprocess implementation of the Cantilune subprocess seam",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -44,20 +44,20 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
-    "@moonweaveai/dsh-lazy-require": "workspace:*",
-    "@moonweaveai/dsh-win32-process": "workspace:*",
+    "@moonweaveai/cantilune-lazy-require": "workspace:*",
+    "@moonweaveai/cantilune-win32-process": "workspace:*",
     "koffi": "3.1.1",
     "node-pty": "1.2.0-beta.15"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

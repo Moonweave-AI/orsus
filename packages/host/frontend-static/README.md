@@ -3,7 +3,7 @@ description: "SPA dist server for the Web shell: claims the webserver fallback s
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-host-frontend-static
+# @moonweaveai/cantilune-host-frontend-static
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ Compose this plugin in a browser-facing host that serves the built Web shell: it
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-host-frontend-static'
+- name: '@moonweaveai/cantilune-host-frontend-static'
   config:
     distIndex: /absolute/path/to/dist/index.html
 ```

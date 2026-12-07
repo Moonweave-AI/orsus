@@ -1,15 +1,15 @@
 /**
  * Docker Engine API client over a Unix socket, shared by Docker, rootless Podman, OrbStack, Colima,
  * and Docker Desktop sockets. It never shells out to a CLI.
- * @module @moonweaveai/dsh-experimental-environment-docker/engine
+ * @module @moonweaveai/cantilune-experimental-environment-docker/engine
  */
 
 import { request as httpRequest } from 'node:http'
 import type { Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { abortErrorOf } from '@moonweaveai/dsh-experimental-environment'
-import type { ExecSession } from '@moonweaveai/dsh-remote-helper'
+import { abortErrorOf } from '@moonweaveai/cantilune-experimental-environment'
+import type { ExecSession } from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 import { EngineError } from './errors.ts'
 import type { ContainerState, DockerSpec, ExecOptions, ExecResult, OwnedObjects } from './types.ts'

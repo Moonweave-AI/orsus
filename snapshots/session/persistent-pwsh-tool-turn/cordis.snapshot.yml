@@ -1,11 +1,11 @@
 # Keyless replay counterpart to persistent-pwsh.cordis.yml.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -19,81 +19,81 @@
 
 - insert:
     - id: terminal
-      name: '@moonweaveai/dsh-terminal'
+      name: '@moonweaveai/cantilune-terminal'
 
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'
+  name: '@moonweaveai/cantilune-sandbox-policy'
   config:
     mode: danger-full-access
     workspaceRoot: !!js process.cwd()
 
 - id: subprocess
-  name: '@moonweaveai/dsh-subprocess-local'
+  name: '@moonweaveai/cantilune-subprocess-local'
 
 - insert:
     - id: terminal-pwsh
-      name: '@moonweaveai/dsh-terminal-bash'
+      name: '@moonweaveai/cantilune-terminal-bash'
       config:
         shellDialect: pwsh
         timeoutMs: 30000
 
 - id: agent-default-model
-  name: '@moonweaveai/dsh-agent-default-model'
+  name: '@moonweaveai/cantilune-agent-default-model'
   config:
     provider: cantilune-official
     model: deepseek-v4-pro
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   disabled: true
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     personaPrefix: You are a concise snapshot agent.
 
 - id: tool-jobs
-  name: '@moonweaveai/dsh-tool-jobs'
+  name: '@moonweaveai/cantilune-tool-jobs'
   disabled: true
 
 - id: goal
-  name: '@moonweaveai/dsh-goal'
+  name: '@moonweaveai/cantilune-goal'
   disabled: true
 
 - id: goal-round-driver
-  name: '@moonweaveai/dsh-goal-round-driver'
+  name: '@moonweaveai/cantilune-goal-round-driver'
   disabled: true
 
 - id: command-goal
-  name: '@moonweaveai/dsh-command-goal'
+  name: '@moonweaveai/cantilune-command-goal'
   disabled: true
 
 - id: tool-goal
-  name: '@moonweaveai/dsh-tool-goal'
+  name: '@moonweaveai/cantilune-tool-goal'
   disabled: true
 
 - id: skill
-  name: '@moonweaveai/dsh-skill'
+  name: '@moonweaveai/cantilune-skill'
   disabled: true
 
 - id: skill-filesystem
-  name: '@moonweaveai/dsh-skill-filesystem'
+  name: '@moonweaveai/cantilune-skill-filesystem'
   disabled: true
 
 - id: tool-skill
-  name: '@moonweaveai/dsh-tool-skill'
+  name: '@moonweaveai/cantilune-tool-skill'
   disabled: true
 
 - id: tool-bash
-  name: '@moonweaveai/dsh-tool-bash'
+  name: '@moonweaveai/cantilune-tool-bash'
   disabled: true
 
 - insert:
     - id: tool-pwsh-persistent
-      name: '@moonweaveai/dsh-tool-pwsh-persistent'
+      name: '@moonweaveai/cantilune-tool-pwsh-persistent'

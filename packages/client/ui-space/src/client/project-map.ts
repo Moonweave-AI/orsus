@@ -1,5 +1,5 @@
 /** Authorized task and milestone rows for recorded-date and dependency timelines. */
-import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/dsh-space/types'
+import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/cantilune-space/types'
 
 /** A visible project item; dates are recorded facts, never estimated schedule values. */
 export type ProjectMapNode = {

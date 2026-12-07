@@ -11,8 +11,8 @@ import {
   PROTOCOL_VERSION,
   type SessionNotification,
 } from '@agentclientprotocol/sdk'
-import { withFileLock, writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
-import { startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+import { withFileLock, writeFileAtomic } from '@moonweaveai/cantilune-atomic-write'
+import { startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { execa } from 'execa'
 import * as yaml from 'js-yaml'
@@ -119,7 +119,7 @@ function createProfileLifecycleFixture(): ProfileLifecycleFixture {
     '    - id: hmr-timer',
     "      name: '@moonweaveai/cordis-plugin-timer'",
     '    - id: hmr',
-    "      name: '@moonweaveai/dsh-hmr'",
+    "      name: '@moonweaveai/cantilune-hmr'",
     '      config:',
     '        root: []',
     '    - id: profile-lifecycle-fixture',
@@ -212,7 +212,7 @@ function createEnvironmentProbeProfile(home: string, project: string): void {
     name: 'dsh-profile-environment-probe',
     private: true,
     dependencies: {},
-    dsh: { profile: { bundles: ['@moonweaveai/dsh-base'] } },
+    dsh: { profile: { bundles: ['@moonweaveai/cantilune-base'] } },
   }, undefined, 2))
   writeFileSync(join(profileDir, 'cordis.patch.yml'), [
     '- insert:',
@@ -235,7 +235,7 @@ interface StartupFixture {
  * A custom profile whose ordinary provider plugin injects `cmdlineArgs`, plus
  * a row that reads its app-owned service through a `!!js` config expression.
  * Both plugin modules resolve
- * `@moonweaveai/dsh-cmdline` and `commander` through the profile module
+ * `@moonweaveai/cantilune-cmdline` and `commander` through the profile module
  * fallback, exactly as an installed out-of-tree bundle does.
  */
 function createStartupFixture(): StartupFixture {
@@ -248,7 +248,7 @@ function createStartupFixture(): StartupFixture {
   mkdirSync(bundleDir, { recursive: true })
   writeFileSync(join(bundleDir, 'startup.mjs'), [
     "import { Command } from 'commander'",
-    "import { parseCmdline } from '@moonweaveai/dsh-cmdline'",
+    "import { parseCmdline } from '@moonweaveai/cantilune-cmdline'",
     "export const name = 'fixture-startup'",
     "export const inject = ['cmdlineArgs']",
     'export function apply(ctx) {',
@@ -289,7 +289,7 @@ function createStartupFixture(): StartupFixture {
     '    - id: hmr-timer',
     "      name: '@moonweaveai/cordis-plugin-timer'",
     '    - id: hmr',
-    "      name: '@moonweaveai/dsh-hmr'",
+    "      name: '@moonweaveai/cantilune-hmr'",
     '      config:',
     '        root: []',
     '    - id: startup-fixture',
@@ -424,7 +424,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     writeFileSync(patch, [
       '- insert:',
       '    - id: missing-sdk-startup-plugin',
-      '      name: "@moonweaveai/dsh-missing-sdk-startup-plugin"',
+      '      name: "@moonweaveai/cantilune-missing-sdk-startup-plugin"',
       '',
     ].join('\n'))
     try {
@@ -436,7 +436,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       expect(result.code).toBe(0)
       expect(result.stdout).toBe('')
       expect(result.stderr).toContain('warning: 1 entry did not activate')
-      expect(result.stderr).toContain('@moonweaveai/dsh-missing-sdk-startup-plugin')
+      expect(result.stderr).toContain('@moonweaveai/cantilune-missing-sdk-startup-plugin')
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -614,7 +614,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       })
       expect(result.code, result.stderr).toBe(0)
       expect(result.stdout).toBe('published headless profile reached the mock')
-      expect(result.stderr).toBe('dsh: reasoning:\nInspecting the published entry.')
+      expect(result.stderr).toBe('cantilune: reasoning:\nInspecting the published entry.')
       expect(server.requests.length).toBeGreaterThan(0)
       expect(server.requests.every(request => request.path === '/v1/messages')).toBe(true)
       expect(JSON.stringify(server.requests.map(request => request.body))).toContain('answer from the published entry')
@@ -680,11 +680,12 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       const dir = join(home, 'profiles', 'rescue')
       const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
         dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
       }
       expect(manifest.dependencies).toEqual({})
-      expect(manifest.dsh.profile).toEqual({
-        bundles: ['@moonweaveai/dsh-base', '@moonweaveai/dsh-web-app'],
+      expect((manifest.cantilune ?? manifest.dsh)!.profile).toEqual({
+        bundles: ['@moonweaveai/cantilune-base', '@moonweaveai/cantilune-web-app'],
       })
       expect(readFileSync(join(dir, 'cordis.patch.yml'), 'utf8')).toContain('[]')
       expect(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8')).toContain('nodeLinker: hoisted')
@@ -881,14 +882,21 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
     try {
       await waitForFile(fixture.settled)
       await withFileLock(manifestPath, async () => {
-        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-        manifest.dsh.profile.bundles.push('extra-bundle')
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+          cantilune?: { profile: { bundles: string[] } }
+          dsh?: { profile: { bundles: string[] } }
+        }
+        ;(manifest.cantilune ?? manifest.dsh)!.profile.bundles.push('extra-bundle')
         await writeFileAtomic(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
       })
       await waitForFile(mounted)
       await withFileLock(manifestPath, async () => {
-        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-        manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(name => name !== 'extra-bundle')
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+          cantilune?: { profile: { bundles: string[] } }
+          dsh?: { profile: { bundles: string[] } }
+        }
+        const profile = (manifest.cantilune ?? manifest.dsh)!.profile
+        profile.bundles = profile.bundles.filter(name => name !== 'extra-bundle')
         await writeFileAtomic(manifestPath, JSON.stringify(manifest), { mode: 0o600 })
       })
       await waitForFile(unmounted)
@@ -1078,10 +1086,11 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       expect(result.exitCode).toBe(0)
       const manifest = JSON.parse(readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8')) as {
         dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(manifest.dependencies)).toEqual(['anchored-bundle'])
-      expect(manifest.dsh.profile.bundles).toContain('anchored-bundle')
+      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toContain('anchored-bundle')
 
       const removed = await runBuiltBin(
         ['plugin', '--profile', 'anchor', 'remove', 'anchored-bundle'],
@@ -1093,10 +1102,11 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         readFileSync(join(home, 'profiles', 'anchor', 'package.json'), 'utf8'),
       ) as {
         dependencies?: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(afterRemove.dependencies ?? {})).toEqual([])
-      expect(afterRemove.dsh.profile.bundles).not.toContain('anchored-bundle')
+      expect((afterRemove.cantilune ?? afterRemove.dsh)!.profile.bundles).not.toContain('anchored-bundle')
     } finally {
       rmSync(home, { recursive: true, force: true })
       rmSync(checkout, { recursive: true, force: true })
@@ -1123,25 +1133,31 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       const manifestPath = join(home, 'profiles', 'alias', 'package.json')
       const installed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
         dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
       }
+      const installedProfile = (installed.cantilune ?? installed.dsh)!.profile
       expect(Object.keys(installed.dependencies).sort()).toEqual(['bundle-alias', 'ordinary-library'])
-      expect(installed.dsh.profile.bundles).toEqual(['@moonweaveai/dsh-base', 'bundle-alias'])
-      installed.dsh.profile.bundles = ['@moonweaveai/dsh-base']
+      expect(installedProfile.bundles).toEqual(['@moonweaveai/cantilune-base', 'bundle-alias'])
+      installedProfile.bundles = ['@moonweaveai/cantilune-base']
       writeFileSync(manifestPath, JSON.stringify(installed))
       const refreshed = await runBuiltBin(['plugin', '--profile', 'alias', 'root'], { DSH_HOME: home }, home)
       expect(refreshed.code).toBe(0)
       expect(refreshed.stderr).not.toContain('declares no dsh.bundle')
-      const active = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(active.dsh.profile.bundles).toEqual(['@moonweaveai/dsh-base'])
+      const active = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
+      }
+      expect((active.cantilune ?? active.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
       const removed = await runBuiltBin(['plugin', '--profile', 'alias', 'remove', 'bundle-alias'], { DSH_HOME: home }, home)
       expect(removed.code).toBe(0)
       const remaining = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
         dependencies: Record<string, string>
-        dsh: { profile: { bundles: string[] } }
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
       }
       expect(Object.keys(remaining.dependencies)).toEqual(['ordinary-library'])
-      expect(remaining.dsh.profile.bundles).toEqual(['@moonweaveai/dsh-base'])
+      expect((remaining.cantilune ?? remaining.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -1157,15 +1173,18 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
         name: 'dsh-profile-up',
         private: true,
         dependencies: { 'late-bundle': 'file:./late-bundle' },
-        dsh: { profile: { bundles: ['@moonweaveai/dsh-base'] } },
+        dsh: { profile: { bundles: ['@moonweaveai/cantilune-base'] } },
       }))
       writeFileSync(join(profileDir, 'cordis.patch.yml'), '[]\n')
       // v1: no dsh manifest — a plain dependency.
       writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'late-bundle', version: '1.0.0' }))
       const first = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
       expect(first.code).toBe(0)
-      let manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(manifest.dsh.profile.bundles).toEqual(['@moonweaveai/dsh-base'])
+      let manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
+      }
+      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
       // v2: the installed package now declares dsh.bundle (an update landed).
       writeFileSync(join(installed, 'package.json'), JSON.stringify({
         name: 'late-bundle', version: '2.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
@@ -1173,8 +1192,11 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       writeFileSync(join(installed, 'cordis.patch.yml'), '[]\n')
       const second = await runBuiltBin(['plugin', '--profile', 'up', 'root'], { DSH_HOME: home })
       expect(second.code).toBe(0)
-      manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
-      expect(manifest.dsh.profile.bundles).toEqual(['@moonweaveai/dsh-base'])
+      manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as {
+        cantilune?: { profile: { bundles: string[] } }
+        dsh?: { profile: { bundles: string[] } }
+      }
+      expect((manifest.cantilune ?? manifest.dsh)!.profile.bundles).toEqual(['@moonweaveai/cantilune-base'])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
@@ -1189,10 +1211,10 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       const { stdout, code, stderr } = await runBuiltBin(['web', '--dump-default-config'], { DSH_HOME: home })
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain("name: '@moonweaveai/dsh-agent-loop'")
+      expect(stdout).toContain("name: '@moonweaveai/cantilune-agent-loop'")
       expect(stdout).toContain('agents: []')
-      expect(stdout).toContain('# == @moonweaveai/dsh-base')
-      expect(stdout).toContain("name: '@moonweaveai/dsh-host-webserver'")
+      expect(stdout).toContain('# == @moonweaveai/cantilune-base')
+      expect(stdout).toContain("name: '@moonweaveai/cantilune-host-webserver'")
       expect(existsSync(join(home, 'profiles', 'node_modules'))).toBe(false)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
@@ -1203,7 +1225,7 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       )
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain('# == @moonweaveai/dsh-web-app')
+      expect(stdout).toContain('# == @moonweaveai/cantilune-web-app')
       expect(existsSync(join(home, 'profiles', 'rescue', 'package.json'))).toBe(true)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
@@ -1226,10 +1248,10 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       )
       expect(code).toBe(0)
       expect(stderr).toBe('')
-      expect(stdout).toContain("name: '@moonweaveai/dsh-headless'")
-      expect(stdout).not.toMatch(/name: '@moonweaveai\/dsh-host-/)
-      expect(stdout).not.toContain("name: '@moonweaveai/dsh-web-app'")
-      expect(stdout).not.toMatch(/name: '@moonweaveai\/dsh-client-/)
+      expect(stdout).toContain("name: '@moonweaveai/cantilune-headless'")
+      expect(stdout).not.toMatch(/name: '@moonweaveai\/cantilune-host-/)
+      expect(stdout).not.toContain("name: '@moonweaveai/cantilune-web-app'")
+      expect(stdout).not.toMatch(/name: '@moonweaveai\/cantilune-client-/)
     }, SPAWN_TIMEOUT_MS + 30_000)
 
     it('prints the exact standalone sdk-minimal tree without dsh-base', async () => {
@@ -1241,45 +1263,45 @@ describe.skipIf(!existsSync(dshBin))('dsh BUILT bin (node lib/bin.js, no tsx)', 
       expect(stderr).toBe('')
       const rows = yaml.load(stdout, { schema: entryListSchema }) as Array<{ id?: string; name?: string }>
       expect(rows.map(row => [row.id, row.name])).toEqual([
-        ['sdk-app-startup', '@moonweaveai/dsh-sdk-app'],
-        ['sdk-jsonrpc-server', '@moonweaveai/dsh-sdk-jsonrpc-server'],
-        ['cantilune-llm-api-extensions', '@moonweaveai/dsh-cantilune-llm-api-extensions'],
-        ['session-log-cantilune', '@moonweaveai/dsh-session-log-cantilune'],
-        ['plugin-package-inventory-cantilune', '@moonweaveai/dsh-plugin-package-inventory-cantilune'],
-        ['llm-cantilune', '@moonweaveai/dsh-llm-cantilune-api-key'],
-        ['sandbox', '@moonweaveai/dsh-sandbox-local'],
-        ['filesystem', '@moonweaveai/dsh-fs-local'],
-        ['attachment-local', '@moonweaveai/dsh-attachment-local'],
-        ['tool-fs', '@moonweaveai/dsh-tool-fs'],
-        ['working-directory', '@moonweaveai/dsh-working-directory'],
-        ['tool-working-directory', '@moonweaveai/dsh-tool-working-directory'],
-        ['session-projection', '@moonweaveai/dsh-session-projection'],
-        ['token-meter', '@moonweaveai/dsh-token-meter'],
-        ['compaction-basic', '@moonweaveai/dsh-compaction-basic'],
-        ['image-offload', '@moonweaveai/dsh-compaction-image-offload'],
-        ['sandbox-policy', '@moonweaveai/dsh-sandbox-policy'],
-        ['subprocess', '@moonweaveai/dsh-subprocess-local'],
-        ['pty', '@moonweaveai/dsh-terminal'],
-        ['terminal-bash', '@moonweaveai/dsh-terminal-bash'],
-        ['terminal-pwsh', '@moonweaveai/dsh-terminal-bash'],
+        ['sdk-app-startup', '@moonweaveai/cantilune-sdk-app'],
+        ['sdk-jsonrpc-server', '@moonweaveai/cantilune-sdk-jsonrpc-server'],
+        ['cantilune-llm-api-extensions', '@moonweaveai/cantilune-cantilune-llm-api-extensions'],
+        ['session-log-cantilune', '@moonweaveai/cantilune-session-log-cantilune'],
+        ['plugin-package-inventory-cantilune', '@moonweaveai/cantilune-plugin-package-inventory-cantilune'],
+        ['llm-cantilune', '@moonweaveai/cantilune-llm-cantilune-api-key'],
+        ['sandbox', '@moonweaveai/cantilune-sandbox-local'],
+        ['filesystem', '@moonweaveai/cantilune-fs-local'],
+        ['attachment-local', '@moonweaveai/cantilune-attachment-local'],
+        ['tool-fs', '@moonweaveai/cantilune-tool-fs'],
+        ['working-directory', '@moonweaveai/cantilune-working-directory'],
+        ['tool-working-directory', '@moonweaveai/cantilune-tool-working-directory'],
+        ['session-projection', '@moonweaveai/cantilune-session-projection'],
+        ['token-meter', '@moonweaveai/cantilune-token-meter'],
+        ['compaction-basic', '@moonweaveai/cantilune-compaction-basic'],
+        ['image-offload', '@moonweaveai/cantilune-compaction-image-offload'],
+        ['sandbox-policy', '@moonweaveai/cantilune-sandbox-policy'],
+        ['subprocess', '@moonweaveai/cantilune-subprocess-local'],
+        ['pty', '@moonweaveai/cantilune-terminal'],
+        ['terminal-bash', '@moonweaveai/cantilune-terminal-bash'],
+        ['terminal-pwsh', '@moonweaveai/cantilune-terminal-bash'],
         ['timer', '@moonweaveai/cordis-plugin-timer'],
-        ['llm', '@moonweaveai/dsh-llm'],
-        ['session', '@moonweaveai/dsh-session'],
-        ['session-title', '@moonweaveai/dsh-session-title'],
-        ['system-prompt', '@moonweaveai/dsh-system-prompt'],
-        ['tools', '@moonweaveai/dsh-tools'],
-        ['mcp-resources', '@moonweaveai/dsh-mcp-resources'],
-        ['agent', '@moonweaveai/dsh-agent'],
-        ['llm-retry', '@moonweaveai/dsh-llm-retry'],
-        ['jobs', '@moonweaveai/dsh-jobs-local'],
-        ['agent-loop', '@moonweaveai/dsh-agent-loop'],
-        ['persistent-bash', '@moonweaveai/dsh-tool-bash-persistent'],
-        ['persistent-pwsh', '@moonweaveai/dsh-tool-pwsh-persistent'],
-        ['sessions', '@moonweaveai/dsh-session-persistence-jsonl'],
+        ['llm', '@moonweaveai/cantilune-llm'],
+        ['session', '@moonweaveai/cantilune-session'],
+        ['session-title', '@moonweaveai/cantilune-session-title'],
+        ['system-prompt', '@moonweaveai/cantilune-system-prompt'],
+        ['tools', '@moonweaveai/cantilune-tools'],
+        ['mcp-resources', '@moonweaveai/cantilune-mcp-resources'],
+        ['agent', '@moonweaveai/cantilune-agent'],
+        ['llm-retry', '@moonweaveai/cantilune-llm-retry'],
+        ['jobs', '@moonweaveai/cantilune-jobs-local'],
+        ['agent-loop', '@moonweaveai/cantilune-agent-loop'],
+        ['persistent-bash', '@moonweaveai/cantilune-tool-bash-persistent'],
+        ['persistent-pwsh', '@moonweaveai/cantilune-tool-pwsh-persistent'],
+        ['sessions', '@moonweaveai/cantilune-session-persistence-jsonl'],
       ])
-      expect(stdout).toContain('# == @moonweaveai/dsh-sdk-minimal')
-      expect(stdout).not.toContain('@moonweaveai/dsh-base')
-      expect(stdout).not.toContain('@moonweaveai/dsh-web-app')
+      expect(stdout).toContain('# == @moonweaveai/cantilune-sdk-minimal')
+      expect(stdout).not.toContain('@moonweaveai/cantilune-base')
+      expect(stdout).not.toContain('@moonweaveai/cantilune-web-app')
     }, SPAWN_TIMEOUT_MS * 2 + 30_000)
 
     it('composes the profile user layer and a --patch overlay in order', async () => {

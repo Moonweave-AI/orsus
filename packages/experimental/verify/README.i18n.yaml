@@ -5,51 +5,51 @@
 /:
   en: f248e61ca632c1d7
   zh: 0f3999e7846d725b
-/moonweaveai-dsh-experimental-verify:
-  en: 7ae1b250a37ac008
-  zh: 84006f9e3dccd29c
-/moonweaveai-dsh-experimental-verify/summary:
+/moonweaveai-cantilune-experimental-verify:
+  en: db60ffd76b48a353
+  zh: c6ffd3a8732def26
+/moonweaveai-cantilune-experimental-verify/summary:
   en: 8795d39a4c6dce76
   zh: 5375bbbbc1f96d4f
-/moonweaveai-dsh-experimental-verify/table-of-contents:
+/moonweaveai-cantilune-experimental-verify/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-dsh-experimental-verify/use-this-package:
+/moonweaveai-cantilune-experimental-verify/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-verify/use-this-package/when-to-choose-it:
-  en: a199797fed095ac4
-  zh: d91337371bb72032
-/moonweaveai-dsh-experimental-verify/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-verify/use-this-package/when-to-choose-it:
+  en: af289c5d5361f5a8
+  zh: b50cbdc5bc0a52f0
+/moonweaveai-cantilune-experimental-verify/use-this-package/minimal-configuration:
   en: f83cd7cc123bfb7a
   zh: 584ddaa6cbe125cc
-/moonweaveai-dsh-experimental-verify/use-this-package/verifying-a-claim:
+/moonweaveai-cantilune-experimental-verify/use-this-package/verifying-a-claim:
   en: 47cd8768328d1ce7
   zh: 11687756711d168e
-/moonweaveai-dsh-experimental-verify/understand-the-implementation:
+/moonweaveai-cantilune-experimental-verify/understand-the-implementation:
   en: 61f088c04a0592d1
   zh: c7948424c0a33c5f
-/moonweaveai-dsh-experimental-verify/further-exploration:
+/moonweaveai-cantilune-experimental-verify/further-exploration:
   en: 0b5388f9c85e43b3
   zh: c995ed18051ee107
-/moonweaveai-dsh-experimental-verify/model-experience:
+/moonweaveai-cantilune-experimental-verify/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-verify/model-experience/verifier-registry:
+/moonweaveai-cantilune-experimental-verify/model-experience/verifier-registry:
   en: 1bdc3b07a8870d50
   zh: 0114e3c7edb6929e
-/moonweaveai-dsh-experimental-verify/model-experience/verifier-registry/what-the-model-sees:
+/moonweaveai-cantilune-experimental-verify/model-experience/verifier-registry/what-the-model-sees:
   en: cb76bd3a3d4a0c23
   zh: ba14762fe302ad13
-/moonweaveai-dsh-experimental-verify/model-experience/verifier-registry/token-effect:
+/moonweaveai-cantilune-experimental-verify/model-experience/verifier-registry/token-effect:
   en: 9d39bb3913482e08
   zh: f48d5d49d051b650
-/moonweaveai-dsh-experimental-verify/model-experience/verifier-registry/kv-cache-effect:
+/moonweaveai-cantilune-experimental-verify/model-experience/verifier-registry/kv-cache-effect:
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
-/moonweaveai-dsh-experimental-verify/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-verify/known-limitations-and-deferred-work:
   en: efa2da285383e04d
   zh: fc8d627c6c1f9f4c
-/moonweaveai-dsh-experimental-verify/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-verify/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

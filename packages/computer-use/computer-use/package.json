@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-computer-use",
+  "name": "@moonweaveai/cantilune-computer-use",
   "description": "Exclusive named computer-use provider registration",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -33,10 +33,10 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*"
   }
 }

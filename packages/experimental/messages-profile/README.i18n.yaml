@@ -5,36 +5,36 @@
 /:
   en: 82c7cf9d6ad8fece
   zh: 0b5744ead8e385aa
-/moonweaveai-dsh-experimental-messages-profile:
-  en: 068a5ce2f1bb2933
-  zh: 22e3ce6e6ca964cb
-/moonweaveai-dsh-experimental-messages-profile/summary:
+/moonweaveai-cantilune-experimental-messages-profile:
+  en: c10f699333d218ca
+  zh: acfc8cff0ba1a803
+/moonweaveai-cantilune-experimental-messages-profile/summary:
   en: 79be1001bf120866
   zh: 51511255fc79e0e2
-/moonweaveai-dsh-experimental-messages-profile/table-of-contents:
+/moonweaveai-cantilune-experimental-messages-profile/table-of-contents:
   en: 40e9e08041a3e64f
   zh: 99f8a246219d28a3
-/moonweaveai-dsh-experimental-messages-profile/composition:
+/moonweaveai-cantilune-experimental-messages-profile/composition:
   en: d015f7c51ea179e8
   zh: 69473fa3667cb58b
-/moonweaveai-dsh-experimental-messages-profile/model-experience:
+/moonweaveai-cantilune-experimental-messages-profile/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-messages-profile/model-experience/optional-runtime-activation:
+/moonweaveai-cantilune-experimental-messages-profile/model-experience/optional-runtime-activation:
   en: 44d69ab881eb6eec
   zh: 29188bea54b00a4b
-/moonweaveai-dsh-experimental-messages-profile/model-experience/optional-runtime-activation/what-the-model-sees:
+/moonweaveai-cantilune-experimental-messages-profile/model-experience/optional-runtime-activation/what-the-model-sees:
   en: 1e339f4766f04935
   zh: 2f62d4135b09e252
-/moonweaveai-dsh-experimental-messages-profile/model-experience/optional-runtime-activation/token-effect:
+/moonweaveai-cantilune-experimental-messages-profile/model-experience/optional-runtime-activation/token-effect:
   en: ba73c9534d896ab0
   zh: b7218562569207d2
-/moonweaveai-dsh-experimental-messages-profile/model-experience/optional-runtime-activation/kv-cache-effect:
+/moonweaveai-cantilune-experimental-messages-profile/model-experience/optional-runtime-activation/kv-cache-effect:
   en: 6d830ed5089106e9
   zh: 8f1df708a3b827ce
-/moonweaveai-dsh-experimental-messages-profile/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-messages-profile/known-limitations-and-deferred-work:
   en: 351f2bb4028aca79
   zh: 3dd08ab0331f9eb5
-/moonweaveai-dsh-experimental-messages-profile/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-messages-profile/known-limitations-and-deferred-work/dev-note:
   en: 602ae454756ca089
   zh: 03ab37d995238c23

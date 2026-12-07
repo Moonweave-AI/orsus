@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
 import { alice, bob, day, failure, inspect, mount, owner, tempHome, write } from './support.ts'
 
 const DAY = 86_400_000

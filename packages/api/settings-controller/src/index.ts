@@ -4,19 +4,19 @@
  * `ctx.settings`, owned by the class below; `credentials`, `memberPreferences`,
  * `mcp` and `pluginConfig`, each mounted from here as its own plugin.
  *
- * @module @moonweaveai/dsh-api-settings-controller
+ * @module @moonweaveai/cantilune-api-settings-controller
  */
 
 import { Context } from '@moonweaveai/cordis'
 import {
   openNativeTextFile,
-} from '@moonweaveai/dsh-native-command'
-import type { SettingsDescriptor, SettingsPathOp, SettingsForms } from '@moonweaveai/dsh-settings'
+} from '@moonweaveai/cantilune-native-command'
+import type { SettingsDescriptor, SettingsPathOp, SettingsForms } from '@moonweaveai/cantilune-settings'
 import type {
   SettingsDescribeValue, SettingsNamespaceView, SettingsPathOpView,
-} from '@moonweaveai/dsh-settings/types'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-settings/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import { CredentialsController } from './credentials.ts'
 import { McpController } from './mcp.ts'
@@ -230,7 +230,7 @@ export class SettingsController extends TypertRemoteService {
     if (settings === undefined) {
       throw new RemoteError(
         'gateway/internal',
-        'settings service is absent: mount @moonweaveai/dsh-settings with @moonweaveai/dsh-config-editor in the profile composition',
+        'settings service is absent: mount @moonweaveai/cantilune-settings with @moonweaveai/cantilune-config-editor in the profile composition',
         {},
       )
     }

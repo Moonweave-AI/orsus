@@ -1,14 +1,14 @@
 /** Actual observed bytes retain their source truth and a separate exact capture receipt. */
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import SpaceRegistry from '@moonweaveai/dsh-space'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import DataTree, { type DataAdapter, type DataObject } from '@moonweaveai/dsh-data-tree'
-import { createNativeDataExecution, type CantiluneCallContext } from '@moonweaveai/dsh-cantilune-tools'
-import { brandString } from '@moonweaveai/dsh-brand'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import DataTree, { type DataAdapter, type DataObject } from '@moonweaveai/cantilune-data-tree'
+import { createNativeDataExecution, type CantiluneCallContext } from '@moonweaveai/cantilune-cantilune-tools'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { nativeReadObserver } from '../src/native-read-observation.ts'
 
 it.each(['captured', 'unsupported', 'mismatched-digest'] as const)('records actual source retention and exact capture (%s)', async (capture) => {

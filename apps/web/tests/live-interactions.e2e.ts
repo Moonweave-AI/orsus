@@ -18,10 +18,10 @@ import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterEach, describe, expect, it, onTestFailed } from 'vitest'
-import type { RetryPolicyConfig } from '@moonweaveai/dsh-llm'
-import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay'
-import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/dsh-llm-replay'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { RetryPolicyConfig } from '@moonweaveai/cantilune-llm'
+import { deriveReplayScript, parseSessionLog } from '@moonweaveai/cantilune-llm-replay'
+import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/cantilune-llm-replay'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden, fixtureUserPrompts,

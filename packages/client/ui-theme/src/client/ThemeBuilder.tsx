@@ -1,7 +1,7 @@
 /** Custom theme builder: three core inputs, optional overrides, contrast warnings, and a live preview. */
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Dialog, Input, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, Dialog, Input, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import { OVERRIDE_KEYS, contrastWarnings, generateTheme, type HexColor, type ThemeOverrides, type ThemeSpec } from '../theme-spec.ts'
 import { ColorField } from './ColorField.tsx'
 import { ThemePreview } from './ThemePreview.tsx'

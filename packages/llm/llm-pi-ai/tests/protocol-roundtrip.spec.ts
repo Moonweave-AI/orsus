@@ -1,10 +1,10 @@
 /** Cross-protocol requests must not overwrite the history needed by its original provider. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createToolResultMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { Message } from '@moonweaveai/dsh-llm'
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
-import * as Cantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import LlmRuntime, { createToolResultMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { Message } from '@moonweaveai/cantilune-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import * as Cantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { assemble } from './assemble.ts'
 import { anthropicFrame, closeMockServers, mockServer } from './mock-server.ts'
 

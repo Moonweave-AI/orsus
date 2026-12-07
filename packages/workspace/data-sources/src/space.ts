@@ -1,8 +1,8 @@
 /** Authoritative page revisions and hierarchy projected into the unified data service. */
 import { createHash } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { DataAdapter, DataAccess, DataBacklink, DataTarget, DataReference, DataObject, DataVersion, DataResult, DataOperationReceipt } from '@moonweaveai/dsh-data-tree'
-import SpaceRegistry, { SpaceStateError, SpaceRevisionConflictError, pageMutationRevision } from '@moonweaveai/dsh-space'
+import type { DataAdapter, DataAccess, DataBacklink, DataTarget, DataReference, DataObject, DataVersion, DataResult, DataOperationReceipt } from '@moonweaveai/cantilune-data-tree'
+import SpaceRegistry, { SpaceStateError, SpaceRevisionConflictError, pageMutationRevision } from '@moonweaveai/cantilune-space'
 
 type Page = NonNullable<ReturnType<SpaceRegistry['getPage']>>
 type Revision = NonNullable<ReturnType<SpaceRegistry['resolveReadableRevision']>>

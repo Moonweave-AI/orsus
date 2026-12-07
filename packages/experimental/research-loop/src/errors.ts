@@ -1,10 +1,10 @@
 /**
- * Typed structured errors of `@moonweaveai/dsh-experimental-research-loop`, including `CUTOFF_VIOLATION`.
- * @module @moonweaveai/dsh-experimental-research-loop/errors
+ * Typed structured errors of `@moonweaveai/cantilune-experimental-research-loop`, including `CUTOFF_VIOLATION`.
+ * @module @moonweaveai/cantilune-experimental-research-loop/errors
  */
 
-import type { ClaimId } from '@moonweaveai/dsh-experimental-evidence'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import type { ClaimId } from '@moonweaveai/cantilune-experimental-evidence'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { CampaignId, CampaignNodeId, CheckpointId, PathFingerprint } from './ids.ts'
 
 /**

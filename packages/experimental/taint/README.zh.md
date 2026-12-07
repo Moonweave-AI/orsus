@@ -3,7 +3,7 @@ description: "按会话的污点状态与敏感出口闸门：自上次人工验
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-taint
+# @moonweaveai/cantilune-experimental-taint
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-taint'
+- name: '@moonweaveai/cantilune-experimental-taint'
   config:
     sinks:
       external-send: approve
@@ -67,8 +67,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Session } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-experimental-taint'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-experimental-taint'
 
 declare const ctx: Context
 declare const session: Session

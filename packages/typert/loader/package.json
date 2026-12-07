@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-typert-loader",
+  "name": "@moonweaveai/cantilune-typert-loader",
   "description": "Loader integration for generated Typert package contributions",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,17 +30,17 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-typert-registry": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "typescript": "^6.0.3",
     "zod": "4.4.3"

@@ -1,6 +1,6 @@
 /**
  * Linked-source reads shared by the verification routine, the tools, and claim reports.
- * @module @moonweaveai/dsh-experimental-evidence/links
+ * @module @moonweaveai/cantilune-experimental-evidence/links
  */
 
 import { EvidenceError } from './errors.ts'

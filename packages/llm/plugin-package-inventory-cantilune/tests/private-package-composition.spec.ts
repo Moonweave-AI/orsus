@@ -7,8 +7,8 @@ import { afterEach, expect, it } from 'vitest'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
 import * as PluginInventory from '../src/index.ts'
 
 let root: string | undefined

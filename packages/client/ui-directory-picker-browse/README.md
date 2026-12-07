@@ -3,7 +3,7 @@ description: "In-app directory-browsing surface: the Miller-column Select Worksp
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-directory-picker-browse
+# @moonweaveai/cantilune-client-ui-directory-picker-browse
 
 English | [中文](README.zh.md)
 

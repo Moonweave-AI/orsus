@@ -3,7 +3,7 @@ description: "Configure Desktop product analytics, identity fields, and event ti
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-product-analytics
+# @moonweaveai/cantilune-client-product-analytics
 
 English | [中文](README.zh.md)
 

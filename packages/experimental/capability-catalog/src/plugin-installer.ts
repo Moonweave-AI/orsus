@@ -1,14 +1,14 @@
 /**
  * The installer of `plugin` entries: `plugin-manager` puts the package in the profile and the Agent's composition
  * overlay mounts its rows, so the tools reach the requesting Agent alone.
- * @module @moonweaveai/dsh-experimental-capability-catalog/plugin-installer
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/plugin-installer
  */
 
 import { randomUUID } from 'node:crypto'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { PresetOverlay } from '@moonweaveai/dsh-agent-preset-registry'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { PluginInstallRequestId } from '@moonweaveai/dsh-plugin-manager'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { PresetOverlay } from '@moonweaveai/cantilune-agent-preset-registry'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { PluginInstallRequestId } from '@moonweaveai/cantilune-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
 import { installFailure, type CapabilityError } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstallRequest, InstalledPackage } from './install-types.ts'

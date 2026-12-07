@@ -5,39 +5,39 @@
 /:
   en: a8ede80015ba210b
   zh: ac73420044549cec
-/moonweaveai-dsh-ssh-helper-runtime:
-  en: 6e5f7f75d319ce44
-  zh: 48a23d4e62d2665b
-/moonweaveai-dsh-ssh-helper-runtime/summary:
+/moonweaveai-cantilune-ssh-helper-runtime:
+  en: 7b2224c5115984cf
+  zh: dd9552cecfa048c0
+/moonweaveai-cantilune-ssh-helper-runtime/summary:
   en: cbdda5fe932f43b7
   zh: 25ca2a89284d7364
-/moonweaveai-dsh-ssh-helper-runtime/table-of-contents:
+/moonweaveai-cantilune-ssh-helper-runtime/table-of-contents:
   en: d152484eb41ac6b4
   zh: 725b47765ee8f30b
-/moonweaveai-dsh-ssh-helper-runtime/use-this-package:
+/moonweaveai-cantilune-ssh-helper-runtime/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-ssh-helper-runtime/use-this-package/build-and-installation:
+/moonweaveai-cantilune-ssh-helper-runtime/use-this-package/build-and-installation:
   en: ef43df6992ef3867
   zh: 404db21de66a544f
-/moonweaveai-dsh-ssh-helper-runtime/use-this-package/verification-and-publication:
+/moonweaveai-cantilune-ssh-helper-runtime/use-this-package/verification-and-publication:
   en: 7fd676d3488874f5
   zh: a262a3464908ca4d
-/moonweaveai-dsh-ssh-helper-runtime/understand-the-implementation:
+/moonweaveai-cantilune-ssh-helper-runtime/understand-the-implementation:
   en: 34544471b08457c0
   zh: e19c2446b41d71c8
-/moonweaveai-dsh-ssh-helper-runtime/further-exploration:
+/moonweaveai-cantilune-ssh-helper-runtime/further-exploration:
   en: 945baefe44c3af2e
   zh: e86ce5914939c315
-/moonweaveai-dsh-ssh-helper-runtime/model-experience:
+/moonweaveai-cantilune-ssh-helper-runtime/model-experience:
   en: fe11317de618b542
   zh: 98b565c7696ccc13
-/moonweaveai-dsh-ssh-helper-runtime/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-ssh-helper-runtime/model-experience/kv-cache-effect:
   en: 114c43a84688994b
   zh: 7e10514ffbf0d88b
-/moonweaveai-dsh-ssh-helper-runtime/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-ssh-helper-runtime/known-limitations-and-deferred-work:
   en: fefc4bbe02ce3c04
   zh: 25ee0c8c4c74d942
-/moonweaveai-dsh-ssh-helper-runtime/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-ssh-helper-runtime/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

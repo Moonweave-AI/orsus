@@ -14,7 +14,7 @@
  * NOTE: ./suite.ts imports vitest, so this package is importable only inside a
  * vitest run — a support-tier constraint stated in the README.
  *
- * @module @moonweaveai/dsh-session-snapshot
+ * @module @moonweaveai/cantilune-session-snapshot
  */
 
 export {

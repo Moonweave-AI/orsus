@@ -2,11 +2,11 @@
  * Typed structured errors raised by `ctx.egress`, the credential gateway,
  * the SNI/DNS forward proxy, and credentialed git remotes.
  * Error messages never include credential values or Host filesystem paths.
- * @module @moonweaveai/dsh-experimental-environment-egress/errors
+ * @module @moonweaveai/cantilune-experimental-environment-egress/errors
  */
 
-import type { EgressPosture, EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import type { EgressPosture, EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { EgressErrorCode } from './types.ts'
 
 /** Structured diagnostic fields attached to an {@link EgressError}. */

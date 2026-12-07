@@ -2,12 +2,12 @@
  * `ctx.harnessLearning` implementation: orchestrates trace mining, eval case extraction, guarded skill/charter
  * proposal generation, regression gating, human approval gating, immutable versioned publication, and clean
  * disposal.
- * @module @moonweaveai/dsh-experimental-harness-learning/service
+ * @module @moonweaveai/cantilune-experimental-harness-learning/service
  */
 
-import type { TraceGradeSources, TraceSessionSource } from '@moonweaveai/dsh-experimental-bench'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { TraceGradeSources, TraceSessionSource } from '@moonweaveai/cantilune-experimental-bench'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { HarnessLearningError } from './errors.ts'
 import { extractEvalCasesFromIncidents } from './extractor.ts'
 import { evaluateProposalGate } from './gate.ts'

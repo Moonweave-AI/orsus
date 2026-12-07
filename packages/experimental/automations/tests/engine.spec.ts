@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   AutomationClosed, AutomationForbidden, AutomationId, AutomationInvalid, AutomationLimitExceeded, AutomationNotFound,
   AutomationRevisionConflict, AutomationRunId,

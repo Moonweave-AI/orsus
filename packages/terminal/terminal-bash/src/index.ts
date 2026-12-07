@@ -1,21 +1,21 @@
 /**
  * Persistent shell PTY backend over the subprocess terminal primitive, shared
  * sandbox policy, bounded output, and provider-owned session cleanup.
- * @module @moonweaveai/dsh-terminal-bash
+ * @module @moonweaveai/cantilune-terminal-bash
  */
 
-import type {} from '@moonweaveai/dsh-working-directory'
+import type {} from '@moonweaveai/cantilune-working-directory'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
-import { TerminalBackendCleanupError } from '@moonweaveai/dsh-terminal'
-import type { TerminalBackend, TerminalBackendSpawnSpec, TerminalSendOperation } from '@moonweaveai/dsh-terminal'
-import type { SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '@moonweaveai/dsh-subprocess'
-import { assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
-import type { SandboxExecutionPolicy } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-session-projection'
-import { ENCODING_PREAMBLE } from '@moonweaveai/dsh-pwsh-local'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
+import { TerminalBackendCleanupError } from '@moonweaveai/cantilune-terminal'
+import type { TerminalBackend, TerminalBackendSpawnSpec, TerminalSendOperation } from '@moonweaveai/cantilune-terminal'
+import type { SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { assertReadDenyAbsent } from '@moonweaveai/cantilune-sandbox'
+import type { SandboxExecutionPolicy } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import { ENCODING_PREAMBLE } from '@moonweaveai/cantilune-pwsh-local'
 import { type Config, type ResolvedConfig, resolveConfig, type ShellDialect, validateConfig } from './config.ts'
 import { LocalPtySession } from './session.ts'
 import { CONTROLLED_PROMPT } from './sanitize.ts'

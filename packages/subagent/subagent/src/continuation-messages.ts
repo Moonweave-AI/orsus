@@ -1,13 +1,13 @@
 /**
  * Model-visible messages owned by continuable-subagent orchestration.
  *
- * @module @moonweaveai/dsh-subagent/continuation-messages
+ * @module @moonweaveai/cantilune-subagent/continuation-messages
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { boundContextSummary, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { boundContextSummary, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { SubagentResult } from './types.ts'
 
 /** Durable attribution for one model-authored message between Agents. */
@@ -36,7 +36,7 @@ export interface SubagentSettledMessageSource {
   readonly senderSessionId: SessionId
 }
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'agent-message': AgentMessageSource
     'subagent-settled': SubagentSettledMessageSource

@@ -1,11 +1,11 @@
 /**
  * Plugin market index format 1: JSON validation, relative icon resolution, and install arguments.
  * The format is defined by the plugin market index format Agent Note; readers and generators share this validator.
- * @module @moonweaveai/dsh-plugin-market-index
+ * @module @moonweaveai/cantilune-plugin-market-index
  */
 
-import type { LocalizedText } from '@moonweaveai/dsh-package-manifest'
-import { parsePermissions, parsePermissionsSignature } from '@moonweaveai/dsh-package-manifest'
+import type { LocalizedText } from '@moonweaveai/cantilune-package-manifest'
+import { parsePermissions, parsePermissionsSignature } from '@moonweaveai/cantilune-package-manifest'
 import semver from 'semver'
 import type {
   MarketDeclaration, MarketEngines, MarketIndex, MarketIndexMetadata, MarketInstallTarget, MarketPlugin, MarketPluginMetadata,
@@ -209,12 +209,14 @@ function source(value: unknown, path: string): MarketSource {
 
 function engines(value: unknown, path: string): MarketEngines {
   const object = objectAt(value, path)
-  const dsh = optional(object, 'dsh', path, (member, at) => {
+  const readRange = (member: unknown, at: string) => {
     const range = stringAt(member, at)
     if (range.startsWith('workspace:')) fail(at, 'must not be a workspace: range')
     if (semver.validRange(range) === null) fail(at, 'must be a SemVer range')
     return range
-  })
+  }
+  const cantilune = optional(object, 'cantilune', path, readRange)
+  const dsh = optional(object, 'dsh', path, readRange)
   const os = optional(object, 'os', path, (member, at) => {
     if (!Array.isArray(member) || member.length === 0) fail(at, 'must be a non-empty array')
     const ids = member.map((id, position) => {
@@ -224,7 +226,11 @@ function engines(value: unknown, path: string): MarketEngines {
     if (new Set(ids).size !== ids.length) fail(at, 'must not repeat a platform')
     return ids
   })
-  return { ...dsh === undefined ? {} : { dsh }, ...os === undefined ? {} : { os } }
+  return {
+    ...cantilune === undefined ? {} : { cantilune },
+    ...dsh === undefined ? {} : { dsh },
+    ...os === undefined ? {} : { os },
+  }
 }
 
 /** Runs `read`, reporting a rejection as a violation of the member at `path`. */

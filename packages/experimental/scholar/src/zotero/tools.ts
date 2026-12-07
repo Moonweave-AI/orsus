@@ -1,13 +1,13 @@
 /**
  * Model tools of the Zotero connector and the approval gate that guards writes. The gate shows the exact content to the
  * approver and records its digest for the call; the service refuses a write that finds no matching digest.
- * @module @moonweaveai/dsh-experimental-scholar/zotero/tools
+ * @module @moonweaveai/cantilune-experimental-scholar/zotero/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-user-approval'
-import { defineTool, type PreToolDecision, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import { defineTool, type PreToolDecision, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { z } from 'zod'
 import { ZoteroError } from './errors.ts'
 import { isZoteroKey, zoteroCollectionKey, zoteroItemKey, type ZoteroCollectionKey, type ZoteroItemKey } from './ids.ts'
@@ -214,7 +214,7 @@ const readOutput = {
  * @returns the registered definitions, for tests and catalogs.
  */
 export function registerZoteroTools(ctx: Context, service: ZoteroServiceImpl): readonly ToolDefinition[] {
-  const plugin = '@moonweaveai/dsh-experimental-scholar'
+  const plugin = '@moonweaveai/cantilune-experimental-scholar'
   const tools: ToolDefinition[] = []
   const add = (tool: ToolDefinition, effect: 'read' | 'write'): void => {
     ctx.tools.register(tool)

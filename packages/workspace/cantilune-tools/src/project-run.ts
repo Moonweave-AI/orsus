@@ -1,7 +1,7 @@
 /** Evidence-driven project execution, independent of a chat turn. @module dsh-cantilune-tools/project-run */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import type { VerificationCaseId } from '@moonweaveai/dsh-space/types'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import type { VerificationCaseId } from '@moonweaveai/cantilune-space/types'
 
 /** Identity of one durably authorized project execution. */
 export type ProjectRunId = Branded<'ProjectRunId'>

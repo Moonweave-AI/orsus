@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { feeds } from '../../src/feed-sources/wave2/b19.ts'
 import { FeedAuthRequiredError } from '../../src/feed-descriptor.ts'
 import { feedPageFixture } from '../feed-page-fixture.ts'

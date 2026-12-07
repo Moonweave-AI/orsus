@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Context } from '@moonweaveai/cordis'
-import { scopeOf } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { scopeOf } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApprovalPanel } from '../src/client/ApprovalPanel.tsx'
@@ -255,7 +255,7 @@ describe('approval scope grant persistence', () => {
     const act = vi.fn(async () => undefined)
     bench.ctx.provide('workspaceStore', { all: () => [{ id: 'w1', sessionId: 's1', agent: 'a1' }], act } as never)
     const fresh = new PendingApproval(id('s1'), {
-      toolName: 'web_fetch', capability: 'web_fetch', pluginId: '@moonweaveai/dsh-tool-web', actorName: 'Scout', freshApproval: true,
+      toolName: 'web_fetch', capability: 'web_fetch', pluginId: '@moonweaveai/cantilune-tool-web', actorName: 'Scout', freshApproval: true,
     })
     render(<ApprovalPanel {...panelProps(fresh, {})} />)
     expect(screen.queryByRole('button', { name: 'allowSession' })).toBeNull()

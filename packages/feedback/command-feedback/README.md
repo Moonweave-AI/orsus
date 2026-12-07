@@ -3,7 +3,7 @@ description: "Session feedback: the `/feedback` command, the `sessionFeedback` H
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-command-feedback
+# @moonweaveai/cantilune-command-feedback
 
 English | [中文](README.zh.md)
 
@@ -61,11 +61,11 @@ Feedback does not have to come from the slash command or the dialog: any UI, hoo
 
 ```yaml
 - id: session
-  name: '@moonweaveai/dsh-session'
+  name: '@moonweaveai/cantilune-session'
 - id: commands
-  name: '@moonweaveai/dsh-commands'
+  name: '@moonweaveai/cantilune-commands'
 - id: command-feedback
-  name: '@moonweaveai/dsh-command-feedback'
+  name: '@moonweaveai/cantilune-command-feedback'
 ```
 
 The Web client ships the command. Headless mode, ACP automation, and JSON-RPC provide no slash commands, so `/feedback` is unavailable there.

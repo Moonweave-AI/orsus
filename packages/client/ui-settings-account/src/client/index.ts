@@ -1,18 +1,18 @@
 /** Account settings registration and reconnecting Remote subscription. */
-import type {} from '@moonweaveai/dsh-client-product-analytics/client'
-import type { TranscriptViewMode } from '@moonweaveai/dsh-client-ui-chat/client'
+import type {} from '@moonweaveai/cantilune-client-product-analytics/client'
+import type { TranscriptViewMode } from '@moonweaveai/cantilune-client-ui-chat/client'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-theme/client'
-import type {} from '@moonweaveai/dsh-client-ui-chat/client'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-theme/client'
+import type {} from '@moonweaveai/cantilune-client-ui-chat/client'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { AccountView, AccountDetails, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -40,7 +40,7 @@ export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
 export type { AccountKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 

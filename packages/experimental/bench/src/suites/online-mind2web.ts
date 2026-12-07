@@ -4,7 +4,7 @@
  * per line (`id`, `website`, `task`, `points`). The key points are the facts a correct run reports; the loader
  * does not use screenshot judging. License: CC-BY-4.0 as stated by the dataset card. No data ships in this
  * package.
- * @module @moonweaveai/dsh-experimental-bench/suites/online-mind2web
+ * @module @moonweaveai/cantilune-experimental-bench/suites/online-mind2web
  */
 
 import { z } from 'zod'

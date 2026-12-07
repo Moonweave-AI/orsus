@@ -4,12 +4,12 @@
  * `unit_globals` table. Each primitive is a single statement; batches use one
  * immediate transaction. There is no write queue
  * (write ordering is the caller's responsibility per the KV contract).
- * @module @moonweaveai/dsh-storage-sqlite/unit
+ * @module @moonweaveai/cantilune-storage-sqlite/unit
  */
 
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { StorageError } from '@moonweaveai/dsh-storage'
-import type { KvMutation, KvSnapshot, KvUnit, KvUnitDescriptor } from '@moonweaveai/dsh-storage'
+import { StorageError } from '@moonweaveai/cantilune-storage'
+import type { KvMutation, KvSnapshot, KvUnit, KvUnitDescriptor } from '@moonweaveai/cantilune-storage'
 import { recordTableName } from './schema.ts'
 
 /** Prepared statements for one declared table. */

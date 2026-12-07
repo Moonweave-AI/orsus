@@ -1,7 +1,7 @@
 /** Signed-in Tencent information feeds for the current account. */
 import { createHash } from 'node:crypto'
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedPageActor, type LocalFeedReader } from '../../feed-descriptor.ts'
 import { tencentWatchlistCommand } from '../wave4/d05-tencent.ts'
 import { date, list, record, text } from '../wave4/d01-transport.ts'

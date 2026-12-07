@@ -1,7 +1,7 @@
 /** Inbox surfaces that live outside the page: the sidebar count and the notification for domain Inbox updates. */
 
 import { useEffect, useRef, useState } from 'react'
-import { Toast } from '@moonweaveai/dsh-client-ui-primitives'
+import { Toast } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { InboxEntity } from '../kinds.ts'
 import { isWorkspaceInboxItem, tabOf, type InboxTranslate } from './model.ts'
 

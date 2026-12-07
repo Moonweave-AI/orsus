@@ -1,12 +1,12 @@
 /**
  * Durable Zod schemas and storage domain specification for `literature_watch`.
- * @module @moonweaveai/dsh-experimental-scholar/literature/schema
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/schema
  */
 
-import { ClaimId } from '@moonweaveai/dsh-experimental-evidence'
-import { NotificationId } from '@moonweaveai/dsh-experimental-intervention'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { ClaimId } from '@moonweaveai/cantilune-experimental-evidence'
+import { NotificationId } from '@moonweaveai/cantilune-experimental-intervention'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 import { campaignRef, literatureWatchId, paperKey, type LiteratureRowKey } from './ids.ts'
 import type { Candidate, IndexState, PaperRecord, WatchRecord } from './types.ts'

@@ -1,12 +1,12 @@
 /**
  * The user model over `ctx.memory`: items are memory facts in the `user-model` scope, so trust levels, views, and
  * history are memory's own.
- * @module @moonweaveai/dsh-experimental-user-model/service
+ * @module @moonweaveai/cantilune-experimental-user-model/service
  */
 
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { conflictPart, type FactId, type MemoryActor, MemoryFact, MemoryService, MemorySource, ResidentId, Trust } from '@moonweaveai/dsh-experimental-memory'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { conflictPart, type FactId, type MemoryActor, MemoryFact, MemoryService, MemorySource, ResidentId, Trust } from '@moonweaveai/cantilune-experimental-memory'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { assertRule, hoursMatch, normalizeTopic, topicMatches, topicMentioned } from './boundary.ts'
 import { UserModelError } from './errors.ts'
 import { SCOPE, assertNotSensitive, confirmedStatement, decode, encode, entityOf, inScope, type UserModelRecord } from './record.ts'
@@ -17,7 +17,7 @@ import type {
   UserModelQuery, UserModelService,
 } from './types.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /**
      * Personalization context built from the owner's verified user model items and injected with `agent.inject()`.

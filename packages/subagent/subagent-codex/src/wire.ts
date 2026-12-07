@@ -4,13 +4,13 @@
  * product methods, current thread/turn association, unattended approval
  * responses, and terminal-answer selection.
  *
- * @module @moonweaveai/dsh-subagent-codex/wire
+ * @module @moonweaveai/cantilune-subagent-codex/wire
  */
 
 import type { Readable, Writable } from 'node:stream'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SubagentResult } from '@moonweaveai/dsh-subagent'
-import { JsonRpcLineTransport } from '@moonweaveai/dsh-sdk-protocol'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SubagentResult } from '@moonweaveai/cantilune-subagent'
+import { JsonRpcLineTransport } from '@moonweaveai/cantilune-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>

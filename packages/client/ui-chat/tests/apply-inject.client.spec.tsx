@@ -1,25 +1,25 @@
-import { MessageId } from '@moonweaveai/dsh-llm/brand'
+import { MessageId } from '@moonweaveai/cantilune-llm/brand'
 // @vitest-environment jsdom
 /** Chat inject factories exercised over independently mounted Conversation and Chat plugins. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId } from '@moonweaveai/dsh-attachment'
-import type { ISession, SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
-import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import { AttachmentId } from '@moonweaveai/cantilune-attachment'
+import type { ISession, SessionReference } from '@moonweaveai/cantilune-api-session-controller/client'
+import { LocaleRuntime } from '@moonweaveai/cantilune-client-locale/client'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
-} from '@moonweaveai/dsh-client-test-runtime'
-import type { SessionBehaviorOverrides } from '@moonweaveai/dsh-client-test-runtime'
-import type { ClientRemote } from '@moonweaveai/dsh-api-remotes/client'
+} from '@moonweaveai/cantilune-client-test-runtime'
+import type { SessionBehaviorOverrides } from '@moonweaveai/cantilune-client-test-runtime'
+import type { ClientRemote } from '@moonweaveai/cantilune-api-remotes/client'
 import {
   apply as applyConversation, inject as injectConversation,
   type GroupKey,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import {
   apply as applyChat, inject as injectChat, type ChatFlowDataInjected, type ChatViewInjected,
-} from '@moonweaveai/dsh-client-ui-chat/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/dsh-session/types'
-import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
+import type { WorkspaceId } from '@moonweaveai/cantilune-workspace/types'
 import { createChatStore } from '../src/client/stores.ts'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
 import type { LinkOpeningRowInjected } from '../src/client/settings/LinkOpeningRow.tsx'

@@ -3,7 +3,7 @@ description: "Web display masking for recognized credentials in sent user text, 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-secret-mask
+# @moonweaveai/cantilune-client-ui-secret-mask
 
 English | [中文](README.zh.md)
 

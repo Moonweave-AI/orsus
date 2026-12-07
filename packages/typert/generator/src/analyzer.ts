@@ -2,7 +2,7 @@
  * TypeScript project analyzer for the compiler-independent Typert model.
  * Programs, symbols, and syntax nodes remain extraction-only implementation
  * details; callers receive only the model declared in {@link ./model.ts}.
- * @module @moonweaveai/dsh-typert-generator/analyzer
+ * @module @moonweaveai/cantilune-typert-generator/analyzer
  */
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -50,7 +50,7 @@ type WithoutId<T> = T extends { readonly id: TypeNodeId } ? Omit<T, 'id'> : neve
 type TypeNodeInput = WithoutId<TypeNodeModel>
 
 const PUBLIC_REMOTE_TYPE_ROOTS = new Set([
-  '@moonweaveai/dsh-util-values',
+  '@moonweaveai/cantilune-util-values',
 ])
 
 /** Analysis failure with a source-oriented diagnostic. */
@@ -1593,7 +1593,7 @@ class FaceAnalyzer {
       for (const statement of sourceFile.statements) {
         if (!ts.isModuleDeclaration(statement)
           || !ts.isStringLiteral(statement.name)
-          || statement.name.text !== '@moonweaveai/dsh-typert-protocol'
+          || statement.name.text !== '@moonweaveai/cantilune-typert-protocol'
           || statement.body === undefined
           || !ts.isModuleBlock(statement.body)) continue
         for (const nested of statement.body.statements) {
@@ -1721,7 +1721,7 @@ class FaceAnalyzer {
         const alias = type.aliasSymbol
         const aliasDeclaration = alias === undefined ? undefined : preferredDeclaration(this.resolveSymbol(alias))
         if (alias?.name === 'JsonValue' && aliasDeclaration !== undefined
-          && this.registrationForFile(aliasDeclaration.getSourceFile().fileName)?.name === '@moonweaveai/dsh-util-values') {
+          && this.registrationForFile(aliasDeclaration.getSourceFile().fileName)?.name === '@moonweaveai/cantilune-util-values') {
           return add({ kind: 'keyword', name: 'unknown', json: true })
         }
         const flags = type.flags
@@ -2096,11 +2096,11 @@ class FaceAnalyzer {
     const declaration = preferredDeclaration(resolved)
     if (declaration === undefined) return false
     const registration = this.registrationForFile(declaration.getSourceFile().fileName)
-    if (registration?.name === '@moonweaveai/dsh-typert-protocol') return true
+    if (registration?.name === '@moonweaveai/cantilune-typert-protocol') return true
     for (let current: ts.Node | undefined = declaration; current !== undefined; current = optionalParent(current)) {
       if (ts.isModuleDeclaration(current)
         && ts.isStringLiteral(current.name)
-        && current.name.text === '@moonweaveai/dsh-typert-protocol') return true
+        && current.name.text === '@moonweaveai/cantilune-typert-protocol') return true
     }
     return false
   }
@@ -2944,10 +2944,14 @@ function hasPackageSurface(model: PackageModel): boolean {
 }
 
 function isDualFacePackage(manifest: Record<string, unknown>): boolean {
+  const cantilune = manifest.cantilune
   const dsh = manifest.dsh
-  const client = dsh !== null && typeof dsh === 'object'
-    ? (dsh as Record<string, unknown>).client
-    : undefined
+  const client = (cantilune !== null && typeof cantilune === 'object'
+    ? (cantilune as Record<string, unknown>).client
+    : undefined)
+    ?? (dsh !== null && typeof dsh === 'object'
+      ? (dsh as Record<string, unknown>).client
+      : undefined)
   return client !== null
     && typeof client === 'object'
     && clientExportSubpaths(manifest).length > 0

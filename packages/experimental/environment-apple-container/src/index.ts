@@ -1,12 +1,12 @@
 /**
  * Apple container environment provider: runs one Linux VM per container on macOS 26+
  * Apple silicon (`isolation: 'vm'`) and connects over `vsock` or `exec-stdio`.
- * @module @moonweaveai/dsh-experimental-environment-apple-container
+ * @module @moonweaveai/cantilune-experimental-environment-apple-container
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
-import type { HelperLaunch } from '@moonweaveai/dsh-remote-helper'
+import { hydrateProviderRecords } from '@moonweaveai/cantilune-experimental-environment'
+import type { HelperLaunch } from '@moonweaveai/cantilune-remote-helper'
 import z from '@moonweaveai/schemastery'
 import { NodeAppleContainerCliRunner } from './cli.ts'
 import { MAX_TIMER_MS, MAX_VSOCK_PORT, readHostInfo, resolveAppleContainerConfig } from './config.ts'
@@ -28,7 +28,7 @@ export const name = 'environment-apple-container'
 /** Services required before the provider registers. */
 export const inject = ['environments']
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-environment-apple-container`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-environment-apple-container`. */
 export interface Config {
   /** Path or command name of the Apple `container` CLI executable. */
   binaryPath: string
@@ -68,7 +68,7 @@ export interface Config {
   killGraceMs: number
   /** Maximum bytes captured from stdout or stderr of one control CLI invocation. */
   maxOutputBytes: number
-  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/dsh-remote-helper`. */
+  /** Administrative RPC request and teardown deadline in milliseconds passed to `@moonweaveai/cantilune-remote-helper`. */
   requestTimeoutMs: number
   /** Maximum JSON payload bytes per helper request or response. */
   maxFrameBytes: number

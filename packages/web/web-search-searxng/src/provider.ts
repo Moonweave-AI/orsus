@@ -1,16 +1,16 @@
 /**
  * SearXNG search provider. One `GET /search?format=json` returns citeable sources.
  * The instance must list `json` in `search.formats`; this provider does not scrape HTML.
- * @module @moonweaveai/dsh-web-search-searxng/provider
+ * @module @moonweaveai/cantilune-web-search-searxng/provider
  */
 
-import { WebError } from '@moonweaveai/dsh-web'
+import { WebError } from '@moonweaveai/cantilune-web'
 import type {
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
   WebSearchSource,
-} from '@moonweaveai/dsh-web'
+} from '@moonweaveai/cantilune-web'
 
 /** Stable id this provider registers under. */
 export const SEARXNG_PROVIDER_ID = 'searxng'

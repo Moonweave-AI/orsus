@@ -3,7 +3,7 @@ description: "Independent watchdog for resident work: a separate monitor process
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-watchdog
+# @moonweaveai/cantilune-experimental-watchdog
 
 English | [中文](README.zh.md)
 
@@ -30,7 +30,7 @@ The watchdog watches resident work from outside the Host process. A monitor proc
 Mount the plugin in a Host profile with Connection, Gateway, and SessionQuery. Set `DSH_WATCHDOG_TOKEN` to 32 random bytes encoded as lowercase hexadecimal, and set `DSH_WATCHDOG_TOKEN_EXPIRES_AT` to the future expiry in Unix milliseconds, within 24 days. Unload the Host watchdog plugin to revoke the current credential immediately. To rotate, start the Host plugin and monitor with a new token and set its expiry on the Host.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-watchdog'
+- name: '@moonweaveai/cantilune-experimental-watchdog'
   config:
     externalSendTools: [send_email]
 ```
@@ -70,7 +70,7 @@ The bus has its own protections: an exact repeated directed edge and an exhauste
 
 ### Run the monitor
 
-The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/dsh-experimental-watchdog/monitor`, which injects no Host service.
+The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/cantilune-experimental-watchdog/monitor`, which injects no Host service.
 
 | Field | Default | Rule |
 |---|---|---|

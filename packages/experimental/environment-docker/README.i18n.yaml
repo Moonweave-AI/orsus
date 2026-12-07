@@ -5,51 +5,51 @@
 /:
   en: 131db2c4108cee2e
   zh: a1138edcdc3296ae
-/moonweaveai-dsh-experimental-environment-docker:
-  en: c146fccc1fe93daa
-  zh: 0b403f9f33356dd7
-/moonweaveai-dsh-experimental-environment-docker/summary:
+/moonweaveai-cantilune-experimental-environment-docker:
+  en: e72b29a42984b9dd
+  zh: 872132339df556e3
+/moonweaveai-cantilune-experimental-environment-docker/summary:
   en: 4d47a99cc8557c5b
   zh: b3a967ad2799d026
-/moonweaveai-dsh-experimental-environment-docker/table-of-contents:
+/moonweaveai-cantilune-experimental-environment-docker/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-dsh-experimental-environment-docker/use-this-package:
+/moonweaveai-cantilune-experimental-environment-docker/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-environment-docker/use-this-package/when-to-choose-it:
-  en: 353ae6c02b021ba5
-  zh: d5782ff7bcf2fc73
-/moonweaveai-dsh-experimental-environment-docker/use-this-package/minimal-configuration:
-  en: 8c69d8594ce8d2d0
-  zh: f2dd68dd9bd24213
-/moonweaveai-dsh-experimental-environment-docker/use-this-package/provisioning-an-environment:
+/moonweaveai-cantilune-experimental-environment-docker/use-this-package/when-to-choose-it:
+  en: fa315bb9a8be17c0
+  zh: 51a024c1adbf759f
+/moonweaveai-cantilune-experimental-environment-docker/use-this-package/minimal-configuration:
+  en: 6299807f45380c1d
+  zh: 9f0bd7a611983ec5
+/moonweaveai-cantilune-experimental-environment-docker/use-this-package/provisioning-an-environment:
   en: 2769204880103512
   zh: 12ae8b857abe7cb7
-/moonweaveai-dsh-experimental-environment-docker/understand-the-implementation:
-  en: 0ac1781a0511978e
-  zh: 35e0f4d2406d2969
-/moonweaveai-dsh-experimental-environment-docker/further-exploration:
+/moonweaveai-cantilune-experimental-environment-docker/understand-the-implementation:
+  en: 381ae59acdb440e4
+  zh: 1fc86676d608fd4d
+/moonweaveai-cantilune-experimental-environment-docker/further-exploration:
   en: 319eec3ac1da61b1
   zh: 1bc284d58b1c2db6
-/moonweaveai-dsh-experimental-environment-docker/model-experience:
+/moonweaveai-cantilune-experimental-environment-docker/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider:
+/moonweaveai-cantilune-experimental-environment-docker/model-experience/docker-environment-provider:
   en: d7182a98f56bb09a
   zh: f6920078925a8548
-/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/what-the-model-sees:
+/moonweaveai-cantilune-experimental-environment-docker/model-experience/docker-environment-provider/what-the-model-sees:
   en: 81b716dbb27bcc7c
   zh: baac801c110431a5
-/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/token-effect:
+/moonweaveai-cantilune-experimental-environment-docker/model-experience/docker-environment-provider/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-dsh-experimental-environment-docker/model-experience/docker-environment-provider/kv-cache-effect:
+/moonweaveai-cantilune-experimental-environment-docker/model-experience/docker-environment-provider/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: 5a3410c3307e5d9a
-/moonweaveai-dsh-experimental-environment-docker/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-environment-docker/known-limitations-and-deferred-work:
   en: 29ecd613ecfb10df
   zh: 11e031e304d76c39
-/moonweaveai-dsh-experimental-environment-docker/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-environment-docker/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -20,23 +20,23 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionHeader } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
-import Storage from '@moonweaveai/dsh-storage'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionHeader } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
+import Storage from '@moonweaveai/cantilune-storage'
 import {
   apply as storageJsonApply, Config as storageJsonConfig, inject as storageJsonInject, name as storageJsonName,
-} from '@moonweaveai/dsh-storage-json'
+} from '@moonweaveai/cantilune-storage-json'
 import {
   apply as storageDomainApply, Config as storageDomainConfig, inject as storageDomainInject, name as storageDomainName,
-} from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-storage-domain'
 import SessionProjectionCache from '../src/index.ts'
 import { checkpointRow, projectionCacheDomainSpec } from '../src/spec.ts'
 
 // Declarations must match the shipped title unit's exactly (the repo-wide
 // compile face sees both).
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     title: string | null
   }
@@ -45,7 +45,7 @@ declare module '@moonweaveai/dsh-session-projection/types' {
   }
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     'fixtures-test/set-title': { title: string }
   }

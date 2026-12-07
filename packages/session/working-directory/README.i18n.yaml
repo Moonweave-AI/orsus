@@ -5,42 +5,42 @@
 /:
   en: 06d920cc3955e86b
   zh: 585026a33ed20a0f
-/moonweaveai-dsh-working-directory:
-  en: cfc89d3a492ae9da
-  zh: 42d2cf69ae394562
-/moonweaveai-dsh-working-directory/summary:
+/moonweaveai-cantilune-working-directory:
+  en: 10f4a82cb954260d
+  zh: a898863a9c91fd24
+/moonweaveai-cantilune-working-directory/summary:
   en: 594fc1c3e0a4e9e3
   zh: 21b605d98f2ca5cb
-/moonweaveai-dsh-working-directory/table-of-contents:
+/moonweaveai-cantilune-working-directory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 87d7d2dbd7777429
-/moonweaveai-dsh-working-directory/use-this-package:
+/moonweaveai-cantilune-working-directory/use-this-package:
   en: 48afcc47e3118ba7
   zh: dc2dcffd4ee9f87c
-/moonweaveai-dsh-working-directory/understand-the-implementation:
+/moonweaveai-cantilune-working-directory/understand-the-implementation:
   en: f0458147d29631b1
   zh: 6a288670dd084ffb
-/moonweaveai-dsh-working-directory/further-exploration:
+/moonweaveai-cantilune-working-directory/further-exploration:
   en: eabff683146786c8
   zh: 7997dec17802ef64
-/moonweaveai-dsh-working-directory/model-experience:
+/moonweaveai-cantilune-working-directory/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-working-directory/model-experience/working-directory-context:
+/moonweaveai-cantilune-working-directory/model-experience/working-directory-context:
   en: 6fcebaf8006123ef
   zh: 950162891001da33
-/moonweaveai-dsh-working-directory/model-experience/working-directory-context/what-the-model-sees:
+/moonweaveai-cantilune-working-directory/model-experience/working-directory-context/what-the-model-sees:
   en: e4e297a1a1fe38fc
   zh: fb647dbc5e2561a9
-/moonweaveai-dsh-working-directory/model-experience/working-directory-context/token-effect:
+/moonweaveai-cantilune-working-directory/model-experience/working-directory-context/token-effect:
   en: a02a00deaddbccea
   zh: b3f216eb7e95f5ce
-/moonweaveai-dsh-working-directory/model-experience/working-directory-context/kv-cache-effect:
+/moonweaveai-cantilune-working-directory/model-experience/working-directory-context/kv-cache-effect:
   en: f5a095acef81df3b
   zh: 758796edbc4337fc
-/moonweaveai-dsh-working-directory/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-working-directory/known-limitations-and-deferred-work:
   en: a0f7bcd972f4a4fb
   zh: 051ec0eb0fa92bea
-/moonweaveai-dsh-working-directory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-working-directory/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: a4b126f9a4eaca6f

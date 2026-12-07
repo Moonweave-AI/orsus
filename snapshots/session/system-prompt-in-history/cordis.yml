@@ -3,19 +3,19 @@
 # first read, so the second step appends a `system/message` after the cached
 # history instead of replacing node 0.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     thinking: enabled
     reasoningEffort: max
 
 - id: agent-default-model
-  name: '@moonweaveai/dsh-agent-default-model'
+  name: '@moonweaveai/cantilune-agent-default-model'
   config:
     provider: cantilune-official
     model: deepseek-flash
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: !!js 'process.env.DSH_SNAPSHOT === undefined ? ''zstd'' : ''none'''

@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
 import { readArguments } from '../src/tool.ts'
 import { resolveRequest, type EnvironmentToolArguments } from '../src/request.ts'
 import { IMAGE, boot, fakeAgent, fakeOf, type Harness } from './harness.ts'

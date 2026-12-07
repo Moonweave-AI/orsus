@@ -5,8 +5,8 @@
  */
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
-import { ReferenceIconRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { ReferenceIconKind } from '@moonweaveai/dsh-client-ui-primitives'
+import { ReferenceIconRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { ReferenceIconKind } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './ReferenceChip.module.css'
 import referenceCss from './composer-editor.module.css'
 

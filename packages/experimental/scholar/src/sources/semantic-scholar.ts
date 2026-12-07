@@ -1,6 +1,6 @@
 /**
  * Semantic Scholar adapter: Graph API paper search and lookup without an API key (shared anonymous pool).
- * @module @moonweaveai/dsh-experimental-scholar/sources/semantic-scholar
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/semantic-scholar
  */
 
 import { z } from 'zod'

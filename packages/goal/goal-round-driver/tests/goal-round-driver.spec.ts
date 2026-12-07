@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent, PreStepDecision } from '@moonweaveai/dsh-agent'
-import { agentEvents } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import GoalService, { GoalId } from '@moonweaveai/dsh-goal'
-import type { GoalView } from '@moonweaveai/dsh-goal'
-import { createUserMessage, LlmAdapter, LlmError  } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { UserMessage } from '@moonweaveai/dsh-session'
-import type { SubagentRuntime } from '@moonweaveai/dsh-subagent'
+import type { Agent, PreStepDecision } from '@moonweaveai/cantilune-agent'
+import { agentEvents } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import GoalService, { GoalId } from '@moonweaveai/cantilune-goal'
+import type { GoalView } from '@moonweaveai/cantilune-goal'
+import { createUserMessage, LlmAdapter, LlmError  } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { UserMessage } from '@moonweaveai/cantilune-session'
+import type { SubagentRuntime } from '@moonweaveai/cantilune-subagent'
 import * as goalSession from '../src/index.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

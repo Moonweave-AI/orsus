@@ -1,10 +1,10 @@
 /** Send-time task routing for explicitly mentioned human and AI members. */
-import type { InputTriggerSource } from '@moonweaveai/dsh-client-ui-input-trigger/client'
-import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { TeamMember, TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/dsh-space/types'
+import type { InputTriggerSource } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { TeamMember, TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/cantilune-space/types'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { mentionedTeamMembers, parseTeamMemberReference, parseTeamMemberReferences, teamMemberMention } from './team-mentions.ts'
 
 /** Live, authorized directory selected for the composer. */

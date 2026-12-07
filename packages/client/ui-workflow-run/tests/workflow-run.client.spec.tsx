@@ -1,28 +1,28 @@
 // @vitest-environment jsdom
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { GlobalStandardProps } from '@moonweaveai/cantilune-client-ui-slots'
 import { Context } from '@moonweaveai/cordis'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConversationNodeAssembler, UiConversation,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import type {
   ConversationMatch, ConversationNodeDefinition, ConversationStartMatch,
   ConversationViewDefinition,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { ChatConversationViewNode } from '@moonweaveai/dsh-client-ui-chat/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
 import type {
   SessionListState, SessionLiveEventEntry,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session/types'
-import { SessionSeq } from '@moonweaveai/dsh-session'
-import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session/types'
+import { SessionSeq } from '@moonweaveai/cantilune-session'
+import { apply as applyLocale, inject as localeInject } from '@moonweaveai/cantilune-client-locale/client'
 import {
   allowAllAccess, chatSnapshot as emptyChatSnapshot, conversationSnapshot, makeTranslate, sessionSnapshot,
   stubConfigForm, TestSessions, workspaceSnapshot,
-} from '@moonweaveai/dsh-client-test-runtime'
+} from '@moonweaveai/cantilune-client-test-runtime'
 import {
   WorkflowRunPanel, type WorkflowRunInjected, type WorkflowRunPanelProps,
 } from '../src/client/WorkflowRunPanel.tsx'

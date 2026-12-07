@@ -3,7 +3,7 @@ description: "Web GUI 的计划模式控制和会话计划评审。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-plan
+# @moonweaveai/cantilune-client-ui-plan
 
 [English](README.md) | 中文
 

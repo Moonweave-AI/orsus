@@ -1,10 +1,10 @@
 /** Browser-session authentication for the Host Connection carrier. */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { PeerId } from '@moonweaveai/dsh-typert-protocol'
+import type { PeerId } from '@moonweaveai/cantilune-typert-protocol'
 import { CONNECT_PATH, type ConnectionInteractions } from './connect-protocol.ts'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
-import type { CredentialProvider, CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
+import type { CredentialProvider, CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import type {
   ConnectionIndexRequest,
   ConnectionIndexResponse,

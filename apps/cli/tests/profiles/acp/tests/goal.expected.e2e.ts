@@ -10,9 +10,9 @@ import {
   type AgentUnderTest,
   type InputScript,
   type NormalizeContext,
-} from '@moonweaveai/dsh-session-snapshot'
-import { foldGoal } from '@moonweaveai/dsh-goal'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session-snapshot'
+import { foldGoal } from '@moonweaveai/cantilune-goal'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 import { describe, expect, it } from 'vitest'
 
 // This lifecycle proof has goal-specific timestamp normalization and semantic

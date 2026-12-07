@@ -2,14 +2,14 @@
  * Durable progress of direct agent creation, archive, and restore. A row exists before the first change it covers,
  * so an interrupted operation can be resumed and its approval can be checked against the exact work it approved.
  * Admission does not depend on these rows: the resident's own durable fence refuses it.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-journal
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/agent-journal
  */
 
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { OffboardingFenceOwner } from '@moonweaveai/dsh-experimental-resident'
-import type { ApprovalRecord, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { OffboardingFenceOwner } from '@moonweaveai/cantilune-experimental-resident'
+import type { ApprovalRecord, ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 
 const text = z.string().min(1)
 const residentId = text.transform(value => brandString<ResidentId>(value))

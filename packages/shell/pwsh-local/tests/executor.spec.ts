@@ -1,5 +1,5 @@
 /**
- * Real-process tests for `@moonweaveai/dsh-pwsh-local`: the LOCAL subprocess
+ * Real-process tests for `@moonweaveai/cantilune-pwsh-local`: the LOCAL subprocess
  * service plus a REAL pwsh executable, exercised through the executor seam
  * (`resolve` → `run`/`start`). These verify the world — actual PowerShell
  * runs, output capture, truncation and spill, deadlines, kill escalation, and
@@ -15,12 +15,12 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { PwshLocalExecutor, ENCODING_PREAMBLE, candidatePwshPaths, resolvePwshPath } from '@moonweaveai/dsh-pwsh-local'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SubprocessRuntime from '@moonweaveai/dsh-subprocess'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
-import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/dsh-shell'
+import { PwshLocalExecutor, ENCODING_PREAMBLE, candidatePwshPaths, resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SubprocessRuntime from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
+import type { ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@moonweaveai/cantilune-shell'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {

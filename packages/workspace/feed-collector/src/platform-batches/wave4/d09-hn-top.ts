@@ -1,5 +1,5 @@
 /** Hacker News front-page items in the official RSS order. */
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { parseFeed as parseDocument } from 'feedsmith'
 import { parseFeed } from '../../parse.ts'
 import type { FeedRoute } from '../../routes.ts'

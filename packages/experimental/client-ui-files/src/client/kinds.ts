@@ -1,6 +1,6 @@
 /** Entity types of the `file`, `tab`, and `notice` kinds as `workspace-knowledge` serves them. */
 
-import type { I18nText } from '@moonweaveai/dsh-experimental-workspace-domain/types'
+import type { I18nText } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
 
 /** File classes the Host assigns from the file name. */
 export type FileKind = 'folder' | 'md' | 'html' | 'text' | 'image' | 'csv'
@@ -41,7 +41,7 @@ export interface NoticeEntity {
   readonly target?: string
 }
 
-declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Files and folders of the Space directory. */
     file: FileEntity

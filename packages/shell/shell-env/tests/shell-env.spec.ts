@@ -1,23 +1,37 @@
 /**
- * Registry tests for `@moonweaveai/dsh-shell-env`: built-in facts, contributor
+ * Registry tests for `@moonweaveai/cantilune-shell-env`: built-in facts, contributor
  * ownership and validation, collection ordering, effect-scoped disposal, and
  * the explicit disposer contract.
  */
 
-import { homedir } from 'node:os'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import { ShellEnvRegistry } from '@moonweaveai/dsh-shell-env'
-import * as BashEnvPlugin from '@moonweaveai/dsh-shell-env'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import { ShellEnvRegistry } from '@moonweaveai/cantilune-shell-env'
+import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
 
 const testToolSignal = new AbortController().signal
 
+const isolatedHome = await mkdtemp(join(tmpdir(), 'cantilune-shell-env-'))
+
+beforeEach(() => {
+  vi.stubEnv('HOME', isolatedHome)
+  if (process.platform === 'win32') vi.stubEnv('USERPROFILE', isolatedHome)
+  vi.stubEnv('CANTILUNE_HOME', undefined)
+  vi.stubEnv('DSH_HOME', undefined)
+})
+
 afterEach(() => vi.unstubAllEnvs())
+
+afterAll(async () => {
+  await rm(isolatedHome, { recursive: true, force: true })
+})
 
 function execution(sessionId?: string): ToolExecution {
   return {
@@ -70,14 +84,19 @@ describe('ShellEnvRegistry', () => {
     })).toThrow(/reserved key "DSH_PROFILE"/)
   })
 
-  it('resolves DSH_HOME from the ambient override or the user-home default', () => {
+  it('resolves DSH_HOME from CANTILUNE_HOME, DSH_HOME, or the user-home default', () => {
+    vi.stubEnv('CANTILUNE_HOME', './ambient-cantilune-home')
     vi.stubEnv('DSH_HOME', './ambient-dsh-home')
+    const fromCantilune = new ShellEnvRegistry(new Context())
+    expect(fromCantilune.collect(execution()).DSH_HOME).toBe(resolve('./ambient-cantilune-home'))
+
+    vi.stubEnv('CANTILUNE_HOME', undefined)
     const fromEnvironment = new ShellEnvRegistry(new Context())
     expect(fromEnvironment.collect(execution()).DSH_HOME).toBe(resolve('./ambient-dsh-home'))
 
     vi.stubEnv('DSH_HOME', undefined)
     const fromDefault = new ShellEnvRegistry(new Context())
-    expect(fromDefault.collect(execution()).DSH_HOME).toBe(join(homedir(), '.dsh'))
+    expect(fromDefault.collect(execution()).DSH_HOME).toBe(join(homedir(), '.cantilune'))
   })
 
   it('collects declared contributor variables and omits unavailable values', () => {

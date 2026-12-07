@@ -5,66 +5,66 @@
 /:
   en: 5bcd39034f505033
   zh: 9bfd85a1ad52bc67
-/moonweaveai-dsh-tool-schedule:
-  en: ca52c1124c019b9b
-  zh: 1d7a878e95265dc6
-/moonweaveai-dsh-tool-schedule/summary:
-  en: ca1df9feda0680b2
-  zh: fe6b2496125df2da
-/moonweaveai-dsh-tool-schedule/table-of-contents:
+/moonweaveai-cantilune-tool-schedule:
+  en: 3854529c6fd6e699
+  zh: a73355828d753029
+/moonweaveai-cantilune-tool-schedule/summary:
+  en: e825b249fcc40aa3
+  zh: 3fec5acb49cd9fc8
+/moonweaveai-cantilune-tool-schedule/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-tool-schedule/use-this-package:
+/moonweaveai-cantilune-tool-schedule/use-this-package:
   en: a692cac1bda0f1bc
   zh: 3cc2e4bff8062e4e
-/moonweaveai-dsh-tool-schedule/use-this-package/when-to-choose-it:
-  en: 6dab8d99279a24f2
-  zh: 1a0a6174e76b23b3
-/moonweaveai-dsh-tool-schedule/use-this-package/the-four-tools:
+/moonweaveai-cantilune-tool-schedule/use-this-package/when-to-choose-it:
+  en: 6ce5d551ff9d0922
+  zh: 856102843c92cee2
+/moonweaveai-cantilune-tool-schedule/use-this-package/the-four-tools:
   en: 2a0e6ed3e81b3dbf
   zh: 187b4206411fc1b9
-/moonweaveai-dsh-tool-schedule/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-tool-schedule/use-this-package/minimal-configuration:
   en: ec20b87be1a68012
   zh: 216fd88f6a43882f
-/moonweaveai-dsh-tool-schedule/understand-the-implementation:
+/moonweaveai-cantilune-tool-schedule/understand-the-implementation:
   en: 065702b7a82b8fa1
   zh: 642037baaa2c0f1d
-/moonweaveai-dsh-tool-schedule/understand-the-implementation/source-map:
+/moonweaveai-cantilune-tool-schedule/understand-the-implementation/source-map:
   en: 676c4e0595fcc8dd
   zh: f02ed861f66e7747
-/moonweaveai-dsh-tool-schedule/further-exploration:
+/moonweaveai-cantilune-tool-schedule/further-exploration:
   en: 8e38d9153c99a883
   zh: 12fb229d3880f61e
-/moonweaveai-dsh-tool-schedule/model-experience:
+/moonweaveai-cantilune-tool-schedule/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-tool-schedule/model-experience/tool-schemas:
+/moonweaveai-cantilune-tool-schedule/model-experience/tool-schemas:
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
-/moonweaveai-dsh-tool-schedule/model-experience/tool-schemas/what-the-model-sees:
+/moonweaveai-cantilune-tool-schedule/model-experience/tool-schemas/what-the-model-sees:
   en: 788aa6bfea6f4812
   zh: 912787dd7df5b4ce
-/moonweaveai-dsh-tool-schedule/model-experience/tool-schemas/token-effect:
+/moonweaveai-cantilune-tool-schedule/model-experience/tool-schemas/token-effect:
   en: 70fb9094859d0804
   zh: 30726b045484713c
-/moonweaveai-dsh-tool-schedule/model-experience/tool-schemas/kv-cache-effect:
+/moonweaveai-cantilune-tool-schedule/model-experience/tool-schemas/kv-cache-effect:
   en: 332231fb9f1b8146
   zh: eace0b2e789d1c0f
-/moonweaveai-dsh-tool-schedule/model-experience/reminder-results:
+/moonweaveai-cantilune-tool-schedule/model-experience/reminder-results:
   en: ffeb087f9476fddf
   zh: 94569d39555d5192
-/moonweaveai-dsh-tool-schedule/model-experience/reminder-results/what-the-model-sees:
+/moonweaveai-cantilune-tool-schedule/model-experience/reminder-results/what-the-model-sees:
   en: 412a38196d431e76
   zh: 074206f85a7b7722
-/moonweaveai-dsh-tool-schedule/model-experience/reminder-results/token-effect:
+/moonweaveai-cantilune-tool-schedule/model-experience/reminder-results/token-effect:
   en: a08931b2c5048399
   zh: 758ea2131adb23e4
-/moonweaveai-dsh-tool-schedule/model-experience/reminder-results/kv-cache-effect:
+/moonweaveai-cantilune-tool-schedule/model-experience/reminder-results/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: 9c4c1964ae59e661
-/moonweaveai-dsh-tool-schedule/known-limitations-and-deferred-work:
-  en: 4eca71da6e3fa47e
-  zh: 64ff94e943ce1b47
-/moonweaveai-dsh-tool-schedule/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-tool-schedule/known-limitations-and-deferred-work:
+  en: 5eb24f2206703ae7
+  zh: d2a5ce037c66b7da
+/moonweaveai-cantilune-tool-schedule/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: b2ee0fbaa165910d

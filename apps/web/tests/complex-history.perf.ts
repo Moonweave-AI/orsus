@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks'
 import type { Browser, CDPSession, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
 import {
   ToolCallId,
   createAssistantMessage,
@@ -17,16 +17,16 @@ import {
   createToolResultMessage,
   createUserMessage,
   expandAssistantStream,
-} from '@moonweaveai/dsh-llm'
-import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/dsh-llm-replay'
-import type { SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-llm'
+import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/cantilune-llm-replay'
+import type { SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
 import {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
-} from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-session'
 // Carries the session/title event declaration into the fixture builder.
-import type {} from '@moonweaveai/dsh-session-title'
+import type {} from '@moonweaveai/cantilune-session-title'
 import {
   launchWebScaffold,
   seedSession,

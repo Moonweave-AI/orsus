@@ -1,5 +1,5 @@
 /** Web navigation header and phone tabs, driven by the sidebar registrations. */
-import { IconFlatListOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconFlatListOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SidebarRootComponentProps } from './contract/slots.ts'
 import css from './SidebarRoot.module.css'
 

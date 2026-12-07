@@ -5,87 +5,87 @@
 /:
   en: c6924d7c0d7c82ff
   zh: 95fbf06db428f532
-/moonweaveai-dsh-llm-cantilune:
-  en: b3d463151ebe995e
-  zh: 1d5ede0cac8df554
-/moonweaveai-dsh-llm-cantilune/summary:
+/moonweaveai-cantilune-llm-cantilune:
+  en: cf0049ea0f8c36a3
+  zh: 0d5c01144708a728
+/moonweaveai-cantilune-llm-cantilune/summary:
   en: 1d620c4ed3ac58ef
   zh: 382f24f1615d65dc
-/moonweaveai-dsh-llm-cantilune/table-of-contents:
+/moonweaveai-cantilune-llm-cantilune/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-llm-cantilune/use-this-package:
+/moonweaveai-cantilune-llm-cantilune/use-this-package:
   en: fe27b41cb85cd031
   zh: 52d833f0909d94f1
-/moonweaveai-dsh-llm-cantilune/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/when-to-choose-it:
   en: 33ea67ada1ca979d
   zh: b03b79edd3538004
-/moonweaveai-dsh-llm-cantilune/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/minimal-configuration:
   en: 40869d1523d5411a
   zh: 2c81591f5ef07542
-/moonweaveai-dsh-llm-cantilune/use-this-package/endpoint-and-wire-format:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/endpoint-and-wire-format:
   en: 58eaf8b978a0772a
   zh: 793fc71f5a89d69d
-/moonweaveai-dsh-llm-cantilune/use-this-package/account-credentials:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/account-credentials:
   en: d52c15e2fe74fc9e
   zh: c514f105de1d2530
-/moonweaveai-dsh-llm-cantilune/use-this-package/streaming-with-thinking-and-images:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/streaming-with-thinking-and-images:
   en: 81bf213499f015ba
   zh: e9107ef322213e56
-/moonweaveai-dsh-llm-cantilune/use-this-package/dynamic-configuration:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/dynamic-configuration:
   en: 49290fc5647136b4
   zh: 96fa9ce0f9e83c13
-/moonweaveai-dsh-llm-cantilune/use-this-package/provider-specific-request-fields:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/provider-specific-request-fields:
   en: d73eeab96363fbf6
   zh: dd4bad0d30da1892
-/moonweaveai-dsh-llm-cantilune/use-this-package/failures-and-recovery:
+/moonweaveai-cantilune-llm-cantilune/use-this-package/failures-and-recovery:
   en: 0188b8a3aa7a7af5
   zh: e8b868eec9d8ed7d
-/moonweaveai-dsh-llm-cantilune/understand-the-implementation:
+/moonweaveai-cantilune-llm-cantilune/understand-the-implementation:
   en: 1598ac8a8bb9b6bf
   zh: fdd089c5ae7722cd
-/moonweaveai-dsh-llm-cantilune/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-llm-cantilune/understand-the-implementation/design-philosophy:
   en: 829203c4c282dc46
   zh: e05dada4a1420a95
-/moonweaveai-dsh-llm-cantilune/understand-the-implementation/source-map:
+/moonweaveai-cantilune-llm-cantilune/understand-the-implementation/source-map:
   en: dc2d2409ad8c41cc
   zh: 51fc4ad65dab6378
-/moonweaveai-dsh-llm-cantilune/understand-the-implementation/wire-flow:
+/moonweaveai-cantilune-llm-cantilune/understand-the-implementation/wire-flow:
   en: 9477d8af3d762450
   zh: 52a2967518509f94
-/moonweaveai-dsh-llm-cantilune/further-exploration:
+/moonweaveai-cantilune-llm-cantilune/further-exploration:
   en: 1e4470bbf4acad12
   zh: 4675ac193479f8e9
-/moonweaveai-dsh-llm-cantilune/model-experience:
+/moonweaveai-cantilune-llm-cantilune/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-request:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-request:
   en: 1dc50052999253c6
   zh: 7abf968fc18bffcd
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-request/what-the-model-sees:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-request/what-the-model-sees:
   en: 14110610860656e8
   zh: 995e28d6931ebe4e
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-request/token-effect:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-request/token-effect:
   en: 67f4bfa42cbee911
   zh: 5e9dc9bc07253686
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-request/kv-cache-effect:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-request/kv-cache-effect:
   en: 87ac92776176ee15
   zh: bb49edf3a68dda07
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-response:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-response:
   en: 957d6665495e5ca5
   zh: 0aa72b2c2dc07167
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-response/what-the-model-sees:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-response/what-the-model-sees:
   en: 36a3d0297d6ca209
   zh: bfc68b8300f61593
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-response/token-effect:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-response/token-effect:
   en: 533309d1f93b89de
   zh: 4cc0b86f05c9be53
-/moonweaveai-dsh-llm-cantilune/model-experience/deepseek-response/kv-cache-effect:
+/moonweaveai-cantilune-llm-cantilune/model-experience/deepseek-response/kv-cache-effect:
   en: ddfbea043596878d
   zh: 4fbf5864a684c053
-/moonweaveai-dsh-llm-cantilune/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-llm-cantilune/known-limitations-and-deferred-work:
   en: ee929232986f282c
   zh: 14e7ed7cdd1df05d
-/moonweaveai-dsh-llm-cantilune/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-llm-cantilune/known-limitations-and-deferred-work/dev-note:
   en: ea1f61bb82d6d909
   zh: 7a667ebe1e6712f4

@@ -1,9 +1,9 @@
 /** Authenticated Remote operations for account UI consumers. */
 import { Context } from '@moonweaveai/cordis'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import { isRunningAccountTask } from '@moonweaveai/dsh-cantilune-account'
-import type {} from '@moonweaveai/dsh-agent'
-import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/dsh-cantilune-account/types'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import { isRunningAccountTask } from '@moonweaveai/cantilune-cantilune-account'
+import type {} from '@moonweaveai/cantilune-agent'
+import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId, ConfigureOAuthClientInput } from '@moonweaveai/cantilune-cantilune-account/types'
 import type { AccountView, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */

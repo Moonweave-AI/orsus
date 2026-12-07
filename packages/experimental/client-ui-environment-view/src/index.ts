@@ -2,17 +2,17 @@
  * Host side of the environment view: the Remote service that streams a Session environment's browser or desktop to
  * the right-sidebar Environment tab and carries the human's input, and the takeover state that pauses the Agent while
  * a human is in control.
- * @module @moonweaveai/dsh-experimental-client-ui-environment-view
+ * @module @moonweaveai/cantilune-experimental-client-ui-environment-view
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
-import type { EnvironmentBinding } from '@moonweaveai/dsh-experimental-environment'
-import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/dsh-typert-protocol'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { WorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
+import type { EnvironmentBinding } from '@moonweaveai/cantilune-experimental-environment'
+import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/cantilune-typert-protocol'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { CdpScreencast } from './cdp.ts'
 import { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
@@ -25,7 +25,7 @@ import type { EnvironmentViewStatus, TakeoverId, TakeoverView, ViewFrame, ViewId
 import { VIEW_SURFACES } from './types.ts'
 import { relayVncOpener, type VncOpener } from './vnc.ts'
 import { leasedDesktopWorld } from './world.ts'
-import type {} from '@moonweaveai/dsh-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
 
 export { Config } from './config.ts'
 export type { ConfigInput } from './config.ts'

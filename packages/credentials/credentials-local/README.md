@@ -3,7 +3,7 @@ description: "The file-backed credentials provider for users and maintainers cho
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-credentials-local
+# @moonweaveai/cantilune-credentials-local
 
 English | [中文](README.zh.md)
 
@@ -34,7 +34,7 @@ Use it as the default local store: the product's base composition loads it, and 
 ### Setting it up
 
 ```yaml
-- name: '@moonweaveai/dsh-credentials-local'
+- name: '@moonweaveai/cantilune-credentials-local'
   config:
     path: /absolute/path/to/.credentials.yaml
 ```
@@ -65,7 +65,7 @@ Save a key with `set`, remove it with `unset`, and check whether a key is config
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
 
 declare const ctx: Context
 

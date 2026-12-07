@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { CredentialKey, CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialKey, CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { AccountDirectory, DirectoryError, type DirectoryStore } from '../src/directory.ts'
 
 function memoryStore(): DirectoryStore & { record: CredentialRecord | undefined } {

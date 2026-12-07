@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { createUserModelPlugin, Config } from '../src/index.ts'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { teardown } from './harness.ts'

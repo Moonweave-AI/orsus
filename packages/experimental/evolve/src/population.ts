@@ -1,10 +1,10 @@
 /**
  * Environment-persisted population store with MAP-Elites niche archiving, multi-island diversity
  * partitioning, lineage tracking, and strict schema validation on load.
- * @module @moonweaveai/dsh-experimental-evolve/population
+ * @module @moonweaveai/cantilune-experimental-evolve/population
  */
 
-import { ClaimId, ContentHash, RunId } from '@moonweaveai/dsh-experimental-evidence'
+import { ClaimId, ContentHash, RunId } from '@moonweaveai/cantilune-experimental-evidence'
 import { z } from 'zod'
 import { EvolveError } from './errors.ts'
 import { CandidateId, EvolutionRunId, NicheKey, nicheKeyOf } from './ids.ts'

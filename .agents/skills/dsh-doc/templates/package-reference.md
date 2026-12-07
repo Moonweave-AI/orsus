@@ -14,7 +14,7 @@ kind: "package-reference"
 ## Skeleton
 
 ```markdown
-# @moonweaveai/dsh-<name>
+# @moonweaveai/cantilune-<name>
 
 English | [中文](README.zh.md)
 

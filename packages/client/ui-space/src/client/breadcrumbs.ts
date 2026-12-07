@@ -1,7 +1,7 @@
 /** The Space panel's hierarchical path, derived from the selected Space, surface and page. */
-import type { Crumb } from '@moonweaveai/dsh-client-ui-layout/client'
-import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type { Crumb } from '@moonweaveai/cantilune-client-ui-layout/client'
+import { createDerivedStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
 import type { SpaceKey } from './locales.ts'
 import type { SpaceScreen } from './store-types.ts'
 import type { SpaceSurface } from './navigation.ts'

@@ -1,10 +1,10 @@
 /**
  * `data` verifier: checks a tabular dataset against a column schema with units, and against lookahead and
  * survivorship bias rules.
- * @module @moonweaveai/dsh-experimental-verify/builtins/data
+ * @module @moonweaveai/cantilune-experimental-verify/builtins/data
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import type { Verdict, Verifier, VerifierRuntime } from '../types.ts'
 import { FindingCollector, deterministicVerdict, relativePath } from './common.ts'

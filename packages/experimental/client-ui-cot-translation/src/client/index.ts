@@ -1,6 +1,6 @@
 /** Browser entry for optional translation of expanded reasoning. */
 import type { Context } from '@moonweaveai/cordis'
-import remote from '@moonweaveai/dsh-experimental-client-ui-cot-translation/remote'
+import remote from '@moonweaveai/cantilune-experimental-client-ui-cot-translation/remote'
 import { mountTranslation } from './mount.ts'
 
 export { inject } from './mount.ts'
@@ -9,7 +9,7 @@ export type { CotTranslationKey } from './locales.ts'
 export type { TranslationBodyInjected, TranslationBodyProps } from './TranslationBody.tsx'
 export type { TranslationFormInjected, TranslationFormState } from './preferences-form.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap { cotTranslation: import('./locales.ts').CotTranslationKey }
 }
 

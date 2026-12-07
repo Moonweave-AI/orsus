@@ -1,12 +1,12 @@
 /**
  * Point-in-time (`asOf`) validation, row filtering, live-endpoint cutoff refusal, and content-addressed
  * evidence hashing shared by every finance market-data adapter.
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/pit
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/pit
  */
 
 import { createHash } from 'node:crypto'
-import { ContentHash } from '@moonweaveai/dsh-experimental-evidence'
-import { isValidIsoDay, latestCalendarDay } from '@moonweaveai/dsh-experimental-research-loop'
+import { ContentHash } from '@moonweaveai/cantilune-experimental-evidence'
+import { isValidIsoDay, latestCalendarDay } from '@moonweaveai/cantilune-experimental-research-loop'
 import type { FinanceAdapterId, FinanceSpec } from '../config.ts'
 import { PackFinanceError } from '../errors.ts'
 import type { FinanceEvidenceSource, PointInTimeAudit } from './types.ts'

@@ -1,6 +1,6 @@
 /**
  * Validated role and duty templates shipped by the algorithms domain pack.
- * @module @moonweaveai/dsh-experimental-pack-algorithms/templates
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/templates
  */
 
 import { AlgorithmsPackError } from './errors.ts'
@@ -119,7 +119,7 @@ export const ALGORITHM_ENGINEER_ROLE: AlgorithmRoleTemplate = validateAlgorithmR
   ],
   skills: ['implement-and-prove-algorithm'],
   duties: ['correctness-audit'],
-  requiredAtoms: ['@moonweaveai/dsh-experimental-verify', '@moonweaveai/dsh-experimental-pack-algorithms'],
+  requiredAtoms: ['@moonweaveai/cantilune-experimental-verify', '@moonweaveai/cantilune-experimental-pack-algorithms'],
   invariants: [
     'Every implementation ships with an executable differential oracle or property test recorded in ctx.evidence.',
     'Shrunk counterexamples are preserved in the edge-case corpus.',
@@ -139,10 +139,10 @@ export const PERFORMANCE_OPTIMIZER_ROLE: AlgorithmRoleTemplate = validateAlgorit
   skills: ['optimize-hot-path-counters', 'implement-and-prove-algorithm'],
   duties: ['hotpath-evolution'],
   requiredAtoms: [
-    '@moonweaveai/dsh-experimental-evolve',
-    '@moonweaveai/dsh-experimental-verify',
-    '@moonweaveai/dsh-experimental-render',
-    '@moonweaveai/dsh-experimental-pack-algorithms',
+    '@moonweaveai/cantilune-experimental-evolve',
+    '@moonweaveai/cantilune-experimental-verify',
+    '@moonweaveai/cantilune-experimental-render',
+    '@moonweaveai/cantilune-experimental-pack-algorithms',
   ],
   invariants: [
     'Ranking always requires positive instructionWeight and peak RSS measurement; wall-clock time alone is refused.',
@@ -162,7 +162,7 @@ export const COMBINATORIAL_MODELER_ROLE: AlgorithmRoleTemplate = validateAlgorit
   ],
   skills: ['model-mip-sat-smt'],
   duties: ['solver-verification'],
-  requiredAtoms: ['@moonweaveai/dsh-experimental-verify', '@moonweaveai/dsh-experimental-pack-algorithms'],
+  requiredAtoms: ['@moonweaveai/cantilune-experimental-verify', '@moonweaveai/cantilune-experimental-pack-algorithms'],
   invariants: [
     'Every solver model passes syntax validation prior to solver execution.',
     'Every claimed feasible or optimal assignment is independently verified against the original problem constraints.',

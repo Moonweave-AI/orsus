@@ -5,60 +5,60 @@
 /:
   en: d2aaa955e01c2679
   zh: 9d264cf8be1536cf
-/moonweaveai-dsh-client-locale:
-  en: 80787b86cd2a81e1
-  zh: bb64ca70356f0f59
-/moonweaveai-dsh-client-locale/summary:
+/moonweaveai-cantilune-client-locale:
+  en: f18cf7782703a631
+  zh: 176974389fecbd3c
+/moonweaveai-cantilune-client-locale/summary:
   en: d8cc5ae25160ca20
   zh: e8fc2b9fb663cdee
-/moonweaveai-dsh-client-locale/table-of-contents:
+/moonweaveai-cantilune-client-locale/table-of-contents:
   en: d152484eb41ac6b4
   zh: bda879a892f240f0
-/moonweaveai-dsh-client-locale/use-this-package:
+/moonweaveai-cantilune-client-locale/use-this-package:
   en: 7fedfbcbc3ad8cea
   zh: e29ba5230e0b9ecb
-/moonweaveai-dsh-client-locale/use-this-package/choosing-a-language:
+/moonweaveai-cantilune-client-locale/use-this-package/choosing-a-language:
   en: ad4c1c30ea520b8e
   zh: cd95ea32c965b964
-/moonweaveai-dsh-client-locale/use-this-package/registering-a-dictionary:
+/moonweaveai-cantilune-client-locale/use-this-package/registering-a-dictionary:
   en: 9b2fcfa8cae8dc4b
   zh: 293012a4d364ef59
-/moonweaveai-dsh-client-locale/use-this-package/resolving-package-text:
+/moonweaveai-cantilune-client-locale/use-this-package/resolving-package-text:
   en: 3b63e84fe0fdf8f4
   zh: e97b5d1b92dff7ec
-/moonweaveai-dsh-client-locale/use-this-package/registering-a-language-pack:
+/moonweaveai-cantilune-client-locale/use-this-package/registering-a-language-pack:
   en: aa4e9c70523339cc
   zh: 3359eddc4e9ef15e
-/moonweaveai-dsh-client-locale/use-this-package/what-the-host-half-does:
+/moonweaveai-cantilune-client-locale/use-this-package/what-the-host-half-does:
   en: 784035ca4b4838b8
   zh: 4a258795f408528f
-/moonweaveai-dsh-client-locale/understand-the-implementation:
+/moonweaveai-cantilune-client-locale/understand-the-implementation:
   en: 288d8db39f9acfc5
   zh: d65cf2ffae8ad35c
-/moonweaveai-dsh-client-locale/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-client-locale/understand-the-implementation/design-concept:
   en: c2e0ab8bb6bcb26a
   zh: 508dec4db2c0fde6
-/moonweaveai-dsh-client-locale/understand-the-implementation/preference-resolution:
+/moonweaveai-cantilune-client-locale/understand-the-implementation/preference-resolution:
   en: d602d957654641c6
   zh: 2db822b746a6471d
-/moonweaveai-dsh-client-locale/understand-the-implementation/dictionary-lookup:
+/moonweaveai-cantilune-client-locale/understand-the-implementation/dictionary-lookup:
   en: f8dcc4035830e738
   zh: 8452ac63ee148c61
-/moonweaveai-dsh-client-locale/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-locale/understand-the-implementation/source-map:
   en: a382e032c06ced3f
   zh: 419cb5f60b075388
-/moonweaveai-dsh-client-locale/further-exploration:
+/moonweaveai-cantilune-client-locale/further-exploration:
   en: f73d411c9e90dead
   zh: 8dd05f13e081af88
-/moonweaveai-dsh-client-locale/model-experience:
+/moonweaveai-cantilune-client-locale/model-experience:
   en: 209321ba2d2e6710
   zh: 21deb6c973f69b66
-/moonweaveai-dsh-client-locale/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-locale/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-locale/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-locale/known-limitations-and-deferred-work:
   en: 500ede048ef44c6a
   zh: f741fae55b29a627
-/moonweaveai-dsh-client-locale/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-locale/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

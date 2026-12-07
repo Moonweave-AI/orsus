@@ -1,9 +1,9 @@
 /** Read-only Markdown viewer for logged plans and temporary review documents. */
 import { useMemo } from 'react'
-import { FileTypeIcon, MarkdownText, StatusChip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type {} from '@moonweaveai/dsh-client-ui-user-questions/client'
+import { FileTypeIcon, MarkdownText, StatusChip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type {} from '@moonweaveai/cantilune-client-ui-user-questions/client'
 import type {} from './plan-resource.ts'
 import { isReviewPreviewAddress } from './review-preview.ts'
 import { parsePlanAddress } from './plan.ts'

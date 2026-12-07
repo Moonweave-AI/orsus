@@ -1,4 +1,4 @@
-import type { SessionFormatArtifact } from '@moonweaveai/dsh-session-format'
+import type { SessionFormatArtifact } from '@moonweaveai/cantilune-session-format'
 import { RELEASED_V0_EVENT_DISPOSITIONS } from '../dispositions.ts'
 import { assertReleasedArtifactRelationships } from '../relationships.ts'
 import {

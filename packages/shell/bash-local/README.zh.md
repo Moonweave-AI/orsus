@@ -3,7 +3,7 @@ description: "面向部署方与维护者的默认 POSIX Bash 执行器说明，
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-bash-local
+# @moonweaveai/cantilune-bash-local
 
 [English](README.md) | 中文
 
@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ```yaml
 - id: bash
-  name: '@moonweaveai/dsh-bash-local'
+  name: '@moonweaveai/cantilune-bash-local'
   config:
     cwd: /path/to/workspace
     timeoutMs: 120000

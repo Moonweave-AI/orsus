@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-command-compact",
+  "name": "@moonweaveai/cantilune-command-compact",
   "description": "Human-facing slash command for explicit session compaction",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,18 +29,18 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

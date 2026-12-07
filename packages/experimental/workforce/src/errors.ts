@@ -1,6 +1,6 @@
 /**
  * Base of the typed failures raised by Workforce enforcement.
- * @module @moonweaveai/dsh-experimental-workforce/errors
+ * @module @moonweaveai/cantilune-experimental-workforce/errors
  */
 
 /** Base of every typed Workforce failure. Switch on `code`. */

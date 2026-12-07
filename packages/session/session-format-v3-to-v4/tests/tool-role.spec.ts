@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '@moonweaveai/dsh-session-format'
-import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '@moonweaveai/dsh-session-format'
-import { createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '@moonweaveai/cantilune-session-format'
+import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '@moonweaveai/cantilune-session-format'
+import { createToolResultMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
 import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec, restoreReleasedV4Artifact, sessionFormatV3ToV4 } from '../src/index.ts'
 import { assertV4ToolResultMessage, liftToolResult } from '../src/tool-role.ts'
 

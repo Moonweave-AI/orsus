@@ -1,8 +1,8 @@
 /** Adapt a relative workspace read without changing its Session or Host path authority. */
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
 import type { DocumentFileBytes } from '../rpc.ts'
 import type { ReadHtmlRelative } from './pack.ts'
-import { sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
+import { sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
 import { hostFileOf } from '../rpc.ts'
 
 /**

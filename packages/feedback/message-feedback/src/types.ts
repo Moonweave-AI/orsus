@@ -2,13 +2,13 @@
  * Public request, value, and failure vocabulary for per-message feedback.
  * This module contains types only so generated Remote clients can consume it
  * without importing Host runtime code.
- * @module @moonweaveai/dsh-message-feedback/types
+ * @module @moonweaveai/cantilune-message-feedback/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { FeedbackCategory } from '@moonweaveai/dsh-command-feedback/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { FeedbackCategory } from '@moonweaveai/cantilune-command-feedback/types'
 
 /** Opaque compare-and-set token for one exact feedback item revision. */
 export type MessageFeedbackVersion = Branded<'MessageFeedbackVersion'>
@@ -50,7 +50,7 @@ export interface MessageFeedbackDelete {
   readonly messageId: MessageId
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /** Log-only human feedback; never enters model history. */
     'feedback/message-put': MessageFeedbackPut

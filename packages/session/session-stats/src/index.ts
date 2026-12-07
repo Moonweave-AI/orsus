@@ -6,7 +6,7 @@
  * compaction cannot change. The plugin owns only the fold; delivery is the
  * seam's.
  *
- * @module @moonweaveai/dsh-session-stats
+ * @module @moonweaveai/cantilune-session-stats
  */
 
 import type { Context } from '@moonweaveai/cordis'

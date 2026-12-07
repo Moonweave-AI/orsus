@@ -17,6 +17,6 @@ description: "项目任务与验收执行改用原生子智能体提供者，不
 
 后台项目派发现在需要可调用模型的项目协调会话登记执行方式。若默认的 120000 毫秒不适合部署模型，可在 Space Controller 中配置 `dispatchDecisionTimeoutMs`。决定缺失会阻塞项目，不再回退到 `spawn`。已保留的原生祖先会在配置的深度与活跃数量限制内，通过原所有者自动恢复。
 
-1. 自定义 `cordis.yml` 应挂载 `@moonweaveai/dsh-subagent`、设置 `providerName: spawn` 的 `@moonweaveai/dsh-subagent-spawn-in-process`，以及提供分支功能时设置 `providerName: fork` 的 `@moonweaveai/dsh-subagent-fork-in-process`。保留现有委派限制与权限配置。
+1. 自定义 `cordis.yml` 应挂载 `@moonweaveai/cantilune-subagent`、设置 `providerName: spawn` 的 `@moonweaveai/cantilune-subagent-spawn-in-process`，以及提供分支功能时设置 `providerName: fork` 的 `@moonweaveai/cantilune-subagent-fork-in-process`。保留现有委派限制与权限配置。
 2. 通过现有原生子智能体 API 接续原生子会话。普通 Session 的提示词和恢复 API 会拒绝子会话归属，不要修改 Session 头来绕过检查。
 3. 派发任务，检查原生父子关系与项目历史，并接续同一个子智能体。重复派发同一次尝试必须返回保留的身份。创建结果不确定时应检查该身份，而不是启动替代对话。

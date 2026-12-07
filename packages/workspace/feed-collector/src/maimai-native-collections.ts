@@ -1,6 +1,6 @@
 /** First native Maimai pages and exact article, discussion and posting identities from publisher Hermes card consumers. */
 import { z } from 'zod'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { FeedAccountError } from './account-errors.ts'
 import type { MaimaiNativeCollection } from './maimai-native-protocol.ts'
 import type { ParsedFeedItem } from './types.ts'

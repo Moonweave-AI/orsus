@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
-import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { RUN_CODE_NAME, defineContentToolFixture } from '@moonweaveai/dsh-tools'
-import { Session, SessionId, type SessionEvent, type UserMessage } from '@moonweaveai/dsh-session'
-import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/dsh-agent'
-import { createScope } from '@moonweaveai/dsh-scope'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { RUN_CODE_NAME, defineContentToolFixture } from '@moonweaveai/cantilune-tools'
+import { Session, SessionId, type SessionEvent, type UserMessage } from '@moonweaveai/cantilune-session'
+import AgentRegistry, { agentEvents, type Agent } from '@moonweaveai/cantilune-agent'
+import { createScope } from '@moonweaveai/cantilune-scope'
 import UserQuestionService, {
   UserQuestionError, type AskUserQuestionAnswer, type AskUserQuestionRequest,
-} from '@moonweaveai/dsh-user-questions'
-import CommandRuntime from '@moonweaveai/dsh-commands'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult } from '@moonweaveai/dsh-ptc-runtime'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
+} from '@moonweaveai/cantilune-user-questions'
+import CommandRuntime from '@moonweaveai/cantilune-commands'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult } from '@moonweaveai/cantilune-ptc-runtime'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
 import PlanModeController, { EXIT_PLAN_MODE, planProjectionDefinition, resolveConfig } from '../src/index.ts'
 import type { PlanModeConfig } from '../src/index.ts'
 import type { PlanUnitState } from '../src/types.ts'
@@ -510,7 +510,7 @@ describe('the soft layer', () => {
     // Minimal scriptable runtime: the SDK section resolves ctx.ptcRuntime at
     // assembly time (the ptc.spec fake's shape).
     class FakeRuntime extends PtcRuntime {
-      resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+      resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
       readonly language = 'typescript'
       readonly isolation = 'fake'
@@ -534,7 +534,7 @@ describe('the soft layer', () => {
 
   it('keeps the PTC mode SDK byte-identical across mode switches', async () => {
     class FakeRuntime extends PtcRuntime {
-      resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+      resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
       readonly language = 'typescript'
       readonly isolation = 'fake'
@@ -603,7 +603,7 @@ describe('/plan', () => {
     const plainSteer = vi.fn()
     ;(plainAgent as unknown as { steer: typeof plainSteer }).steer = plainSteer
     expect(ctx.commands.list(plainAgent)).toEqual([
-      { definitionId: '@moonweaveai/dsh-plan-mode', name: 'plan', description: 'Enter or leave plan mode', input: { hint: '[off|message]', attachments: true } },
+      { definitionId: '@moonweaveai/cantilune-plan-mode', name: 'plan', description: 'Enter or leave plan mode', input: { hint: '[off|message]', attachments: true } },
     ])
 
     const signal = new AbortController().signal
@@ -909,7 +909,7 @@ describe('exit_plan_mode', () => {
   it('carries the exact plan through a PTC mode review and logs the nested dispatch', async () => {
     const plan = '# PTC mode plan\n\nUse the existing seam.'
     class ExitRuntime extends PtcRuntime {
-      resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+      resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
       readonly language = 'typescript'
       readonly isolation = 'fake'

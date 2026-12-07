@@ -2,9 +2,9 @@
 /** Exact-change cards in the inline approval bar and the Inbox approval card. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { en as approvalEn } from '@moonweaveai/dsh-client-ui-approval/src/client/locales.ts'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { en as approvalEn } from '@moonweaveai/cantilune-client-ui-approval/src/client/locales.ts'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import type { InboxEntity } from '../src/kinds.ts'
 import { ApprovalCard } from '../src/inbox/ApprovalCard.tsx'
 import { en as inboxEn } from '../src/inbox/locales.ts'

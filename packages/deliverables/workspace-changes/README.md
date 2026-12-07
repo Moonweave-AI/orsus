@@ -3,7 +3,7 @@ description: "Summarize each top-level turn's changed files from git working-tre
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-workspace-changes
+# @moonweaveai/cantilune-workspace-changes
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This plugin summarizes which files each top-level turn changed, with per-file li
 The shipped Web bundle mounts this plugin. Mount it in any composition with the `subprocess` capability and a git executable on the Host:
 
 ```yaml
-- name: '@moonweaveai/dsh-workspace-changes'
+- name: '@moonweaveai/cantilune-workspace-changes'
   config:
     maxFiles: 500
 ```

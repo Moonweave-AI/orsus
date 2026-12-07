@@ -1,6 +1,6 @@
 /**
  * Request resolution: validates a {@link RenderRequest} against a kind's command lines and limits and fills every omitted option.
- * @module @moonweaveai/dsh-experimental-render/request
+ * @module @moonweaveai/cantilune-experimental-render/request
  */
 
 import { createHash } from 'node:crypto'

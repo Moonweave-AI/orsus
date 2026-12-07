@@ -4,7 +4,7 @@
  * JSON object per line (`id`, `discipline`, `instruction`, `evaluation`). `evaluation` checks the output of the
  * program of the agent against the success criteria of the task. License: CC-BY-4.0 for the tasks as stated by
  * the dataset card. No data ships in this package.
- * @module @moonweaveai/dsh-experimental-bench/suites/scienceagentbench
+ * @module @moonweaveai/cantilune-experimental-bench/suites/scienceagentbench
  */
 
 import { z } from 'zod'

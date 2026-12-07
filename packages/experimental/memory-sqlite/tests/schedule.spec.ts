@@ -1,6 +1,6 @@
 /** Cron occurrence lookup and the cron timer. */
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
 import { systemClock, type MemoryClock } from '../src/index.ts'
 import { ConsolidationSchedule, nextOccurrence } from '../src/schedule.ts'
 import { FakeClock, day, deferred } from './support.ts'

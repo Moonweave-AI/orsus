@@ -2,13 +2,13 @@
  * The Peer: one party admitted to this Host. Its creator fixes the principal
  * it speaks for and owns its lifetime; Gateway hands it to each Remote call as
  * `invocation.peer`.
- * @module @moonweaveai/dsh-client-connection/src/peer
+ * @module @moonweaveai/cantilune-client-connection/src/peer
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
-import { restrictPeerToUnary, type PeerId, type PeerScope, type Principal } from '@moonweaveai/dsh-typert-protocol'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
+import { restrictPeerToUnary, type PeerId, type PeerScope, type Principal } from '@moonweaveai/cantilune-typert-protocol'
 import type { PeerOptions } from './rpc.ts'
 
 export type { PeerOptions } from './rpc.ts'

@@ -1,5 +1,5 @@
 /** Locale-owned copy for experimental voice input. */
-import type {} from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-slots'
 /** Dictionary namespace for every voice control. */
 export const NS = 'voice-input'
 
@@ -208,7 +208,7 @@ export const en: Record<VoiceKey, string> = {
   tooLarge: 'The recording exceeds the service limit. Try a shorter recording.',
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Experimental microphone and transcription controls. */
     'voice-input': VoiceKey

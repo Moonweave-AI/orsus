@@ -1,6 +1,6 @@
 /**
  * PubMed adapter: NCBI E-utilities `esearch` plus `esummary` for search, `esummary` for lookup by PMID.
- * @module @moonweaveai/dsh-experimental-scholar/sources/pubmed
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/pubmed
  */
 
 import { z } from 'zod'

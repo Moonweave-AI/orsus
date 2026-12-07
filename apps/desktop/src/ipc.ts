@@ -1,9 +1,9 @@
 /** Typed preload operations exposed only by the Electron shell. */
 
-import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@moonweaveai/dsh-client-shortcuts/protocol'
+import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@moonweaveai/cantilune-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
-import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
-import type { DesktopBrowserBridge } from '@moonweaveai/dsh-client-ui-sidebar-browser/types'
+import type { DesktopFeedBridge } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { DesktopBrowserBridge } from '@moonweaveai/cantilune-client-ui-sidebar-browser/types'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
@@ -100,7 +100,7 @@ export interface DshDesktopProductApi {
 }
 
 /** Scheme of Desktop-owned application documents. */
-export const SCHEME = 'dsh-app'
+export const SCHEME = 'cantilune-app'
 
 /**
  * Reject IPC outside the allowed Desktop document origins.

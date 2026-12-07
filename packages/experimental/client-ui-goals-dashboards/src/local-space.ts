@@ -1,7 +1,7 @@
 /** Host authorization of the organization pages associated with a local Space. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { isLoopbackOnlyHost } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import { isLoopbackOnlyHost } from '@moonweaveai/cantilune-experimental-space-peer-auth'
 
 const SCOPE_EVENTS = new Set(['local-organization-bound', 'member', 'member-role', 'space-restored'])
 
@@ -35,7 +35,7 @@ export async function bindLocalSpace(ctx: Context, mount: (ctx: Context, spaceId
   }).await()
 }
 
-export { LOCAL_SPACE } from '@moonweaveai/dsh-experimental-space-peer-auth'
+export { LOCAL_SPACE } from '@moonweaveai/cantilune-experimental-space-peer-auth'
 
 /** Host-only policy applied to the controllers mounted by an automatic Space binding. */
 export interface LocalPageScope {

@@ -1,5 +1,5 @@
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type { FileUploadValue } from '../types.ts'
 
 /** Browser request body accepted by the background file-upload service. */

@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 const MAX_NAME_LENGTH = 32
 /** Version every experimental package carries until the next release bump. */
-const PACKAGE_VERSION = '0.2.1-rc.2'
+const PACKAGE_VERSION = '0.3.0-beta.1'
 /** Package files beyond the entry bundle and declarations; `check-workspace-constraints` lists them per package. */
 const PACK_PUBLISHED_FILES: readonly string[] = ['lib/suite.js', 'cordis.patch.yml', 'eval', 'image', 'pixi.toml', 'skills']
 /** Placeholder pin; the pack image has no digest until `images/build.sh` publishes it. */
@@ -48,7 +48,7 @@ export function packNameProblem(name: string): string | undefined {
  * @returns file contents keyed by package-relative path.
  */
 export function packFiles(name: string): Readonly<Record<string, string>> {
-  const pkg = `@moonweaveai/dsh-experimental-pack-${name}`
+  const pkg = `@moonweaveai/cantilune-experimental-pack-${name}`
   const dir = `packages/experimental/pack-${name}`
   const description = `Domain pack ${name}: a declarative bundle of a Cordis patch, an environment image layer, skills, and an evaluation set that runs through bench`
   const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
@@ -71,11 +71,11 @@ export function packFiles(name: string): Readonly<Record<string, string>> {
       },
       files: ['lib/index.js', ...PACK_PUBLISHED_FILES, 'lib/types/**/*.d.ts'],
       license: 'MIT',
-      dependencies: { '@moonweaveai/dsh-experimental-bench': 'workspace:*' },
-      peerDependencies: { '@moonweaveai/cordis': 'workspace:~', '@moonweaveai/dsh-experimental-environment': 'workspace:*' },
+      dependencies: { '@moonweaveai/cantilune-experimental-bench': 'workspace:*' },
+      peerDependencies: { '@moonweaveai/cordis': 'workspace:~', '@moonweaveai/cantilune-experimental-environment': 'workspace:*' },
       devDependencies: {
         '@moonweaveai/cordis': 'workspace:~',
-        '@moonweaveai/dsh-experimental-environment': 'workspace:*',
+        '@moonweaveai/cantilune-experimental-environment': 'workspace:*',
         tsdown: '^0.15.0',
         typescript: '^5.8.2',
       },
@@ -132,7 +132,7 @@ export const packName = '${name}'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { exactAnswerGrade, type BenchTask, type PackEvalManifest, type PackSuite } from '@moonweaveai/dsh-experimental-bench'
+import { exactAnswerGrade, type BenchTask, type PackEvalManifest, type PackSuite } from '@moonweaveai/cantilune-experimental-bench'
 
 const MANIFEST_URL = new URL('../eval/manifest.json', import.meta.url)
 
@@ -263,7 +263,7 @@ export function scaffoldPack(options: { readonly root: string; readonly name: st
  * @throws Error when an anchor line is missing or the pack is registered already; no file changes then.
  */
 export function registerPack(options: { readonly root: string; readonly name: string }): void {
-  const alias = `@moonweaveai/dsh-experimental-pack-${options.name}`
+  const alias = `@moonweaveai/cantilune-experimental-pack-${options.name}`
   const directory = `./packages/experimental/pack-${options.name}`
   const basePath = join(options.root, 'tsconfig.base.json')
   const hostPath = join(options.root, 'tsconfig.host.json')
@@ -271,12 +271,12 @@ export function registerPack(options: { readonly root: string; readonly name: st
   const host = readFileSync(hostPath, 'utf8').split('\n')
   const constraintsPath = join(options.root, 'scripts/check-workspace-constraints.ts')
   const constraints = readFileSync(constraintsPath, 'utf8').split('\n')
-  const extrasAnchor = constraints.findIndex(line => line.includes("'@moonweaveai/dsh-experimental-ptc-runtime-python': ['py/**/*.py'],"))
+  const extrasAnchor = constraints.findIndex(line => line.includes("'@moonweaveai/cantilune-experimental-ptc-runtime-python': ['py/**/*.py'],"))
   if (extrasAnchor < 0) throw new Error('gen-pack: check-workspace-constraints.ts has no packageFileExtras anchor to insert after.')
   if (base.some(line => line.includes(`"${alias}"`))) throw new Error(`gen-pack: ${alias} is in tsconfig.base.json already.`)
   const marker = base.findIndex(line => line.includes('// BEGIN generated package aliases'))
   let anchor = -1
-  for (let index = 0; index < marker; index += 1) if (base[index]?.includes('"@moonweaveai/dsh-experimental-')) anchor = index
+  for (let index = 0; index < marker; index += 1) if (base[index]?.includes('"@moonweaveai/cantilune-experimental-')) anchor = index
   if (anchor < 0) throw new Error('gen-pack: tsconfig.base.json has no hand-written experimental alias to insert after.')
   const last = host.findLastIndex(line => line.trim().startsWith('{ "path":'))
   if (last < 0 || host[last]?.trim().endsWith(',')) throw new Error('gen-pack: tsconfig.host.json has no final project reference to append after.')
@@ -321,7 +321,7 @@ Domain pack ${name}: a declarative bundle with a Cordis patch, an environment im
 
 ### When to choose it
 
-Choose this pack for agents that work in the ${name} domain. Add \`cordis.patch.yml\` to the agent's profile and list \`${pkg}/suite\` in the \`suites\` of \`@moonweaveai/dsh-experimental-bench\` to measure it.
+Choose this pack for agents that work in the ${name} domain. Add \`cordis.patch.yml\` to the agent's profile and list \`${pkg}/suite\` in the \`suites\` of \`@moonweaveai/cantilune-experimental-bench\` to measure it.
 
 ### Capability table
 
@@ -422,7 +422,7 @@ kind: "package-reference"
 
 ### 何时选用
 
-适用于在 ${name} 领域工作的智能体。把 \`cordis.patch.yml\` 加入智能体的配置，并在 \`@moonweaveai/dsh-experimental-bench\` 的 \`suites\` 中列出 \`${pkg}/suite\` 来度量它。
+适用于在 ${name} 领域工作的智能体。把 \`cordis.patch.yml\` 加入智能体的配置，并在 \`@moonweaveai/cantilune-experimental-bench\` 的 \`suites\` 中列出 \`${pkg}/suite\` 来度量它。
 
 ### 能力表
 

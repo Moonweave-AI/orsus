@@ -1,12 +1,12 @@
 /**
  * Read-only activity projection of agents: what each is doing now, shared by Messages, Org, and Space assignee rings.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-activity
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/agent-activity
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type { ResidentView } from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-space'
 import type { AgentActivity, AgentActivityTask, AgentStatus } from './types.ts'
 
 /** Space run phases in which the agent is doing the task. */

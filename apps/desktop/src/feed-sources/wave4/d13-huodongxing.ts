@@ -1,6 +1,6 @@
 /** Activities published by an organizer the connected 活动行 account follows. */
 import { defineFeedSource, FeedAuthRequiredError, type FeedCommand, type FeedPageActor, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 
 const ORIGIN = 'https://www.huodongxing.com'
 const DIRECTORY = `${ORIGIN}/organizers`

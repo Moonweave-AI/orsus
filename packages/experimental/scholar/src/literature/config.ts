@@ -1,10 +1,10 @@
 /**
  * Deployment configuration of the literature funnel and its resolution into a validated spec.
- * @module @moonweaveai/dsh-experimental-scholar/literature/config
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/config
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import z from '@moonweaveai/schemastery'
 import { watchIdOf, campaignRef } from './ids.ts'
 import type { ExtractionRoute, WatchRequest, WatchSpec } from './types.ts'

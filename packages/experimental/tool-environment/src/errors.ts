@@ -1,11 +1,11 @@
 /**
  * Failures of the `environment` tool. Every message that reaches the model is fixed text; provider, egress, and
  * placement error text is private to the Host. Takeover diagnostics may include credentials and are omitted.
- * @module @moonweaveai/dsh-experimental-tool-environment/errors
+ * @module @moonweaveai/cantilune-experimental-tool-environment/errors
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { EnvironmentError, type EnvironmentErrorCode } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError, type EnvironmentErrorCode } from '@moonweaveai/cantilune-experimental-environment'
 
 /** A failure whose message is written by this package and is safe to show the model. */
 export class EnvironmentToolError extends Error {

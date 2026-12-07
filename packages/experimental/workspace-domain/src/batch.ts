@@ -1,11 +1,11 @@
 /**
  * Atomic DAG batch execution engine (`workspace_batch`) with `$ops.<stepId>.<path>` template substitution,
  * reverse-order compensating rollback on failure, and composite `workspace.batch-inverse` undo support.
- * @module @moonweaveai/dsh-experimental-workspace-domain/batch
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/batch
  */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { storedInverseSchema, type StoredInverse } from './schema.ts'
 import type { ActFailure, ActResult, BatchActResult, BatchOperationInput, EntityPatch, WorkspaceActor } from './types.ts'
 import { ActivityId } from './types.ts'

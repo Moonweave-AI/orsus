@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-log-cantilune",
+  "name": "@moonweaveai/cantilune-session-log-cantilune",
   "description": "Incremental lossless session-log request extension for the official Cantilune LLM API",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,27 +34,27 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-command-feedback": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune-api-key": "workspace:*",
-    "@moonweaveai/dsh-llm-mock-server": "workspace:*",
-    "@moonweaveai/dsh-message-feedback": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-persistence-jsonl": "workspace:*"
+    "@moonweaveai/cantilune-command-feedback": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune-api-key": "workspace:*",
+    "@moonweaveai/cantilune-llm-mock-server": "workspace:*",
+    "@moonweaveai/cantilune-message-feedback": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-persistence-jsonl": "workspace:*"
   }
 }

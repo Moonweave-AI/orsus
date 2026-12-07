@@ -1,5 +1,5 @@
 /** ModelScope's authenticated Follow tab from the mobile community client. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const modelscope = 'https://modelscope.cn'

@@ -10,9 +10,9 @@ import {
   type ReplayEnvelope,
   type StreamChunk,
   type TokenUsage,
-} from '@moonweaveai/dsh-llm'
-import type { AssistantStreamFrame } from '@moonweaveai/dsh-agent'
-import type { SessionEventMap, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-llm'
+import type { AssistantStreamFrame } from '@moonweaveai/cantilune-agent'
+import type { SessionEventMap, SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
 
 /** Folds one model attempt into one compact stream plus ordered transient frames. */
 export class AssistantStreamAttempt {

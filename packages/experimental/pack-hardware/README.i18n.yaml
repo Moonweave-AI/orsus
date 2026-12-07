@@ -5,66 +5,66 @@
 /:
   en: 8d914ef8a778e057
   zh: 81de4b6138efca8e
-/moonweaveai-dsh-experimental-pack-hardware:
-  en: 9e161e5fd1786f57
-  zh: 01c7187cfce5ba5f
-/moonweaveai-dsh-experimental-pack-hardware/summary:
+/moonweaveai-cantilune-experimental-pack-hardware:
+  en: 5bf13b03d36781cd
+  zh: 469378411a26aa3f
+/moonweaveai-cantilune-experimental-pack-hardware/summary:
   en: 2ae19af070769db3
   zh: 6479b3732e768ced
-/moonweaveai-dsh-experimental-pack-hardware/table-of-contents:
+/moonweaveai-cantilune-experimental-pack-hardware/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-pack-hardware/use-this-package:
+/moonweaveai-cantilune-experimental-pack-hardware/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-pack-hardware/use-this-package/when-to-choose-it:
-  en: 89033e5137902eaa
-  zh: 6afa9abbc134a1ef
-/moonweaveai-dsh-experimental-pack-hardware/use-this-package/capability-table:
-  en: 728b6e9eca5939f9
-  zh: 6d027cdac9c24d45
-/moonweaveai-dsh-experimental-pack-hardware/use-this-package/configuration:
+/moonweaveai-cantilune-experimental-pack-hardware/use-this-package/when-to-choose-it:
+  en: 95129c8c8735d9bb
+  zh: f2e716ffa5ba0327
+/moonweaveai-cantilune-experimental-pack-hardware/use-this-package/capability-table:
+  en: feb54eb7061d5ef6
+  zh: 856826251621b2a2
+/moonweaveai-cantilune-experimental-pack-hardware/use-this-package/configuration:
   en: 4fdf29a404b7734e
   zh: 4868a0163bb1dd46
-/moonweaveai-dsh-experimental-pack-hardware/use-this-package/latest-evaluation-results:
+/moonweaveai-cantilune-experimental-pack-hardware/use-this-package/latest-evaluation-results:
   en: 004ce473de68383a
   zh: 5010cf36dc22ee6c
-/moonweaveai-dsh-experimental-pack-hardware/understand-the-implementation:
+/moonweaveai-cantilune-experimental-pack-hardware/understand-the-implementation:
   en: f9b540ba3b901f01
   zh: a720299f1f5e7149
-/moonweaveai-dsh-experimental-pack-hardware/further-exploration:
+/moonweaveai-cantilune-experimental-pack-hardware/further-exploration:
   en: b4314de428bc6b71
   zh: b0903c8aca10d741
-/moonweaveai-dsh-experimental-pack-hardware/model-experience:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/waveform-mcp-tools:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/waveform-mcp-tools:
   en: 90cc32453a914ef6
   zh: 75f89a1b96594df7
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/waveform-mcp-tools/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/waveform-mcp-tools/what-the-model-sees:
   en: 632ea92fc873a890
   zh: a74ea01cafd6bb87
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/waveform-mcp-tools/token-effect:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/waveform-mcp-tools/token-effect:
   en: 60202783646805c1
   zh: 450137db4b1e48c7
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/waveform-mcp-tools/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/waveform-mcp-tools/kv-cache-effect:
   en: 00e1b2bf589237e5
   zh: f9fddec180270d3c
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/bundled-hardware-skills:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/bundled-hardware-skills:
   en: 5a1913fd3e0430fd
   zh: d34d60962aa4efbb
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/bundled-hardware-skills/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/bundled-hardware-skills/what-the-model-sees:
   en: bbe2da4741aa5916
   zh: 493e42e69259ad8e
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/bundled-hardware-skills/token-effect:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/bundled-hardware-skills/token-effect:
   en: 1eee1b3b80c272a0
   zh: 91a70f9afe23cc70
-/moonweaveai-dsh-experimental-pack-hardware/model-experience/bundled-hardware-skills/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-hardware/model-experience/bundled-hardware-skills/kv-cache-effect:
   en: b1c905f829244812
   zh: dd9168e157cc9382
-/moonweaveai-dsh-experimental-pack-hardware/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-pack-hardware/known-limitations-and-deferred-work:
   en: 497e7989caab3b79
   zh: b17a3957b7b6ce52
-/moonweaveai-dsh-experimental-pack-hardware/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-pack-hardware/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

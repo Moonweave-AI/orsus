@@ -3,7 +3,7 @@ description: "In-process spawn subagent backend for users and maintainers choosi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent-spawn-in-process
+# @moonweaveai/cantilune-subagent-spawn-in-process
 
 English | [中文](README.zh.md)
 
@@ -36,9 +36,9 @@ Choose the spawn backend when the child needs no parent conversation and running
 Load the subagent service and this backend, then configure one delegation tool per target. This is the smallest composition that exposes a `subagent` tool backed by spawn:
 
 ```yaml
-- name: '@moonweaveai/dsh-subagent'
-- name: '@moonweaveai/dsh-subagent-spawn-in-process'
-- name: '@moonweaveai/dsh-tool-subagent'
+- name: '@moonweaveai/cantilune-subagent'
+- name: '@moonweaveai/cantilune-subagent-spawn-in-process'
+- name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: spawn
 ```

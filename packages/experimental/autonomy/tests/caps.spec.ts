@@ -1,13 +1,13 @@
 /** Persistent level 1 caps: binding recheck, admission effect, editor-only release, and restart. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { ToolExecutionToken } from '@moonweaveai/dsh-tools'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { CharterApprovalRejected } from '@moonweaveai/dsh-experimental-resident'
-import type { ApprovalRef, ResidentToolGuard } from '@moonweaveai/dsh-experimental-resident'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { ToolExecutionToken } from '@moonweaveai/cantilune-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { CharterApprovalRejected } from '@moonweaveai/cantilune-experimental-resident'
+import type { ApprovalRef, ResidentToolGuard } from '@moonweaveai/cantilune-experimental-resident'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import {
   AutonomyCaps, AutonomyCapsClosed, AutonomyCapStale, AutonomyDraftId, AutonomyNotCapped, autonomyCapDomainSpec, type AutonomyActionRecord,
 } from '../src/index.ts'

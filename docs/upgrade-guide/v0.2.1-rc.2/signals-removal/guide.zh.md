@@ -9,7 +9,7 @@ description: "实验性信号包、其页面与 Remote 方法，以及创建信�
 
 ## 变更
 
-`@moonweaveai/dsh-experimental-signals` 连同 `ctx.signals` 和 `ctx.replans` 一起移除，因此引用它的配置行无法加载。组织系统组合包不再挂载它。现在没有任何组件接收信号、把信号路由给监视职责，或提交重新规划提案。
+`@moonweaveai/cantilune-experimental-signals` 连同 `ctx.signals` 和 `ctx.replans` 一起移除，因此引用它的配置行无法加载。组织系统组合包不再挂载它。现在没有任何组件接收信号、把信号路由给监视职责，或提交重新规划提案。
 
 Web 信号雷达及其 `signalsPage/*` Remote 方法、首页的信号指标和区块、仪表盘实时指标中的信号项，以及目标页的信号风险计数均已移除。目标与仪表盘插件忽略遗留的 `signals` 或 `storySampleLimit` 键。
 
@@ -23,7 +23,7 @@ Web 编辑器不再创建 `signal` 自动化触发器。含有此触发器的已
 
 ## 迁移
 
-1. 删除所有引用 `@moonweaveai/dsh-experimental-signals` 的 `cordis.yml`、patch 或 overlay 行。从目标与仪表盘插件行中删除 `signals` 和 `storySampleLimit` 键。本地配置只需 `spaceId: $local`。
+1. 删除所有引用 `@moonweaveai/cantilune-experimental-signals` 的 `cordis.yml`、patch 或 overlay 行。从目标与仪表盘插件行中删除 `signals` 和 `storySampleLimit` 键。本地配置只需 `spaceId: $local`。
 2. 删除使用 `ctx.signals`、`ctx.replans`、该包导出或 `signalsPage/*` 的代码。
 3. 替换或删除等待信号的自动化规则和职责触发器。
 4. 如需保留记录，请备份 Host 存储后端中的这四个存储域。是否删除由你自行决定。

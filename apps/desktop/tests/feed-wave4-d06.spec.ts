@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { runInNewContext } from 'node:vm'
 import type { IPage } from '@jackwener/opencli/types'
-import { FeedCollection } from '@moonweaveai/dsh-feed-collector/collection'
+import { FeedCollection } from '@moonweaveai/cantilune-feed-collector/collection'
 import { openCliFeedDescriptors, readOpenCliFeed, runFeedCommand } from '../src/feed-adapters.ts'
 import { FeedAuthRequiredError, type FeedCommand } from '../src/feed-descriptor.ts'
 import { wave4D06Feeds } from '../src/feed-sources/wave4/d06.ts'

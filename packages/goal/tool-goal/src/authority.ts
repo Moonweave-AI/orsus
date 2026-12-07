@@ -1,12 +1,12 @@
 /** Execution-time authority checks for the model-facing goal tools. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { GoalView } from '@moonweaveai/dsh-goal'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import type { SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-session-projection'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { GoalView } from '@moonweaveai/cantilune-goal'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-session-projection'
 
 /** The calling agent plus the immutable event cut and open-turn start seq used for authority checks. */
 export interface GoalToolExecution {

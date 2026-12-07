@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import WebRuntime from '@moonweaveai/dsh-web'
+import WebRuntime from '@moonweaveai/cantilune-web'
 import {
   PerplexitySearchProvider,
   PERPLEXITY_PROVIDER_ID,
-} from '@moonweaveai/dsh-web-search-perplexity'
-import * as perplexityPlugin from '@moonweaveai/dsh-web-search-perplexity'
+} from '@moonweaveai/cantilune-web-search-perplexity'
+import * as perplexityPlugin from '@moonweaveai/cantilune-web-search-perplexity'
 import { mapPerplexityResponse } from '../src/provider.ts'
 
 const options = { apiKey: 'pplx-key', baseURL: 'https://api.perplexity.test', model: 'sonar', maxTokens: 1024 }

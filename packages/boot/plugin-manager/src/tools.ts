@@ -1,13 +1,13 @@
 /** Agent-facing current-profile management using the same service as Web controls. */
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from './index.ts'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-user-approval'
-import { approveEscalation } from '@moonweaveai/dsh-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import { approveEscalation } from '@moonweaveai/cantilune-sandbox'
 import type { ChangeResult, ManagementError, PluginEntryId, PluginInstallFailureKind, RestartReason } from './types.ts'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import { getDshRuntimeVersion } from '@moonweaveai/dsh-app-boot'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import { getDshRuntimeVersion } from '@moonweaveai/cantilune-app-boot'
 
 /** What the model does next for each refusal the manager reports. */
 const ERROR_STEPS: Record<ManagementError['code'], string> = {

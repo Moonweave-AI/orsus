@@ -10,7 +10,7 @@
  * mounted for the seat to exist. Data only — this module is the one legitimate
  * meeting point of the two planes, so it carries strings, never client imports.
  *
- * @module @moonweaveai/dsh-cordis-client-runner/client/slot-catalog
+ * @module @moonweaveai/cantilune-cordis-client-runner/client/slot-catalog
  */
 
 /* jscpd:ignore-start */
@@ -561,12 +561,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'conversation.chat.node\' (client-ui-chat), so it exists while that entry is mounted',
     occupants: [
-      'client-ui-deliverables DeliverablesTail id \'@moonweaveai/dsh-client-ui-deliverables\'',
+      'client-ui-deliverables DeliverablesTail id \'@moonweaveai/cantilune-client-ui-deliverables\'',
       'client-ui-plan PlanCards',
       'client-ui-schedule ScheduleTurnCard id \'schedule-created\'',
       'client-ui-schedule RuleProposalTurn id \'automation-rule-proposal\'',
       'client-ui-space TurnFiles id \'space-turn-files\'',
-      'experimental-mcp-apps-host McpAppsTail id \'@moonweaveai/dsh-experimental-mcp-apps-host\'',
+      'experimental-mcp-apps-host McpAppsTail id \'@moonweaveai/cantilune-experimental-mcp-apps-host\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.turnTail\', () => ctx.slots.register(\n      { name: \'conversation.chat.turnTail\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -2396,8 +2396,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'entity.chip',
     kind: 'single',
     scope: 'root',
-    summary: 'Polymorphic inline entity chip renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`).',
-    doc: 'Polymorphic inline entity chip renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`).',
+    summary: 'Polymorphic inline entity chip renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`).',
+    doc: 'Polymorphic inline entity chip renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`).',
     registerOptions: [],
     ownerProps: [
       '/** Props for {@link EntityChip} (Tier 1 inline pill). */\nexport interface EntityChipProps extends EntitySurfaceRef {\n  readonly size?: \'sm\' | \'md\' | undefined\n  readonly className?: string | undefined\n  readonly interactive?: boolean | undefined\n}',
@@ -2431,8 +2431,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'entity.embed',
     kind: 'single',
     scope: 'root',
-    summary: 'Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`).',
-    doc: 'Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/dsh-client-ui-entity-surface`).',
+    summary: 'Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`).',
+    doc: 'Polymorphic standalone entity embed card renderer (occupied by `@moonweaveai/cantilune-client-ui-entity-surface`).',
     registerOptions: [],
     ownerProps: [
       '/** Props for {@link EntityEmbedCard} (Tier 3 standalone live embed card). */\nexport interface EntityEmbedCardProps extends EntitySurfaceRef {\n  readonly className?: string | undefined\n}',
@@ -2634,12 +2634,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean',
       'useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean',
     ],
-    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/dsh-experimental-voice-input-bundle',
+    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/cantilune-experimental-voice-input-bundle',
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'main\' (experimental-client-ui-customize), so it exists while that entry is mounted',
     occupants: [
-      'experimental-client-ui-voice-input VoiceSetupPrompt key \'@moonweaveai/dsh-experimental-voice-input-bundle\'',
+      'experimental-client-ui-voice-input VoiceSetupPrompt key \'@moonweaveai/cantilune-experimental-voice-input-bundle\'',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'plugins.bundle.activation\', () => ctx.slots.register(\n      { name: \'plugins.bundle.activation\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -2676,13 +2676,13 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean',
       'useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean',
     ],
-    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/dsh-experimental-cot-translation-bundle, @moonweaveai/dsh-experimental-voice-input-bundle',
+    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/cantilune-experimental-cot-translation-bundle, @moonweaveai/cantilune-experimental-voice-input-bundle',
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'main\' (experimental-client-ui-customize), so it exists while that entry is mounted',
     occupants: [
-      'experimental-client-ui-cot-translation TranslationSettings key \'@moonweaveai/dsh-experimental-cot-translation-bundle\'',
-      'experimental-client-ui-voice-input VoicePreparation key \'@moonweaveai/dsh-experimental-voice-input-bundle\'',
+      'experimental-client-ui-cot-translation TranslationSettings key \'@moonweaveai/cantilune-experimental-cot-translation-bundle\'',
+      'experimental-client-ui-voice-input VoicePreparation key \'@moonweaveai/cantilune-experimental-voice-input-bundle\'',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'plugins.bundle.config\', () => ctx.slots.register(\n      { name: \'plugins.bundle.config\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -2929,12 +2929,12 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useSessionAccess: (sessionId: SessionId, action: RemoteEndpoint) => boolean',
       'useWorkspaceAccess: (workspaceId: WorkspaceId, action: RemoteEndpoint) => boolean',
     ],
-    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/dsh-experimental-messages-profile#messages',
+    keyDomain: 'open: any string the owner dispatches (no compile-time key set), already taken: @moonweaveai/cantilune-experimental-messages-profile#messages',
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'main\' (experimental-client-ui-customize), so it exists while that entry is mounted',
     occupants: [
-      'experimental-client-ui-messages Page key \'@moonweaveai/dsh-experimental-messages-profile#messages\'',
+      'experimental-client-ui-messages Page key \'@moonweaveai/cantilune-experimental-messages-profile#messages\'',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'plugins.row.config\', () => ctx.slots.register(\n      { name: \'plugins.row.config\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

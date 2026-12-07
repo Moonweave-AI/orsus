@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import type { Readable, Writable } from 'node:stream'
 import { Context } from '@moonweaveai/cordis'
-import { FsError, type FsTarget, type FsWriteIntent, type FsVersion } from '@moonweaveai/dsh-fs'
-import { SandboxedFileSystem } from '@moonweaveai/dsh-fs-sandbox'
-import type {} from '@moonweaveai/dsh-subprocess'
-import { LocalSubprocessRuntime } from '@moonweaveai/dsh-subprocess-local'
-import { LocalSandboxProvider } from '@moonweaveai/dsh-sandbox-local'
-import { SandboxPolicyService } from '@moonweaveai/dsh-sandbox-policy'
-import { SessionProjectionRegistry } from '@moonweaveai/dsh-session-projection'
-import type { SandboxExecutionPolicy, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import { FsError, type FsTarget, type FsWriteIntent, type FsVersion } from '@moonweaveai/cantilune-fs'
+import { SandboxedFileSystem } from '@moonweaveai/cantilune-fs-sandbox'
+import type {} from '@moonweaveai/cantilune-subprocess'
+import { LocalSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-local'
+import { LocalSandboxProvider } from '@moonweaveai/cantilune-sandbox-local'
+import { SandboxPolicyService } from '@moonweaveai/cantilune-sandbox-policy'
+import { SessionProjectionRegistry } from '@moonweaveai/cantilune-session-projection'
+import type { SandboxExecutionPolicy, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
 import { z } from 'zod'
 import {
   HelperLease,
@@ -29,7 +29,7 @@ import {
   targetSchema,
   textStreamIdSchema,
   type SshTextStreamId,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { RemoteProcesses } from './helper-processes.ts'
 
 const MAX_FRAME_BYTES = 64 * 1024 * 1024

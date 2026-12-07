@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveConfig } from '../../src/config.ts'
 import { PROFILE_POLICY } from '../../src/policy.ts'
 import { EnvironmentBrowser } from '../../src/chromium.ts'

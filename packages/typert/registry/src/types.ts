@@ -1,11 +1,11 @@
 /**
  * Pure generated-artifact and runtime-registry types. The registry stores Zod
  * schemas separately from generated package reflection metadata.
- * @module @moonweaveai/dsh-typert-registry/types
+ * @module @moonweaveai/cantilune-typert-registry/types
  */
 
 import type { z } from 'zod'
-import type { InvocationDescriptor } from '@moonweaveai/dsh-typert-protocol'
+import type { InvocationDescriptor } from '@moonweaveai/cantilune-typert-protocol'
 
 /** Independently compiled side that produced a contribution. */
 export type TypertFace = 'host' | 'client'

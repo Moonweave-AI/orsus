@@ -1,24 +1,24 @@
 /**
  * Host-side watchdog service: observation queries, restricted control operations,
  * and durable incidents.
- * @module @moonweaveai/dsh-experimental-watchdog/service
+ * @module @moonweaveai/cantilune-experimental-watchdog/service
  */
 
 import { randomUUID } from 'node:crypto'
 import { symbols, type Context } from '@moonweaveai/cordis'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type { EgressAuditEvent } from '@moonweaveai/dsh-experimental-environment-egress'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-session-query'
-import { SessionId, type Session, type SessionSeq } from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, type PrincipalId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { EgressAuditEvent } from '@moonweaveai/cantilune-experimental-environment-egress'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-session-query'
+import { SessionId, type Session, type SessionSeq } from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import { residentBindingForSession } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, type PrincipalId } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { watchdogDomainSpec } from './schema.ts'
 import { WatchdogAlertUnavailable, WatchdogAuditFailed, WatchdogClosed, WatchdogEnvironmentControlUnavailable } from './errors.ts'
 import { EnvironmentActivity } from './environment-activity.ts'

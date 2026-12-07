@@ -3,7 +3,7 @@ description: "在原生 Web 与浏览器 Worker 传输上，把常驻成员档�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-space-peer-auth
+# @moonweaveai/cantilune-experimental-space-peer-auth
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
 ```
 
 挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
@@ -39,7 +39,7 @@ kind: "package-reference"
 在原生 Web Host 上挂载本包，并在插件配置中填写用户实际访问的 Web 基准 URL。保留浏览器使用的协议、主机、端口及可选的反向代理挂载路径。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
   config:
     saml:
       publicBaseUrl: https://cantilune.example.com/
@@ -58,7 +58,7 @@ kind: "package-reference"
 在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。连接中断时，调用租约失效。Client 可在恢复期间保留原所有者的只读显示标记。授权遭拒、新连接建立或成员权限变化时撤回该标记。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+- name: '@moonweaveai/cantilune-experimental-space-peer-auth'
   config:
     localOwner:
       enabled: true        # false keeps the explicit sign-in on every Host

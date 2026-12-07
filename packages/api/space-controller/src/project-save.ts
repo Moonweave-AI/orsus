@@ -1,12 +1,12 @@
 /**
  * Publication of one linked-file replacement through the Data Tree, so the file keeps its identity and
  * history and the save is receipted under its actor.
- * @module @moonweaveai/dsh-api-space-controller/src/project-save
+ * @module @moonweaveai/cantilune-api-space-controller/src/project-save
  */
 
 import { randomUUID } from 'node:crypto'
-import type { DataAccess, DataChangeRequest, DataFailure, DataObject } from '@moonweaveai/dsh-data-tree'
-import type DataTree from '@moonweaveai/dsh-data-tree'
+import type { DataAccess, DataChangeRequest, DataFailure, DataObject } from '@moonweaveai/cantilune-data-tree'
+import type DataTree from '@moonweaveai/cantilune-data-tree'
 
 /**
  * Result of one recorded save. `saved` published the text and recorded its file revision. `refused`

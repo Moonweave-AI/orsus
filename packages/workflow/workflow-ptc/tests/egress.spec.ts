@@ -1,8 +1,8 @@
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
 import PtcWorkflowEngine from '../src/index.ts'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 

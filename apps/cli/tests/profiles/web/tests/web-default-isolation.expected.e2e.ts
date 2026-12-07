@@ -1,13 +1,13 @@
 /** Real Web startup, mounted plugin package identities, and delivered Client graph isolation. */
 
 import { FiberState } from '@moonweaveai/cordis'
-import type { WebBootGraph } from '@moonweaveai/dsh-client-modules/client'
+import type { WebBootGraph } from '@moonweaveai/cantilune-client-modules/client'
 import { expect, it } from 'vitest'
 import { modulePackage } from './runtime-roster.ts'
 import { experimentalRuntimeReferences } from './runtime-roster-isolation.ts'
 import { withDefaultWeb, webGet } from './default-web-process.ts'
 
-const experimentalName = '@moonweaveai/dsh-experimental-client-ui-agent-team'
+const experimentalName = '@moonweaveai/cantilune-experimental-client-ui-agent-team'
 
 it('boots default Web with the shipped Schedule rows, without experimental modules, time context, or an active built-in Browser', async (test) => {
   await withDefaultWeb(test, async ({ url, request }) => {
@@ -23,26 +23,26 @@ it('boots default Web with the shipped Schedule rows, without experimental modul
     const roster = await request('roster')
     expect(roster.client).toEqual(delivered)
     expect(roster.entries).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: '@moonweaveai/dsh-host-webserver', state: FiberState.ACTIVE }),
-      expect.objectContaining({ name: '@moonweaveai/dsh-client-modules', state: FiberState.ACTIVE }),
+      expect.objectContaining({ name: '@moonweaveai/cantilune-host-webserver', state: FiberState.ACTIVE }),
+      expect.objectContaining({ name: '@moonweaveai/cantilune-client-modules', state: FiberState.ACTIVE }),
     ]))
     expect(roster.entries.some(entry => entry.name.endsWith('/runtime-roster-observer.js') && entry.state === FiberState.ACTIVE)).toBe(true)
     expect(roster.plugins.length).toBeGreaterThan(roster.entries.length)
-    expect(roster.modules.some(url => modulePackage(url) === '@moonweaveai/dsh')).toBe(true)
+    expect(roster.modules.some(url => modulePackage(url) === '@moonweaveai/cantilune')).toBe(true)
     expect(roster.client.entries.length).toBeGreaterThan(0)
-    const browser = roster.entries.find(entry => entry.name === '@moonweaveai/dsh-client-ui-sidebar-browser')
+    const browser = roster.entries.find(entry => entry.name === '@moonweaveai/cantilune-client-ui-sidebar-browser')
     expect(browser).toBeDefined()
     expect(browser!.state).toBeUndefined()
-    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/dsh-client-ui-sidebar-browser')).toBe(false)
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/cantilune-client-ui-sidebar-browser')).toBe(false)
     // The shipped composition mounts the Host Schedule service and its task
     // page; the clock stays preset-level, so neither plane carries a row for it.
     expect(roster.entries).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: '@moonweaveai/dsh-schedule', state: FiberState.ACTIVE }),
-      expect.objectContaining({ name: '@moonweaveai/dsh-client-ui-schedule', state: FiberState.ACTIVE }),
+      expect.objectContaining({ name: '@moonweaveai/cantilune-schedule', state: FiberState.ACTIVE }),
+      expect.objectContaining({ name: '@moonweaveai/cantilune-client-ui-schedule', state: FiberState.ACTIVE }),
     ]))
-    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/dsh-client-ui-schedule')).toBe(true)
-    expect(roster.entries.some(entry => entry.name === '@moonweaveai/dsh-time-context')).toBe(false)
-    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/dsh-time-context')).toBe(false)
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/cantilune-client-ui-schedule')).toBe(true)
+    expect(roster.entries.some(entry => entry.name === '@moonweaveai/cantilune-time-context')).toBe(false)
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/cantilune-time-context')).toBe(false)
     expect(experimentalRuntimeReferences(roster)).toEqual([])
 
     const contaminated = await request('mount-experimental')

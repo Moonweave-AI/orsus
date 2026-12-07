@@ -1,24 +1,24 @@
 /**
  * Watchdog Host side: the restricted control interface, read-only queries, and incident log used by
  * the independent monitor process, provided as `ctx.watchdog`.
- * @module @moonweaveai/dsh-experimental-watchdog
+ * @module @moonweaveai/cantilune-experimental-watchdog
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import type {} from '@moonweaveai/dsh-typert-protocol'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import type {} from '@moonweaveai/cantilune-typert-protocol'
 import { installWatchdogCredential, readWatchdogToken, WatchdogTokenEnv } from './credential.ts'
 import { registerAuditProducers } from './audit-producers.ts'
 import { WatchdogHostController } from './controller.ts'
 import { watchdogDomainSpec } from './schema.ts'
 import { WatchdogHostServiceImpl } from './service.ts'
 import type { WatchdogHostService, WatchdogIncidentId, WatchdogNotificationItem } from './types.ts'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
 
 export * from './types.ts'
 export * from './errors.ts'

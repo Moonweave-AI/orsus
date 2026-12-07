@@ -12,8 +12,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
-import { resolvePwshPath } from '@moonweaveai/dsh-pwsh-local'
+import { runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local'
 
 // The probe follows the executor's own resolution (Program Files installs on
 // Windows are found even when bare `pwsh` is not on PATH).

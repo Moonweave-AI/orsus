@@ -5,51 +5,51 @@
 /:
   en: cdad52474ffc161d
   zh: 864ed938d5ee9012
-/moonweaveai-dsh-client-ui-cordis:
-  en: 041cb0706e90ead2
-  zh: 73e85ee115bdfd59
-/moonweaveai-dsh-client-ui-cordis/summary:
+/moonweaveai-cantilune-client-ui-cordis:
+  en: 53548d1a2ad73b3e
+  zh: 6bb0d9218d1803ed
+/moonweaveai-cantilune-client-ui-cordis/summary:
   en: 4d3e762156a6e66e
   zh: 436215c71fd8905c
-/moonweaveai-dsh-client-ui-cordis/table-of-contents:
+/moonweaveai-cantilune-client-ui-cordis/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-cordis/use-this-package:
+/moonweaveai-cantilune-client-ui-cordis/use-this-package:
   en: b2f4dd7bdcfa5fea
   zh: 23e48220e532f98a
-/moonweaveai-dsh-client-ui-cordis/use-this-package/what-the-panel-shows:
+/moonweaveai-cantilune-client-ui-cordis/use-this-package/what-the-panel-shows:
   en: 56ec98fc74c1706a
   zh: 06d2c6315aa20217
-/moonweaveai-dsh-client-ui-cordis/use-this-package/what-the-tool-cards-show:
+/moonweaveai-cantilune-client-ui-cordis/use-this-package/what-the-tool-cards-show:
   en: a9c45dd79deab953
   zh: 6d68858f202ee247
-/moonweaveai-dsh-client-ui-cordis/use-this-package/boundaries-to-plan-around:
+/moonweaveai-cantilune-client-ui-cordis/use-this-package/boundaries-to-plan-around:
   en: c76ace6595f805d6
   zh: 53ee7e51823f367c
-/moonweaveai-dsh-client-ui-cordis/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-cordis/understand-the-implementation:
   en: e4e1b788078bcd0d
   zh: 93d0cb3132fd2157
-/moonweaveai-dsh-client-ui-cordis/understand-the-implementation/design-philosophy:
+/moonweaveai-cantilune-client-ui-cordis/understand-the-implementation/design-philosophy:
   en: b27840fda9efefc6
   zh: 53ed0401355290eb
-/moonweaveai-dsh-client-ui-cordis/understand-the-implementation/source-map:
+/moonweaveai-cantilune-client-ui-cordis/understand-the-implementation/source-map:
   en: de077f5773f79ac6
   zh: 6d6f98cc34d530a5
-/moonweaveai-dsh-client-ui-cordis/understand-the-implementation/how-the-panel-stays-current:
+/moonweaveai-cantilune-client-ui-cordis/understand-the-implementation/how-the-panel-stays-current:
   en: cbcc34aa282d8739
   zh: ad054d71184037e3
-/moonweaveai-dsh-client-ui-cordis/further-exploration:
+/moonweaveai-cantilune-client-ui-cordis/further-exploration:
   en: 30316fa7214c7995
   zh: 01bf063e4c21b0c7
-/moonweaveai-dsh-client-ui-cordis/model-experience:
+/moonweaveai-cantilune-client-ui-cordis/model-experience:
   en: 83a0687b7ad68dde
   zh: 9763803384bef7af
-/moonweaveai-dsh-client-ui-cordis/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-cordis/model-experience/kv-cache-effect:
   en: ec4562df89d18e78
   zh: 30084e7fb8dee95d
-/moonweaveai-dsh-client-ui-cordis/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-cordis/known-limitations-and-deferred-work:
   en: 3b9cfd230ab18a75
   zh: 47b87bb34b9c9d1c
-/moonweaveai-dsh-client-ui-cordis/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-cordis/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-llm-replay",
+  "name": "@moonweaveai/cantilune-llm-replay",
   "description": "Replay LLM plugin: short-circuits llm/stream with model chunks reconstructed from a recorded session JSONL (keyless snapshot tests)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -28,25 +28,25 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": {
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-compaction": "workspace:*",
-    "@moonweaveai/dsh-cantilune-llm-api-extensions": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-compaction": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-llm-api-extensions": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-session-format-catalog": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-session-format-catalog": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   }
 }

@@ -1,11 +1,11 @@
 /**
  * Verification of the OpenID Connect token that Google Pub/Sub attaches to push deliveries: RS256 signature
  * against Google's published keys, issuer, audience, service account, and expiry.
- * @module @moonweaveai/dsh-experimental-connectors/google-jwt
+ * @module @moonweaveai/cantilune-experimental-connectors/google-jwt
  */
 
 import { createPublicKey, verify, type JsonWebKey } from 'node:crypto'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { ConnectorError } from './errors.ts'
 import { getArray, getString, isObject, parseJson } from './json.ts'
 import type { HttpClient } from './types.ts'

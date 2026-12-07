@@ -14,7 +14,7 @@ Status: implemented
 
 ### 协议选择与部署
 
-两个 API 注册为 `cantilune-search-api` 和 `cantilune-fetch-api`。挂载 `@moonweaveai/dsh-web-search-cantilune` 时，Messages 搜索仍是 `cantilune-official`。出厂基础组合不挂载该插件。它挂载 `web-search-searxng`，并把 `searchProvider` 设为 `searxng`。网页搜索页写入 `web-search-searxng.baseURL`，不写入 `web.searchProvider` 或 `web.fetchProvider`。除非 `fetchProvider` 指定另一家，抓取仍使用本地 HTTP。每次 Cantilune API 操作解析一份设置快照，包含端点和凭据。两个 API 读取同一份凭据和同一个 API 基础地址。
+两个 API 注册为 `cantilune-search-api` 和 `cantilune-fetch-api`。挂载 `@moonweaveai/cantilune-web-search-cantilune` 时，Messages 搜索仍是 `cantilune-official`。出厂基础组合不挂载该插件。它挂载 `web-search-searxng`，并把 `searchProvider` 设为 `searxng`。网页搜索页写入 `web-search-searxng.baseURL`，不写入 `web.searchProvider` 或 `web.fetchProvider`。除非 `fetchProvider` 指定另一家，抓取仍使用本地 HTTP。每次 Cantilune API 操作解析一份设置快照，包含端点和凭据。两个 API 读取同一份凭据和同一个 API 基础地址。
 
 两种协议分别保存 API 基础地址。Messages 保留 `https://api.deepseek.com/anthropic/v1`，追加 `/messages`。直接检索使用 `web-cantilune-api.baseURL`，默认值为指南中的公网地址 `https://api.deepseek.com/v1/tools`，追加 `/search` 或 `/fetch`；已验证的开发地址为 `http://api-dev.deepseek.com:8031/api/v1/tools`。两者前缀不同，程序不会根据主机名推断，其他部署需填写完整基础地址。在配置中选择 `cantilune-search-api` 和 `cantilune-fetch-api` 才是显式启用，因此以文档中的公网部署作为它们的默认值。基础地址为空白或无法解析时，两个提供方都不可用。
 

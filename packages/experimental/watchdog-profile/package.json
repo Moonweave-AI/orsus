@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-watchdog-profile",
+  "name": "@moonweaveai/cantilune-experimental-watchdog-profile",
   "description": "Optional profile layer that runs the watchdog monitor as an independent dsh process",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,13 +27,13 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-experimental-watchdog": "workspace:*"
+    "@moonweaveai/cantilune-experimental-watchdog": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -41,9 +41,9 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-session-snapshot": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-session-snapshot": "workspace:*",
     "js-yaml": "^4.3.2",
     "typescript": "^5.8.2"
   }

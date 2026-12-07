@@ -3,7 +3,7 @@ description: "Scriptable Messages-compatible fault server for testing LLM adapte
 kind: "package-library"
 ---
 
-# @moonweaveai/dsh-llm-mock-server
+# @moonweaveai/cantilune-llm-mock-server
 
 English | [中文](README.zh.md)
 
@@ -95,7 +95,7 @@ The CLI exposes `--success-text`, `--partial-text`, `--reasoning-text`, `--chunk
 The library option `scripts` maps a name to ordered responses. A request carrying the header `x-dsh-test-script: <name>` (exported as `MOCK_LLM_SCRIPT_HEADER`) consumes that script instead of `sequence`, so triage, episode summarization, and fact extraction tests each get fixed structured output without sharing one cursor. A response is `{ text }` streamed verbatim, `{ json }` streamed as `JSON.stringify(json)`, or `{ behavior }` running any concrete wire behavior such as `rate_limit` to script a fault before a recovered answer. Each script has its own cursor, exhaustion returns the same structured HTTP 500 unless the script sets `repeatLast`, and captured requests carry `scriptName` and `scriptIndex`.
 
 ```ts
-import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+import { MOCK_LLM_SCRIPT_HEADER, startMockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
 
 const server = await startMockLlmServer({
   sequence: ['success'],
@@ -113,9 +113,9 @@ Register the test route from a provider plugin context with the LLM registry inj
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
-import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/dsh-llm-mock-server'
-import type { MockLlmServer } from '@moonweaveai/dsh-llm-mock-server'
+import { registerCantiluneProvider, resolveAdapterOptions } from '@moonweaveai/cantilune-llm-cantilune'
+import { MOCK_LLM_SCRIPT_HEADER } from '@moonweaveai/cantilune-llm-mock-server'
+import type { MockLlmServer } from '@moonweaveai/cantilune-llm-mock-server'
 
 function registerTriageRoute(ctx: Context, server: MockLlmServer): void {
   const connection = resolveAdapterOptions({ baseURL: server.baseURL })

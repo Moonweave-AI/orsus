@@ -1,7 +1,7 @@
 /**
- * Pure-JavaScript wire-protocol transports for `@moonweaveai/dsh-experimental-connectors/imap-caldav`,
+ * Pure-JavaScript wire-protocol transports for `@moonweaveai/cantilune-experimental-connectors/imap-caldav`,
  * provided as `ctx.imapCaldavTransports` over `imapflow`, `nodemailer`, and `tsdav`.
- * @module @moonweaveai/dsh-experimental-connectors/imap-caldav-provider
+ * @module @moonweaveai/cantilune-experimental-connectors/imap-caldav-provider
  */
 
 import { randomUUID } from 'node:crypto'

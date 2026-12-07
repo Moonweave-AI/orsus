@@ -3,7 +3,7 @@ description: "Active Loader package inventory metadata for deployments sending o
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-plugin-package-inventory-cantilune
+# @moonweaveai/cantilune-plugin-package-inventory-cantilune
 
 English | [中文](README.zh.md)
 

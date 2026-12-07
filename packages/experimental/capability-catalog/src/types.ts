@@ -1,6 +1,6 @@
 /**
  * Entries, sources, snapshots, and the service interface of the capability catalog.
- * @module @moonweaveai/dsh-experimental-capability-catalog/types
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/types
  */
 
 import type { CapabilityEntryId } from './ids.ts'

@@ -4,6 +4,6 @@
 
 - insert:
     - id: ptc-runtime
-      name: '@moonweaveai/dsh-ptc-runtime-node'
+      name: '@moonweaveai/cantilune-ptc-runtime-node'
     - id: structured-denial-fixture
       name: './deny.mjs'

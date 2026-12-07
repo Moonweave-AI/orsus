@@ -1,17 +1,17 @@
 /**
  * User model (`ctx.userModel`): the owner's stated preferences, routines inferred untrusted until confirmed, and
  * interruption boundaries, stored in `ctx.memory` under the `user-model` scope.
- * @module @moonweaveai/dsh-experimental-user-model
+ * @module @moonweaveai/cantilune-experimental-user-model
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-intervention'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import type {} from '@moonweaveai/dsh-experimental-memory'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-experimental-intervention'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import type {} from '@moonweaveai/cantilune-experimental-memory'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { mountInterventionSource } from './intervention.ts'
 import { UserModelServiceImpl } from './service.ts'
 import type { UserModelItem, UserModelService } from './types.ts'

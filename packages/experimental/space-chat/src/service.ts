@@ -1,18 +1,18 @@
 /**
  * Space-chat provider: channels, messages, resident delivery, bus projection, and card actions.
- * @module @moonweaveai/dsh-experimental-space-chat/service
+ * @module @moonweaveai/cantilune-experimental-space-chat/service
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
-import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId, TriggerTrust } from '@moonweaveai/dsh-experimental-duty/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { AgentBusService, BusEnvelope } from '@moonweaveai/cantilune-experimental-agent-bus/types'
+import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/cantilune-experimental-agent-bus'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { AdmissionDecision, DirectMessageDecision, DutyService, TriggerEventId, TriggerPrincipalId, TriggerTrust } from '@moonweaveai/cantilune-experimental-duty/types'
+import type { ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { createUserMessage, type UserMessage } from '@moonweaveai/cantilune-llm'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { SpaceChatError } from './errors.ts'
 import {
   chatSource, frameChatMessage,
@@ -29,7 +29,7 @@ import {
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
 } from './types.ts'
-import type { BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent-bus/types'
+import type { BusThread, SendReceipt } from '@moonweaveai/cantilune-experimental-agent-bus/types'
 
 type ChannelDomain = Domain<typeof chatChannelDomainSpec>
 type MessageDomain = Domain<typeof chatMessageDomainSpec>

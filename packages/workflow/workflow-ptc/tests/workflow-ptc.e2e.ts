@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/cantilune-session'
 
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import * as Spawn from '@moonweaveai/dsh-subagent-spawn-in-process'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import * as Spawn from '@moonweaveai/cantilune-subagent-spawn-in-process'
 import PtcWorkflowEngine from '../src/index.ts'
 import { mountPtcRuntime } from './setup.ts'
 

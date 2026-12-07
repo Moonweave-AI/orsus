@@ -1,5 +1,5 @@
-import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { CircleId } from '@moonweaveai/cantilune-experimental-org/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BindingSourceId, KeyResultId, LinkedProjectId, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveId, ObjectiveNotFound, ObjectivesClosed,

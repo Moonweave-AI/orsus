@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
 import { expect, it } from 'vitest'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
 import SpaceRegistry from '../src/index.ts'
 
 const auditRoot = process.env['CANTILUNE_RELATION_AUDIT_ROOT']

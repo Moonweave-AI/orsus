@@ -1,10 +1,10 @@
 /**
  * Binds a resident's Agent to the environment its charter names, and follows later charter amendments.
- * @module @moonweaveai/dsh-experimental-environment/resident-binding
+ * @module @moonweaveai/cantilune-experimental-environment/resident-binding
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentCharterAttachment } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentCharterAttachment } from '@moonweaveai/cantilune-experimental-resident'
 import type { EnvironmentBindings } from './binding.ts'
 
 /** The binding operations {@link bindResidentEnvironment} calls. */

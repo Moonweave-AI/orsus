@@ -3,7 +3,7 @@ description: "The environment tool: status, snapshot, approved restore and chang
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-environment
+# @moonweaveai/cantilune-experimental-tool-environment
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Mount the package after the [environment service and its binding row](../environ
 
 ```yaml
 - id: tool-environment
-  name: '@moonweaveai/dsh-experimental-tool-environment'
+  name: '@moonweaveai/cantilune-experimental-tool-environment'
   config:
     maxForwards: 4
     maxForwardedConnections: 16

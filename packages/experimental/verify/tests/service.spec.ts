@@ -1,4 +1,4 @@
-import { claimIdOf, EvidenceActorId, type EvidenceActor } from '@moonweaveai/dsh-experimental-evidence'
+import { claimIdOf, EvidenceActorId, type EvidenceActor } from '@moonweaveai/cantilune-experimental-evidence'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { VerifyError, type Verdict, type Verifier } from '../src/index.ts'

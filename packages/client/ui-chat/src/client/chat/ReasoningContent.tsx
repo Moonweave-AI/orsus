@@ -1,7 +1,7 @@
 /** Official reasoning content and its default Body Slot adapter. */
 import { memo, useMemo } from 'react'
-import { MarkdownText } from '@moonweaveai/dsh-client-ui-primitives'
-import type { FactoryComponentPropsOf, PropsRenderFactories, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import { MarkdownText } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { FactoryComponentPropsOf, PropsRenderFactories, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
 import { markdownLabels } from '../markdown-labels.ts'
 
 type ReasoningBodyProps = PropsRuntime<'conversation.chat.reasoning.body'> & PropsRenderFactories

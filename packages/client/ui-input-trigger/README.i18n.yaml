@@ -5,36 +5,36 @@
 /:
   en: 99c36d8cf52f1a8a
   zh: 3cc3f1e8c2f42c23
-/moonweaveai-dsh-client-ui-input-trigger:
-  en: 7eb2b718a0514475
-  zh: cbb724b9c87e8f8c
-/moonweaveai-dsh-client-ui-input-trigger/summary:
+/moonweaveai-cantilune-client-ui-input-trigger:
+  en: f16f44397c7e9815
+  zh: 0298e09c66d0c67b
+/moonweaveai-cantilune-client-ui-input-trigger/summary:
   en: 2a968a6e0bc65ac4
   zh: 883f1be84003a5c5
-/moonweaveai-dsh-client-ui-input-trigger/table-of-contents:
+/moonweaveai-cantilune-client-ui-input-trigger/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-input-trigger/use-this-package:
+/moonweaveai-cantilune-client-ui-input-trigger/use-this-package:
   en: c32eed8d234a108d
   zh: e0d192dca9c6a1f6
-/moonweaveai-dsh-client-ui-input-trigger/use-this-package/keyboard-and-mouse:
+/moonweaveai-cantilune-client-ui-input-trigger/use-this-package/keyboard-and-mouse:
   en: ee272c5c8e4d659a
   zh: 9b72e03ee9dabdd0
-/moonweaveai-dsh-client-ui-input-trigger/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-input-trigger/understand-the-implementation:
   en: 3b69752e15d35f56
   zh: 17cc44ae44cfb3db
-/moonweaveai-dsh-client-ui-input-trigger/further-exploration:
+/moonweaveai-cantilune-client-ui-input-trigger/further-exploration:
   en: 9252e930a7fb0250
   zh: db83c31847110b38
-/moonweaveai-dsh-client-ui-input-trigger/model-experience:
+/moonweaveai-cantilune-client-ui-input-trigger/model-experience:
   en: 5d1596f50088f468
   zh: 3c72b4f6b1ba27ee
-/moonweaveai-dsh-client-ui-input-trigger/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-input-trigger/model-experience/kv-cache-effect:
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
-/moonweaveai-dsh-client-ui-input-trigger/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-input-trigger/known-limitations-and-deferred-work:
   en: 560e5df72c0fb698
   zh: ed6fa149bc90258a
-/moonweaveai-dsh-client-ui-input-trigger/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-input-trigger/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createToolResultMessage, ToolCallId, type ToolSchema } from '@moonweaveai/dsh-llm'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
-import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import { createToolResultMessage, ToolCallId, type ToolSchema } from '@moonweaveai/cantilune-llm'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import UserQuestionService, {
   isTimedAskUserQuestionSchema,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '@moonweaveai/dsh-user-questions'
+} from '@moonweaveai/cantilune-user-questions'
 // The fold is the projection's own reader of a recorded result, not a service method.
-import { foldUserQuestions } from '@moonweaveai/dsh-user-questions/src/projection.ts'
-import * as toolAskUser from '@moonweaveai/dsh-tool-ask-user'
+import { foldUserQuestions } from '@moonweaveai/cantilune-user-questions/src/projection.ts'
+import * as toolAskUser from '@moonweaveai/cantilune-tool-ask-user'
 
 const testToolSignal = new AbortController().signal
 

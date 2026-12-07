@@ -4,18 +4,18 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
+import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/cantilune-experimental-agent-bus'
 import {
   HumanInboxError, InboxItemId, type HumanInboxItem, type InboxChange, type InboxChangeListener, type InboxDecision,
   type InboxDecisionScope, type NewInboxItem,
-} from '@moonweaveai/dsh-experimental-human-inbox'
-import { AutonomyError, AllowanceId, type AllowanceRecord, type GrantAllowanceRequest } from '@moonweaveai/dsh-experimental-autonomy'
-import { ResidentId, type Charter, type MemberRef, type ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
-import { Config as ChatConfig, createSpaceChatPlugin } from '@moonweaveai/dsh-experimental-space-chat'
-import * as domainPlugin from '@moonweaveai/dsh-experimental-workspace-domain'
-import type { WorkspaceActor, WorkspaceChange } from '@moonweaveai/dsh-experimental-workspace-domain'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+} from '@moonweaveai/cantilune-experimental-human-inbox'
+import { AutonomyError, AllowanceId, type AllowanceRecord, type GrantAllowanceRequest } from '@moonweaveai/cantilune-experimental-autonomy'
+import { ResidentId, type Charter, type MemberRef, type ResidentView } from '@moonweaveai/cantilune-experimental-resident/types'
+import { Config as ChatConfig, createSpaceChatPlugin } from '@moonweaveai/cantilune-experimental-space-chat'
+import * as domainPlugin from '@moonweaveai/cantilune-experimental-workspace-domain'
+import type { WorkspaceActor, WorkspaceChange } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
 import * as plugin from '../src/index.ts'
 
 /** Error the fake inbox raises. */

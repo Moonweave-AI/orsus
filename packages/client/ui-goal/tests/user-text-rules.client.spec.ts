@@ -1,10 +1,10 @@
 import { Context } from '@moonweaveai/cordis'
-import { UserTextRegistry } from '@moonweaveai/dsh-client-ui-conversation/src/client/conversation/user-text-registry.ts'
+import { UserTextRegistry } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/user-text-registry.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { UserTextFacts, UserTextNode, UserTextRule } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { UserTextFacts, UserTextNode, UserTextRule } from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { goalCommandReferenceRule } from '../src/client/user-text-rules.ts'
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface UserTextDataMap {
     'test.command.blocker': { readonly label: string }
   }

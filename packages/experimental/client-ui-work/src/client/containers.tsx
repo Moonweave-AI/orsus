@@ -1,10 +1,10 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
 import { useCallback, useEffect, useMemo } from 'react'
-import type { SnapshotSelectorHook } from '@moonweaveai/dsh-client-store'
-import type { PeekId } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { SnapshotSelectorHook } from '@moonweaveai/cantilune-client-store'
+import type { PeekId } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import { CalendarPage } from './calendar/Calendar.tsx'
 import type { Translate } from './locales.ts'
 import { dayOf } from './model.ts'

@@ -2,7 +2,7 @@
  * Evaluation suite of the science pack, loaded by `bench` from `eval/manifest.json`.
  * Covers deterministic fixture subsets for ScienceAgentBench, SciAgentArena, SCI-AGENT-EXAM,
  * Lean 4 / Z3 formal proof verification, and shared `/cache` reuse.
- * @module @moonweaveai/dsh-experimental-pack-science/suite
+ * @module @moonweaveai/cantilune-experimental-pack-science/suite
  */
 
 import { readFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import {
   type GradeInput,
   type PackEvalManifest,
   type PackSuite,
-} from '@moonweaveai/dsh-experimental-bench'
+} from '@moonweaveai/cantilune-experimental-bench'
 
 /** Evaluation task categories carried by `eval/tasks.json`. */
 export type ScienceEvalCategory =

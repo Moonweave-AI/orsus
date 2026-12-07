@@ -5,16 +5,16 @@
  * paged transcript. Recalled text is the ordinary `tool/result`, so the
  * model-visible input stays reconstructable from the Session log.
  *
- * @module @moonweaveai/dsh-tool-recall
+ * @module @moonweaveai/cantilune-tool-recall
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 // Type-only: merges `ctx.sessionQuery` into Context.
-import type {} from '@moonweaveai/dsh-session-query'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-session-query'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 import { resolveConfig } from './config.ts'
 import type { ConfigInput, ResolvedConfig } from './config.ts'
 import { HISTORY_RECALL_OUTPUT, renderRecall } from './output.ts'
@@ -28,7 +28,7 @@ export type { RecallValue } from './output.ts'
 /** Cordis plugin name used by Loader diagnostics. */
 export const name = 'tool-recall'
 
-const PLUGIN = '@moonweaveai/dsh-tool-recall'
+const PLUGIN = '@moonweaveai/cantilune-tool-recall'
 
 /** Capability services required by the model-facing consumer. */
 export const inject = ['tools', 'sessionQuery']

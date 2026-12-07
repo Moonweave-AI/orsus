@@ -3,10 +3,10 @@
   "publisher": "@moonweaveai",
   "packs": [
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-ai-research@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-ai-research@0.2.1-rc.2",
       "name": "pack-ai-research",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-ai-research",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-ai-research",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
@@ -18,7 +18,7 @@
       },
       "patchPath": "packages/experimental/pack-ai-research/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-ai-research/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-ai-research/suite",
       "skills": [
         "prepare-submission",
         "reproduce-a-paper",
@@ -68,10 +68,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-algorithms@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-algorithms@0.2.1-rc.2",
       "name": "pack-algorithms",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-algorithms",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-algorithms",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
@@ -83,7 +83,7 @@
       },
       "patchPath": "packages/experimental/pack-algorithms/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-algorithms/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-algorithms/suite",
       "skills": [
         "implement-and-prove-algorithm",
         "model-mip-sat-smt",
@@ -123,10 +123,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-build@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-build@0.2.1-rc.2",
       "name": "pack-build",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-build",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-build",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
@@ -138,7 +138,7 @@
       },
       "patchPath": "packages/experimental/pack-build/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-build/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-build/suite",
       "skills": [
         "building-compliance-check",
         "cad-rendered-views",
@@ -183,10 +183,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-design@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-design@0.2.1-rc.2",
       "name": "pack-design",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-design",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-design",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
@@ -198,7 +198,7 @@
       },
       "patchPath": "packages/experimental/pack-design/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-design/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-design/suite",
       "skills": [
         "design-brand-image-sets",
         "design-html-prototype-critique",
@@ -244,10 +244,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-finance@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-finance@0.2.1-rc.2",
       "name": "pack-finance",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-finance",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-finance",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
@@ -259,7 +259,7 @@
       },
       "patchPath": "packages/experimental/pack-finance/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-finance/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-finance/suite",
       "skills": [
         "company-teardown-filings",
         "earnings-brief",
@@ -307,10 +307,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-hardware@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-hardware@0.2.1-rc.2",
       "name": "pack-hardware",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-hardware",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-hardware",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
@@ -322,7 +322,7 @@
       },
       "patchPath": "packages/experimental/pack-hardware/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-hardware/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-hardware/suite",
       "skills": [
         "datasheet-extract",
         "embedded-sim-and-flash",
@@ -365,10 +365,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-life@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-life@0.2.1-rc.2",
       "name": "pack-life",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-life",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-life",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
@@ -380,7 +380,7 @@
       },
       "patchPath": "packages/experimental/pack-life/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-life/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-life/suite",
       "skills": [
         "commerce-staging"
       ],
@@ -428,10 +428,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-science@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-science@0.2.1-rc.2",
       "name": "pack-science",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-science",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-science",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
@@ -443,7 +443,7 @@
       },
       "patchPath": "packages/experimental/pack-science/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-science/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-science/suite",
       "skills": [
         "bioinformatics-sequence-structure",
         "cheminformatics-rdkit",
@@ -494,10 +494,10 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/dsh-experimental-pack-systems@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/cantilune-experimental-pack-systems@0.2.1-rc.2",
       "name": "pack-systems",
       "kind": "pack",
-      "packageName": "@moonweaveai/dsh-experimental-pack-systems",
+      "packageName": "@moonweaveai/cantilune-experimental-pack-systems",
       "publisher": "@moonweaveai",
       "version": "0.2.1-rc.2",
       "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
@@ -509,7 +509,7 @@
       },
       "patchPath": "packages/experimental/pack-systems/cordis.patch.yml",
       "cordisPatch": "./cordis.patch.yml",
-      "suiteExport": "@moonweaveai/dsh-experimental-pack-systems/suite",
+      "suiteExport": "@moonweaveai/cantilune-experimental-pack-systems/suite",
       "skills": [
         "architecture-design-doc",
         "iac-plan-review",

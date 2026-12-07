@@ -1,17 +1,17 @@
-import { imageOffloadProjection } from '@moonweaveai/dsh-compaction-image-offload/projection'
+import { imageOffloadProjection } from '@moonweaveai/cantilune-compaction-image-offload/projection'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@moonweaveai/dsh-agent-loop-testkit'
-import { CommandId } from '@moonweaveai/dsh-commands/brand'
-import { BasicCompactionEngine } from '@moonweaveai/dsh-compaction-basic'
-import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '@moonweaveai/dsh-compaction'
-import type { CompactionResult } from '@moonweaveai/dsh-compaction'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import { mountAgentLoopTestDependencies } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { CommandId } from '@moonweaveai/cantilune-commands/brand'
+import { BasicCompactionEngine } from '@moonweaveai/cantilune-compaction-basic'
+import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '@moonweaveai/cantilune-compaction'
+import type { CompactionResult } from '@moonweaveai/cantilune-compaction'
 import {
   createAssistantMessage,
   createUserMessage,
   LlmAdapter,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 import type {
   ContentBlock,
   LlmResolvedModelInfo,
@@ -19,19 +19,19 @@ import type {
   RequestMessage,
   StreamChunk,
   TokenUsage,
-} from '@moonweaveai/dsh-llm'
-import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import type { Agent } from '@moonweaveai/dsh-agent'
+} from '@moonweaveai/cantilune-llm'
+import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type {
   SummarizationInput,
   SummaryResult,
-} from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
+} from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'listener': { kind: 'listener' } & ContextFormed
     'rival': { kind: 'rival' } & ContextFormed

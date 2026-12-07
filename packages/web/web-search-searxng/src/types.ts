@@ -1,6 +1,6 @@
 /**
  * SearXNG JSON search response fields this provider reads.
- * @module @moonweaveai/dsh-web-search-searxng/types
+ * @module @moonweaveai/cantilune-web-search-searxng/types
  */
 
 /** One `results[]` entry. Absent optional fields are omitted rather than invented. */

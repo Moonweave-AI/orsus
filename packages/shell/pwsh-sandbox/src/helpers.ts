@@ -1,15 +1,15 @@
 /**
  * Internal sandbox-result classification helpers — deliberate call-for-call
- * mirror of `@moonweaveai/dsh-bash-sandbox/src/helpers.ts` (the pwsh twin of
+ * mirror of `@moonweaveai/cantilune-bash-sandbox/src/helpers.ts` (the pwsh twin of
  * the bash consumer shares the identical classification dialect).
  *
- * @module @moonweaveai/dsh-pwsh-sandbox/helpers
+ * @module @moonweaveai/cantilune-pwsh-sandbox/helpers
  */
 
 /* jscpd:ignore-start */
 import { accessSync, constants, statSync } from 'node:fs'
-import type { ShellRunResult } from '@moonweaveai/dsh-shell'
-import type { RunnerFailureRule } from '@moonweaveai/dsh-sandbox'
+import type { ShellRunResult } from '@moonweaveai/cantilune-shell'
+import type { RunnerFailureRule } from '@moonweaveai/cantilune-sandbox'
 
 /** Node-local spawn codes proven to identify executable resolution or permission failure. */
 const EXECUTABLE_SPAWN_CODES = new Set(['EACCES', 'ENOENT'])

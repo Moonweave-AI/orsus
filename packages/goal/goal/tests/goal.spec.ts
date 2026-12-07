@@ -1,22 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import AgentRegistry, { agentEvents } from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, HarnessError } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId, type UserMessage } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import AgentRegistry, { agentEvents } from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, HarnessError } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId, type UserMessage } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import GoalService, {
   GoalError,
   GoalId,
   decodeGoalChange,
   foldGoal,
-} from '@moonweaveai/dsh-goal'
-import type { GoalChangeMeta, GoalRef, GoalSnapshotChangeMeta } from '@moonweaveai/dsh-goal'
-import { createInboxStub } from '@moonweaveai/dsh-agent-loop-testkit'
-import { remoteMethods } from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-goal'
+import type { GoalChangeMeta, GoalRef, GoalSnapshotChangeMeta } from '@moonweaveai/cantilune-goal'
+import { createInboxStub } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
     'ordinary-user-message': { kind: 'ordinary-user-message' } & ContextFormed
@@ -80,7 +80,7 @@ function stubAgentForSession(session: Session, suppliedCtx?: Context): StubAgent
 /** Build a registry-compatible agent around a fresh session. */
 function stubAgent(
   rawId: string,
-  seed?: readonly import('@moonweaveai/dsh-session').SessionEvent[],
+  seed?: readonly import('@moonweaveai/cantilune-session').SessionEvent[],
   ctx?: Context,
 ): StubAgent {
   const session = ctx === undefined

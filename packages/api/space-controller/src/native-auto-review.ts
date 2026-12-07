@@ -1,9 +1,9 @@
 /** Background independent review admission from retained task execution authority. */
 import type { Context } from '@moonweaveai/cordis'
-import type { KvTable } from '@moonweaveai/dsh-storage-domain'
-import { TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/dsh-session'
-import { currentRunArtifacts, SpaceStateError } from '@moonweaveai/dsh-space'
-import type { AgentRecord, RunRecord } from '@moonweaveai/dsh-space/types'
+import type { KvTable } from '@moonweaveai/cantilune-storage-domain'
+import { TOOL_OUTCOME_UNKNOWN } from '@moonweaveai/cantilune-session'
+import { currentRunArtifacts, SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { AgentRecord, RunRecord } from '@moonweaveai/cantilune-space/types'
 import type { NativeReviewController } from './native-review.ts'
 import type {} from './project-run.ts'
 

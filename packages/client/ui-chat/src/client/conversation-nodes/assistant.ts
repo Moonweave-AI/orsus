@@ -2,10 +2,10 @@ import type { Context } from '@moonweaveai/cordis'
 import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation, ConversationMatch,
   ConversationNodeContext, ConversationNodeDefinition,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { StreamChunk } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-llm-retry/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { StreamChunk } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-llm-retry/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 import type { AssistantChatData } from '../contract/chat-nodes.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
 import {
@@ -19,7 +19,7 @@ declare module '../contract/chat-nodes.ts' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-conversation/client' {
+declare module '@moonweaveai/cantilune-client-ui-conversation/client' {
   interface ConversationStepDataMap {
     /** Streaming, settled, or interrupted Assistant material for this Step. */
     'assistant-step': AssistantChatData

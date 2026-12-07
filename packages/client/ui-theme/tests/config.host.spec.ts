@@ -1,12 +1,12 @@
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it } from 'vitest'
-import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
+import type { IndexInjection } from '@moonweaveai/cantilune-host-webserver'
 import * as HostPlugin from '../src/index.ts'
 import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
 import { plainConfig } from '../../../settings/settings/src/schema.ts'
 import {
   DEFAULT_PREFERENCE, Config, apply,
-} from '@moonweaveai/dsh-client-ui-theme'
+} from '@moonweaveai/cantilune-client-ui-theme'
 
 
 /** Collect the injection table the way an index render or boot payload does. */

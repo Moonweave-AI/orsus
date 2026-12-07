@@ -4,12 +4,12 @@
 
 - insert:
     - id: tool-str-replace-editor
-      name: '@moonweaveai/dsh-tool-str-replace-editor'
+      name: '@moonweaveai/cantilune-tool-str-replace-editor'
       config:
         maxOutputChars: 16000
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
     streamIdleTimeoutMs: 172800000
@@ -18,135 +18,135 @@
         contextWindow: !!js Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)
 
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'
+  name: '@moonweaveai/cantilune-sandbox-policy'
   config:
     mode: danger-full-access
     workspaceRoot: !!js process.cwd()
 
 - id: approval
-  name: '@moonweaveai/dsh-user-approval'
+  name: '@moonweaveai/cantilune-user-approval'
   config:
     policy: never
 
 - id: permission
-  name: '@moonweaveai/dsh-permission-presets'
+  name: '@moonweaveai/cantilune-permission-presets'
   disabled: true
 
 - id: bash-sandbox
-  name: '@moonweaveai/dsh-bash-sandbox'
+  name: '@moonweaveai/cantilune-bash-sandbox'
   disabled: true
 
 - id: pwsh-sandbox
-  name: '@moonweaveai/dsh-pwsh-sandbox'
+  name: '@moonweaveai/cantilune-pwsh-sandbox'
   disabled: true
 
 - id: fs-sandbox
-  name: '@moonweaveai/dsh-fs-sandbox'
+  name: '@moonweaveai/cantilune-fs-sandbox'
   disabled: true
 
 - id: tool-bash
-  name: '@moonweaveai/dsh-tool-bash'
+  name: '@moonweaveai/cantilune-tool-bash'
   disabled: true
 
 - id: tool-pwsh
-  name: '@moonweaveai/dsh-tool-pwsh'
+  name: '@moonweaveai/cantilune-tool-pwsh'
   disabled: true
 
 - id: agent-instructions
-  name: '@moonweaveai/dsh-agent-instructions'
+  name: '@moonweaveai/cantilune-agent-instructions'
   disabled: true
 
 - id: skill
-  name: '@moonweaveai/dsh-skill'
+  name: '@moonweaveai/cantilune-skill'
   disabled: true
 
 - id: skill-filesystem
-  name: '@moonweaveai/dsh-skill-filesystem'
+  name: '@moonweaveai/cantilune-skill-filesystem'
   disabled: true
 
 - id: tool-skill
-  name: '@moonweaveai/dsh-tool-skill'
+  name: '@moonweaveai/cantilune-tool-skill'
   disabled: true
 
 - id: tool-jobs
-  name: '@moonweaveai/dsh-tool-jobs'
+  name: '@moonweaveai/cantilune-tool-jobs'
   disabled: true
 
 - id: tool-fs
-  name: '@moonweaveai/dsh-tool-fs'
+  name: '@moonweaveai/cantilune-tool-fs'
   disabled: true
 
 - id: tool-fs-search
-  name: '@moonweaveai/dsh-tool-fs-search'
+  name: '@moonweaveai/cantilune-tool-fs-search'
   disabled: true
 
 - id: tool-subagent-control
-  name: '@moonweaveai/dsh-tool-subagent-control'
+  name: '@moonweaveai/cantilune-tool-subagent-control'
   disabled: true
 
 - id: tool-subagent-list-agents
-  name: '@moonweaveai/dsh-tool-subagent-control/list-agents'
+  name: '@moonweaveai/cantilune-tool-subagent-control/list-agents'
   disabled: true
 
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   disabled: true
 
 - id: tool-subagent-fork
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   disabled: true
 
 - id: tool-workflow
-  name: '@moonweaveai/dsh-tool-workflow'
+  name: '@moonweaveai/cantilune-tool-workflow'
   disabled: true
 
 - id: tool-todo
-  name: '@moonweaveai/dsh-tool-todo'
+  name: '@moonweaveai/cantilune-tool-todo'
   disabled: true
 
 - id: tool-goal
-  name: '@moonweaveai/dsh-tool-goal'
+  name: '@moonweaveai/cantilune-tool-goal'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/dsh-tool-web'
+  name: '@moonweaveai/cantilune-tool-web'
   disabled: true
 
 - id: plan-mode
-  name: '@moonweaveai/dsh-plan-mode'
+  name: '@moonweaveai/cantilune-plan-mode'
   disabled: true
 
 - id: system-prompt
-  name: '@moonweaveai/dsh-system-prompt'
+  name: '@moonweaveai/cantilune-system-prompt'
   config:
     includeHarnessIdentity: false
     personaPrefix: !!js process.env.DSH_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - insert:
     - id: bash-local
-      name: '@moonweaveai/dsh-bash-local'
+      name: '@moonweaveai/cantilune-bash-local'
 
     - id: fs-local
-      name: '@moonweaveai/dsh-fs-local'
+      name: '@moonweaveai/cantilune-fs-local'
       config:
         cwd: !!js process.cwd()
 
     - id: terminal
-      name: '@moonweaveai/dsh-terminal'
+      name: '@moonweaveai/cantilune-terminal'
 
     - id: terminal-bash
-      name: '@moonweaveai/dsh-terminal-bash'
+      name: '@moonweaveai/cantilune-terminal-bash'
       config:
         timeoutMs: 300000
 
     - id: persistent-bash
-      name: '@moonweaveai/dsh-tool-bash-persistent'
+      name: '@moonweaveai/cantilune-tool-bash-persistent'
       config:
         timeoutMs: 300000
         description: |-

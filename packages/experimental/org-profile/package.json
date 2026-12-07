@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-org-profile",
+  "name": "@moonweaveai/cantilune-experimental-org-profile",
   "description": "Resident agents with durable memory, charter tools, and the profile controller in one experimental bundle",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,22 +30,22 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-command-palette": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-ui-knowledge": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
-    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-experimental-tool-memory": "workspace:*",
-    "@moonweaveai/dsh-experimental-tool-resident": "workspace:*"
+    "@moonweaveai/cantilune-experimental-autonomy": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-ui-command-palette": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-ui-knowledge": "workspace:*",
+    "@moonweaveai/cantilune-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/cantilune-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident": "workspace:*",
+    "@moonweaveai/cantilune-experimental-resident-profile-controller": "workspace:*",
+    "@moonweaveai/cantilune-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/cantilune-experimental-tool-memory": "workspace:*",
+    "@moonweaveai/cantilune-experimental-tool-resident": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
@@ -53,13 +53,13 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-experimental-org": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-snapshot": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-storage-json": "workspace:*",
+    "@moonweaveai/cantilune-experimental-org": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-snapshot": "workspace:*",
+    "@moonweaveai/cantilune-storage-domain": "workspace:*",
+    "@moonweaveai/cantilune-storage-json": "workspace:*",
     "js-yaml": "^4.3.2"
   }
 }

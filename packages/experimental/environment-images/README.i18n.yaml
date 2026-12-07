@@ -5,66 +5,66 @@
 /:
   en: d42a8806ab3d5b9f
   zh: 2c97c19c8be898c2
-/moonweaveai-dsh-experimental-environment-images:
-  en: 9d7b831d4b235f0b
-  zh: 04e0e952748fb463
-/moonweaveai-dsh-experimental-environment-images/summary:
+/moonweaveai-cantilune-experimental-environment-images:
+  en: f26d1dfe186ad8c9
+  zh: 30576e7ef89c848d
+/moonweaveai-cantilune-experimental-environment-images/summary:
   en: f1793389aeefcbf8
   zh: 2619afc69bdb83ad
-/moonweaveai-dsh-experimental-environment-images/table-of-contents:
+/moonweaveai-cantilune-experimental-environment-images/table-of-contents:
   en: e0f2e003ad7eb4ee
   zh: beee609ec8700366
-/moonweaveai-dsh-experimental-environment-images/use-this-package:
+/moonweaveai-cantilune-experimental-environment-images/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-environment-images/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-environment-images/use-this-package/when-to-choose-it:
   en: ed81b46b3eb5335d
   zh: 22e418cf47fa9e2f
-/moonweaveai-dsh-experimental-environment-images/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-environment-images/use-this-package/minimal-configuration:
   en: 3c2b3fc200c2b6ac
   zh: 6444ca079a49ccb0
-/moonweaveai-dsh-experimental-environment-images/use-this-package/resolving-an-image:
+/moonweaveai-cantilune-experimental-environment-images/use-this-package/resolving-an-image:
   en: e67a8ed292416403
   zh: 670d18f1542b6f54
-/moonweaveai-dsh-experimental-environment-images/understand-the-implementation:
+/moonweaveai-cantilune-experimental-environment-images/understand-the-implementation:
   en: fdf1dc07356d5304
   zh: 1c575dab38daf7aa
-/moonweaveai-dsh-experimental-environment-images/measured-startup-time-and-idle-memory:
+/moonweaveai-cantilune-experimental-environment-images/measured-startup-time-and-idle-memory:
   en: 6852e7b3b1e0e839
   zh: ba30209049372838
-/moonweaveai-dsh-experimental-environment-images/further-exploration:
+/moonweaveai-cantilune-experimental-environment-images/further-exploration:
   en: 2800e6ed755fb63f
   zh: 588393d4658df6e5
-/moonweaveai-dsh-experimental-environment-images/model-experience:
+/moonweaveai-cantilune-experimental-environment-images/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/environment-images:
   en: 7f7fcc522fe49d2a
   zh: 1968b93df988ded9
-/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/what-the-model-sees:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/environment-images/what-the-model-sees:
   en: 2fab8a138fdb7b07
   zh: 8a441beb0d063525
-/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/token-effect:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/environment-images/token-effect:
   en: b4de7a7d1902a50c
   zh: 16153100afc7e017
-/moonweaveai-dsh-experimental-environment-images/model-experience/environment-images/kv-cache-effect:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/environment-images/kv-cache-effect:
   en: 0942a88e8d0f0546
   zh: a92b788fcc8c3978
-/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/document-parsing-layers:
   en: ed308aaa97dceede
   zh: 0b46800ca79d82ab
-/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/what-the-model-sees:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/document-parsing-layers/what-the-model-sees:
   en: 74045d8e842cf5cd
   zh: e51086a8d0660f1c
-/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/token-effect:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/document-parsing-layers/token-effect:
   en: e672b25ab77add8d
   zh: 9bd4914f4b393918
-/moonweaveai-dsh-experimental-environment-images/model-experience/document-parsing-layers/kv-cache-effect:
+/moonweaveai-cantilune-experimental-environment-images/model-experience/document-parsing-layers/kv-cache-effect:
   en: 141cdffa9c47e79b
   zh: bd1baeeddc749b7d
-/moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-environment-images/known-limitations-and-deferred-work:
   en: 631336fb8d101ce9
   zh: 52683bedc768883c
-/moonweaveai-dsh-experimental-environment-images/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-environment-images/known-limitations-and-deferred-work/dev-note:
   en: 5645d55297a3ccc1
   zh: 47bd1686afb3b568

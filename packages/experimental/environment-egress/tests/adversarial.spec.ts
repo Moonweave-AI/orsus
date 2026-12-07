@@ -16,7 +16,7 @@ import { connect as netConnect } from 'node:net'
 import { join } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { buildDnsQueryPacket } from '../src/dns.ts'
 import { askDnsSocket } from './support/dns-client.ts'
 import {

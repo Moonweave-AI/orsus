@@ -2,15 +2,15 @@
  * Workspace entity registry (`ctx.workspaceRegistry`): durable workspace records,
  * stable registry order, and header-validated session membership over the
  * domain data form.
- * @module @moonweaveai/dsh-workspace
+ * @module @moonweaveai/cantilune-workspace
  */
 
 import { randomUUID } from 'node:crypto'
 import { mkdir, stat } from 'node:fs/promises'
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SessionHeader, SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-persistence'
-import type { DomainGlobal, KvTable } from '@moonweaveai/dsh-storage-domain'
+import type { SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-persistence'
+import type { DomainGlobal, KvTable } from '@moonweaveai/cantilune-storage-domain'
 import { WorkspaceEntity } from './entity.ts'
 import type { WorkspaceEntityHost } from './entity.ts'
 

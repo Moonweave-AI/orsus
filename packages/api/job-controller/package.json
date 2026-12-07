@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-job-controller",
+  "name": "@moonweaveai/cantilune-api-job-controller",
   "description": "Job Remote observation stream and the reference-counted client job-output service",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -38,14 +38,14 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "external": [
-        "@moonweaveai/dsh-api-gateway/client"
+        "@moonweaveai/cantilune-api-gateway/client"
       ],
       "inject": [
-        "@moonweaveai/dsh-api-gateway",
-        "@moonweaveai/dsh-client-connection"
+        "@moonweaveai/cantilune-api-gateway",
+        "@moonweaveai/cantilune-client-connection"
       ],
       "platform": "web"
     }
@@ -67,7 +67,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
@@ -76,13 +76,13 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-jobs": "workspace:*",
-    "@moonweaveai/dsh-jobs-local": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*"
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-jobs": "workspace:*",
+    "@moonweaveai/cantilune-jobs-local": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-typert-registry": "workspace:*"
   }
 }

@@ -1,5 +1,5 @@
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { SessionSeq } from '@moonweaveai/dsh-session/types'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { SessionSeq } from '@moonweaveai/cantilune-session/types'
 
 /** Character-budget policy for deterministic tool-result pruning. */
 export interface ToolResultPruneConfig {

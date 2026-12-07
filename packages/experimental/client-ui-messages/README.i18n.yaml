@@ -5,39 +5,39 @@
 /:
   en: 52cdd25c66ec8254
   zh: 8618fb7b420c02a6
-/moonweaveai-dsh-experimental-client-ui-messages:
-  en: 811a6c267333bfcf
-  zh: 87e061bf71d233b2
-/moonweaveai-dsh-experimental-client-ui-messages/summary:
+/moonweaveai-cantilune-experimental-client-ui-messages:
+  en: 0b5165caa0a71ea3
+  zh: 97b8580614ab3a8e
+/moonweaveai-cantilune-experimental-client-ui-messages/summary:
   en: 66a4643b4e0b5aa8
   zh: dc89c0d69b0bac2d
-/moonweaveai-dsh-experimental-client-ui-messages/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-messages/table-of-contents:
   en: c02c6542b9b5326f
   zh: f27099309b7f53b2
-/moonweaveai-dsh-experimental-client-ui-messages/composition:
-  en: c7b60707a53c5237
-  zh: 478be4efda83bb38
-/moonweaveai-dsh-experimental-client-ui-messages/editing:
+/moonweaveai-cantilune-experimental-client-ui-messages/composition:
+  en: f6d1a677f80b2ddc
+  zh: b260ee45a821e714
+/moonweaveai-cantilune-experimental-client-ui-messages/editing:
   en: 802bd916349a543c
   zh: 462aa154d83076a9
-/moonweaveai-dsh-experimental-client-ui-messages/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-messages/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-client-ui-messages/model-experience/authorization-settings:
+/moonweaveai-cantilune-experimental-client-ui-messages/model-experience/authorization-settings:
   en: 1da98e3fe3c248ff
   zh: 5540fbdddaa53778
-/moonweaveai-dsh-experimental-client-ui-messages/model-experience/authorization-settings/what-the-model-sees:
+/moonweaveai-cantilune-experimental-client-ui-messages/model-experience/authorization-settings/what-the-model-sees:
   en: 8f18e63259ed8953
   zh: 0f3afb6b0eb8ae25
-/moonweaveai-dsh-experimental-client-ui-messages/model-experience/authorization-settings/token-effect:
+/moonweaveai-cantilune-experimental-client-ui-messages/model-experience/authorization-settings/token-effect:
   en: dace9c83bedf943f
   zh: 9f15a5ec15d067ce
-/moonweaveai-dsh-experimental-client-ui-messages/model-experience/authorization-settings/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-messages/model-experience/authorization-settings/kv-cache-effect:
   en: e32f69dbe8fb7744
   zh: 3683bd3f47576a3e
-/moonweaveai-dsh-experimental-client-ui-messages/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-messages/known-limitations-and-deferred-work:
   en: 971a69c246dd1749
   zh: b9f1afc69992fa7b
-/moonweaveai-dsh-experimental-client-ui-messages/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-messages/known-limitations-and-deferred-work/dev-note:
   en: aada9aef5366d3e4
   zh: b4be9f2b7725ec3e

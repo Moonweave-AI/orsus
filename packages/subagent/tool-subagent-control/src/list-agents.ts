@@ -4,17 +4,17 @@
  * `descendants` scope, `ctx.subagents.listDescendants()`. It stays separately
  * loadable from the root `send_message` plugin so a deployment can register
  * continuation delivery without exposing discovery.
- * @module @moonweaveai/dsh-tool-subagent-control/list-agents
+ * @module @moonweaveai/cantilune-tool-subagent-control/list-agents
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type {
   SubagentCatalogEntry, SubagentDescendantListEntry, SubagentListEntry,
-} from '@moonweaveai/dsh-subagent'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-subagent'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 export const name = 'tool-subagent-list-agents'
 export const inject = ['tools', 'subagents', 'agents']
@@ -176,5 +176,5 @@ export function apply(ctx: Context): void {
     },
   })
   ctx.tools.register(listAgentsTool)
-  ctx.tools.attestEffect(listAgentsTool, { plugin: '@moonweaveai/dsh-tool-subagent-control', effect: 'read' })
+  ctx.tools.attestEffect(listAgentsTool, { plugin: '@moonweaveai/cantilune-tool-subagent-control', effect: 'read' })
 }

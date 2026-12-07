@@ -1,6 +1,6 @@
 /** Fixed route recovery and request policy through the Host collection API. */
 import { Context } from '@moonweaveai/cordis'
-import * as webFetch from '@moonweaveai/dsh-web-fetch-http'
+import * as webFetch from '@moonweaveai/cantilune-web-fetch-http'
 import { expect, it, vi } from 'vitest'
 import FeedController from '../../src/index.ts'
 import { routes } from '../../src/routes.ts'

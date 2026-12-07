@@ -2,15 +2,15 @@
  * Named wire types for the Cantilune SDK runtime protocol: its
  * request/result pairs and server-to-client notification payloads
  * exchanged over the newline-delimited JSON-RPC stdio transport. The server
- * plugin (`@moonweaveai/dsh-sdk-jsonrpc-server`) and SDK clients share these shapes;
+ * plugin (`@moonweaveai/cantilune-sdk-jsonrpc-server`) and SDK clients share these shapes;
  * `serverInfo.name` stays the wire-stable `cantilune-sdk-runtime`.
  *
- * @module @moonweaveai/dsh-sdk-protocol/types
+ * @module @moonweaveai/cantilune-sdk-protocol/types
  */
 
-import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/dsh-llm'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { SubagentStopReason } from '@moonweaveai/dsh-subagent'
+import type { ContentBlock, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SubagentStopReason } from '@moonweaveai/cantilune-subagent'
 
 /** Parameters for the process-wide SDK handshake. */
 export interface InitializeParams {

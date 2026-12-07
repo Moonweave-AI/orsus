@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, ToolCallId, HarnessError , createMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-import { MAX_TIMER_DELAY_MS, TimeoutReason } from '@moonweaveai/dsh-timeout'
-import * as TimeoutPolicy from '@moonweaveai/dsh-tool-call-timeout-policy'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createUserMessage, ToolCallId, HarnessError , createMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+import { MAX_TIMER_DELAY_MS, TimeoutReason } from '@moonweaveai/cantilune-timeout'
+import * as TimeoutPolicy from '@moonweaveai/cantilune-tool-call-timeout-policy'
 import SessionStore, {
   appendPluginRecord,
   SESSION_FORMAT_VERSION,
@@ -13,9 +13,9 @@ import SessionStore, {
   type Session,
   type SessionHeader,
   type SessionId as SessionIdValue,
-} from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
+} from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
 import SessionQueryEngine, {
   SessionQueryError,
   SessionSearchCursor,
@@ -28,18 +28,18 @@ import SessionQueryEngine, {
   type SessionSearchPage,
   type SessionSearchRequest,
   type SessionTitleObservationResult,
-} from '@moonweaveai/dsh-session-query'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/dsh-tools'
-import * as ToolSessionQuery from '@moonweaveai/dsh-tool-session-query'
+} from '@moonweaveai/cantilune-session-query'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type ToolExecutionResult } from '@moonweaveai/cantilune-tools'
+import * as ToolSessionQuery from '@moonweaveai/cantilune-tool-session-query'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }
 }
 
-declare module '@moonweaveai/dsh-session' {
+declare module '@moonweaveai/cantilune-session' {
   interface PluginRecordMap {
     'plugin:tool-session-query/log-only-fixture': {
       content: { type: 'text'; text: string }[]

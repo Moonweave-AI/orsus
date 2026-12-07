@@ -1,9 +1,9 @@
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-tools/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-tools/types'
 import type {
   ConversationNode, RunningToolCall, ToolCallBlock, ToolResultNode,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 
 interface ProjectedBlock {
   source: ToolCallBlock

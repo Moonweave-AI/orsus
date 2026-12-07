@@ -2,13 +2,13 @@
  * Durable projection state for the two loop-owned surface messages the system
  * prompt plugin forms: the system prompt (surface node 0 and any in-history
  * replacement) and the dynamic runtime-context snapshot.
- * @module @moonweaveai/dsh-agent-loop/runtime-context
+ * @module @moonweaveai/cantilune-agent-loop/runtime-context
  */
 
-import { createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextSnapshotSection, Message } from '@moonweaveai/dsh-llm'
-import type { Session, SessionEvent, SessionSeq, SurfaceIntent, SystemMessage, UserMessage } from '@moonweaveai/dsh-session'
-import { isReplacementSurfaceEvent } from '@moonweaveai/dsh-session'
+import { createSystemMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContextSnapshotSection, Message } from '@moonweaveai/cantilune-llm'
+import type { Session, SessionEvent, SessionSeq, SurfaceIntent, SystemMessage, UserMessage } from '@moonweaveai/cantilune-session'
+import { isReplacementSurfaceEvent } from '@moonweaveai/cantilune-session'
 import type { Context } from '@moonweaveai/cordis'
 const SOURCE = 'runtime-context'
 const CLEARED = 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.'

@@ -15,5 +15,5 @@ Resident Sessions and their descendants can no longer read the Harness home or c
 
 1. Move files a resident needs out of the Harness home and into its workspace.
 2. Run resident shell work on macOS, or on Linux with a working bubblewrap, in `read-only` or `workspace-write` mode.
-3. In a custom composition that sets `requireReadIsolation: true`, keep `@moonweaveai/dsh-sandbox-policy` mounted.
+3. In a custom composition that sets `requireReadIsolation: true`, keep `@moonweaveai/cantilune-sandbox-policy` mounted.
 4. Confirm that a resident `read` of `$DSH_HOME/.credentials.yaml` is refused and a read in its workspace succeeds.

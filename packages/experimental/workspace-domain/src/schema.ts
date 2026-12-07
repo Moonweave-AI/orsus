@@ -1,10 +1,10 @@
 /**
  * Durable rows of the workspace domain: pending approvals and the example `label` kind.
- * @module @moonweaveai/dsh-experimental-workspace-domain/schema
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
 
 /** Zod schema for an i18n dictionary key with optional scalar parameters. */
 export const i18nTextSchema = z.object({

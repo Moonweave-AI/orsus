@@ -3,7 +3,7 @@ description: "Domain pack hardware: waveform VCD, SPICE raw, and FST inspection 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-pack-hardware
+# @moonweaveai/cantilune-experimental-pack-hardware
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Domain pack hardware (circuits, EDA, embedded). Mounts `ctx.hardwarePack` with a
 
 ### When to choose it
 
-Choose this pack for agents that simulate RTL or analog circuits, inspect waveforms, review KiCad schematics and PCB layouts, extract component datasheet registers, or build and test embedded firmware. Add `@moonweaveai/dsh-experimental-pack-hardware/cordis.patch.yml` to the agent profile; `autonomy`, `skills`, and `evidence` integrate automatically when mounted. List `@moonweaveai/dsh-experimental-pack-hardware/suite` in the `suites` of `@moonweaveai/dsh-experimental-bench` to run the pack evaluation.
+Choose this pack for agents that simulate RTL or analog circuits, inspect waveforms, review KiCad schematics and PCB layouts, extract component datasheet registers, or build and test embedded firmware. Add `@moonweaveai/cantilune-experimental-pack-hardware/cordis.patch.yml` to the agent profile; `autonomy`, `skills`, and `evidence` integrate automatically when mounted. List `@moonweaveai/cantilune-experimental-pack-hardware/suite` in the `suites` of `@moonweaveai/cantilune-experimental-bench` to run the pack evaluation.
 
 ### Capability table
 
@@ -41,7 +41,7 @@ Choose this pack for agents that simulate RTL or analog circuits, inspect wavefo
 | Role and duty templates | `src/templates.ts` | `hardware-verification-engineer` charter (`merge-deploy: 0`), `hardware-regression-patrol` and `hardware-pcb-release-check` duties |
 | Bundled Agent Skills | `skills/` | `waveform-triage`, `kicad-review`, `datasheet-extract`, `embedded-sim-and-flash` |
 | Environment image and toolchain | `image/Dockerfile`, `pixi.toml` | Zephyr SDK, PlatformIO, Renode, QEMU, Yosys, Verilator, Icarus Verilog, KiCad CLI, ngspice, Xyce; Python EDA tools via `pixi` |
-| Profile overlay | `cordis.patch.yml` | Inserts `@moonweaveai/dsh-experimental-pack-hardware` |
+| Profile overlay | `cordis.patch.yml` | Inserts `@moonweaveai/cantilune-experimental-pack-hardware` |
 | Evaluation suite | `eval/`, `src/suite.ts` | 5 deterministic keyless tasks: VerilogEval RTL, EmbedGym firmware, KiCad ERC/DRC, seeded waveform setup violation, and datasheet C register header |
 
 ### Configuration

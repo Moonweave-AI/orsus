@@ -2,12 +2,12 @@
  * Durable schemas for `budget_account` and `budget_entry`.
  * A charge writes only `budget_entry`. Breaker state is derived from those
  * rows, so the account domain is not in the charge transaction.
- * @module @moonweaveai/dsh-experimental-budget/schema
+ * @module @moonweaveai/cantilune-experimental-budget/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { BudgetAccountId } from './types.ts'
 import type { BudgetAccount, BudgetEntry, BudgetEntryReason, BudgetOwner } from './types.ts'
 

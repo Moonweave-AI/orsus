@@ -8,21 +8,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { LlmAdapter, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import { canonicalPath, writableRoots } from '@moonweaveai/dsh-sandbox'
-import { SESSION_FORMAT_VERSION, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { auditStartupEntries, composeEntries, loadOverlayPatches } from '@moonweaveai/dsh-app-boot'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { LlmAdapter, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { canonicalPath, writableRoots } from '@moonweaveai/cantilune-sandbox'
+import { SESSION_FORMAT_VERSION, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { auditStartupEntries, composeEntries, loadOverlayPatches } from '@moonweaveai/cantilune-app-boot'
 // These imports carry the tools/sandboxPolicy/approval Context merges.
-import { RUN_CODE_NAME } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type {} from '@moonweaveai/dsh-permission-presets'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-commands'
-import type {} from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-terminal'
+import { RUN_CODE_NAME } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type {} from '@moonweaveai/cantilune-permission-presets'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-commands'
+import type {} from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-terminal'
 import { launchWebScaffold, readPersistedEvents, type WebScaffold } from './scaffold.ts'
 import { AUTO_REVIEW_FIXTURE } from './auto-review-fixture.ts'
 import { REPO_ROOT } from './support.ts'
@@ -637,7 +637,7 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
   })
   try {
     expect(scaffold.ctx.commands.list(commandHandle.agent)).toContainEqual({
-      definitionId: '@moonweaveai/dsh-command-feedback',
+      definitionId: '@moonweaveai/cantilune-command-feedback',
       name: 'feedback',
       description: 'Record feedback about this session',
       input: { hint: '<text>' },

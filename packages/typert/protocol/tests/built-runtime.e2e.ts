@@ -14,7 +14,7 @@ it('recognizes source and built Cordis Contexts in an active built RemoteAccess 
   const script = `
     import { Context as SourceContext } from '@moonweaveai/cordis/src/index.ts'
     import { Context as BuiltContext } from '@moonweaveai/cordis'
-    import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
+    import RemoteAccess from '@moonweaveai/cantilune-api-remote-access'
 
     const observations = []
     for (const [copy, Context] of [['source', SourceContext], ['built', BuiltContext]]) {

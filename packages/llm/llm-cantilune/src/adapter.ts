@@ -1,9 +1,9 @@
 /** Direct Messages transport with one cancellable lifecycle per model request. */
 
-import { attributionHeaders, LlmAdapter, LlmError } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, ImageAttachmentAccessResolver, PreparedAdapterCall, StreamChunk } from '@moonweaveai/dsh-llm'
-import type { CantiluneLlmApiJson } from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import { idleWatchdog, timeoutOf } from '@moonweaveai/dsh-timeout'
+import { attributionHeaders, LlmAdapter, LlmError } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, ImageAttachmentAccessResolver, PreparedAdapterCall, StreamChunk } from '@moonweaveai/cantilune-llm'
+import type { CantiluneLlmApiJson } from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import { idleWatchdog, timeoutOf } from '@moonweaveai/cantilune-timeout'
 import { modelInfo } from './model-info.ts'
 import type { CantiluneAdapterOptions, CantiluneConnectionOptions as Connection } from './types.ts'
 import { CantiluneFileStore } from './file-store.ts'
@@ -15,7 +15,7 @@ import { serialize } from './serialize.ts'
 import { parseSse } from './sse.ts'
 import { translate } from './translate.ts'
 import { providerError, providerErrorDetail } from './transport.ts'
-import type { ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
+import type { ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
 import { resolveRequestImageTarget } from './request-pricing.ts'
 
 /** Cantilune provider using Messages content and native thinking replay. */

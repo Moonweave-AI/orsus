@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { solidPng } from '@moonweaveai/dsh-experimental-media/replay'
+import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
 import Include from '../../../../../vendor/include/lib/index.js'
 import Loader from '../../../../../vendor/loader/lib/index.js'
 import { Session, SessionId } from '../../../../core/session/lib/index.js'
@@ -66,7 +66,7 @@ try {
     assert.ok(entry.fiber, `Loader did not mount ${entry.options.name}`)
     await entry.fiber.await()
   }
-  const adapter = await import(`@moonweaveai/dsh-experimental-media-cloud/${provider}`)
+  const adapter = await import(`@moonweaveai/cantilune-experimental-media-cloud/${provider}`)
   assert.equal('default' in adapter, false)
   assert.equal(ctx.loader.unwrapExports(adapter), adapter)
   assert.deepEqual(adapter.inject, ['media', 'credentials'])

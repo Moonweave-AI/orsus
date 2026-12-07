@@ -1,10 +1,10 @@
 /**
  * `cross-model` verifier: a subagent on a different configured model reviews a claim and the material that
  * supports it, and its agreement decides the verdict.
- * @module @moonweaveai/dsh-experimental-verify/builtins/cross-model
+ * @module @moonweaveai/cantilune-experimental-verify/builtins/cross-model
  */
 
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
 import { z } from 'zod'
 import { VerifyError } from '../errors.ts'
 import type { Verdict, Verifier } from '../types.ts'

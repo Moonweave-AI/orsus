@@ -2,7 +2,7 @@
 description: "React and Slot adapters for Session Controller lists, interaction state, and per-session context."
 kind: "package-reference"
 ---
-# @moonweaveai/dsh-client-ui-session
+# @moonweaveai/cantilune-client-ui-session
 
 English | [中文](README.zh.md)
 

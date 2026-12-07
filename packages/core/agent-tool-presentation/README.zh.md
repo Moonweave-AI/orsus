@@ -3,7 +3,7 @@ description: "面向用户与维护者的 agent（智能体）平面呈现选择
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-agent-tool-presentation
+# @moonweaveai/cantilune-agent-tool-presentation
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 ### 把这一行加入 preset
 
 ```yaml
-- name: '@moonweaveai/dsh-agent-tool-presentation'
+- name: '@moonweaveai/cantilune-agent-tool-presentation'
   config:
     mode: ptc
 ```

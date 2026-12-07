@@ -1,10 +1,10 @@
 /**
  * Solver model validators and deterministic output parsers for SAT (DIMACS CNF — Kissat, CaDiCaL),
  * SMT (SMT-LIB2 — Z3), and LP/MIP (CPLEX LP — HiGHS, SCIP, OR-Tools).
- * @module @moonweaveai/dsh-experimental-pack-algorithms/solvers
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/solvers
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { AlgorithmsPackError } from './errors.ts'
 
 /** Supported solver model input formats. */

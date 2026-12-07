@@ -3,7 +3,7 @@ description: "People kinds of the workspace domain: person, team, role, and spac
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-workspace-people
+# @moonweaveai/cantilune-experimental-workspace-people
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This package registers the people entity kinds with the workspace domain (`perso
 Mount the package after `workspace-domain` with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.org`, `ctx.residents`, `ctx.agentManagement`, and `ctx.humanInbox`. The organization profile mounts it.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-workspace-people'
+- name: '@moonweaveai/cantilune-experimental-workspace-people'
   config:
     defaultAgentModel: ''
     defaultAutonomy: ask

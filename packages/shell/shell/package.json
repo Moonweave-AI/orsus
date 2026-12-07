@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-shell",
+  "name": "@moonweaveai/cantilune-shell",
   "description": "Abstract bash executor seam (ctx.shell) for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,13 +27,13 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-subprocess": "workspace:*",
-    "@moonweaveai/dsh-sandbox": "workspace:*",
+    "@moonweaveai/cantilune-subprocess": "workspace:*",
+    "@moonweaveai/cantilune-sandbox": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

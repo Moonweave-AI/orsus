@@ -1,4 +1,4 @@
-/** Durable attachment storage seam (`ctx.attachments`). @module @moonweaveai/dsh-attachment */
+/** Durable attachment storage seam (`ctx.attachments`). @module @moonweaveai/cantilune-attachment */
 
 import { Context, Service } from '@moonweaveai/cordis'
 import { admitEncodedFile as admitFileInput, admitEncodedImages } from './admission.ts'

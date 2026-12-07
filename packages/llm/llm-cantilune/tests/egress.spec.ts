@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
 
 let seen: string[] = []
 let proxy: Server
@@ -36,9 +36,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import CantiluneLlmApiExtensionRegistry from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import CantiluneLlmApiExtensionRegistry from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 
 let home: string
 beforeAll(() => {

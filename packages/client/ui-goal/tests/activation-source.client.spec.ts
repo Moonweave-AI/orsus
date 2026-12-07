@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
-import type { GoalActivationChanged, GoalId, GoalProjection, GoalView } from '@moonweaveai/dsh-goal/client'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { RemoteResult } from '@moonweaveai/cantilune-api-remotes/client'
+import type { GoalActivationChanged, GoalId, GoalProjection, GoalView } from '@moonweaveai/cantilune-goal/client'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 import { createGoalActivationSource } from '../src/client/activation-source.ts'
 
 const GOAL_ID = 'g-1' as GoalId

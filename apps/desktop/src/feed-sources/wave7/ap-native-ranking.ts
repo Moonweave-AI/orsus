@@ -1,5 +1,5 @@
 /** AP's public Most Read delivery query, shared with the normal Host reader. */
-import { AP_MOST_READ_API, parseApNativeMostRead } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { AP_MOST_READ_API, parseApNativeMostRead } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { FeedUnavailableError, type FeedCommand } from '../../feed-descriptor.ts'
 
 /** Read the native homepage analytics ranking without transferring the full browser document. */

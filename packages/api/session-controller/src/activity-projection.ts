@@ -1,10 +1,10 @@
 /** Open-turn and open-approval projection behind presence dots and the Needs approval status. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 // Type-only: the `approval/asked` and `approval/decided` SessionEventMap merges.
-import type {} from '@moonweaveai/dsh-user-approval'
+import type {} from '@moonweaveai/cantilune-user-approval'
 import { z } from 'zod'
 import type { SessionActivityProjection, SessionActivityState } from './types.ts'
 

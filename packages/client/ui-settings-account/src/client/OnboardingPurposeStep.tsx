@@ -1,6 +1,6 @@
 /** Work-purpose selection with controlled, independently selectable cards. */
 import type { RefObject } from 'react'
-import { Button, IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { OnboardingPurpose } from '../onboarding-settings.ts'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'

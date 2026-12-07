@@ -1,15 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { scheduleDomain } from '@moonweaveai/dsh-schedule'
-import { createSessionFormatCatalogWithChildren } from '@moonweaveai/dsh-session-format-catalog'
+import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { scheduleDomain } from '@moonweaveai/cantilune-schedule'
+import { createSessionFormatCatalogWithChildren } from '@moonweaveai/cantilune-session-format-catalog'
 import {
   generationLogFilename,
   scanLog,
-} from '@moonweaveai/dsh-session-persistence-jsonl/src/format.ts'
-import { foldSubagentDescriptor } from '@moonweaveai/dsh-subagent'
-import { projectionCacheDomainSpec } from '@moonweaveai/dsh-session-projection-cache'
+} from '@moonweaveai/cantilune-session-persistence-jsonl/src/format.ts'
+import { foldSubagentDescriptor } from '@moonweaveai/cantilune-subagent'
+import { projectionCacheDomainSpec } from '@moonweaveai/cantilune-session-projection-cache'
 import {
   buildVfsExampleFiles,
   VFS_EXAMPLE_OLDEST_MESSAGE,

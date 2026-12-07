@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
+import { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
 import { CantiluneFileId } from '../src/file-id.ts'
 import { cantiluneFileScope, CantiluneUploadIndex } from '../src/upload-index.ts'
 

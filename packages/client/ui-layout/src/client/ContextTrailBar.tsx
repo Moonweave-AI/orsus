@@ -1,7 +1,7 @@
 /** Breadcrumbs for restorable selections in the main panel and its tools. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
 import type { DialogTrailSnapshot, DialogTrailTarget, NavigationDestination } from './navigation-trail.ts'
 import type { MainPanelId } from './service.ts'
 import css from './AppFrame.module.css'

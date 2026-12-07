@@ -4,18 +4,18 @@
  * window.__ModuleLoader__.load, resolves externals through the injected
  * require, returns the exports (apply + inject), and a mounted apply
  * registers the view tab into a real SlotRegistry ring. Skips when dist/ is
- * not built (`pnpm --filter @moonweaveai/dsh-client-ui-trajectory bundle`).
+ * not built (`pnpm --filter @moonweaveai/cantilune-client-ui-trajectory bundle`).
  */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
+import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
-import { UiConversation } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
+import { UiConversation } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
 
-const PLUGIN_ID = '@moonweaveai/dsh-client-ui-trajectory'
+const PLUGIN_ID = '@moonweaveai/cantilune-client-ui-trajectory'
 
 interface Handoff { id: string; factory: (require: (spec: string) => unknown) => Record<string, unknown> }
 type Win = { __ModuleLoader__?: { load(h: Handoff): void } }
@@ -51,9 +51,9 @@ describe('tsdown client artifact', () => {
       ['react/jsx-runtime', await import('react/jsx-runtime')],
       ['react-dom', await import('react-dom')],
       ['@tanstack/react-virtual', await import('@tanstack/react-virtual')],
-      ['@moonweaveai/dsh-client-store', await import('@moonweaveai/dsh-client-store')],
-      ['@moonweaveai/dsh-client-ui-conversation/client', await import('@moonweaveai/dsh-client-ui-conversation/client')],
-      ['@moonweaveai/dsh-client-ui-primitives', await import('@moonweaveai/dsh-client-ui-primitives')],
+      ['@moonweaveai/cantilune-client-store', await import('@moonweaveai/cantilune-client-store')],
+      ['@moonweaveai/cantilune-client-ui-conversation/client', await import('@moonweaveai/cantilune-client-ui-conversation/client')],
+      ['@moonweaveai/cantilune-client-ui-primitives', await import('@moonweaveai/cantilune-client-ui-primitives')],
     ])
     const exports = handoff!.factory((spec) => {
       if (!modules.has(spec)) throw new Error(`unexpected require: ${spec}`)
@@ -93,7 +93,7 @@ describe('tsdown client artifact', () => {
     ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
     ctx.provide('remote', { $on: () => () => {} } as never)
     ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
-    const locale = await import('@moonweaveai/dsh-client-locale/client')
+    const locale = await import('@moonweaveai/cantilune-client-locale/client')
     await ctx.plugin({ inject: [...locale.inject], apply: locale.apply })
     const fiber = ctx.plugin(exports as { apply: (ctx: Context) => void })
     await fiber.await()

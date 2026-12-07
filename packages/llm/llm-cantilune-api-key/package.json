@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-llm-cantilune-api-key",
+  "name": "@moonweaveai/cantilune-llm-cantilune-api-key",
   "description": "Cantilune api-key provider authentication and discovery",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,18 +30,18 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-llm-cantilune": "workspace:*",
-    "@moonweaveai/dsh-launch-environment": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-llm-cantilune": "workspace:*",
+    "@moonweaveai/cantilune-launch-environment": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "peerDependenciesMeta": {

@@ -1,16 +1,16 @@
 /** ui-subagent browser half: catalog actions and read-only composer routing. */
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { Context } from '@moonweaveai/cordis'
-import { stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
+import { stubConfigForm } from '@moonweaveai/cantilune-client-test-runtime'
 import { describe, expect, it } from 'vitest'
 import type {
   SessionListState, SessionSnapshot, SessionSummary,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { ComposerChainProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { ComposerChainProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { apply as applyLocale, inject as localeInject } from '@moonweaveai/cantilune-client-locale/client'
 import {
   SubagentHeaderLineage, type SubagentCatalogInjected,
 } from '../src/client/SubagentHeaderLineage.tsx'

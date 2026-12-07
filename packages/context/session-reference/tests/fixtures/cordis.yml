@@ -1,19 +1,19 @@
-- name: '@moonweaveai/dsh-session'
-- name: '@moonweaveai/dsh-system-prompt'
-- name: '@moonweaveai/dsh-tools'
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-session-projection'
-- name: '@moonweaveai/dsh-working-directory'
-- name: '@moonweaveai/dsh-tool-fs'
-- name: '@moonweaveai/dsh-session-query-sqlite'
+- name: '@moonweaveai/cantilune-session'
+- name: '@moonweaveai/cantilune-system-prompt'
+- name: '@moonweaveai/cantilune-tools'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-session-projection'
+- name: '@moonweaveai/cantilune-working-directory'
+- name: '@moonweaveai/cantilune-tool-fs'
+- name: '@moonweaveai/cantilune-session-query-sqlite'
   config:
     path: ':memory:'
     openAt: never
-- name: '@moonweaveai/dsh-session-reference'
+- name: '@moonweaveai/cantilune-session-reference'
   config:
     maxReferenceBytes: 360
 - name: './source-session.ts'
-- name: '@moonweaveai/dsh-spill-local'
+- name: '@moonweaveai/cantilune-spill-local'
   config:
     root: '{{spillRoot}}'
     cleanupPeriodDays: 0

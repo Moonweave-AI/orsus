@@ -1,7 +1,7 @@
 /** Turn a source list into a validated format-1 index, reusing cached results for unchanged releases and commits. */
 import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { parseMarketIndex } from '@moonweaveai/dsh-plugin-market-index'
+import { parseMarketIndex } from '@moonweaveai/cantilune-plugin-market-index'
 import semver from 'semver'
 import { cacheKey, gitRefs, npmPackument, npmTarball, withGitObjects, type FetchLimits, type GitObjects, type GitTransports } from './fetchers.ts'
 import { readJsonFile, writeIfChanged, type PackageFiles } from './files.ts'
@@ -14,7 +14,7 @@ export interface GeneratedVersion {
   readonly version: string
   readonly publishTimestamp: number
   readonly source: Readonly<Record<string, string>>
-  readonly engines?: { readonly dsh: string }
+  readonly engines?: { readonly cantilune: string }
 }
 
 /** One generated plugin, in the field order of the format. */
@@ -135,7 +135,7 @@ function releaseOf(
   const range = dshRange(manifest)
   const release = {
     name,
-    version: { version, publishTimestamp, source, ...typeof range === 'string' ? { engines: { dsh: range } } : {} },
+    version: { version, publishTimestamp, source, ...typeof range === 'string' ? { engines: { cantilune: range } } : {} },
   }
   const problem = range instanceof Error ? range.message : invalid([entryOf(name, [release])])?.replace('$.plugins[0]', 'entry')
   if (problem === undefined) return release

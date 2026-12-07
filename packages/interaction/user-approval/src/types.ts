@@ -2,14 +2,14 @@
  * Wire-safe approval identifiers and outcome vocabulary, free of
  * cordis/service imports so browser type chains can
  * consume them without loading this package's Context augmentation.
- * @module @moonweaveai/dsh-user-approval/types
+ * @module @moonweaveai/cantilune-user-approval/types
  */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { Scoped } from '@moonweaveai/dsh-scope'
-import type { Agent } from '@moonweaveai/dsh-agent/types'
-import type { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import type { Scoped } from '@moonweaveai/cantilune-scope'
+import type { Agent } from '@moonweaveai/cantilune-agent/types'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 /**
  * Pairs one `approval/asked` audit event with its `approval/decided`.
@@ -49,7 +49,7 @@ export interface ApprovalDecisionOrigin {
   readonly source: ApprovalDecisionSource
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /**
      * An approval question was put to the answerer chain — log-only audit
@@ -146,7 +146,7 @@ declare module '@moonweaveai/cordis' {
     /**
      * Ask composed answerers for one decision. Return an outcome to claim the
      * request or call `next()` to delegate. Scope-filtered dispatch
-     * (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.
+     * (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
      * @param req - pending approval request.
      * @mode waterfall
      */

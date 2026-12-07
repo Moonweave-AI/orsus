@@ -123,11 +123,13 @@ it('rejects an engine resolved elsewhere inside the archive', () => {
     .toThrow('outside the runtime package directory')
 })
 
-it('leaves external engines and the archived WASM engine at their own locations', () => {
+it('leaves external engines at their own locations and redirects the archived WASM engine to its unpacked copy', () => {
   const f = fixture()
   const external = join(f.root, 'external', f.manifest)
-  const wasm = join(f.runtime, 'node_modules/@deepseek-ai/libreoffice-kit-wasm/package.json')
-  for (const path of [external, wasm]) {
+  const wasmRelative = 'node_modules/@deepseek-ai/libreoffice-kit-wasm/package.json'
+  const wasmArchived = join(f.runtime, wasmRelative)
+  const wasmUnpacked = join(f.root, 'app.asar.unpacked', 'dsh', wasmRelative)
+  for (const path of [external, wasmArchived, wasmUnpacked]) {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, JSON.stringify({ path: realpathSync(dirname(path)) }))
   }
@@ -135,5 +137,5 @@ it('leaves external engines and the archived WASM engine at their own locations'
   expect(require('@deepseek-ai/libreoffice-kit-darwin-arm64/package.json'))
     .toMatchObject({ path: realpathSync(dirname(external)) })
   expect(f.require('@deepseek-ai/libreoffice-kit-wasm/package.json'))
-    .toMatchObject({ path: realpathSync(dirname(wasm)) })
+    .toMatchObject({ path: realpathSync(dirname(wasmUnpacked)) })
 })

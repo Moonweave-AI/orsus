@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-client-ui-sidebar-right",
+  "name": "@moonweaveai/cantilune-client-ui-sidebar-right",
   "description": "Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,17 +26,17 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-session-controller",
-        "@moonweaveai/dsh-api-workspace-controller",
-        "@moonweaveai/dsh-client-resources",
-        "@moonweaveai/dsh-client-ui-conversation",
-        "@moonweaveai/dsh-client-ui-layout",
-        "@moonweaveai/dsh-client-ui-session",
-        "@moonweaveai/dsh-client-ui-workspace",
-        "@moonweaveai/dsh-client-shortcuts"
+        "@moonweaveai/cantilune-api-session-controller",
+        "@moonweaveai/cantilune-api-workspace-controller",
+        "@moonweaveai/cantilune-client-resources",
+        "@moonweaveai/cantilune-client-ui-conversation",
+        "@moonweaveai/cantilune-client-ui-layout",
+        "@moonweaveai/cantilune-client-ui-session",
+        "@moonweaveai/cantilune-client-ui-workspace",
+        "@moonweaveai/cantilune-client-shortcuts"
       ],
       "platform": "web"
     }
@@ -51,31 +51,31 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-resources": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
-    "@moonweaveai/dsh-client-ui-dockkit": "workspace:*",
-    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-session": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-resources": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-conversation": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-dockkit": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-session": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-workspace": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/picomatch": "^4.0.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "picomatch": "^4.0.7",
     "clsx": "^2.0.0",
-    "@moonweaveai/dsh-util-crypto": "workspace:*",
+    "@moonweaveai/cantilune-util-crypto": "workspace:*",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-client-shortcuts": "workspace:*",
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-api-workspace-controller": "workspace:*"
+    "@moonweaveai/cantilune-client-shortcuts": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-api-workspace-controller": "workspace:*"
   },
   "files": [
     "locale/*.json",

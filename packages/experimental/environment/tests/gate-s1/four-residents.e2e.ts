@@ -18,24 +18,24 @@ import { chromium, type Browser } from 'playwright-core'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Group from '@moonweaveai/cordis-plugin-group'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import AgentLoop from '@moonweaveai/dsh-agent-loop'
-import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
-import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SandboxedFileSystem from '@moonweaveai/dsh-fs-sandbox'
-import LocalSandboxProvider from '@moonweaveai/dsh-sandbox-local'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import { RemoteHelperService } from '@moonweaveai/dsh-remote-helper'
-import SandboxBashExecutor from '@moonweaveai/dsh-bash-sandbox'
-import * as BashEnvPlugin from '@moonweaveai/dsh-shell-env'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import TerminalSessionService from '@moonweaveai/dsh-terminal'
-import ComputerUseRegistry from '@moonweaveai/dsh-computer-use'
-import { SessionId } from '@moonweaveai/dsh-session'
-import WorkingDirectory from '@moonweaveai/dsh-working-directory'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import { systemClock } from '@moonweaveai/dsh-util-time'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import AgentLoop from '@moonweaveai/cantilune-agent-loop'
+import AgentPresets from '@moonweaveai/cantilune-agent-preset-registry'
+import { MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SandboxedFileSystem from '@moonweaveai/cantilune-fs-sandbox'
+import LocalSandboxProvider from '@moonweaveai/cantilune-sandbox-local'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
+import SandboxBashExecutor from '@moonweaveai/cantilune-bash-sandbox'
+import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import TerminalSessionService from '@moonweaveai/cantilune-terminal'
+import ComputerUseRegistry from '@moonweaveai/cantilune-computer-use'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import WorkingDirectory from '@moonweaveai/cantilune-working-directory'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import { systemClock } from '@moonweaveai/cantilune-util-time'
 import { Config as DockerConfig, createEnvironmentDockerPlugin, EngineClient } from '../../../environment-docker/src/index.ts'
 import { Config as BrowserConfig, createBrowserEnvironmentPlugin } from '../../../browser-use-env/src/index.ts'
 import { Config as DesktopConfig, createComputerEnvironmentPlugin } from '../../../computer-use-env/src/index.ts'
@@ -162,9 +162,9 @@ describe.skipIf(!answers)(`G-S1 X3: four residents in four Docker environments${
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(AgentPresets, { default: 'standard' })
     await ctx.agentPresets.register({ id: 'standard', plugins: [
-      { id: 'tool-fs', name: '@moonweaveai/dsh-tool-fs' },
-      { id: 'tool-bash', name: '@moonweaveai/dsh-tool-bash' },
-      { id: 'tool-terminal', name: '@moonweaveai/dsh-tool-terminal' },
+      { id: 'tool-fs', name: '@moonweaveai/cantilune-tool-fs' },
+      { id: 'tool-bash', name: '@moonweaveai/cantilune-tool-bash' },
+      { id: 'tool-terminal', name: '@moonweaveai/cantilune-tool-terminal' },
     ] })
     // Capacity is explicit: exactly the four residents fit by count, and four 1536 MiB environments fit by memory.
     await ctx.plugin(createEnvironmentPlugin({ clock: systemClock, hostWorkspacePath: () => hostWorkspace }), Config({

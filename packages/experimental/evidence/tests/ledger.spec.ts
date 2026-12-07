@@ -1,8 +1,8 @@
 /** Content addressing, the run tuple rule, links, status changes, and teardown of `ctx.evidence`. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { MemoryStorageMedia } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   Config,
   ClaimId,

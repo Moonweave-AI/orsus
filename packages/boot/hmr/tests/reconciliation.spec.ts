@@ -17,7 +17,7 @@ import {
   loadOptionalPatches,
   PROFILE_PATCH_FILENAME,
   reconcileProfilePatches,
-} from '@moonweaveai/dsh-app-boot'
+} from '@moonweaveai/cantilune-app-boot'
 
 const NAME = 'dsh-test-bin'
 

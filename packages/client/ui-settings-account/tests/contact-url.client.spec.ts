@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountUserId } from '@moonweaveai/cantilune-cantilune-account/types'
 import { ContactConfig } from '../src/contact-config.ts'
 import { contactUrl } from '../src/client/contact-url.ts'
 

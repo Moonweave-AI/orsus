@@ -5,45 +5,45 @@
 /:
   en: f39813648aeef5a0
   zh: eea25094e8bfc031
-/moonweaveai-dsh-client-ui-model-selection:
-  en: ce74933be0193565
-  zh: faf527914051c566
-/moonweaveai-dsh-client-ui-model-selection/summary:
+/moonweaveai-cantilune-client-ui-model-selection:
+  en: 07b8f1153028206b
+  zh: 72a765051e2c9573
+/moonweaveai-cantilune-client-ui-model-selection/summary:
   en: 14a351e14b69ca33
   zh: 2f2686efe4832266
-/moonweaveai-dsh-client-ui-model-selection/table-of-contents:
+/moonweaveai-cantilune-client-ui-model-selection/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-client-ui-model-selection/use-this-package:
+/moonweaveai-cantilune-client-ui-model-selection/use-this-package:
   en: 67e93e9196dad835
   zh: 4574382c76d9c80f
-/moonweaveai-dsh-client-ui-model-selection/use-this-package/model-and-effort:
+/moonweaveai-cantilune-client-ui-model-selection/use-this-package/model-and-effort:
   en: e9090582d45c4cba
   zh: 8d6aa44b3073e586
-/moonweaveai-dsh-client-ui-model-selection/use-this-package/model-label-extensions:
+/moonweaveai-cantilune-client-ui-model-selection/use-this-package/model-label-extensions:
   en: bc47871cf8b61451
   zh: 17d21da46604f071
-/moonweaveai-dsh-client-ui-model-selection/use-this-package/unroutable-sessions:
+/moonweaveai-cantilune-client-ui-model-selection/use-this-package/unroutable-sessions:
   en: 7f20428c747ff052
   zh: 975e6de728e02fa0
-/moonweaveai-dsh-client-ui-model-selection/use-this-package/selection-failures:
+/moonweaveai-cantilune-client-ui-model-selection/use-this-package/selection-failures:
   en: 261bbf42296243af
   zh: 72779fb7b8fbc473
-/moonweaveai-dsh-client-ui-model-selection/understand-the-implementation:
+/moonweaveai-cantilune-client-ui-model-selection/understand-the-implementation:
   en: f3d38594439eab3d
   zh: f255974e61696dca
-/moonweaveai-dsh-client-ui-model-selection/further-exploration:
+/moonweaveai-cantilune-client-ui-model-selection/further-exploration:
   en: 14acd4692e923480
   zh: ff89aed852aa0da8
-/moonweaveai-dsh-client-ui-model-selection/model-experience:
+/moonweaveai-cantilune-client-ui-model-selection/model-experience:
   en: 782f79ed910f426a
   zh: 54a2e3e32a747544
-/moonweaveai-dsh-client-ui-model-selection/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-client-ui-model-selection/model-experience/kv-cache-effect:
   en: 68e54c00412a40d1
   zh: 0ac96f57fd194d96
-/moonweaveai-dsh-client-ui-model-selection/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-client-ui-model-selection/known-limitations-and-deferred-work:
   en: 75b37954ceacd92a
   zh: a49d0361486e35c4
-/moonweaveai-dsh-client-ui-model-selection/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-client-ui-model-selection/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

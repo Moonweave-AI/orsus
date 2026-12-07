@@ -3,7 +3,7 @@ description: "Record speech and insert reviewable transcripts into the conversat
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-voice-input
+# @moonweaveai/cantilune-experimental-client-ui-voice-input
 
 English | [中文](README.zh.md)
 

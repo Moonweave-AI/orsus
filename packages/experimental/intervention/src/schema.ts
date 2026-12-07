@@ -1,11 +1,11 @@
 /**
  * The `intervention_feedback` storage domain: per resident and class thresholds, and every decided notification.
- * @module @moonweaveai/dsh-experimental-intervention/schema
+ * @module @moonweaveai/cantilune-experimental-intervention/schema
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { defineDomain, domainTable } from '@moonweaveai/cantilune-storage-domain'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { FEEDBACK_VERDICTS, INTERVENTION_CLASSES, NotificationId } from './ids.ts'
 import type { NotificationRecord, ThresholdRecord } from './types.ts'
 

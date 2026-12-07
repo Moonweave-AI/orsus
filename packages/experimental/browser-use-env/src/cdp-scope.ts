@@ -5,7 +5,7 @@
  * @module
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 
 /** One CDP message as JSON. */
 export interface CdpMessage {

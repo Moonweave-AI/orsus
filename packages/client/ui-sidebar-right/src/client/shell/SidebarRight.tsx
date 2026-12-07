@@ -29,16 +29,16 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
-} from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-slots'
 import type {} from '../contract/slots.ts'
-import type { DockIntents, DockMode, FloatRect, TabId, TabRecord, TabRenderer } from '@moonweaveai/dsh-client-ui-dockkit'
-import { canSplit, dockPaneIds, DockLayout, findPaneContentTab } from '@moonweaveai/dsh-client-ui-dockkit'
-import type { HalvesFit, LayoutState, PaneId } from '@moonweaveai/dsh-client-ui-dockkit'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { DockIntents, DockMode, FloatRect, TabId, TabRecord, TabRenderer } from '@moonweaveai/cantilune-client-ui-dockkit'
+import { canSplit, dockPaneIds, DockLayout, findPaneContentTab } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { HalvesFit, LayoutState, PaneId } from '@moonweaveai/cantilune-client-ui-dockkit'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { GUIDE_KIND, pageAddress } from '../contract/seed.ts'
 import { dockLabels } from '../labels.ts'
 import type { SidebarRightOpenTabOptions } from '../service.ts'

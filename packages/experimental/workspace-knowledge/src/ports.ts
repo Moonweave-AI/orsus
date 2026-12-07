@@ -1,12 +1,12 @@
 /**
  * Same-process dependencies shared by the knowledge kinds, and the helpers that turn Space refusals into action results.
- * @module @moonweaveai/dsh-experimental-workspace-knowledge/ports
+ * @module @moonweaveai/cantilune-experimental-workspace-knowledge/ports
  */
 
-import type SpaceRegistry from '@moonweaveai/dsh-space'
-import { SpaceRevisionConflictError, SpaceStateError } from '@moonweaveai/dsh-space'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { WorkspaceActionInvalid, type WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
+import type SpaceRegistry from '@moonweaveai/cantilune-space'
+import { SpaceRevisionConflictError, SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import { WorkspaceActionInvalid, type WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import type { workspaceKnowledgeSpec } from './schema.ts'
 
 /** Open storage domain of the knowledge kinds. */

@@ -1,15 +1,15 @@
 /** Always-available Session Header `[☍ Swarm]` Split-Pane Toggle and Docked Right Split-Pane Drawer. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
 import { createPortal } from 'react-dom'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import type {
   TeamMemberProjection,
   TeamProjection,
   TeamTaskView as TeamTask,
-} from '@moonweaveai/dsh-experimental-agent-team/client'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-experimental-agent-team/client'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
 import {
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
@@ -18,9 +18,9 @@ import {
   Tag,
   useDismissOnOutsidePointer,
   type StateDotState,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 import { NS, type TeamKey } from './locales.ts'
 import { EMPTY_ORG_SNAPSHOT, type OrgSnapshot } from './org-swarm-store.ts'
 import { deriveUnifiedSwarmModel } from './swarm-data.ts'

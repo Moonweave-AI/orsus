@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-api-messages",
+  "name": "@moonweaveai/cantilune-experimental-api-messages",
   "description": "Authenticated message source status and history management",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -42,16 +42,16 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/dsh-brand": "workspace:*"
+    "@moonweaveai/cantilune-brand": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-experimental-messages": "workspace:*"
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-experimental-messages": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-experimental-messages": "workspace:*"
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-experimental-messages": "workspace:*"
   }
 }

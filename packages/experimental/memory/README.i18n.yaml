@@ -5,45 +5,45 @@
 /:
   en: bb1af9c3160c6c8d
   zh: 8b9bffb599e3ae22
-/moonweaveai-dsh-experimental-memory:
-  en: 3beaf233cfd1911c
-  zh: 47ad59941261c2f7
-/moonweaveai-dsh-experimental-memory/summary:
+/moonweaveai-cantilune-experimental-memory:
+  en: 4de3612ecc570f02
+  zh: 17e0e68e64f9312b
+/moonweaveai-cantilune-experimental-memory/summary:
   en: 5dcbbce5c3ea2141
   zh: 160a2a9d796b61e5
-/moonweaveai-dsh-experimental-memory/table-of-contents:
+/moonweaveai-cantilune-experimental-memory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-memory/use-this-package:
+/moonweaveai-cantilune-experimental-memory/use-this-package:
   en: 1172f397dfcaf68d
   zh: f6561bafd8076e4e
-/moonweaveai-dsh-experimental-memory/use-this-package/facts-and-time:
+/moonweaveai-cantilune-experimental-memory/use-this-package/facts-and-time:
   en: 26f60699f3d256e8
   zh: 9ef3d38ec76dec26
-/moonweaveai-dsh-experimental-memory/use-this-package/trust-levels:
+/moonweaveai-cantilune-experimental-memory/use-this-package/trust-levels:
   en: 053aa2c584f29daa
   zh: 8fcedd172472c3ff
-/moonweaveai-dsh-experimental-memory/use-this-package/actors-and-failures:
+/moonweaveai-cantilune-experimental-memory/use-this-package/actors-and-failures:
   en: 35e5b177a888e8c5
   zh: 0fa24162aef459f2
-/moonweaveai-dsh-experimental-memory/use-this-package/writing-a-provider:
+/moonweaveai-cantilune-experimental-memory/use-this-package/writing-a-provider:
   en: 75ce1c14850c3294
   zh: a4792fc22cce63c6
-/moonweaveai-dsh-experimental-memory/understand-the-implementation:
+/moonweaveai-cantilune-experimental-memory/understand-the-implementation:
   en: c22cdb69dfbb3e02
   zh: 12f31ba9723fadea
-/moonweaveai-dsh-experimental-memory/further-exploration:
+/moonweaveai-cantilune-experimental-memory/further-exploration:
   en: dcb3767c9cd696ed
   zh: abc4206800f1fbe7
-/moonweaveai-dsh-experimental-memory/model-experience:
+/moonweaveai-cantilune-experimental-memory/model-experience:
   en: 8cb239713f8aa683
   zh: 0a607222dbaa4f9c
-/moonweaveai-dsh-experimental-memory/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-memory/model-experience/kv-cache-effect:
   en: b22b4ca431fa76a5
   zh: a76b4fec26ff2648
-/moonweaveai-dsh-experimental-memory/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-memory/known-limitations-and-deferred-work:
   en: 142e27701ded5519
   zh: d9284a289cc4fe6d
-/moonweaveai-dsh-experimental-memory/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-memory/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

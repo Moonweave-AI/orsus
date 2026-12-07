@@ -9,7 +9,7 @@ description: 消息插件的持久化配置需要经过校验的原生 SQLCipher
 
 ## 变更
 
-`@moonweaveai/dsh-experimental-messages` 的持久化配置使用 Rust SQLCipher 进程，不再打开 Node SQLite。设置组件保持活跃，`runtimeEnabled` 默认为 false；允许查询之前，工具拒绝读取。激活持久化存储时需要 `native` 配置。运行时或授权范围的已接受变更，在下一次查询前替换旧进程。`:memory:` 仍是显式合成测试模式。已有明文 `messages.sqlite` 文件不会被自动读取、转换或删除。
+`@moonweaveai/cantilune-experimental-messages` 的持久化配置使用 Rust SQLCipher 进程，不再打开 Node SQLite。设置组件保持活跃，`runtimeEnabled` 默认为 false；允许查询之前，工具拒绝读取。激活持久化存储时需要 `native` 配置。运行时或授权范围的已接受变更，在下一次查询前替换旧进程。`:memory:` 仍是显式合成测试模式。已有明文 `messages.sqlite` 文件不会被自动读取、转换或删除。
 
 原生查询 JSON 在 `accounts` 下分组返回结果；返回的消息 ID 是不透明的原生 ID。内部 `executeQuery` 调用方需要等待其 promise。同步 `openService` 辅助函数只接受 `:memory:`。直接调用 `apply` 时传入 `Config` schema 返回的动态根引用。
 

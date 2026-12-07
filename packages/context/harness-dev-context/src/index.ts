@@ -1,22 +1,22 @@
 /**
- * @moonweaveai/dsh-harness-dev-context — model context for an agent that can
+ * @moonweaveai/cantilune-harness-dev-context — model context for an agent that can
  * inspect and extend the Cantilune serving its Web GUI. It registers
  * path- and URL-free prompt sections and states the current implementation
  * checkout and Web GUI URL as runtime context, so a process started from
  * another checkout, port, or installation leaves the system prompt unchanged.
  * A Session whose admitted prompt holds the paragraphs that embedded those
  * values keeps them verbatim, so resuming it never rewrites its logged prompt.
- * @module @moonweaveai/dsh-harness-dev-context
+ * @module @moonweaveai/cantilune-harness-dev-context
  */
 
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-web-app'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-projection'
-import type { AssembleContext } from '@moonweaveai/dsh-system-prompt'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-web-app'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-projection'
+import type { AssembleContext } from '@moonweaveai/cantilune-system-prompt'
 
 /** Stable Cordis plugin name. */
 export const name = 'harness-dev-context'
@@ -85,7 +85,7 @@ const legacyPromptSchema = zod.object({ source: zod.string().nullable(), web: zo
 /** Value-bearing paragraphs of the latest nonempty system prompt a Session committed; `null` where it has none. */
 type LegacyPrompt = zod.infer<typeof legacyPromptSchema>
 
-declare module '@moonweaveai/dsh-session-projection/types' {
+declare module '@moonweaveai/cantilune-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Value-bearing harness-source and Web-surface paragraphs of the latest nonempty admitted system prompt. */
     harnessDevLegacyPrompt: LegacyPrompt

@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import { createScope, type ScopeKey } from '@moonweaveai/dsh-scope'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import { createScope, type ScopeKey } from '@moonweaveai/cantilune-scope'
 import { describe, expect, it } from 'vitest'
-import * as Persona from '@moonweaveai/dsh-persona'
-import { PERSONA_SUFFIX_SECTION, PERSONA_PREFIX_SECTION } from '@moonweaveai/dsh-persona'
+import * as Persona from '@moonweaveai/cantilune-persona'
+import { PERSONA_SUFFIX_SECTION, PERSONA_PREFIX_SECTION } from '@moonweaveai/cantilune-persona'
 
 async function harness(deploymentPersona: string): Promise<Context> {
   const ctx = new Context()

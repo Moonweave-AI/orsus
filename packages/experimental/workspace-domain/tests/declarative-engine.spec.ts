@@ -11,8 +11,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import SpaceRegistry from '@moonweaveai/dsh-space'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import SpaceRegistry from '@moonweaveai/cantilune-space'
 import * as domainPlugin from '../src/index.ts'
 import { EntityId, type WorkspaceActor } from '../src/index.ts'
 

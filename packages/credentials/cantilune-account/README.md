@@ -3,7 +3,7 @@ description: "Account consumers read stored login state, start or cancel a brows
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cantilune-account
+# @moonweaveai/cantilune-cantilune-account
 
 English | [中文](README.zh.md)
 

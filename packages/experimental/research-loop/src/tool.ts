@@ -1,16 +1,16 @@
 /**
  * Model tool `campaign` (`status`, `transition`, `checkpoint`, `package`), effect attestation,
  * and `ctx.autonomy` `'publish'` action classification for `package`.
- * @module @moonweaveai/dsh-experimental-research-loop/tool
+ * @module @moonweaveai/cantilune-experimental-research-loop/tool
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import { CallSeqs, EvidenceActorId, RunId, type EvidenceActor } from '@moonweaveai/dsh-experimental-evidence'
-import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import { CallSeqs, EvidenceActorId, RunId, type EvidenceActor } from '@moonweaveai/cantilune-experimental-evidence'
+import { ResidentId, type MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { ResearchLoopError } from './errors.ts'
 import {
   CAMPAIGN_NODE_STATUSES,
@@ -24,7 +24,7 @@ import { presentCampaignCall, presentCampaignResult } from './presentation.ts'
 import type { ResearchLoopService } from './types.ts'
 
 /** Package id attested on `ctx.tools.attestEffect` for the `campaign` tool. */
-export const RESEARCH_LOOP_PLUGIN_ID = '@moonweaveai/dsh-experimental-research-loop'
+export const RESEARCH_LOOP_PLUGIN_ID = '@moonweaveai/cantilune-experimental-research-loop'
 
 /** Dependencies required to build the `campaign` model tool. */
 export interface CampaignToolDeps {

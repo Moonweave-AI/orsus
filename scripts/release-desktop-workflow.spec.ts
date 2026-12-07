@@ -1,0 +1,137 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import yaml from 'js-yaml'
+import { describe, expect, it } from 'vitest'
+
+interface WorkflowStep {
+  id?: string
+  name?: string
+  if?: string
+  uses?: string
+  run?: string
+  with?: Record<string, unknown>
+  'continue-on-error'?: boolean
+}
+
+interface WorkflowJob {
+  name?: string
+  needs?: string | string[]
+  'runs-on': string | string[]
+  permissions?: Record<string, string>
+  strategy?: {
+    'fail-fast'?: boolean
+    matrix?: {
+      include?: Array<{
+        id: string
+        runs_on: string
+        script: string
+        target_dir: string
+        platform: string
+        os_label: string
+        arch: string
+      }>
+    }
+  }
+  steps: WorkflowStep[]
+}
+
+const workflow = yaml.load(
+  readFileSync(resolve(import.meta.dirname, '../.github/workflows/release-desktop.yml'), 'utf8'),
+) as {
+  name: string
+  on: {
+    push?: { tags?: string[] }
+    workflow_dispatch?: { inputs?: Record<string, unknown> }
+  }
+  permissions: Record<string, string>
+  concurrency: { group: string; 'cancel-in-progress': boolean }
+  jobs: Record<string, WorkflowJob>
+}
+
+describe('release-desktop workflow', () => {
+  it('triggers on SemVer tags and manual dispatch with least-privilege default permissions', () => {
+    expect(workflow.on.push?.tags).toEqual(['v[0-9]*'])
+    expect(workflow.on.workflow_dispatch?.inputs).toMatchObject({
+      tag: { required: false, type: 'string' },
+    })
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    expect(workflow.concurrency).toEqual({
+      group: 'release-desktop-${{ github.ref }}',
+      'cancel-in-progress': false,
+    })
+  })
+
+  it('verifies tag-to-manifest version alignment and prerelease detection in preflight', () => {
+    const preflight = workflow.jobs.preflight
+    expect(preflight).toBeDefined()
+    expect(preflight!['runs-on']).toBe('ubuntu-24.04')
+    for (const step of preflight!.steps) {
+      expect(step.run ?? '').not.toContain('${{ inputs.')
+    }
+    const verifyStep = preflight!.steps.find(step => step.id === 'version')
+    expect(verifyStep?.run).toContain('package.json')
+    expect(verifyStep?.run).toContain('apps/desktop/package.json')
+    expect(verifyStep?.run).toContain('prerelease=true')
+  })
+
+  it('builds all 6 native platform targets with fail-fast disabled and unsigned fallback', () => {
+    const build = workflow.jobs.build
+    expect(build).toBeDefined()
+    expect(build!.needs).toBe('preflight')
+    expect(build!.strategy?.['fail-fast']).toBe(false)
+    const matrix = build!.strategy?.matrix?.include ?? []
+    expect(matrix).toHaveLength(6)
+    expect(matrix.map(entry => [entry.id, entry.runs_on, entry.script])).toEqual([
+      ['macos-arm64', 'macos-15', 'package:desktop:mac:arm64'],
+      ['macos-x64', 'macos-15-intel', 'package:desktop:mac:x64'],
+      ['windows-x64', 'windows-2025', 'package:desktop:win:x64'],
+      ['windows-arm64', 'windows-11-arm', 'package:desktop:win:arm64'],
+      ['linux-x64', 'ubuntu-24.04', 'package:desktop:linux:x64'],
+      ['linux-arm64', 'ubuntu-24.04-arm', 'package:desktop:linux:arm64'],
+    ])
+    const checkout = build!.steps.find(step => step.uses === 'actions/checkout@v7.0.1')
+    expect(checkout?.with).toMatchObject({ 'persist-credentials': false, clean: true })
+    expect(build!.steps.some(step => step.uses === 'pnpm/action-setup@v5.0.0')).toBe(true)
+    expect(build!.steps.some(step => step.uses === 'actions/setup-node@v7.0.0' && step.with?.['node-version'] === '24')).toBe(true)
+    expect(build!.steps.some(step => step.uses === 'actions/upload-artifact@v7.0.1')).toBe(true)
+    const macStep = build!.steps.find(step => step.name === 'Package macOS Desktop')
+    expect(macStep?.run).toContain('--skip-notarization')
+    expect(macStep?.run).toContain(':unsigned')
+    const winStep = build!.steps.find(step => step.name === 'Package Windows Desktop')
+    expect(winStep?.run).toContain(':unsigned')
+    const linuxStep = build!.steps.find(step => step.name === 'Package Linux Desktop')
+    expect(linuxStep?.run).toContain(':unsigned')
+  })
+
+  it('verifies all 14 assets, writes SHA256SUMS.txt, and publishes prereleases with scoped permissions', () => {
+    const release = workflow.jobs.release
+    expect(release).toBeDefined()
+    expect(release!.needs).toEqual(['preflight', 'build'])
+    expect(release!.permissions).toEqual({
+      contents: 'write',
+      'id-token': 'write',
+      attestations: 'write',
+    })
+    expect(release!.steps.some(step => step.uses === 'actions/download-artifact@v8.0.1')).toBe(true)
+    const verifyStep = release!.steps.find(step => step.name?.includes('14'))
+    const expectedAssets = [
+      'macos-arm64.dmg', 'macos-arm64.zip',
+      'macos-x64.dmg', 'macos-x64.zip',
+      'windows-x64.exe', 'windows-x64.zip',
+      'windows-arm64.exe', 'windows-arm64.zip',
+      'linux-x64.AppImage', 'linux-x64.deb', 'linux-x64.tar.gz',
+      'linux-arm64.AppImage', 'linux-arm64.deb', 'linux-arm64.tar.gz',
+    ]
+    for (const suffix of expectedAssets) {
+      expect(verifyStep?.run).toContain(`cantilune-\${VERSION}-${suffix}`)
+    }
+    const shaStep = release!.steps.find(step => step.run?.includes('SHA256SUMS.txt'))
+    expect(shaStep?.run).toContain('sha256sum cantilune-* | sort -k2 > SHA256SUMS.txt')
+    const attestStep = release!.steps.find(step => step.uses?.startsWith('actions/attest-build-'))
+    expect(attestStep?.['continue-on-error']).toBe(true)
+    const publishStep = release!.steps.find(step => step.name === 'Publish GitHub Release')
+    expect(publishStep?.run).toContain('--prerelease')
+    expect(publishStep?.run).toContain('gh release')
+    expect(publishStep?.run).toContain('--repo "$GITHUB_REPOSITORY"')
+  })
+})

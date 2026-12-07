@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-session-format-v1-to-v2",
+  "name": "@moonweaveai/cantilune-session-format-v1-to-v2",
   "description": "Frozen released-v1 Session codec and assistant-stream migration to v2",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,7 +26,7 @@
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "dsh": {
+  "cantilune": {
     "sessionFormatMigration": {
       "from": 1,
       "to": 2,
@@ -39,16 +39,16 @@
     }
   },
   "dependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
-    "@moonweaveai/dsh-session-format-v0-to-v1": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session-format": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v0-to-v1": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "@moonweaveai/cantilune-session": "workspace:*"
   }
 }

@@ -9,22 +9,22 @@
 # the composition must boot the pwsh executor, so the lane skips on hosts
 # without a usable `pwsh`.
 - id: bash-sandbox
-  name: '@moonweaveai/dsh-bash-sandbox'
+  name: '@moonweaveai/cantilune-bash-sandbox'
   disabled: true
 - id: pwsh-sandbox
-  name: '@moonweaveai/dsh-pwsh-sandbox'
+  name: '@moonweaveai/cantilune-pwsh-sandbox'
   disabled: true
 - id: permission
-  name: '@moonweaveai/dsh-permission-presets'
+  name: '@moonweaveai/cantilune-permission-presets'
   disabled: true
 - insert:
     - id: pwsh-local
-      name: '@moonweaveai/dsh-pwsh-local'
+      name: '@moonweaveai/cantilune-pwsh-local'
 
 # tool-pwsh already exists in the shipped composition: the base bundle declares
 # it platform-gated on every platform, and the web-app overlay disables it for
 # surfaces that use presets. So this lane enables it by id rather than
 # inserting a second row to the same id.
 - id: tool-pwsh
-  name: '@moonweaveai/dsh-tool-pwsh'
+  name: '@moonweaveai/cantilune-tool-pwsh'
   disabled: false

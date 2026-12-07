@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResourceMetrics } from '@opentelemetry/sdk-metrics'
-import { EnvironmentId, type EnvironmentRecord, type EnvironmentService, type EnvironmentStats } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId, type EnvironmentRecord, type EnvironmentService, type EnvironmentStats } from '@moonweaveai/cantilune-experimental-environment'
 import { Context } from '@moonweaveai/cordis'
 import { Config, apply, createOtelGenAiPlugin } from '../src/index.ts'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
 import { MemoryOTel, audit, boot, configWith, fakeOf, resetExporters, type Booted } from './support.ts'
 
 let booted: Booted | undefined

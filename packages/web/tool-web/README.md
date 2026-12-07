@@ -3,7 +3,7 @@ description: "The model-facing web tools (web_search, web_fetch) over ctx.web: h
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-web
+# @moonweaveai/cantilune-tool-web
 
 English | [中文](README.zh.md)
 
@@ -36,9 +36,9 @@ Choose this package when the model should discover current information or read a
 Load the web service, at least one backend, and this package; both tools register by default.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-search-exa'
-- name: '@moonweaveai/dsh-tool-web'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-search-exa'
+- name: '@moonweaveai/cantilune-tool-web'
 ```
 
 | Field | Default | Meaning |
@@ -51,7 +51,7 @@ Load the web service, at least one backend, and this package; both tools registe
 | `searchTimeoutMs` | `30000` | Cooperative tool-call timeout budget (ms) for `web_search` |
 | `fetchMaxOutputChars` | `200000` | Cap on source characters converted synchronously and on one complete `web_fetch` output |
 
-The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-tool-web) is the exhaustive source for every accepted field and its JSDoc. `searchMaxQueries` bounds the accepted array before exact-string deduplication and provider fan-out; validation rejects an oversized array before any search starts. The timeout budgets attach to each tool definition and are enforced by [`@moonweaveai/dsh-tool-call-timeout-policy`](../../guard/timeout-policy/README.md); the model-facing schemas expose no timeout argument.
+The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-tool-web) is the exhaustive source for every accepted field and its JSDoc. `searchMaxQueries` bounds the accepted array before exact-string deduplication and provider fan-out; validation rejects an oversized array before any search starts. The timeout budgets attach to each tool definition and are enforced by [`@moonweaveai/cantilune-tool-call-timeout-policy`](../../guard/timeout-policy/README.md); the model-facing schemas expose no timeout argument.
 
 ### Using web_search
 

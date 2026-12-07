@@ -1,6 +1,6 @@
 /**
  * Narrowing of the optional `egress` service to the gateway the provider attaches environments to.
- * @module @moonweaveai/dsh-experimental-environment-docker/egress
+ * @module @moonweaveai/cantilune-experimental-environment-docker/egress
  */
 
 import type { EgressSeam } from './types.ts'

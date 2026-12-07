@@ -5,10 +5,10 @@ import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentProvider,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import { ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import { SessionId } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { claimIdOf, hashContent, REDACTED, type RunRerunner } from '../src/index.ts'
 import { completeRun } from './support/harness.ts'
 import { call, pageOf, setup, teardown, textOf, valueOf, type ToolFixture } from './support/tool-harness.ts'

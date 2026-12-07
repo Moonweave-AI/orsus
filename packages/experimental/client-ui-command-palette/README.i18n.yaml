@@ -5,36 +5,36 @@
 /:
   en: ad92b8b488d4a00f
   zh: bcd682a9d83bbd5a
-/moonweaveai-dsh-experimental-client-ui-command-palette:
-  en: bae9f3528ad1bda2
-  zh: a1cd84ab52167af8
-/moonweaveai-dsh-experimental-client-ui-command-palette/summary:
+/moonweaveai-cantilune-experimental-client-ui-command-palette:
+  en: 6c715636b93cdbd1
+  zh: 790ca5d6a0c3f3bf
+/moonweaveai-cantilune-experimental-client-ui-command-palette/summary:
   en: c5674dc66fd96025
   zh: 8257d999e4b62fd5
-/moonweaveai-dsh-experimental-client-ui-command-palette/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-client-ui-command-palette/use-this-package:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/use-this-package:
   en: ebc38ea93207a506
   zh: 2e8197d89261f345
-/moonweaveai-dsh-experimental-client-ui-command-palette/use-this-package/add-rows-search-sources-and-prefix-modes:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/use-this-package/add-rows-search-sources-and-prefix-modes:
   en: 1cb118e1e29f721c
   zh: a55f9e942bed0d77
-/moonweaveai-dsh-experimental-client-ui-command-palette/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/understand-the-implementation:
   en: d84e21af27bab8e0
   zh: 0d5d399453b69133
-/moonweaveai-dsh-experimental-client-ui-command-palette/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/further-exploration:
   en: 40c7b14f52dcfb24
   zh: 09bbd295e4762b1d
-/moonweaveai-dsh-experimental-client-ui-command-palette/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 89c09ebfd79704e0
-/moonweaveai-dsh-experimental-client-ui-command-palette/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
-/moonweaveai-dsh-experimental-client-ui-command-palette/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/known-limitations-and-deferred-work:
   en: 01d49ac7d65ca80c
   zh: 28dd08731a9be00e
-/moonweaveai-dsh-experimental-client-ui-command-palette/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-command-palette/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

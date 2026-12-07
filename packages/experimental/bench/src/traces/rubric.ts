@@ -2,7 +2,7 @@
  * Rubric graders for outputs without a golden answer. A rubric is data validated at load; grading sends the
  * rubric, the task, and the answer to a judge model through the registered task runner, so every graded item is a
  * model call that {@link estimateRubricItemUsd} prices before the run starts.
- * @module @moonweaveai/dsh-experimental-bench/traces/rubric
+ * @module @moonweaveai/cantilune-experimental-bench/traces/rubric
  */
 
 import { z } from 'zod'

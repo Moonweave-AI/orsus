@@ -3,9 +3,9 @@
  * @module dsh-cantilune-tools/never-guard
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { PreToolDecision, ToolExecution } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { PreToolDecision, ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { auditedByWrapper, NeverOperationError, selectOperation, type CantiluneOperationAudit, type OperationAuditEntry } from './catalog.ts'
 
 /**

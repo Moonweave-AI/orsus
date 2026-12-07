@@ -1,6 +1,6 @@
 /** Small presentation atoms shared by the projects and tasks workbench: progress ring, status chip, and avatar stack. */
 import type { ReactNode } from 'react'
-import { StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { StateDot } from '@moonweaveai/cantilune-client-ui-primitives'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import type { ParticipantAvatar, WorkTone } from './team-view.ts'
 import css from './SpaceWorkVisuals.module.css'

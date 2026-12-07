@@ -3,7 +3,7 @@ description: "Web GUI 的 goal 界面：显示当前目标并支持编辑、暂�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-goal
+# @moonweaveai/cantilune-client-ui-goal
 
 [English](README.md) | 中文
 

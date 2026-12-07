@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-anonymous-user-id",
+  "name": "@moonweaveai/cantilune-anonymous-user-id",
   "description": "Shared anonymous user identity for Cantilune telemetry and feedback correlation",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,13 +27,13 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-brand": "workspace:*",
-    "@moonweaveai/dsh-home-paths": "workspace:*",
+    "@moonweaveai/cantilune-brand": "workspace:*",
+    "@moonweaveai/cantilune-home-paths": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

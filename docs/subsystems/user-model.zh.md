@@ -2,7 +2,7 @@
 
 [English](user-model.md) | 中文
 
-用户模型（`ctx.userModel`，由 [`@moonweaveai/dsh-experimental-user-model`](../../packages/experimental/user-model/README.zh.md) 提供）把所有者的偏好、作息和打扰边界保存在 [记忆](memory.zh.md) 的 `user-model` 作用域下。本页记录条目、信任规则、边界查询和注入的上下文。
+用户模型（`ctx.userModel`，由 [`@moonweaveai/cantilune-experimental-user-model`](../../packages/experimental/user-model/README.zh.md) 提供）把所有者的偏好、作息和打扰边界保存在 [记忆](memory.zh.md) 的 `user-model` 作用域下。本页记录条目、信任规则、边界查询和注入的上下文。
 
 <a id="items"></a>
 

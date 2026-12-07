@@ -1,8 +1,8 @@
 /** Per-resident heartbeat whose agenda is built in code; an empty agenda never reaches a model. */
 
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { TriggerEventId, type TriggerEvent, type TriggerSource } from '../types.ts'
 
 /** One thing a resident should attend to at a heartbeat. */

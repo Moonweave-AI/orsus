@@ -3,7 +3,7 @@ description: "Define an Agent’s child plugins in ordinary Cordis YAML. Declare
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-agent-preset
+# @moonweaveai/cantilune-agent-preset
 
 English | [中文](README.zh.md)
 
@@ -27,11 +27,11 @@ Define an Agent’s child plugins in ordinary Cordis YAML. Declare several prese
 
 ```yaml
 - id: agent-preset-registry
-  name: '@moonweaveai/dsh-agent-preset-registry'
+  name: '@moonweaveai/cantilune-agent-preset-registry'
   config:
     default: standard
 - id: preset-standard
-  name: '@moonweaveai/dsh-agent-preset'
+  name: '@moonweaveai/cantilune-agent-preset'
   config:
     id: standard
     plugins: []

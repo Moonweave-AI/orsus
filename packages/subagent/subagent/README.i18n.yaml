@@ -5,96 +5,96 @@
 /:
   en: 384d01a27a111f49
   zh: fbadc6917c3099c9
-/moonweaveai-dsh-subagent:
-  en: b7d8a578ef694dcc
-  zh: d9c82693bcfc0aac
-/moonweaveai-dsh-subagent/summary:
+/moonweaveai-cantilune-subagent:
+  en: f809794323ddab20
+  zh: d3ad0f4afe1bd163
+/moonweaveai-cantilune-subagent/summary:
   en: 6c90e012a583b27f
   zh: 2ec29c0e91fdef60
-/moonweaveai-dsh-subagent/table-of-contents:
+/moonweaveai-cantilune-subagent/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-subagent/use-this-package:
+/moonweaveai-cantilune-subagent/use-this-package:
   en: 924b8c15f9529028
   zh: 9fb0c399b5a79e3e
-/moonweaveai-dsh-subagent/use-this-package/enabling-delegation:
+/moonweaveai-cantilune-subagent/use-this-package/enabling-delegation:
   en: 388ae5427c869173
   zh: aff830f4986cf1b3
-/moonweaveai-dsh-subagent/use-this-package/delegation-settings:
+/moonweaveai-cantilune-subagent/use-this-package/delegation-settings:
   en: 86c982223fab1a3a
   zh: 3d220d8ed84eab9a
-/moonweaveai-dsh-subagent/use-this-package/activation-capacity:
+/moonweaveai-cantilune-subagent/use-this-package/activation-capacity:
   en: 7c9548b9d02efe1f
   zh: e23bd30b4c9cdabd
-/moonweaveai-dsh-subagent/use-this-package/local-and-external-children:
+/moonweaveai-cantilune-subagent/use-this-package/local-and-external-children:
   en: 013644290e74493e
   zh: 05014c3c3773edeb
-/moonweaveai-dsh-subagent/use-this-package/child-presets:
+/moonweaveai-cantilune-subagent/use-this-package/child-presets:
   en: a740e5e9bdd661d9
   zh: 712a5458fc8b3615
-/moonweaveai-dsh-subagent/use-this-package/messaging-interrupting-and-discovering:
+/moonweaveai-cantilune-subagent/use-this-package/messaging-interrupting-and-discovering:
   en: 050177fbbaade432
   zh: 99f2b9f98088314d
-/moonweaveai-dsh-subagent/use-this-package/failure-and-recovery:
+/moonweaveai-cantilune-subagent/use-this-package/failure-and-recovery:
   en: 245fb0d5c3df5ccf
   zh: e69eed9e5070ce25
-/moonweaveai-dsh-subagent/understand-the-implementation:
+/moonweaveai-cantilune-subagent/understand-the-implementation:
   en: 74d91b364b23f88d
   zh: 19cc558105efe8df
-/moonweaveai-dsh-subagent/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-subagent/understand-the-implementation/design-concept:
   en: ed526b6f34a3d6bf
   zh: 47a90717b89d4c79
-/moonweaveai-dsh-subagent/understand-the-implementation/source-map:
+/moonweaveai-cantilune-subagent/understand-the-implementation/source-map:
   en: 410b6215e3a29221
   zh: d17d6ea102fe8f87
-/moonweaveai-dsh-subagent/understand-the-implementation/provider-preparation-and-structured-output:
+/moonweaveai-cantilune-subagent/understand-the-implementation/provider-preparation-and-structured-output:
   en: f78c5e931f3a3676
   zh: 3c63f637dbaa8101
-/moonweaveai-dsh-subagent/understand-the-implementation/activation-settlement:
+/moonweaveai-cantilune-subagent/understand-the-implementation/activation-settlement:
   en: 3cac7a3d58cda7ea
   zh: 74e3234e5101bd1d
-/moonweaveai-dsh-subagent/understand-the-implementation/restoring-child-composition:
+/moonweaveai-cantilune-subagent/understand-the-implementation/restoring-child-composition:
   en: d338e68edd438f57
   zh: 0496090cc567b19d
-/moonweaveai-dsh-subagent/understand-the-implementation/ownership-and-invariants:
+/moonweaveai-cantilune-subagent/understand-the-implementation/ownership-and-invariants:
   en: b74886a091a327d4
   zh: 2124546878ba1aa2
-/moonweaveai-dsh-subagent/further-exploration:
+/moonweaveai-cantilune-subagent/further-exploration:
   en: a4722163bd48fd9e
   zh: 587e29a5fd874e30
-/moonweaveai-dsh-subagent/model-experience:
+/moonweaveai-cantilune-subagent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-subagent/model-experience/settlement-notice:
+/moonweaveai-cantilune-subagent/model-experience/settlement-notice:
   en: f7cec22ba9d3fb4f
   zh: 67b1d40f9b136f71
-/moonweaveai-dsh-subagent/model-experience/settlement-notice/what-the-model-sees:
+/moonweaveai-cantilune-subagent/model-experience/settlement-notice/what-the-model-sees:
   en: b61ce5a34e154028
   zh: 861b809745f47672
-/moonweaveai-dsh-subagent/model-experience/settlement-notice/token-effect:
+/moonweaveai-cantilune-subagent/model-experience/settlement-notice/token-effect:
   en: f98ad834e8ce8950
   zh: cf509805dd934094
-/moonweaveai-dsh-subagent/model-experience/settlement-notice/kv-cache-effect:
+/moonweaveai-cantilune-subagent/model-experience/settlement-notice/kv-cache-effect:
   en: d6b1d618083da79b
   zh: 9a28942b7d53c382
-/moonweaveai-dsh-subagent/model-experience/child-delegation-scope-statement:
+/moonweaveai-cantilune-subagent/model-experience/child-delegation-scope-statement:
   en: dc8544657916e194
   zh: b0feff0764b5d903
-/moonweaveai-dsh-subagent/model-experience/child-delegation-scope-statement/what-the-model-sees:
+/moonweaveai-cantilune-subagent/model-experience/child-delegation-scope-statement/what-the-model-sees:
   en: 61906b6a7b656eeb
   zh: 2fa94349714efc9f
-/moonweaveai-dsh-subagent/model-experience/child-delegation-scope-statement/what-the-model-sees/the-delegation-scope-statement:
+/moonweaveai-cantilune-subagent/model-experience/child-delegation-scope-statement/what-the-model-sees/the-delegation-scope-statement:
   en: 960e4abc8393bcd1
   zh: e125aa2bab1570d0
-/moonweaveai-dsh-subagent/model-experience/child-delegation-scope-statement/token-effect:
+/moonweaveai-cantilune-subagent/model-experience/child-delegation-scope-statement/token-effect:
   en: 4e0b922b186dc2a9
   zh: 7453563417c5b9a2
-/moonweaveai-dsh-subagent/model-experience/child-delegation-scope-statement/kv-cache-effect:
+/moonweaveai-cantilune-subagent/model-experience/child-delegation-scope-statement/kv-cache-effect:
   en: 59e848fca82a46fb
   zh: fcd6a8a2bb58609f
-/moonweaveai-dsh-subagent/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-subagent/known-limitations-and-deferred-work:
   en: b663a2e94185901c
   zh: 8d2937aa203bda59
-/moonweaveai-dsh-subagent/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-subagent/known-limitations-and-deferred-work/dev-note:
   en: 25cc0909348666bb
   zh: 95517f12de100049

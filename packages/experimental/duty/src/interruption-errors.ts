@@ -1,10 +1,10 @@
 /**
  * Typed failures raised by the interruption gate and brief routine.
- * @module @moonweaveai/dsh-experimental-duty/interruption-errors
+ * @module @moonweaveai/cantilune-experimental-duty/interruption-errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 
 /**
  * Stable failure codes of the interruption subsystem.

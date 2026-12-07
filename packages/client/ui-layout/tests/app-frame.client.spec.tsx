@@ -1,23 +1,23 @@
 // @vitest-environment jsdom
 /** Frame interactions with a real store and explicitly driven browser measurements. */
-import type { GlobalStandardProps, RenderOpts } from '@moonweaveai/dsh-client-ui-slots'
-import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/dsh-client-test-runtime'
+import type { GlobalStandardProps, RenderOpts } from '@moonweaveai/cantilune-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/cantilune-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { StrictMode, useState, type ReactNode } from 'react'
-import { Sheet, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Sheet, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
 import { NavigationTrail } from '../src/client/navigation-trail.ts'
 import { BreadcrumbRegistry, type Crumb } from '../src/client/breadcrumbs.ts'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { RightPanelCoordinator } from '../src/client/right-panel.ts'
 import { SidePeekController, type PeekId, type PeekKind, type PeekTarget } from '../src/client/side-peek.ts'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
 let selectedSession: SessionId | undefined

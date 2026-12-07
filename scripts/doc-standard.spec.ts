@@ -121,12 +121,15 @@ function packageDir(file: string): string {
   return file.replaceAll('\\', '/').replace(/\/README\.zh\.md$/, '').replace(/\/README\.md$/, '')
 }
 
-/** Whether the package manifest declares `dsh.bundle.patch`. */
+/** Whether the package manifest declares `cantilune.bundle.patch` (or legacy `dsh.bundle.patch`). */
 function declaresBundle(dir: string): boolean {
   const manifest = resolve(root, dir, 'package.json')
   if (!existsSync(manifest)) return false
-  const metadata = JSON.parse(readFileSync(manifest, 'utf8')) as { dsh?: { bundle?: { patch?: string } } }
-  return metadata.dsh?.bundle?.patch !== undefined
+  const metadata = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    cantilune?: { bundle?: { patch?: unknown } }
+    dsh?: { bundle?: { patch?: unknown } }
+  }
+  return (metadata.cantilune ?? metadata.dsh)?.bundle?.patch !== undefined
 }
 
 /** The expected kind for one package README, from the facts the skill documents. */
@@ -188,8 +191,8 @@ function validateSessionFormatRelease(source: string, currentWriterVersion: numb
     throw new Error('latestReleasedVersion must not exceed the current writer version')
   }
   if (typeof evidenceTag !== 'string'
-    || !/^dsh-v\d+\.\d+\.\d+(?:-[\dA-Za-z]+(?:[.-][\dA-Za-z]+)*)?(?:\+[\dA-Za-z]+(?:[.-][\dA-Za-z]+)*)?$/u.test(evidenceTag)) {
-    throw new Error('evidenceTag must be a non-empty dsh-v version tag without URL delimiters')
+    || !/^(?:dsh-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(evidenceTag)) {
+    throw new Error('evidenceTag must be a non-empty version tag (v* or legacy dsh-v*) without URL delimiters')
   }
   const hasEvidence = normalized.split('\n').some(line =>
     line.includes(`\`${evidenceTag}\``) && line.includes('`packages/core/session/src/types.ts`'))
@@ -272,13 +275,18 @@ describe('Session format release authority', () => {
 
   it('rejects empty, malformed, and URL-injecting evidence tags', () => {
     const { record, evidence } = sessionFormatReleaseFixture()
+    const vTag = 'v0.3.0-beta.1'
+    expect(validateSessionFormatRelease(
+      releaseDocument(`latestReleasedVersion: ${record.latestReleasedVersion}\nevidenceTag: ${vTag}`, evidence.replace(record.evidenceTag, vTag)),
+      record.latestReleasedVersion,
+    )).toEqual({ latestReleasedVersion: record.latestReleasedVersion, evidenceTag: vTag })
     for (const tag of [
-      null, true, 1, '', ' ', 'dsh-v', record.evidenceTag.replace('dsh-v', 'v'),
+      null, true, 1, '', ' ', 'dsh-v', 'v', 'release-v1.0.0',
       `${record.evidenceTag}/other`, `${record.evidenceTag}?query`, `${record.evidenceTag}#fragment`,
       `${record.evidenceTag}%2Fother`, `${record.evidenceTag})`, `${record.evidenceTag}\n`,
     ]) {
       const source = releaseDocument(`latestReleasedVersion: ${record.latestReleasedVersion}\nevidenceTag: ${JSON.stringify(tag)}`, evidence)
-      expect(() => validateSessionFormatRelease(source, record.latestReleasedVersion), String(tag)).toThrow('dsh-v version tag')
+      expect(() => validateSessionFormatRelease(source, record.latestReleasedVersion), String(tag)).toThrow('version tag')
     }
   })
 

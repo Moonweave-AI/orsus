@@ -1,14 +1,14 @@
 /**
  * The log-derived taint state of a Session: the lowest trust that influenced the model since the last
  * human-verified input.
- * @module @moonweaveai/dsh-experimental-taint/projection
+ * @module @moonweaveai/cantilune-experimental-taint/projection
  */
 
 import { z } from 'zod'
-import { inputTrustOf } from '@moonweaveai/dsh-experimental-autonomy'
-import type { UserMessage } from '@moonweaveai/dsh-llm'
-import { pluginRecordOf } from '@moonweaveai/dsh-session'
-import type { ProjectionDefinition } from '@moonweaveai/dsh-session-projection'
+import { inputTrustOf } from '@moonweaveai/cantilune-experimental-autonomy'
+import type { UserMessage } from '@moonweaveai/cantilune-llm'
+import { pluginRecordOf } from '@moonweaveai/cantilune-session'
+import type { ProjectionDefinition } from '@moonweaveai/cantilune-session-projection'
 import type { TaintCause, TaintLevel, TaintState } from './types.ts'
 import { TAINT_OBSERVED_TYPE } from './vocabulary.ts'
 

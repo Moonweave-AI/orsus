@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { feedCatalog } from '@moonweaveai/dsh-feed-collector/catalog'
+import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
 
 const require = createRequire(import.meta.url)
 const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)

@@ -1,12 +1,12 @@
 /** A recall of compacted history re-lowers trust after a verified human message cleared it. */
 
 import { describe, expect, it } from 'vitest'
-import BasicCompactionEngine from '@moonweaveai/dsh-compaction-basic'
-import type { SummarizationInput } from '@moonweaveai/dsh-compaction-basic/src/summarizer.ts'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
-import TokenMeter from '@moonweaveai/dsh-token-meter'
-import * as ToolRecall from '@moonweaveai/dsh-tool-recall'
+import BasicCompactionEngine from '@moonweaveai/cantilune-compaction-basic'
+import type { SummarizationInput } from '@moonweaveai/cantilune-compaction-basic/src/summarizer.ts'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
+import TokenMeter from '@moonweaveai/cantilune-token-meter'
+import * as ToolRecall from '@moonweaveai/cantilune-tool-recall'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { bootHost, observations, prompt, recordingTool } from './support/harness.ts'
 

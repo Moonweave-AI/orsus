@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   BudgetAccountId, BudgetServiceImpl, budgetAccountDomainSpec, budgetEntryDomainSpec,
-} from '@moonweaveai/dsh-experimental-budget'
+} from '@moonweaveai/cantilune-experimental-budget'
 import {
   Config,
   createEnvironmentPlugin,

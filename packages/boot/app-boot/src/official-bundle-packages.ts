@@ -2,6 +2,6 @@
 
 /** Public DSH release members available through the ordinary on-demand bundle installer. */
 export const ON_DEMAND_BUNDLES: readonly string[] = [
-  '@moonweaveai/dsh-subagent-claude-code',
-  '@moonweaveai/dsh-subagent-codex',
+  '@moonweaveai/cantilune-subagent-claude-code',
+  '@moonweaveai/cantilune-subagent-codex',
 ]

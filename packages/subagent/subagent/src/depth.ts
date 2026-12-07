@@ -3,12 +3,12 @@
  * children. Kept apart from the service so composition helpers can read it
  * without importing the registry.
  *
- * @module @moonweaveai/dsh-subagent/depth
+ * @module @moonweaveai/cantilune-subagent/depth
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 
-declare module '@moonweaveai/dsh-agent' {
+declare module '@moonweaveai/cantilune-agent' {
   interface AgentOptions {
     /** Delegation depth: zero for a top-level agent and parent depth + 1 for a child. */
     subagentDepth?: number

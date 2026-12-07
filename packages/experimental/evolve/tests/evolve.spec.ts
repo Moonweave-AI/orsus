@@ -1,8 +1,8 @@
 import { runInNewContext } from 'node:vm'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as evidencePlugin from '@moonweaveai/dsh-experimental-evidence'
-import * as verifyPlugin from '@moonweaveai/dsh-experimental-verify'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as evidencePlugin from '@moonweaveai/cantilune-experimental-evidence'
+import * as verifyPlugin from '@moonweaveai/cantilune-experimental-verify'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as evolvePlugin from '../src/index.ts'
 import {

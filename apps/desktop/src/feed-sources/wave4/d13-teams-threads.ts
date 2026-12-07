@@ -1,6 +1,6 @@
 /** Read the followed channel threads of the signed-in Microsoft Teams organization. */
 import type { IPage } from '@jackwener/opencli/types'
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { defineFeedSource, FeedAuthRequiredError, type OpenCliFeedDescriptor } from '../../feed-descriptor.ts'
 
 const TEAMS = 'https://teams.cloud.microsoft'

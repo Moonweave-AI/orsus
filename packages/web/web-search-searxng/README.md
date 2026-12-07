@@ -3,7 +3,7 @@ description: "The SearXNG search provider for ctx.web: one JSON search request b
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-search-searxng
+# @moonweaveai/cantilune-web-search-searxng
 
 English | [中文](README.zh.md)
 
@@ -34,10 +34,10 @@ Choose this backend when search should call a SearXNG instance instead of a vend
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/cantilune-web'
   config:
     searchProvider: searxng
-- name: '@moonweaveai/dsh-web-search-searxng'
+- name: '@moonweaveai/cantilune-web-search-searxng'
 ```
 
 | Field | Default | Meaning |

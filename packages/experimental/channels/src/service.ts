@@ -1,15 +1,15 @@
 /**
  * The `ctx.channels` implementation: adapter registry, sender and thread records, admission of inbound messages
  * into duty, and the owner-routine or approval-gated outbound path.
- * @module @moonweaveai/dsh-experimental-channels/service
+ * @module @moonweaveai/cantilune-experimental-channels/service
  */
 
-import type { CloudEventParser, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
-import type ApprovalService from '@moonweaveai/dsh-user-approval'
-import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import { CloudEventError } from '@moonweaveai/dsh-experimental-duty'
+import type { CloudEventParser, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
+import type ApprovalService from '@moonweaveai/cantilune-user-approval'
+import type { ApprovalOutcome } from '@moonweaveai/cantilune-user-approval/types'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { CloudEventError } from '@moonweaveai/cantilune-experimental-duty'
 import { ChannelError } from './errors.ts'
 import {
   ADAPTER_ID_PATTERN,

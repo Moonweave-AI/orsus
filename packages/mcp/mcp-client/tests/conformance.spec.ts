@@ -9,9 +9,9 @@ import {
   createMcpHandler, inputRequired, inputResponse, McpServer, type CacheHint, type CallToolResult,
 } from '@modelcontextprotocol/server'
 import { toNodeHandler, type NodeIncomingMessageLike } from '@modelcontextprotocol/node'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
 import { resolveProtocolPolicy, resolveReconnectPolicy, startConnection } from '../src/connection.ts'
 import { Config as ConfigSchema, type Config, type StreamableHttpConfig } from '../src/index.ts'
 

@@ -5,54 +5,54 @@
 /:
   en: 1af388bbe870c0c5
   zh: b0f7cbe2ecb35574
-/moonweaveai-dsh-experimental-intervention:
-  en: 07f3bddf5d6b695f
-  zh: 18922df0d28b48b5
-/moonweaveai-dsh-experimental-intervention/summary:
+/moonweaveai-cantilune-experimental-intervention:
+  en: 0c42dcb6cc15c1f2
+  zh: a9ce49c01aebf315
+/moonweaveai-cantilune-experimental-intervention/summary:
   en: 8440bd1a1040e1e7
   zh: 6b8deef40837b61d
-/moonweaveai-dsh-experimental-intervention/table-of-contents:
+/moonweaveai-cantilune-experimental-intervention/table-of-contents:
   en: d152484eb41ac6b4
   zh: 681d42329c5b9ef6
-/moonweaveai-dsh-experimental-intervention/use-this-package:
+/moonweaveai-cantilune-experimental-intervention/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-intervention/use-this-package/when-to-choose-it:
-  en: f6e7a25967502a52
-  zh: ed78e460218c1ad8
-/moonweaveai-dsh-experimental-intervention/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-intervention/use-this-package/when-to-choose-it:
+  en: 823ed6cc4a59ec99
+  zh: 190bc9e58e7c53ba
+/moonweaveai-cantilune-experimental-intervention/use-this-package/minimal-configuration:
   en: 590765aa64cea0a7
   zh: 8a4ea7d4a38364ae
-/moonweaveai-dsh-experimental-intervention/use-this-package/context-sources:
+/moonweaveai-cantilune-experimental-intervention/use-this-package/context-sources:
   en: 8c7cb2fc7f32fc0e
   zh: 8cb8d9de00191fed
-/moonweaveai-dsh-experimental-intervention/use-this-package/recording-feedback:
+/moonweaveai-cantilune-experimental-intervention/use-this-package/recording-feedback:
   en: 10c9d88a257fc15e
   zh: f735c3bcfe1167a3
-/moonweaveai-dsh-experimental-intervention/understand-the-implementation:
+/moonweaveai-cantilune-experimental-intervention/understand-the-implementation:
   en: dd22d50d167cab1c
   zh: ad2dcebe0bcf0be4
-/moonweaveai-dsh-experimental-intervention/further-exploration:
+/moonweaveai-cantilune-experimental-intervention/further-exploration:
   en: 3d75b3c4561af9fe
   zh: 3ad23bd70e3f6ed9
-/moonweaveai-dsh-experimental-intervention/model-experience:
+/moonweaveai-cantilune-experimental-intervention/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-intervention/model-experience/notify:
+/moonweaveai-cantilune-experimental-intervention/model-experience/notify:
   en: 113f97d99faa7b60
   zh: 113f97d99faa7b60
-/moonweaveai-dsh-experimental-intervention/model-experience/notify/what-the-model-sees:
+/moonweaveai-cantilune-experimental-intervention/model-experience/notify/what-the-model-sees:
   en: e84d96a5d2add28e
   zh: 38f68d182bfa405d
-/moonweaveai-dsh-experimental-intervention/model-experience/notify/token-effect:
+/moonweaveai-cantilune-experimental-intervention/model-experience/notify/token-effect:
   en: 116276f877a9d835
   zh: 4c829ce9e94de844
-/moonweaveai-dsh-experimental-intervention/model-experience/notify/kv-cache-effect:
+/moonweaveai-cantilune-experimental-intervention/model-experience/notify/kv-cache-effect:
   en: c123081182c1fe10
   zh: 6f7c8437dd8b38de
-/moonweaveai-dsh-experimental-intervention/known-limitations-and-deferred-work:
-  en: 14bad95b3c974ada
-  zh: b9bffb4907ed84d1
-/moonweaveai-dsh-experimental-intervention/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-intervention/known-limitations-and-deferred-work:
+  en: 9cff08e420e589ce
+  zh: c5ecaed298ddc7e7
+/moonweaveai-cantilune-experimental-intervention/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

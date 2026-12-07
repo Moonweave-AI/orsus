@@ -3,7 +3,7 @@
 import type { Socket } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
 import { helloSchema, type SshStreamEndpoint } from './schemas.ts'
 import { authenticateStream } from './stream-security.ts'

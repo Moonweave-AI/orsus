@@ -1,14 +1,14 @@
 /**
  * Model and credential refusal while a required admission owner is absent. The owner's own gates are unmounted then,
  * so the resident provider refuses for every resident caller.
- * @module @moonweaveai/dsh-experimental-resident/src/owner-gate
+ * @module @moonweaveai/cantilune-experimental-resident/src/owner-gate
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-session'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import { ResidentAdmissionDenied } from './errors.ts'
 import { admitResidentModelCall } from './model-gate.ts'

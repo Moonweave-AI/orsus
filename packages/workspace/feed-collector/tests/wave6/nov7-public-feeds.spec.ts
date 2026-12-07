@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { createRequire } from 'node:module'
 import { Context } from '@moonweaveai/cordis'
-import * as webFetch from '@moonweaveai/dsh-web-fetch-http'
+import * as webFetch from '@moonweaveai/cantilune-web-fetch-http'
 import FeedController from '../../src/index.ts'
 import { recoveredPublicFeeds } from '../../src/platform-batches/wave6/nov7-public-feeds.ts'
 

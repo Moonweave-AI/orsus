@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CatalogEntry } from '@moonweaveai/dsh-experimental-environment-images'
-import { BenchRunId, type BenchRunRecord } from '@moonweaveai/dsh-experimental-bench'
-import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/dsh-plugin-market'
-import type { SkillSummary } from '@moonweaveai/dsh-skill'
+import type { CatalogEntry } from '@moonweaveai/cantilune-experimental-environment-images'
+import { BenchRunId, type BenchRunRecord } from '@moonweaveai/cantilune-experimental-bench'
+import type { MarketIndexSummary, MarketListingEntry, MarketListingVersion, MarketQuery, MarketSearchResult } from '@moonweaveai/cantilune-plugin-market'
+import type { SkillSummary } from '@moonweaveai/cantilune-skill'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   benchEvaluator,
@@ -233,7 +233,7 @@ async function packDirectory(name: string, files: Record<string, string>): Promi
   return directory
 }
 
-const PACKAGE = JSON.stringify({ name: '@moonweaveai/dsh-experimental-pack-finance', version: '0.3.0', description: 'Finance research pack' })
+const PACKAGE = JSON.stringify({ name: '@moonweaveai/cantilune-experimental-pack-finance', version: '0.3.0', description: 'Finance research pack' })
 const MANIFEST = (image: string, suite = 'pack-finance'): string => JSON.stringify({
   suite, version: '1', image, setup: '', tasks: 'tasks.json', costPerTaskUsd: 0.25,
   thresholds: { minPassRate: 0.8, maxCostUsd: 5 },
@@ -258,7 +258,7 @@ describe('packsSource', () => {
     ])
     expect(reading.entries).toEqual([
       {
-        id: 'pack:@moonweaveai/dsh-experimental-pack-finance@0.3.0', kind: 'pack', name: '@moonweaveai/dsh-experimental-pack-finance',
+        id: 'pack:@moonweaveai/cantilune-experimental-pack-finance@0.3.0', kind: 'pack', name: '@moonweaveai/cantilune-experimental-pack-finance',
         description: 'Finance research pack', publisher: 'moonweaveai', publisherEvidence: 'none', version: '0.3.0', digest: `sha256:${'9'.repeat(64)}`,
         permissions: ['runs-in-environment'], network: [], credentials: [], costNotes: 'Evaluation costs up to 0.25 USD per task.', evaluator: verdict,
       },

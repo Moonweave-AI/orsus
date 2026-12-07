@@ -1,10 +1,10 @@
 /**
  * Entity vocabulary of the work area as the workspace store serves it, merged into the store's kind map.
  * Day fields count whole UTC days since 1970-01-01.
- * @module @moonweaveai/dsh-experimental-client-ui-work/types
+ * @module @moonweaveai/cantilune-experimental-client-ui-work/types
  */
 
-import type { EntityBase } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import type { EntityBase } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 
 /** Task status in lifecycle order. */
 export type TaskStatus = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canceled'
@@ -140,7 +140,7 @@ export interface AttachmentEntity extends EntityBase {
   readonly at: number
 }
 
-declare module '@moonweaveai/dsh-experimental-client-workspace-store/client' {
+declare module '@moonweaveai/cantilune-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Work area projects. */
     project: ProjectEntity

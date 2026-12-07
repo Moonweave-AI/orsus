@@ -1,6 +1,6 @@
 /** Localized two-column selector shared by Chat preference rows. */
 import { useRef, useState } from 'react'
-import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './PreferenceRow.module.css'
 
 /**

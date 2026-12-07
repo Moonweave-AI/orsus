@@ -1,6 +1,6 @@
 /**
  * Typed failures raised by space-chat.
- * @module @moonweaveai/dsh-experimental-space-chat/errors
+ * @module @moonweaveai/cantilune-experimental-space-chat/errors
  */
 
 /** Every space-chat failure code. Switch on `code`. */

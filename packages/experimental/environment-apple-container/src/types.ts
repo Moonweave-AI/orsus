@@ -2,11 +2,11 @@
  * Types of the Apple container environment provider: configuration, CLI runner,
  * machine-readable inspection and statistics payloads, vsock dialing, and isolation probes.
  * Contains only types with no runtime code.
- * @module @moonweaveai/dsh-experimental-environment-apple-container/types
+ * @module @moonweaveai/cantilune-experimental-environment-apple-container/types
  */
 
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { ExecSession, HelperLaunch, VsockDialer } from '@moonweaveai/dsh-remote-helper'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { ExecSession, HelperLaunch, VsockDialer } from '@moonweaveai/cantilune-remote-helper'
 
 /** Transport strategy used by {@link AppleContainerEnvironmentProvider.connect}. */
 export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'

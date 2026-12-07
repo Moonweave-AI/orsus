@@ -3,7 +3,7 @@ description: "面向用户与维护者的进程外 ACP（Agent Client Protocol�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent-acp
+# @moonweaveai/cantilune-subagent-acp
 
 [English](README.md) | 中文
 
@@ -49,7 +49,7 @@ Cantilune 子进程使用产品启动器和一个显式的绝对路径 `DSH_HOME
 
 ```yaml
 - id: subagent-acp
-  name: '@moonweaveai/dsh-subagent-acp'
+  name: '@moonweaveai/cantilune-subagent-acp'
   config:
     providerName: acp
     command: dsh

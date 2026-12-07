@@ -1,9 +1,9 @@
 /**
  * Branded identifiers of the capability catalog.
- * @module @moonweaveai/dsh-experimental-capability-catalog/ids
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/ids
  */
 
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one catalog entry: `<kind>:<name>@<version>`. Stable across refreshes while the entry is unchanged. */
 export type CapabilityEntryId = Branded<'CapabilityEntryId'>

@@ -4,16 +4,16 @@
  * creation, flatten post-publication failures, and dispose to whole-range
  * quiescence.
  *
- * @module @moonweaveai/dsh-subagent-codex/run
+ * @module @moonweaveai/cantilune-subagent-codex/run
  */
 
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { ContentBlock } from '@moonweaveai/cantilune-llm'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import {
   settleRunResult,
   subprocessRunHandle,
@@ -21,12 +21,12 @@ import {
   type SubagentRun,
   type SubagentStartRequest,
   type SubagentStopReason,
-} from '@moonweaveai/dsh-subagent'
+} from '@moonweaveai/cantilune-subagent'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-subprocess'
 import {
   CodexAppServerWire,
   type CodexWireFailureFacts,

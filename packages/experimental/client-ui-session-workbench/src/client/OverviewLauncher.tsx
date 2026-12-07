@@ -3,7 +3,7 @@
  * Anchors immediately left of the right-sidebar toggle without shifting layout,
  * offering instant access to Review (+added -removed), Files, Terminal, Browser,
  * Plugins, Subagents, Side Questions, and Background Tasks.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/client/OverviewLauncher
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/client/OverviewLauncher
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -20,15 +20,15 @@ import {
   Puzzle,
   Terminal,
 } from 'lucide-react'
-import type { JobsSnapshot } from '@moonweaveai/dsh-api-job-controller/client'
-import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SidebarRightOpenTab, TabId } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { SubagentAddress } from '@moonweaveai/dsh-subagent/client'
+import type { JobsSnapshot } from '@moonweaveai/cantilune-api-job-controller/client'
+import type { SessionSummary } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import type { ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import { Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SidebarRightOpenTab, TabId } from '@moonweaveai/cantilune-client-ui-sidebar-right/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SubagentAddress } from '@moonweaveai/cantilune-subagent/client'
 import { fetchGitStatus, type WorkbenchFetch } from './api.ts'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'

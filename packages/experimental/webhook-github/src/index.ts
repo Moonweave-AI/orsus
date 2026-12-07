@@ -1,8 +1,8 @@
 /** Signed GitHub HTTP adapter for the provider-neutral webhook runtime. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-host-webserver'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import type {} from '@moonweaveai/cantilune-host-webserver'
 import z from '@moonweaveai/schemastery'
 import { createGitHubWebhookHandler } from './handler.ts'
 

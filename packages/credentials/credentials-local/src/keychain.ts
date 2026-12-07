@@ -6,7 +6,7 @@
  * appears in an argument vector, where any local process could list it. Every
  * command goes through an injected {@link KeychainCommandRunner}, so tests and
  * deployments can replace the process boundary.
- * @module @moonweaveai/dsh-credentials-local/keychain
+ * @module @moonweaveai/cantilune-credentials-local/keychain
  */
 
 import { spawn } from 'node:child_process'

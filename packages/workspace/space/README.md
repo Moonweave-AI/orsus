@@ -3,7 +3,7 @@ description: "Product space ledger for pages, revisions, comments, and AI agents
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-space
+# @moonweaveai/cantilune-space
 
 English | [中文](README.zh.md)
 
@@ -206,7 +206,7 @@ Task databases carry two standard columns, Estimate (`number`, id `STANDARD_TASK
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `@moonweaveai/dsh-api-space-controller`.
+Indirectly, through `@moonweaveai/cantilune-api-space-controller`.
 
 #### KV Cache effect
 

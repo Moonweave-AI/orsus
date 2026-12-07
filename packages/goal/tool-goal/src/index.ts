@@ -1,23 +1,23 @@
 /**
  * Model-facing `get_goal`, `create_goal`, and `update_goal` tools over the
  * persisted same-session goal domain.
- * @module @moonweaveai/dsh-tool-goal
+ * @module @moonweaveai/cantilune-tool-goal
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { GoalId } from '@moonweaveai/dsh-goal'
-import type { GoalRef, GoalView } from '@moonweaveai/dsh-goal'
-import { boundContextSummary, createUserMessage, HarnessError } from '@moonweaveai/dsh-llm'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
-declare module '@moonweaveai/dsh-llm' {
+import { GoalId } from '@moonweaveai/cantilune-goal'
+import type { GoalRef, GoalView } from '@moonweaveai/cantilune-goal'
+import { boundContextSummary, createUserMessage, HarnessError } from '@moonweaveai/cantilune-llm'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'tool-goal': { kind: 'tool-goal' } & ContextFormed
   }
 }
 
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { GenericCallView } from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { GenericCallView } from '@moonweaveai/cantilune-tools'
 import {
   completionAuthority,
   goalToolExecution,
@@ -204,7 +204,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: () => present('Read current goal', 'read'),
   })
   ctx.tools.register(getGoalTool)
-  ctx.tools.attestEffect(getGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'read' })
+  ctx.tools.attestEffect(getGoalTool, { plugin: '@moonweaveai/cantilune-tool-goal', effect: 'read' })
 
   const createGoalTool = defineTool({
     name: 'create_goal',
@@ -233,7 +233,7 @@ export function apply(ctx: Context, config: Config): void {
     presentCall: args => present('Create goal', 'other', args.objective),
   })
   ctx.tools.register(createGoalTool)
-  ctx.tools.attestEffect(createGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'write' })
+  ctx.tools.attestEffect(createGoalTool, { plugin: '@moonweaveai/cantilune-tool-goal', effect: 'write' })
 
   const updateGoalTool = defineTool({
     name: 'update_goal',
@@ -345,5 +345,5 @@ export function apply(ctx: Context, config: Config): void {
     ),
   })
   ctx.tools.register(updateGoalTool)
-  ctx.tools.attestEffect(updateGoalTool, { plugin: '@moonweaveai/dsh-tool-goal', effect: 'write' })
+  ctx.tools.attestEffect(updateGoalTool, { plugin: '@moonweaveai/cantilune-tool-goal', effect: 'write' })
 }

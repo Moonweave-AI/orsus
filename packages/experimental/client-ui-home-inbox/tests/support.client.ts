@@ -1,5 +1,5 @@
 /** Shared fixtures for the Inbox and Planner client specs. */
-import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 
 export const GENERATED_AT = 1_700_000_000_000
 

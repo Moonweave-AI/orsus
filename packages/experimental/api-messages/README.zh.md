@@ -3,7 +3,7 @@ kind: package-reference
 description: 为浏览器客户端提供已认证的来源管理和授权范围内的消息导出。
 ---
 
-# @moonweaveai/dsh-experimental-api-messages
+# @moonweaveai/cantilune-experimental-api-messages
 
 [English](README.md) | 中文
 

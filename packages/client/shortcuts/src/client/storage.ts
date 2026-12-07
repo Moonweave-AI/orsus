@@ -3,7 +3,8 @@ import { ShortcutPersistence } from '../protocol.ts'
 import type { DesktopShortcutsApi, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform } from '../protocol.ts'
 
 /** Browser-profile and origin-local preference key. */
-export const SHORTCUT_STORAGE_KEY = 'dsh.keybindings.v1'
+export const SHORTCUT_STORAGE_KEY = 'cantilune.keybindings.v1'
+const LEGACY_SHORTCUT_STORAGE_KEY = 'dsh.keybindings.v1'
 
 /**
  * Connect localStorage and same-origin external updates to the shared transaction coordinator.
@@ -15,11 +16,13 @@ export const SHORTCUT_STORAGE_KEY = 'dsh.keybindings.v1'
 export function webShortcutStorage(window: Window, platform: ShortcutPlatform,
   publish: (snapshot: ShortcutConfigSnapshot) => void): DesktopShortcutsApi & { dispose(): void } {
   const persistence = new ShortcutPersistence({
-    read: () => window.localStorage.getItem(SHORTCUT_STORAGE_KEY),
+    read: () => window.localStorage.getItem(SHORTCUT_STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_SHORTCUT_STORAGE_KEY),
     write: (raw) => { window.localStorage.setItem(SHORTCUT_STORAGE_KEY, raw) },
   }, 'web', platform, true, publish)
   const changed = (event: StorageEvent): void => {
-    if (event.key === null || event.key === SHORTCUT_STORAGE_KEY) void persistence.readCurrent()
+    if (event.key === null || event.key === SHORTCUT_STORAGE_KEY || event.key === LEGACY_SHORTCUT_STORAGE_KEY) {
+      void persistence.readCurrent()
+    }
   }
   window.addEventListener('storage', changed)
   return {

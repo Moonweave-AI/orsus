@@ -2,14 +2,14 @@
 
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   createUserMessage, LlmAdapter,
   type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk, type SystemPromptUpdate,
-} from '@moonweaveai/dsh-llm'
-import { SessionId, type Session } from '@moonweaveai/dsh-session'
-import { renderContextSnapshot, renderPrompt } from '@moonweaveai/dsh-system-prompt'
+} from '@moonweaveai/cantilune-llm'
+import { SessionId, type Session } from '@moonweaveai/cantilune-session'
+import { renderContextSnapshot, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
 import * as HarnessDevContext from '../src/index.ts'
 
 const SOURCE_PROMPT = 'The runtime context names the Cantilune implementation checkout. The checkout location and current working directory are separate values and may differ; never infer the working directory from the checkout path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'

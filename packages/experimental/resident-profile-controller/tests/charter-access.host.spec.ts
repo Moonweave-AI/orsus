@@ -2,10 +2,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { InboxItemId, type HumanInboxItem, type InboxAuditEntry } from '@moonweaveai/dsh-experimental-human-inbox'
-import { ResidentId, type ApprovalRef, type CharterResolver } from '@moonweaveai/dsh-experimental-resident'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { InboxItemId, type HumanInboxItem, type InboxAuditEntry } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { ResidentId, type ApprovalRef, type CharterResolver } from '@moonweaveai/cantilune-experimental-resident'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 import { registerCharterAccess } from '../src/charter-access.ts'
 
 const roots: Context[] = []

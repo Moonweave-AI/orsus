@@ -1,14 +1,14 @@
 # Keyless twin of subagent-acp-diagnostic.cordis.yml: keep the real ACP child
 # permission-denial path and replace only the external parent model adapter.
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - insert:
     - id: acp-diagnostic-settlement-order
       name: './settlement-order.mjs'
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -22,7 +22,7 @@
               - id: deepseek-v4-flash
               - id: deepseek-v4-pro
     - id: subagent-acp-diagnostic
-      name: '@moonweaveai/dsh-subagent-acp'
+      name: '@moonweaveai/cantilune-subagent-acp'
       config:
         providerName: acp-diagnostic
         command: !!js process.execPath
@@ -33,7 +33,7 @@
           MOCK_PERMISSION: '1'
           MOCK_TOOL_KIND: execute
     - id: tool-subagent-acp-diagnostic
-      name: '@moonweaveai/dsh-tool-subagent'
+      name: '@moonweaveai/cantilune-tool-subagent'
       config:
         provider: acp-diagnostic
         toolName: subagent_acp

@@ -1,7 +1,7 @@
 /**
  * Model text rendering and generic tool-call presentation.
  *
- * @module @moonweaveai/dsh-tool-session-query/presentation
+ * @module @moonweaveai/cantilune-tool-session-query/presentation
  */
 
 import {
@@ -12,12 +12,12 @@ import {
   type SessionLineageTrace,
   type SessionRecord,
   type SessionSearchHit,
-} from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-query'
 import type {
   SessionEvent,
   SessionId,
-} from '@moonweaveai/dsh-session'
-import type { GenericCallView } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-session'
+import type { GenericCallView } from '@moonweaveai/cantilune-tools'
 import { workspaceAccess } from './workspace-access.ts'
 
 type TitleView = Awaited<ReturnType<typeof workspaceAccess.readTitle>>

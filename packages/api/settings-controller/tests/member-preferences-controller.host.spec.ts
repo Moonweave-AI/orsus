@@ -1,8 +1,8 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as memberPreferences from '@moonweaveai/dsh-member-preferences'
-import type { ThemeSpec } from '@moonweaveai/dsh-member-preferences/types'
-import { remoteMethods } from '@moonweaveai/dsh-typert-protocol'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
+import type { ThemeSpec } from '@moonweaveai/cantilune-member-preferences/types'
+import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { MemberPreferencesController } from '../src/member-preferences.ts'
 

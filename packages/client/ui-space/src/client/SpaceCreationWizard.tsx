@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Button, Input, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions } from './store.ts'
 import { SpaceIdentityTile } from './SpaceSettings.tsx'

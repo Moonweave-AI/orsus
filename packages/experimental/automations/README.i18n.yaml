@@ -5,75 +5,75 @@
 /:
   en: 853d29f9f9abc82b
   zh: 7db49e813ee87d50
-/moonweaveai-dsh-experimental-automations:
-  en: bba9bfe072083525
-  zh: 15fcdfe4616130a4
-/moonweaveai-dsh-experimental-automations/summary:
+/moonweaveai-cantilune-experimental-automations:
+  en: 49d2284129809d07
+  zh: acfc4fedcb0757d8
+/moonweaveai-cantilune-experimental-automations/summary:
   en: acd63e9675e4ec77
   zh: bbb6c78e2f425985
-/moonweaveai-dsh-experimental-automations/table-of-contents:
+/moonweaveai-cantilune-experimental-automations/table-of-contents:
   en: b563e4ec4727d0de
   zh: f009bdd6b0122ac6
-/moonweaveai-dsh-experimental-automations/use-this-package:
+/moonweaveai-cantilune-experimental-automations/use-this-package:
   en: 1ee4cdab8bcc7dc9
   zh: 275a064ea5103e2e
-/moonweaveai-dsh-experimental-automations/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-automations/use-this-package/when-to-choose-it:
   en: 2e4833fdfd02cc12
   zh: 5ae251d89b0a5d4a
-/moonweaveai-dsh-experimental-automations/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-automations/use-this-package/minimal-configuration:
   en: d921e1a97279885c
   zh: 7a5b8608d49eb58f
-/moonweaveai-dsh-experimental-automations/use-this-package/using-the-service:
+/moonweaveai-cantilune-experimental-automations/use-this-package/using-the-service:
   en: 8df0061c04a782ef
   zh: ce847fec512248ab
-/moonweaveai-dsh-experimental-automations/understand-the-implementation:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/rules:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/rules:
   en: b7975c7b30f2f2d5
   zh: a79095142d15adc3
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/conditions:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/conditions:
   en: 5e9a228847a7a107
   zh: 55bc31a6d76831c4
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/actions-and-dispatch:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/actions-and-dispatch:
   en: d6e84f64ed170bcc
   zh: 6339bc4b1289c7e6
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/external-actions:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/external-actions:
   en: 90282c06a8ac0352
   zh: 53e0aee6b7b43522
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/existing-space-automations:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/existing-space-automations:
   en: 6e31aad3f31b50e7
   zh: b0cbb6f6aabc035e
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/runs:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/runs:
   en: c6a1ba5e5482b032
   zh: 6652e2f9eec603e9
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/timers:
-  en: b543e70176880813
-  zh: 4b18bd7a7c91c25e
-/moonweaveai-dsh-experimental-automations/understand-the-implementation/storage:
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/timers:
+  en: 91a163e0c3dea879
+  zh: 6f23e78327c00ee8
+/moonweaveai-cantilune-experimental-automations/understand-the-implementation/storage:
   en: f76bd2ae27de79eb
   zh: 301860b204feb5f5
-/moonweaveai-dsh-experimental-automations/further-exploration:
+/moonweaveai-cantilune-experimental-automations/further-exploration:
   en: 12b517bc64034d3c
   zh: 8a013d8e02c9994b
-/moonweaveai-dsh-experimental-automations/model-experience:
+/moonweaveai-cantilune-experimental-automations/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-automations/model-experience/automation-rules:
+/moonweaveai-cantilune-experimental-automations/model-experience/automation-rules:
   en: 92674ce09114904d
   zh: 7d46ddd6adf5c83c
-/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/what-the-model-sees:
+/moonweaveai-cantilune-experimental-automations/model-experience/automation-rules/what-the-model-sees:
   en: e27d542bcc2cf320
   zh: 9c8d8f336c951872
-/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/token-effect:
+/moonweaveai-cantilune-experimental-automations/model-experience/automation-rules/token-effect:
   en: e48eebdf6a295cf5
   zh: 7ecead00bfa87bc0
-/moonweaveai-dsh-experimental-automations/model-experience/automation-rules/kv-cache-effect:
+/moonweaveai-cantilune-experimental-automations/model-experience/automation-rules/kv-cache-effect:
   en: e9ac04c68b938336
   zh: 7f9c107a41a62f18
-/moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-automations/known-limitations-and-deferred-work:
   en: 6f3e298b0241de46
   zh: 4da68a6424d986c5
-/moonweaveai-dsh-experimental-automations/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-automations/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: bf458931352ca2bf

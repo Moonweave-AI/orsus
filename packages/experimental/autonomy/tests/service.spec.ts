@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createMessage, createUserMessage, type MessageSource } from '@moonweaveai/dsh-llm'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import { createMessage, createUserMessage, type MessageSource } from '@moonweaveai/cantilune-llm'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, charter, turnToken } from './harness.ts'
 

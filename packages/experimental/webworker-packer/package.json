@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-webworker-packer",
+  "name": "@moonweaveai/cantilune-experimental-webworker-packer",
   "description": "Build-time packer for the browser runtime's base VFS image and ordered data-overlay archives",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -14,7 +14,7 @@
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
   "bin": {
-    "dsh-pack-vfs-image": "./bin.js"
+    "cantilune-pack-vfs-image": "./bin.js"
   },
   "exports": {
     ".": {
@@ -34,11 +34,11 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-experimental-webworker-runtime": "workspace:*",
-    "@moonweaveai/dsh-session-format": "workspace:*",
-    "@moonweaveai/dsh-session-format-catalog": "workspace:*",
-    "@moonweaveai/dsh-session-format-v3-to-v4": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-experimental-webworker-runtime": "workspace:*",
+    "@moonweaveai/cantilune-session-format": "workspace:*",
+    "@moonweaveai/cantilune-session-format-catalog": "workspace:*",
+    "@moonweaveai/cantilune-session-format-v3-to-v4": "workspace:*",
     "js-yaml": "^4.3.2",
     "picomatch": "^4.0.7"
   },

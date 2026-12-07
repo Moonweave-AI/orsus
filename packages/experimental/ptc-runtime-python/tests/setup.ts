@@ -1,9 +1,9 @@
 import { Context } from '@moonweaveai/cordis'
-import Sandbox from '@moonweaveai/dsh-sandbox-local'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjections from '@moonweaveai/dsh-session-projection'
+import Sandbox from '@moonweaveai/cantilune-sandbox-local'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjections from '@moonweaveai/cantilune-session-projection'
 import { onTestFinished } from 'vitest'
-import type { SandboxMode } from '@moonweaveai/dsh-sandbox'
+import type { SandboxMode } from '@moonweaveai/cantilune-sandbox'
 
 /** Mount the Python runtime's policy and confinement providers with owned teardown. */
 export async function createRuntimeContext(policy: { mode?: SandboxMode; workspaceRoot?: string } = {}): Promise<Context> {

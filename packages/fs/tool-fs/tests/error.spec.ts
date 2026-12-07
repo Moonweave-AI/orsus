@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { FsError } from '@moonweaveai/dsh-fs'
+import { FsError } from '@moonweaveai/cantilune-fs'
 import { remediateFsError } from '../src/error.ts'
 
 describe('remediateFsError', () => {

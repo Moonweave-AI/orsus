@@ -4,14 +4,14 @@
  * Session's durable selection projection, then submit through the same
  * selectModel call. A switch made in either entry updates this shared state.
  */
-import type { TrackProductEvent } from '@moonweaveai/dsh-client-product-analytics/client'
+import type { TrackProductEvent } from '@moonweaveai/cantilune-client-product-analytics/client'
 import type {
   ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
-} from '@moonweaveai/dsh-api-session-controller/types'
-import type { SessionId } from '@moonweaveai/dsh-api-remotes/client'
-import type { RemoteResult, TypertClientRemote } from '@moonweaveai/dsh-typert-protocol'
-import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+} from '@moonweaveai/cantilune-api-session-controller/types'
+import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { RemoteResult, TypertClientRemote } from '@moonweaveai/cantilune-typert-protocol'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import type { ModelCatalogDirectory } from './catalog.ts'
 
 /** Directory snapshot both entries render from. */

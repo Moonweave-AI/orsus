@@ -23,9 +23,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/dsh-api-remotes/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { Button, Select, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/cantilune-api-remotes/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { Button, Select, Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
 import {
   CantiluneModelsEditor, modelDrafts, validateCantiluneModels,
 } from './CantiluneModelsEditor.tsx'

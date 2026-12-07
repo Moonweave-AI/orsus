@@ -24,11 +24,11 @@
  * Thunked copy (`title`, `guide[].title`, `guide[].description`) is read again
  * on every use, so a language change needs no re-registration.
  */
-import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@moonweaveai/cantilune-client-shortcuts/client'
 import type { ComponentType } from 'react'
 import type { Context } from '@moonweaveai/cordis'
-import type { IconProps } from '@moonweaveai/dsh-client-ui-primitives'
-import { notifySubscribers } from '@moonweaveai/dsh-client-store'
+import type { IconProps } from '@moonweaveai/cantilune-client-ui-primitives'
+import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
 // The POSIX build: the browser bundle must not reach for node's `path`, and
 // addresses are `/`-separated regardless of the host platform.
 import picomatch from 'picomatch/posix'

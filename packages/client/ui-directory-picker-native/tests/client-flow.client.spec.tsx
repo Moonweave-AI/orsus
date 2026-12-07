@@ -3,8 +3,8 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach } from 'vitest'
-import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type { DirectoryFlowOwnerProps } from '@moonweaveai/dsh-client-ui-workspace/client'
+import { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type { DirectoryFlowOwnerProps } from '@moonweaveai/cantilune-client-ui-workspace/client'
 import { apply, inject } from '../src/client/index.ts'
 import { NativeDirectoryFlow } from '../src/client/flow.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -168,7 +168,7 @@ describe('directory-picker-native client half', () => {
   it.each(['win32', 'darwin'] as const)('consumes the actual Desktop preload directory bridge on %s', async (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     vi.resetModules()
-    vi.stubGlobal('location', new URL('dsh-app://app/'))
+    vi.stubGlobal('location', new URL('cantilune-app://app/'))
     // Desktop's preload is typechecked by its own compiler program.
     const preload = '../../../../apps/desktop/src/preload-app.ts'
     await import(/* @vite-ignore */ preload)

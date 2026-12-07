@@ -1,6 +1,6 @@
 /**
  * Per-task activity: audit rows, attempts, and comments merged into one newest-first list.
- * @module @moonweaveai/dsh-space/src/task-activity
+ * @module @moonweaveai/cantilune-space/src/task-activity
  */
 
 /** One entry of a task's activity. `id` is unique within the task and serves as the pagination cursor. */

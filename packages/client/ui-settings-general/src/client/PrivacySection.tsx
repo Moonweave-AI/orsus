@@ -1,8 +1,8 @@
 /** Privacy controls backed by the active Host profile's settings document. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Switch } from '@moonweaveai/dsh-client-ui-primitives'
-import type { SettingsMirrorSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, Switch } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { SettingsMirrorSnapshot } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import css from './PrivacySection.module.css'
 
 const SAVED_VISIBLE_MS = 1800

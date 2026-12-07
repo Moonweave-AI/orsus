@@ -1,9 +1,9 @@
 /**
  * Mapping of Space change events to automation events.
- * @module @moonweaveai/dsh-experimental-automations/space-events
+ * @module @moonweaveai/cantilune-experimental-automations/space-events
  */
 
-import type { CommentMentioned, SpaceRecordEvent } from '@moonweaveai/dsh-space'
+import type { CommentMentioned, SpaceRecordEvent } from '@moonweaveai/cantilune-space'
 import type { AutomationEvent, EventData, TriggerKind } from './types.ts'
 
 const KINDS: Readonly<Record<SpaceRecordEvent['kind'], TriggerKind>> = {

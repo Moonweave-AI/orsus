@@ -1,13 +1,13 @@
 - insert:
     - id: speech-to-text
-      name: '@moonweaveai/dsh-experimental-speech-to-text'
+      name: '@moonweaveai/cantilune-experimental-speech-to-text'
       config:
         defaultProvider: sensevoice-local
     - id: speech-to-text-sensevoice
-      name: '@moonweaveai/dsh-experimental-speech-to-text-sensevoice'
+      name: '@moonweaveai/cantilune-experimental-speech-to-text-sensevoice'
       config:
         dataRoot: !!js dshHomePath('speech-to-text', 'sensevoice')
     - id: api-speech-to-text
-      name: '@moonweaveai/dsh-experimental-api-speech-to-text'
+      name: '@moonweaveai/cantilune-experimental-api-speech-to-text'
     - id: ui-voice-input
-      name: '@moonweaveai/dsh-experimental-client-ui-voice-input'
+      name: '@moonweaveai/cantilune-experimental-client-ui-voice-input'

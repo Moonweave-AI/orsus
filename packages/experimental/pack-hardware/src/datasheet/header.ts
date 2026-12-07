@@ -2,7 +2,7 @@
  * C register header generator: turns a validated {@link DatasheetSpec} into a standalone C header
  * with include guards, base address, per-register byte offsets, reset constants, and bitfield
  * `_POS`, `_WIDTH`, `_MASK`, `_GET`, and `_SET` macros citing each source page.
- * @module @moonweaveai/dsh-experimental-pack-hardware/datasheet/header
+ * @module @moonweaveai/cantilune-experimental-pack-hardware/datasheet/header
  */
 
 import { PackHardwareError } from '../errors.ts'

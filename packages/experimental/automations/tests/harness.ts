@@ -1,11 +1,11 @@
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
-import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
+import { DutyId, ResidentId, TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
 import {
   InboxItemId, type HumanInboxItem, type HumanInboxService, type InboxChange, type InboxChangeListener, type NewInboxItem, NewSystemAlert,
-} from '@moonweaveai/dsh-experimental-human-inbox/types'
+} from '@moonweaveai/cantilune-experimental-human-inbox/types'
 import {
   AutomationsEngine, ruleDomainSpec, runDomainSpec,
   type AutomationAction, type AutomationEvent, type AutomationRule, type AutomationSpacePort, type AutomationsEngineOptions,

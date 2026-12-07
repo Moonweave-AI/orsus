@@ -1,12 +1,12 @@
 /** Named references use runtime identity and read the latest materialized values. */
 
 import { expect, it, vi } from 'vitest'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import { ChatSnapshotBuilder } from '@moonweaveai/dsh-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
-import type { ChatSnapshot } from '@moonweaveai/dsh-client-ui-chat/client'
-import { ConversationGroupStore } from '@moonweaveai/dsh-client-ui-conversation/src/client/conversation/group-store.ts'
-import type { ConversationBinding, ConversationSnapshot, GroupKey, NodeKey } from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { ChatSnapshotBuilder } from '@moonweaveai/cantilune-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import type { ChatSnapshot } from '@moonweaveai/cantilune-client-ui-chat/client'
+import { ConversationGroupStore } from '@moonweaveai/cantilune-client-ui-conversation/src/client/conversation/group-store.ts'
+import type { ConversationBinding, ConversationSnapshot, GroupKey, NodeKey } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { ChatNodeModel } from '../src/client/views/chat-node/model.ts'
 import { InspectorObjectValue } from '../src/client/views/object-value.ts'
 import { chatNodeWithLocation } from './chat-node-fixture.client.ts'

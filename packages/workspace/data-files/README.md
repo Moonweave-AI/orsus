@@ -3,7 +3,7 @@ description: "Browse, version, retain, and restore authorized mounted project fi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-data-files
+# @moonweaveai/cantilune-data-files
 
 English | [中文](README.zh.md)
 
@@ -59,7 +59,7 @@ Path validation rejects traversal and reserved trash names. Child symlinks are r
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `@moonweaveai/dsh-data-tree` consumers.
+Indirectly, through `@moonweaveai/cantilune-data-tree` consumers.
 
 #### KV Cache effect
 

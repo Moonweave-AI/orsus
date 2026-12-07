@@ -3,7 +3,7 @@ description: "面向开发者与维护者的 shell 执行器 seam 说明，用�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-shell
+# @moonweaveai/cantilune-shell
 
 [English](README.md) | 中文
 
@@ -57,7 +57,7 @@ seam 本身不是执行器：每个组合只挂载一个提供方，工具即可
 
 ```yaml
 - id: bash
-  name: '@moonweaveai/dsh-bash-local'
+  name: '@moonweaveai/cantilune-bash-local'
   config:
     cwd: /path/to/workspace
 ```

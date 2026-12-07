@@ -3,7 +3,7 @@ description: "Capability catalog: one ranked index of plugin market entries, all
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-capability-catalog
+# @moonweaveai/cantilune-experimental-capability-catalog
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this plugin on a deployment where agents or people should discover a capab
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-capability-catalog'
+- name: '@moonweaveai/cantilune-experimental-capability-catalog'
   config:
     refreshIntervalSeconds: 3600
     registry:
@@ -70,7 +70,7 @@ Unknown keys, a registry URL that is not `https` or carries credentials, an empt
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import { CapabilityEntryId } from '@moonweaveai/dsh-experimental-capability-catalog'
+import { CapabilityEntryId } from '@moonweaveai/cantilune-experimental-capability-catalog'
 
 declare const ctx: Context
 
@@ -88,7 +88,7 @@ const sources = ctx.capabilities.snapshot().reports // one report per source: st
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 
 declare const ctx: Context
 declare const agent: Agent

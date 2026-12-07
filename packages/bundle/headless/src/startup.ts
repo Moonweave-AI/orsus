@@ -3,12 +3,12 @@
  * `--session-id`, `--json`, and `--help`, then publishes
  * {@link HEADLESS_STARTUP_SERVICE}. The runner is an ordinary consumer whose
  * lazy config waits for that service.
- * @module @moonweaveai/dsh-headless/startup
+ * @module @moonweaveai/cantilune-headless/startup
  */
 
 import { Command, CommanderError } from 'commander'
 import type { Context } from '@moonweaveai/cordis'
-import { parseCmdline } from '@moonweaveai/dsh-cmdline'
+import { parseCmdline } from '@moonweaveai/cantilune-cmdline'
 import { boundJsonLine } from './json-stream.ts'
 import { internals } from './startup-internals.ts'
 
@@ -37,7 +37,7 @@ export interface HeadlessStartupValues {
  */
 function headlessCommand(): Command {
   return new Command()
-    .name('dsh --profile headless')
+    .name('cantilune --profile headless')
     .description('Answer one task and exit; the answer goes to stdout and diagnostics to stderr.')
     .helpOption('-h, --help', 'show this help')
     .option('--json', 'write newline-delimited run events to stdout instead of the final message')
@@ -45,10 +45,10 @@ function headlessCommand(): Command {
     .argument('[task...]', 'the task text; multiple words are joined by spaces, and `-` reads stdin')
     .addHelpText('after', `
 Examples:
-  dsh --profile headless "run the tests"          answer one task and exit
-  echo "run the tests" | dsh --profile headless   read the task from stdin
-  dsh --profile headless --json "run the tests"   emit machine-readable run events
-  dsh --profile headless --session-id session-… "continue"   resume an existing Session
+  cantilune --profile headless "run the tests"          answer one task and exit
+  echo "run the tests" | cantilune --profile headless   read the task from stdin
+  cantilune --profile headless --json "run the tests"   emit machine-readable run events
+  cantilune --profile headless --session-id session-… "continue"   resume an existing Session
 `)
 }
 
@@ -98,11 +98,11 @@ export function apply(ctx: Context): void {
     }
     const joined = program.args.join(' ')
     if (program.args.length > 0 && joined.trim() === '') {
-      program.error('error: a task is required, for example: dsh --profile headless "run the tests"')
+      program.error('error: a task is required, for example: cantilune --profile headless "run the tests"')
     }
     const task = program.args.length === 0 ? undefined : joined
     if (task === undefined && internals.stdinIsTty()) {
-      program.error('error: a task is required, for example: dsh --profile headless "run the tests"')
+      program.error('error: a task is required, for example: cantilune --profile headless "run the tests"')
     }
     const options = program.opts<{ json?: boolean; sessionId?: string }>()
     // A SessionId is opaque, so whitespace is part of the identity: validate

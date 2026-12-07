@@ -6,7 +6,7 @@
  * user roots, parses YAML frontmatter, and loads bodies through `ctx.fs` when a
  * filesystem service is present.
  *
- * @module @moonweaveai/dsh-skill-filesystem
+ * @module @moonweaveai/cantilune-skill-filesystem
  */
 
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
@@ -19,8 +19,8 @@ import chokidar from 'chokidar'
 import z from '@moonweaveai/schemastery'
 import type Schema from '@moonweaveai/schemastery'
 import { parse as parseYaml } from 'yaml'
-import type { FileSystem, FsDirEntry, FsTarget } from '@moonweaveai/dsh-fs'
-import { canonicalizeWatchPath, resolveAgentsHome, resolveDshHome } from '@moonweaveai/dsh-home-paths'
+import type { FileSystem, FsDirEntry, FsTarget } from '@moonweaveai/cantilune-fs'
+import { canonicalizeWatchPath, resolveAgentsHome, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
 import {
   BUNDLED_SKILL_RANK,
   assertResourcePath,
@@ -39,8 +39,9 @@ import {
   type SkillProviderControl,
   type SkillProviderObservation,
   type SkillSource,
-} from '@moonweaveai/dsh-skill'
+} from '@moonweaveai/cantilune-skill'
 
+const PROJECT_CANTILUNE_RANK = 50
 const PROJECT_DSH_RANK = 100
 const PROJECT_AGENTS_RANK = 200
 const CUSTOM_RANK = 300
@@ -435,6 +436,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     if (this.includeDefaultRoots && cwd !== undefined) {
       const projectRoot = await findProjectRoot(resolve(cwd), optionalFileSystem(this.ctx))
       roots.push(
+        { path: join(projectRoot, '.cantilune/skills'), source: 'project-dsh', rank: PROJECT_CANTILUNE_RANK, projectRoot },
         { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_DSH_RANK, projectRoot },
         { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
       )

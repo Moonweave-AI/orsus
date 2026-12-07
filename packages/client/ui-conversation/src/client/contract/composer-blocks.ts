@@ -1,5 +1,5 @@
-import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 /** Why one session's composer is inert. */
 export interface ComposerBlock {

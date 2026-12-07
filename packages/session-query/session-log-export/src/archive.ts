@@ -25,13 +25,13 @@ import { Zip, ZipDeflate } from 'fflate'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef,
-} from '@moonweaveai/dsh-attachment'
-import type { SessionLineageNode, SessionQueryEngine } from '@moonweaveai/dsh-session-query'
-import { SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import { sessionFormatLogFilename } from '@moonweaveai/dsh-session-format'
-import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@moonweaveai/dsh-session'
-import type { SessionHandle, SessionPersistence } from '@moonweaveai/dsh-session-persistence'
-import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
+} from '@moonweaveai/cantilune-attachment'
+import type { SessionLineageNode, SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
+import { SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import { sessionFormatLogFilename } from '@moonweaveai/cantilune-session-format'
+import type { SessionEvent, SessionHeader, SessionId, SessionStore } from '@moonweaveai/cantilune-session'
+import type { SessionHandle, SessionPersistence } from '@moonweaveai/cantilune-session-persistence'
+import { SessionPersistenceNotFoundError } from '@moonweaveai/cantilune-session-persistence'
 
 /** Valid fflate DEFLATE levels accepted by session-log export. */
 export type SessionLogCompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9

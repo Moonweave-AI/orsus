@@ -2,8 +2,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-token-meter'
+import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-token-meter'
 import { assistantBlockToAcp } from './content.ts'
 
 /**

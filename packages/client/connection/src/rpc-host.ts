@@ -2,9 +2,9 @@
 
 import { Context, Service } from '@moonweaveai/cordis'
 import type { IncomingMessage } from 'node:http'
-import type { WebRoute } from '@moonweaveai/dsh-host-webserver'
+import type { WebRoute } from '@moonweaveai/cantilune-host-webserver'
 import { PEER_PROOF_HEADER } from './peer-proof.ts'
-import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/dsh-typert-protocol'
+import { peerUnaryRestriction, type PeerId, type PeerScope } from '@moonweaveai/cantilune-typert-protocol'
 import type { ConnectionInteractions } from './connect-protocol.ts'
 import {
   RpcId,

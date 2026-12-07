@@ -1,10 +1,11 @@
 /** Validated current-layout snapshots; undo history belongs to the live window. */
 import { z } from 'zod'
-import { EMPTY_HISTORY, type LayoutState } from '@moonweaveai/dsh-client-ui-dockkit'
+import { EMPTY_HISTORY, type LayoutState } from '@moonweaveai/cantilune-client-ui-dockkit'
 import type { SurfaceState } from './stores.ts'
 
 /** Persistence namespace shared by scoped stores and startup discovery. */
-export const sidebarPersistence = 'dsh.sidebar-right.v1'
+export const sidebarPersistence = 'cantilune.sidebar-right.v1'
+const legacySidebarPersistence = 'dsh.sidebar-right.v1'
 
 const paneId = z.string().regex(/^(?:pane|float)[1-9][0-9]*$/u)
 const splitId = z.string().regex(/^split[1-9][0-9]*$/u)
@@ -63,7 +64,10 @@ function validateReferences(value: z.infer<typeof surface>): void {
 export function readSidebarLayout(sessionId: string): SurfaceState | undefined {
   if (typeof localStorage === 'undefined') return undefined
   let raw: string | null
-  try { raw = localStorage.getItem(`${sidebarPersistence}.${sessionId}`) }
+  try {
+    raw = localStorage.getItem(`${sidebarPersistence}.${sessionId}`)
+      ?? localStorage.getItem(`${legacySidebarPersistence}.${sessionId}`)
+  }
   catch (_storageUnavailable) { return undefined }
   if (raw === null) return undefined
   try {
@@ -96,6 +100,9 @@ export function writeSidebarLayout(sessionId: string, surface: SurfaceState): vo
  */
 export function clearSidebarLayout(sessionId: string): void {
   if (typeof localStorage === 'undefined') return
-  try { localStorage.removeItem(`${sidebarPersistence}.${sessionId}`) }
+  try {
+    localStorage.removeItem(`${sidebarPersistence}.${sessionId}`)
+    localStorage.removeItem(`${legacySidebarPersistence}.${sessionId}`)
+  }
   catch (_storageUnavailable) { /* The invalid layout is still excluded from this window. */ }
 }

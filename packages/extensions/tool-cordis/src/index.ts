@@ -1,9 +1,9 @@
 /** Read-only Host and Client runtime API discovery for plugin development. */
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 import { presentInspectListCall, presentInspectQueryCall } from './present.ts'
 
 export const name = 'tool-cordis'
@@ -15,7 +15,7 @@ function requireAgent(exec: ToolExecution): Agent {
 }
 
 /** Register read-only runtime inspection tools over the Host providers that
- * `@moonweaveai/dsh-tool-cordis/host` registers once per process.
+ * `@moonweaveai/cantilune-tool-cordis/host` registers once per process.
  * @param ctx Agent-scoped registration context.
  */
 export function apply(ctx: Context): void {

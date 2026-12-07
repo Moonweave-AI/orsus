@@ -610,7 +610,7 @@ export const zh: Record<keyof typeof en, string> = {
 /** Dictionary key domain. */
 export type FeedKey = keyof typeof en
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Feed catalog copy. */
     feed: FeedKey

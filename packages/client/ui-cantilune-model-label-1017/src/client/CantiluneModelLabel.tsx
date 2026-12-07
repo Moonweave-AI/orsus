@@ -1,7 +1,7 @@
 /** Display-only release marking; the catalog and selected route remain unchanged. */
-import type { PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-model-selection/client'
-import { Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-model-selection/client'
+import { Tag } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './CantiluneModelLabel.module.css'
 
 const MODEL_NAME = 'DeepSeek-V4.1-Flash'

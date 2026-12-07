@@ -6,13 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import Include from '@moonweaveai/cordis-plugin-include'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent, AgentStatus } from '@moonweaveai/dsh-agent'
-import CommandRuntime from '@moonweaveai/dsh-commands'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as CommandFeedback from '@moonweaveai/dsh-command-feedback'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent, AgentStatus } from '@moonweaveai/cantilune-agent'
+import CommandRuntime from '@moonweaveai/cantilune-commands'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as CommandFeedback from '@moonweaveai/cantilune-command-feedback'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 let root: string | undefined
 let context: Context | undefined
@@ -56,10 +56,10 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     vi.stubEnv('DSH_HOME', root)
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/dsh-agent'",
-      "- name: '@moonweaveai/dsh-session'",
-      "- name: '@moonweaveai/dsh-commands'",
-      "- name: '@moonweaveai/dsh-command-feedback'",
+      "- name: '@moonweaveai/cantilune-agent'",
+      "- name: '@moonweaveai/cantilune-session'",
+      "- name: '@moonweaveai/cantilune-commands'",
+      "- name: '@moonweaveai/cantilune-command-feedback'",
       '',
     ].join('\n'))
 
@@ -68,10 +68,10 @@ describe('/feedback real Loader composition through cordis.yml', () => {
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-agent', AgentRegistry],
-      ['@moonweaveai/dsh-session', SessionStore],
-      ['@moonweaveai/dsh-commands', CommandRuntime],
-      ['@moonweaveai/dsh-command-feedback', CommandFeedback],
+      ['@moonweaveai/cantilune-agent', AgentRegistry],
+      ['@moonweaveai/cantilune-session', SessionStore],
+      ['@moonweaveai/cantilune-commands', CommandRuntime],
+      ['@moonweaveai/cantilune-command-feedback', CommandFeedback],
     ])
     context.loader.internal = {
       version: 'v2',

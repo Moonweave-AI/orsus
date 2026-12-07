@@ -1,11 +1,11 @@
 /**
  * Deployment configuration of the channels plugin: the schemas that `cordis.yml` is checked against, the load-time
  * validation, and the `resolve()` step that applies every default.
- * @module @moonweaveai/dsh-experimental-channels/config
+ * @module @moonweaveai/cantilune-experimental-channels/config
  */
 
-import type { CredentialRef } from '@moonweaveai/dsh-credentials'
-import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
+import type { CredentialRef } from '@moonweaveai/cantilune-credentials'
+import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import type { PrincipalRole } from './ids.ts'
@@ -122,7 +122,7 @@ export interface AdaptersConfig {
   discord?: DiscordConfig | undefined
 }
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-channels`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-channels`. */
 export interface Config {
   /** Largest accepted message text in UTF-8 bytes of the serialized event data. Absent means 65536. */
   maxMessageBytes?: number | undefined

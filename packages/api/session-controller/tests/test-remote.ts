@@ -1,15 +1,15 @@
 /** Test-only direct Remote face over the Session Controller's internal controllers. */
 import type { SessionControllerInternals } from '../src/index.ts'
 
-import { SessionLogOffset } from '@moonweaveai/dsh-session'
+import { SessionLogOffset } from '@moonweaveai/cantilune-session'
 import type { Context } from '@moonweaveai/cordis'
-import type { ModelSelection as AgentModelSelection } from '@moonweaveai/dsh-agent'
+import type { ModelSelection as AgentModelSelection } from '@moonweaveai/cantilune-agent'
 import type {
   AdmittedPromptContentPart,
   AttachmentAdmissionPart,
   ImageAttachmentLimits,
-} from '@moonweaveai/dsh-attachment'
-import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/dsh-session'
+} from '@moonweaveai/cantilune-attachment'
+import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/cantilune-session'
 import type { SessionProjectionsValue } from '../src/types.ts'
 import {
   SessionPersistenceNotFoundError,
@@ -22,16 +22,16 @@ import {
   type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot,
   type SessionPersistenceStatOptions,
-} from '@moonweaveai/dsh-session-persistence'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-persistence'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
 import { vi } from 'vitest'
 import {
   RemoteError,
   remoteErrorOf,
   type RemoteResult,
-} from '@moonweaveai/dsh-typert-protocol'
-import RemoteAccessService from '@moonweaveai/dsh-api-remote-access'
+} from '@moonweaveai/cantilune-typert-protocol'
+import RemoteAccessService from '@moonweaveai/cantilune-api-remote-access'
 import SessionController from '../src/index.ts'
 import type {
   ModelCatalog,

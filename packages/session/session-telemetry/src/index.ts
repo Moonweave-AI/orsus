@@ -11,11 +11,11 @@
  * backend responsibilities are documented in the
  * [Session telemetry reference](../README.md#understand-the-implementation).
  *
- * @module @moonweaveai/dsh-session-telemetry
+ * @module @moonweaveai/cantilune-session-telemetry
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

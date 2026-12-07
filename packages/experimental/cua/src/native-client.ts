@@ -1,9 +1,9 @@
 /** Agent-scoped JSONL requests over a connection to the shared native helper. */
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import type { Readable, Writable } from 'node:stream'
 

@@ -3,12 +3,12 @@
  * containers on a per-environment internal network, controlled over an Engine API Unix socket
  * (Docker Engine, rootless Podman, OrbStack, Colima, Docker Desktop), and registers them as the
  * `docker` provider of `ctx.environments`.
- * @module @moonweaveai/dsh-experimental-environment-docker
+ * @module @moonweaveai/cantilune-experimental-environment-docker
  */
 
 import { homedir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
-import { hydrateProviderRecords } from '@moonweaveai/dsh-experimental-environment'
+import { hydrateProviderRecords } from '@moonweaveai/cantilune-experimental-environment'
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
 import { isEgressSeam } from './egress.ts'

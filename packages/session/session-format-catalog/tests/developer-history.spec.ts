@@ -1,14 +1,14 @@
 /** Initial and incremental tool definitions survive current-format restoration and forks. */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { createDeveloperMessage } from '@moonweaveai/dsh-llm'
-import type { ToolAdditionBlock, ToolSchema } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@moonweaveai/dsh-session'
-import { buildForkSeed } from '@moonweaveai/dsh-session/fork'
-import { createSessionFormatCatalog } from '@moonweaveai/dsh-session-format'
-import { restoreReleasedV4Artifact } from '@moonweaveai/dsh-session-format-v3-to-v4'
+import { createDeveloperMessage } from '@moonweaveai/cantilune-llm'
+import type { ToolAdditionBlock, ToolSchema } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type { SessionEvent, SessionHeader } from '@moonweaveai/cantilune-session'
+import { buildForkSeed } from '@moonweaveai/cantilune-session/fork'
+import { createSessionFormatCatalog } from '@moonweaveai/cantilune-session-format'
+import { restoreReleasedV4Artifact } from '@moonweaveai/cantilune-session-format-v3-to-v4'
 import { sessionFormatCatalogOptions } from '../src/generated.ts'
-import type { SessionFormatEvent } from '@moonweaveai/dsh-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
 import { sessionFormatCatalog } from '../src/index.ts'
 
 function restore(session: Session): Session {

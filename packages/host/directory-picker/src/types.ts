@@ -4,7 +4,7 @@
  * a Host-only symbol, so a Client compilation face reads exactly the signatures
  * the Host emits.
  *
- * @module @moonweaveai/dsh-host-directory-picker/types
+ * @module @moonweaveai/cantilune-host-directory-picker/types
  */
 
 /** One directory row: a listing child or a breadcrumb ancestor. */

@@ -8,14 +8,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig, createEnvironmentPlugin, ImageRef, isDigestPinnedImageRef,
-} from '@moonweaveai/dsh-experimental-environment'
+} from '@moonweaveai/cantilune-experimental-environment'
 import {
   Config as DockerConfig, createEnvironmentDockerPlugin, describeEngine, EngineClient, type DataStreams,
-} from '@moonweaveai/dsh-experimental-environment-docker'
-import { RemoteHelperService } from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-experimental-environment-docker'
+import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
 import { BenchRunId, Config, createBenchPlugin, defineSuite, type TaskRunner } from '../src/index.ts'
 
 const image = process.env.DSH_ENV_IMAGE

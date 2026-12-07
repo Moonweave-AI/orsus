@@ -1,14 +1,14 @@
 /**
  * In-process enforcement of the calling Session's read denial for model-facing file tools.
- * @module @moonweaveai/dsh-tool-fs/src/read-guard
+ * @module @moonweaveai/cantilune-tool-fs/src/read-guard
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsTarget } from '@moonweaveai/dsh-fs'
-import { isReadDenied } from '@moonweaveai/dsh-sandbox'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { FsError } from '@moonweaveai/cantilune-fs'
+import type { FsTarget } from '@moonweaveai/cantilune-fs'
+import { isReadDenied } from '@moonweaveai/cantilune-sandbox'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 
 /**
  * Refuse a target the calling Session must not read, before any I/O reveals

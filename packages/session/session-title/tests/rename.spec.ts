@@ -3,14 +3,14 @@
 // revision; explicit refresh stays the unpin).
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import SessionStore, { Session, SessionId } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { Session, SessionId } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import SessionTitleService, {
   SessionTitleProviderId,
   foldSessionTitle,
   type SessionTitleProviderRequest,
-} from '@moonweaveai/dsh-session-title'
+} from '@moonweaveai/cantilune-session-title'
 
 const CONFIG = {
   fallbackMaxWords: 5,

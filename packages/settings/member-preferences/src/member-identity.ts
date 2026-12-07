@@ -1,7 +1,7 @@
 /**
  * Shared member identity resolution helpers for member-preferences consumers.
  *
- * @module @moonweaveai/dsh-member-preferences/src/member-identity.ts
+ * @module @moonweaveai/cantilune-member-preferences/src/member-identity.ts
  */
 
 import type { Context } from '@moonweaveai/cordis'

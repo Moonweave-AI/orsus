@@ -9,13 +9,13 @@ import type {
   SessionSnapshot,
   SessionSummary,
   UseProjection,
-} from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { RemoteEndpoint } from '@moonweaveai/dsh-api-remote-access/client'
-import { notifySubscribers } from '@moonweaveai/dsh-client-store'
-import { WeakMapWithValues } from '@moonweaveai/dsh-util-values'
-import { standardHookPropName } from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { RemoteEndpoint } from '@moonweaveai/cantilune-api-remote-access/client'
+import { notifySubscribers } from '@moonweaveai/cantilune-client-store'
+import { WeakMapWithValues } from '@moonweaveai/cantilune-util-values'
+import { standardHookPropName } from '@moonweaveai/cantilune-client-ui-slots'
 import type {
   HostObservable,
   KeyedStandardSource,
@@ -25,9 +25,9 @@ import type {
   SlotScopeAdapter,
   SnapshotSelectorHook,
   StandardSourceBinding,
-} from '@moonweaveai/dsh-client-ui-slots'
+} from '@moonweaveai/cantilune-client-ui-slots'
 // Type-only service merge for ctx.slots.
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
 import { renderSessionArea } from './session-provider.tsx'
 
 /** Selector hook over the Session Controller list and current selection. */
@@ -153,7 +153,7 @@ class PendingInteractionDomain<T extends SessionPendingInteractionBase> {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface SlotScopeTargetMap {
     session: SessionReference
   }
@@ -190,7 +190,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-declare module '@moonweaveai/dsh-api-session-controller/client' {
+declare module '@moonweaveai/cantilune-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     mainView: unknown
   }

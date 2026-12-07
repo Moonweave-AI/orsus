@@ -5,7 +5,7 @@ import { $getNodeByKey, $nodesOfType, SKIP_DOM_SELECTION_TAG, type NodeKey } fro
 import { $isCodeNode } from '@lexical/code'
 import { getCodeLanguageOptions, normalizeCodeLanguage } from '@lexical/code-shiki'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { Button, Input, Menu, MenuItemButton, IconChevronDownOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Input, Menu, MenuItemButton, IconChevronDownOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { SpaceTranslate } from '../SpacePage.tsx'
 import { DiagramPreview } from '../SpaceDiagram.tsx'
 import { SpaceCodeNode } from './code-node.ts'

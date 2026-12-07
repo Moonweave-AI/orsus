@@ -1,21 +1,21 @@
 /**
  * Model argument schemas, normalization, and filter construction.
  *
- * @module @moonweaveai/dsh-tool-session-query/input
+ * @module @moonweaveai/cantilune-tool-session-query/input
  */
 
 import {
   type SessionEventType,
   type SessionId as SessionIdValue,
-} from '@moonweaveai/dsh-session'
-import { brandString } from '@moonweaveai/dsh-brand'
+} from '@moonweaveai/cantilune-session'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import {
   SessionQueryError,
   type SessionAvailability,
   type SessionEventMetadataFilter,
   type SessionEventSurface,
   type SessionResultFilter,
-} from '@moonweaveai/dsh-session-query'
+} from '@moonweaveai/cantilune-session-query'
 
 interface SessionSearchArgs {
   query: string

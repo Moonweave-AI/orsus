@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { ProviderMark } from '@moonweaveai/dsh-client-ui-primitives'
+import { ProviderMark } from '@moonweaveai/cantilune-client-ui-primitives'
 
 afterEach(cleanup)
 

@@ -6,23 +6,23 @@
   en: 46fa7d1eac4fe061
   zh: 7a62f8f7b1c66722
 /agent-note-tool-call-timeout-policy-as-a-plugin/problem:
-  en: 0fed1dbe19691510
-  zh: 9cd578b9e3f07933
+  en: 2f6790be97505bed
+  zh: db124811fb46d3ba
 /agent-note-tool-call-timeout-policy-as-a-plugin/decision:
-  en: d9c91cd592db26c6
-  zh: d1b448d853403c15
+  en: 1c369073791064a7
+  zh: 37e9b403631c0b45
 /agent-note-tool-call-timeout-policy-as-a-plugin/decision/the-tools-execute-around-dispatch-extension-point:
-  en: 253da98b672115bb
-  zh: d19f97a6e0ef8d2a
+  en: 7bde8299f9e09aca
+  zh: ee51bf2eae41dd14
 /agent-note-tool-call-timeout-policy-as-a-plugin/decision/the-timeout-policy-plugin:
-  en: 928fdf2ab9bec537
-  zh: 28d9f013ad2c26b6
+  en: 412ea470911ab4ca
+  zh: ff78887679dcf5f2
 /agent-note-tool-call-timeout-policy-as-a-plugin/decision/existing-tool-adaptation:
-  en: 27078fc07027e123
-  zh: 89d4e05964157bdb
+  en: 54e6cce1345b4b8b
+  zh: 7c15368618dce395
 /agent-note-tool-call-timeout-policy-as-a-plugin/alternatives-considered:
-  en: 7121024baa13c503
-  zh: 37c583301caf2be3
+  en: f58905be9e72002a
+  zh: ebb2ecdd933ca4e0
 /agent-note-tool-call-timeout-policy-as-a-plugin/consequences:
-  en: 2cd199cf55ed488c
-  zh: d7a1a15af12df826
+  en: fc2bbbca4c10415c
+  zh: aa3101674c6b48f9

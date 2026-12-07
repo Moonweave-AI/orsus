@@ -1,4 +1,4 @@
-import { DEFAULT_USER_AGENT } from '@moonweaveai/dsh-web-fetch-http'
+import { DEFAULT_USER_AGENT } from '@moonweaveai/cantilune-web-fetch-http'
 import { describe, expect, it, vi } from 'vitest'
 import { inputSources, publicRoutes } from '../../src/platform-batches/wave1/a11.ts'
 import type { FeedFlow } from '../../src/types.ts'

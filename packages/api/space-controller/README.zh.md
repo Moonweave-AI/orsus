@@ -3,7 +3,7 @@ description: "通过 Host Remote 管理工作空间页面、文件、任务运�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-api-space-controller
+# @moonweaveai/cantilune-api-space-controller
 
 [English](README.md) | 中文
 

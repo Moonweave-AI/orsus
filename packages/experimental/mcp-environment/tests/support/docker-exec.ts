@@ -5,8 +5,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import type { Context } from '@moonweaveai/cordis'
-import { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 
 /** Label put on every container the e2e creates. */
 export const E2E_LABEL = 'cantilune.s1-13-e2e'

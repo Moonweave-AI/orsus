@@ -2,12 +2,12 @@
  * Workforce eligibility, shared by resident thread opens, duty delivery, and agent restore. Reconciliation refuses
  * every resident. Offboarding and archived records are refused every use; a record that never finished hiring or
  * probation allows the resident's own threads but no outside work.
- * @module @moonweaveai/dsh-experimental-workforce/admission
+ * @module @moonweaveai/cantilune-experimental-workforce/admission
  */
 
-import type { DutyLifecycleAdmission } from '@moonweaveai/dsh-experimental-duty'
-import type { ResidentAdmissionPrecondition } from '@moonweaveai/dsh-experimental-resident'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { DutyLifecycleAdmission } from '@moonweaveai/cantilune-experimental-duty'
+import type { ResidentAdmissionPrecondition } from '@moonweaveai/cantilune-experimental-resident'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import type { WorkforceService, WorkforceState } from './types.ts'
 
 const PENDING = 'Workforce offboarding reconciliation has not finished.'

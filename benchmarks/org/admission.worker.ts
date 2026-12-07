@@ -4,8 +4,8 @@
  */
 
 import { performance } from 'node:perf_hooks'
-import { TriggerEventId, type AdmissionDecision, type TriggerEvent } from '@moonweaveai/dsh-experimental-duty'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { TriggerEventId, type AdmissionDecision, type TriggerEvent } from '@moonweaveai/cantilune-experimental-duty'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { createResidents, mountDutyHost } from './duty-host.ts'
 import { summarizeLatencies, tenths, type LatencySummary } from './stats.ts'
@@ -119,6 +119,6 @@ async function run(): Promise<AdmissionWorkerReport> {
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/dsh-experimental-duty': import.meta.resolve('@moonweaveai/dsh-experimental-duty'),
+  '@moonweaveai/cantilune-experimental-duty': import.meta.resolve('@moonweaveai/cantilune-experimental-duty'),
 })
 console.log(JSON.stringify(await run()))

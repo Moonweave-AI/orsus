@@ -1,6 +1,6 @@
 /** Permission-preset intersection for space sessions. @module dsh-api-space-controller/gates */
 
-import type { PermissionPresetService, PresetSpec } from '@moonweaveai/dsh-permission-presets'
+import type { PermissionPresetService, PresetSpec } from '@moonweaveai/cantilune-permission-presets'
 
 /**
  * Choose a configured preset no broader than either requested bundle.

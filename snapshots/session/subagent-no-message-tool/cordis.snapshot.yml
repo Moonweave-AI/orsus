@@ -2,7 +2,7 @@
 # script comes from the scenario's committed session JSONL.
 
 - id: llm-cantilune
-  name: '@moonweaveai/dsh-llm-cantilune-api-key'
+  name: '@moonweaveai/cantilune-llm-cantilune-api-key'
   disabled: true
 
 - id: plugin-package-inventory-cantilune
@@ -12,13 +12,13 @@
   disabled: true
 
 - id: session-persistence-jsonl
-  name: '@moonweaveai/dsh-session-persistence-jsonl'
+  name: '@moonweaveai/cantilune-session-persistence-jsonl'
   config:
     root: !!js dshHomePath('sessions')
     compression: none
 
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
   config:
     runnerCommand:
       - bash
@@ -30,7 +30,7 @@
 
 - insert:
     - id: llm-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -59,25 +59,25 @@
 
 - insert:
     - id: agent-preset-registry
-      name: '@moonweaveai/dsh-agent-preset-registry'
+      name: '@moonweaveai/cantilune-agent-preset-registry'
       config:
         default: parent
     - id: preset-parent
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: parent
         plugins:
-          - name: '@moonweaveai/dsh-tool-fs'
-          - name: '@moonweaveai/dsh-tool-fs-search'
+          - name: '@moonweaveai/cantilune-tool-fs'
+          - name: '@moonweaveai/cantilune-tool-fs-search'
             config:
               sampleOverCapGlobResults: false
-          - name: '@moonweaveai/dsh-tool-web'
+          - name: '@moonweaveai/cantilune-tool-web'
             config:
               fetch: true
               searchTimeoutMs: 60000
-          - name: '@moonweaveai/dsh-tool-subagent-control'
+          - name: '@moonweaveai/cantilune-tool-subagent-control'
     - id: preset-child
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: child
         plugins: []
@@ -85,7 +85,7 @@
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/parent-agent-preset.ts'
 
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   inject: [agentPresets]
   config:
     provider: spawn

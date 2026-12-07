@@ -21,15 +21,15 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import { Context } from '@moonweaveai/cordis'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+} from '@moonweaveai/cantilune-subprocess'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 import * as claudeCode from '../src/index.ts'
 import type { ClaudeCodePermissionMode } from '../src/run.ts'
 import {

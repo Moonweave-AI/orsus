@@ -6,12 +6,12 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
+import type { SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
 import {
   createSnapshotStore, type SnapshotStore,
-} from '@moonweaveai/dsh-client-store'
-import type { SettingsDescribeFace } from '@moonweaveai/dsh-client-ui-settings/client'
-import type { PermissionCatalog } from '@moonweaveai/dsh-permission-presets/client'
+} from '@moonweaveai/cantilune-client-store'
+import type { SettingsDescribeFace } from '@moonweaveai/cantilune-client-ui-settings/client'
+import type { PermissionCatalog } from '@moonweaveai/cantilune-permission-presets/client'
 import type { PermissionCatalogDirectory } from './catalog.ts'
 import { displayPermissionPreset } from './presentation.ts'
 

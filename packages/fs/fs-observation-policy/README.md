@@ -3,7 +3,7 @@ description: "The read-before-edit filesystem policy plugin for deployments and 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-fs-observation-policy
+# @moonweaveai/cantilune-fs-observation-policy
 
 English | [中文](README.zh.md)
 
@@ -32,9 +32,9 @@ Load this plugin alongside a `ctx.fs` backend and the `dsh-tool-fs` tools when a
 Load a backend, then this plugin, then the tools. The policy listener should be the first decider registered for the `fs/*`-intent slots.
 
 ```yaml
-- name: '@moonweaveai/dsh-fs-local'
-- name: '@moonweaveai/dsh-fs-observation-policy'
-- name: '@moonweaveai/dsh-tool-fs'
+- name: '@moonweaveai/cantilune-fs-local'
+- name: '@moonweaveai/cantilune-fs-observation-policy'
+- name: '@moonweaveai/cantilune-tool-fs'
 ```
 
 ### What changes for the model

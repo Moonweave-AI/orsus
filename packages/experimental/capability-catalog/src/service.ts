@@ -1,9 +1,9 @@
 /**
  * The catalog service: registered sources, shared refresh runs, and the last good snapshot.
- * @module @moonweaveai/dsh-experimental-capability-catalog/service
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/service
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
 import { CapabilityError, failureOf } from './errors.ts'
 import type { CapabilityEntryId } from './ids.ts'
 import { rankEntries } from './rank.ts'

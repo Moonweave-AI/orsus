@@ -17,9 +17,9 @@ import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
   SESSION_FORMAT_VERSION, SessionId as sessionId, type SessionEvent, type SessionHeader, type SessionId,
-} from '@moonweaveai/dsh-session'
-import { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/dsh-subagent'
-import { createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-session'
+import { SUBAGENT_DESCRIPTOR_VERSION } from '@moonweaveai/cantilune-subagent'
+import { createSystemMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole,
   webSnapshotMode, type WebScaffold,

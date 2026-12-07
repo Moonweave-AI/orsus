@@ -1,6 +1,6 @@
 /** Legacy saved credentials never become platform authentication. */
 import { describe, expect, it } from 'vitest'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { PlatformAccounts } from '../src/platform-account.ts'
 import type { FeedSourceId } from '../src/types.ts'
 

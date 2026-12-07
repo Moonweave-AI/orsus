@@ -7,8 +7,8 @@
 
 import { performance } from 'node:perf_hooks'
 import { setImmediate as nextTurn } from 'node:timers/promises'
-import { createDutyHeartbeatSource, type AgendaProvider, type HeartbeatLedger } from '@moonweaveai/dsh-experimental-duty'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { createDutyHeartbeatSource, type AgendaProvider, type HeartbeatLedger } from '@moonweaveai/cantilune-experimental-duty'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
 import { assertBuiltBenchmarkRuntime } from '../support/built-worker.ts'
 import { createResidents, mountDutyHost } from './duty-host.ts'
 import { seededRandom, tenths } from './stats.ts'
@@ -97,7 +97,7 @@ async function phase(agendaFor: (resident: ResidentId) => number): Promise<Heart
 }
 
 assertBuiltBenchmarkRuntime(import.meta.url, {
-  '@moonweaveai/dsh-experimental-duty': import.meta.resolve('@moonweaveai/dsh-experimental-duty'),
+  '@moonweaveai/cantilune-experimental-duty': import.meta.resolve('@moonweaveai/cantilune-experimental-duty'),
 })
 const idle = await phase(() => 0)
 const control = await phase(resident => resident === 'resident-0' ? 1 : 0)

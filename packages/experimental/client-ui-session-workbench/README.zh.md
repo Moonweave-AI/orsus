@@ -3,7 +3,7 @@ description: "Session 右侧栏工作台：Start 启动器、Git Review、工作
 kind: "package-reference"
 ---
 
-# `@moonweaveai/dsh-experimental-client-ui-session-workbench`
+# `@moonweaveai/cantilune-experimental-client-ui-session-workbench`
 
 [English](README.md) | 中文
 

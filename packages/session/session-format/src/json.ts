@@ -1,4 +1,4 @@
-import { deepFreeze, snapshotJsonValue } from '@moonweaveai/dsh-util-values'
+import { deepFreeze, snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
 import { SessionFormatError } from './error.ts'
 import type {
   SessionFormatHeader,

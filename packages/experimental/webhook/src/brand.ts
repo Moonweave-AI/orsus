@@ -1,6 +1,6 @@
 /** Opaque webhook identities shared by adapters, rules, and Session message sources. */
 
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one programmatic webhook rule. */
 export type WebhookRuleId = Branded<'WebhookRuleId'>

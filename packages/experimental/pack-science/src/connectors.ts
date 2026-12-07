@@ -2,10 +2,10 @@
  * Read-only scientific API connectors: NCBI Entrez, UniProt, RCSB PDB, AlphaFold DB, ChEMBL, Reactome,
  * ClinicalTrials.gov, and Galaxy. Every response emits a SHA-256 content-hashed evidence source descriptor
  * compatible with `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-pack-science/connectors
+ * @module @moonweaveai/cantilune-experimental-pack-science/connectors
  */
 
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import type { ScienceSpec } from './config.ts'
 import { PackScienceError } from './errors.ts'
 import {

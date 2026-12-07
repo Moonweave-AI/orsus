@@ -1,6 +1,6 @@
 /** The translated Teams view preserves actual operation facts and user-authored details. */
 import { expect, it } from 'vitest'
-import { TaskEvidenceCandidateId } from '@moonweaveai/dsh-space'
+import { TaskEvidenceCandidateId } from '@moonweaveai/cantilune-space'
 import { teamActivityText, teamActivitySummary, teamTaskLabel } from '../src/client/team-presentation.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { en, zh } from '../src/client/locales.ts'

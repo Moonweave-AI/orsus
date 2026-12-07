@@ -3,7 +3,7 @@
  * fetch. Duplicate ids are rejected. At execution time, a configured provider must exist and
  * be usable; without one, exactly one usable provider is required, so selection never depends
  * on registration order.
- * @module @moonweaveai/dsh-web
+ * @module @moonweaveai/cantilune-web
  */
 
 import { Context, Service, type Volatile } from '@moonweaveai/cordis'
@@ -91,8 +91,8 @@ export class WebRuntime extends Service {
 
   constructor(ctx: Context, private readonly config: WebRuntimeConfig) {
     super(ctx, 'web')
-    this.searchProviderEnv = process.env.DSH_WEB_SEARCH_PROVIDER
-    this.fetchProviderEnv = process.env.DSH_WEB_FETCH_PROVIDER
+    this.searchProviderEnv = process.env.CANTILUNE_WEB_SEARCH_PROVIDER ?? process.env.DSH_WEB_SEARCH_PROVIDER
+    this.fetchProviderEnv = process.env.CANTILUNE_WEB_FETCH_PROVIDER ?? process.env.DSH_WEB_FETCH_PROVIDER
   }
 
   /**

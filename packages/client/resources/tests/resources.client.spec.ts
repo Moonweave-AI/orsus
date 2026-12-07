@@ -6,12 +6,12 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { RemoteError } from '@moonweaveai/dsh-client-test-runtime'
+import type { RemoteFailure, RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { RemoteError } from '@moonweaveai/cantilune-client-test-runtime'
 import { protocolOf, RESOURCE_SCHEME, ResourceRegistry } from '../src/client/resources.ts'
 import type { ResourceOpenContext, ResourceProvider } from '../src/client/contract.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface ResourceProtocolMap {
     feed: string
     counter: number

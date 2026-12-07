@@ -1,14 +1,14 @@
 /** Remote argv wrapper that selects and applies the sandbox on the remote helper host. */
 import { Context, Service } from '@moonweaveai/cordis'
 import schema from '@moonweaveai/schemastery'
-import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
+import { SandboxProvider, SandboxUnavailableError, assertReadDenyAbsent } from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
 import {
   RemoteHelperProviderBinding,
   remoteHelperProviderConfigSchema,
   type RemoteHelperConnection,
   type RemoteHelperProviderConfig,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 
 /** Configuration selecting the remote-helper connection backing this sandbox provider. */

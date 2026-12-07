@@ -3,8 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFi
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { credentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { credentialKey, type CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appleNewsChannelId, AppleNewsCachedChannelAccount, AppleNewsCacheError, createAppleNewsCacheSystem,
   decodeAppleNewsCacheBlobs, parseAppleNewsCachedItems, type AppleNewsCacheSystem, type AppleNewsChannelId } from '../src/apple-news-cache-provider.ts'

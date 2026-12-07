@@ -4,7 +4,7 @@ import {
   createWebConnectionRpc,
   isLoopbackHostname,
   type ConnectionRpcResult,
-} from '@moonweaveai/dsh-client-connection'
+} from '@moonweaveai/cantilune-client-connection'
 
 /** Transport configuration for one standalone Host client. */
 export interface HostUnaryClientOptions {

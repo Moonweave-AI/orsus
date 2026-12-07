@@ -2,14 +2,14 @@
  * Model-facing full-file write. It obtains an optional intent from the single policy slot, calls
  * `ctx.fs.writeText` without a stat, then records the resulting version; no policy means an
  * unconditional atomic create-or-overwrite.
- * @module @moonweaveai/dsh-tool-fs/src/write
+ * @module @moonweaveai/cantilune-tool-fs/src/write
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { defineTool } from '@moonweaveai/dsh-tools'
-import type { DiffCallView, DiffResultView, ToolResult } from '@moonweaveai/dsh-tools'
-import type { FsWriteOutcome } from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-fs'
+import { defineTool } from '@moonweaveai/cantilune-tools'
+import type { DiffCallView, DiffResultView, ToolResult } from '@moonweaveai/cantilune-tools'
+import type { FsWriteOutcome } from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/cantilune-fs'
 import { computeHunkDiffs, diffsFromMeta, pathFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
 import { mutationResult } from './mutation-result.ts'
@@ -153,5 +153,5 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void
     },
   })
   ctx.tools.register(definition)
-  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/dsh-tool-fs', effect: 'write' })
+  ctx.tools.attestEffect(definition, { plugin: '@moonweaveai/cantilune-tool-fs', effect: 'write' })
 }

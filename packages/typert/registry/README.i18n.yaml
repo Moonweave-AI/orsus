@@ -5,57 +5,57 @@
 /:
   en: c7c547de25c95016
   zh: 983f6b8444a4bd1a
-/moonweaveai-dsh-typert-registry:
-  en: 31a4f0813832d703
-  zh: ea71856a11419c69
-/moonweaveai-dsh-typert-registry/summary:
+/moonweaveai-cantilune-typert-registry:
+  en: 0a5ba706b5e9f50a
+  zh: b2f85d6d8d38eaa7
+/moonweaveai-cantilune-typert-registry/summary:
   en: 3030bf6eaf134d98
   zh: 83169febbb6c9cbf
-/moonweaveai-dsh-typert-registry/table-of-contents:
+/moonweaveai-cantilune-typert-registry/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-typert-registry/use-this-package:
+/moonweaveai-cantilune-typert-registry/use-this-package:
   en: eeeaecf7800bcb6b
   zh: 2562380c15cb2428
-/moonweaveai-dsh-typert-registry/use-this-package/minimal-setup:
+/moonweaveai-cantilune-typert-registry/use-this-package/minimal-setup:
   en: 1ec4b304a024bb3c
   zh: f17e796c26faabab
-/moonweaveai-dsh-typert-registry/use-this-package/querying-schemas-and-reflection:
-  en: 384854765b0e2096
-  zh: 2238692344627b36
-/moonweaveai-dsh-typert-registry/use-this-package/registering-a-contribution:
+/moonweaveai-cantilune-typert-registry/use-this-package/querying-schemas-and-reflection:
+  en: 73abfa83a750c02e
+  zh: 8fc714f0493260a3
+/moonweaveai-cantilune-typert-registry/use-this-package/registering-a-contribution:
   en: 9ca425515904d5c9
   zh: b251226ecfa32002
-/moonweaveai-dsh-typert-registry/use-this-package/lookup-and-context-providers:
+/moonweaveai-cantilune-typert-registry/use-this-package/lookup-and-context-providers:
   en: 937dfd14d9e18a5c
   zh: 6cf6aa352c8825c6
-/moonweaveai-dsh-typert-registry/understand-the-implementation:
+/moonweaveai-cantilune-typert-registry/understand-the-implementation:
   en: 1a78dfbae50a8b0d
   zh: dc10b4b3f3d832ed
-/moonweaveai-dsh-typert-registry/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-typert-registry/understand-the-implementation/design-concept:
   en: 4d50f3efeb45eaa4
   zh: ec3575d29d5a040b
-/moonweaveai-dsh-typert-registry/understand-the-implementation/sub-registries:
+/moonweaveai-cantilune-typert-registry/understand-the-implementation/sub-registries:
   en: d6007eef4d33f3a4
   zh: 499ff578453d5cc0
-/moonweaveai-dsh-typert-registry/understand-the-implementation/identity-and-validation:
+/moonweaveai-cantilune-typert-registry/understand-the-implementation/identity-and-validation:
   en: 4764fc33a7e16e60
   zh: 1ddf03cbe16197da
-/moonweaveai-dsh-typert-registry/understand-the-implementation/source-map:
+/moonweaveai-cantilune-typert-registry/understand-the-implementation/source-map:
   en: 0cb84ac1dd0131da
   zh: 155ea8fbe0957664
-/moonweaveai-dsh-typert-registry/further-exploration:
+/moonweaveai-cantilune-typert-registry/further-exploration:
   en: da1350150eaff076
   zh: c7099f0b2b31ec4f
-/moonweaveai-dsh-typert-registry/model-experience:
+/moonweaveai-cantilune-typert-registry/model-experience:
   en: c2fafdfead674c9d
   zh: d6c506ac82390512
-/moonweaveai-dsh-typert-registry/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-typert-registry/model-experience/kv-cache-effect:
   en: b3c95d3ac849684a
   zh: 6eb941bb28aa6aea
-/moonweaveai-dsh-typert-registry/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-typert-registry/known-limitations-and-deferred-work:
   en: f3e6c1b0ee101919
   zh: 3fb5366a014aade7
-/moonweaveai-dsh-typert-registry/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-typert-registry/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

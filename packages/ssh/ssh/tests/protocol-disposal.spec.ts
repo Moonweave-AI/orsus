@@ -1,7 +1,7 @@
 import { PassThrough, Writable } from 'node:stream'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
-import { SshRpcPeer } from '@moonweaveai/dsh-remote-helper'
+import { SshRpcPeer } from '@moonweaveai/cantilune-remote-helper'
 
 describe('SSH protocol disposal during output backpressure', () => {
   it.each(['peer close', 'output close', 'input EOF'] as const)('settles queued requests after %s without a drain event', async (cause) => {

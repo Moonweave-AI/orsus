@@ -5,7 +5,7 @@
 
 import { createRoot, type Root } from 'react-dom/client'
 import { useState, type ReactNode } from 'react'
-import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
+import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
 import type {} from '../../packages/experimental/client-ui-space-views/src/board/mount.ts'
 import type {} from '../../packages/experimental/client-ui-space-views/src/list/mount.ts'
 import { BoardView } from '../../packages/experimental/client-ui-space-views/src/board/BoardView.tsx'

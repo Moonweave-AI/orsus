@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { WebSocketServer } from 'ws'
 import { expect, it } from 'vitest'
-import { feedCatalog } from '@moonweaveai/dsh-feed-collector/catalog'
+import { feedCatalog } from '@moonweaveai/cantilune-feed-collector/catalog'
 
 const workerEntry = new URL('../lib/feed-worker.js', import.meta.url)
 

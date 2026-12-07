@@ -1,13 +1,13 @@
 /**
  * Delivery of a decider's note to the agent that wrote the decided item.
- * @module @moonweaveai/dsh-experimental-human-inbox/decision-note
+ * @module @moonweaveai/cantilune-experimental-human-inbox/decision-note
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { MAIN_TOPIC_KEY, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId, SessionSeq } from '@moonweaveai/dsh-session'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { MAIN_TOPIC_KEY, type ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { TopicKey } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId, SessionSeq } from '@moonweaveai/cantilune-session'
 import type { HumanInboxItem, InboxItemId } from './types.ts'
 
 type LiveAgent = Awaited<ReturnType<ResidentService['openThread']>>
@@ -32,7 +32,7 @@ function liveAgentOf(ctx: Context, sessionId: SessionId): LiveAgent | undefined 
   return found as LiveAgent
 }
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     /**
      * A human's note on a decided inbox item, injected into the resident that wrote the item.

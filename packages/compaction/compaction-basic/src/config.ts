@@ -1,11 +1,11 @@
 /**
  * Load-time validation and routed-model policy resolution for compaction-basic.
  *
- * @module @moonweaveai/dsh-compaction-basic/config
+ * @module @moonweaveai/cantilune-compaction-basic/config
  */
 
-import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
-import { deepFreeze } from '@moonweaveai/dsh-util-values'
+import type { LlmCallConfig } from '@moonweaveai/cantilune-llm'
+import { deepFreeze } from '@moonweaveai/cantilune-util-values'
 import type {
   BasicCompactionConfig,
   CompactionPolicyConfig,

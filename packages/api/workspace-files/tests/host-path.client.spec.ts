@@ -1,8 +1,8 @@
 /** Host-resolved file identities across pending stats, reconnects, and disposal. */
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { sessionFileAddress } from '@moonweaveai/dsh-util-workspace-path'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import { sessionFileAddress } from '@moonweaveai/cantilune-util-workspace-path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { ChangeFeed } from '../src/client/change-feed.ts'
 import { createFileResourceProvider } from '../src/client/provider.ts'

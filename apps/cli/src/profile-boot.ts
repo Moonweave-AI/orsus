@@ -7,7 +7,7 @@
  * App flags are not the launcher's business: the invocation's inner arguments
  * are provided to the tree through `ctx.cmdlineArgs`, where any injected app
  * plugin may read the same immutable snapshot.
- * @module @moonweaveai/dsh/profile-boot
+ * @module @moonweaveai/cantilune/profile-boot
  */
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,14 +32,14 @@ import {
   type ProfileContext,
   type Profile,
   type RuntimeResolution,
-} from '@moonweaveai/dsh-app-boot'
-import { resolveDshHome } from '@moonweaveai/dsh-home-paths'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
-import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { provideCmdline, type AppReady } from '@moonweaveai/dsh-cmdline'
+} from '@moonweaveai/cantilune-app-boot'
+import { resolveDshHome } from '@moonweaveai/cantilune-home-paths'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { provideCmdline, type AppReady } from '@moonweaveai/cantilune-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
-const NAME = 'dsh'
+const NAME = 'cantilune'
 
 /** Launcher-owned readiness signal committed only after boot and host setup succeed. */
 function createAppReady(): { service: AppReady; commit(): void } {
@@ -268,7 +268,7 @@ export interface RunProfileOptions {
  * @returns frozen launch environment snapshot.
  */
 export async function loadProfileEnvironment(binName: string): Promise<LaunchEnvironmentSnapshot> {
-  const { detectSystemProxyEnv } = await import('@moonweaveai/dsh-http-proxy')
+  const { detectSystemProxyEnv } = await import('@moonweaveai/cantilune-http-proxy')
   return loadLayeredEnv(binName, process.cwd(), undefined, { systemProxy: detectSystemProxyEnv() })
 }
 
@@ -297,7 +297,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       try { await release() } catch (error) { failures.push(error) }
     }
     if (failures.length === 1) throw failures[0]
-    if (failures.length > 1) throw new AggregateError(failures, 'dsh: profile cleanup failed')
+    if (failures.length > 1) throw new AggregateError(failures, 'cantilune: profile cleanup failed')
   })()
   try {
     const composed = await composeProfile(
@@ -329,7 +329,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       installAnchor: options.resolvedProfile?.installAnchor ?? INSTALL_ANCHOR,
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
-      overlays: composed.overlays, telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
+      overlays: composed.overlays, telemetryDisabledEnv: process.env.CANTILUNE_TELEMETRY_DISABLED ?? process.env.DSH_TELEMETRY_DISABLED,
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx
@@ -357,7 +357,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     return { ctx, shutdown }
   } catch (error) {
     try { await dispose() } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'dsh: profile startup and cleanup failed')
+      throw new AggregateError([error, cleanupError], 'cantilune: profile startup and cleanup failed')
     }
     throw error
   }

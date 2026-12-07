@@ -3,7 +3,7 @@ description: "面向用户与维护者的进程沙箱服务约定，用于组合
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-sandbox
+# @moonweaveai/cantilune-sandbox
 
 [English](README.md) | 中文
 
@@ -37,14 +37,14 @@ kind: "package-reference"
 
 ```yaml
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'     # the per-platform backend provider (ctx.sandbox)
+  name: '@moonweaveai/cantilune-sandbox-local'     # the per-platform backend provider (ctx.sandbox)
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'    # the deployment default mode and workspace-write root
+  name: '@moonweaveai/cantilune-sandbox-policy'    # the deployment default mode and workspace-write root
   config:
     mode: workspace-write                    # the deployment default every session starts from
     workspaceRoot: !!js process.cwd()        # the boundary workspace-write may write under
 - id: bash
-  name: '@moonweaveai/dsh-bash-sandbox'      # the confined executor behind ctx.shell
+  name: '@moonweaveai/cantilune-bash-sandbox'      # the confined executor behind ctx.shell
 ```
 
 使用该组合时，bash 调用在 `workspace-write` 下受限运行：工作区内写入成功，工作区外写入被拒绝，模型可以通过下面的升权流程恢复。

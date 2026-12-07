@@ -1,5 +1,5 @@
 /** Local ranking of an index's plugins against agent charters. */
-import type { MarketIndex } from '@moonweaveai/dsh-plugin-market-index'
+import type { MarketIndex } from '@moonweaveai/cantilune-plugin-market-index'
 import { searchTerms, variants } from './search.ts'
 import type { MarketCharter, MarketRanking } from './types.ts'
 

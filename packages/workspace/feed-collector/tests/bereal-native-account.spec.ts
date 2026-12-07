@@ -1,6 +1,6 @@
 /** Native BeReal authorization and credential generation lifecycle, without sending provider SMS. */
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
-import { credentialKey } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
+import { credentialKey } from '@moonweaveai/cantilune-credentials'
 import { z } from 'zod'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BeRealNativeAccount } from '../src/bereal-native-account.ts'

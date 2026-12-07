@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-remotes",
+  "name": "@moonweaveai/cantilune-api-remotes",
   "description": "Remote BFF assembly for application-selected Host capabilities",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,10 +30,10 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-gateway"
+        "@moonweaveai/cantilune-api-gateway"
       ],
       "platform": "web",
       "immediately": true
@@ -52,55 +52,55 @@
     "lib/types/**/*.d.ts"
   ],
   "dependencies": {
-    "@moonweaveai/dsh-deque": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/cantilune-deque": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-scope": "workspace:*"
+    "@moonweaveai/cantilune-scope": "workspace:*"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
-    "@moonweaveai/dsh-api-gateway": "workspace:*",
-    "@moonweaveai/dsh-api-job-controller": "workspace:*",
-    "@moonweaveai/dsh-api-session-controller": "workspace:*",
-    "@moonweaveai/dsh-api-settings-controller": "workspace:*",
-    "@moonweaveai/dsh-api-workspace-controller": "workspace:*",
-    "@moonweaveai/dsh-api-space-controller": "workspace:*",
-    "@moonweaveai/dsh-api-workspace-files": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*",
-    "@moonweaveai/dsh-client-file-upload": "workspace:*",
-    "@moonweaveai/dsh-commands": "workspace:*",
-    "@moonweaveai/dsh-cordis-host-runner": "workspace:*",
-    "@moonweaveai/dsh-credentials": "workspace:*",
-    "@moonweaveai/dsh-file-reference": "workspace:*",
-    "@moonweaveai/dsh-goal": "workspace:*",
-    "@moonweaveai/dsh-host-plugin-inventory": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-member-preferences": "workspace:*",
-    "@moonweaveai/dsh-message-feedback": "workspace:*",
-    "@moonweaveai/dsh-permission-presets": "workspace:*",
-    "@moonweaveai/dsh-schedule": "workspace:*",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-session-reference": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
-    "@moonweaveai/dsh-subagent": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-user-approval": "workspace:*",
-    "@moonweaveai/dsh-user-questions": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-agent-preset-registry": "workspace:*",
+    "@moonweaveai/cantilune-api-gateway": "workspace:*",
+    "@moonweaveai/cantilune-api-job-controller": "workspace:*",
+    "@moonweaveai/cantilune-api-session-controller": "workspace:*",
+    "@moonweaveai/cantilune-api-settings-controller": "workspace:*",
+    "@moonweaveai/cantilune-api-workspace-controller": "workspace:*",
+    "@moonweaveai/cantilune-api-space-controller": "workspace:*",
+    "@moonweaveai/cantilune-api-workspace-files": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*",
+    "@moonweaveai/cantilune-client-file-upload": "workspace:*",
+    "@moonweaveai/cantilune-commands": "workspace:*",
+    "@moonweaveai/cantilune-cordis-host-runner": "workspace:*",
+    "@moonweaveai/cantilune-credentials": "workspace:*",
+    "@moonweaveai/cantilune-file-reference": "workspace:*",
+    "@moonweaveai/cantilune-goal": "workspace:*",
+    "@moonweaveai/cantilune-host-plugin-inventory": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-member-preferences": "workspace:*",
+    "@moonweaveai/cantilune-message-feedback": "workspace:*",
+    "@moonweaveai/cantilune-permission-presets": "workspace:*",
+    "@moonweaveai/cantilune-schedule": "workspace:*",
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-session-reference": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/cantilune-subagent": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-user-approval": "workspace:*",
+    "@moonweaveai/cantilune-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-command-feedback": "workspace:*",
-    "@moonweaveai/dsh-api-terminal-controller": "workspace:*",
-    "@moonweaveai/dsh-plugin-manager": "workspace:*",
-    "@moonweaveai/dsh-plugin-market": "workspace:*",
-    "@moonweaveai/dsh-client-ui-plugin-manager": "workspace:*",
-    "@moonweaveai/dsh-office-to-pdf": "workspace:*",
-    "@moonweaveai/dsh-api-account-controller": "workspace:*",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
-    "@moonweaveai/dsh-client-product-analytics": "workspace:*",
-    "@moonweaveai/dsh-feed-collector": "workspace:*"
+    "@moonweaveai/cantilune-command-feedback": "workspace:*",
+    "@moonweaveai/cantilune-api-terminal-controller": "workspace:*",
+    "@moonweaveai/cantilune-plugin-manager": "workspace:*",
+    "@moonweaveai/cantilune-plugin-market": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-plugin-manager": "workspace:*",
+    "@moonweaveai/cantilune-office-to-pdf": "workspace:*",
+    "@moonweaveai/cantilune-api-account-controller": "workspace:*",
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-client-product-analytics": "workspace:*",
+    "@moonweaveai/cantilune-feed-collector": "workspace:*"
   }
 }

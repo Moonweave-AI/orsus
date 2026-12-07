@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/dsh-attachment'
+import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/cantilune-attachment'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -9,10 +9,10 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Message, ToolSchema } from '@moonweaveai/dsh-llm'
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
+} from '@moonweaveai/cantilune-attachment'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Message, ToolSchema } from '@moonweaveai/cantilune-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
 import type { PiAiReplayResponse } from '../src/replay.ts'
 import { assemble, type AssembledResult } from './assemble.ts'
 

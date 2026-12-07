@@ -3,7 +3,7 @@ description: "The model-facing background-job controls for users and maintainers
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-jobs
+# @moonweaveai/cantilune-tool-jobs
 
 English | [中文](README.zh.md)
 
@@ -46,7 +46,7 @@ Waking is unbounded by default: an unattended agent that chains background comma
 Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load.
 
 ```yaml
-- name: '@moonweaveai/dsh-tool-jobs'
+- name: '@moonweaveai/cantilune-tool-jobs'
 ```
 
 | Field | Default | Meaning |

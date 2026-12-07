@@ -1,5 +1,5 @@
 /** Account-scoped updates from Datawhale's contributor Arena. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import { FeedAuthRequiredError, type FeedCommand, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const contributor = 'https://contributor.datawhale.cn'

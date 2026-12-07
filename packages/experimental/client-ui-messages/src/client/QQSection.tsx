@@ -1,7 +1,7 @@
 /** Managed QQ provider controls. Credentials are write-only and never enter the settings draft. */
 import { useState } from 'react'
-import { Button, SettingsSecretField, SettingsValueField, Switch } from '@moonweaveai/dsh-client-ui-primitives'
-import type { QQHealth, NativeMessageEpoch } from '@moonweaveai/dsh-experimental-messages/capture-types'
+import { Button, SettingsSecretField, SettingsValueField, Switch } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { QQHealth, NativeMessageEpoch } from '@moonweaveai/cantilune-experimental-messages/capture-types'
 import { invalidQQ, newQQ, qqFields, type QQDraft } from './qq-form.ts'
 import type { Key } from './locales.ts'
 

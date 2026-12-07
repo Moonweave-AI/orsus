@@ -2,9 +2,9 @@
 
 import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { randomUUID } from '@moonweaveai/dsh-util-crypto'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
+import type { SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { randomUUID } from '@moonweaveai/cantilune-util-crypto'
 import { createBuiltinItems, searchSessions } from './builtins.ts'
 import { filterItems, isSectionPrefix, parseQuery } from './filter.ts'
 import { NS } from './locales.ts'

@@ -4,7 +4,7 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readlink, rename, rm, stat, symlin
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { defineTool } from '@moonweaveai/dsh-tools'
+import { defineTool } from '@moonweaveai/cantilune-tools'
 
 /** Cordis plugin identity. */
 export const name = 'tool-workspace-dependencies'

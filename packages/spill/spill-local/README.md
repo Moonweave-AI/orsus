@@ -3,7 +3,7 @@ description: "The local filesystem spill backend: how spilled text is saved to p
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-spill-local
+# @moonweaveai/cantilune-spill-local
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount this backend in a composition that spills text to the local filesystem. It
 Loading the plugin with no config is safe: files land in a lazily-created private (0700) per-process directory under the OS temp directory. Set `root` when the files must live under a known location.
 
 ```yaml
-- name: '@moonweaveai/dsh-spill-local'
+- name: '@moonweaveai/cantilune-spill-local'
   config:
     root: /absolute/path/to/spill
     cleanupPeriodDays: 30

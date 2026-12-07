@@ -3,7 +3,7 @@ description: "面向 Bash、LSP 及 Node 运行时消费方，说明托管 remot
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subprocess-remote-helper
+# @moonweaveai/cantilune-subprocess-remote-helper
 
 [English](README.md) | 中文
 

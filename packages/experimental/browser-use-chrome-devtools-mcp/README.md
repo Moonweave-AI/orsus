@@ -3,7 +3,7 @@ description: "Operate Chromium through Chrome DevTools MCP with separate browser
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp
+# @moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp
 
 English | [中文](README.zh.md)
 
@@ -28,8 +28,8 @@ Use Chrome DevTools MCP to inspect pages and operate Chromium through its upstre
 Mount both entries before creating or resuming a Session, in a profile composition that supplies Agents, tools, system prompts, and the working-directory service. Loading or reloading this provider does not adopt Sessions that are already active. Browser installation follows the upstream runtime; select an existing Chromium installation with `executablePath`.
 
 ```yaml
-- name: '@moonweaveai/dsh-browser-use'
-- name: '@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp'
+- name: '@moonweaveai/cantilune-browser-use'
+- name: '@moonweaveai/cantilune-experimental-browser-use-chrome-devtools-mcp'
   config:
     mode: launch
     headless: true

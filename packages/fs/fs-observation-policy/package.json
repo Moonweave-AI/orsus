@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-fs-observation-policy",
+  "name": "@moonweaveai/cantilune-fs-observation-policy",
   "description": "File-context policy plugin for the Cantilune — observed-state, read-before-edit, and version-guarded write/edit added over the ctx.fs provider seam through the fs/* event gate (no service API)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,12 +29,12 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

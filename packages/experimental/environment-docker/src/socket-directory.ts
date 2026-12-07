@@ -1,13 +1,13 @@
 /**
  * Per-environment Host directories that carry helper stream sockets into a container.
- * @module @moonweaveai/dsh-experimental-environment-docker/socket-directory
+ * @module @moonweaveai/cantilune-experimental-environment-docker/socket-directory
  */
 
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, type Stats } from 'node:fs'
 import { lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { EnvironmentError, type EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentError, type EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 
 /** Owner-only: no group or world permission bits. */
 const OWNER_ONLY = 0o077

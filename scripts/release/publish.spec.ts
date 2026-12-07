@@ -111,10 +111,11 @@ describe('release publication channels', () => {
   it.each([
     ['vendor', '1.0.6', undefined],
     ['vendor', '1.0.6-alpha.1', 'next'],
-    ['dsh', '0.2.1', undefined],
-    ['dsh', '0.2.1-alpha.1', 'alpha'],
-    ['dsh', '0.2.1-canary.1', 'canary'],
-    ['dsh', '0.2.1-rc.1', 'next'],
+    ['cantilune', '0.2.1', undefined],
+    ['cantilune', '0.2.1-alpha.1', 'alpha'],
+    ['cantilune', '0.3.0-beta.1', 'beta'],
+    ['cantilune', '0.2.1-canary.1', 'canary'],
+    ['cantilune', '0.2.1-rc.1', 'next'],
   ] as const)('uses the default %s channel for %s when no override is supplied', async (family, version, tag) => {
     const fixture = packedRelease([version])
     const [entry] = fixture.packages
@@ -150,11 +151,11 @@ describe('release publication channels', () => {
     ]))
   })
 
-  it('uses an explicit channel instead of the dsh prerelease default', async () => {
+  it('uses an explicit channel instead of the cantilune prerelease default', async () => {
     const fixture = packedRelease(['0.2.1-alpha.1'])
     registry()
 
-    await publishRelease('dsh', fixture.directory, CHANNEL)
+    await publishRelease('cantilune', fixture.directory, CHANNEL)
 
     expect(attemptEchoed).toHaveBeenCalledExactlyOnceWith('npm', ['publish', fixture.packages[0]!.path, '--tag', CHANNEL])
   })

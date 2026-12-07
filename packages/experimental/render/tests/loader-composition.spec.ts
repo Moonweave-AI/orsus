@@ -9,10 +9,10 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import { SessionId } from '@moonweaveai/dsh-session'
-import type { SubprocessSpawnSpec } from '@moonweaveai/dsh-subprocess'
+import { LlmAdapter, ToolCallId, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import type { SubprocessSpawnSpec } from '@moonweaveai/cantilune-subprocess'
 import * as Render from '../src/index.ts'
 import { bootComposition } from './composition.ts'
 import type { Composition } from './composition.ts'
@@ -235,7 +235,7 @@ describe('render through the real Loader', () => {
     const environment = await boot(['  config:', '    world: realm'])
     expect(environment.context.get('render')).toBeDefined()
     expect(environment.context.tools.get('render')).toBeDefined()
-    const entry = [...environment.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/dsh-experimental-render')
+    const entry = [...environment.context.loader.entries()].find(candidate => candidate.options.name === 'cordis:@moonweaveai/cantilune-experimental-render')
     await entry?.fiber?.dispose()
     expect(environment.context.get('render')).toBeUndefined()
     expect(environment.context.tools.schemas().some(tool => tool.name === 'render')).toBe(false)

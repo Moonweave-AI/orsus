@@ -1,6 +1,6 @@
 /** Objective tree fixture served by the Host controller tests. */
-import type { ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
-import { KeyResultId, ObjectiveId } from '@moonweaveai/dsh-experimental-objectives'
+import type { ObjectiveNode } from '@moonweaveai/cantilune-experimental-objectives'
+import { KeyResultId, ObjectiveId } from '@moonweaveai/cantilune-experimental-objectives'
 
 export function hostNode(): ObjectiveNode {
   const id = ObjectiveId('objective')

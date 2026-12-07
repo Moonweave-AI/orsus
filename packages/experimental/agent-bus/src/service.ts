@@ -1,18 +1,18 @@
 /**
  * Agent bus provider: threads, envelopes, delivery, and limits.
- * @module @moonweaveai/dsh-experimental-agent-bus/service
+ * @module @moonweaveai/cantilune-experimental-agent-bus/service
  */
 
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
-import { TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { ResidentBindingService, ResidentService } from '@moonweaveai/cantilune-experimental-resident'
+import { TopicKey, type ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { deliverToAgent } from './deliver.ts'
 import { BusError } from './errors.ts'
 import { dedupeMembers, envelopeSource, frameEnvelope, memberKey } from './frame.ts'

@@ -3,8 +3,8 @@ import { Context, Service } from '@moonweaveai/cordis'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import LlmRuntime, { createUserMessage, INVALID_CREDENTIAL_CODE } from '@moonweaveai/dsh-llm'
-import AttachmentStore, { AttachmentId, ImageVariantId } from '@moonweaveai/dsh-attachment'
+import LlmRuntime, { createUserMessage, INVALID_CREDENTIAL_CODE } from '@moonweaveai/cantilune-llm'
+import AttachmentStore, { AttachmentId, ImageVariantId } from '@moonweaveai/cantilune-attachment'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -12,16 +12,16 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { LocalCredentialProvider } from '@moonweaveai/dsh-credentials-local'
+} from '@moonweaveai/cantilune-attachment'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { LocalCredentialProvider } from '@moonweaveai/cantilune-credentials-local'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
-import type { ContextFormed } from '@moonweaveai/dsh-llm'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
+import type { ContextFormed } from '@moonweaveai/cantilune-llm'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
   }

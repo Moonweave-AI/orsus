@@ -1,5 +1,5 @@
 /** Public Roboflow Universe project discovery in the isolated Desktop browser. */
-import { parseRoboflowUniversePage, resolveRoboflowWorkspace } from '@moonweaveai/dsh-feed-collector/desktop-provider'
+import { parseRoboflowUniversePage, resolveRoboflowWorkspace } from '@moonweaveai/cantilune-feed-collector/desktop-provider'
 import { defineFeedSource, FeedPublicVerificationRequiredError, type FeedCommand, type LocalFeedReader } from '../../feed-descriptor.ts'
 
 const ORIGIN = 'https://universe.roboflow.com'

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-tool-web",
+  "name": "@moonweaveai/cantilune-tool-web",
   "description": "Model-facing web tools (web_search, web_fetch) over the Cantilune web capability seam (ctx.web)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -30,32 +30,32 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-web": "workspace:*"
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-web": "workspace:*"
   },
   "dependencies": {
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "@joplin/turndown-plugin-gfm": "^1.0.67",
     "turndown": "^7.2.4"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-agent": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
-    "@moonweaveai/dsh-spill-local": "workspace:*",
-    "@moonweaveai/dsh-spill-policy": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tool-call-timeout-policy": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-web": "workspace:*",
-    "@moonweaveai/dsh-web-fetch-http": "workspace:*",
-    "@moonweaveai/dsh-web-search-exa": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
+    "@moonweaveai/cantilune-spill-local": "workspace:*",
+    "@moonweaveai/cantilune-spill-policy": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tool-call-timeout-policy": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-web": "workspace:*",
+    "@moonweaveai/cantilune-web-fetch-http": "workspace:*",
+    "@moonweaveai/cantilune-web-search-exa": "workspace:*",
     "@types/turndown": "^5.0.6",
-    "@moonweaveai/dsh-scope": "workspace:*",
-    "@moonweaveai/dsh-token-meter": "workspace:*"
+    "@moonweaveai/cantilune-scope": "workspace:*",
+    "@moonweaveai/cantilune-token-meter": "workspace:*"
   }
 }

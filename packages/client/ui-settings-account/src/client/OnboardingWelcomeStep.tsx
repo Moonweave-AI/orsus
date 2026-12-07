@@ -1,6 +1,6 @@
 /** Welcome page with a required explicit start. */
 import type { RefObject } from 'react'
-import { Button, IconCheckOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
 

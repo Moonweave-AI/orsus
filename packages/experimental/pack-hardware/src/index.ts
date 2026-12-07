@@ -4,15 +4,15 @@
  * extractor and C register header generator, role/duty templates, bundled Agent Skills, and an
  * `autonomy` safety classifier that keeps virtual targets routine while gating physical flashing as
  * `hardware-flash`.
- * @module @moonweaveai/dsh-experimental-pack-hardware
+ * @module @moonweaveai/cantilune-experimental-pack-hardware
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-skill'
-import type {} from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-skill'
+import type {} from '@moonweaveai/cantilune-tools'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { generateRegisterHeader, type RegisterHeaderOptions } from './datasheet/header.ts'
 import { parseDatasheetMarkdown, recordDatasheetEvidence } from './datasheet/parse.ts'
@@ -186,7 +186,7 @@ export function apply(ctx: Context, config: Config): void {
     scope.effect(function* () {
       for (const tool of tools) {
         yield scope.tools.register(tool)
-        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/dsh-experimental-pack-hardware', effect: 'read' })
+        yield scope.tools.attestEffect(tool, { plugin: '@moonweaveai/cantilune-experimental-pack-hardware', effect: 'read' })
       }
     }, 'pack-hardware.tools')
   })

@@ -15,7 +15,7 @@ Existing Space agent records stay readable and keep replaying their stored recei
 
 ## Migration
 
-1. Load `@moonweaveai/dsh-experimental-resident-profile-controller` in every profile that lets agents create team members. Shipped profiles that include the organization already load it.
+1. Load `@moonweaveai/cantilune-experimental-resident-profile-controller` in every profile that lets agents create team members. Shipped profiles that include the organization already load it.
 2. Read the created agent's identity from `id`; call `canti_team_query` for its model and permissions instead of the old create result.
 3. Replace scripts that read `AgentRecord` fields of newly created members with `residentProfile.getProfile`.
 4. Confirm by running `canti_team_apply` and checking that `canti_team_query` lists the agent with `kind: 'ai'`, and that the activity log shows a `canti_team_apply.create` row.

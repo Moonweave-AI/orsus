@@ -8,7 +8,7 @@ import {
   parseSnapshotManifest,
   type Scenario,
   type SnapshotSuiteOptions,
-} from '@moonweaveai/dsh-session-snapshot'
+} from '@moonweaveai/cantilune-session-snapshot'
 
 const corpusDir = fileURLToPath(new URL('./', import.meta.url))
 

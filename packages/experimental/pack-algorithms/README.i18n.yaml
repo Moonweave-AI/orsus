@@ -5,54 +5,54 @@
 /:
   en: 10b27d81ebeef85a
   zh: e0b58da59b71ff78
-/moonweaveai-dsh-experimental-pack-algorithms:
-  en: 272f1820310e78de
-  zh: 91f5bf48a1e57a7e
-/moonweaveai-dsh-experimental-pack-algorithms/summary:
-  en: 6f9f3bb6e1841ef7
-  zh: a020b88d5f889fa0
-/moonweaveai-dsh-experimental-pack-algorithms/table-of-contents:
+/moonweaveai-cantilune-experimental-pack-algorithms:
+  en: c01150bbc4073005
+  zh: 355f1f220322d047
+/moonweaveai-cantilune-experimental-pack-algorithms/summary:
+  en: 101dbb16c97be707
+  zh: 4ebcb0dd739dccbb
+/moonweaveai-cantilune-experimental-pack-algorithms/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-pack-algorithms/use-this-package:
+/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-pack-algorithms/use-this-package/when-to-choose-it:
-  en: 2a646761ce00d6b9
-  zh: 9c1009f1ce5e1bda
-/moonweaveai-dsh-experimental-pack-algorithms/use-this-package/capability-table:
-  en: 56b70f6547688eca
-  zh: a1ffda7010419e62
-/moonweaveai-dsh-experimental-pack-algorithms/use-this-package/configuration:
+/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/when-to-choose-it:
+  en: df9abce28e069af5
+  zh: 90867654f0cfb0d0
+/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/capability-table:
+  en: 8dc2117b445013b8
+  zh: 4f30f13fec50c7bf
+/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/configuration:
   en: 439645ad64aadd40
   zh: c49f97c3b96ae2b3
-/moonweaveai-dsh-experimental-pack-algorithms/use-this-package/evaluation-and-latest-results:
+/moonweaveai-cantilune-experimental-pack-algorithms/use-this-package/evaluation-and-latest-results:
   en: edd104da986b5590
   zh: 174dcd76049322fd
-/moonweaveai-dsh-experimental-pack-algorithms/understand-the-implementation:
+/moonweaveai-cantilune-experimental-pack-algorithms/understand-the-implementation:
   en: 04fef6a48db06bcf
   zh: e3acd15b3df361fc
-/moonweaveai-dsh-experimental-pack-algorithms/further-exploration:
-  en: bd63352c0f416e87
-  zh: 20b7dadb7a37cc55
-/moonweaveai-dsh-experimental-pack-algorithms/model-experience:
+/moonweaveai-cantilune-experimental-pack-algorithms/further-exploration:
+  en: 042f6d8b8570dae1
+  zh: 78de24a3bfba0a3e
+/moonweaveai-cantilune-experimental-pack-algorithms/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay:
+/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay:
   en: 54fe37b90933ebe8
   zh: 490951e7388e243e
-/moonweaveai-dsh-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/what-the-model-sees:
   en: 6dc7ca47de464dff
   zh: d0e721d5ca00b17e
-/moonweaveai-dsh-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/token-effect:
+/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/token-effect:
   en: 32ccc97d5d1057b4
   zh: 1522ebfcde01afea
-/moonweaveai-dsh-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-algorithms/model-experience/algorithms-pack-skills-and-overlay/kv-cache-effect:
   en: 7ef2b54dfb3504ed
   zh: f792ff2db5348b02
-/moonweaveai-dsh-experimental-pack-algorithms/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-pack-algorithms/known-limitations-and-deferred-work:
   en: cc8842cd01af7611
   zh: 1965df97f8defa7f
-/moonweaveai-dsh-experimental-pack-algorithms/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-pack-algorithms/known-limitations-and-deferred-work/dev-note:
   en: edcf82dae162f9d2
   zh: 18ed6fa190fef822

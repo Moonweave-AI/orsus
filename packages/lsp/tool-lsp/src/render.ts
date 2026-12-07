@@ -3,11 +3,11 @@
  * conversion, workspace-grouped location rendering with `file:`-URI resolution, complete-result
  * capping, and UI presentation. No I/O — a UI may call the presenter on live streaming and on
  * replay, so it depends only on the tool arguments.
- * @module @moonweaveai/dsh-tool-lsp/render
+ * @module @moonweaveai/cantilune-tool-lsp/render
  */
 
-import type { GenericCallView } from '@moonweaveai/dsh-tools'
-import type { LspHover, LspLocation, LspOperation, LspPosition } from '@moonweaveai/dsh-lsp'
+import type { GenericCallView } from '@moonweaveai/cantilune-tools'
+import type { LspHover, LspLocation, LspOperation, LspPosition } from '@moonweaveai/cantilune-lsp'
 import { posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 

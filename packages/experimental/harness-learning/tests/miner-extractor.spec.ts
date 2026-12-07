@@ -6,9 +6,9 @@ import {
   resolveTraceSettings,
   type BenchTraceReport,
   type TraceSessionSource,
-} from '@moonweaveai/dsh-experimental-bench'
-import { NotificationId } from '@moonweaveai/dsh-experimental-intervention'
-import { WatchdogIncidentId } from '@moonweaveai/dsh-experimental-watchdog/types'
+} from '@moonweaveai/cantilune-experimental-bench'
+import { NotificationId } from '@moonweaveai/cantilune-experimental-intervention'
+import { WatchdogIncidentId } from '@moonweaveai/cantilune-experimental-watchdog/types'
 import {
   extractEvalCasesFromIncidents,
   mineIncidents,

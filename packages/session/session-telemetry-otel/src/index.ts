@@ -5,15 +5,15 @@
  * Session-log reporter. This plugin owns resource identity and an outer
  * shutdown deadline; the reporter owns byte-bounded SDK delivery.
  *
- * @module @moonweaveai/dsh-session-telemetry-otel
+ * @module @moonweaveai/cantilune-session-telemetry-otel
  */
 
 import { createRequire } from 'node:module'
 import z from '@moonweaveai/schemastery'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-command-feedback'
-import type {} from '@moonweaveai/dsh-message-feedback'
-import { Session, type SessionEvent } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/cantilune-command-feedback'
+import type {} from '@moonweaveai/cantilune-message-feedback'
+import { Session, type SessionEvent } from '@moonweaveai/cantilune-session'
 import {
   SessionTelemetryBackend,
   SessionTelemetryCoordinator,
@@ -21,10 +21,10 @@ import {
   type SessionTelemetryRecord,
   type SessionTelemetrySeverity,
   type SessionTelemetrySharingStatus,
-} from '@moonweaveai/dsh-session-telemetry'
-import { APP_IDENTITY } from '@moonweaveai/dsh-llm'
-import { getOrCreateAnonymousUserId } from '@moonweaveai/dsh-anonymous-user-id'
-import type { LogExporterOptions, SessionLogProcessorOptions, SessionLogReporter } from '@moonweaveai/dsh-otel'
+} from '@moonweaveai/cantilune-session-telemetry'
+import { APP_IDENTITY } from '@moonweaveai/cantilune-llm'
+import { getOrCreateAnonymousUserId } from '@moonweaveai/cantilune-anonymous-user-id'
+import type { LogExporterOptions, SessionLogProcessorOptions, SessionLogReporter } from '@moonweaveai/cantilune-otel'
 import { SeverityNumber } from '@opentelemetry/api-logs'
 
 /** Session-sharing policy selected by {@link Config.mode}. */
@@ -188,7 +188,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
     this.shutdownTimeoutMillis = shutdownTimeoutMillis
     const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
     const reporter = ctx.otel.createSessionLogReporter({
-      scope: { name: '@moonweaveai/dsh-session-telemetry-otel', version },
+      scope: { name: '@moonweaveai/cantilune-session-telemetry-otel', version },
       exporter: { ...config.exporter, url },
       ...(config.processor === undefined ? {} : { processor: config.processor }),
       ...(config.maxRequestBytes === undefined ? {} : { maxRequestBytes: config.maxRequestBytes }),

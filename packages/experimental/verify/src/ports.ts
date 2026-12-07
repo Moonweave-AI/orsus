@@ -2,14 +2,14 @@
  * Same-process ports through which verifiers reach the Session's environment: a process runner, a file reader,
  * and a model judge. Production adapters wrap `ctx.subprocess`, `ctx.fs`, and `ctx.subagents`, so a bound
  * environment decides where tools run; tests substitute fakes.
- * @module @moonweaveai/dsh-experimental-verify/ports
+ * @module @moonweaveai/cantilune-experimental-verify/ports
  */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { FileSystem } from '@moonweaveai/dsh-fs'
-import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/dsh-subagent'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { FileSystem } from '@moonweaveai/cantilune-fs'
+import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/cantilune-subagent'
+import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
 import { VerifyError } from './errors.ts'
 
 /** One finished or cut-off process. */

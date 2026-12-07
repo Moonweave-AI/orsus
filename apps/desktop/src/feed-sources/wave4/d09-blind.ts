@@ -1,5 +1,5 @@
 /** Reads Blind's signed-in For You feed and explicitly selected followed topics. */
-import type { ParsedFeedItem } from '@moonweaveai/dsh-feed-collector/types'
+import type { ParsedFeedItem } from '@moonweaveai/cantilune-feed-collector/types'
 import type { IPage } from '@jackwener/opencli/types'
 import { defineFeedSource, FeedAuthRequiredError, type FeedPageActor, type LocalFeedReader } from '../../feed-descriptor.ts'
 

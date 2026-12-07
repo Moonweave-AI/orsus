@@ -3,7 +3,7 @@ description: "兼容 Docker 的环境提供方：将智能体环境作为无 roo
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-docker
+# @moonweaveai/cantilune-experimental-environment-docker
 
 [English](README.md) | 中文
 
@@ -27,12 +27,12 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/cantilune/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/dsh-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。
+当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/cantilune/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/cantilune-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-docker'
+- name: '@moonweaveai/cantilune-experimental-environment-docker'
   config:
     socketPath: /run/user/1000/podman/podman.sock
 ```
@@ -65,14 +65,14 @@ kind: "package-reference"
 | `requestTimeoutMs`、`pullTimeoutMs`、`stopTimeoutSeconds` | `30000`、`600000`、`10` | 单次 Engine 请求的期限、单次拉取的期限与停止宽限期。 |
 | `maxFrameBytes`、`maxPending`、`leaseMs` | `4194304`、`32`、`60000` | 辅助程序的帧大小、并发与租约设置。 |
 
-本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/dsh-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、既非 Unix 套接字也非 Windows 命名管道的 `DOCKER_HOST`、显式配置或 Engine 报告的早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/cantilune-experimental-environment`，并将 `docker` 加入其 `providers` 列表。未知键、缺少套接字设置、既非 Unix 套接字也非 Windows 命名管道的 `DOCKER_HOST`、显式配置或 Engine 报告的早于 `1.41` 的 Engine API、root `user`、相对路径或保留路径、`sockets` 模式下不可用的显式 `socketRoot`、重复的 `tmpfs` 路径以及越界数值，在加载时失败。已配置但没有应答的套接字不会使加载失败；探测会报告它，`resolve()` 在 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 中列出它。
 
 ### 创建环境
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-images'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-images'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
@@ -99,7 +99,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/cantilune-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/dsh-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/cantilune-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 
 **出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`CANTILUNE_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。该路径是 `sockets` 模式；`admin-only` 使用下面的隧道。
 

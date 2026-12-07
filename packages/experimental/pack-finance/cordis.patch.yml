@@ -4,11 +4,11 @@
 # `market-data` stdio MCP server. Trading, payments, and fund transfers stay permanently never-class.
 - insert:
     - id: finance-evidence
-      name: '@moonweaveai/dsh-experimental-evidence'
+      name: '@moonweaveai/cantilune-experimental-evidence'
       disabled: !!js "Boolean(ctx.get('evidence'))"
 
     - id: finance-verify
-      name: '@moonweaveai/dsh-experimental-verify'
+      name: '@moonweaveai/cantilune-experimental-verify'
       disabled: !!js "Boolean(ctx.get('verifiers'))"
       config:
         pythonCommand:
@@ -17,7 +17,7 @@
           - python
 
     - id: finance-research-loop
-      name: '@moonweaveai/dsh-experimental-research-loop'
+      name: '@moonweaveai/cantilune-experimental-research-loop'
       disabled: !!js "Boolean(ctx.get('researchLoop'))"
       config:
         marketDataToolPrefixes:
@@ -34,7 +34,7 @@
           - tushare_
 
     - id: pack-finance
-      name: '@moonweaveai/dsh-experimental-pack-finance'
+      name: '@moonweaveai/cantilune-experimental-pack-finance'
       config:
         secUserAgent: CantiluneFinancePack/0.2.1-rc.2 (research@cantilune.invalid)
         cacheRoot: /cache
@@ -42,13 +42,13 @@
         inspectProcessEnvKeys: true
 
     - id: finance-market-data-mcp
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       disabled: !!js "!process.env.DSH_FINANCE_MCP_CONFIG"
       config:
         serverName: market-data
         transport: stdio
         command: node
         args:
-          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-experimental-pack-finance/package.json')), 'lib', 'mcp-server.js')"
+          - !!js "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/cantilune-experimental-pack-finance/package.json')), 'lib', 'mcp-server.js')"
         placement: host
         failOnStartupError: false

@@ -25,12 +25,12 @@ The owner of a protocol declares its value type on `ResourceProtocolMap` and reg
 
 ```ts ignore-check
 import type { Context } from '@moonweaveai/cordis'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type {} from '@moonweaveai/dsh-client-resources/client'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type {} from '@moonweaveai/cantilune-client-resources/client'
 
 interface NoteView { readonly title: string; readonly updatedAt: string }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface ResourceProtocolMap { note: NoteView }
 }
 
@@ -62,8 +62,8 @@ Every slot component receives `useResource` in its props, whatever its scope ([S
 | `failed` | The latest frame reported a failure | the last `ok` value, kept | the frame's `RemoteFailure` |
 
 ```tsx ignore-check
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-api-workspace-files/client'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-api-workspace-files/client'
 
 type Props = PropsRuntime<'sidebar.right.pane.tab'>
 

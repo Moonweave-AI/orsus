@@ -2,8 +2,8 @@
 /** Inline ChannelApprovalBar: filters open channel approvals and runs 1-click once/session/always/reject actions. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import { makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
 import type { InboxEntity } from '../src/kinds.ts'
 import { ChannelApprovalBar } from '../src/messages/ChannelApprovalBar.tsx'
 import { en } from '../src/messages/locales.ts'
@@ -11,7 +11,7 @@ import { isRuntimePermissionItem } from '../src/inbox/model.ts'
 import { SessionApprovalBar } from '../src/session/SessionApprovalBar.tsx'
 import { en as sessionEn } from '../src/session/locales.ts'
 import { createSessionAgentSelectionStore } from '../src/session/SessionAgentSeat.tsx'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 
 afterEach(cleanup)
 
@@ -33,8 +33,8 @@ function approvalItem(patch: Partial<InboxEntity> = {}): InboxEntity {
     dismissed: false,
     questions: [],
     actions: 0,
-    toolCall: { toolName: 'bash', sessionId: 'sess-1', pluginId: '@moonweaveai/dsh-tool-bash' },
-    plugin: '@moonweaveai/dsh-tool-bash',
+    toolCall: { toolName: 'bash', sessionId: 'sess-1', pluginId: '@moonweaveai/cantilune-tool-bash' },
+    plugin: '@moonweaveai/cantilune-tool-bash',
     channelId: 'ch-1',
     ...patch,
   }
@@ -75,7 +75,7 @@ describe('ChannelApprovalBar', () => {
     )
     expect(screen.getByText(/Scout needs permission: Run shell command/)).toBeTruthy()
     expect(screen.getByText('bash')).toBeTruthy()
-    expect(screen.getByText('@moonweaveai/dsh-tool-bash')).toBeTruthy()
+    expect(screen.getByText('@moonweaveai/cantilune-tool-bash')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'once' }) })
@@ -223,7 +223,7 @@ describe('ChannelApprovalBar', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: null }))
     const { channelId: _omitted, ...workOnly } = approvalItem({
       id: EntityId('work-only'),
-      toolCall: { toolName: 'web_fetch', sessionId: 'sess-other', pluginId: '@moonweaveai/dsh-tool-web-fetch' },
+      toolCall: { toolName: 'web_fetch', sessionId: 'sess-other', pluginId: '@moonweaveai/cantilune-tool-web-fetch' },
     })
     const { container } = render(
       <ChannelApprovalBar

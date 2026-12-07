@@ -1,0 +1,461 @@
+name: Release Desktop
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (defaults to current ref tag, e.g. v0.3.0-beta.1)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - name: Resolve requested tag
+        id: ref
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            tag="$REF_NAME"
+          else
+            echo "::error::Provide a release tag (v<semver>) via tag push or workflow_dispatch input."
+            exit 1
+          fi
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid SemVer release tag: $tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ steps.ref.outputs.tag }}
+          persist-credentials: false
+          clean: true
+
+      - name: Verify version matches package manifests
+        id: version
+        env:
+          RELEASE_TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tag_version="${RELEASE_TAG#v}"
+          root_version=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")
+          desktop_version=$(node -p "JSON.parse(require('node:fs').readFileSync('apps/desktop/package.json', 'utf8')).version")
+          if [ "$tag_version" != "$root_version" ]; then
+            echo "::error::Tag version ($tag_version) does not match package.json#version ($root_version)"
+            exit 1
+          fi
+          if [ "$tag_version" != "$desktop_version" ]; then
+            echo "::error::Tag version ($tag_version) does not match apps/desktop/package.json#version ($desktop_version)"
+            exit 1
+          fi
+          if printf '%s' "$tag_version" | grep -q '-'; then
+            prerelease=true
+            channel=nightly
+          else
+            prerelease=false
+            channel=latest
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$tag_version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.id }})
+    needs: preflight
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: macos-arm64
+            runs_on: macos-15
+            script: package:desktop:mac:arm64
+            target_dir: mac-arm64
+            platform: darwin
+            os_label: macos
+            arch: arm64
+          - id: macos-x64
+            runs_on: macos-15-intel
+            script: package:desktop:mac:x64
+            target_dir: mac-x64
+            platform: darwin
+            os_label: macos
+            arch: x64
+          - id: windows-x64
+            runs_on: windows-2025
+            script: package:desktop:win:x64
+            target_dir: win-x64
+            platform: win32
+            os_label: windows
+            arch: x64
+          - id: windows-arm64
+            runs_on: windows-11-arm
+            script: package:desktop:win:arm64
+            target_dir: win-arm64
+            platform: win32
+            os_label: windows
+            arch: arm64
+          - id: linux-x64
+            runs_on: ubuntu-24.04
+            script: package:desktop:linux:x64
+            target_dir: linux-x64
+            platform: linux
+            os_label: linux
+            arch: x64
+          - id: linux-arm64
+            runs_on: ubuntu-24.04-arm
+            script: package:desktop:linux:arm64
+            target_dir: linux-arm64
+            platform: linux
+            os_label: linux
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.tag }}
+          persist-credentials: false
+          clean: true
+
+      - name: Install Linux build and Electron runtime dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            musl-tools \
+            libatk1.0-0t64 \
+            libatk-bridge2.0-0t64 \
+            libcups2t64 \
+            libgtk-3-0t64 \
+            libnss3 \
+            libasound2t64 \
+            libgbm1 \
+            libdrm2 \
+            libx11-6 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxext6 \
+            libxfixes3 \
+            libxrandr2 \
+            libpango-1.0-0 \
+            libcairo2 \
+            libxkbcommon0 \
+            libsecret-1-0 \
+            fonts-dejavu-core \
+            xz-utils \
+            binutils \
+            file
+
+      - name: Ensure Rust toolchain and target for macOS
+        if: matrix.platform == 'darwin'
+        shell: bash
+        env:
+          MATRIX_ID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain stable
+          fi
+          if [ "$MATRIX_ID" = "macos-x64" ]; then
+            rustup target add x86_64-apple-darwin
+          else
+            rustup target add aarch64-apple-darwin
+          fi
+
+      - name: Enable Windows Developer Mode (symlink support)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+
+      - name: Install workspace dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 5
+          done
+
+      - name: Package macOS Desktop
+        if: matrix.platform == 'darwin'
+        shell: bash
+        env:
+          PACKAGE_SCRIPT: ${{ matrix.script }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          DSH_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ secrets.DSH_DESKTOP_MACOS_SIGNING_IDENTITY }}
+          DSH_DESKTOP_MACOS_TEAM_ID: ${{ secrets.DSH_DESKTOP_MACOS_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DSH_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CSC_LINK" ] && [ -n "$DSH_DESKTOP_MACOS_SIGNING_IDENTITY" ] && [ -n "$DSH_DESKTOP_MACOS_TEAM_ID" ]; then
+            if { [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; } \
+              || { [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; }; then
+              pnpm run "$PACKAGE_SCRIPT"
+            else
+              pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization
+            fi
+          else
+            pnpm run "${PACKAGE_SCRIPT}:unsigned"
+          fi
+
+      - name: Package Windows Desktop
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        env:
+          PACKAGE_SCRIPT: ${{ matrix.script }}
+          DSH_DESKTOP_WINDOWS_CER_FILE: ${{ secrets.DSH_DESKTOP_WINDOWS_CER_FILE }}
+          DSH_DESKTOP_WINDOWS_KEY_CONTAINER: ${{ secrets.DSH_DESKTOP_WINDOWS_KEY_CONTAINER }}
+          DSH_DESKTOP_WINDOWS_SIGNTOOL: ${{ secrets.DSH_DESKTOP_WINDOWS_SIGNTOOL }}
+          DSH_DESKTOP_WINDOWS_TOKEN_PIN: ${{ secrets.DSH_DESKTOP_WINDOWS_TOKEN_PIN }}
+          DSH_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hasSigning = -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_CER_FILE) `
+            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_KEY_CONTAINER) `
+            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_SIGNTOOL) `
+            -and -not [string]::IsNullOrWhiteSpace($env:DSH_DESKTOP_WINDOWS_TOKEN_PIN)
+          if ($hasSigning) {
+            pnpm run $env:PACKAGE_SCRIPT
+          } else {
+            pnpm run "$($env:PACKAGE_SCRIPT):unsigned"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Linux Desktop
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          PACKAGE_SCRIPT: ${{ matrix.script }}
+        run: |
+          set -euo pipefail
+          pnpm run "${PACKAGE_SCRIPT}:unsigned"
+
+      - name: Normalize release artifacts
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TARGET_DIR: ${{ matrix.target_dir }}
+          OS_LABEL: ${{ matrix.os_label }}
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const version = process.env.VERSION;
+            const targetRoot = path.join("apps/desktop/.desktop-build/targets", process.env.TARGET_DIR);
+            const osLabel = process.env.OS_LABEL;
+            const arch = process.env.ARCH;
+            const platform = process.env.PLATFORM;
+            const staging = path.resolve("release-staging");
+            fs.rmSync(staging, { recursive: true, force: true });
+            fs.mkdirSync(staging, { recursive: true });
+            const searchDirs = ["artifacts", "unnotarized-artifacts", "unsigned-artifacts"]
+              .map(dir => path.join(targetRoot, dir))
+              .filter(dir => fs.existsSync(dir));
+            const specs = platform === "darwin"
+              ? [
+                  { ext: "dmg", match: f => f.endsWith(".dmg") },
+                  { ext: "zip", match: f => f.endsWith(".zip") },
+                ]
+              : platform === "win32"
+                ? [
+                    { ext: "exe", match: f => f.endsWith(".exe") },
+                    { ext: "zip", match: f => f.endsWith(".zip") },
+                  ]
+                : [
+                    { ext: "AppImage", match: f => f.endsWith(".AppImage") },
+                    { ext: "deb", match: f => f.endsWith(".deb") },
+                    { ext: "tar.gz", match: f => f.endsWith(".tar.gz") },
+                  ];
+            for (const spec of specs) {
+              let found;
+              for (const dir of searchDirs) {
+                const candidate = fs.readdirSync(dir).find(name => name.startsWith(`cantilune-${version}-`) && spec.match(name));
+                if (candidate) { found = path.join(dir, candidate); break; }
+              }
+              if (!found) throw new Error(`Missing built ${spec.ext} artifact in ${searchDirs.join(", ")}`);
+              const dest = path.join(staging, `cantilune-${version}-${osLabel}-${arch}.${spec.ext}`);
+              fs.copyFileSync(found, dest);
+              console.log(`Staged ${path.basename(found)} -> ${path.basename(dest)}`);
+            }
+          '
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: desktop-${{ matrix.id }}
+          path: release-staging/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [preflight, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Verify all 14 release assets exist
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          expected=(
+            "cantilune-${VERSION}-macos-arm64.dmg"
+            "cantilune-${VERSION}-macos-arm64.zip"
+            "cantilune-${VERSION}-macos-x64.dmg"
+            "cantilune-${VERSION}-macos-x64.zip"
+            "cantilune-${VERSION}-windows-x64.exe"
+            "cantilune-${VERSION}-windows-x64.zip"
+            "cantilune-${VERSION}-windows-arm64.exe"
+            "cantilune-${VERSION}-windows-arm64.zip"
+            "cantilune-${VERSION}-linux-x64.AppImage"
+            "cantilune-${VERSION}-linux-x64.deb"
+            "cantilune-${VERSION}-linux-x64.tar.gz"
+            "cantilune-${VERSION}-linux-arm64.AppImage"
+            "cantilune-${VERSION}-linux-arm64.deb"
+            "cantilune-${VERSION}-linux-arm64.tar.gz"
+          )
+          for file in "${expected[@]}"; do
+            path="release-assets/${file}"
+            if [ ! -s "$path" ]; then
+              echo "::error::Missing or empty release asset: $file"
+              exit 1
+            fi
+          done
+          echo "Verified all ${#expected[@]} release assets."
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          (cd release-assets && sha256sum cantilune-* | sort -k2 > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Generate RELEASE_NOTES.md
+        env:
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.TAG;
+            const version = process.env.VERSION;
+            const prerelease = process.env.PRERELEASE === "true";
+            const lines = [
+              `# Cantilune Desktop ${tag}`,
+              "",
+              "## Downloads",
+              "",
+              "| Platform | Architecture | Installers & Archives |",
+              "| --- | --- | --- |",
+              `| macOS | Apple Silicon (arm64) | \`cantilune-${version}-macos-arm64.dmg\`, \`cantilune-${version}-macos-arm64.zip\` |`,
+              `| macOS | Intel (x64) | \`cantilune-${version}-macos-x64.dmg\`, \`cantilune-${version}-macos-x64.zip\` |`,
+              `| Windows | x64 | \`cantilune-${version}-windows-x64.exe\`, \`cantilune-${version}-windows-x64.zip\` |`,
+              `| Windows | ARM64 | \`cantilune-${version}-windows-arm64.exe\`, \`cantilune-${version}-windows-arm64.zip\` |`,
+              `| Linux | x64 | \`cantilune-${version}-linux-x64.AppImage\`, \`cantilune-${version}-linux-x64.deb\`, \`cantilune-${version}-linux-x64.tar.gz\` |`,
+              `| Linux | ARM64 | \`cantilune-${version}-linux-arm64.AppImage\`, \`cantilune-${version}-linux-arm64.deb\`, \`cantilune-${version}-linux-arm64.tar.gz\` |`,
+              "",
+              "## Verify Checksums",
+              "",
+              "Download `SHA256SUMS.txt` alongside your installer and verify:",
+              "",
+              "- **macOS:** `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`",
+              "- **Linux:** `sha256sum -c SHA256SUMS.txt --ignore-missing`",
+              `- **Windows (PowerShell):** \`Get-FileHash cantilune-${version}-windows-x64.exe -Algorithm SHA256\``,
+            ];
+            if (prerelease) {
+              lines.push(
+                "",
+                "## Beta Notes",
+                "",
+                "This is a pre-release build intended for early testing. Unsigned builds may trigger OS security prompts until release signing credentials are configured.",
+              );
+            }
+            fs.writeFileSync("RELEASE_NOTES.md", `${lines.join("\n")}\n`);
+          '
+
+      - name: Attest build artifacts
+        uses: actions/attest-build-provenance@v2
+        continue-on-error: true
+        with:
+          subject-path: 'release-assets/cantilune-*'
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cantilune ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --title "Cantilune ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
+          fi

@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { act } from '@testing-library/react'
 import { expect, onTestFinished, vi } from 'vitest'
-import { usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
-import { createClientTest, type TestClient, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
-import * as DataFiles from '@moonweaveai/dsh-data-files'
-import * as Persistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import WorkspaceRegistry from '@moonweaveai/dsh-workspace'
+import { usePinnedBrowserLanguages } from '@moonweaveai/cantilune-client-test-runtime'
+import { createClientTest, type TestClient, webApp } from '@moonweaveai/cantilune-client-test-runtime/src/assembly/index.ts'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-workspace/client'
+import * as DataFiles from '@moonweaveai/cantilune-data-files'
+import * as Persistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import WorkspaceRegistry from '@moonweaveai/cantilune-workspace'
 import { en } from '../src/client/locales.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
 import { api } from './space-api.ts'
@@ -20,7 +20,7 @@ import { getHookSnapshot, injectedFunction } from './space-injection.client.ts'
 
 usePinnedBrowserLanguages('en-US')
 
-const test = createClientTest({ roster: webApp.closure(['@moonweaveai/dsh-client-ui-space']) })
+const test = createClientTest({ roster: webApp.closure(['@moonweaveai/cantilune-client-ui-space']) })
 
 function face(client: TestClient, slot: 'main' | 'sidebar.navigation' | 'shell.overlay', key: string): unknown {
   const entry = client.ctx.slots.entries(slot).find(item => item.options.key === key || item.options.id === key)

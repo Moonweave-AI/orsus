@@ -1,6 +1,6 @@
 /**
  * Bounded response body reading shared by the scholar and Zotero transports.
- * @module @moonweaveai/dsh-experimental-scholar/body
+ * @module @moonweaveai/cantilune-experimental-scholar/body
  */
 
 /**

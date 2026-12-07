@@ -5,7 +5,7 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteHelperTransportError, type ExecSession, type HelperChannel, type HelperTransport } from '@moonweaveai/dsh-remote-helper'
+import { RemoteHelperTransportError, type ExecSession, type HelperChannel, type HelperTransport } from '@moonweaveai/cantilune-remote-helper'
 import { EngineError, bridgeAddress, withEngineStreams } from '../src/index.ts'
 import { STREAM_BRIDGE_SCRIPT } from '../src/bridge-script.ts'
 

@@ -4,12 +4,12 @@ import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident'
-import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/dsh-experimental-resident/src/schema.ts'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/dsh-loader-smoke'
-import { materializeProfilePatch } from '@moonweaveai/dsh-session-snapshot'
-import { descriptorOf } from '@moonweaveai/dsh-storage-domain'
-import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident'
+import { appliedCharterRevisionSchema, charterRevisionKey, residentDomainSpec } from '@moonweaveai/cantilune-experimental-resident/src/schema.ts'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '@moonweaveai/cantilune-loader-smoke'
+import { materializeProfilePatch } from '@moonweaveai/cantilune-session-snapshot'
+import { descriptorOf } from '@moonweaveai/cantilune-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/cantilune-storage-json'
 import { expect, it } from 'vitest'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
@@ -71,9 +71,9 @@ it('reads the charter and persists both approval outcomes', async () => {
     // Headless has no Space or Connection, so only the Web-facing rows report pending services.
     expect(stderr.trim().split('\n')).toEqual([
       'dsh: warning: 3 entries did not activate',
-      'space-peer-auth (@moonweaveai/dsh-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
-      'resident-profile-controller (@moonweaveai/dsh-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
-      'client-ui-knowledge (@moonweaveai/dsh-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
+      'space-peer-auth (@moonweaveai/cantilune-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
+      'resident-profile-controller (@moonweaveai/cantilune-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
+      'client-ui-knowledge (@moonweaveai/cantilune-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
     ])
     const created = JSON.parse(await readFile(join(cwd, 'resident-agent.json'), 'utf8')) as {
       resident: string

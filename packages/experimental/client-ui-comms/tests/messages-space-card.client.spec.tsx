@@ -2,8 +2,8 @@
 /** Polymorphic entity card and chip rendering in ThreadBody for message `refs`, `sessionLinks`, and `runs`. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntitySurfaceContext, type EntitySurfaceHost, type EntitySurfaceRef } from '@moonweaveai/dsh-client-ui-primitives'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntitySurfaceContext, type EntitySurfaceHost, type EntitySurfaceRef } from '@moonweaveai/cantilune-client-ui-primitives'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { createDirectory } from '../src/messages/model.ts'
 import { en } from '../src/messages/locales.ts'
 import { ThreadBody } from '../src/messages/Thread.tsx'

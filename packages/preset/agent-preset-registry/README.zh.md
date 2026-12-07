@@ -3,7 +3,7 @@ description: "通过声明式 preset 选择 Agent 的工具、提示词和技能
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-agent-preset-registry
+# @moonweaveai/cantilune-agent-preset-registry
 
 [English](README.md) | 中文
 
@@ -35,11 +35,11 @@ kind: "package-reference"
 
 ```yaml
 - id: agent-preset-registry
-  name: '@moonweaveai/dsh-agent-preset-registry'
+  name: '@moonweaveai/cantilune-agent-preset-registry'
   config:
     default: standard
 - id: preset-standard
-  name: '@moonweaveai/dsh-agent-preset'
+  name: '@moonweaveai/cantilune-agent-preset'
   config:
     id: standard
     plugins: []

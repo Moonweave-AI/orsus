@@ -1,6 +1,6 @@
 /**
  * OpenReview adapter: API 2 note search and lookup by note id.
- * @module @moonweaveai/dsh-experimental-scholar/sources/openreview
+ * @module @moonweaveai/cantilune-experimental-scholar/sources/openreview
  */
 
 import { z } from 'zod'

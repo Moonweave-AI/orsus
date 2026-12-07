@@ -1,12 +1,12 @@
 /**
  * Catalog service: digest-pinned image resolution and the shared cache plan.
- * @module @moonweaveai/dsh-experimental-environment-images/service
+ * @module @moonweaveai/cantilune-experimental-environment-images/service
  */
 
-import { ImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/dsh-experimental-environment'
+import { ImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/cantilune-experimental-environment'
 import { sbomManifest } from './catalog.ts'
 import { invalid } from './errors.ts'
-import type { EnvironmentLazyService } from '@moonweaveai/dsh-experimental-environment/types'
+import type { EnvironmentLazyService } from '@moonweaveai/cantilune-experimental-environment/types'
 import type {
   CacheConfig,
   CachePlan,

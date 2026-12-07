@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-`@moonweaveai/dsh-experimental-client-ui-org` now serves one page, **Org and agents** (`org-chart`). The `workforce` and `org-residents` panels are removed. The page has no requisition, assembly, probation, offboarding, rehire, team template, or team history controls. The [Workforce](../../../../packages/experimental/workforce/README.md) service keeps its records and admission checks; a pending requisition or interrupted offboarding cannot be continued from this package.
+`@moonweaveai/cantilune-experimental-client-ui-org` now serves one page, **Org and agents** (`org-chart`). The `workforce` and `org-residents` panels are removed. The page has no requisition, assembly, probation, offboarding, rehire, team template, or team history controls. The [Workforce](../../../../packages/experimental/workforce/README.md) service keeps its records and admission checks; a pending requisition or interrupted offboarding cannot be continued from this package.
 
 Wire and package changes:
 
@@ -22,8 +22,8 @@ When the organization page is mounted, the Space member view moves to its roster
 
 ## Migration
 
-1. In `cordis.yml` and patches, delete the `orgChart` and `workforce` keys from the `@moonweaveai/dsh-experimental-client-ui-org` entry. Keep `spaceId`.
+1. In `cordis.yml` and patches, delete the `orgChart` and `workforce` keys from the `@moonweaveai/cantilune-experimental-client-ui-org` entry. Keep `spaceId`.
 2. In Remote clients, remove calls to the removed methods. Send and read `responsibility` in `orgChart` team and role messages.
-3. Replace imports from `./workforce-types` and `./templates-types`; Workforce record types come from `@moonweaveai/dsh-experimental-workforce`.
+3. Replace imports from `./workforce-types` and `./templates-types`; Workforce record types come from `@moonweaveai/cantilune-experimental-workforce`.
 4. Invite members from **Invite member** on the organization page.
 5. Confirm the Host starts, **Org and agents** appears in the sidebar, and its roster lists Space members. See the [people package reference](../../../../packages/experimental/client-ui-people/README.md).

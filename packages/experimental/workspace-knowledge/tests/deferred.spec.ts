@@ -2,7 +2,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { resolveAnchors } from '../src/index.ts'
 import { ok, setup, type Host } from './harness.ts'
 

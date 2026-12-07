@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/dsh-experimental-media'
-import { solidPng } from '@moonweaveai/dsh-experimental-media/replay'
+import { validateProvider, type MediaProvider, type MediaService, type ProviderImageInput } from '@moonweaveai/cantilune-experimental-media'
+import { solidPng } from '@moonweaveai/cantilune-experimental-media/replay'
 import {
   Config, GOOGLE_DEFAULT_SAMPLE_RATE, apply, createGoogleProvider, inject, name, pcmToWav, validateConfig, type ConfigInput,
 } from '../src/google.ts'

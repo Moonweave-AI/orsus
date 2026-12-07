@@ -1,7 +1,7 @@
 /**
  * Model-facing workspace instruction rendering within an explicit byte budget.
  *
- * @module @moonweaveai/dsh-agent-instructions/render
+ * @module @moonweaveai/cantilune-agent-instructions/render
  */
 
 import { basename, dirname, sep } from 'node:path'
@@ -10,7 +10,10 @@ import {
   DEFAULT_AGENTS_HOME_DISPLAY,
   DEFAULT_DSH_HOME_DISPLAY,
   DSH_HOME_ENV,
-} from '@moonweaveai/dsh-home-paths'
+  LEGACY_AGENTS_HOME_ENV,
+  LEGACY_DSH_HOME_DISPLAY,
+  LEGACY_DSH_HOME_ENV,
+} from '@moonweaveai/cantilune-home-paths'
 import type { InstructionFile, LoadedInstructionFile } from './files.ts'
 
 const SYSTEM_REMINDER_OPEN = '<system-reminder>'
@@ -128,9 +131,12 @@ export const USER_GLOBAL_FILE = 'AGENTS.md'
  */
 export function scopeForDisplayPath(displayPath: string): string {
   if (displayPath === `${DEFAULT_DSH_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
-    || displayPath === `$${DSH_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
+    || displayPath === `${LEGACY_DSH_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
+    || displayPath === `$${DSH_HOME_ENV}/${USER_GLOBAL_FILE}`
+    || displayPath === `$${LEGACY_DSH_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
   if (displayPath === `${DEFAULT_AGENTS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
-    || displayPath === `$${AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`) return AGENTS_GLOBAL_DIRECTORY
+    || displayPath === `$${AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`
+    || displayPath === `$${LEGACY_AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`) return AGENTS_GLOBAL_DIRECTORY
   return dirname(displayPath)
 }
 

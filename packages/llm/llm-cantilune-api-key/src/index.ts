@@ -1,9 +1,9 @@
 /** API-key authentication and credential-gated discovery for the official Cantilune route. */
 import type { Context } from '@moonweaveai/cordis'
-import { assertUsableApiKey, LlmError } from '@moonweaveai/dsh-llm'
+import { assertUsableApiKey, LlmError } from '@moonweaveai/cantilune-llm'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { registerCantiluneProvider, catalogModelInfo, modelListingEndpoint, requestModelListing } from '@moonweaveai/dsh-llm-cantilune'
+import { launchEnvironmentOf } from '@moonweaveai/cantilune-launch-environment'
+import { registerCantiluneProvider, catalogModelInfo, modelListingEndpoint, requestModelListing } from '@moonweaveai/cantilune-llm-cantilune'
 import { Config, plainOptions, resolveAdapterOptions } from './config.ts'
 import type { ResolvedCantiluneOptions } from './config.ts'
 

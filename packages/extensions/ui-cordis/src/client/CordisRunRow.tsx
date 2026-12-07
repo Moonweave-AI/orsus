@@ -3,9 +3,9 @@
 import { useEffect } from 'react'
 import {
   IconCodeOutlineRegular, IconInspectOutlineRegular,
-} from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import type { ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
+} from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ToolCallViewProps } from '@moonweaveai/cantilune-client-ui-tool/client'
 import { cordisRunCard } from './card-model.ts'
 import { cordisToolViewKey } from './run-card-index.ts'
 import type { CordisRunCardFace } from './slots.ts'

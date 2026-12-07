@@ -1,6 +1,6 @@
 /**
  * Message formatting helpers shared by the provider modules: RFC 5322 drafts, address lists, and text bounds.
- * @module @moonweaveai/dsh-experimental-connectors/mail
+ * @module @moonweaveai/cantilune-experimental-connectors/mail
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'

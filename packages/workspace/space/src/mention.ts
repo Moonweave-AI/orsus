@@ -1,7 +1,7 @@
 /**
  * @-mention matching for space comments.
  * A reply is owed only when the body names an agent after `@`.
- * @module @moonweaveai/dsh-space/src/mention
+ * @module @moonweaveai/cantilune-space/src/mention
  */
 
 /** Agent name that can be @-mentioned. */

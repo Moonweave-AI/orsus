@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
-import type { InboxState } from '@moonweaveai/dsh-agent/types'
-import { MessageId } from '@moonweaveai/dsh-llm/brand'
-import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import type { InboxState } from '@moonweaveai/cantilune-agent/types'
+import { MessageId } from '@moonweaveai/cantilune-llm/brand'
+import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useEffect, useMemo } from 'react'
@@ -14,25 +14,25 @@ import type {
   LegacyConversationSlice, ModelRetryNode, StartedToolCall, SteeringMessageNode,
   ToolCallBlock, ToolResultNode, TurnErrorNode, TurnMaxTokensNode,
   TranscriptViewMode, UserContentInput, UserMessageNode,
-} from '@moonweaveai/dsh-client-ui-chat/client'
+} from '@moonweaveai/cantilune-client-ui-chat/client'
 import type {
   SessionListState, SessionSnapshot,
-} from '@moonweaveai/dsh-api-session-controller/client'
+} from '@moonweaveai/cantilune-api-session-controller/client'
 import type {
   ConversationGroupedView,
   ConversationSnapshot, ConversationViewSnapshotStore, GroupKey, GroupSnapshot,
   MessageImagesOwnerProps, NodeKey, TurnLocation,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
-import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/dsh-session/types'
-import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
-import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
-import { EMPTY_CONVERSATION_SNAPSHOT } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
-import { PartialArguments } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/cantilune-api-workspace-controller/client'
+import { SessionSeq, type SessionId } from '@moonweaveai/cantilune-session/types'
+import type { SessionStatusSnapshot } from '@moonweaveai/cantilune-client-ui-session/client'
+import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@moonweaveai/cantilune-client-ui-slots'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/cantilune-client-store'
+import { EMPTY_CONVERSATION_SNAPSHOT } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { en as commonEn } from '@moonweaveai/cantilune-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@moonweaveai/cantilune-client-locale/src/locales/zh.ts'
+import { PartialArguments } from '@moonweaveai/cantilune-util-values'
 import { createChatStore } from '../src/client/stores.ts'
 import { derivePresentationPolicy, type CollapseTiming } from '../src/client/presentation-policy.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'

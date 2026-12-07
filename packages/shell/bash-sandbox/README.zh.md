@@ -3,7 +3,7 @@ description: "面向部署方与维护者的沙箱 Bash 执行器说明，用于
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-bash-sandbox
+# @moonweaveai/cantilune-bash-sandbox
 
 [English](README.md) | 中文
 
@@ -45,14 +45,14 @@ kind: "package-reference"
 
 ```yaml
 - id: sandbox
-  name: '@moonweaveai/dsh-sandbox-local'
+  name: '@moonweaveai/cantilune-sandbox-local'
 - id: sandbox-policy
-  name: '@moonweaveai/dsh-sandbox-policy'
+  name: '@moonweaveai/cantilune-sandbox-policy'
   config:
     mode: read-only
     workspaceRoot: !!js process.cwd() # fallback for calls without a session cwd
 - id: bash
-  name: '@moonweaveai/dsh-bash-sandbox'
+  name: '@moonweaveai/cantilune-bash-sandbox'
 ```
 
 ### 拒绝是结果事实

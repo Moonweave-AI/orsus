@@ -5,33 +5,33 @@
 /:
   en: c3e6e5964cf9df7d
   zh: a3874301c5f7745f
-/moonweaveai-dsh-office-to-pdf:
-  en: b446ff1c96ed3b38
-  zh: 4259150b128ce81f
-/moonweaveai-dsh-office-to-pdf/summary:
+/moonweaveai-cantilune-office-to-pdf:
+  en: c711a82c79d77817
+  zh: 261fc94b83c63b8a
+/moonweaveai-cantilune-office-to-pdf/summary:
   en: 5df2262ee89a5601
   zh: c999e9e5574ee169
-/moonweaveai-dsh-office-to-pdf/table-of-contents:
+/moonweaveai-cantilune-office-to-pdf/table-of-contents:
   en: d152484eb41ac6b4
   zh: a134331a31395608
-/moonweaveai-dsh-office-to-pdf/use-this-package:
-  en: dac81853a4822c4a
-  zh: 599b75dd2463f70f
-/moonweaveai-dsh-office-to-pdf/understand-the-implementation:
+/moonweaveai-cantilune-office-to-pdf/use-this-package:
+  en: eac3a86396d87ac4
+  zh: 42619bc532617a5a
+/moonweaveai-cantilune-office-to-pdf/understand-the-implementation:
   en: 7365ecf20a1ce0d9
   zh: 98a66de0eb89451e
-/moonweaveai-dsh-office-to-pdf/further-exploration:
+/moonweaveai-cantilune-office-to-pdf/further-exploration:
   en: 4d5e635227d14056
   zh: 6c72a032786acd55
-/moonweaveai-dsh-office-to-pdf/model-experience:
+/moonweaveai-cantilune-office-to-pdf/model-experience:
   en: b03ae5780f8495eb
   zh: 2a5428663141e3db
-/moonweaveai-dsh-office-to-pdf/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-office-to-pdf/model-experience/kv-cache-effect:
   en: e77332dfb6691852
   zh: 2d7ce43f908b35ef
-/moonweaveai-dsh-office-to-pdf/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-office-to-pdf/known-limitations-and-deferred-work:
   en: 6cd56e2c8255ffd9
   zh: 75891a4136f929e0
-/moonweaveai-dsh-office-to-pdf/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-office-to-pdf/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

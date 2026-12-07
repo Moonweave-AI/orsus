@@ -3,7 +3,7 @@ description: "The model-facing goal tools for users and maintainers choosing, co
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-tool-goal
+# @moonweaveai/cantilune-tool-goal
 
 English | [中文](README.zh.md)
 
@@ -43,7 +43,7 @@ Call `get_goal` before `update_goal` and copy the exact `goal_id` and `revision`
 
 ```yaml
 - id: tool-goal
-  name: '@moonweaveai/dsh-tool-goal'
+  name: '@moonweaveai/cantilune-tool-goal'
   config:
     blockedAfterConsecutiveRounds: 3
 ```

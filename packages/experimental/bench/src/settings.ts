@@ -1,11 +1,11 @@
 /**
  * Resolved deployment settings of the benchmark runner. `resolveSettings` is the one place where configuration
  * becomes the values the service reads, and it rejects unusable settings when the plugin loads.
- * @module @moonweaveai/dsh-experimental-bench/settings
+ * @module @moonweaveai/cantilune-experimental-bench/settings
  */
 
 import { isAbsolute } from 'node:path'
-import type { EgressPosture } from '@moonweaveai/dsh-experimental-environment'
+import type { EgressPosture } from '@moonweaveai/cantilune-experimental-environment'
 
 /* jscpd:ignore-start -- the input mirrors the settings field by field; the settings add the converted units. */
 /** Fields of the plugin configuration that {@link resolveSettings} reads. */

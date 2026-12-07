@@ -1,17 +1,17 @@
 /** Real environment service, bindings, and tool registry with fake providers, shared by the tool tests. */
 
 import { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig, createEnvironmentPlugin, EnvironmentBindingConfig, EnvironmentBindings,
   type EnvironmentBindingConfig as BindingConfigType,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { EgressService } from '@moonweaveai/dsh-experimental-environment-egress'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { EgressService } from '@moonweaveai/cantilune-experimental-environment-egress'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { Session, SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { createFakeProvider, provideBindingServices, type FakeProviderHarness } from '../../environment/tests/support.ts'
 import * as plugin from '../src/index.ts'
 

@@ -16,25 +16,25 @@
  * created later through the host Settings API.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionFace } from '@moonweaveai/dsh-api-session-controller/client'
-import type { SessionId } from '@moonweaveai/dsh-api-remotes/client'
-import type { PermissionCatalog, PermissionSelection } from '@moonweaveai/dsh-permission-presets/client'
+import type { SessionFace } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/cantilune-api-remotes/client'
+import type { PermissionCatalog, PermissionSelection } from '@moonweaveai/cantilune-permission-presets/client'
 // Direct dependency: catalog settlements are fenced by the actual connection
 // generation rather than by a parallel domain counter.
-import type {} from '@moonweaveai/dsh-client-connection/client'
+import type {} from '@moonweaveai/cantilune-client-connection/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
 // Type-only: the settings slot types (this package registers a General row).
-import type {} from '@moonweaveai/dsh-client-ui-settings/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-settings/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (the settings invalidation rides the allowlist) into this program.
-import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { CommandUiContract, SelectOption } from '@moonweaveai/dsh-client-ui-commands/client'
-import type { ClientSessionContext } from '@moonweaveai/dsh-client-ui-input-trigger/client'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-api-remotes/client'
+import type { CommandUiContract, SelectOption } from '@moonweaveai/cantilune-client-ui-commands/client'
+import type { ClientSessionContext } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import { PermissionCatalogDirectory } from './catalog.ts'
 import { PermissionSelect } from './PermissionSelect.tsx'
 import type { PermissionSelectInjected } from './PermissionSelect.tsx'
@@ -62,7 +62,7 @@ export const inject = [
   'configForms', 'settingsSchema',
 ]
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Current-session permission picker and confirmation copy. */
     'permission.access': keyof typeof accessEn

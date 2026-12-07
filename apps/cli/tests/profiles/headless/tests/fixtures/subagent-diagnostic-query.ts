@@ -1,6 +1,6 @@
 /** Exact-read Session query used by the descriptor-less child snapshot. */
 
-import SessionQueryEngine from '@moonweaveai/dsh-session-query'
+import SessionQueryEngine from '@moonweaveai/cantilune-session-query'
 
 /** Search is outside this fixture; inherited corpus and observation reads stay real. */
 export default class SubagentDiagnosticQuery extends SessionQueryEngine {

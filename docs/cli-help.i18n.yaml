@@ -5,30 +5,30 @@
 /:
   en: d11ca88bdc409249
   zh: d11ca88bdc409249
-/dsh-cli-help:
-  en: b7174eab3476579d
-  zh: 5ddab967320e3cff
-/dsh-cli-help/contents:
-  en: 00308bcc6dc90afd
-  zh: 16f7442b76686a02
-/dsh-cli-help/dsh:
-  en: e0695abcf7d8b521
-  zh: 712c23b3c8a115ca
-/dsh-cli-help/dsh-plugin:
-  en: adad99c125d0ac51
-  zh: f11024971184f737
-/dsh-cli-help/dsh-acp:
-  en: bcb0f84577ce5f03
-  zh: 4382e617006849db
-/dsh-cli-help/dsh-headless:
-  en: 878a1dd78017964d
-  zh: bb43d91b4beb9bda
-/dsh-cli-help/dsh-sdk:
-  en: 701f239c5157dedb
-  zh: ee11be2932b05ce4
-/dsh-cli-help/dsh-sdk-minimal:
-  en: 8f0d7548d299ffd3
-  zh: fa2262e70d6819a0
-/dsh-cli-help/dsh-web:
-  en: 5d073104e8954cc8
-  zh: 91cd28f7c6ac96ac
+/cantilune-cli-help:
+  en: 1374b60158fd2116
+  zh: cca36b8e33edd773
+/cantilune-cli-help/contents:
+  en: 6ba38d8842c91031
+  zh: 52972c751e491b3b
+/cantilune-cli-help/cantilune:
+  en: d962a65fe7a14c1d
+  zh: 5a7cf5f01c187d17
+/cantilune-cli-help/cantilune-plugin:
+  en: a73d8c234f63abf3
+  zh: 59a04ebb64ea7a74
+/cantilune-cli-help/cantilune-acp:
+  en: 3bccd6fec6e72e77
+  zh: ea80e00fa0281930
+/cantilune-cli-help/cantilune-headless:
+  en: e4a53ac69fd2c82d
+  zh: fba777bc7ef72f75
+/cantilune-cli-help/cantilune-sdk:
+  en: 6de3910a622cbca6
+  zh: 1335f302bb59314c
+/cantilune-cli-help/cantilune-sdk-minimal:
+  en: 64523c0a6a6d77c2
+  zh: 8f26d515199ea344
+/cantilune-cli-help/cantilune-web:
+  en: 57e3d13c073938c5
+  zh: 4906f2a84acb7a89

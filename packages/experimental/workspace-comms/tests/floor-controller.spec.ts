@@ -5,9 +5,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 import {
   RoomPostBudget, addressesEveryone, isPassReply, isStopCommand, maskQuotedAndCode,
 } from '../src/floor-controller.ts'

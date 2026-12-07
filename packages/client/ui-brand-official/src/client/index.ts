@@ -1,9 +1,9 @@
 /** Official Cantilune occupants for the generic browser-brand slots. */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import { BrandWordmark } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import { BrandWordmark } from '@moonweaveai/cantilune-client-ui-primitives'
 import { createElement } from 'react'
 import { OfficialBrandMark } from './Brand.tsx'
 

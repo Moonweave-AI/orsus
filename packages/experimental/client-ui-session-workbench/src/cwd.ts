@@ -1,15 +1,15 @@
 /**
  * Session workspace root resolution and strict path confinement for Host workbench routes.
- * @module @moonweaveai/dsh-experimental-client-ui-session-workbench/cwd
+ * @module @moonweaveai/cantilune-experimental-client-ui-session-workbench/cwd
  */
 
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-session-persistence'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-session-persistence'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 
 /** Error raised when a requested path escapes the Session workspace root or is malformed. */
 export class PathConfinementError extends Error {

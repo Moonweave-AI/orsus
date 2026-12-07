@@ -1,9 +1,9 @@
-import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import { Session, SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
-import { NotificationId } from '@moonweaveai/dsh-experimental-intervention'
-import { WatchdogIncidentId, type WatchdogIncident } from '@moonweaveai/dsh-experimental-watchdog/types'
-import type { SessionTrace } from '@moonweaveai/dsh-experimental-bench'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
+import { NotificationId } from '@moonweaveai/cantilune-experimental-intervention'
+import { WatchdogIncidentId, type WatchdogIncident } from '@moonweaveai/cantilune-experimental-watchdog/types'
+import type { SessionTrace } from '@moonweaveai/cantilune-experimental-bench'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import {
   ApprovalDecisionId,
   EvalCaseId,

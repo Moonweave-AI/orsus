@@ -9,14 +9,14 @@
  */
 import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
-import { createScope, scopeOf } from '@moonweaveai/dsh-api-session-controller/client'
-import type { LocaleSnapshot } from '@moonweaveai/dsh-client-locale/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { InputTriggerController, InputTriggerService } from '@moonweaveai/dsh-client-ui-input-trigger/client'
+import { createScope, scopeOf } from '@moonweaveai/cantilune-api-session-controller/client'
+import type { LocaleSnapshot } from '@moonweaveai/cantilune-client-locale/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { InputTriggerController, InputTriggerService } from '@moonweaveai/cantilune-client-ui-input-trigger/client'
 import type {
   BeginCommandRequest, ClientSessionContext, CommandClaim, InsertReferenceRequest, PickOutcome,
   ReferenceInsert, InputTriggerCandidate, InputTriggerPick, InputTriggerSource, SourceRoster, TriggerChar,
-} from '@moonweaveai/dsh-client-ui-input-trigger/client'
+} from '@moonweaveai/cantilune-client-ui-input-trigger/client'
 
 const sid = (k: string): SessionId => k as SessionId
 

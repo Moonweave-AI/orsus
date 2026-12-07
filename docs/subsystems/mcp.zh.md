@@ -22,7 +22,7 @@
 <a id="configuration"></a>
 ## 配置
 
-MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服务器配置一个 `@moonweaveai/dsh-mcp-client` 条目。每个随附 profile 都提供[工具注册表](tools.zh.md)，并统一挂载共享资源服务一次；用户只需配置客户端条目。调用方没有可见的已配置服务器时，在 native 或 PTC 模式下都不会获得 MCP 提示词文本或工具。
+MCP 服务器需要主动配置。在目标 Cordis 作用域中，为每台服务器配置一个 `@moonweaveai/cantilune-mcp-client` 条目。每个随附 profile 都提供[工具注册表](tools.zh.md)，并统一挂载共享资源服务一次；用户只需配置客户端条目。调用方没有可见的已配置服务器时，在 native 或 PTC 模式下都不会获得 MCP 提示词文本或工具。
 
 | 选择 | 配置维护位置 |
 |---|---|
@@ -62,7 +62,7 @@ stdio 和 Streamable HTTP 都使用官方 SDK 的逐请求版本与能力元数�
 <a id="resources-and-instructions"></a>
 ## 资源与指令
 
-资源调用必须显式指定配置的服务器名称。系统提示词组装服务可用时，资源服务从派发所用的同一注册表列出调用方可见的名称，包括没有工具或指令的服务器。共享注册表在分发前，于调用 Agent 的作用域中解析该名称；不可用的服务器会在发出网络请求前失败。常驻 Agent 还要同时通过自主性 `tools/pre-execute` 闸门和常驻工具体守卫：服务器不在常驻智能体章程 `mcpServers` 列表中的每个 MCP 工具调用和每个资源调用，都会在任何只读分类或租约生效之前被以 `AUTONOMY_PLUGIN_UNAVAILABLE` 拒绝；当章程带有显式 `pluginPermissions` 映射时，为已列出的服务器授予 `mcp:<server>` 即可授权该服务器的资源读取，无需单独添加 `@moonweaveai/dsh-mcp-resources` 条目。发现和读取均按需执行，也支持只提供资源而不提供工具的服务器。[资源包](../../packages/mcp/mcp-resources/README.zh.md) 维护分页和内容渲染规则；其生成的工具 schema 位于[工具目录](../tool-catalog.zh.md#moonweaveaidsh-mcp-resources)。
+资源调用必须显式指定配置的服务器名称。系统提示词组装服务可用时，资源服务从派发所用的同一注册表列出调用方可见的名称，包括没有工具或指令的服务器。共享注册表在分发前，于调用 Agent 的作用域中解析该名称；不可用的服务器会在发出网络请求前失败。常驻 Agent 还要同时通过自主性 `tools/pre-execute` 闸门和常驻工具体守卫：服务器不在常驻智能体章程 `mcpServers` 列表中的每个 MCP 工具调用和每个资源调用，都会在任何只读分类或租约生效之前被以 `AUTONOMY_PLUGIN_UNAVAILABLE` 拒绝；当章程带有显式 `pluginPermissions` 映射时，为已列出的服务器授予 `mcp:<server>` 即可授权该服务器的资源读取，无需单独添加 `@moonweaveai/cantilune-mcp-resources` 条目。发现和读取均按需执行，也支持只提供资源而不提供工具的服务器。[资源包](../../packages/mcp/mcp-resources/README.zh.md) 维护分页和内容渲染规则；其生成的工具 schema 位于[工具目录](../tool-catalog.zh.md#moonweaveaidsh-mcp-resources)。
 
 资源提供方仍由连接拥有。作用域释放时移除注册；MCP 客户端控制取消和恢复。规范结果为程序化调用方保留完整 JSON，文本投影则以描述替换二进制 blob。返回的文本进入普通工具历史；服务器连接本身不会触发内容读取。
 
@@ -258,14 +258,14 @@ Source: [`packages/mcp/mcp-resources/src/index.ts`](../../packages/mcp/mcp-resou
 
 #### `mcp/task-input` — waterfall
 
-Route an MCP task's mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: 'queued' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners receive only that agent.
+Route an MCP task's mid-task input request in an unattended turn to an inbox provider with a single-shot continuation. Return `{ kind: 'queued' }` once an inbox item owns the continuation, or call `next()` to delegate. Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners receive only that agent.
 
 ```ts cordis-catalog
 /**
  * Route an MCP task's mid-task input request in an unattended turn to an
  * inbox provider with a single-shot continuation. Return `{ kind: 'queued' }`
  * once an inbox item owns the continuation, or call `next()` to delegate.
- * Scope-filtered dispatch (`@moonweaveai/dsh-scope`): agent-scoped listeners
+ * Scope-filtered dispatch (`@moonweaveai/cantilune-scope`): agent-scoped listeners
  * receive only that agent.
  * @param request - mid-task input request carrying questions, signal, and continuation.
  * @mode waterfall

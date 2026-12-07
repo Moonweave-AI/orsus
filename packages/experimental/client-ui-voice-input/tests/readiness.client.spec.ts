@@ -1,9 +1,9 @@
 /** All voice views share one readiness subscription, including reconnect and terminal failure. */
 import { Context } from '@moonweaveai/cordis'
-import type { RemoteStreamOptions } from '@moonweaveai/dsh-api-gateway/client'
-import { RemoteStreamCarrierError } from '@moonweaveai/dsh-api-gateway/client'
-import type { SpeechProviderId } from '@moonweaveai/dsh-experimental-speech-to-text/types'
-import type { SpeechCatalog } from '@moonweaveai/dsh-experimental-api-speech-to-text/types'
+import type { RemoteStreamOptions } from '@moonweaveai/cantilune-api-gateway/client'
+import { RemoteStreamCarrierError } from '@moonweaveai/cantilune-api-gateway/client'
+import type { SpeechProviderId } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
+import type { SpeechCatalog } from '@moonweaveai/cantilune-experimental-api-speech-to-text/types'
 import { expect, it, vi, onTestFinished } from 'vitest'
 import { observeReadiness } from '../src/client/readiness.ts'
 

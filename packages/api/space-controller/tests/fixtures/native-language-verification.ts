@@ -1,8 +1,8 @@
 /** Final natural-language acceptance assertions shared by live execution and retained-record replay. */
 import { createHash } from 'node:crypto'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { SpaceSnapshot } from '@moonweaveai/dsh-space/types'
-import type { ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { SpaceSnapshot } from '@moonweaveai/cantilune-space/types'
+import type { ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
 import type { NativeReviewRecord } from '../../src/native-review.ts'
 
 /** Actual logged Session inputs and outputs; no reconstructed acceptance decisions. */

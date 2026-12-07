@@ -1,8 +1,8 @@
 /** Native account commands and Gateway state stream; no renderer receives credentials. */
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
-import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@moonweaveai/dsh-api-gateway/stream-protocol'
-import type { AccountAuthIntent, AccountClientMetadata, AccountOAuthProvider, AccountProviderCapability, AccountView, ConfigureOAuthClientInput, DeviceCodePrompt, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
+import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@moonweaveai/cantilune-api-gateway/stream-protocol'
+import type { AccountAuthIntent, AccountClientMetadata, AccountOAuthProvider, AccountProviderCapability, AccountView, ConfigureOAuthClientInput, DeviceCodePrompt, SignInAttemptId } from '@moonweaveai/cantilune-cantilune-account/types'
 
 /** Authenticated unary caller shared with native onboarding. */
 export type AccountInvoke = (request: { namespace: string; method: string; args: Record<string, unknown> }) => Promise<unknown>

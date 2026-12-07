@@ -3,7 +3,7 @@ description: "实验性的本地消息流：授权归档、持久事件和只读
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-messages
+# @moonweaveai/cantilune-experimental-messages
 
 [English](README.md) | 中文
 
@@ -21,7 +21,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-只在应当看到消息工具的 profile 中挂载 `@moonweaveai/dsh-experimental-messages`。把 `home` 设为绝对路径的私有目录，把 `accountIds` 设为已授权账号，并按[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.zh.md)将 `native` 设为经过校验的可执行程序和生命周期上限。`conversationIds` 为空时允许这些账号下的全部会话。设置 `runtimeEnabled: true` 允许查询。持久化存储绝不打开明文数据库；原生启动不可用时，设置仍保持活跃，查询明确报告不可用，配置的监督器独立于浏览器连接重试。
+只在应当看到消息工具的 profile 中挂载 `@moonweaveai/cantilune-experimental-messages`。把 `home` 设为绝对路径的私有目录，把 `accountIds` 设为已授权账号，并按[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.zh.md)将 `native` 设为经过校验的可执行程序和生命周期上限。`conversationIds` 为空时允许这些账号下的全部会话。设置 `runtimeEnabled: true` 允许查询。持久化存储绝不打开明文数据库；原生启动不可用时，设置仍保持活跃，查询明确报告不可用，配置的监督器独立于浏览器连接重试。
 
 微信文章信息流通过 `wechatArticleSourceId` 选择一个已配置来源，不会停用其他采集。所选来源必须存在、已启用且属于 `accountIds`；暂停的选择显示不可用，不会回退到其他账号。未指定选择器时，必须恰有一个符合条件的来源。
 

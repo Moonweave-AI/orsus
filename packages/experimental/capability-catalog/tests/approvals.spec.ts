@@ -1,4 +1,4 @@
-import { SessionId, type SessionEvent } from '@moonweaveai/dsh-session'
+import { SessionId, type SessionEvent } from '@moonweaveai/cantilune-session'
 import { describe, expect, it, vi } from 'vitest'
 import { ApprovalLedger, REQUEST_TOOL_NAME } from '../src/index.ts'
 import { ENTRY } from './install-support.ts'

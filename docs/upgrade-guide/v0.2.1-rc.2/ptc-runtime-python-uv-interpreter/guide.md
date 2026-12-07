@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-`@moonweaveai/dsh-experimental-ptc-runtime-python` used to run `python3` from `PATH` when `pythonBin` was omitted. It now has no default: the interpreter is the uv-managed CPython 3.12 path that `uv python find --system --managed-python --no-project --no-config --no-python-downloads 3.12` reports, and neither the system `python3` nor a workspace virtual environment is used. When `uv` is missing or reports no managed CPython 3.12, the plugin fails at load with `PythonInterpreterUnavailableError`, which names `uv python install 3.12`. An explicit `pythonBin` is validated as before.
+`@moonweaveai/cantilune-experimental-ptc-runtime-python` used to run `python3` from `PATH` when `pythonBin` was omitted. It now has no default: the interpreter is the uv-managed CPython 3.12 path that `uv python find --system --managed-python --no-project --no-config --no-python-downloads 3.12` reports, and neither the system `python3` nor a workspace virtual environment is used. When `uv` is missing or reports no managed CPython 3.12, the plugin fails at load with `PythonInterpreterUnavailableError`, which names `uv python install 3.12`. An explicit `pythonBin` is validated as before.
 
 Anyone who loads the plugin without `pythonBin` is affected, including hosts, CI jobs, and test runs that relied on `python3`.
 

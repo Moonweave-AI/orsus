@@ -1,5 +1,5 @@
 /** Restricted HTTP transport for browser-free OpenCLI feed commands. */
-import { boundedFetch } from '@moonweaveai/dsh-feed-collector/bounded-fetch'
+import { boundedFetch } from '@moonweaveai/cantilune-feed-collector/bounded-fetch'
 
 /** Create a fetch implementation constrained to declared origins and a shared request budget.
  * @param origins - Exact permitted HTTPS origins.

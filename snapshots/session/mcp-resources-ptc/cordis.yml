@@ -1,6 +1,6 @@
 - insert:
     - id: mcp-resource-catalog
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       config:
         transport: stdio
         serverName: catalog
@@ -11,6 +11,6 @@
           enabled: false
 
 - id: tools
-  name: '@moonweaveai/dsh-tools'
+  name: '@moonweaveai/cantilune-tools'
   config:
     mode: ptc

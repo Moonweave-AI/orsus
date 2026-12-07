@@ -1,11 +1,11 @@
-import type {} from '@moonweaveai/dsh-settings/types'
+import type {} from '@moonweaveai/cantilune-settings/types'
 /**
  * Product space ledger (`ctx.spaceRegistry`).
  * Project bytes stay on the mounted directory. A page records the intersection
  * when it points at one of those paths. Notes, tasks, and agents stay in this
  * ledger only. An @-mention emits `space/comment-mentioned` and does not write
  * a reply; the space controller performs that reply in a real session.
- * @module @moonweaveai/dsh-space
+ * @module @moonweaveai/cantilune-space
  */
 
 import { isDeepStrictEqual } from 'node:util'
@@ -13,9 +13,9 @@ import { distinctTaskOutputs, type TaskOutputView, type TaskOutputHistoryPage } 
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 import { hostname } from 'node:os'
-import { assertNever, type JsonValue } from '@moonweaveai/dsh-util-values'
+import { assertNever, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { Context, Service } from '@moonweaveai/cordis'
-import type { Domain, DomainTransaction, KvTable } from '@moonweaveai/dsh-storage-domain'
+import type { Domain, DomainTransaction, KvTable } from '@moonweaveai/cantilune-storage-domain'
 import { readNativeCommand, runNativeCommand as executeNativeCommand, type NativeCommandRequest, type NativeCommandRecord } from './native-commands.ts'
 import type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions, RunRevalidationPreconditions } from './run-resources.ts'
 import { currentRunArtifacts } from './run-resources.ts'
@@ -24,7 +24,7 @@ import { ReferenceClaimId, type ReferenceClaimRecord, type ReferenceOwner, type 
 import { canonicalReference, stageReferenceClaim, type ReferenceWriteStore } from './reference-ledger.ts'
 import { groupReferenceSources, projectReferences, type ReferenceQuery } from './reference-query.ts'
 import { spaceReferenceMigration } from './reference-migration.ts'
-import type { DataReference } from '@moonweaveai/dsh-data-tree'
+import type { DataReference } from '@moonweaveai/cantilune-data-tree'
 import { TaskEvidenceReadId, taskEvidenceReadRecord, taskEvidenceReadDurable, type TaskEvidenceRead, type TaskEvidenceReadRequest,
   type TaskEvidenceReadRecord } from './task-evidence-read.ts'
 import { makeTaskEvidenceCandidate, type TaskEvidenceCandidate, type TaskEvidenceCandidateId,

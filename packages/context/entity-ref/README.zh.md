@@ -3,13 +3,13 @@ description: "同构 dsh:// 实体引用 URI 编解码器、无损词法扫描�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-entity-ref
+# @moonweaveai/cantilune-entity-ref
 
 [English](README.md) | 中文
 
 ## 摘要
 
-`@moonweaveai/dsh-entity-ref` 定义了统一的实体引用 URI 语法（`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`）、跳过代码块与转义字符的无损词法扫描器，以及允许插件注册自定义短前缀规则的 `ctx.entityRefs` Cordis 服务。Host 侧（反向链接索引）与 Client 侧（多态标签与卡片渲染）共同使用零依赖的 `@moonweaveai/dsh-entity-ref/types` 入口。
+`@moonweaveai/cantilune-entity-ref` 定义了统一的实体引用 URI 语法（`dsh://<kind>/<id>[?space=<spaceId>][#<anchor>]`）、跳过代码块与转义字符的无损词法扫描器，以及允许插件注册自定义短前缀规则的 `ctx.entityRefs` Cordis 服务。Host 侧（反向链接索引）与 Client 侧（多态标签与卡片渲染）共同使用零依赖的 `@moonweaveai/cantilune-entity-ref/types` 入口。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在浏览器或同构模块中导入 `@moonweaveai/dsh-entity-ref/types` 使用 `formatEntityUri`、`parseEntityUri`、`scanEntityRefs` 与 `extractEntityRefs`。在 Host Cordis 上下文中挂载 `@moonweaveai/dsh-entity-ref` 以提供 `ctx.entityRefs`，并允许领域插件通过 `ctx.entityRefs.registerPrefix` 注册扩展前缀规则。
+在浏览器或同构模块中导入 `@moonweaveai/cantilune-entity-ref/types` 使用 `formatEntityUri`、`parseEntityUri`、`scanEntityRefs` 与 `extractEntityRefs`。在 Host Cordis 上下文中挂载 `@moonweaveai/cantilune-entity-ref` 以提供 `ctx.entityRefs`，并允许领域插件通过 `ctx.entityRefs.registerPrefix` 注册扩展前缀规则。
 
 -----
 

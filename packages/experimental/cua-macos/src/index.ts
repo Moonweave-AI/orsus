@@ -2,7 +2,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import { CuaConfig, installCua } from '@moonweaveai/dsh-cua'
+import { CuaConfig, installCua } from '@moonweaveai/cantilune-cua'
 import { nativeHostArchitecture, prepareNativeExecutable } from './native-build.ts'
 import { createSharedNativeChannel } from './shared-native.ts'
 import { GUIDANCE } from './guidance.ts'

@@ -1,6 +1,6 @@
 /** Feed reader presented within its normal Plugins card. */
-import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
+import type { PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-plugin-manager/client'
 import { FeedPage, type FeedPageProps } from './FeedPage.tsx'
 
 /**

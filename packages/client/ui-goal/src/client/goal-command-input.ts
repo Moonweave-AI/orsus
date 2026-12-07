@@ -1,9 +1,9 @@
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
-import type { CommandId } from '@moonweaveai/dsh-commands/brand'
-import type {} from '@moonweaveai/dsh-commands/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
+import type { CommandId } from '@moonweaveai/cantilune-commands/brand'
+import type {} from '@moonweaveai/cantilune-commands/types'
 import type {
   ConversationNodeDefinition,
-} from '@moonweaveai/dsh-client-ui-conversation/client'
+} from '@moonweaveai/cantilune-client-ui-conversation/client'
 
 /** The command name whose runs this projection owns. */
 export const GOAL_COMMAND = 'goal'
@@ -15,7 +15,7 @@ export interface GoalCommandInputData {
   readonly time: number
 }
 
-declare module '@moonweaveai/dsh-client-ui-chat/client' {
+declare module '@moonweaveai/cantilune-client-ui-chat/client' {
   interface ChatNodeDataMap {
     /** Human-entered `/goal` command input. */
     'command-input': GoalCommandInputData

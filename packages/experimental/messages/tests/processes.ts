@@ -1,6 +1,6 @@
 /** Owner-local managed process ranges for native transport tests, including descendant cleanup. */
 import { Context } from '@moonweaveai/cordis'
-import LocalSubprocess from '@moonweaveai/dsh-subprocess-local'
+import LocalSubprocess from '@moonweaveai/cantilune-subprocess-local'
 /**
  * Create an isolated provider whose lifecycle outlives every native test consumer.
  * @returns provider and awaited cleanup; failed setup disposes its partial Context.

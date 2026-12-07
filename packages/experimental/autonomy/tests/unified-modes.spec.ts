@@ -1,11 +1,11 @@
 /** Unified 3-mode permission enforcement for both ordinary Work Sessions and Resident sessions. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { Session } from '@moonweaveai/dsh-session'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
-import { AUTONOMY_VECTORS } from '@moonweaveai/dsh-experimental-resident'
-import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
+import type { Session } from '@moonweaveai/cantilune-session'
+import type { ToolDefinition } from '@moonweaveai/cantilune-tools'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
+import { AUTONOMY_VECTORS } from '@moonweaveai/cantilune-experimental-resident'
+import { InboxItemId } from '@moonweaveai/cantilune-experimental-human-inbox'
 import { AutonomyDraftId } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, boot, charter, turnToken } from './harness.ts'
 

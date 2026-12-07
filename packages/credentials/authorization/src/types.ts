@@ -2,10 +2,10 @@
  * Wire-safe authorization types, free of cordis/service imports so browser type
  * chains can consume them without loading this
  * package's Context augmentation.
- * @module @moonweaveai/dsh-authorization/types
+ * @module @moonweaveai/cantilune-authorization/types
  */
 
-import type { CredentialKey } from '@moonweaveai/dsh-credentials/types'
+import type { CredentialKey } from '@moonweaveai/cantilune-credentials/types'
 
 /** One way a flow can obtain its credential, named by the flow that offers it. */
 export interface AuthorizationMethod {

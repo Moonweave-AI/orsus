@@ -5,17 +5,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   Config as EnvironmentConfig,
   createEnvironmentPlugin,
   type EnvironmentLease,
   type EnvironmentRecord,
-} from '@moonweaveai/dsh-experimental-environment'
-import type { JobHandle, JobHooks, JobId, JobView } from '@moonweaveai/dsh-jobs'
-import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
-import { RemoteHelperService } from '@moonweaveai/dsh-remote-helper'
-import { RemoteHelperSubprocessRuntime } from '@moonweaveai/dsh-subprocess-remote-helper'
+} from '@moonweaveai/cantilune-experimental-environment'
+import type { JobHandle, JobHooks, JobId, JobView } from '@moonweaveai/cantilune-jobs'
+import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
+import { RemoteHelperService } from '@moonweaveai/cantilune-remote-helper'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/cantilune-subprocess-remote-helper'
 import { Config, createEnvironmentSshPlugin, sshImageRef } from '../src/index.ts'
 import { createLocalHelperHost, type LocalHelperHost } from './support-helper.ts'
 

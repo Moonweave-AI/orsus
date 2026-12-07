@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { APP_IDENTITY, attributionHeaders, userAgent } from '@moonweaveai/dsh-llm'
-import type { AppIdentity } from '@moonweaveai/dsh-llm'
+import { APP_IDENTITY, attributionHeaders, userAgent } from '@moonweaveai/cantilune-llm'
+import type { AppIdentity } from '@moonweaveai/cantilune-llm'
 
 const manifest = createRequire(import.meta.url)('../package.json') as { version: string }
 

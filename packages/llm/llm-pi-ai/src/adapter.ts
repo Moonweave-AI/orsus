@@ -43,7 +43,7 @@ import {
   LlmAdapter,
   LlmError,
   ReasoningEffortId,
-} from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-llm'
 import type {
   GenerateOptions,
   ImageAttachmentAccess,
@@ -55,9 +55,9 @@ import type {
   ResolvedRetryPolicy,
   StreamChunk,
   ToolSchema,
-} from '@moonweaveai/dsh-llm'
-import type { AttachmentStore, ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { idleWatchdog, timeoutOf } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-llm'
+import type { AttachmentStore, ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { idleWatchdog, timeoutOf } from '@moonweaveai/cantilune-timeout'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { requestImageTarget, toPiContext } from './context.ts'
 import { conversationUpdates, createModels, getSupportedThinkingLevels } from './models.ts'

@@ -1,9 +1,9 @@
 /** Capability-driven transcript updates through the real pi-ai serializers and shared runtime. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { GenerateOptions, ToolSchema, ToolUpdate } from '@moonweaveai/dsh-llm'
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
+import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { GenerateOptions, ToolSchema, ToolUpdate } from '@moonweaveai/cantilune-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { resolveProfiles } from '../src/config.ts'
 import { memoryAuth } from './auth-double.ts'

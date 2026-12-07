@@ -2,10 +2,10 @@
  * Polite, rate-limited, read-only HTTP client shared by every finance market-data adapter.
  * Enforces `GET`-only requests on all public adapters (and read-only JSON `POST` strictly for Tushare
  * gateway queries), per-adapter request spacing, response byte caps, timeouts, and bounded 429/503 retries.
- * @module @moonweaveai/dsh-experimental-pack-finance/market-data/http
+ * @module @moonweaveai/cantilune-experimental-pack-finance/market-data/http
  */
 
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import type { FinanceAdapterId, FinanceSpec } from '../config.ts'
 import { PackFinanceError } from '../errors.ts'
 import type { FinanceHttpRequest, FinanceHttpResponse, FinanceTransport } from './types.ts'

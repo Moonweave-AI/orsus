@@ -1,7 +1,7 @@
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import * as memberPreferences from '@moonweaveai/dsh-member-preferences'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import * as memberPreferences from '@moonweaveai/cantilune-member-preferences'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as replyLanguage from '../src/index.ts'
 

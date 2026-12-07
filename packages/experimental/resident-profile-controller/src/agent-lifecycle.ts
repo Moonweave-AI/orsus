@@ -2,28 +2,28 @@
  * Direct creation, configuration, archive, and restore of agents. Every multi-step operation records its progress
  * first and holds the resident's durable admission fence while the agent is incomplete, so a failure or a crash
  * leaves it refused until the operation is repeated.
- * @module @moonweaveai/dsh-experimental-resident-profile-controller/src/agent-lifecycle
+ * @module @moonweaveai/cantilune-experimental-resident-profile-controller/src/agent-lifecycle
  */
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget'
-import type {} from '@moonweaveai/dsh-experimental-duty'
-import type {} from '@moonweaveai/dsh-experimental-agent-bus'
-import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { RoleId } from '@moonweaveai/dsh-experimental-org'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { BudgetAccountId } from '@moonweaveai/cantilune-experimental-budget'
+import type {} from '@moonweaveai/cantilune-experimental-duty'
+import type {} from '@moonweaveai/cantilune-experimental-agent-bus'
+import type { HumanInboxItem } from '@moonweaveai/cantilune-experimental-human-inbox'
+import type { RoleId } from '@moonweaveai/cantilune-experimental-org'
 import {
   ACTION_CLASSES, CharterInvalid, CharterRevisionConflict, CharterVerificationFailed, MCP_PLUGIN_PREFIX, PLUGIN_PERMISSIONS,
   ResidentId, ResidentInputInvalid, ResidentLimitReached, ResidentOffboardingFenceConflict, resolvePluginPermissions,
   type ActionClass, type AgentCapabilityConfig, type ApprovalRef, type AutonomyLevel, type CharterDraft,
   type OffboardingFenceOwner, type PageRef, type ResidentView,
-} from '@moonweaveai/dsh-experimental-resident'
-import type { ApprovalRecord } from '@moonweaveai/dsh-experimental-resident/types'
-import type {} from '@moonweaveai/dsh-experimental-workforce'
-import type {} from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-space'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+} from '@moonweaveai/cantilune-experimental-resident'
+import type { ApprovalRecord } from '@moonweaveai/cantilune-experimental-resident/types'
+import type {} from '@moonweaveai/cantilune-experimental-workforce'
+import type {} from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-space'
+import type { Domain } from '@moonweaveai/cantilune-storage-domain'
 import { runArchiveCascade } from './archive-cascade.ts'
 import { KeyedSerializer } from './keyed-serializer.ts'
 import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
@@ -718,7 +718,7 @@ export class AgentLifecycle {
     if (ledger === undefined) return
     let account = ledger.accountFor({ kind: 'resident', ref: resident.id })
     if (account === undefined) {
-      const { limitsFromDaily } = await import('@moonweaveai/dsh-experimental-budget')
+      const { limitsFromDaily } = await import('@moonweaveai/cantilune-experimental-budget')
       const limits = limitsFromDaily(resident.charter.budget.dailyCostLimitUsd ?? this.defaults.dailyCostLimitUsd,
         this.defaults)
       if (limits === undefined) throw invalidAgent('charter', 'The configured agent budget is too large to record')

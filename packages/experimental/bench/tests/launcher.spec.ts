@@ -30,10 +30,10 @@ async function tempDir(): Promise<string> {
 describe('cordis.bench.yml overlay', () => {
   it('declares environment, environment-binding, environment-docker, and bench rows with the D1 default cap', async () => {
     const yaml = await readFile(new URL('../cordis.bench.yml', import.meta.url), 'utf8')
-    expect(yaml).toContain("name: '@moonweaveai/dsh-experimental-environment'")
-    expect(yaml).toContain("name: '@moonweaveai/dsh-experimental-environment/binding'")
-    expect(yaml).toContain("name: '@moonweaveai/dsh-experimental-environment-docker'")
-    expect(yaml).toContain("name: '@moonweaveai/dsh-experimental-bench'")
+    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment'")
+    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment/binding'")
+    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-environment-docker'")
+    expect(yaml).toContain("name: '@moonweaveai/cantilune-experimental-bench'")
     expect(yaml).toContain('DSH_BENCH_COST_CAP_USD ?? 80')
     expect(yaml).toContain('DSH_BENCH_CAP_WINDOW_HOURS ?? 720')
     expect(yaml).toContain('DSH_BENCH_REGRESSION_TOLERANCE ?? 0.03')

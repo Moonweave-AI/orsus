@@ -2,14 +2,14 @@
  * Lab-shaped view model of the work pages. The container derives it from the workspace store; components read it
  * through {@link useWork} and run actions through {@link useDo}. Titles and names reach components as `[text, text]`
  * pairs so the lab markup that picks a locale with `l()` runs unchanged, and day fields are offsets from today.
- * @module @moonweaveai/dsh-experimental-client-ui-work/projects/model
+ * @module @moonweaveai/cantilune-experimental-client-ui-work/projects/model
  */
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { ConfirmDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/dsh-experimental-workspace-domain/types'
-import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+import { ConfirmDialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/cantilune-experimental-workspace-domain/types'
+import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { Translate } from '../locales.ts'
 import { formatDay } from '../model.ts'
 

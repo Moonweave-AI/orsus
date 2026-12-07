@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
 import {
   apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, ObjectivesEngine, retainedNorthStarSchema,
   objectiveDomainSpec, objectiveSchema, ObjectiveId, LinkedProjectId, BindingSourceId, bindingSchema, targetSchema,

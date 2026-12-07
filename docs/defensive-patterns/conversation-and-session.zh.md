@@ -207,7 +207,7 @@ function placeProcessNode(node: ChatConversationViewNode): GroupPlacement {
 
 ```tsx
 // The business declares its kind and registers its renderer; the shared list is untouched.
-declare module '@moonweaveai/dsh-client-ui-chat/client' {
+declare module '@moonweaveai/cantilune-client-ui-chat/client' {
   interface ChatNodeDataMap { handoff: HandoffData }
 }
 
@@ -288,7 +288,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({ blocks, ...pr
 声明自己的 source kind 的生产者，把业务差异留在 payload 里：
 
 ```ts ignore-check
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     handoff: { kind: 'handoff'; sessionId: SessionId }
   }

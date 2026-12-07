@@ -6,7 +6,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
+import { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
 import { sendGateway } from './support/gateway-client.ts'
 import { bootEgressHarness, startLoopbackHttpsUpstream, type BootedEgressHarness } from './support/harness.ts'
 

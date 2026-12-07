@@ -13,11 +13,11 @@ const root = process.argv[2]
 assert.ok(root)
 const project = join(root, 'project')
 const require = createRequire(join(project, 'package.json'))
-const { LlmAdapter, createUserMessage } = await import(pathToFileURL(require.resolve('@moonweaveai/dsh-llm')).href)
+const { LlmAdapter, createUserMessage } = await import(pathToFileURL(require.resolve('@moonweaveai/cantilune-llm')).href)
 const observed = []
-const { runProfile } = await import(pathToFileURL(require.resolve('@moonweaveai/dsh/profile-boot')).href)
-const { loadLayeredEnv, loadProfileDirectory } = await import(pathToFileURL(require.resolve('@moonweaveai/dsh-app-boot')).href)
-const installAnchor = require.resolve('@moonweaveai/dsh/package.json')
+const { runProfile } = await import(pathToFileURL(require.resolve('@moonweaveai/cantilune/profile-boot')).href)
+const { loadLayeredEnv, loadProfileDirectory } = await import(pathToFileURL(require.resolve('@moonweaveai/cantilune-app-boot')).href)
+const installAnchor = require.resolve('@moonweaveai/cantilune/package.json')
 const running = await runProfile({ environment: loadLayeredEnv('dsh'), profile: 'desktop',
   resolvedProfile: { profile: loadProfileDirectory('dsh', project, installAnchor), installAnchor },
   patchFiles: [], args: ['--no-open', '--port', '0'] })

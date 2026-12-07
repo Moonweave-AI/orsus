@@ -8,17 +8,17 @@ import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import { initProfile, readProfileManifest, type ProfileContext } from '@moonweaveai/dsh-app-boot'
-import PluginManager from '@moonweaveai/dsh-plugin-manager'
-import * as githubConnection from '@moonweaveai/dsh-plugin-manager/src/github-connection.ts'
-import * as operations from '@moonweaveai/dsh-plugin-manager/src/operations.ts'
-import { scopeOf } from '@moonweaveai/dsh-scope'
-import type { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/dsh-experimental-human-inbox'
-import ApprovalService from '@moonweaveai/dsh-user-approval'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/dsh-user-approval/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { createFakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { initProfile, readProfileManifest, type ProfileContext } from '@moonweaveai/cantilune-app-boot'
+import PluginManager from '@moonweaveai/cantilune-plugin-manager'
+import * as githubConnection from '@moonweaveai/cantilune-plugin-manager/src/github-connection.ts'
+import * as operations from '@moonweaveai/cantilune-plugin-manager/src/operations.ts'
+import { scopeOf } from '@moonweaveai/cantilune-scope'
+import type { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { AuditStreamService, NewAuditStreamRecord } from '@moonweaveai/cantilune-experimental-human-inbox'
+import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/cantilune-user-approval/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentOn, contribution, declare, harness } from '../../../preset/agent-preset-registry/tests/harness.ts'
 import { Config, createCapabilityCatalogPlugin, capabilityEntryId, type CapabilityEntry } from '../src/index.ts'
@@ -483,7 +483,7 @@ describe('approval cannot be granted without a person', () => {
 
   it('does not install on an allowed decision that the Session policy or ACP produced', async () => {
     const h = await boot()
-    const acpOrigin = Symbol.for('@moonweaveai/dsh-acp/approval-origin')
+    const acpOrigin = Symbol.for('@moonweaveai/cantilune-acp/approval-origin')
     h.ctx.on('approval/request', (request) => {
       Object.defineProperty(request, acpOrigin, { value: 'acp', configurable: true })
       h.ctx.approval.noteDecision(request, { source: 'policy' })

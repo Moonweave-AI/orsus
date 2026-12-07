@@ -1,9 +1,9 @@
 /** Explicit searches of saved items and the selected provider. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
-import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/dsh-feed-collector/desktop-types'
-import type { FeedFlow, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId } from '@moonweaveai/dsh-feed-collector/types'
-import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, Input } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/cantilune-feed-collector/desktop-types'
+import type { FeedFlow, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId } from '@moonweaveai/cantilune-feed-collector/types'
+import type { PropsLocale } from '@moonweaveai/cantilune-client-ui-slots'
 import { FeedItem, type ReadFeedItem } from './FeedItems.tsx'
 import css from './FeedPage.module.css'
 

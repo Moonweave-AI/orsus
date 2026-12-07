@@ -1,12 +1,12 @@
 /**
  * Shared path resolution and regular-file validation for model-facing read tools.
- * @module @moonweaveai/dsh-tool-fs/src/read-target
+ * @module @moonweaveai/cantilune-tool-fs/src/read-target
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { FsError } from '@moonweaveai/dsh-fs'
-import type { FsInfo, FsTarget } from '@moonweaveai/dsh-fs'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
+import { FsError } from '@moonweaveai/cantilune-fs'
+import type { FsInfo, FsTarget } from '@moonweaveai/cantilune-fs'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
 import { assertSessionMayAccess } from './read-guard.ts'
 import { sessionResolveOptions } from './session-cwd.ts'
 

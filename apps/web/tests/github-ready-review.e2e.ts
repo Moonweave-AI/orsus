@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
-import type { GenerateOptions, StreamChunk } from '@moonweaveai/dsh-llm'
-import { LlmAdapter } from '@moonweaveai/dsh-llm'
-import type {} from '@moonweaveai/dsh-webhook'
+import type { GenerateOptions, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { LlmAdapter } from '@moonweaveai/cantilune-llm'
+import type {} from '@moonweaveai/cantilune-webhook'
 import {
   captureExpandedTurnProcessAria,
   captureStableAria,

@@ -23,9 +23,9 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
+import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/cantilune-client-ui-slots'
+import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/cantilune-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'

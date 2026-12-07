@@ -12,8 +12,8 @@
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/scope:
-  en: 086dda50f8b00888
-  zh: 0c70ac717a4d759e
+  en: 04bf75bd3b26b725
+  zh: 7ec37718caeb0316
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/two-layers-principal-and-peer:
   en: 6663ea33561eee82
   zh: 722fd3b8fae0ef90
@@ -27,20 +27,20 @@
   en: a01ac57fc71a84f0
   zh: 3e488ef3da5e4b8c
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control:
-  en: 48d4eb63cda118a2
-  zh: 0367e035807b745b
+  en: 87b9e4ccb4e2a0da
+  zh: 456ec93fd38c15ff
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/correspondence-with-rbac:
   en: a78a2410eb52f777
   zh: a868bf1b0e690c9f
-/agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/resources-and-resource-readers-moonweaveai-dsh-typert-protocol-moonweaveai-dsh-typert-registry:
-  en: df1327f965d323aa
-  zh: c47c42ef85531755
+/agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/resources-and-resource-readers-moonweaveai-cantilune-typert-protocol-moonweaveai-cantilune-typert-registry:
+  en: e8ac80c50fb037f9
+  zh: 578c2cfe3a18df32
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/endpoint-resources:
   en: ec1677d8e338e115
   zh: 6bedd163f208eaa9
-/agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/roles-bindings-and-policies-moonweaveai-dsh-api-remote-access:
-  en: 1d89a4389c5639fb
-  zh: aca4d8be727ede0c
+/agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/roles-bindings-and-policies-moonweaveai-cantilune-api-remote-access:
+  en: e16aa191bbc06966
+  zh: d614033ea7f8b43f
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/example-share-viewer:
   en: 3c911f57f0f6ca4b
   zh: 1509781eeda4c922
@@ -57,8 +57,8 @@
   en: 41d7ac1faf2448d7
   zh: 6d523895a9abae68
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/client-face:
-  en: 7e6871a30bb5d5db
-  zh: 65034f629d0fb991
+  en: 738c0dd986677227
+  zh: 983ff4ccee8ee5bb
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/security-invariants:
   en: 2094587c320b6ccc
   zh: 3a1d2a6b343500f4

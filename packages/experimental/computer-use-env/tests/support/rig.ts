@@ -1,7 +1,7 @@
 /** Shared setup: scripted worlds, a fake clock, and a pool over them. */
-import { createFakeClock, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import type { WorldOpener } from '@moonweaveai/dsh-experimental-browser-use-env'
+import { createFakeClock, type FakeClock } from '@moonweaveai/cantilune-agent-loop-testkit'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import type { WorldOpener } from '@moonweaveai/cantilune-experimental-browser-use-env'
 import { Config, resolveConfig, type ResolvedConfig } from '../../src/config.ts'
 import { DesktopPool, type OwnedDisplay } from '../../src/desktop.ts'
 import { fakeWorld, type FakeWorld } from './fake-world.ts'

@@ -3,8 +3,8 @@
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
-import type { McpPlacementProvider, McpPlacementTarget } from '@moonweaveai/dsh-mcp-client'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
+import type { McpPlacementProvider, McpPlacementTarget } from '@moonweaveai/cantilune-mcp-client'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
 import { boot, fakeAgent, type Harness } from './harness.ts'
 
 let harness: Harness | undefined

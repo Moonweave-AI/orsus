@@ -1,10 +1,10 @@
 /** Takeover summary rendering, redaction, bounds, and the recorder that collects it. */
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { EnvironmentId } from '@moonweaveai/dsh-experimental-environment'
-import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/dsh-fs'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { EnvironmentId } from '@moonweaveai/cantilune-experimental-environment'
+import { FsTargetKey, FsVersion, type FileSystem, type FsDirEntry, type FsTarget } from '@moonweaveai/cantilune-fs'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { Config } from '../src/config.ts'
 import type { BrowserProbe, CookieFact } from '../src/takeover-probe.ts'
 import {

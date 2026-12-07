@@ -1,4 +1,4 @@
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/dsh-remote-helper'
+import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/cantilune-remote-helper'
 import type { z } from 'zod'
 import type { SshAliasConfig, SshAliasConnectionConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
 

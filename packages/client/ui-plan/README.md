@@ -3,7 +3,7 @@ description: "Plan mode control and Session-backed plan review for the Web GUI."
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-plan
+# @moonweaveai/cantilune-client-ui-plan
 
 English | [中文](README.zh.md)
 

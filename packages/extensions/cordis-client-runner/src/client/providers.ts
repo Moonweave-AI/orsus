@@ -1,9 +1,9 @@
 /** Built-in Client inspect providers over live Client-owned services. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-theme/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { SlotRegistry } from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-theme/client'
 import { queryEventApi, queryServiceApi } from './api-catalog.ts'
 import type { ClientCordisInspectProviderRegistration } from './inspect-registry.ts'
 import { CLIENT_SLOT_API } from './slot-catalog.ts'

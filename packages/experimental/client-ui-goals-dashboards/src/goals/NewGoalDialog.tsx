@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import {
   CreateDialog, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular,
   PropertyPill, QuietField, lab,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { isoDateOf, type GoalsTranslate } from './model.ts'
 import css from './Goals.module.css'
 

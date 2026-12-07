@@ -3,8 +3,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
-import { resolvePeerLogin } from '@moonweaveai/dsh-space'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
+import { resolvePeerLogin } from '@moonweaveai/cantilune-space'
 import { createSamlProvider, isSamlLoopback, trustedSamlUrl } from './saml-trust.ts'
 
 const routePrefix = '/space-sso'

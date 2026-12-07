@@ -8,8 +8,8 @@
  * select one by name.
  *
  * This package owns the Service Definition role of the capability seam. Service Providers
- * (`@moonweaveai/dsh-subagent-spawn-in-process`, `-fork`, `-acp`) and the model-facing
- * consumer (`@moonweaveai/dsh-tool-subagent`) are separate packages.
+ * (`@moonweaveai/cantilune-subagent-spawn-in-process`, `-fork`, `-acp`) and the model-facing
+ * consumer (`@moonweaveai/cantilune-tool-subagent`) are separate packages.
  *
  * `startActivation` establishes every child under the activation manager, which
  * owns execution, result delivery, and resource release. Local providers seed
@@ -25,22 +25,22 @@
  * serialization and hostile-input validation belong at real process, worker,
  * persistence, and model boundaries.
  *
- * @module @moonweaveai/dsh-subagent
+ * @module @moonweaveai/cantilune-subagent
  */
 import type { Volatile } from '@moonweaveai/cordis'
 
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-working-directory'
-import type {} from '@moonweaveai/dsh-attachment'
-import { scopeTarget } from '@moonweaveai/dsh-scope'
-import type { Scoped } from '@moonweaveai/dsh-scope'
-import { assertObjectJsonSchema } from '@moonweaveai/dsh-tools'
-import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/dsh-llm'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import { canonicalClientTimeZone } from '@moonweaveai/dsh-util-time'
-import { Remote, RemoteError, TypertRemoteService, principalOf, type Principal } from '@moonweaveai/dsh-typert-protocol'
+import type {} from '@moonweaveai/cantilune-working-directory'
+import type {} from '@moonweaveai/cantilune-attachment'
+import { scopeTarget } from '@moonweaveai/cantilune-scope'
+import type { Scoped } from '@moonweaveai/cantilune-scope'
+import { assertObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { ContentBlock, MessageId, MessageSource } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import { canonicalClientTimeZone } from '@moonweaveai/cantilune-util-time'
+import { Remote, RemoteError, TypertRemoteService, principalOf, type Principal } from '@moonweaveai/cantilune-typert-protocol'
 import {
   rejectPrompt, validateControlRequest,
 } from './control.ts'

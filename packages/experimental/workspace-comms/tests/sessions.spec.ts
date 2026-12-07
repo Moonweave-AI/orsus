@@ -176,11 +176,11 @@ describe('session and checkpoint kinds', () => {
 
   it('exposes Work Session bindings, syncs full-autonomy permission preset, and respects explicit mid-session model switches without false [model changed] notices', async () => {
     const { Context } = await import('@moonweaveai/cordis')
-    const { default: SystemPrompt } = await import('@moonweaveai/dsh-system-prompt')
-    const { agentEvents, installModelSelection } = await import('@moonweaveai/dsh-agent')
-    const { createUserMessage } = await import('@moonweaveai/dsh-llm')
-    const { Session, SessionId } = await import('@moonweaveai/dsh-session')
-    const { AUTONOMY_VECTORS, ResidentId } = await import('@moonweaveai/dsh-experimental-resident')
+    const { default: SystemPrompt } = await import('@moonweaveai/cantilune-system-prompt')
+    const { agentEvents, installModelSelection } = await import('@moonweaveai/cantilune-agent')
+    const { createUserMessage } = await import('@moonweaveai/cantilune-llm')
+    const { Session, SessionId } = await import('@moonweaveai/cantilune-session')
+    const { AUTONOMY_VECTORS, ResidentId } = await import('@moonweaveai/cantilune-experimental-resident')
     const host = await setup()
     const actor = host.human(host.owner)
     const externalBindings = new Map<string, string>()

@@ -1,6 +1,6 @@
 /** Public upstream Saved Stories fixtures exercise native decoding and revocable local OS grants. */
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink } from 'node:fs/promises'
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { userInfo, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

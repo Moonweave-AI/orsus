@@ -3,10 +3,10 @@
  * @module dsh-api-space-controller/project-run-notify
  */
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ProjectRunRecord } from '@moonweaveai/dsh-cantilune-tools'
-import { SessionId } from '@moonweaveai/dsh-session'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ProjectRunRecord } from '@moonweaveai/cantilune-cantilune-tools'
+import { SessionId } from '@moonweaveai/cantilune-session'
+import { SpaceStateError } from '@moonweaveai/cantilune-space'
 import type {} from './native-conversation-context.ts'
 
 /**

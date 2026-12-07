@@ -1,6 +1,6 @@
 /** Pure presentation facts for the projects and tasks workbench: tones, saved views, progress, and participants. */
 import { appLocale } from './format-locale.ts'
-import type { ProjectOverview, TeamTask, teamMembers } from '@moonweaveai/dsh-space/types'
+import type { ProjectOverview, TeamTask, teamMembers } from '@moonweaveai/cantilune-space/types'
 
 /** Status tone shared by status icons, chips, progress rings, and health marks. */
 export type WorkTone = 'done' | 'ongoing' | 'warning' | 'error' | 'idle'

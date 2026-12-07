@@ -1,10 +1,10 @@
 /** Explicitly enabled billed Flash smoke through the actual native official provider. */
 import type { ModuleLoaderV2 } from '@moonweaveai/cordis-plugin-loader'
-import { boot } from '@moonweaveai/dsh-app-boot'
-import LlmRuntime from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import * as Official from '@moonweaveai/dsh-llm-cantilune-api-key'
+import { boot } from '@moonweaveai/cantilune-app-boot'
+import LlmRuntime from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import * as Official from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,16 +21,16 @@ it.skipIf(!enabled)('translates a small independent billed query with exact Flas
   try {
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, JSON.stringify([
-      { id: 'llm', name: '@moonweaveai/dsh-llm' },
-      { id: 'sessions', name: '@moonweaveai/dsh-session' },
-      { id: 'storage', name: '@moonweaveai/dsh-session-persistence-jsonl', config: { root: join(root, 'sessions'), compression: 'none' } },
-      { id: 'official-live-owner', name: '@moonweaveai/dsh-llm-cantilune-api-key' },
-      { id: 'translator', name: '@moonweaveai/dsh-experimental-translator', config: { cantiluneMaxOutputTokens: 128 } },
+      { id: 'llm', name: '@moonweaveai/cantilune-llm' },
+      { id: 'sessions', name: '@moonweaveai/cantilune-session' },
+      { id: 'storage', name: '@moonweaveai/cantilune-session-persistence-jsonl', config: { root: join(root, 'sessions'), compression: 'none' } },
+      { id: 'official-live-owner', name: '@moonweaveai/cantilune-llm-cantilune-api-key' },
+      { id: 'translator', name: '@moonweaveai/cantilune-experimental-translator', config: { cantiluneMaxOutputTokens: 128 } },
     ]))
     const modules = new Map<string, unknown>([
-      ['@moonweaveai/dsh-llm', LlmRuntime], ['@moonweaveai/dsh-session', SessionStore],
-      ['@moonweaveai/dsh-session-persistence-jsonl', JsonlPersistence],
-      ['@moonweaveai/dsh-llm-cantilune-api-key', Official], ['@moonweaveai/dsh-experimental-translator', Translator],
+      ['@moonweaveai/cantilune-llm', LlmRuntime], ['@moonweaveai/cantilune-session', SessionStore],
+      ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlPersistence],
+      ['@moonweaveai/cantilune-llm-cantilune-api-key', Official], ['@moonweaveai/cantilune-experimental-translator', Translator],
     ])
     const ctx = await boot('paid-translation-live', configPath, [], (host) => {
       const source: ModuleLoaderV2 = {

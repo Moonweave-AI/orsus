@@ -1,7 +1,7 @@
 /**
  * Pure intervention policy: interruption cost, calibrated acceptance, the deliver-digest-drop decision, and the
  * bounded threshold step. No clock, storage, or service is read here.
- * @module @moonweaveai/dsh-experimental-intervention/policy
+ * @module @moonweaveai/cantilune-experimental-intervention/policy
  */
 
 import type { Config } from './config.ts'

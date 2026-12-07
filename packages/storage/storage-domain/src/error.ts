@@ -1,6 +1,6 @@
 /**
  * Error vocabulary of the domain data form.
- * @module @moonweaveai/dsh-storage-domain/src/error
+ * @module @moonweaveai/cantilune-storage-domain/src/error
  */
 
 /** Discriminant codes carried by every {@link DomainError}. */

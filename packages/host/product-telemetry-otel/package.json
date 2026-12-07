@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-host-product-telemetry-otel",
+  "name": "@moonweaveai/cantilune-host-product-telemetry-otel",
   "description": "Explicit product usage events exported through OpenTelemetry HTTP logs",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -36,14 +36,14 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-otel": "workspace:*"
+    "@moonweaveai/cantilune-otel": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-otel": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*"
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-loader-smoke": "workspace:*",
+    "@moonweaveai/cantilune-otel": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*"
   }
 }

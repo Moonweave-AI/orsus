@@ -4,12 +4,12 @@
  * collected stdio, and one terminal-process primitive. Command defaulting,
  * shell semantics, deadlines, protocol framing, terminal readiness, and
  * presentation belong to consumers. The local implementation lives in
- * `@moonweaveai/dsh-subprocess-local`.
- * @module @moonweaveai/dsh-subprocess
+ * `@moonweaveai/cantilune-subprocess-local`.
+ * @module @moonweaveai/cantilune-subprocess
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { proxyEnvironmentForChild } from '@moonweaveai/dsh-http-proxy'
+import { proxyEnvironmentForChild } from '@moonweaveai/cantilune-http-proxy'
 import { DSH_ENV_PREFIX } from './types.ts'
 import type { SubprocessHandle, SubprocessSpawnSpec } from './types.ts'
 import type { SubprocessTerminalEnvironment, SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from './types.ts'
@@ -46,6 +46,9 @@ export type {
  */
 export const SENSITIVE_ENV_PATTERN = /KEY|PASSWORD|SECRET|TOKEN/i
 
+const CANTILUNE_ENV_PREFIX = 'CANTILUNE_'
+const PRESERVED_CANTILUNE_ENV = new Set(['CANTILUNE_BASE_URL', 'CANTILUNE_SEARCH_BASE_URL'])
+
 /**
  * The ambient parent environment minus credential-shaped names and minus all
  * `DSH_*` names — the canonical base every harness child starts from. `PATH`,
@@ -66,7 +69,13 @@ export const SENSITIVE_ENV_PATTERN = /KEY|PASSWORD|SECRET|TOKEN/i
 export function scrubbedParentEnv(): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !SENSITIVE_ENV_PATTERN.test(key) && !key.toUpperCase().startsWith(DSH_ENV_PREFIX)) env[key] = value
+    const upper = key.toUpperCase()
+    if (
+      value !== undefined
+      && !SENSITIVE_ENV_PATTERN.test(key)
+      && !upper.startsWith(DSH_ENV_PREFIX)
+      && (!upper.startsWith(CANTILUNE_ENV_PREFIX) || PRESERVED_CANTILUNE_ENV.has(upper))
+    ) env[key] = value
   }
   // A child Node ignores the inherited proxy variables unless the flag this adds is set, so an MCP
   // stdio server or subagent CLI would connect directly while its parent proxies. The same overlay

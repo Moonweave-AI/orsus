@@ -1,14 +1,14 @@
 /**
  * Scoped MCP resource providers and the shared model-facing resource tools.
  *
- * @module @moonweaveai/dsh-mcp-resources
+ * @module @moonweaveai/cantilune-mcp-resources
  */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import { createScope, NamedEntries, ScopedLayers, scopeOf, type ScopeKey, type ScopeLayer } from '@moonweaveai/dsh-scope'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import type { ToolExecution } from '@moonweaveai/dsh-tools'
-import type {} from '@moonweaveai/dsh-system-prompt'
+import { createScope, NamedEntries, ScopedLayers, scopeOf, type ScopeKey, type ScopeLayer } from '@moonweaveai/cantilune-scope'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import type { ToolExecution } from '@moonweaveai/cantilune-tools'
+import type {} from '@moonweaveai/cantilune-system-prompt'
 import { registerResourceTools } from './tools.ts'
 
 declare module '@moonweaveai/cordis' {

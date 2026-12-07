@@ -1,11 +1,11 @@
 /** Scoped logical-project and structured-project-plan native callbacks. @module dsh-cantilune-tools/projects */
 
-import type ProjectGraph from '@moonweaveai/dsh-project-graph'
-import type { ProjectGraphAccess } from '@moonweaveai/dsh-project-graph'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/dsh-space'
-import { projectResourceRef, structuredPlan } from '@moonweaveai/dsh-space/types'
-import type { ProjectOverview } from '@moonweaveai/dsh-space/types'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type ProjectGraph from '@moonweaveai/cantilune-project-graph'
+import type { ProjectGraphAccess } from '@moonweaveai/cantilune-project-graph'
+import SpaceRegistry, { SpaceStateError } from '@moonweaveai/cantilune-space'
+import { projectResourceRef, structuredPlan } from '@moonweaveai/cantilune-space/types'
+import type { ProjectOverview } from '@moonweaveai/cantilune-space/types'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { readProjectGraph } from './project-graph.ts'
 import type { CantiluneExecution } from './types.ts'
 

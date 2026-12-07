@@ -21,7 +21,7 @@ Residents therefore receive webhook content as untrusted input under the autonom
 ## Migration
 
 1. Remove `verified` from webhook rule options in Host code and configuration.
-2. Wrap authenticated human principals with `TriggerPrincipalId(...)` from `@moonweaveai/dsh-experimental-duty/types` when emitting `owner` or `chat` triggers.
+2. Wrap authenticated human principals with `TriggerPrincipalId(...)` from `@moonweaveai/cantilune-experimental-duty/types` when emitting `owner` or `chat` triggers.
 3. Ensure the Host mounts `spaceRegistry`, `resolveLocalSpaceOwner`, or `org` — or supply `isOwnerPrincipal` via `DutyServiceOptions` / `createDutyPlugin` — so owner-authored triggers verify active owner standing instead of failing closed to `untrusted`.
 4. Do not rely on webhook events reaching a resident as `verified` or `internal`; route actions that need owner authority through a verified owner trigger, and pass `authorResident` for peer-resident `chat` triggers that should receive up to `internal` trust.
 5. Confirm that `trust: untrusted` appears in the `[DUTY TRIGGER]` block of a webhook-triggered turn and `trust: verified` appears for a verified owner trigger.

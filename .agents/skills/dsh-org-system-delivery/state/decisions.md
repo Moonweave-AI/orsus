@@ -85,9 +85,9 @@ On 2026-11-14 the owner transferred sole write authority for organization delive
 
 ### space-peer-auth imports need a dependency classification
 
-- Evidence: `pnpm run verify-package-dependencies` on org/integration reports three unclassified Host imports in `packages/experimental/space-peer-auth/src/index.ts`: `MAX_CLOCK_DELAY_MS` and `systemClock` from `@moonweaveai/dsh-util-time`, and `resolvePeerLogin` from `@moonweaveai/dsh-space`.
+- Evidence: `pnpm run verify-package-dependencies` on org/integration reports three unclassified Host imports in `packages/experimental/space-peer-auth/src/index.ts`: `MAX_CLOCK_DELAY_MS` and `systemClock` from `@moonweaveai/cantilune-util-time`, and `resolvePeerLogin` from `@moonweaveai/cantilune-space`.
 - Why it waits: the list in `scripts/package-dependency-policy.ts` says every addition needs explicit human review.
-- Recommended answer: add `MAX_CLOCK_DELAY_MS` and `systemClock` to the safe list (a constant and a stateless clock), and decide `resolvePeerLogin` after reading whether it needs the shared Space instance; if it does, classify it as peer-required and declare `@moonweaveai/dsh-space` as a peer.
+- Recommended answer: add `MAX_CLOCK_DELAY_MS` and `systemClock` to the safe list (a constant and a stateless clock), and decide `resolvePeerLogin` after reading whether it needs the shared Space instance; if it does, classify it as peer-required and declare `@moonweaveai/cantilune-space` as a peer.
 - Effect while open: `verify-package-dependencies` stays red on every branch; `doc-sync` is unaffected.
 
 ### P3-Q1: gate G3 needs the trial result and a model-backed drill

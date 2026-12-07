@@ -1,13 +1,13 @@
 /**
  * Host RPC namespace `workspace`: the one Remote contract for entity queries, actions, undo, activity, and the change
  * stream. Every call takes its actor from the authenticated transport Peer; no request field names who acts.
- * @module @moonweaveai/dsh-experimental-workspace-domain/controller
+ * @module @moonweaveai/cantilune-experimental-workspace-domain/controller
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
-import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/cantilune-space'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/cantilune-typert-protocol'
+import type { VerifiedSpaceMember } from '@moonweaveai/cantilune-experimental-space-peer-auth'
 import { WorkspaceKindUnknown } from './errors.ts'
 import type {
   ActivityFilter, ActivityPage, ActResult, BacklinkEntry, EntityPatch, EntityPage, WorkspaceActor, WorkspaceActRequest,
@@ -24,7 +24,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a verified Space member Peer. */
     'workspace/unauthenticated': {

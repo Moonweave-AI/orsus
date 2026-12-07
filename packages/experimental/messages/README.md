@@ -3,7 +3,7 @@ description: "Experimental local message stream for authorized archives, durable
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-messages
+# @moonweaveai/cantilune-experimental-messages
 
 English | [中文](README.zh.md)
 
@@ -21,7 +21,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `@moonweaveai/dsh-experimental-messages` only in a profile that should see message tools. Set `home` to an absolute private directory, `accountIds` to authorized accounts, and `native` to the verified executable and lifecycle limits described in the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.md). An empty `conversationIds` list allows every conversation in those accounts. Set `runtimeEnabled: true` to allow queries. Persistent storage never opens a plaintext database. Unavailable native startup leaves settings active and queries visibly unavailable; the configured supervisor retries independently of browser connections.
+Mount `@moonweaveai/cantilune-experimental-messages` only in a profile that should see message tools. Set `home` to an absolute private directory, `accountIds` to authorized accounts, and `native` to the verified executable and lifecycle limits described in the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/native-message-runtime/guide.md). An empty `conversationIds` list allows every conversation in those accounts. Set `runtimeEnabled: true` to allow queries. Persistent storage never opens a plaintext database. Unavailable native startup leaves settings active and queries visibly unavailable; the configured supervisor retries independently of browser connections.
 
 For WeChat article feeds, `wechatArticleSourceId` selects one configured source without disabling other captures. The selected source must exist, be enabled and belong to `accountIds`; a paused selection is unavailable and never falls back to another account. When the selector is absent, exactly one eligible source is required.
 

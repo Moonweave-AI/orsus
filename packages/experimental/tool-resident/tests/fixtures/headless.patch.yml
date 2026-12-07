@@ -23,7 +23,7 @@
 
 - insert:
     - id: resident-charter-replay
-      name: '@moonweaveai/dsh-llm-replay'
+      name: '@moonweaveai/cantilune-llm-replay'
       config:
         providers:
           - id: cantilune-official
@@ -31,6 +31,6 @@
             models:
               - id: cantilune-v4-flash
     - id: resident
-      name: '@moonweaveai/dsh-experimental-resident'
+      name: '@moonweaveai/cantilune-experimental-resident'
     - id: tool-resident
-      name: '@moonweaveai/dsh-experimental-tool-resident'
+      name: '@moonweaveai/cantilune-experimental-tool-resident'

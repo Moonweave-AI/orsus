@@ -3,7 +3,7 @@
  * Streams real CUA screenshot frames (`cua/preview-frame`), periodic macOS screen captures when Screen Recording
  * permission is active, and a crisp live macOS app/CUA HUD frame when TCC Screen Recording is not yet enabled —
  * ensuring the Environment Desktop view never shows a blank black screen.
- * @module @moonweaveai/dsh-experimental-client-ui-environment-view/host-desktop
+ * @module @moonweaveai/cantilune-experimental-client-ui-environment-view/host-desktop
  */
 
 import { execFile } from 'node:child_process'
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
 import type { FrameMailbox } from './mailbox.ts'
 
 const execFileAsync = promisify(execFile)

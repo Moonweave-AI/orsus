@@ -1,8 +1,8 @@
 /** Fire-and-forget webhook rule registry and Workspace-backed Session runtime. */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { errorChain } from '@moonweaveai/dsh-llm'
-import { deepFreeze, snapshotJsonValue } from '@moonweaveai/dsh-util-values'
+import { errorChain } from '@moonweaveai/cantilune-llm'
+import { deepFreeze, snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
 import type { WebhookRuleId } from './brand.ts'
 import { createWebhookSession } from './session.ts'
 import type { VerifiedWebhookDelivery, WebhookRule, WebhookSessionRequest } from './types.ts'

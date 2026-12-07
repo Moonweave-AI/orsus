@@ -25,9 +25,11 @@ class CantiluneHarnessConfig:
     max_tokens: int | None = None
     cwd: str | None = None
     runtime_cwd: str | None = None
+    cantilune_bin: str | None = None
     dsh_bin: str | None = None
     profile: str = "sdk"
     patches: tuple[str, ...] = ()
+    cantilune_home: str | None = None
     dsh_home: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     initialize_timeout_seconds: float = 30.0
@@ -75,9 +77,11 @@ class CantiluneHarness:
 
         self._client = HarnessClient(
             HarnessConfig(
+                cantilune_bin=self.config.cantilune_bin,
                 dsh_bin=self.config.dsh_bin,
                 profile=self.config.profile,
                 patches=self.config.patches,
+                cantilune_home=self.config.cantilune_home,
                 dsh_home=self.config.dsh_home,
                 cwd=runtime_cwd,
                 env=env,

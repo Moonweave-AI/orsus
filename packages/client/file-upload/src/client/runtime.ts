@@ -1,10 +1,10 @@
 /** Background browser upload implementation for Blob and byte-stream bodies. */
 
 import { Service, type Context } from '@moonweaveai/cordis'
-import { bytesToBase64 } from '@moonweaveai/dsh-util-crypto'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { bytesToBase64 } from '@moonweaveai/cantilune-util-crypto'
+import { RemoteError } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
 import type {
   ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue,

@@ -1,7 +1,7 @@
 /** Native V4 developer-message and deferred-tool-schema validation. */
 
-import { SessionFormatError, isSessionFormatJsonObject, sessionFormatCount } from '@moonweaveai/dsh-session-format'
-import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/dsh-session-format'
+import { SessionFormatError, isSessionFormatJsonObject, sessionFormatCount } from '@moonweaveai/cantilune-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '@moonweaveai/cantilune-session-format'
 
 function assertToolChange(block: unknown, developer: boolean): void {
   if (!isSessionFormatJsonObject(block) || (block['type'] !== 'tool-addition' && block['type'] !== 'tool-removal')) return

@@ -1,7 +1,7 @@
 /** REAL composition: the plugin is loaded through the Loader from a cordis.yml, not by `ctx.plugin`. */
 
 import { describe, expect, it } from 'vitest'
-import { createMcpToolDefinition } from '@moonweaveai/dsh-mcp-client'
+import { createMcpToolDefinition } from '@moonweaveai/cantilune-mcp-client'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as Taint from '../src/index.ts'
 import { bootHost, observations, prompt, taintFiber } from './support/harness.ts'

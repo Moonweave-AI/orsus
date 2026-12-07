@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-sdk-client",
+  "name": "@moonweaveai/cantilune-sdk-client",
   "description": "TypeScript client SDK for driving a Cantilune runtime subprocess over stdio JSON-RPC: the CantiluneHarness high-level turns API and the lower-level HarnessClient",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,21 +26,21 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh": "workspace:*",
-    "@moonweaveai/dsh-client-connection": "workspace:*"
+    "@moonweaveai/cantilune": "workspace:*",
+    "@moonweaveai/cantilune-client-connection": "workspace:*"
   },
   "peerDependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-sdk-protocol": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-sdk-protocol": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-sdk-protocol": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-sdk-protocol": "workspace:*",
+    "@moonweaveai/cantilune-session": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-experimental-translator": "workspace:*",
-    "@moonweaveai/dsh-api-space-controller": "workspace:*"
+    "@moonweaveai/cantilune-experimental-translator": "workspace:*",
+    "@moonweaveai/cantilune-api-space-controller": "workspace:*"
   }
 }

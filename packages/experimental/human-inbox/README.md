@@ -3,7 +3,7 @@ description: "Human inbox for resident agents: items with evidence, human decisi
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-human-inbox
+# @moonweaveai/cantilune-experimental-human-inbox
 
 English | [中文](README.zh.md)
 
@@ -31,7 +31,7 @@ Choose it when a resident's action needs a human decision (an approval, a draft 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-human-inbox'
+- name: '@moonweaveai/cantilune-experimental-human-inbox'
   config:
     approvalTtlMinutes: 1440
     fallbackApprovers:
@@ -138,14 +138,14 @@ Two listeners with `prepend: true` mirror requests that ordinary Sessions answer
 <a id="mcp-task-input"></a>
 ### MCP task input
 
-A listener on the `'mcp/task-input'` waterfall of `@moonweaveai/dsh-mcp-client` claims a mid-task input request that an unattended activation of an MCP task raises (the MCP client asks in the foreground turn through `ctx.userQuestions` instead and never dispatches it). The request becomes an open `question` item with `mirrored: true`, the request's questions, the trigger `mcp-task-input:<server>:<taskId>:<inputKey>`, and `expiresAt` set to the request's task deadline (the task's TTL or maximum duration). It goes to the same recipients as a Session mirror: the organization's sole owner for an ordinary Session, or the resident's charter humans plus the fallback and organization approvers for a resident, with the resident as author. `answerQuestion` delivers the human's answer to the waiting MCP task, which submits it with `tasks/update` and continues; the Host's bridge is not used. At or after the deadline, `answerQuestion` refuses the answer as expired even if the sweep has yet to run. Expiring the item declines the input with its reason, and a task that ends first expires the item. A request without an asking Session, without recipients, or whose item the inbox refuses is delegated with `next()`; the MCP client then declines it with a logged `MCP_TASK_INPUT_DECLINED` reason. The package needs `@moonweaveai/dsh-mcp-client` only for the event types; nothing loads it.
+A listener on the `'mcp/task-input'` waterfall of `@moonweaveai/cantilune-mcp-client` claims a mid-task input request that an unattended activation of an MCP task raises (the MCP client asks in the foreground turn through `ctx.userQuestions` instead and never dispatches it). The request becomes an open `question` item with `mirrored: true`, the request's questions, the trigger `mcp-task-input:<server>:<taskId>:<inputKey>`, and `expiresAt` set to the request's task deadline (the task's TTL or maximum duration). It goes to the same recipients as a Session mirror: the organization's sole owner for an ordinary Session, or the resident's charter humans plus the fallback and organization approvers for a resident, with the resident as author. `answerQuestion` delivers the human's answer to the waiting MCP task, which submits it with `tasks/update` and continues; the Host's bridge is not used. At or after the deadline, `answerQuestion` refuses the answer as expired even if the sweep has yet to run. Expiring the item declines the input with its reason, and a task that ends first expires the item. A request without an asking Session, without recipients, or whose item the inbox refuses is delegated with `next()`; the MCP client then declines it with a logged `MCP_TASK_INPUT_DECLINED` reason. The package needs `@moonweaveai/cantilune-mcp-client` only for the event types; nothing loads it.
 
 <a id="further-exploration"></a>
 ## Further Exploration
 
 - [`resident`](../resident/README.md) provides the residents and charter escalation that route approvals.
 - [`duty`](../duty/README.md) admits the work whose actions end up here.
-- [`@moonweaveai/dsh-user-approval`](../../interaction/user-approval/README.md) owns the `approval/request` waterfall.
+- [`@moonweaveai/cantilune-user-approval`](../../interaction/user-approval/README.md) owns the `approval/request` waterfall.
 
 <a id="model-experience"></a>
 ## Model Experience

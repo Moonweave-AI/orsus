@@ -1,8 +1,8 @@
 /** Saved activity views use the Space owner's authorization and timeline. */
 
 import type { ReactNode } from 'react'
-import type { PropsLocale, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
+import type { PropsLocale, PropsRenderSlots } from '@moonweaveai/cantilune-client-ui-slots'
+import type { SpaceViewOwnerProps } from '@moonweaveai/cantilune-client-ui-space/client'
 import type { ACTIVITY_NS } from './locales.ts'
 import { activitySettings } from './model.ts'
 

@@ -1,10 +1,10 @@
 /**
  * Loader for the algorithms pack's bundled Agent Skills files (`skills/*\/SKILL.md`).
- * @module @moonweaveai/dsh-experimental-pack-algorithms/skills
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
 import { AlgorithmsPackError } from './errors.ts'
 
 /** Canonical skill names shipped by the algorithms pack. */

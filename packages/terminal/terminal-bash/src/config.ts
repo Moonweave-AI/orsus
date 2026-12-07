@@ -1,7 +1,7 @@
 /** Validated configuration for the local PTY backend. */
 
 import z from '@moonweaveai/schemastery'
-import { resolvePwshPath } from '@moonweaveai/dsh-pwsh-local'
+import { resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local'
 
 /** One supported interactive shell dialect. */
 export type ShellDialect = 'bash' | 'pwsh'

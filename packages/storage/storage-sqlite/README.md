@@ -3,7 +3,7 @@ description: "SQLite storage backend for hosts and maintainers choosing, configu
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-storage-sqlite
+# @moonweaveai/cantilune-storage-sqlite
 
 English | [中文](README.zh.md)
 
@@ -36,11 +36,11 @@ Choose it when writes are frequent and point-sized — each key maps to exactly 
 Two fields: the database path and the journal mode. `:memory:` opens an in-process database whose contents disappear with the process.
 
 ```yaml
-- name: '@moonweaveai/dsh-storage'
-- name: '@moonweaveai/dsh-storage-sqlite'
+- name: '@moonweaveai/cantilune-storage'
+- name: '@moonweaveai/cantilune-storage-sqlite'
   config:
     path: /var/lib/dsh/data.db
-- name: '@moonweaveai/dsh-storage-domain'
+- name: '@moonweaveai/cantilune-storage-domain'
   config:
     backend: sqlite
 ```

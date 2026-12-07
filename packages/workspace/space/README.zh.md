@@ -3,7 +3,7 @@ description: "存储页面、修订、评论和 AI 成员的产品空间账本�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-space
+# @moonweaveai/cantilune-space
 
 [English](README.md) | 中文
 
@@ -205,7 +205,7 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `@moonweaveai/dsh-api-space-controller` 间接提供。
+通过 `@moonweaveai/cantilune-api-space-controller` 间接提供。
 
 #### KV 缓存影响
 

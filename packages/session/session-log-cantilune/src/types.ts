@@ -1,7 +1,7 @@
 /** Wire types for lossless incremental Cantilune session-log upload. */
 
-import type { SessionEvent, SurfaceEventType } from '@moonweaveai/dsh-session'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { SessionEvent, SurfaceEventType } from '@moonweaveai/cantilune-session'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Session header fields serialized as raw JSON primitives on the external request wire. */
 export interface CantiluneSessionLogWireHeader {
@@ -69,22 +69,22 @@ export interface CantiluneSessionLogExtension {
   readonly events: readonly CantiluneSessionLogWireEvent[]
 }
 
-declare module '@moonweaveai/dsh-cantilune-llm-api-extensions/types' {
+declare module '@moonweaveai/cantilune-cantilune-llm-api-extensions/types' {
   interface CantiluneLlmApiExtensionMap {
     dsh_session_log: CantiluneSessionLogExtension
   }
 }
 
-declare module '@moonweaveai/dsh-session/types' {
+declare module '@moonweaveai/cantilune-session/types' {
   interface SessionEventMap {
     /** Records that the configured endpoint accepted one delivery through `throughSeq`. */
     'session-log-cantilune/delivery-accepted': {
       /** Session identity the accepted delivery carried; inherited fork markers retain the parent's id. */
-      sessionId: import('@moonweaveai/dsh-session/types').SessionId
+      sessionId: import('@moonweaveai/cantilune-session/types').SessionId
       /** Accepted Session format generation; absence identifies version 0. */
       sessionFormatVersion?: number
       /** Last canonical event included in the accepted request. */
-      throughSeq: import('@moonweaveai/dsh-session/types').SessionSeq
+      throughSeq: import('@moonweaveai/cantilune-session/types').SessionSeq
     }
     /** Retains the released delivery marker identifier for historical reads and watermark recovery. */
     'session-log-deepseek/delivery-accepted': SessionEventMap['session-log-cantilune/delivery-accepted']

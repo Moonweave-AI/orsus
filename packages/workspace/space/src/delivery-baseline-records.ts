@@ -1,6 +1,6 @@
 /** Immutable delivery evidence and separately selected candidate and accepted versions. */
 import { z } from 'zod'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 import { TaskEvidenceCandidateId } from './task-candidate.ts'
 
 /** Identity of one exact project delivery evidence version. */

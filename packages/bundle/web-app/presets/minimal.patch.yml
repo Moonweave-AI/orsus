@@ -1,21 +1,21 @@
-# Agent preset minimal: one `@moonweaveai/dsh-agent-preset` declaration inserted
+# Agent preset minimal: one `@moonweaveai/cantilune-agent-preset` declaration inserted
 # after the web patch. Edits saved from the Web editor override this row's
 # `config.plugins` by id from the profile patch.
 - insert:
     - id: preset-minimal
-      name: '@moonweaveai/dsh-agent-preset'
+      name: '@moonweaveai/cantilune-agent-preset'
       config:
         id: minimal
         order: 3
         plugins:
           - id: persona
-            name: '@moonweaveai/dsh-persona'
+            name: '@moonweaveai/cantilune-persona'
             config:
               prefix: You are a helpful software engineer assistant.
               complete: true
               includeRuntimeContext: false
           - id: tool-fs
-            name: '@moonweaveai/dsh-tool-fs'
+            name: '@moonweaveai/cantilune-tool-fs'
             config:
               read: false
               readImage: true
@@ -28,9 +28,9 @@
               compaction: true
             config:
               - id: compaction-basic
-                name: '@moonweaveai/dsh-compaction-basic'
+                name: '@moonweaveai/cantilune-compaction-basic'
               - id: command-compact
-                name: '@moonweaveai/dsh-command-compact'
+                name: '@moonweaveai/cantilune-command-compact'
           - id: persistent-shell
             name: cordis:group
             group: true
@@ -38,14 +38,14 @@
               terminals: true
             config:
               - id: pty
-                name: '@moonweaveai/dsh-terminal'
+                name: '@moonweaveai/cantilune-terminal'
               - id: terminal-bash
-                name: '@moonweaveai/dsh-terminal-bash'
+                name: '@moonweaveai/cantilune-terminal-bash'
                 disabled: !!js process.platform === 'win32'
                 config:
                   timeoutMs: 300000
               - id: persistent-bash
-                name: '@moonweaveai/dsh-tool-bash-persistent'
+                name: '@moonweaveai/cantilune-tool-bash-persistent'
                 disabled: !!js process.platform === 'win32'
                 config:
                   timeoutMs: 300000
@@ -58,13 +58,13 @@
                     * Please avoid commands that may produce a very large amount of output.
                     * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
               - id: terminal-pwsh
-                name: '@moonweaveai/dsh-terminal-bash'
+                name: '@moonweaveai/cantilune-terminal-bash'
                 disabled: !!js process.platform !== 'win32'
                 config:
                   shellDialect: pwsh
                   timeoutMs: 300000
               - id: persistent-pwsh
-                name: '@moonweaveai/dsh-tool-pwsh-persistent'
+                name: '@moonweaveai/cantilune-tool-pwsh-persistent'
                 disabled: !!js process.platform !== 'win32'
                 config:
                   timeoutMs: 300000

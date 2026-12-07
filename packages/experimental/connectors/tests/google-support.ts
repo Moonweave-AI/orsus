@@ -1,7 +1,7 @@
 /** Google test world: signing keys, a Google-shaped loopback server, and the account under test. */
 
 import { generateKeyPairSync, sign, type JsonWebKey, type KeyObject } from 'node:crypto'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { createGoogleAccount, resolveGoogleConfig, type ConfigInput as GoogleConfigInput } from '../src/google.ts'
 import { credentialReader } from '../src/credential.ts'
 import type { ConnectorAccount } from '../src/index.ts'

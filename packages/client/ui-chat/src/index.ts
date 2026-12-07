@@ -1,5 +1,5 @@
 /** Host registration for browser Chat preferences. */
-import type {} from '@moonweaveai/dsh-settings'
+import type {} from '@moonweaveai/cantilune-settings'
 
 import type { Volatile, Context } from '@moonweaveai/cordis'
 import type { ChatSettings, CollapseTiming, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'

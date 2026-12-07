@@ -3,7 +3,7 @@ description: "聊天频道、常驻智能体聊天投递、总线投影，以及
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-space-chat
+# @moonweaveai/cantilune-experimental-space-chat
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-space-chat'
+- name: '@moonweaveai/cantilune-experimental-space-chat'
 ```
 
 此包没有配置字段。

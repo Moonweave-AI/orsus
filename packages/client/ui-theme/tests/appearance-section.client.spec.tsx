@@ -2,7 +2,7 @@
 /** Appearance page: mode and slot pickers, preset gallery, theme actions, typography, density, shape, motion, and reset. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AppearanceSection, type AppearanceEffects } from '../src/client/AppearanceSection.tsx'

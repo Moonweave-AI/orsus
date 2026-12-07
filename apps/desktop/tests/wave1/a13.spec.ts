@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { feeds } from '../../src/feed-sources/wave1/a13.ts'
 
 const clip = {

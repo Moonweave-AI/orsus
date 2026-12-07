@@ -3,7 +3,7 @@ description: "Web 客户端的文件页：编辑器分组、标签页、文件�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-files
+# @moonweaveai/cantilune-experimental-client-ui-files
 
 [English](README.md) | 中文
 

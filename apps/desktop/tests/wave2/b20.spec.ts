@@ -1,7 +1,7 @@
 import { feedPageFixture } from '../feed-page-fixture.ts'
 import { describe, expect, it, vi } from 'vitest'
 import type { IPage } from '@jackwener/opencli/types'
-import type { FeedFlow } from '@moonweaveai/dsh-feed-collector/types'
+import type { FeedFlow } from '@moonweaveai/cantilune-feed-collector/types'
 import { feeds } from '../../src/feed-sources/wave2/b20.ts'
 
 function local(sourceName: string, flow: FeedFlow) {

@@ -1,11 +1,11 @@
 /**
  * Branded identifiers, lifecycle constants, and syntax checks shared by the service,
  * the durable schemas, and providers. Pure type vocabulary lives in `./types.ts`.
- * @module @moonweaveai/dsh-experimental-environment/ids
+ * @module @moonweaveai/cantilune-experimental-environment/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one persistent or ephemeral environment record. */
 export type EnvironmentId = Branded<'EnvironmentId'>

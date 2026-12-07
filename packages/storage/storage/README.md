@@ -3,7 +3,7 @@ description: "Storage hub (ctx.storage) for compositions and maintainers choosin
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-storage
+# @moonweaveai/cantilune-storage
 
 English | [中文](README.zh.md)
 
@@ -34,11 +34,11 @@ Mount the hub whenever any package in the composition persists data that is not 
 ### A minimal composition
 
 ```yaml
-- name: '@moonweaveai/dsh-storage'
-- name: '@moonweaveai/dsh-storage-json'
+- name: '@moonweaveai/cantilune-storage'
+- name: '@moonweaveai/cantilune-storage-json'
   config:
     root: /var/lib/dsh/data
-- name: '@moonweaveai/dsh-storage-domain'
+- name: '@moonweaveai/cantilune-storage-domain'
   config:
     backend: json
 ```

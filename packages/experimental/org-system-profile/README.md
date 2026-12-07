@@ -3,7 +3,7 @@ description: "Experimental bundle that mounts the organization system on a Web o
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-experimental-org-system-profile
+# @moonweaveai/cantilune-experimental-org-system-profile
 
 English | [中文](README.zh.md)
 
@@ -31,10 +31,10 @@ The automation rule creator uses a dedicated persona to draft the event, conditi
 
 ### Install into a profile
 
-Remove `@moonweaveai/dsh-experimental-org-profile` first when the profile has it: this bundle repeats its rows, so the row ids collide. Then add the bundle to an initialized Web or Desktop profile and start it:
+Remove `@moonweaveai/cantilune-experimental-org-profile` first when the profile has it: this bundle repeats its rows, so the row ids collide. Then add the bundle to an initialized Web or Desktop profile and start it:
 
 ```sh
-dsh plugin --profile web add @moonweaveai/dsh-experimental-org-system-profile
+dsh plugin --profile web add @moonweaveai/cantilune-experimental-org-system-profile
 dsh --profile web
 ```
 
@@ -44,7 +44,7 @@ Use `--profile desktop` for the desktop profile. From a source checkout, run `pn
 dsh plugin --profile web add link:/absolute/path/to/cantilune/packages/experimental/org-system-profile
 ```
 
-The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-web-app`, which supply storage, Space, Connection, the agent preset registry, and the Web client. `dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-system-profile` removes the layer.
+The profile must already contain `@moonweaveai/cantilune-base` and `@moonweaveai/cantilune-web-app`, which supply storage, Space, Connection, the agent preset registry, and the Web client. `dsh plugin --profile web remove @moonweaveai/cantilune-experimental-org-system-profile` removes the layer.
 
 ### Environment settings
 

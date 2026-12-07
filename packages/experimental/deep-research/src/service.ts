@@ -3,7 +3,7 @@
  * web and scholarly search, multi-channel source reading, evidence-backed claim extraction,
  * independent-source verification, explicit contradiction marking, citation verification,
  * and structured cited report generation.
- * @module @moonweaveai/dsh-experimental-deep-research/service
+ * @module @moonweaveai/cantilune-experimental-deep-research/service
  */
 
 import { randomUUID } from 'node:crypto'
@@ -15,10 +15,10 @@ import {
   type LinkRelation,
   type SourceId,
   type SourceKind,
-} from '@moonweaveai/dsh-experimental-evidence'
-import type { ScholarPaper } from '@moonweaveai/dsh-experimental-scholar'
-import type { VerifierService } from '@moonweaveai/dsh-experimental-verify'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-evidence'
+import type { ScholarPaper } from '@moonweaveai/cantilune-experimental-scholar'
+import type { VerifierService } from '@moonweaveai/cantilune-experimental-verify'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import {
   CITATION_VERIFIER_KIND,
   verifyCitationsDirect,

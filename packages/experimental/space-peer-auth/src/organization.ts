@@ -3,7 +3,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { isLoopbackOnlyHost } from './local-owner.ts'
 import type { VerifiedSpaceMember } from './index.ts'
-import { defineDomain, domainTable, type Domain } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type Domain } from '@moonweaveai/cantilune-storage-domain'
 import { z } from 'zod'
 
 /** Config value that opts into persistent binding to the local profile's first unambiguous Space. */

@@ -3,7 +3,7 @@ kind: package-bundle
 description: 可选的消息运行时与浏览器配置 profile 层。
 ---
 
-# @moonweaveai/dsh-experimental-messages-profile
+# @moonweaveai/cantilune-experimental-messages-profile
 
 [English](README.md) | 中文
 

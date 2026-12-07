@@ -15,18 +15,18 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import SubagentRuntime from '@moonweaveai/dsh-subagent'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import type { Agent, AgentOptions } from '@moonweaveai/dsh-agent'
+import SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import type { Agent, AgentOptions } from '@moonweaveai/cantilune-agent'
 import {
   CantiluneHarness,
   HarnessClient,
   SdkProtocolError,
-} from '@moonweaveai/dsh-sdk-client'
+} from '@moonweaveai/cantilune-sdk-client'
 import { createProcessCantiluneHarness } from '../../../sdk/client/src/api.ts'
 import type { RuntimeProcessOptions } from '../../../sdk/client/src/launch.ts'
-import type { CantiluneHarnessOptions } from '@moonweaveai/dsh-sdk-client'
-import { ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import type { CantiluneHarnessOptions } from '@moonweaveai/cantilune-sdk-client'
+import { ReasoningEffortId } from '@moonweaveai/cantilune-llm'
 import * as sdk from '../src/index.ts'
 import {
   DEFAULT_DISPOSE_EOF_GRACE_MS,
@@ -157,7 +157,7 @@ describe('sdkChildOutcome', () => {
 describe('dsh-subagent-dsh-sdk provider', () => {
   it('constructs the production dsh-backed harness lazily', async () => {
     const harness = defaultCreateHarness({})
-    expect(harness).toBeInstanceOf((await import('@moonweaveai/dsh-sdk-client')).CantiluneHarness)
+    expect(harness).toBeInstanceOf((await import('@moonweaveai/cantilune-sdk-client')).CantiluneHarness)
     await harness.close()
   })
 

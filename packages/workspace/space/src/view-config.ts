@@ -1,11 +1,11 @@
 /**
  * Saved view kinds, their typed configuration, and the registry that validates them.
  * The built-in kinds validate here; other packages add kinds through {@link ViewKindRegistry.register}.
- * @module @moonweaveai/dsh-space/src/view-config
+ * @module @moonweaveai/cantilune-space/src/view-config
  */
 
 import { z } from 'zod'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** Property definition id of the database, or a `$`-prefixed system field such as `$status`. */
 export type PropertyRef = string

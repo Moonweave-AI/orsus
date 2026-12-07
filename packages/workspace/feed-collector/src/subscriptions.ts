@@ -1,7 +1,7 @@
 /** Durable feed subscriptions and their last successful snapshots. */
 import { z } from 'zod'
-import { brandString } from '@moonweaveai/dsh-brand'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/cantilune-storage-domain'
 import type { FeedReadResult, FeedSourceId, FeedSubscription, FeedSubscriptionRequest } from './types.ts'
 export type { FeedSubscription, FeedSubscriptionRequest } from './types.ts'
 

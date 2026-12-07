@@ -1,6 +1,6 @@
 /** Environment section of the Agents settings: per-agent binding mode and a details dialog for the request. */
 import { useState, type ReactNode } from 'react'
-import { Dialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { Dialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { AutonomyRow, SettingsModel } from './settings-controller.ts'
 import type { EnvironmentMode, EnvironmentPosture, EnvironmentSection } from './types.ts'

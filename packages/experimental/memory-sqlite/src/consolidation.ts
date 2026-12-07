@@ -1,7 +1,7 @@
 /** Conservative alias discovery and structured valid-time conflict resolution inside the caller's transaction. */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { FactId, TRUST_LEVELS, isTrustAtLeast, type ResidentId, type Trust } from '@moonweaveai/dsh-experimental-memory'
+import { FactId, TRUST_LEVELS, isTrustAtLeast, type ResidentId, type Trust } from '@moonweaveai/cantilune-experimental-memory'
 import { entityKey } from './search.ts'
 
 function normalized(text: string): string {

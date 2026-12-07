@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-experimental-client-ui-files",
+  "name": "@moonweaveai/cantilune-experimental-client-ui-files",
   "description": "Web Files page: editor groups, tabs, folder views, quick open, search, drafts, and a sidebar file tree over the workspace file entities",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -26,18 +26,18 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
-  "dsh": {
+  "cantilune": {
     "client": {
       "inject": [
-        "@moonweaveai/dsh-api-remotes",
-        "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-entity-surface",
-        "@moonweaveai/dsh-client-ui-layout",
-        "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-primitives",
-        "@moonweaveai/dsh-client-ui-sidebar",
-        "@moonweaveai/dsh-client-ui-space",
-        "@moonweaveai/dsh-experimental-client-workspace-store"
+        "@moonweaveai/cantilune-api-remotes",
+        "@moonweaveai/cantilune-client-locale",
+        "@moonweaveai/cantilune-client-ui-entity-surface",
+        "@moonweaveai/cantilune-client-ui-layout",
+        "@moonweaveai/cantilune-client-ui-renderer",
+        "@moonweaveai/cantilune-client-ui-primitives",
+        "@moonweaveai/cantilune-client-ui-sidebar",
+        "@moonweaveai/cantilune-client-ui-space",
+        "@moonweaveai/cantilune-experimental-client-workspace-store"
       ],
       "platform": "web"
     }
@@ -52,21 +52,21 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-api-remotes": "workspace:*",
-    "@moonweaveai/dsh-client-locale": "workspace:*",
-    "@moonweaveai/dsh-client-store": "workspace:*",
-    "@moonweaveai/dsh-client-test-runtime": "workspace:*",
-    "@moonweaveai/dsh-client-ui-entity-surface": "workspace:*",
-    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
-    "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
-    "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
-    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
-    "@moonweaveai/dsh-client-ui-slots": "workspace:*",
-    "@moonweaveai/dsh-client-ui-space": "workspace:*",
-    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
-    "@moonweaveai/dsh-experimental-client-workspace-store": "workspace:*",
-    "@moonweaveai/dsh-experimental-workspace-domain": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-api-remotes": "workspace:*",
+    "@moonweaveai/cantilune-client-locale": "workspace:*",
+    "@moonweaveai/cantilune-client-store": "workspace:*",
+    "@moonweaveai/cantilune-client-test-runtime": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-entity-surface": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-layout": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-primitives": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-renderer": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-slots": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-space": "workspace:*",
+    "@moonweaveai/cantilune-client-ui-workspace": "workspace:*",
+    "@moonweaveai/cantilune-experimental-client-workspace-store": "workspace:*",
+    "@moonweaveai/cantilune-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",
     "react": "^18.2.0",

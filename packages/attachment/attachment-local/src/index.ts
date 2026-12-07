@@ -1,9 +1,9 @@
-/** Local durable attachment backend rooted below `DSH_HOME`. @module @moonweaveai/dsh-attachment-local */
+/** Local durable attachment backend rooted below `DSH_HOME`. @module @moonweaveai/cantilune-attachment-local */
 
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { AttachmentStore } from '@moonweaveai/dsh-attachment'
+import { AttachmentStore } from '@moonweaveai/cantilune-attachment'
 import type {
   FileAttachmentRef,
   ImageAttachmentLimits,
@@ -14,8 +14,8 @@ import type {
   SaveFileStreamAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import { dshCachePath, resolveDshHome } from '@moonweaveai/dsh-home-paths'
+} from '@moonweaveai/cantilune-attachment'
+import { dshCachePath, resolveDshHome } from '@moonweaveai/cantilune-home-paths'
 import type { NormalizationPolicy } from './normalization.ts'
 import { CompressionLimiter, compressionFailure } from './compression-limiter.ts'
 import { commitPreparedImageFile, normalizedImagePath, prepareImageFile, readImageFile, validateImageFile } from './store.ts'

@@ -3,7 +3,7 @@ kind: package-reference
 description: Web 和 Desktop 共用的消息插件配置控件。
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-messages
+# @moonweaveai/cantilune-experimental-client-ui-messages
 
 [English](README.md) | 中文
 
@@ -21,7 +21,7 @@ description: Web 和 Desktop 共用的消息插件配置控件。
 <a id="composition"></a>
 ## 组合
 
-可选的[消息 bundle](../messages-profile/README.zh.md) 将此插件与 `@moonweaveai/dsh-experimental-messages` 一同挂载，后者的组件 id 为 `messages`。页面在 `plugins.row.config` 中为 `@moonweaveai/dsh-experimental-messages-profile#messages` 注册。此浏览器插件卸载时撤回页面。两个插件都不加入已发布的默认组合。
+可选的[消息 bundle](../messages-profile/README.zh.md) 将此插件与 `@moonweaveai/cantilune-experimental-messages` 一同挂载，后者的组件 id 为 `messages`。页面在 `plugins.row.config` 中为 `@moonweaveai/cantilune-experimental-messages-profile#messages` 注册。此浏览器插件卸载时撤回页面。两个插件都不加入已发布的默认组合。
 
 <a id="editing"></a>
 ## 编辑

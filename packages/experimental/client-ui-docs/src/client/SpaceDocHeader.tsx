@@ -2,12 +2,12 @@
  * Shared Notion-grade Space document chrome for pages, databases, and folders: cover banner, hover action strip
  * (Add icon / Add cover), interactive 3-tab icon picker (Emoji / Colored Lucide Icons / Upload), inline-editable
  * title, and full-width PageFrame.
- * @module @moonweaveai/dsh-experimental-client-ui-docs/SpaceDocHeader
+ * @module @moonweaveai/cantilune-experimental-client-ui-docs/SpaceDocHeader
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ImagePlus, SmilePlus } from 'lucide-react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { DocsController } from './controller.ts'
 import { DocIconPicker } from './DocIconPicker.tsx'
 import type { DocsT } from './locales.ts'

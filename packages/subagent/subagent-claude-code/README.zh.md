@@ -3,7 +3,7 @@ description: "面向用户与维护者的一次性 Claude Code subagent 提供�
 kind: "package-bundle"
 ---
 
-# @moonweaveai/dsh-subagent-claude-code
+# @moonweaveai/cantilune-subagent-claude-code
 
 [English](README.md) | 中文
 
@@ -63,9 +63,9 @@ Bundle 将 `tool-subagent-claude-code` 作为 Host 条目插入，因此 `subage
 ```yaml
 - insert:
     - id: subagent-claude-code
-      name: '@moonweaveai/dsh-subagent-claude-code'
+      name: '@moonweaveai/cantilune-subagent-claude-code'
     - id: tool-subagent-claude-code
-      name: '@moonweaveai/dsh-tool-subagent'
+      name: '@moonweaveai/cantilune-tool-subagent'
       config:
         provider: claude-code
         toolName: subagent_claude_code

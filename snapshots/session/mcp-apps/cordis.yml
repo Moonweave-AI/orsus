@@ -1,6 +1,6 @@
 - insert:
     - id: mcp-app-catalog
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       config:
         transport: stdio
         serverName: apps
@@ -10,10 +10,10 @@
         reconnect:
           enabled: false
     - id: mcp-apps-host
-      name: '@moonweaveai/dsh-experimental-mcp-apps-host'
+      name: '@moonweaveai/cantilune-experimental-mcp-apps-host'
     - id: session-controller
-      name: '@moonweaveai/dsh-api-session-controller'
+      name: '@moonweaveai/cantilune-api-session-controller'
     - id: workspace
-      name: '@moonweaveai/dsh-workspace'
+      name: '@moonweaveai/cantilune-workspace'
     - id: file-uploads-stand-in
       name: '../../../packages/experimental/mcp-apps-host/tests/fixtures/file-uploads-stand-in.ts'

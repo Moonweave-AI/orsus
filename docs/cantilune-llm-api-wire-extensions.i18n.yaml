@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cantilune-llm-api-wire-extensions.md
 /official-deepseek-llm-api-wire-extensions:
-  en: b1329950ed243097
-  zh: 765b9834ddde8ff3
+  en: 457be71f425cb985
+  zh: 3a469fc4ff3dd77a
 /official-deepseek-llm-api-wire-extensions/wire-namespaces-and-versioning:
   en: e19fea8e5b10b82d
   zh: cefb593f216b292b
@@ -15,11 +15,11 @@
   en: 48001cfd1281a23b
   zh: d410530ae8aa2823
 /official-deepseek-llm-api-wire-extensions/dsh-plugin-packages:
-  en: 824df82977c39737
-  zh: ca3ba8f77462c805
+  en: 831edebab590609d
+  zh: 43759c54ba899d7c
 /official-deepseek-llm-api-wire-extensions/dsh-session-log:
-  en: 170385615b2ebb2a
-  zh: ddfdc654e684820f
+  en: f3a5beed2196d25f
+  zh: ef802db1ea25cf61
 /official-deepseek-llm-api-wire-extensions/dsh-session-log/wire-session-header:
   en: ccd8fcd773df21c4
   zh: 7ea020068ad093ae

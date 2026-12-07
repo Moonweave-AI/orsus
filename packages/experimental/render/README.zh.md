@@ -3,7 +3,7 @@ description: "渲染与查看服务和工具：在会话环境内把 mermaid、g
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-render
+# @moonweaveai/cantilune-experimental-render
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-render'
+- name: '@moonweaveai/cantilune-experimental-render'
   config:
     world: binding
 ```
@@ -56,8 +56,8 @@ kind: "package-reference"
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-render'
-import type { RenderWorld } from '@moonweaveai/dsh-experimental-render'
+import type {} from '@moonweaveai/cantilune-experimental-render'
+import type { RenderWorld } from '@moonweaveai/cantilune-experimental-render'
 
 declare const ctx: Context
 declare function environmentSeams(): RenderWorld

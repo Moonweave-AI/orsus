@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, type SessionHeader } from '@moonweaveai/dsh-session'
-import TypertRegistry from '@moonweaveai/dsh-typert-registry'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId, type SessionHeader } from '@moonweaveai/cantilune-session'
+import TypertRegistry from '@moonweaveai/cantilune-typert-registry'
 import { describe, expect, it, vi } from 'vitest'
 import WorkspaceFiles from '../src/index.ts'
 
@@ -54,8 +54,8 @@ describe('Workspace Files Session scope lookup', () => {
         wire: 'workspaceFileScopeId',
         // A method taking a scope reads the scope's Session as its access-control resource.
         resource: 'session',
-        hostTypeSymbol: '@moonweaveai/dsh-api-workspace-files#WorkspaceFileScope',
-        wireTypeSymbol: '@moonweaveai/dsh-session/types#SessionId',
+        hostTypeSymbol: '@moonweaveai/cantilune-api-workspace-files#WorkspaceFileScope',
+        wireTypeSymbol: '@moonweaveai/cantilune-session/types#SessionId',
       })
       if (lookup === undefined) throw new Error('workspaceFileScope lookup did not register')
 

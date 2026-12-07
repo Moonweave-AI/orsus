@@ -3,7 +3,7 @@ description: "Model tools that send, read, and list agent-bus threads for the ca
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-agent-bus
+# @moonweaveai/cantilune-experimental-tool-agent-bus
 
 English | [中文](README.zh.md)
 
@@ -29,7 +29,7 @@ Mount this package with [agent-bus](../agent-bus/README.md) and the resident pac
 
 ```yaml
 - id: tool-agent-bus
-  name: '@moonweaveai/dsh-experimental-tool-agent-bus'
+  name: '@moonweaveai/cantilune-experimental-tool-agent-bus'
 ```
 
 The package has no config fields.
@@ -45,7 +45,7 @@ The package has no config fields.
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The package attests its tools under the plugin id `@moonweaveai/dsh-experimental-tool-agent-bus`: `bus_send` writes, and the other two tools read. The resident plugin catalog lists that id, and a resident's plugin permission governs the calls.
+The package attests its tools under the plugin id `@moonweaveai/cantilune-experimental-tool-agent-bus`: `bus_send` writes, and the other two tools read. The resident plugin catalog lists that id, and a resident's plugin permission governs the calls.
 
 When autonomy is mounted, `bus_thread_read` and `bus_list_threads` are `read`. `bus_send` to a human is `message-human`. A send to an agent or a circle is `message-agent`. The declarations are removed when the plugin stops. When taint is mounted, `bus_send` is an `external-send` sink, `bus_thread_read` and `bus_list_threads` are `routine`, and a result is labeled by what it carries: `bus_list_threads` is `untrusted` because senders choose the topics, and `bus_thread_read` is `internal` only when the thread holds at least one envelope and every envelope carries an `internal` stamp from the bus.
 

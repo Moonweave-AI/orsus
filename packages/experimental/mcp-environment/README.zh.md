@@ -3,13 +3,13 @@ description: "放置提供方：在绑定给智能体的环境内启动 MCP 服�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-mcp-environment
+# @moonweaveai/cantilune-experimental-mcp-environment
 
 [English](README.md) | 中文
 
 ## 概述
 
-提供 `ctx.mcpPlacement`，即 `@moonweaveai/dsh-mcp-client` 所消费的放置接缝的提供方。配置了 `placement: environment` 的 MCP 服务器运行在绑定给其智能体的环境内，而不是宿主机上：stdio 服务器通过环境的子进程运行时启动，在环境内监听回环地址的 HTTP 服务器通过中继进程访问，宿主机上没有任何监听器。服务器进程只在环境内可见。
+提供 `ctx.mcpPlacement`，即 `@moonweaveai/cantilune-mcp-client` 所消费的放置接缝的提供方。配置了 `placement: environment` 的 MCP 服务器运行在绑定给其智能体的环境内，而不是宿主机上：stdio 服务器通过环境的子进程运行时启动，在环境内监听回环地址的 HTTP 服务器通过中继进程访问，宿主机上没有任何监听器。服务器进程只在环境内可见。
 
 ## 目录
 
@@ -27,14 +27,14 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体在已绑定的环境内工作，且其 MCP 服务器必须运行在该环境的文件与工具旁边，或不得运行在宿主机上时，选择本包。将其挂载在与 MCP 客户端条目相同的智能体作用域组合中，并位于 `@moonweaveai/dsh-experimental-environment` 之后；它没有配置字段。
+当智能体在已绑定的环境内工作，且其 MCP 服务器必须运行在该环境的文件与工具旁边，或不得运行在宿主机上时，选择本包。将其挂载在与 MCP 客户端条目相同的智能体作用域组合中，并位于 `@moonweaveai/cantilune-experimental-environment` 之后；它没有配置字段。
 
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-mcp-environment'
+- name: '@moonweaveai/cantilune-experimental-mcp-environment'
 
-- name: '@moonweaveai/dsh-mcp-client'
+- name: '@moonweaveai/cantilune-mcp-client'
   config:
     serverName: files
     transport: stdio
@@ -42,7 +42,7 @@ kind: "package-reference"
     placement: environment
 ```
 
-HTTP 服务器使用 `transport: streamable-http`、形如 `http://127.0.0.1:8123/mcp` 的回环 `url` 与 `placement: environment`。服务器必须已在环境内监听该地址；客户端不会启动它。`@moonweaveai/dsh-mcp-client` 的放置字段（`terminateGraceMs`、`relayCommand`、`maxForwardedConnections`）见其 README。带有 `placement: environment` 的客户端条目在本包未挂载、条目不属于智能体作用域，或其设置无法在环境内生效时，加载即失败。
+HTTP 服务器使用 `transport: streamable-http`、形如 `http://127.0.0.1:8123/mcp` 的回环 `url` 与 `placement: environment`。服务器必须已在环境内监听该地址；客户端不会启动它。`@moonweaveai/cantilune-mcp-client` 的放置字段（`terminateGraceMs`、`relayCommand`、`maxForwardedConnections`）见其 README。带有 `placement: environment` 的客户端条目在本包未挂载、条目不属于智能体作用域，或其设置无法在环境内生效时，加载即失败。
 
 智能体必须先绑定到环境（`/environment`），其环境放置的服务器才能连接。在此之前连接以 `MCP_PLACEMENT_NOT_BOUND` 失败，并适用客户端的重连预算。重新绑定智能体会结束运行中的服务器，客户端随后在新环境内重连它们。
 

@@ -1,7 +1,7 @@
 /**
  * Watchdog rule evaluation logic: liveness, turn hang, tool repetition loop,
  * spend rate breakers, and adversarial checks.
- * @module @moonweaveai/dsh-experimental-watchdog/rules
+ * @module @moonweaveai/cantilune-experimental-watchdog/rules
  */
 
 import type { ActiveTurnInfo, ObservedToolCall, ResidentSpendRate, WatchdogEvidence, WatchdogRemediationAction } from './types.ts'

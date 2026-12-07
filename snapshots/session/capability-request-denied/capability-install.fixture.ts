@@ -1,7 +1,7 @@
 /** Mounts the capability catalog with one local skill entry and a person who rejects every install. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/dsh-user-approval'
+import { setApprovalPolicy } from '@moonweaveai/cantilune-user-approval'
 import * as capabilityCatalog from '../../../packages/experimental/capability-catalog/src/index.ts'
 import { capabilityEntryId, type CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
 

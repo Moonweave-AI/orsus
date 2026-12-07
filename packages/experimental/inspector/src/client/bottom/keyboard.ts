@@ -1,5 +1,5 @@
 /** Same-origin Inspector key delivery through the parent window's command adapter. */
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
 
 /**
  * Forward the Inspector's current binding without replacing parent command arbitration.

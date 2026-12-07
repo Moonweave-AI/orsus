@@ -2,7 +2,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { arch, platform, release } from 'node:os'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'

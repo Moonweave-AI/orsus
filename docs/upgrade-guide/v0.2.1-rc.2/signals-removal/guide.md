@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-`@moonweaveai/dsh-experimental-signals` is removed with `ctx.signals` and `ctx.replans`, so a profile row naming it cannot load. The organization system profile no longer mounts it. Nothing now ingests signals, routes them to watch duties, or files re-plan proposals.
+`@moonweaveai/cantilune-experimental-signals` is removed with `ctx.signals` and `ctx.replans`, so a profile row naming it cannot load. The organization system profile no longer mounts it. Nothing now ingests signals, routes them to watch duties, or files re-plan proposals.
 
 The Web signal radar, its `signalsPage/*` Remote methods, the Home signal metric and section, the dashboard pulse signal metric, and the goal signal-risk counts are removed. The goals and dashboards plugin ignores a leftover `signals` or `storySampleLimit` key.
 
@@ -23,7 +23,7 @@ The storage domains `signal`, `signal_story`, `replan_proposal`, and `signal_rad
 
 ## Migration
 
-1. Remove every `cordis.yml`, patch, or overlay row that names `@moonweaveai/dsh-experimental-signals`. Remove the `signals` and `storySampleLimit` keys from the goals and dashboards row. A local profile needs only `spaceId: $local`.
+1. Remove every `cordis.yml`, patch, or overlay row that names `@moonweaveai/cantilune-experimental-signals`. Remove the `signals` and `storySampleLimit` keys from the goals and dashboards row. A local profile needs only `spaceId: $local`.
 2. Remove code that uses `ctx.signals`, `ctx.replans`, the package's exports, or `signalsPage/*`.
 3. Replace or delete automation rules and duty triggers that waited for signals.
 4. Back up the four storage domains in your Host's storage backend if you need their records. Delete them only by your own decision.

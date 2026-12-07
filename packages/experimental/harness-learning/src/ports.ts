@@ -1,7 +1,7 @@
 /**
  * Production ports adapting Cordis services (`ctx.sessionQuery`, `ctx.intervention`, `ctx.watchdog`,
  * `ctx.subagents`, `ctx.bench`, `ctx.humanInbox`, `ctx.skills`) to harness learning.
- * @module @moonweaveai/dsh-experimental-harness-learning/ports
+ * @module @moonweaveai/cantilune-experimental-harness-learning/ports
  */
 
 import {
@@ -10,15 +10,15 @@ import {
   type BenchService,
   type TraceGradeSources,
   type TraceSessionSource,
-} from '@moonweaveai/dsh-experimental-bench'
-import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox/types'
-import type { FeedbackVerdict, InterventionService } from '@moonweaveai/dsh-experimental-intervention/types'
-import type { WatchdogHostService } from '@moonweaveai/dsh-experimental-watchdog/types'
-import type { SessionQueryEngine } from '@moonweaveai/dsh-session-query'
-import type { SkillRegistry } from '@moonweaveai/dsh-skill'
-import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/dsh-subagent'
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+} from '@moonweaveai/cantilune-experimental-bench'
+import type { HumanInboxService } from '@moonweaveai/cantilune-experimental-human-inbox/types'
+import type { FeedbackVerdict, InterventionService } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { WatchdogHostService } from '@moonweaveai/cantilune-experimental-watchdog/types'
+import type { SessionQueryEngine } from '@moonweaveai/cantilune-session-query'
+import type { SkillRegistry } from '@moonweaveai/cantilune-skill'
+import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/cantilune-subagent'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { HarnessLearningError } from './errors.ts'
 import { aggregateEvaluationOutcomes } from './gate.ts'
 import { ApprovalDecisionId } from './ids.ts'

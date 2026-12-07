@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-hmr",
+  "name": "@moonweaveai/cantilune-hmr",
   "description": "Coordinated module and profile configuration hot reload",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -34,8 +34,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-cmdline": "workspace:*"
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*"
   },
   "dependencies": {
     "@babel/code-frame": "^7.29.0",
@@ -52,8 +52,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-cmdline": "workspace:*",
-    "@moonweaveai/dsh-atomic-write": "workspace:*"
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-cmdline": "workspace:*",
+    "@moonweaveai/cantilune-atomic-write": "workspace:*"
   }
 }

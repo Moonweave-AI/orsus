@@ -3,12 +3,12 @@
  * messages, connector pushes, and feed items into a {@link CloudEvent} with `source`, `type`, `subject`, `time`,
  * a trust label, and the `dedupkey` and `clusterkey` extensions, then into the {@link TriggerEvent} that duty
  * admission accepts.
- * @module @moonweaveai/dsh-experimental-duty/cloud-event
+ * @module @moonweaveai/cantilune-experimental-duty/cloud-event
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { HarnessError } from '@moonweaveai/dsh-llm'
-import { isJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
+import { isJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import { admissionTrustFor, triggerSourceKindOf } from './trust.ts'
 import { TriggerEventId, type TriggerEvent, type TriggerTrust } from './types.ts'
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import type { TurnEndReason } from '@moonweaveai/dsh-session'
-import { foldConsumedWork } from '@moonweaveai/dsh-agent'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type { TurnEndReason } from '@moonweaveai/cantilune-session'
+import { foldConsumedWork } from '@moonweaveai/cantilune-agent'
 
 /** One pending message, as the inbox records it. */
 function message(text: string) {

@@ -1,6 +1,6 @@
 /** Pure helpers of the Messages page: people lookup, conversation naming, grouping of messages and reactions. */
 
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { GroupEntity, GroupSection, MessageEntity, PersonEntity } from './entities.ts'
 
 /** Largest number of members a group can hold. */

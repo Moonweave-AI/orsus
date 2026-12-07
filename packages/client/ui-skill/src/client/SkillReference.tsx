@@ -1,6 +1,6 @@
 /** Skill-reference presentation with activation owned by this keyed entry's Session injection. */
-import type { UserTextNodeProps } from '@moonweaveai/dsh-client-ui-conversation/client'
-import { ReferenceChip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { UserTextNodeProps } from '@moonweaveai/cantilune-client-ui-conversation/client'
+import { ReferenceChip } from '@moonweaveai/cantilune-client-ui-primitives'
 
 /** Session-bound preview action; accepting a preview is not a completion promise. */
 export interface SkillReferenceInjected {

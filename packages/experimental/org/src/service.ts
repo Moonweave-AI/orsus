@@ -1,12 +1,12 @@
 /**
  * Provider of `ctx.org`. Each record kind is stored in its own domain.
- * @module @moonweaveai/dsh-experimental-org/service
+ * @module @moonweaveai/cantilune-experimental-org/service
  */
 
 import { isDeepStrictEqual } from 'node:util'
-import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Domain, DomainTransaction } from '@moonweaveai/cantilune-storage-domain'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import {
   checkedMember, checkedRound, escalationSender, needsEscalation, objectionStatus,
 } from './decisions.ts'

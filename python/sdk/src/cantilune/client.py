@@ -25,9 +25,11 @@ NotificationFilter: TypeAlias = Callable[[Notification], bool]
 class HarnessConfig:
     """Configuration for launching the local Cantilune SDK runtime."""
 
+    cantilune_bin: str | None = None
     dsh_bin: str | None = None
     profile: str = "sdk"
     patches: tuple[str, ...] = ()
+    cantilune_home: str | None = None
     dsh_home: str | None = None
     cwd: str | None = None
     env: dict[str, str] | None = None
@@ -482,27 +484,43 @@ class HarnessClient:
         return "\n".join(parts)
 
     def _default_launch_args(self, env: dict[str, str]) -> tuple[str, ...]:
-        if self.config.dsh_bin is None:
+        configured_bin = (
+            self.config.cantilune_bin
+            if self.config.cantilune_bin is not None
+            else self.config.dsh_bin
+        )
+        if configured_bin is None:
             try:
                 from cantilune_runtime import resolve_bundled_launch_args
             except ImportError as exc:
                 raise FileNotFoundError(
-                    "Unable to locate the bundled Cantilune dsh runtime. "
+                    "Unable to locate the bundled Cantilune runtime. "
                     "Install cantilune-runtime-bin."
                 ) from exc
             base = resolve_bundled_launch_args()
         else:
-            base = (str(Path(self.config.dsh_bin).expanduser().resolve()),)
+            base = (str(Path(configured_bin).expanduser().resolve()),)
 
-        if self.config.dsh_home is not None:
-            if not self.config.dsh_home.strip():
-                raise ValueError("HarnessConfig requires a non-empty dsh_home")
-            env["DSH_HOME"] = str(Path(self.config.dsh_home).expanduser().resolve())
-        elif not env.get("DSH_HOME", "").strip():
-            raise ValueError(
-                "HarnessConfig requires an explicit dsh_home or non-empty DSH_HOME; "
-                "the Python SDK never uses ~/.dsh implicitly"
-            )
+        configured_home = (
+            self.config.cantilune_home
+            if self.config.cantilune_home is not None
+            else self.config.dsh_home
+        )
+        if configured_home is not None:
+            if not configured_home.strip():
+                raise ValueError("HarnessConfig requires a non-empty cantilune_home")
+            resolved_home = str(Path(configured_home).expanduser().resolve())
+            env["CANTILUNE_HOME"] = resolved_home
+            env["DSH_HOME"] = resolved_home
+        else:
+            env_home = env.get("CANTILUNE_HOME", "").strip() or env.get("DSH_HOME", "").strip()
+            if not env_home:
+                raise ValueError(
+                    "HarnessConfig requires an explicit cantilune_home (or dsh_home) or non-empty CANTILUNE_HOME (or DSH_HOME); "
+                    "the Python SDK never uses ~/.cantilune implicitly"
+                )
+            env["CANTILUNE_HOME"] = env_home
+            env["DSH_HOME"] = env_home
 
         patches = tuple(
             argument

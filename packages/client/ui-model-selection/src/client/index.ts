@@ -11,18 +11,18 @@
  * history outside the direct-parent continuation path.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
-import type { ModelSelection } from '@moonweaveai/dsh-api-session-controller/types'
-import type {} from '@moonweaveai/dsh-api-session-controller/client'
+import type { ModelSelection } from '@moonweaveai/cantilune-api-session-controller/types'
+import type {} from '@moonweaveai/cantilune-api-session-controller/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { CommandUiContract, SelectOption } from '@moonweaveai/dsh-client-ui-commands/client'
+import type { CommandUiContract, SelectOption } from '@moonweaveai/cantilune-client-ui-commands/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.model seat).
-import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
+import type {} from '@moonweaveai/cantilune-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
-import { IconDataOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-session/client'
+import type { TranslateNS } from '@moonweaveai/cantilune-client-ui-slots'
+import { IconDataOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
@@ -36,7 +36,7 @@ export { ModelDirectoryResolver } from './service.ts'
 export type { ModelLabelOwner, ModelSelectInjected } from './slots.ts'
 export type { ModelKey } from './locales.ts'
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The model selection surfaces' copy (/model popup + composer seat). */
     model: ModelKey

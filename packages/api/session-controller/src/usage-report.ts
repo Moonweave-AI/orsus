@@ -1,6 +1,6 @@
 /** Local usage totals folded from session logs for the account usage page. */
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type SessionQuery from '@moonweaveai/dsh-session-query'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type SessionQuery from '@moonweaveai/cantilune-session-query'
 import type { UsageCall, UsageMessage, UsagePoint, UsageReport } from './types.ts'
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000

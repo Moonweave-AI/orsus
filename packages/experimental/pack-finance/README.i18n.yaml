@@ -5,51 +5,51 @@
 /:
   en: 916211766b20ef2f
   zh: a705e2815e61016c
-/moonweaveai-dsh-experimental-pack-finance:
-  en: 15c69b356b1df554
-  zh: f2faba3c3a7eda25
-/moonweaveai-dsh-experimental-pack-finance/summary:
+/moonweaveai-cantilune-experimental-pack-finance:
+  en: 9d19fe1743841788
+  zh: 78bcd1c625ce3523
+/moonweaveai-cantilune-experimental-pack-finance/summary:
   en: 10de707c3ce27b0e
   zh: 04b863dbd11a4c12
-/moonweaveai-dsh-experimental-pack-finance/table-of-contents:
+/moonweaveai-cantilune-experimental-pack-finance/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
-/moonweaveai-dsh-experimental-pack-finance/use-this-package:
+/moonweaveai-cantilune-experimental-pack-finance/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-pack-finance/use-this-package/when-to-choose-it:
-  en: 98d6532d8a4eae3a
-  zh: f945812a5f8bdccc
-/moonweaveai-dsh-experimental-pack-finance/use-this-package/capability-table:
+/moonweaveai-cantilune-experimental-pack-finance/use-this-package/when-to-choose-it:
+  en: c7835597ce9ae541
+  zh: ee88b47adac70778
+/moonweaveai-cantilune-experimental-pack-finance/use-this-package/capability-table:
   en: ba84507f9ca75d3d
   zh: cc01652536cac9fb
-/moonweaveai-dsh-experimental-pack-finance/use-this-package/latest-evaluation-results:
+/moonweaveai-cantilune-experimental-pack-finance/use-this-package/latest-evaluation-results:
   en: 6cadd65e1cc77709
   zh: 76153210dbf085a0
-/moonweaveai-dsh-experimental-pack-finance/understand-the-implementation:
+/moonweaveai-cantilune-experimental-pack-finance/understand-the-implementation:
   en: b6a53481986308bb
   zh: 94e403827f27c88e
-/moonweaveai-dsh-experimental-pack-finance/further-exploration:
+/moonweaveai-cantilune-experimental-pack-finance/further-exploration:
   en: 19c3ddb90f401c26
   zh: f754b666193039be
-/moonweaveai-dsh-experimental-pack-finance/model-experience:
+/moonweaveai-cantilune-experimental-pack-finance/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-experimental-pack-finance/model-experience/finance-pack:
+/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack:
   en: b16ace9ed47a072b
   zh: c64b9426998b4d56
-/moonweaveai-dsh-experimental-pack-finance/model-experience/finance-pack/what-the-model-sees:
+/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/what-the-model-sees:
   en: 98ccd23713c9cb61
   zh: 7323bb432a05bcf0
-/moonweaveai-dsh-experimental-pack-finance/model-experience/finance-pack/token-effect:
+/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/token-effect:
   en: 01879b668d6f77f0
   zh: 905c73087473205c
-/moonweaveai-dsh-experimental-pack-finance/model-experience/finance-pack/kv-cache-effect:
+/moonweaveai-cantilune-experimental-pack-finance/model-experience/finance-pack/kv-cache-effect:
   en: e9f7c471f110fadd
   zh: 6c75433fc8329694
-/moonweaveai-dsh-experimental-pack-finance/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-pack-finance/known-limitations-and-deferred-work:
   en: 557ad019f714dbcc
   zh: bf4cadf986345bc0
-/moonweaveai-dsh-experimental-pack-finance/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-pack-finance/known-limitations-and-deferred-work/dev-note:
   en: bd2c5c89cf734b7a
   zh: f25592793344db58

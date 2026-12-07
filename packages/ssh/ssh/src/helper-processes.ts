@@ -7,8 +7,8 @@ import { createServer, type Server } from 'node:tls'
 import type { Duplex, Readable, Writable } from 'node:stream'
 import { finished, pipeline } from 'node:stream/promises'
 import type { Context } from '@moonweaveai/cordis'
-import type { SubprocessHandle, SubprocessSpawnSpec, SubprocessTerminalHandle } from '@moonweaveai/dsh-subprocess'
-import { logSpillFailure, OutputCollector, prepareManagedProcessBinding, type SpillFailureReporter } from '@moonweaveai/dsh-subprocess-local/output'
+import type { SubprocessHandle, SubprocessSpawnSpec, SubprocessTerminalHandle } from '@moonweaveai/cantilune-subprocess'
+import { logSpillFailure, OutputCollector, prepareManagedProcessBinding, type SpillFailureReporter } from '@moonweaveai/cantilune-subprocess-local/output'
 import {
   SSH_STREAM_TLS_OPTIONS,
   SshRpcPeer,
@@ -17,7 +17,7 @@ import {
   spawnSchema,
   type SshProcessId,
   type SshStreamEndpoint,
-} from '@moonweaveai/dsh-remote-helper'
+} from '@moonweaveai/cantilune-remote-helper'
 import { z } from 'zod'
 
 type Request = z.infer<typeof spawnSchema>

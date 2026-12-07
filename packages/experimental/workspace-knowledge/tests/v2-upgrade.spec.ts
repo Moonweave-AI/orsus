@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntityId } from '@moonweaveai/dsh-experimental-workspace-domain'
+import { EntityId } from '@moonweaveai/cantilune-experimental-workspace-domain'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -30,25 +30,29 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('doc', EntityId(pageId), actor)).toEqual({
       title: 'Architecture Spec',
       icon: 'doc',
-      href: `dsh://doc/${pageId}`,
+      href: `cantilune://doc/${pageId}`,
     })
     expect(domain.summarizeEntity('doc', EntityId(folderId), actor)).toEqual({
       title: 'Engineering',
       badge: 'folder',
       icon: 'folder',
-      href: `dsh://doc/${folderId}`,
+      href: `cantilune://doc/${folderId}`,
     })
     expect(domain.summarizeEntity('doc', EntityId(dbId), actor)).toEqual({
       title: 'Roadmap DB',
       badge: 'db',
       icon: 'db',
-      href: `dsh://doc/${dbId}`,
+      href: `cantilune://doc/${dbId}`,
     })
 
     expect(domain.resolveEntityRef('doc', 'architecture spec', actor)).toMatchObject({
       status: 'exact',
       id: pageId,
-      summary: { title: 'Architecture Spec', href: `dsh://doc/${pageId}` },
+      summary: { title: 'Architecture Spec', href: `cantilune://doc/${pageId}` },
+    })
+    expect(domain.resolveEntityRef('doc', `cantilune://doc/${dbId}`, actor)).toMatchObject({
+      status: 'exact',
+      id: dbId,
     })
     expect(domain.resolveEntityRef('doc', `dsh://doc/${dbId}`, actor)).toMatchObject({
       status: 'exact',
@@ -61,13 +65,13 @@ describe('kind descriptors and reference resolution', () => {
       title: 'summary.md',
       badge: 'md',
       icon: 'file',
-      href: `dsh://file/${fileId}`,
+      href: `cantilune://file/${fileId}`,
     })
     expect(domain.summarizeEntity('file', folderRow.id, actor)).toEqual({
       title: 'reports',
       badge: 'folder',
       icon: 'folder',
-      href: `dsh://file/${String(folderRow.id)}`,
+      href: `cantilune://file/${String(folderRow.id)}`,
     })
     expect(domain.resolveEntityRef('file', 'reports/q4/summary.md', actor)).toMatchObject({
       status: 'exact',
@@ -79,7 +83,7 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('tab', tabId, actor)).toEqual({
       title: 'summary.md',
       icon: 'tab',
-      href: `dsh://tab/${String(tabId)}`,
+      href: `cantilune://tab/${String(tabId)}`,
     })
 
     // Open member tab then force-delete file to generate a notice
@@ -91,7 +95,7 @@ describe('kind descriptors and reference resolution', () => {
       title: 'File closed: summary.md',
       badge: 'file-closed',
       icon: 'notice',
-      href: `dsh://notice/${String(notice.id)}`,
+      href: `cantilune://notice/${String(notice.id)}`,
     })
     expect(noticeSummary?.title).not.toBe(String(notice.id))
 
@@ -102,7 +106,7 @@ describe('kind descriptors and reference resolution', () => {
     expect(domain.summarizeEntity('comment', EntityId(commentId), actor)).toMatchObject({
       title: 'Looks solid!',
       icon: 'comment',
-      href: `dsh://comment/${commentId}`,
+      href: `cantilune://comment/${commentId}`,
     })
 
     const attId = ok<{ id: string }>(await domain.act('addAttachment', {
@@ -115,7 +119,7 @@ describe('kind descriptors and reference resolution', () => {
       title: 'diagram.svg',
       badge: 'image/svg+xml',
       icon: 'attachment',
-      href: `dsh://attachment/${attId}`,
+      href: `cantilune://attachment/${attId}`,
     })
     expect(domain.resolveEntityRef('attachment', 'diagram.svg', actor)).toMatchObject({
       status: 'exact',

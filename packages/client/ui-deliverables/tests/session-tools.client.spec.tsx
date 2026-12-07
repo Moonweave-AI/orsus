@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/cantilune-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/cantilune-client-store'
 import { SessionToolsTab, type SessionToolsApi, type SessionToolsTabProps } from '../src/client/SessionToolsTab.tsx'
 import { parseSessionToolsAddress, sessionToolsAddress, sessionToolsDefinition } from '../src/client/session-tools.ts'
 import { en } from '../src/client/locales.ts'

@@ -2,15 +2,15 @@
  * Production exec port: runs a task's processes in its leased environment through the environment's helper
  * connection, the path the remote-helper subprocess provider of an environment-bound Agent uses. A Host-world
  * lease is refused; no process ever runs on the Host.
- * @module @moonweaveai/dsh-experimental-bench/exec
+ * @module @moonweaveai/cantilune-experimental-bench/exec
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentLease, EnvironmentLeaseId } from '@moonweaveai/dsh-experimental-environment'
-import { RemoteHelperTransportError, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import RemoteHelperSubprocessRuntime from '@moonweaveai/dsh-subprocess-remote-helper'
-import type { SubprocessOutputReader, SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
-import { deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@moonweaveai/dsh-timeout'
+import type { EnvironmentLease, EnvironmentLeaseId } from '@moonweaveai/cantilune-experimental-environment'
+import { RemoteHelperTransportError, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import RemoteHelperSubprocessRuntime from '@moonweaveai/cantilune-subprocess-remote-helper'
+import type { SubprocessOutputReader, SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
+import { deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@moonweaveai/cantilune-timeout'
 import { BenchError } from './errors.ts'
 import type { ExecPort, ExecRequest, ExecResult } from './types.ts'
 

@@ -1,6 +1,6 @@
 /**
  * Deployment settings of the ComfyUI media provider.
- * @module @moonweaveai/dsh-experimental-media-comfyui/config
+ * @module @moonweaveai/cantilune-experimental-media-comfyui/config
  */
 
 import { isAbsolute } from 'node:path'

@@ -1,7 +1,7 @@
 /** Direct Maimai Android OTP protocol, traced from publisher 6.7.66 request classes and HttpHelper. */
 import { randomUUID } from 'node:crypto'
 import { arch, platform, release } from 'node:os'
-import type { Branded } from '@moonweaveai/dsh-brand'
+import type { Branded } from '@moonweaveai/cantilune-brand'
 import { z } from 'zod'
 import { accountHttpError, FeedAccountError } from './account-errors.ts'
 import { boundedFeedResponse } from './bounded-fetch.ts'

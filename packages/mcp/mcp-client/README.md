@@ -3,7 +3,7 @@ description: "MCP client bridge for deployments and maintainers choosing, config
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-mcp-client
+# @moonweaveai/cantilune-mcp-client
 
 English | [中文](README.zh.md)
 
@@ -33,7 +33,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
 
 ```yaml
 - id: mcp-github
-  name: '@moonweaveai/dsh-mcp-client'
+  name: '@moonweaveai/cantilune-mcp-client'
   config:
     serverName: github
     transport: stdio
@@ -43,7 +43,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
       GITHUB_TOKEN: !!js process.env.GITHUB_TOKEN
 
 - id: mcp-web
-  name: '@moonweaveai/dsh-mcp-client'
+  name: '@moonweaveai/cantilune-mcp-client'
   config:
     serverName: web
     transport: streamable-http
@@ -102,7 +102,7 @@ When a server connection drops — for example a local server process crashes �
 
 ### Servers inside an environment
 
-Set `placement: environment` on an Agent-scoped entry to run the server inside the environment bound to its Agent, with `@moonweaveai/dsh-experimental-mcp-environment` mounted as the provider. A stdio server starts through the environment's subprocess runtime and is visible only there; `env` becomes the process environment inside the environment, and the Host environment is not forwarded. A streamable-http server must already listen on loopback inside the environment (`url` host `127.0.0.1`, `localhost`, or `[::1]`, scheme `http`); each connection runs through a relay process started there, so nothing listens on the Host. The entry fails at load without a provider, without an owning Agent scope, with `oauth`, or with a non-loopback URL. The server connects after its Agent is bound, and rebinding makes it reconnect inside the new environment. `testMcpServer` reports a draft with this placement as not testable.
+Set `placement: environment` on an Agent-scoped entry to run the server inside the environment bound to its Agent, with `@moonweaveai/cantilune-experimental-mcp-environment` mounted as the provider. A stdio server starts through the environment's subprocess runtime and is visible only there; `env` becomes the process environment inside the environment, and the Host environment is not forwarded. A streamable-http server must already listen on loopback inside the environment (`url` host `127.0.0.1`, `localhost`, or `[::1]`, scheme `http`); each connection runs through a relay process started there, so nothing listens on the Host. The entry fails at load without a provider, without an owning Agent scope, with `oauth`, or with a non-loopback URL. The server connects after its Agent is bound, and rebinding makes it reconnect inside the new environment. `testMcpServer` reports a draft with this placement as not testable.
 
 The package root exports `RelayTunnel` for Host consumers that need a TCP stream to an environment-local service. The consumer closes the tunnel before releasing its subprocess runtime.
 

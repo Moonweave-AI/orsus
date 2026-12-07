@@ -1,9 +1,9 @@
 /**
- * Ablation grid planner and experiment matrix generator for `@moonweaveai/dsh-experimental-pack-ai-research`.
+ * Ablation grid planner and experiment matrix generator for `@moonweaveai/cantilune-experimental-pack-ai-research`.
  * Expands controlled baseline + ablation factor grids with seed arrays and budget caps, bridging
  * directly into `ctx.researchLoop` (`ExperimentSpec[]` and `spawnAblationFromManuscript`) and
  * `ctx.evidence` (`RunInput` reproducibility tuples).
- * @module @moonweaveai/dsh-experimental-pack-ai-research/ablation
+ * @module @moonweaveai/cantilune-experimental-pack-ai-research/ablation
  */
 
 import {
@@ -17,7 +17,7 @@ import {
   type EvidenceService,
   type Run,
   type RunInput,
-} from '@moonweaveai/dsh-experimental-evidence'
+} from '@moonweaveai/cantilune-experimental-evidence'
 import type {
   BranchEnvMode,
   CampaignId,
@@ -27,8 +27,8 @@ import type {
   ResearchLoopService,
   SpawnAblationInput,
   SpawnAblationResult,
-} from '@moonweaveai/dsh-experimental-research-loop'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-experimental-research-loop'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { AiResearchSpec } from './config.ts'
 import { PackAiResearchError } from './errors.ts'
 

@@ -9,7 +9,7 @@ import { serveBeRealWidget } from '../src/bereal-widget.ts'
 
 const roots: string[] = []
 const state = `bereal.${'a'.repeat(43)}`
-const challenge = `dsh-app://bereal-widget/challenge?state=${state}`
+const challenge = `cantilune-app://bereal-widget/challenge?state=${state}`
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 
 it('isolates the nonce-scoped SDK document and waits for an exact parent configuration without sending SMS', async () => {
@@ -42,22 +42,22 @@ it('serves emitted SDK entry and worker as public JavaScript and rejects travers
   await writeFile(join(root, 'assets/core-worker-fixture.js'), 'self.onmessage = () => {}')
   await writeFile(join(root, 'index.html'), '<html><head></head></html>')
   for (const file of ['feed-prelude/signals.js', 'core-worker-fixture.js']) {
-    const response = await serveBeRealWidget(new Request(`dsh-app://bereal-widget/assets/${file}`), root)
+    const response = await serveBeRealWidget(new Request(`cantilune-app://bereal-widget/assets/${file}`), root)
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('javascript')
     expect(response.headers.get('content-security-policy')).toContain("worker-src 'self' blob:")
   }
   for (const route of ['/feeds/collect', '/plugins/private.js', '/index.html', '/assets/%2e%2e%2fsecret.js',
     '/assets/feed-prelude/signals.js?account=1', '/assets/missing.js']) {
-    expect((await serveBeRealWidget(new Request(`dsh-app://bereal-widget${route}`), root)).status).toBe(404)
+    expect((await serveBeRealWidget(new Request(`cantilune-app://bereal-widget${route}`), root)).status).toBe(404)
   }
 })
 
 it('rejects foreign origins, malformed attempts and non-read requests', async () => {
-  for (const url of [challenge.replace('bereal-widget', 'app'), challenge.replace('dsh-app:', 'https:'),
+  for (const url of [challenge.replace('bereal-widget', 'app'), challenge.replace('cantilune-app:', 'https:'),
     challenge.replace('bereal-widget', 'bereal-widget:443'),
     `${challenge}#fragment`, `${challenge}&state=${state}`, `${challenge}&sdkKey=foreign`,
-    'dsh-app://bereal-widget/challenge', 'dsh-app://bereal-widget/challenge?state=arbitrary']) {
+    'cantilune-app://bereal-widget/challenge', 'cantilune-app://bereal-widget/challenge?state=arbitrary']) {
     expect((await serveBeRealWidget(new Request(url), '/unused-public-assets')).status).toBeGreaterThanOrEqual(400)
   }
   expect((await serveBeRealWidget(new Request(challenge, { method: 'POST' }), '/unused-public-assets')).status).toBe(405)
@@ -66,7 +66,7 @@ it('rejects foreign origins, malformed attempts and non-read requests', async ()
 it('uses the actual main protocol callback without forwarding the SDK origin to the Host', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bereal-main-protocol-'))
   roots.push(root)
-  const dist = join(root, 'node_modules/@moonweaveai/dsh-web-frontend/dist')
+  const dist = join(root, 'node_modules/@moonweaveai/cantilune-web-frontend/dist')
   await mkdir(join(dist, 'assets/feed-prelude'), { recursive: true })
   await writeFile(join(dist, 'assets/feed-prelude/signals.js'), 'export const protocolFixture = true')
   const main = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8')
@@ -85,11 +85,11 @@ it('uses the actual main protocol callback without forwarding the SDK origin to 
   vi.stubGlobal('fetch', network)
   try {
     expect((await handler(new Request(challenge))).status).toBe(200)
-    const asset = await handler(new Request('dsh-app://bereal-widget/assets/feed-prelude/signals.js'))
+    const asset = await handler(new Request('cantilune-app://bereal-widget/assets/feed-prelude/signals.js'))
     expect(asset.status).toBe(200)
     expect(await asset.text()).toContain('protocolFixture')
-    expect((await handler(new Request('dsh-app://bereal-widget/feeds/collect'))).status).toBe(404)
-    expect((await handler(new Request('dsh-app://app/feeds/collect', { headers: { origin: 'dsh-app://bereal-widget' } }))).status).toBe(403)
+    expect((await handler(new Request('cantilune-app://bereal-widget/feeds/collect'))).status).toBe(404)
+    expect((await handler(new Request('cantilune-app://app/feeds/collect', { headers: { origin: 'cantilune-app://bereal-widget' } }))).status).toBe(403)
     expect(network).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
 })

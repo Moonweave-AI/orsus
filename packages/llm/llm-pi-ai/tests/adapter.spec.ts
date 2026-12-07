@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
-import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/dsh-attachment'
+import { AttachmentId, AttachmentStore, ImageVariantId } from '@moonweaveai/cantilune-attachment'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -8,11 +8,11 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@moonweaveai/dsh-llm'
-import * as LlmPiAi from '@moonweaveai/dsh-llm-pi-ai'
-import { PiAiAdapter } from '@moonweaveai/dsh-llm-pi-ai'
-import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
+} from '@moonweaveai/cantilune-attachment'
+import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@moonweaveai/cantilune-llm'
+import * as LlmPiAi from '@moonweaveai/cantilune-llm-pi-ai'
+import { PiAiAdapter } from '@moonweaveai/cantilune-llm-pi-ai'
+import { MAX_TIMER_DELAY_MS } from '@moonweaveai/cantilune-timeout'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { DEFAULT_MAX_REQUEST_IMAGE_BYTES, resolveProfiles } from '../src/config.ts'
 import { memoryAuth } from './auth-double.ts'

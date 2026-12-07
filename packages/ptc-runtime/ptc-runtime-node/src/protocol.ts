@@ -1,7 +1,7 @@
 /**
  * JSON message vocabulary carried by the bounded process channel. The host validates every
  * message because model code can write directly to the inherited descriptor.
- * @module @moonweaveai/dsh-ptc-runtime-node/src/protocol
+ * @module @moonweaveai/cantilune-ptc-runtime-node/src/protocol
  */
 
 import type { PtcJsonWire } from './json-wire.ts'

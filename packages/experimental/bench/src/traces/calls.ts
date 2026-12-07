@@ -1,10 +1,10 @@
 /**
  * Tool-call view of a Session log: pairs each `tool/call` with its `tool/result` and canonicalizes arguments so
  * graders compare calls by meaning instead of by spelling.
- * @module @moonweaveai/dsh-experimental-bench/traces/calls
+ * @module @moonweaveai/cantilune-experimental-bench/traces/calls
  */
 
-import type { SessionEvent } from '@moonweaveai/dsh-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
 
 /** One model tool call of a Session with its outcome. */
 export interface CallRecord {

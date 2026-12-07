@@ -7,7 +7,7 @@ import WebRuntime, {
   type WebSearchProvider,
   type WebSearchRequest,
   type WebSearchResult,
-} from '@moonweaveai/dsh-web'
+} from '@moonweaveai/cantilune-web'
 
 /** A scripted search provider for contract tests. */
 function makeSearchProvider(

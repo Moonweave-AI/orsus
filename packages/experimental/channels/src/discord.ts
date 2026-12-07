@@ -2,11 +2,11 @@
  * Discord adapter: an interactions endpoint that verifies the ed25519 request signature, answers PING, and admits
  * slash-command text from people, plus bot REST replies delivered as direct messages. The bot token and the
  * application public key come only from `ctx.credentials`.
- * @module @moonweaveai/dsh-experimental-channels/discord
+ * @module @moonweaveai/cantilune-experimental-channels/discord
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { z } from 'zod'
 import type { ResolvedDiscordConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'

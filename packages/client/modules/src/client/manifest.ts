@@ -30,7 +30,7 @@
  */
 
 import type {} from '@moonweaveai/cordis'
-import type { DshClientManifest } from '@moonweaveai/dsh-package-manifest'
+import type { DshClientManifest } from '@moonweaveai/cantilune-package-manifest'
 import type { ClientEntries } from './entries.ts'
 import type { ClientModuleSystem } from './system.ts'
 

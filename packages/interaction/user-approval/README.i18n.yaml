@@ -5,84 +5,84 @@
 /:
   en: 515e991a5671711d
   zh: 194d48a8da9b51b0
-/moonweaveai-dsh-user-approval:
-  en: 4a9ad71250ec5c76
-  zh: 8bd993a124149b41
-/moonweaveai-dsh-user-approval/summary:
+/moonweaveai-cantilune-user-approval:
+  en: 035d229e0ee04f54
+  zh: f6f12f9af7da45c7
+/moonweaveai-cantilune-user-approval/summary:
   en: 9b438f002e664c9e
   zh: 1f1adf3db6a56ddc
-/moonweaveai-dsh-user-approval/table-of-contents:
+/moonweaveai-cantilune-user-approval/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-user-approval/use-this-package:
+/moonweaveai-cantilune-user-approval/use-this-package:
   en: dd034141bc1a7634
   zh: a44f1f90dac2a444
-/moonweaveai-dsh-user-approval/use-this-package/composing-answerers:
+/moonweaveai-cantilune-user-approval/use-this-package/composing-answerers:
   en: 3618ddc3386e65f0
   zh: d6c0ac91aae122bb
-/moonweaveai-dsh-user-approval/use-this-package/setting-the-policy:
+/moonweaveai-cantilune-user-approval/use-this-package/setting-the-policy:
   en: 4f7f25b9afd918cc
   zh: 7623d1a23a90a09a
-/moonweaveai-dsh-user-approval/use-this-package/requesting-a-decision:
+/moonweaveai-cantilune-user-approval/use-this-package/requesting-a-decision:
   en: 4bfbfb76dfb17f51
   zh: dfbb2d2f26841085
-/moonweaveai-dsh-user-approval/use-this-package/what-the-model-and-user-see:
+/moonweaveai-cantilune-user-approval/use-this-package/what-the-model-and-user-see:
   en: 016bf3cd1891d3d7
   zh: 33e7e5ffaf95f5e7
-/moonweaveai-dsh-user-approval/understand-the-implementation:
+/moonweaveai-cantilune-user-approval/understand-the-implementation:
   en: d07be7ba08baf010
   zh: 665e68e9188e5d60
-/moonweaveai-dsh-user-approval/understand-the-implementation/source-map:
+/moonweaveai-cantilune-user-approval/understand-the-implementation/source-map:
   en: ac27642b3a91082f
   zh: 769a56eaad4218f7
-/moonweaveai-dsh-user-approval/understand-the-implementation/dispatch:
+/moonweaveai-cantilune-user-approval/understand-the-implementation/dispatch:
   en: 38c3646e45d3dddd
   zh: 3363dde8c786d6b2
-/moonweaveai-dsh-user-approval/understand-the-implementation/policy-and-the-runtime-context-snapshot:
+/moonweaveai-cantilune-user-approval/understand-the-implementation/policy-and-the-runtime-context-snapshot:
   en: a8df8823aa0b015d
   zh: ed0906f11645e7fd
-/moonweaveai-dsh-user-approval/understand-the-implementation/audit:
+/moonweaveai-cantilune-user-approval/understand-the-implementation/audit:
   en: ac2623f8b2f8ba07
   zh: 8d789ebcc37952a7
-/moonweaveai-dsh-user-approval/further-exploration:
+/moonweaveai-cantilune-user-approval/further-exploration:
   en: 8d9c8f312bf17cea
   zh: 539f3b3d1173277d
-/moonweaveai-dsh-user-approval/model-experience:
+/moonweaveai-cantilune-user-approval/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context:
   en: d23980f003b42fbb
   zh: 532f0174de5d87b5
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context/what-the-model-sees:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context/what-the-model-sees:
   en: a38775858ccd61f3
   zh: c19c76827be7aabf
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context/what-the-model-sees/ask-policy-contribution:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context/what-the-model-sees/ask-policy-contribution:
   en: b9f1262c97ec7568
   zh: 8a6613695f896f70
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context/what-the-model-sees/never-policy-contribution:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context/what-the-model-sees/never-policy-contribution:
   en: f13f09fc2466513b
   zh: 4a755a682551c481
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context/token-effect:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context/token-effect:
   en: e96807422bdce44d
   zh: 9fdcfafcc96bd004
-/moonweaveai-dsh-user-approval/model-experience/current-approval-policy-context/kv-cache-effect:
+/moonweaveai-cantilune-user-approval/model-experience/current-approval-policy-context/kv-cache-effect:
   en: b4bac06588fdd1c3
   zh: 60271562fdd52f72
-/moonweaveai-dsh-user-approval/model-experience/tool-outcome:
+/moonweaveai-cantilune-user-approval/model-experience/tool-outcome:
   en: 54c140b4a1b4a5bc
   zh: 8573891441963be4
-/moonweaveai-dsh-user-approval/model-experience/tool-outcome/what-the-model-sees:
+/moonweaveai-cantilune-user-approval/model-experience/tool-outcome/what-the-model-sees:
   en: fd0c40c0a6b4c967
   zh: c7e18063e11080e9
-/moonweaveai-dsh-user-approval/model-experience/tool-outcome/token-effect:
+/moonweaveai-cantilune-user-approval/model-experience/tool-outcome/token-effect:
   en: 972a63ca590fecde
   zh: 217b63d98365dbdb
-/moonweaveai-dsh-user-approval/model-experience/tool-outcome/kv-cache-effect:
+/moonweaveai-cantilune-user-approval/model-experience/tool-outcome/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: 4db81881ebdcfcc4
-/moonweaveai-dsh-user-approval/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-user-approval/known-limitations-and-deferred-work:
   en: c6928515ff91ee7e
   zh: c23bd844b4907f12
-/moonweaveai-dsh-user-approval/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-user-approval/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

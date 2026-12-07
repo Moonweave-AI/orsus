@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-plugin-market",
+  "name": "@moonweaveai/cantilune-plugin-market",
   "description": "Configured plugin market indexes for the Web Discover page and the plugin_market agent tool",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -49,11 +49,11 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-package-manifest": "workspace:*",
-    "@moonweaveai/dsh-plugin-market-index": "workspace:*",
-    "@moonweaveai/dsh-timeout": "workspace:*",
-    "@moonweaveai/dsh-util-values": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-package-manifest": "workspace:*",
+    "@moonweaveai/cantilune-plugin-market-index": "workspace:*",
+    "@moonweaveai/cantilune-timeout": "workspace:*",
+    "@moonweaveai/cantilune-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "minisearch": "^7.2.0",
     "semver": "^7.8.5",
@@ -62,13 +62,13 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
-    "@moonweaveai/dsh-plugin-manager": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/cantilune-plugin-manager": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/dsh-settings": {
+    "@moonweaveai/cantilune-settings": {
       "optional": true
     }
   },
@@ -76,14 +76,14 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cosmokit": "workspace:~",
-    "@moonweaveai/dsh-app-boot": "workspace:*",
-    "@moonweaveai/dsh-config-editor": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
-    "@moonweaveai/dsh-plugin-manager": "workspace:*",
-    "@moonweaveai/dsh-settings": "workspace:*",
-    "@moonweaveai/dsh-system-prompt": "workspace:*",
-    "@moonweaveai/dsh-tools": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-app-boot": "workspace:*",
+    "@moonweaveai/cantilune-config-editor": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
+    "@moonweaveai/cantilune-plugin-manager": "workspace:*",
+    "@moonweaveai/cantilune-settings": "workspace:*",
+    "@moonweaveai/cantilune-system-prompt": "workspace:*",
+    "@moonweaveai/cantilune-tools": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
     "@types/semver": "^7.8.0"
   }
 }

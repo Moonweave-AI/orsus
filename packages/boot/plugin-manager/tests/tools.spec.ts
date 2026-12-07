@@ -1,14 +1,14 @@
-import { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
+import { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
 /** Agent controls use the same manager methods as the Web and bound inventory reads. */
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import SandboxPolicy from '@moonweaveai/dsh-sandbox-policy'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/dsh-session'
-import SessionProjections from '@moonweaveai/dsh-session-projection'
-import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/dsh-user-approval'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import SandboxPolicy from '@moonweaveai/cantilune-sandbox-policy'
+import { Session, SessionId, SESSION_FORMAT_VERSION } from '@moonweaveai/cantilune-session'
+import SessionProjections from '@moonweaveai/cantilune-session-projection'
+import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/cantilune-user-approval'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type PluginManager from '../src/index.ts'
 import type { BundleInfo } from '../src/types.ts'
@@ -87,9 +87,9 @@ it('preserves selected bundle load errors in the agent list result', async () =>
 it('exposes an absent Official bundle installation target without display metadata', async () => {
   const { manager, call } = await fixture()
   const offered: BundleInfo = {
-    name: '@moonweaveai/dsh-subagent-codex', official: true, availability: 'missing',
+    name: '@moonweaveai/cantilune-subagent-codex', official: true, availability: 'missing',
     installed: false, enabled: false, optional: false, removable: false, rows: [], overrides: [], profileOverrides: [],
-    installTarget: { spec: '@moonweaveai/dsh-subagent-codex@1.2.3', version: '1.2.3' },
+    installTarget: { spec: '@moonweaveai/cantilune-subagent-codex@1.2.3', version: '1.2.3' },
     meta: { title: 'Codex subagent' },
   }
   manager.listBundles.mockResolvedValue([offered])
@@ -100,11 +100,11 @@ it('exposes an absent Official bundle installation target without display metada
           "availability": "missing",
           "enabled": false,
           "installTarget": {
-            "spec": "@moonweaveai/dsh-subagent-codex@1.2.3",
+            "spec": "@moonweaveai/cantilune-subagent-codex@1.2.3",
             "version": "1.2.3",
           },
           "installed": false,
-          "name": "@moonweaveai/dsh-subagent-codex",
+          "name": "@moonweaveai/cantilune-subagent-codex",
           "official": true,
           "optional": false,
           "overrides": [],

@@ -1,10 +1,10 @@
 /**
- * Bundled Agent Skills loader for `@moonweaveai/dsh-experimental-pack-finance`.
- * @module @moonweaveai/dsh-experimental-pack-finance/skills
+ * Bundled Agent Skills loader for `@moonweaveai/cantilune-experimental-pack-finance`.
+ * @module @moonweaveai/cantilune-experimental-pack-finance/skills
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/dsh-skill'
+import type { SkillRegistration } from '@moonweaveai/cantilune-skill'
 import { PackFinanceError } from './errors.ts'
 
 /** Canonical names of the four bundled skills shipped under `skills/<name>/SKILL.md`. */

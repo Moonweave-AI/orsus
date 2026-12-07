@@ -4,12 +4,12 @@
  * viewport coordinates before and after toggling panels or switching pages.
  */
 import { useState, type ReactNode } from 'react'
-import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import type { ShortcutCatalogEntry } from '@moonweaveai/cantilune-client-shortcuts/client'
+import { Tooltip } from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
-} from '@moonweaveai/dsh-client-ui-slots'
-import type {} from '@moonweaveai/dsh-client-ui-layout/client'
+} from '@moonweaveai/cantilune-client-ui-slots'
+import type {} from '@moonweaveai/cantilune-client-ui-layout/client'
 import type {} from '../contract/slots.ts'
 import css from './SidebarRightChrome.module.css'
 

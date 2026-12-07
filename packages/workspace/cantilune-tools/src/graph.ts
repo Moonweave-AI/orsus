@@ -1,7 +1,7 @@
 /** Project Graph queries bound to current Agent identity and work scope. */
-import type ProjectGraph from '@moonweaveai/dsh-project-graph'
-import type { ProjectGraphAccess } from '@moonweaveai/dsh-project-graph'
-import { snapshotJsonValue, type JsonValue } from '@moonweaveai/dsh-util-values'
+import type ProjectGraph from '@moonweaveai/cantilune-project-graph'
+import type { ProjectGraphAccess } from '@moonweaveai/cantilune-project-graph'
+import { snapshotJsonValue, type JsonValue } from '@moonweaveai/cantilune-util-values'
 import type { CantiluneExecution } from './types.ts'
 
 /** Trusted current authorization factory; model arguments never supply identity or work scope. */

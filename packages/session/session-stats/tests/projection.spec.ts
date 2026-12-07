@@ -12,14 +12,14 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createMessage, ToolCallId } from '@moonweaveai/dsh-llm'
-import type { StreamChunk, TokenUsage } from '@moonweaveai/dsh-llm'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import type { Session, SessionEvent } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import * as SessionStatsPlugin from '@moonweaveai/dsh-session-stats'
-import { sessionStatsProjectionDefinition } from '@moonweaveai/dsh-session-stats/src/projection.ts'
-import type { SessionStatsProjection } from '@moonweaveai/dsh-session-stats/types'
+import { createMessage, ToolCallId } from '@moonweaveai/cantilune-llm'
+import type { StreamChunk, TokenUsage } from '@moonweaveai/cantilune-llm'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import type { Session, SessionEvent } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import * as SessionStatsPlugin from '@moonweaveai/cantilune-session-stats'
+import { sessionStatsProjectionDefinition } from '@moonweaveai/cantilune-session-stats/src/projection.ts'
+import type { SessionStatsProjection } from '@moonweaveai/cantilune-session-stats/types'
 
 async function harness(withStatsPlugin: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()

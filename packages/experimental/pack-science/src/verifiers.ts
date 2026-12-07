@@ -1,14 +1,14 @@
 /**
  * Science pack verifiers and environment cache-reuse verification helpers.
- * Pairs the pack's `science-hash` sequence/structure digest verifier with `@moonweaveai/dsh-experimental-verify`'s
+ * Pairs the pack's `science-hash` sequence/structure digest verifier with `@moonweaveai/cantilune-experimental-verify`'s
  * built-in `formal` (Lean 4, Z3, SymPy) verifier.
- * @module @moonweaveai/dsh-experimental-pack-science/verifiers
+ * @module @moonweaveai/cantilune-experimental-pack-science/verifiers
  */
 
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isContentHash, type ContentHash } from '@moonweaveai/dsh-experimental-evidence'
-import type { FormalArtifact, Verdict, Verifier } from '@moonweaveai/dsh-experimental-verify'
+import { isContentHash, type ContentHash } from '@moonweaveai/cantilune-experimental-evidence'
+import type { FormalArtifact, Verdict, Verifier } from '@moonweaveai/cantilune-experimental-verify'
 import { z } from 'zod'
 import { hashSequence, hashStructure } from './evidence.ts'
 

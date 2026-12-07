@@ -2,21 +2,21 @@
  * JSON-RPC methods and notifications for out-of-process harness SDKs.
  * The surrounding context owns plugins, persistence, and configured adapters.
  *
- * @module @moonweaveai/dsh-sdk-jsonrpc-server/server
+ * @module @moonweaveai/cantilune-sdk-jsonrpc-server/server
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import { resolve } from 'node:path'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { Agent, AgentHandle } from '@moonweaveai/dsh-agent'
-import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@moonweaveai/dsh-attachment'
-import { createUserMessage, ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@moonweaveai/dsh-llm'
-import { carrierKeyOf, type Scoped } from '@moonweaveai/dsh-scope'
-import type { SessionId, SessionLogOffset } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-working-directory'
-import type SubagentRuntime from '@moonweaveai/dsh-subagent'
-import type { SubagentRunEndInfo } from '@moonweaveai/dsh-subagent'
-import * as LlmCantilune from '@moonweaveai/dsh-llm-cantilune-api-key'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { Agent, AgentHandle } from '@moonweaveai/cantilune-agent'
+import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@moonweaveai/cantilune-attachment'
+import { createUserMessage, ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@moonweaveai/cantilune-llm'
+import { carrierKeyOf, type Scoped } from '@moonweaveai/cantilune-scope'
+import type { SessionId, SessionLogOffset } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-working-directory'
+import type SubagentRuntime from '@moonweaveai/cantilune-subagent'
+import type { SubagentRunEndInfo } from '@moonweaveai/cantilune-subagent'
+import * as LlmCantilune from '@moonweaveai/cantilune-llm-cantilune-api-key'
 import type {
   InitializeParams,
   InitializeResult,
@@ -32,7 +32,7 @@ import type {
   SdkEncodedImageBlock,
   SubagentFinishedNotification,
   SubagentStartedNotification,
-} from '@moonweaveai/dsh-sdk-protocol'
+} from '@moonweaveai/cantilune-sdk-protocol'
 
 interface SessionRecord {
   handle: AgentHandle
@@ -399,7 +399,7 @@ export class HarnessSdkJsonRpcServer {
     // No preset composition: this server's compositions keep the model-facing
     // rows in the host plane, so this agent reads them from the global layer. A
     // deployment that configures a roster has to join one here first
-    // (@moonweaveai/dsh-agent-preset-registry README, "Composing a child agent").
+    // (@moonweaveai/cantilune-agent-preset-registry README, "Composing a child agent").
     const agentOptions = {
       provider: this.provider,
       model: this.model,

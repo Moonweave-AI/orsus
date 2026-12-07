@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/dsh-experimental-autonomy'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/cantilune-experimental-autonomy'
 import { createAutomationAutonomy, type ExternalAutonomyRequest } from '../src/index.ts'
 
 const http = { kind: 'http' as const, method: 'POST' as const, url: 'https://example.com/hook' }

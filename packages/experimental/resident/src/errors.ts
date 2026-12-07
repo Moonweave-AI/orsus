@@ -1,10 +1,10 @@
 /**
  * Typed resident failures. Each class carries a stable `code` for handling and
  * structured fields for the caller; message text is for display only.
- * @module @moonweaveai/dsh-experimental-resident/src/errors
+ * @module @moonweaveai/cantilune-experimental-resident/src/errors
  */
 
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 import type { CharterProposalId } from './charter-proposal.ts'
 import type { CommitmentCandidateRef } from './commitments-types.ts'
 import type { ResidentId } from './types.ts'

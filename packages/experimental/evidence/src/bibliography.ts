@@ -1,9 +1,9 @@
 /**
  * BibTeX and CSL JSON projections of bibliographic sources.
- * @module @moonweaveai/dsh-experimental-evidence/bibliography
+ * @module @moonweaveai/cantilune-experimental-evidence/bibliography
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { EvidenceError } from './errors.ts'
 import { MAX_EPOCH_MS } from './ids.ts'
 import type { CslItem, SourceRecord } from './types.ts'

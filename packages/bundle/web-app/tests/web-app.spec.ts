@@ -9,9 +9,9 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import * as AppBoot from '@moonweaveai/dsh-app-boot'
-import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/dsh-launch-environment'
-import { bindUrlHost, type WebServer } from '@moonweaveai/dsh-host-webserver'
+import * as AppBoot from '@moonweaveai/cantilune-app-boot'
+import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@moonweaveai/cantilune-launch-environment'
+import { bindUrlHost, type WebServer } from '@moonweaveai/cantilune-host-webserver'
 import { apply, Config, internals } from '../src/index.ts'
 
 vi.mock('node:child_process', async importOriginal => ({

@@ -151,7 +151,7 @@ describe('plugin', () => {
     await world.dispose()
     const ctx = new Context()
     context = ctx
-    const { mountAgentLoopTestDependencies } = await import('@moonweaveai/dsh-agent-loop-testkit')
+    const { mountAgentLoopTestDependencies } = await import('@moonweaveai/cantilune-agent-loop-testkit')
     const { MemoryCredentials } = await import('../../../credentials/credentials/tests/memory.ts')
     await mountAgentLoopTestDependencies(ctx)
     await ctx.plugin(MemoryCredentials, {})

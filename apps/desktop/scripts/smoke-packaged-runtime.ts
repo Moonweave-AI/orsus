@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { readAsar } from 'app-builder-lib/out/asar/asar.js'
-import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { desktopArtifactOutput, desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { desktopNodeEnvironment } from '../src/node-environment.ts'
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
@@ -17,25 +17,30 @@ import { verifyMessageRuntime } from './message-runtime-payload.ts'
 const paths = resolveDesktopTargetBuildPaths()
 const { values } = parseArgs({ options: { unsigned: { type: 'boolean', default: false }, 'skip-notarization': { type: 'boolean', default: false } }, allowPositionals: false })
 const target = resolveDesktopBuildTarget()
-const windows = target === 'win-x64'
+const { platform, arch } = desktopTargetPlatform(target)
+const windows = platform === 'win32'
+const darwin = platform === 'darwin'
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
-const application = windows ? join(artifacts, 'win-unpacked')
-  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'Cantilune.app', 'Contents')
-const resources = join(application, windows ? 'resources' : 'Resources')
-const executable = windows ? join(application, 'Cantilune.exe') : join(application, 'MacOS', 'Cantilune')
+const application = windows
+  ? join(artifacts, arch === 'arm64' ? 'win-arm64-unpacked' : 'win-unpacked')
+  : darwin
+    ? join(artifacts, arch === 'arm64' ? 'mac-arm64' : 'mac', 'Cantilune.app', 'Contents')
+    : join(artifacts, arch === 'arm64' ? 'linux-arm64-unpacked' : 'linux-unpacked')
+const resources = join(application, darwin ? 'Resources' : 'resources')
+const executable = windows ? join(application, 'Cantilune.exe') : darwin ? join(application, 'MacOS', 'Cantilune') : join(application, 'cantilune')
 const archivePath = join(resources, 'app.asar')
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 if (windows && !values.unsigned) await verifyWindowsCode(application)
-if (!windows) await verifyMessageRuntime(join(resources, 'runtime', 'messages'), target === 'mac-arm64' ? 'arm64' : 'x64',
+if (darwin) await verifyMessageRuntime(join(resources, 'runtime', 'messages'), arch,
   values.unsigned ? undefined : resolveMacOSSigningEnvironment(process.env))
 const archive = await readAsar(archivePath)
-const messagesProfile = join('dsh', 'node_modules', '@moonweaveai', 'dsh-experimental-messages-profile', 'cordis.patch.yml')
+const messagesProfile = join('dsh', 'node_modules', '@moonweaveai', 'cantilune-experimental-messages-profile', 'cordis.patch.yml')
 if ((await archive.readFile(messagesProfile)).length === 0) {
   throw new Error('desktop messages: empty optional profile patch')
 }
-if (!windows) {
-  const preparation = join('node_modules', '@moonweaveai', 'dsh-experimental-messages', 'native', 'qq')
+if (darwin) {
+  const preparation = join('node_modules', '@moonweaveai', 'cantilune-experimental-messages', 'native', 'qq')
   for (const file of ['prepare_macos.py', 'entry.cjs']) {
     const path = join(preparation, file)
     const bytes = await readFile(join(`${archivePath}.unpacked`, 'dsh', path))
@@ -50,11 +55,11 @@ for (const entry of [
   'node_modules/@wppconnect/wa-js/LICENSE',
   'node_modules/@wppconnect/wa-js/dist/wppconnect-wa.js',
   'node_modules/@wppconnect/wa-js/dist/wppconnect-wa.js.LICENSE.txt',
-  'node_modules/@moonweaveai/dsh-feed-collector/lib/types/desktop-provider.js',
-  'node_modules/@moonweaveai/dsh-http-proxy/lib/index.js',
-  'node_modules/@moonweaveai/dsh-llm/lib/index.js',
-  'node_modules/@moonweaveai/dsh-timeout/lib/index.js',
-  'node_modules/@moonweaveai/dsh-web/lib/index.js',
+  'node_modules/@moonweaveai/cantilune-feed-collector/lib/types/desktop-provider.js',
+  'node_modules/@moonweaveai/cantilune-http-proxy/lib/index.js',
+  'node_modules/@moonweaveai/cantilune-llm/lib/index.js',
+  'node_modules/@moonweaveai/cantilune-timeout/lib/index.js',
+  'node_modules/@moonweaveai/cantilune-web/lib/index.js',
 ]) {
   if ((await archive.readFile(join(...entry.split('/')))).length === 0) {
     throw new Error(`desktop package: empty bundled feed file ${entry}`)
@@ -72,7 +77,7 @@ await promisify(execFile)(executable, ['--input-type=module', '--eval', `
   const sdk = await readFile(createRequire(entry).resolve('@wppconnect/wa-js'), 'utf8')
   if (!sdk.includes('self.WPP=')) throw new Error('Invalid packaged WhatsApp Web SDK')
   const archivePath = await realpath(dirname(dirname(process.argv[1])))
-  const collectorPath = join(archivePath, 'node_modules', '@moonweaveai', 'dsh-feed-collector', 'package.json')
+  const collectorPath = join(archivePath, 'node_modules', '@moonweaveai', 'cantilune-feed-collector', 'package.json')
   const require = createRequire(pathToFileURL(collectorPath))
   const manifestPath = require.resolve('postal-mime/package.json')
   const manifestLocation = relative(archivePath, manifestPath)

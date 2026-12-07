@@ -2,10 +2,10 @@
  * The bounded output ring behind one job: chunks at absolute byte offsets,
  * head eviction that never moves an assigned offset, and non-consuming reads
  * from any offset.
- * @module @moonweaveai/dsh-jobs-local/ring
+ * @module @moonweaveai/cantilune-jobs-local/ring
  */
 
-import type { JobAppendOptions, JobChannel, JobOutputRead } from '@moonweaveai/dsh-jobs'
+import type { JobAppendOptions, JobChannel, JobOutputRead } from '@moonweaveai/cantilune-jobs'
 
 /** One retained ring entry; `bytes` caches the chunk's UTF-8 length. */
 interface RingChunk {

@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-Persistent configurations of `@moonweaveai/dsh-experimental-messages` use the Rust SQLCipher process instead of opening Node SQLite. The settings owner stays active while `runtimeEnabled` defaults to false; tools refuse reads until it is enabled. Activated persistent storage requires `native` configuration. Accepted runtime or scope changes replace the old process before another query. `:memory:` remains the explicit synthetic test mode. Existing plaintext `messages.sqlite` files are not automatically read, converted, or deleted.
+Persistent configurations of `@moonweaveai/cantilune-experimental-messages` use the Rust SQLCipher process instead of opening Node SQLite. The settings owner stays active while `runtimeEnabled` defaults to false; tools refuse reads until it is enabled. Activated persistent storage requires `native` configuration. Accepted runtime or scope changes replace the old process before another query. `:memory:` remains the explicit synthetic test mode. Existing plaintext `messages.sqlite` files are not automatically read, converted, or deleted.
 
 Native query JSON groups results under `accounts`; returned message IDs are opaque native IDs. Internal `executeQuery` callers await its promise. The synchronous `openService` helper accepts only `:memory:`. Direct `apply` callers pass the live root reference returned by the `Config` schema.
 

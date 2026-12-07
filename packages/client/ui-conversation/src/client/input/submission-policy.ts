@@ -5,8 +5,8 @@
  */
 import {
   createSnapshotStore, type SnapshotStore,
-} from '@moonweaveai/dsh-client-store'
-import type { ConfigForm } from '@moonweaveai/dsh-client-ui-settings/client'
+} from '@moonweaveai/cantilune-client-store'
+import type { ConfigForm } from '@moonweaveai/cantilune-client-ui-settings/client'
 import type {
   BusyEnterBehavior, ComposerSubmitGesture, InputSubmitMode,
 } from '../contract/composer-submission.ts'

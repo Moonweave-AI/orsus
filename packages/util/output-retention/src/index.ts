@@ -27,7 +27,7 @@
  *   web bodies). `head` / `tail` / `headTail`, preserving UTF-8 boundaries at
  *   {@link TextRetainer.finish}.
  *
- * @module @moonweaveai/dsh-output-retention
+ * @module @moonweaveai/cantilune-output-retention
  */
 
 /**

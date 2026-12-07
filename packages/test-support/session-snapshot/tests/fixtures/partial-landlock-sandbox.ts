@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import { SandboxProvider } from '@moonweaveai/dsh-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import { SandboxProvider } from '@moonweaveai/cantilune-sandbox'
 
 const NOTICE = 'landlock-run: partial enforcement (older Landlock ABI)'
 const MISSING_RUNNER_ENV = 'DSH_SNAPSHOT_MISSING_SANDBOX_RUNNER'

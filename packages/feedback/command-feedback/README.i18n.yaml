@@ -5,60 +5,60 @@
 /:
   en: 6fde8a2c01a13756
   zh: 63b06f1e5373a1f0
-/moonweaveai-dsh-command-feedback:
-  en: cff2cbab03e4395f
-  zh: f5229ce2465e24ac
-/moonweaveai-dsh-command-feedback/summary:
+/moonweaveai-cantilune-command-feedback:
+  en: ae788726c65932d2
+  zh: 83aa44cd3c5813bb
+/moonweaveai-cantilune-command-feedback/summary:
   en: b3803d4fff915e52
   zh: d2584d750443fd91
-/moonweaveai-dsh-command-feedback/table-of-contents:
+/moonweaveai-cantilune-command-feedback/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-command-feedback/use-this-package:
+/moonweaveai-cantilune-command-feedback/use-this-package:
   en: 2e9c7334f5ed57b3
   zh: 8c25b5a898fb5895
-/moonweaveai-dsh-command-feedback/use-this-package/the-feedback-command:
+/moonweaveai-cantilune-command-feedback/use-this-package/the-feedback-command:
   en: 645ee72ee1af491d
   zh: 32b86c39307093e3
-/moonweaveai-dsh-command-feedback/use-this-package/the-web-feedback-dialog:
+/moonweaveai-cantilune-command-feedback/use-this-package/the-web-feedback-dialog:
   en: 21fae542942446d2
   zh: 34d83535891dabee
-/moonweaveai-dsh-command-feedback/use-this-package/recording-feedback-from-your-own-ui:
+/moonweaveai-cantilune-command-feedback/use-this-package/recording-feedback-from-your-own-ui:
   en: c6ee98ae5229d76f
   zh: e058dae4cb5dd254
-/moonweaveai-dsh-command-feedback/understand-the-implementation:
+/moonweaveai-cantilune-command-feedback/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
-/moonweaveai-dsh-command-feedback/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-command-feedback/understand-the-implementation/design-concept:
   en: 8363f597c28788d2
   zh: 9dda2a864a01f4ce
-/moonweaveai-dsh-command-feedback/understand-the-implementation/how-a-remark-is-recorded:
+/moonweaveai-cantilune-command-feedback/understand-the-implementation/how-a-remark-is-recorded:
   en: 0c6ceecbb1f45224
   zh: 8138bb0fd3e68317
-/moonweaveai-dsh-command-feedback/understand-the-implementation/source-map:
+/moonweaveai-cantilune-command-feedback/understand-the-implementation/source-map:
   en: cb5f1c6c4dfd08b5
   zh: f5785924c0f42afc
-/moonweaveai-dsh-command-feedback/further-exploration:
+/moonweaveai-cantilune-command-feedback/further-exploration:
   en: 3f3b9c53cd589403
   zh: 13ca15c564be3521
-/moonweaveai-dsh-command-feedback/model-experience:
+/moonweaveai-cantilune-command-feedback/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-command-feedback/model-experience/human-feedback-capture:
+/moonweaveai-cantilune-command-feedback/model-experience/human-feedback-capture:
   en: 987bab29bbe8ec43
   zh: 725efc45361172b5
-/moonweaveai-dsh-command-feedback/model-experience/human-feedback-capture/what-the-model-sees:
+/moonweaveai-cantilune-command-feedback/model-experience/human-feedback-capture/what-the-model-sees:
   en: 6ad8e2a4f961d2f4
   zh: b510d05a74d6df0c
-/moonweaveai-dsh-command-feedback/model-experience/human-feedback-capture/token-effect:
+/moonweaveai-cantilune-command-feedback/model-experience/human-feedback-capture/token-effect:
   en: 1fcbd4d84eff267f
   zh: 8da9902c44bf8dc4
-/moonweaveai-dsh-command-feedback/model-experience/human-feedback-capture/kv-cache-effect:
+/moonweaveai-cantilune-command-feedback/model-experience/human-feedback-capture/kv-cache-effect:
   en: c72e7dfee7b0957a
   zh: b122fce5efccfafa
-/moonweaveai-dsh-command-feedback/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-command-feedback/known-limitations-and-deferred-work:
   en: b45e656a009e37b7
   zh: 4949bd712564ee54
-/moonweaveai-dsh-command-feedback/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-command-feedback/known-limitations-and-deferred-work/dev-note:
   en: b4bf58d55f599bc2
   zh: fea7a6b69b0266e1

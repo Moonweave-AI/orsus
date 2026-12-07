@@ -1,7 +1,7 @@
 /**
  * Polymorphic Tier 1/2/3 entity adapters (`doc`, `db`, `db-row`) and SidePeek body
  * for the Docs plugin, backed by live `ctx.workspaceStore` snapshots.
- * @module @moonweaveai/dsh-experimental-client-ui-docs/client/entity-adapters
+ * @module @moonweaveai/cantilune-experimental-client-ui-docs/client/entity-adapters
  */
 
 import { useSyncExternalStore, type ReactNode } from 'react'
@@ -9,15 +9,15 @@ import {
   EntityEmbedShell,
   EntityHoverFrame,
   type EntityStatusTone,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import type {
   EntityRegistryService,
   EntityRenderProps,
   EntitySearchCandidate,
   EntitySnapshot,
-} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type { PeekOwnerProps } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { Source, WorkspaceStore } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
+} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type { PeekOwnerProps } from '@moonweaveai/cantilune-client-ui-layout/client'
+import type { Source, WorkspaceStore } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
 import type { DocsT } from './locales.ts'
 import type { DbCellValue, DbPropertyEntity, DbRowEntity, DbRowStatus, DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'

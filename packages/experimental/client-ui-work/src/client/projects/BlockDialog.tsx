@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, ExternalLink, Play, Square, Trash2, TriangleAlert } from 'lucide-react'
-import { QuietField, SettingsDialog, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { QuietField, SettingsDialog, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { fmtHour } from './CalendarView.tsx'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon, Who } from './parts.tsx'

@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-api-account-controller",
+  "name": "@moonweaveai/cantilune-api-account-controller",
   "description": "Expose safe account operations over authenticated Remote",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -50,14 +50,14 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*"
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/dsh-cantilune-account": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-agent": "workspace:*"
+    "@moonweaveai/cantilune-cantilune-account": "workspace:*",
+    "@moonweaveai/cantilune-typert-protocol": "workspace:*",
+    "@moonweaveai/cantilune-agent": "workspace:*"
   }
 }

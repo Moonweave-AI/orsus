@@ -3,7 +3,7 @@ description: "Watch an Agent's isolated browser or desktop in the right sidebar 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-environment-view
+# @moonweaveai/cantilune-experimental-client-ui-environment-view
 
 English | [中文](README.zh.md)
 

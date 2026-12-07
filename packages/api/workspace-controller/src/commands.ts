@@ -1,7 +1,7 @@
 /** Workspace command implementation and stable Remote failure mapping. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Workspace } from '@moonweaveai/dsh-workspace'
+import type { Workspace } from '@moonweaveai/cantilune-workspace'
 import {
   WorkspaceActiveSessionError,
   WorkspaceArchivedSessionPinError,
@@ -9,8 +9,8 @@ import {
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
   WorkspaceUnknownSessionError,
-} from '@moonweaveai/dsh-workspace'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
+} from '@moonweaveai/cantilune-workspace'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
 import { workspaceView } from './feed.ts'
 import type {
   WorkspaceArchiveSessionRequest,

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent } from '@moonweaveai/dsh-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
 import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from '../src/index.ts'
 import { currentSessionMessageProjections } from '../src/message-projections.ts'
-import { MESSAGE_PROJECTION_EVENT_TYPES } from '@moonweaveai/dsh-session/src/known-event-types.ts'
+import { MESSAGE_PROJECTION_EVENT_TYPES } from '@moonweaveai/cantilune-session/src/known-event-types.ts'
 import { validateInstalledCurrentSessionArtifact } from '../src/current.ts'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {

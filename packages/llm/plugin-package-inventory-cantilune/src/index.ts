@@ -2,7 +2,7 @@
  * Active Loader-backed plugin package inventory for official Cantilune requests.
  * Host entries and the requesting agent's standing preset are resolved at request time;
  * installed dependencies and plugin fibers without Loader-backed package identity are excluded.
- * @module @moonweaveai/dsh-plugin-package-inventory-cantilune
+ * @module @moonweaveai/cantilune-plugin-package-inventory-cantilune
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,13 +11,13 @@ import { dirname, isAbsolute, join, parse } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import type { EntryTree } from '@moonweaveai/cordis-plugin-loader'
-import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-cantilune-llm-api-extensions'
-import type { SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-agent-preset-registry'
-import type {} from '@moonweaveai/dsh-app-boot'
+import type {} from '@moonweaveai/cantilune-agent'
+import type {} from '@moonweaveai/cantilune-cantilune-llm-api-extensions'
+import type { SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-agent-preset-registry'
+import type {} from '@moonweaveai/cantilune-app-boot'
 import type { CantilunePluginPackageIdentity, CantilunePluginPackageInventoryExtension } from './types.ts'
 import type {} from './types.ts'
 

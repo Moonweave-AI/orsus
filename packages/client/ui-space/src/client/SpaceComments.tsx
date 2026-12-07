@@ -5,8 +5,8 @@ import { Button, Input, Menu, Tooltip, MarkdownText, MarkdownDelegateProvider, I
   IconCheckOutlineRegular, IconEllipsisOutlineRegular, IconEditOutlineRegular,
   IconTrashOutlineRegular, IconCloseOutlineRegular, IconPaperclipOutlineRegular,
   IconUsersOutlineRegular, IconSendOutlineRegular, IconRefreshOutlineRegular,
-  IconDownloadOutlineRegular, IconDeliverDocRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { AgentRecord } from '@moonweaveai/dsh-api-space-controller/types'
+  IconDownloadOutlineRegular, IconDeliverDocRegular, IconClockOutlineRegular } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { AgentRecord } from '@moonweaveai/cantilune-api-space-controller/types'
 import type { SpaceActions, SpaceCommentSubmission, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue, SpaceIconPicker } from './SpaceIconPicker.tsx'

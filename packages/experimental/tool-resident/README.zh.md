@@ -3,7 +3,7 @@ description: "让常驻 Agent 读取当前生效章程的工具。"
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-resident
+# @moonweaveai/cantilune-experimental-tool-resident
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ```yaml
 - id: tool-resident
-  name: '@moonweaveai/dsh-experimental-tool-resident'
+  name: '@moonweaveai/cantilune-experimental-tool-resident'
 ```
 
 <a id="understand-the-implementation"></a>

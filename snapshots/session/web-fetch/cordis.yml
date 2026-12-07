@@ -6,13 +6,13 @@
       name: './web-fetch-fixture-server.mjs'
 
 - id: web
-  name: '@moonweaveai/dsh-web'
+  name: '@moonweaveai/cantilune-web'
 
 - id: web-fetch-http
-  name: '@moonweaveai/dsh-web-fetch-http'
+  name: '@moonweaveai/cantilune-web-fetch-http'
   disabled: true
 
 - id: tool-web
-  name: '@moonweaveai/dsh-tool-web'
+  name: '@moonweaveai/cantilune-tool-web'
   config:
     search: false

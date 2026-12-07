@@ -3,7 +3,7 @@ description: "In-process fork subagent backend for users and maintainers choosin
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent-fork-in-process
+# @moonweaveai/cantilune-subagent-fork-in-process
 
 English | [中文](README.zh.md)
 
@@ -40,9 +40,9 @@ The seed ends at the parent's last completed turn. A parent's current tool-calli
 Load the subagent service and this backend, then configure a delegation tool. This composition exposes a `subagent` tool backed by fork:
 
 ```yaml
-- name: '@moonweaveai/dsh-subagent'
-- name: '@moonweaveai/dsh-subagent-fork-in-process'
-- name: '@moonweaveai/dsh-tool-subagent'
+- name: '@moonweaveai/cantilune-subagent'
+- name: '@moonweaveai/cantilune-subagent-fork-in-process'
+- name: '@moonweaveai/cantilune-tool-subagent'
   config:
     provider: fork
 ```

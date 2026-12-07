@@ -1,6 +1,6 @@
 /** Legacy project-query selector delegates to the shared authorized Project Graph service. */
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { snapshotJsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { snapshotJsonValue } from '@moonweaveai/cantilune-util-values'
 import { ContentCapabilityError } from './content.ts'
 import type { NativeProjectContext } from './projects.ts'
 import type { CantiluneArguments } from './types.ts'

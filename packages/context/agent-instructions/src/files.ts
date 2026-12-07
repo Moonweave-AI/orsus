@@ -1,15 +1,15 @@
 /**
  * Instruction-file discovery and bounded, abort-aware provider reads.
  *
- * @module @moonweaveai/dsh-agent-instructions/files
+ * @module @moonweaveai/cantilune-agent-instructions/files
  */
 
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import type { FileSystem, FsInfo, FsTarget, FsVersion } from '@moonweaveai/dsh-fs'
-import { agentsHomeDisplay, dshHomeDisplay } from '@moonweaveai/dsh-home-paths'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { FileSystem, FsInfo, FsTarget, FsVersion } from '@moonweaveai/cantilune-fs'
+import { agentsHomeDisplay, dshHomeDisplay } from '@moonweaveai/cantilune-home-paths'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { resolveConfig, resolveDiscoveryConfig, type ResolvedConfig, type ResolvedDiscoveryConfig } from './config.ts'
 import { trimmedInstructionDigest } from './digest.ts'
 import {

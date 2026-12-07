@@ -1,4 +1,4 @@
-import type { CredentialRecord } from '@moonweaveai/dsh-credentials'
+import type { CredentialRecord } from '@moonweaveai/cantilune-credentials'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FeedAccountError } from '../src/account-errors.ts'
 import { MaimaiNativeAccount } from '../src/maimai-native-account.ts'

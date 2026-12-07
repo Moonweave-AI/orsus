@@ -1,7 +1,7 @@
 /**
  * Validated configuration of the design pack: token limits, CSS export prefix, contrast thresholds,
  * SVG hygiene limits, Figma Dev-seat gate, and shared-file publish patterns.
- * @module @moonweaveai/dsh-experimental-pack-design/config
+ * @module @moonweaveai/cantilune-experimental-pack-design/config
  */
 
 import z from '@moonweaveai/schemastery'
@@ -10,7 +10,7 @@ import { PackDesignError } from './errors.ts'
 /** WCAG 2.1 conformance target level. */
 export type WcagLevel = 'AA' | 'AAA'
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-pack-design`; every field has a default. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-pack-design`; every field has a default. */
 export interface Config {
   /** Largest DTCG token JSON document accepted in UTF-8 bytes. */
   maxTokenJsonBytes: number

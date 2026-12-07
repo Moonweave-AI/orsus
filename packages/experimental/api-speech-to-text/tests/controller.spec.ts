@@ -1,8 +1,8 @@
 /** Authenticated speech domain methods validate audio before selecting a recognizer. */
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
-import SpeechToText from '@moonweaveai/dsh-experimental-speech-to-text'
-import type { SpeechProviderId } from '@moonweaveai/dsh-experimental-speech-to-text/types'
+import SpeechToText from '@moonweaveai/cantilune-experimental-speech-to-text'
+import type { SpeechProviderId } from '@moonweaveai/cantilune-experimental-speech-to-text/types'
 import SpeechController from '../src/index.ts'
 
 const roots: Context[] = []

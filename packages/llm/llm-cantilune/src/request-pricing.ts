@@ -9,10 +9,10 @@
  * @module dsh-llm-cantilune/request-pricing
  */
 
-import { offloadedImageText, requestImageHandleText, textOnlyImageText } from '@moonweaveai/dsh-llm'
-import type { ImageAttachmentAccessResolver, ImageBlock, LlmImageRequestPrice, LlmImageRequestPricing } from '@moonweaveai/dsh-llm'
-import { longEdgeDimensions, requestImageDimensions } from '@moonweaveai/dsh-attachment'
-import type { ImageAttachmentRef, ImageRequestTarget } from '@moonweaveai/dsh-attachment'
+import { offloadedImageText, requestImageHandleText, textOnlyImageText } from '@moonweaveai/cantilune-llm'
+import type { ImageAttachmentAccessResolver, ImageBlock, LlmImageRequestPrice, LlmImageRequestPricing } from '@moonweaveai/cantilune-llm'
+import { longEdgeDimensions, requestImageDimensions } from '@moonweaveai/cantilune-attachment'
+import type { ImageAttachmentRef, ImageRequestTarget } from '@moonweaveai/cantilune-attachment'
 import { cantiluneImageTokens, cantiluneRequestImageDimensions } from './image-tokens.ts'
 import type { CantiluneCatalogModel, CantiluneConnectionOptions } from './types.ts'
 

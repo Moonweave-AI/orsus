@@ -1,12 +1,12 @@
 /**
  * Differential oracle, property-test harness, and counter-based evaluator builders compatible with
  * `ctx.evolve` (`EvaluatorSpec` + `MeasureConfig`) and `ctx.verifiers` (`executable` verifier).
- * @module @moonweaveai/dsh-experimental-pack-algorithms/harness
+ * @module @moonweaveai/cantilune-experimental-pack-algorithms/harness
  */
 
-import type { Command, EvaluatorSpec, MeasureConfig, MeasureWrapperMode } from '@moonweaveai/dsh-experimental-evolve'
-import type { ExecutableArtifact } from '@moonweaveai/dsh-experimental-verify'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Command, EvaluatorSpec, MeasureConfig, MeasureWrapperMode } from '@moonweaveai/cantilune-experimental-evolve'
+import type { ExecutableArtifact } from '@moonweaveai/cantilune-experimental-verify'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { ResolvedConfig } from './config.ts'
 import { AlgorithmsPackError } from './errors.ts'
 

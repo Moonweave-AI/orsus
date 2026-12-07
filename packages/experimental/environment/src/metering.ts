@@ -1,11 +1,11 @@
 /**
  * Resource metering of running environments: CPU seconds, GPU seconds, and disk are sampled from the
  * provider on an interval and handed to a usage sink under the owner's account.
- * @module @moonweaveai/dsh-experimental-environment/metering
+ * @module @moonweaveai/cantilune-experimental-environment/metering
  */
 
-import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Clock, TimerHandle } from '@moonweaveai/cantilune-util-time'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import type { EnvironmentUsageSink } from './host-types.ts'
 import type { EnvironmentId } from './ids.ts'
 import type { EnvironmentOwner, EnvironmentStats, EnvironmentUsageOwner } from './types.ts'

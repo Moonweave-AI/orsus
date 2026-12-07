@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-fs-local",
+  "name": "@moonweaveai/cantilune-fs-local",
   "description": "Local-filesystem implementation of the Cantilune filesystem seam (ctx.fs)",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -27,7 +27,7 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -36,8 +36,8 @@
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-fs": "workspace:*",
-    "@moonweaveai/dsh-llm": "workspace:*",
+    "@moonweaveai/cantilune-fs": "workspace:*",
+    "@moonweaveai/cantilune-llm": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

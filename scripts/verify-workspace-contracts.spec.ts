@@ -30,7 +30,7 @@ describe('verify-workspace-contracts', () => {
     const good = `
       workspace.registerKind('widget', {
         descriptor: {
-          summarize(entity) { return { title: String(entity.name), href: 'dsh://widget/' + entity.id } },
+          summarize(entity) { return { title: String(entity.name), href: 'cantilune://widget/' + entity.id } },
         },
         list: () => ({ items: [], nextCursor: null }),
         get: () => undefined,

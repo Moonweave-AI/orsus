@@ -3,11 +3,11 @@
  * with receive-id check, URL verification echo) and the app message API for replies. Only listed WeCom members are
  * admitted; external contacts are never reached. The corp id, agent id, app secret, Token, and EncodingAESKey come
  * only from `ctx.credentials`.
- * @module @moonweaveai/dsh-experimental-channels/wecom-wechat
+ * @module @moonweaveai/cantilune-experimental-channels/wecom-wechat
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import { z } from 'zod'
 import type { ResolvedWecomWechatConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'

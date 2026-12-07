@@ -1,6 +1,6 @@
 /** Native card of one gated call: the exact change, message, package or purchase a human is asked to approve. */
 import { useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button } from '@moonweaveai/cantilune-client-ui-primitives'
 import { MAX_CARD_LINES, MAX_CARD_TEXT, type ApprovalCard, type ApprovalCardLine } from './approval-card.ts'
 import type { ApprovalKey } from './locales.ts'
 import css from './ApprovalCardView.module.css'

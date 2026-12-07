@@ -3,7 +3,7 @@ description: "Tool-output trimming for deployments composing compaction: choosin
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-compaction-tool-result-pruner
+# @moonweaveai/cantilune-compaction-tool-result-pruner
 
 English | [中文](README.zh.md)
 
@@ -32,9 +32,9 @@ Mount this package next to `dsh-compaction-basic` when tool output regularly dom
 Mount token measurement, this package, and the backend in this order:
 
 ```yaml
-- name: '@moonweaveai/dsh-token-meter'
-- name: '@moonweaveai/dsh-compaction-tool-result-pruner'
-- name: '@moonweaveai/dsh-compaction-basic'
+- name: '@moonweaveai/cantilune-token-meter'
+- name: '@moonweaveai/cantilune-compaction-tool-result-pruner'
+- name: '@moonweaveai/cantilune-compaction-basic'
 ```
 
 With these rows, oversized tool results are trimmed automatically as part of condensation. You can verify success by checking that future requests show the trimmed results; the full originals remain in the session log.

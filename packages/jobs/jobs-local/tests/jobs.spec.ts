@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { Session, SessionId } from '@moonweaveai/dsh-session'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
-import AgentRegistry from '@moonweaveai/dsh-agent'
-import type { Agent } from '@moonweaveai/dsh-agent'
-import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/dsh-scope'
-import type { ScopeKey } from '@moonweaveai/dsh-scope'
-import { JobId } from '@moonweaveai/dsh-jobs'
+import { Session, SessionId } from '@moonweaveai/cantilune-session'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import { createUserMessage } from '@moonweaveai/cantilune-llm'
+import AgentRegistry from '@moonweaveai/cantilune-agent'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import { bindScopeParent, createScope, scopeOf } from '@moonweaveai/cantilune-scope'
+import type { ScopeKey } from '@moonweaveai/cantilune-scope'
+import { JobId } from '@moonweaveai/cantilune-jobs'
 import type {
   JobEvent, JobEventFilter, JobHandle, JobHooks, JobKind, JobOutcome, JobOutputSource, JobSpec, JobView,
-} from '@moonweaveai/dsh-jobs'
-import LocalJobRegistry, { type Config as JobsConfig } from '@moonweaveai/dsh-jobs-local'
-import { unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+} from '@moonweaveai/cantilune-jobs'
+import LocalJobRegistry, { type Config as JobsConfig } from '@moonweaveai/cantilune-jobs-local'
+import { unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 
 vi.mock('node:crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:crypto')>()
@@ -22,7 +22,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 const randomUuid = vi.mocked(randomUUID)
 
-declare module '@moonweaveai/dsh-jobs' {
+declare module '@moonweaveai/cantilune-jobs' {
   interface JobKindMap {
     'test-task': 'test-task'
     workflow: 'workflow'
@@ -178,7 +178,7 @@ describe('LocalJobRegistry.start', () => {
     const ctx = new Context()
     await ctx.plugin(LocalJobRegistry)
     expect(() => ctx.jobs.start(producer().spec))
-      .toThrow('background jobs unavailable: no job controller serves this agent (load @moonweaveai/dsh-tool-jobs in its composition)')
+      .toThrow('background jobs unavailable: no job controller serves this agent (load @moonweaveai/cantilune-tool-jobs in its composition)')
   })
 
   it('refuses an owner whose own composition attaches no controller', async () => {

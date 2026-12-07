@@ -3,7 +3,7 @@ description: "The workflow orchestration capability: run a model-written script 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-workflow
+# @moonweaveai/cantilune-workflow
 
 English | [中文](README.zh.md)
 

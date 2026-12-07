@@ -2,12 +2,12 @@
  * Anonymous public HTTP(S) `WebFetchProvider` plugin. It contributes to the
  * `ctx.web` registry without owning the service.
  *
- * @module @moonweaveai/dsh-web-fetch-http
+ * @module @moonweaveai/cantilune-web-fetch-http
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import type {} from '@moonweaveai/dsh-web'
+import type {} from '@moonweaveai/cantilune-web'
 import { DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_PDF_PAGES } from './pdf.ts'
 import { HttpFetchProvider } from './provider.ts'
 import type { HttpFetchLimits } from './provider.ts'

@@ -1,7 +1,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { appendFileSync } from 'node:fs'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
-import { ToolCallId, LlmAdapter, ReasoningEffortId } from '@moonweaveai/dsh-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/cantilune-llm'
+import { ToolCallId, LlmAdapter, ReasoningEffortId } from '@moonweaveai/cantilune-llm'
 
 /** Script one delegation, then acknowledge the receipt and the completion notice. */
 class MockDelegatingAdapter extends LlmAdapter {

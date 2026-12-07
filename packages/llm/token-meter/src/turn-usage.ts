@@ -1,7 +1,7 @@
-import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
-import type { AssistantMessage, TokenUsage } from '@moonweaveai/dsh-llm/types'
-import type {} from '@moonweaveai/dsh-llm-retry/types'
-import type { SessionEvent } from '@moonweaveai/dsh-session/types'
+import { lastAssistantStreamChunk } from '@moonweaveai/cantilune-llm/assistant-stream'
+import type { AssistantMessage, TokenUsage } from '@moonweaveai/cantilune-llm/types'
+import type {} from '@moonweaveai/cantilune-llm-retry/types'
+import type { SessionEvent } from '@moonweaveai/cantilune-session/types'
 
 /** One provider/model route that contributed a billed request attempt. */
 export interface TurnTokenUsageRoute {

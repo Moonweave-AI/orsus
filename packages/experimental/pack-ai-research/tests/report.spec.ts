@@ -1,6 +1,6 @@
-import { ClaimId, ContentHash, EvidenceActorId, RunId } from '@moonweaveai/dsh-experimental-evidence'
-import type { VerifierService, VerifyResult } from '@moonweaveai/dsh-experimental-verify'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { ClaimId, ContentHash, EvidenceActorId, RunId } from '@moonweaveai/cantilune-experimental-evidence'
+import type { VerifierService, VerifyResult } from '@moonweaveai/cantilune-experimental-verify'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveAiResearchConfig } from '../src/config.ts'
 import {

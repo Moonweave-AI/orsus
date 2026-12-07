@@ -2,9 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import * as SpacePeerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SessionId } from '@moonweaveai/dsh-session'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import * as SpacePeerAuth from '@moonweaveai/cantilune-experimental-space-peer-auth'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import type { AllowanceRecord } from '../src/index.ts'
 import { AllowanceController, AllowanceId, AllowanceNotFound, type AutonomyAllowanceService } from '../src/index.ts'
 import { charter, ResidentId, residentView } from './harness.ts'

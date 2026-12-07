@@ -5,69 +5,69 @@
 /:
   en: a8d788218ff05618
   zh: f3d742308bc06794
-/moonweaveai-dsh-sdk-jsonrpc-server:
-  en: b4b9ad763980dea8
-  zh: e85ef8c73a949132
-/moonweaveai-dsh-sdk-jsonrpc-server/summary:
+/moonweaveai-cantilune-sdk-jsonrpc-server:
+  en: a06153a9dfb9ff2f
+  zh: 51248822c4542f6a
+/moonweaveai-cantilune-sdk-jsonrpc-server/summary:
   en: 1412ec56449364a9
   zh: 604f7127ce6e96b5
-/moonweaveai-dsh-sdk-jsonrpc-server/table-of-contents:
+/moonweaveai-cantilune-sdk-jsonrpc-server/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package:
   en: e136ff3a0b42cc22
   zh: f6c4df5bbafa335f
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package/wiring:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package/wiring:
   en: 3763f4692e1439ba
   zh: c07209b75e568942
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package/configuration:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package/configuration:
   en: 529bbc81f6912564
   zh: 0817d13f25b8b2c2
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package/stdout-is-the-protocol:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package/stdout-is-the-protocol:
   en: 784b68b5a498f2d5
   zh: 2c3c5a1490845179
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package/what-sdk-clients-can-do:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package/what-sdk-clients-can-do:
   en: 8f83eb553edb7eda
   zh: 69d0bae614d03718
-/moonweaveai-dsh-sdk-jsonrpc-server/use-this-package/shutdown-and-exit:
+/moonweaveai-cantilune-sdk-jsonrpc-server/use-this-package/shutdown-and-exit:
   en: 08c3858f53090f39
   zh: dfae960e11515b06
-/moonweaveai-dsh-sdk-jsonrpc-server/understand-the-implementation:
+/moonweaveai-cantilune-sdk-jsonrpc-server/understand-the-implementation:
   en: eca39e7027d67d8f
   zh: dd3f494276322857
-/moonweaveai-dsh-sdk-jsonrpc-server/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-sdk-jsonrpc-server/understand-the-implementation/design-concept:
   en: e83e01184c1a45ee
   zh: d54ed126d31ee6f1
-/moonweaveai-dsh-sdk-jsonrpc-server/understand-the-implementation/source-map:
+/moonweaveai-cantilune-sdk-jsonrpc-server/understand-the-implementation/source-map:
   en: 9ef78eca4d95d97c
   zh: 45ff05f4d6c1cd0b
-/moonweaveai-dsh-sdk-jsonrpc-server/understand-the-implementation/request-flow:
+/moonweaveai-cantilune-sdk-jsonrpc-server/understand-the-implementation/request-flow:
   en: 2658804b2f90b135
   zh: 085aa00c8f0bbbcd
-/moonweaveai-dsh-sdk-jsonrpc-server/understand-the-implementation/teardown:
+/moonweaveai-cantilune-sdk-jsonrpc-server/understand-the-implementation/teardown:
   en: 7e4403a7b1da7ff4
   zh: ef75ee9411486b90
-/moonweaveai-dsh-sdk-jsonrpc-server/further-exploration:
+/moonweaveai-cantilune-sdk-jsonrpc-server/further-exploration:
   en: cea854984c56c75a
   zh: 1ee5eaab8305e10d
-/moonweaveai-dsh-sdk-jsonrpc-server/model-experience:
+/moonweaveai-cantilune-sdk-jsonrpc-server/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-sdk-jsonrpc-server/model-experience/sdk-user-message:
+/moonweaveai-cantilune-sdk-jsonrpc-server/model-experience/sdk-user-message:
   en: 04d1b73cd8e06dfe
   zh: cd67fbbfdf39f776
-/moonweaveai-dsh-sdk-jsonrpc-server/model-experience/sdk-user-message/what-the-model-sees:
+/moonweaveai-cantilune-sdk-jsonrpc-server/model-experience/sdk-user-message/what-the-model-sees:
   en: 2b5a80ec4b4df11e
   zh: e459fe77cc14d9b8
-/moonweaveai-dsh-sdk-jsonrpc-server/model-experience/sdk-user-message/token-effect:
+/moonweaveai-cantilune-sdk-jsonrpc-server/model-experience/sdk-user-message/token-effect:
   en: 372ed851986b76d2
   zh: 075b94a565275368
-/moonweaveai-dsh-sdk-jsonrpc-server/model-experience/sdk-user-message/kv-cache-effect:
+/moonweaveai-cantilune-sdk-jsonrpc-server/model-experience/sdk-user-message/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: f681f89596f500f5
-/moonweaveai-dsh-sdk-jsonrpc-server/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-sdk-jsonrpc-server/known-limitations-and-deferred-work:
   en: 426c68cd461cb1cb
   zh: 849cc68435109ebb
-/moonweaveai-dsh-sdk-jsonrpc-server/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-sdk-jsonrpc-server/known-limitations-and-deferred-work/dev-note:
   en: 583a835f84c55c33
   zh: a4377e2c9bea8c4e

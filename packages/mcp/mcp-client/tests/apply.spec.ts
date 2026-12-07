@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime from '@moonweaveai/dsh-tools'
-import McpResources from '@moonweaveai/dsh-mcp-resources'
-import { createScope } from '@moonweaveai/dsh-scope'
-import type { Config } from '@moonweaveai/dsh-mcp-client'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime from '@moonweaveai/cantilune-tools'
+import McpResources from '@moonweaveai/cantilune-mcp-resources'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import type { Config } from '@moonweaveai/cantilune-mcp-client'
 
 // ---- Mock MCP SDK ----
 
@@ -51,7 +51,7 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 
 // vi.mock is hoisted above static imports, so the module under test sees the
 // mocked SDK even through a static import.
-import { apply, name, inject, Config as ConfigSchema } from '@moonweaveai/dsh-mcp-client/src/index.ts'
+import { apply, name, inject, Config as ConfigSchema } from '@moonweaveai/cantilune-mcp-client/src/index.ts'
 
 // ---- Helpers ----
 

@@ -1,6 +1,6 @@
 - insert:
     - id: demo
-      name: '@moonweaveai/dsh-mcp-client'
+      name: '@moonweaveai/cantilune-mcp-client'
       disabled: true
       config:
         serverName: demo

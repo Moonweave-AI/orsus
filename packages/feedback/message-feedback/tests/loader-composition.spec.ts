@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
-import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
-import { remoteMethods } from '@moonweaveai/dsh-typert-protocol'
+import SessionStore, { SessionId } from '@moonweaveai/cantilune-session'
+import * as JsonlSessionPersistence from '@moonweaveai/cantilune-session-persistence-jsonl'
+import { remoteMethods } from '@moonweaveai/cantilune-typert-protocol'
 import MessageFeedbackService from '../src/index.ts'
 import { appendMessageFixture } from './helpers.ts'
 
@@ -27,9 +27,9 @@ async function loadComposition(configPath: string): Promise<Context> {
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@moonweaveai/dsh-session', SessionStore],
-    ['@moonweaveai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
-    ['@moonweaveai/dsh-message-feedback', MessageFeedbackService],
+    ['@moonweaveai/cantilune-session', SessionStore],
+    ['@moonweaveai/cantilune-session-persistence-jsonl', JsonlSessionPersistence],
+    ['@moonweaveai/cantilune-message-feedback', MessageFeedbackService],
   ])
   ctx.loader.internal = {
     version: 'v2',
@@ -55,12 +55,12 @@ describe('message feedback through a real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-message-feedback-loader-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
-      "- name: '@moonweaveai/dsh-session'",
-      "- name: '@moonweaveai/dsh-session-persistence-jsonl'",
+      "- name: '@moonweaveai/cantilune-session'",
+      "- name: '@moonweaveai/cantilune-session-persistence-jsonl'",
       '  config:',
       `    root: ${JSON.stringify(join(root, 'sessions'))}`,
       '    compression: none',
-      "- name: '@moonweaveai/dsh-message-feedback'",
+      "- name: '@moonweaveai/cantilune-message-feedback'",
       '  config:',
       '    maxNoteBytes: 32',
       '',

@@ -14,24 +14,24 @@ import type {
   InboxTarget,
   PreStepDecision,
   RequestErrorAction,
-} from '@moonweaveai/dsh-agent'
-import { agentEvents, assembleContextFor } from '@moonweaveai/dsh-agent'
-import type { GenerateOptions, LlmCallConfig, Message, PreparedLlmCall } from '@moonweaveai/dsh-llm'
+} from '@moonweaveai/cantilune-agent'
+import { agentEvents, assembleContextFor } from '@moonweaveai/cantilune-agent'
+import type { GenerateOptions, LlmCallConfig, Message, PreparedLlmCall } from '@moonweaveai/cantilune-llm'
 import {
   LlmError,
   createAssistantMessage,
   createDeveloperMessage,
   errorChain,
   markAgentLoopRequest,
-} from '@moonweaveai/dsh-llm'
-import { assertNever, deepFreeze } from '@moonweaveai/dsh-util-values'
-import type { Scope } from '@moonweaveai/dsh-scope'
-import { createScope } from '@moonweaveai/dsh-scope'
-import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@moonweaveai/dsh-session'
-import { canonicalHeader, headerEquals, ToolCallRecovery } from '@moonweaveai/dsh-session'
-import { joinContextSections, renderContextSections, renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import type { PromptAssembly } from '@moonweaveai/dsh-system-prompt'
-import type {} from '@moonweaveai/dsh-session-projection'
+} from '@moonweaveai/cantilune-llm'
+import { assertNever, deepFreeze } from '@moonweaveai/cantilune-util-values'
+import type { Scope } from '@moonweaveai/cantilune-scope'
+import { createScope } from '@moonweaveai/cantilune-scope'
+import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@moonweaveai/cantilune-session'
+import { canonicalHeader, headerEquals, ToolCallRecovery } from '@moonweaveai/cantilune-session'
+import { joinContextSections, renderContextSections, renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import type { PromptAssembly } from '@moonweaveai/cantilune-system-prompt'
+import type {} from '@moonweaveai/cantilune-session-projection'
 import type { Context } from '@moonweaveai/cordis'
 import { ReactLoopInbox } from './inbox.ts'
 import { RuntimeContextProjection } from './runtime-context.ts'

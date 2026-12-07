@@ -5,10 +5,10 @@
 
 import { Socket } from 'node:net'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
-import { Config, createEnvironmentPlugin, type EnvironmentId, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/dsh-experimental-environment'
-import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/dsh-remote-helper'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/cantilune-agent-loop-testkit'
+import { Config, createEnvironmentPlugin, type EnvironmentId, type EnvironmentProvider, type RemoteHelperConnection } from '@moonweaveai/cantilune-experimental-environment'
+import { SSH_PROTOCOL_VERSION, RemoteHelperService, type RemoteHelperConnection as HelperConnection } from '@moonweaveai/cantilune-remote-helper'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import type { z } from 'zod'
 
 const IMAGE = `cantilune/env-gpu@sha256:${'a'.repeat(64)}`

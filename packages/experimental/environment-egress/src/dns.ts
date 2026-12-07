@@ -1,7 +1,7 @@
 /**
  * Minimal RFC 1035 DNS wire parser/responder and per-environment DNS forwarder
  * that enforces egress domain policy before resolving names.
- * @module @moonweaveai/dsh-experimental-environment-egress/dns
+ * @module @moonweaveai/cantilune-experimental-environment-egress/dns
  */
 
 import { rm } from 'node:fs/promises'

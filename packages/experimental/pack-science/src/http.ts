@@ -1,10 +1,10 @@
 /**
  * Polite, rate-limited, read-only HTTP client shared by every science connector.
  * Enforces `GET`-only requests, per-connector spacing, response byte caps, timeouts, and 429/503 retries.
- * @module @moonweaveai/dsh-experimental-pack-science/http
+ * @module @moonweaveai/cantilune-experimental-pack-science/http
  */
 
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import type { ScienceSpec } from './config.ts'
 import { PackScienceError } from './errors.ts'
 import type { ScienceConnectorId, ScienceHttpRequest, ScienceHttpResponse, ScienceTransport } from './types.ts'

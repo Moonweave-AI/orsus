@@ -1,5 +1,5 @@
 /**
- * Integration tests: the REAL `@moonweaveai/dsh-pwsh-local` executor plus the
+ * Integration tests: the REAL `@moonweaveai/cantilune-pwsh-local` executor plus the
  * `pwsh` tool, exercised through `ctx.tools.execute()` with a real PowerShell
  * process. These verify the world — actual commands run, stdout/stderr come
  * back, exit codes render, timeouts abort, background jobs settle through the
@@ -9,22 +9,22 @@
  * gate.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { Context } from '@moonweaveai/cordis'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { TOOL_ABORTED } from '@moonweaveai/dsh-tools'
-import LocalJobRegistry from '@moonweaveai/dsh-jobs-local'
-import * as ToolJobs from '@moonweaveai/dsh-tool-jobs'
-import LocalSubprocessRuntime from '@moonweaveai/dsh-subprocess-local'
-import { PwshLocalExecutor, resolvePwshPath } from '@moonweaveai/dsh-pwsh-local'
-import * as ToolPwsh from '@moonweaveai/dsh-tool-pwsh'
-import * as BashEnvPlugin from '@moonweaveai/dsh-shell-env'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { TOOL_ABORTED } from '@moonweaveai/cantilune-tools'
+import LocalJobRegistry from '@moonweaveai/cantilune-jobs-local'
+import * as ToolJobs from '@moonweaveai/cantilune-tool-jobs'
+import LocalSubprocessRuntime from '@moonweaveai/cantilune-subprocess-local'
+import { PwshLocalExecutor, resolvePwshPath } from '@moonweaveai/cantilune-pwsh-local'
+import * as ToolPwsh from '@moonweaveai/cantilune-tool-pwsh'
+import * as BashEnvPlugin from '@moonweaveai/cantilune-shell-env'
 
 const testToolSignal = new AbortController().signal
 

@@ -1,9 +1,9 @@
 /** The `environment` tool over the real environment service, bindings, and tool registry. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { ToolRunContext } from '@moonweaveai/dsh-tools'
-import { EnvironmentError } from '@moonweaveai/dsh-experimental-environment'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { ToolRunContext } from '@moonweaveai/cantilune-tools'
+import { EnvironmentError } from '@moonweaveai/cantilune-experimental-environment'
 import { ENVIRONMENT_ACTION_CLASSES, ENVIRONMENT_ACTIONS } from '../src/index.ts'
 import { EnvironmentToolError } from '../src/errors.ts'
 import { boot, fakeAgent, fakeOf, IMAGE, OTHER_IMAGE, provideEgress, type Harness } from './harness.ts'

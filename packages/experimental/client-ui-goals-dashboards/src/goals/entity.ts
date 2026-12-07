@@ -1,7 +1,7 @@
 /**
  * Browser-safe vocabulary of the `goal` workspace kind: the entity the Host serves and the action inputs that the Goals
  * page sends. The file has no value imports, so the Host and the browser bundle share it.
- * @module @moonweaveai/dsh-experimental-client-ui-goals-dashboards/goals/entity
+ * @module @moonweaveai/cantilune-experimental-client-ui-goals-dashboards/goals/entity
  */
 
 /** Name of the goal entity kind on the workspace domain. */

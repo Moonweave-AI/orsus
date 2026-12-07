@@ -1,8 +1,8 @@
 /** Keyless provider fixtures exercise shipped readers, retained search/read, and resource-selection UI. */
 import { runInNewContext } from 'node:vm'
 import { Context } from '@moonweaveai/cordis'
-import { Peer } from '@moonweaveai/dsh-client-connection'
-import type { RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
+import { Peer } from '@moonweaveai/cantilune-client-connection'
+import type { RemoteInvocation } from '@moonweaveai/cantilune-typert-protocol'
 import { JSDOM } from 'jsdom'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { DesktopFeedBrowser } from '../../../../apps/desktop/src/feed-browser.ts'

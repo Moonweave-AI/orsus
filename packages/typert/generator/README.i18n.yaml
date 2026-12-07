@@ -5,63 +5,63 @@
 /:
   en: 3fe330c4d51197ec
   zh: 5874f3bcd419dbbc
-/moonweaveai-dsh-typert-generator:
-  en: afa31c3dd7347832
-  zh: a3f67946ca34002d
-/moonweaveai-dsh-typert-generator/summary:
+/moonweaveai-cantilune-typert-generator:
+  en: 7ef60aeb69733e04
+  zh: 59d73d7d6e628441
+/moonweaveai-cantilune-typert-generator/summary:
   en: 8a8478c1c4f4ee9d
   zh: e85dc1dc970cdefd
-/moonweaveai-dsh-typert-generator/table-of-contents:
+/moonweaveai-cantilune-typert-generator/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-typert-generator/use-this-package:
+/moonweaveai-cantilune-typert-generator/use-this-package:
   en: 949dec3bb987644a
   zh: 0ed333a6067465dc
-/moonweaveai-dsh-typert-generator/use-this-package/publishing-typert-artifacts-from-a-package:
+/moonweaveai-cantilune-typert-generator/use-this-package/publishing-typert-artifacts-from-a-package:
   en: c7078becc8f12609
   zh: 4b8838b559ecb677
-/moonweaveai-dsh-typert-generator/use-this-package/ordinary-remote-metadata:
-  en: 7aa3270c84775bd8
-  zh: 9c60853709315722
-/moonweaveai-dsh-typert-generator/use-this-package/analyzing-a-workspace-statically:
+/moonweaveai-cantilune-typert-generator/use-this-package/ordinary-remote-metadata:
+  en: b2cc759e03c535e3
+  zh: 9492f1ff35ea0cec
+/moonweaveai-cantilune-typert-generator/use-this-package/analyzing-a-workspace-statically:
   en: 8227097859169cdf
   zh: 249790ed62e8558a
-/moonweaveai-dsh-typert-generator/use-this-package/running-generation-inside-a-tsdown-build:
+/moonweaveai-cantilune-typert-generator/use-this-package/running-generation-inside-a-tsdown-build:
   en: ebcb4850a5620d93
   zh: 55f6f54265830f28
-/moonweaveai-dsh-typert-generator/use-this-package/generating-without-a-bundler:
+/moonweaveai-cantilune-typert-generator/use-this-package/generating-without-a-bundler:
   en: e1afb26aea87fe46
   zh: ed3cdfde78d87825
-/moonweaveai-dsh-typert-generator/understand-the-implementation:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation:
   en: b90762df7a978580
   zh: 123ab225a2b5df2a
-/moonweaveai-dsh-typert-generator/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation/design-concept:
   en: 0a515742229bf442
   zh: dfd2c5eddd943af9
-/moonweaveai-dsh-typert-generator/understand-the-implementation/source-map:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation/source-map:
   en: 89d9205446b496a6
   zh: d7bcae876c1905ec
-/moonweaveai-dsh-typert-generator/understand-the-implementation/analysis-and-faces:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation/analysis-and-faces:
   en: a844aafcafbc27b6
   zh: 8efe7d472361bbc2
-/moonweaveai-dsh-typert-generator/understand-the-implementation/emission-and-publication-contract:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation/emission-and-publication-contract:
   en: 2f6f72eecffc33c2
   zh: ded33dbc1d9a4ea5
-/moonweaveai-dsh-typert-generator/understand-the-implementation/catalog-projection:
+/moonweaveai-cantilune-typert-generator/understand-the-implementation/catalog-projection:
   en: e85b521a1e01ab2c
   zh: 4416dca569de0f61
-/moonweaveai-dsh-typert-generator/further-exploration:
+/moonweaveai-cantilune-typert-generator/further-exploration:
   en: 6df514142eaad512
   zh: e1ca60bd9fa30096
-/moonweaveai-dsh-typert-generator/model-experience:
+/moonweaveai-cantilune-typert-generator/model-experience:
   en: e6641e8b5e5f42ca
   zh: 2fdc0d3fde7e9216
-/moonweaveai-dsh-typert-generator/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-typert-generator/model-experience/kv-cache-effect:
   en: 09310605f7d136d4
   zh: 3535ec7eba83b90f
-/moonweaveai-dsh-typert-generator/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-typert-generator/known-limitations-and-deferred-work:
   en: fdc6707a82ceb4c3
   zh: 91fb8cab9fcf56bc
-/moonweaveai-dsh-typert-generator/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-typert-generator/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

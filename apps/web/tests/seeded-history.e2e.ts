@@ -15,13 +15,13 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { createLaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContentBlock, ContextFormed, Message, MessageSource } from '@moonweaveai/dsh-llm'
-import { deriveEventMessage, SessionId } from '@moonweaveai/dsh-session'
-import type { SessionEvent } from '@moonweaveai/dsh-session'
-import type { TokenMeter } from '@moonweaveai/dsh-token-meter'
-import type {} from '@moonweaveai/dsh-api-terminal-controller'
+import { createLaunchEnvironmentSnapshot } from '@moonweaveai/cantilune-launch-environment'
+import { createMessage, createUserMessage } from '@moonweaveai/cantilune-llm'
+import type { ContentBlock, ContextFormed, Message, MessageSource } from '@moonweaveai/cantilune-llm'
+import { deriveEventMessage, SessionId } from '@moonweaveai/cantilune-session'
+import type { SessionEvent } from '@moonweaveai/cantilune-session'
+import type { TokenMeter } from '@moonweaveai/cantilune-token-meter'
+import type {} from '@moonweaveai/cantilune-api-terminal-controller'
 import { join } from 'node:path'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
@@ -31,7 +31,7 @@ import {
 } from './scaffold.ts'
 import { expandOwningTurnProcess, newEnglishPage, pinBrowserClock, pinHostClock, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
 
-declare module '@moonweaveai/dsh-llm' {
+declare module '@moonweaveai/cantilune-llm' {
   interface MessageSourceMap {
     'fixture': { kind: 'fixture' } & ContextFormed
   }

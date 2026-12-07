@@ -3,7 +3,7 @@ description: "基于工作空间存储的 Web 项目与日历页面：任务列�
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-work
+# @moonweaveai/cantilune-experimental-client-ui-work
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-reference"
 在 Web 配置中于工作空间存储之后挂载本包。组织配置已挂载它。它没有配置字段。
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-client-ui-work'
+- name: '@moonweaveai/cantilune-experimental-client-ui-work'
 ```
 
 它添加主面板 `work-projects` 与 `work-calendar` 及侧边栏入口。在迁移替换之前，Planner 日历与空间项目页面保留各自的面板。

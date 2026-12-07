@@ -2,7 +2,7 @@
 /** Formal plans keep their editable contents, projected stage counts, and acceptance basis. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { PlanApplyRequest, StructuredPlanState } from '@moonweaveai/dsh-space/types'
+import type { PlanApplyRequest, StructuredPlanState } from '@moonweaveai/cantilune-space/types'
 import { SpaceStructuredPlan } from '../src/client/SpaceStructuredPlan.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 

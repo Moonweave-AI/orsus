@@ -3,7 +3,7 @@ description: "Cantilune Search and Fetch API providers, their shared authenticat
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-cantilune-api
+# @moonweaveai/cantilune-web-cantilune-api
 
 English | [中文](README.zh.md)
 
@@ -27,11 +27,11 @@ Search and fetch the web through the Cantilune Search and Fetch APIs: one direct
 Mount the plugin alongside `dsh-web` and select its providers. Shipped profiles mount it while selecting Messages search and local HTTP fetch. Turning on **Use the new Web Search API** in **Plugins > Built-in plugin settings > Web search** and saving selects both providers of this package; turning it off restores the shipped selection. A saved selection applies to the next operation.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
+- name: '@moonweaveai/cantilune-web'
   config:
     searchProvider: cantilune-search-api
     fetchProvider: cantilune-fetch-api
-- name: '@moonweaveai/dsh-web-cantilune-api'
+- name: '@moonweaveai/cantilune-web-cantilune-api'
   config:
     apiKeyEnv: CANTILUNE_API_KEY
 ```

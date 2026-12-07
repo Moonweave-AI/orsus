@@ -5,63 +5,63 @@
 /:
   en: 557c515afe02390f
   zh: 0cea52d94fa887ed
-/moonweaveai-dsh-experimental-client-ui-space-views:
-  en: 32f191e30eb8b59b
-  zh: af0bff4eb32f97aa
-/moonweaveai-dsh-experimental-client-ui-space-views/summary:
+/moonweaveai-cantilune-experimental-client-ui-space-views:
+  en: 9eb0f8e4274f5f72
+  zh: 1c749f43f5b487f9
+/moonweaveai-cantilune-experimental-client-ui-space-views/summary:
   en: 016db44909234601
   zh: f11c22d8514cf347
-/moonweaveai-dsh-experimental-client-ui-space-views/table-of-contents:
+/moonweaveai-cantilune-experimental-client-ui-space-views/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package:
   en: 84f0baf82981af6f
   zh: a24a80f7e53d1a47
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/register-a-renderer:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/register-a-renderer:
   en: 8616adb2203f0ac4
   zh: 80db26852e8624c5
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/member-picker:
-  en: fedcd2488c4c0ffd
-  zh: 2f5599d916795bf8
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/list-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/member-picker:
+  en: 71776da23865039c
+  zh: 63861eae25f90ded
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/list-view:
   en: b89fefb294a10653
   zh: 4ebb29b75cf2dfd4
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/board-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/board-view:
   en: 3e0aadaeec7da0c7
   zh: eb42726e332370b5
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/gantt-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/gantt-view:
   en: 54f675e8f1e52240
   zh: 508154de6dc3971c
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/workload-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/workload-view:
   en: 28f5d83f5dd87dea
   zh: d7fc9c3fd14b8e0c
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/calendar-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/calendar-view:
   en: 999996fffe27ac2d
   zh: b440e879bae8f996
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/activity-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/activity-view:
   en: 31f19f5a423881d2
   zh: 5060e7063e694ccb
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/form-view:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/form-view:
   en: 137f84aa347e40ef
   zh: 88226b84b998f8d7
-/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/install-notice:
+/moonweaveai-cantilune-experimental-client-ui-space-views/use-this-package/install-notice:
   en: 51487d1cb97c91e7
   zh: 87d9488c27349a6a
-/moonweaveai-dsh-experimental-client-ui-space-views/understand-the-implementation:
+/moonweaveai-cantilune-experimental-client-ui-space-views/understand-the-implementation:
   en: 6736c54ddae2a709
   zh: b0beb994bd3dc42c
-/moonweaveai-dsh-experimental-client-ui-space-views/further-exploration:
+/moonweaveai-cantilune-experimental-client-ui-space-views/further-exploration:
   en: ec49a4708903ce87
   zh: c46c8692f20c666f
-/moonweaveai-dsh-experimental-client-ui-space-views/model-experience:
+/moonweaveai-cantilune-experimental-client-ui-space-views/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 89c09ebfd79704e0
-/moonweaveai-dsh-experimental-client-ui-space-views/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-client-ui-space-views/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
-/moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-client-ui-space-views/known-limitations-and-deferred-work:
   en: 49823bbb10c36bf1
   zh: 43cc1f0007e44f03
-/moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-client-ui-space-views/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

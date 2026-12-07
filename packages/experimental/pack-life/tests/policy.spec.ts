@@ -1,7 +1,7 @@
 /** The browser profile stores no payment method. */
 
 import { describe, expect, it } from 'vitest'
-import { PROFILE_POLICY } from '@moonweaveai/dsh-experimental-browser-use-env'
+import { PROFILE_POLICY } from '@moonweaveai/cantilune-experimental-browser-use-env'
 import { assertNoStoredPayment, PAYMENT_POLICY_KEYS } from '../src/commerce/policy.ts'
 import { COMMERCE_STAGING_SKILL, loadBundledSkill } from '../src/commerce/skill.ts'
 

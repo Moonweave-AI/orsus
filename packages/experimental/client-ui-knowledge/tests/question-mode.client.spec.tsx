@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { PaletteMode } from '@moonweaveai/dsh-experimental-client-ui-command-palette/client'
-import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { PaletteMode } from '@moonweaveai/cantilune-experimental-client-ui-command-palette/client'
+import { RemoteError, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import type { KnowledgeAnswer } from '../src/types.ts'
 import { failureKey } from '../src/client/failure.ts'
 import { apply } from '../src/client/index.ts'
@@ -14,7 +14,7 @@ import { QuestionMode } from '../src/client/QuestionMode.tsx'
 import { QuestionThread } from '../src/client/question-thread.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 
-vi.mock('@moonweaveai/dsh-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
+vi.mock('@moonweaveai/cantilune-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
 
 afterEach(() => { cleanup() })
 

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
-import type { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import type { WeChatSourceConfig } from './capture-types.ts'
 
 /**

@@ -5,33 +5,33 @@
 /:
   en: 48432c317d712e6d
   zh: 74d79e7df5bc9036
-/moonweaveai-dsh-experimental-cot-translation-bundle:
-  en: 85840b959dd34383
-  zh: 20c1ad6b846535f8
-/moonweaveai-dsh-experimental-cot-translation-bundle/summary:
+/moonweaveai-cantilune-experimental-cot-translation-bundle:
+  en: d9a401221429c2cf
+  zh: 59ebb177b8f92458
+/moonweaveai-cantilune-experimental-cot-translation-bundle/summary:
   en: b42d79a3fe61d3b2
   zh: a65aef3e75acf942
-/moonweaveai-dsh-experimental-cot-translation-bundle/table-of-contents:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/table-of-contents:
   en: d152484eb41ac6b4
   zh: ce40cab8e7534137
-/moonweaveai-dsh-experimental-cot-translation-bundle/use-this-package:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/use-this-package:
   en: 3d270803733ae573
   zh: 4f88375574969947
-/moonweaveai-dsh-experimental-cot-translation-bundle/understand-the-implementation:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/understand-the-implementation:
   en: df56a846235d004d
   zh: d7e0a54f6f6985f5
-/moonweaveai-dsh-experimental-cot-translation-bundle/further-exploration:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/further-exploration:
   en: ad216b6f9e0ccaf6
   zh: 8fee46ca2cfba4a6
-/moonweaveai-dsh-experimental-cot-translation-bundle/model-experience:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/model-experience:
   en: 3abb215d69a83fa6
   zh: 5000ed802a0db760
-/moonweaveai-dsh-experimental-cot-translation-bundle/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/model-experience/kv-cache-effect:
   en: 3bb7e5b07e5bfa13
   zh: 9af7434457314eb7
-/moonweaveai-dsh-experimental-cot-translation-bundle/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/known-limitations-and-deferred-work:
   en: caafc57396d85a41
   zh: 9c56f15ff1812139
-/moonweaveai-dsh-experimental-cot-translation-bundle/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-cot-translation-bundle/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

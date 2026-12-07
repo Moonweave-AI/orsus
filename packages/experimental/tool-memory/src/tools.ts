@@ -1,18 +1,18 @@
 /** Definitions of the three memory tools over `ctx.memory` and `ctx.residentMemory`. */
 
-import type { Agent } from '@moonweaveai/dsh-agent'
-import type { AutonomyService, InboxItemId, MemoryConfirmationRequest } from '@moonweaveai/dsh-experimental-autonomy'
+import type { Agent } from '@moonweaveai/cantilune-agent'
+import type { AutonomyService, InboxItemId, MemoryConfirmationRequest } from '@moonweaveai/cantilune-experimental-autonomy'
 import {
   FactId, leastTrusted, type MemoryBundle, type MemoryEpisodeItem, type MemoryItem, type MemoryService, type MemorySource, type ResidentId,
   type Trust,
-} from '@moonweaveai/dsh-experimental-memory'
-import type { TaintService } from '@moonweaveai/dsh-experimental-taint'
-import { ToolCallId } from '@moonweaveai/dsh-llm/brand'
-import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
-import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/dsh-tools'
+} from '@moonweaveai/cantilune-experimental-memory'
+import type { TaintService } from '@moonweaveai/cantilune-experimental-taint'
+import { ToolCallId } from '@moonweaveai/cantilune-llm/brand'
+import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/cantilune-session'
+import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/cantilune-tools'
 import { MemoryToolError } from './errors.ts'
 import { checkEntities, checkRecallLimit, checkText, checkTokenBudget, parseInstant, parseValidFrom, type MemoryToolLimits } from './limits.ts'
-import type { ResidentMemoryLink } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentMemoryLink } from '@moonweaveai/cantilune-experimental-resident'
 import {
   presentForgetCall,
   presentForgetResult,

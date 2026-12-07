@@ -3,7 +3,7 @@ description: "Account settings display Cantilune login state and offer browser a
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-client-ui-settings-account
+# @moonweaveai/cantilune-client-ui-settings-account
 
 English | [中文](README.zh.md)
 

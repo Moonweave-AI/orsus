@@ -1,9 +1,9 @@
 /**
  * Reproducibility-tuple checks for experiment runs.
- * @module @moonweaveai/dsh-experimental-evidence/run-tuple
+ * @module @moonweaveai/cantilune-experimental-evidence/run-tuple
  */
 
-import { assertNever } from '@moonweaveai/dsh-util-values'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { RUN_TUPLE_FIELDS, isContentHash, isValidCommit, isValidEpochMs, isValidImageDigest, type RunTupleField } from './ids.ts'
 import type { Run, EvidenceRunRecord } from './types.ts'
 

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/life.md
 /bills-ledger-and-commerce-staging:
-  en: f8aa02725a49a603
-  zh: 4cb41e931fb2f993
+  en: c357ddcbe5faadca
+  zh: cdd5e88ce7e0efdb
 /bills-ledger-and-commerce-staging/importing-documents:
   en: 2ac22b3abf9e534e
   zh: 35d44aee204512d2

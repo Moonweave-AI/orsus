@@ -1,10 +1,10 @@
 /**
  * Branded ids of the literature funnel and the paper identity rule.
- * @module @moonweaveai/dsh-experimental-scholar/literature/ids
+ * @module @moonweaveai/cantilune-experimental-scholar/literature/ids
  */
 
 import { createHash } from 'node:crypto'
-import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import { brandString, type Branded } from '@moonweaveai/cantilune-brand'
 
 /** Identifies one watch inside a resident; derived from the watch's content so repeating a watch changes nothing. */
 export type LiteratureWatchId = Branded<'LiteratureWatchId'>

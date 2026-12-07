@@ -2,7 +2,7 @@
 /** Relationship graph: workspace, teams, roles, and people as draggable nodes over a force layout. */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Maximize, Minus } from 'lucide-react'
-import { IconNetworkOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconNetworkOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import { buildGraph, settle, step, type GraphEdge, type GraphNode } from './graph-layout.ts'
 import { ROLE_PEEK_PREFIX } from './Peek.tsx'
 import type { PeopleT } from './locales.ts'

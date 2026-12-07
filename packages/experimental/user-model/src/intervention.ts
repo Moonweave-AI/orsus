@@ -2,13 +2,13 @@
  * The user model as a context source of the intervention policy: boundaries the owner stated raise the cost of
  * interrupting. The policy reads sources synchronously, so the source answers from a mirror of each resident's
  * boundaries that the service keeps current.
- * @module @moonweaveai/dsh-experimental-user-model/intervention
+ * @module @moonweaveai/cantilune-experimental-user-model/intervention
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { HumanContextSource } from '@moonweaveai/dsh-experimental-intervention/types'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-memory'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { HumanContextSource } from '@moonweaveai/cantilune-experimental-intervention/types'
+import type { ResidentId } from '@moonweaveai/cantilune-experimental-memory'
+import type { Clock } from '@moonweaveai/cantilune-util-time'
 import type { UserModelServiceImpl } from './service.ts'
 
 /**

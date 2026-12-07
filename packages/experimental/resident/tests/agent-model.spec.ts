@@ -12,7 +12,7 @@ import { approval, boot, charterDraft, makeRoot, provisionRequest } from './harn
 import { bootHost, makeDisk, prompt, stopHost, threadsOf } from './threads-fixtures.ts'
 
 const capabilities: AgentCapabilityConfig = {
-  model: 'mock/mock', systemPrompt: '', skills: [], mcpServers: ['library'], plugins: ['@moonweaveai/dsh-tool-todo'],
+  model: 'mock/mock', systemPrompt: '', skills: [], mcpServers: ['library'], plugins: ['@moonweaveai/cantilune-tool-todo'],
 }
 
 function rolelessCharter(): CharterDraft {
@@ -24,10 +24,10 @@ describe('plugin permissions', () => {
   it('reads every plugin without a stored map, and only the listed plugins with one', () => {
     expect(selectedPluginIds({ plugins: ['a', 'a'], mcpServers: ['b'] })).toEqual(['a', 'mcp:b'])
     expect(resolvePluginPermissions(capabilities))
-      .toEqual({ '@moonweaveai/dsh-tool-todo': 'read', 'mcp:library': 'read' })
+      .toEqual({ '@moonweaveai/cantilune-tool-todo': 'read', 'mcp:library': 'read' })
     const stored = { ...capabilities, pluginPermissions: { 'mcp:library': 'write' as const } }
     expect(resolvePluginPermissions(stored)).toEqual({ 'mcp:library': 'write' })
-    expect(pluginPermission(stored, '@moonweaveai/dsh-tool-todo')).toBeUndefined()
+    expect(pluginPermission(stored, '@moonweaveai/cantilune-tool-todo')).toBeUndefined()
     expect(pluginPermission(stored, 'constructor')).toBeUndefined()
     expect(pluginPermission(undefined, 'anything')).toBe('read')
     expect(pluginPermission(capabilities, 'anything')).toBe('read')

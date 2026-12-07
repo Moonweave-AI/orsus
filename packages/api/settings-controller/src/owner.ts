@@ -1,11 +1,11 @@
 /**
  * Owner-session check shared by the Remote namespaces that edit the Host's profile or its connections.
  *
- * @module @moonweaveai/dsh-api-settings-controller/src/owner.ts
+ * @module @moonweaveai/cantilune-api-settings-controller/src/owner.ts
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { principalOf, RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { principalOf, RemoteError } from '@moonweaveai/cantilune-typert-protocol'
 
 /**
  * Refuse a caller that is not the owner session. Peers outside the owner reach a Remote only through the Peer

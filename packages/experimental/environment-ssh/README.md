@@ -3,13 +3,13 @@ description: "SSH environment provider: binds configured SSH aliases as persiste
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-environment-ssh
+# @moonweaveai/cantilune-experimental-environment-ssh
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Each configured SSH alias becomes a persistent environment record whose `connect()` returns a `remote-helper` connection with transport `ssh`, backed by one `@moonweaveai/dsh-ssh` helper session per running environment, as the `RemoteHelperConnection` of `@moonweaveai/dsh-remote-helper`. Suspend, stop, and destroy release that session, which makes the helper clean up the remote ranges it manages; the remote host, its files, and its processes outside those ranges are never created, deleted, or stopped.
+Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Each configured SSH alias becomes a persistent environment record whose `connect()` returns a `remote-helper` connection with transport `ssh`, backed by one `@moonweaveai/cantilune-ssh` helper session per running environment, as the `RemoteHelperConnection` of `@moonweaveai/cantilune-remote-helper`. Suspend, stop, and destroy release that session, which makes the helper clean up the remote ranges it manages; the remote host, its files, and its processes outside those ranges are never created, deleted, or stopped.
 
 ## Table of Contents
 
@@ -27,12 +27,12 @@ Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Ea
 
 ### When to choose it
 
-Choose this package when an agent or work Session needs a reachable POSIX host, such as a GPU server or a build machine, as its persistent computer through the same `ctx.environments` leases that container providers use. The host needs the version-matched helper artifact that `@moonweaveai/dsh-ssh` already deploys, and the SSH alias needs working non-interactive authentication and known-host entries in the local OpenSSH configuration.
+Choose this package when an agent or work Session needs a reachable POSIX host, such as a GPU server or a build machine, as its persistent computer through the same `ctx.environments` leases that container providers use. The host needs the version-matched helper artifact that `@moonweaveai/cantilune-ssh` already deploys, and the SSH alias needs working non-interactive authentication and known-host entries in the local OpenSSH configuration.
 
 ### Minimal configuration
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-environment-ssh'
+- name: '@moonweaveai/cantilune-experimental-environment-ssh'
   config:
     aliases:
       gpu-box:
@@ -50,10 +50,10 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 | `aliases.<alias>.helper` | required | Absolute remote path of the installed helper entry. |
 | `aliases.<alias>.helperHash` | required | Lowercase SHA-256 of that helper; a different digest refuses the connection. |
 | `aliases.<alias>.workspace` | required | Absolute remote default workspace, reported as the environment's workspace path. |
-| `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/dsh-ssh` defaults | Passed through to the SSH connection unchanged. |
+| `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/cantilune-ssh` defaults | Passed through to the SSH connection unchanged. |
 | `aliases.<alias>.gpus` | `0` | GPUs the host offers to environments bound to the alias, an integer from 0 to 1024. An environment may request at most this many in `resources.gpus`; `create()` and `reconfigure()` refuse more with `ENVIRONMENT_INPUT_INVALID`. The host's GPUs are shared by every environment bound to the alias. |
 
-The plugin requires the `environments` service, so mount `@moonweaveai/dsh-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), an empty alias map, invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
+The plugin requires the `environments` service, so mount `@moonweaveai/cantilune-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), an empty alias map, invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
 
 ### Binding an alias
 
@@ -61,8 +61,8 @@ An environment names its alias through its image reference. `sshImageRef(alias)`
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
-import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/dsh-experimental-environment'
-import { sshImageRef } from '@moonweaveai/dsh-experimental-environment-ssh'
+import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/cantilune-experimental-environment'
+import { sshImageRef } from '@moonweaveai/cantilune-experimental-environment-ssh'
 
 declare const ctx: Context
 declare const owner: EnvironmentOwner, actor: EnvironmentActor, holder: EnvironmentLeaseHolder
@@ -73,7 +73,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh', connection, close() }
 ```
 
-`connection.connection.request(method, params, zodResult, signal?)` sends one helper RPC and returns the response parsed by the caller's `zod` schema; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/dsh-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
+`connection.connection.request(method, params, zodResult, signal?)` sends one helper RPC and returns the response parsed by the caller's `zod` schema; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/cantilune-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
 
 **GPU hosts and clusters.** An alias that names a GPU server declares its `gpus` offer, and an environment on it asks for a count within it; the count is a ceiling for the work, not a reservation or a device filter, so the commands the agent runs choose their devices (`CUDA_VISIBLE_DEVICES`). An alias that names the head node of a cluster scheduler (Ray, Nomad, Slurm) keeps `gpus` at 0 or at what the node itself holds and submits cluster work with the scheduler's own command, such as `ray job submit --no-wait`; the scheduler places the GPU work. A command started in the environment as a background job keeps running while the Agent's environment lease is held, which the Agent's binding does for its whole life, so a later turn collects its output with `job_output`. Releasing the last lease suspends the environment after `idleSuspendMinutes` and ends the jobs it still runs on the host.
 
@@ -84,7 +84,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **Link ownership.** Each link owns one `SshConnection` in a private Cordis context, so any number of aliases coexist without sharing the Host's `ctx.ssh` slot. The provider owns every link it opens and disposes them when the plugin disposes; records stay persisted. An environment persisted as `running` before a process restart reconnects on its next `connect()`.
 
-**Probe.** `probe()` reports `available` on Linux and macOS clients, the platforms `@moonweaveai/dsh-ssh` supports, and does not contact any host. Reachability is checked by `start()`.
+**Probe.** `probe()` reports `available` on Linux and macOS clients, the platforms `@moonweaveai/cantilune-ssh` supports, and does not contact any host. Reachability is checked by `start()`.
 
 **Accounting.** `stats()` reports the memory allocated in the spec while running and zero CPU seconds; the remote host's real usage is not sampled. An environment with GPUs also reports `gpuSeconds`, the requested GPU count times the seconds since it started (since the process restart for a record persisted as running), which the environment service meters as GPU time.
 
@@ -117,7 +117,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
-- **A lost SSH session is not repaired.** `@moonweaveai/dsh-ssh` connections do not reconnect, so after a dropped session requests fail until the environment is suspended and leased again. An environment whose first start failed is `failed` and is bound again with a new record.
+- **A lost SSH session is not repaired.** `@moonweaveai/cantilune-ssh` connections do not reconnect, so after a dropped session requests fail until the environment is suspended and leased again. An environment whose first start failed is `failed` and is bound again with a new record.
 - **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
 - **Binding is not mounted yet.** The `environment-binding` preset row that mounts the filesystem, subprocess, and sandbox providers over this connection ships in a follow-up work package.
 - **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.

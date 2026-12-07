@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
-import type { SessionId } from '@moonweaveai/dsh-session/types'
-import { bindSnapshotSelector } from '@moonweaveai/dsh-client-ui-renderer/src/client/bind.ts'
+import type { HostObservable } from '@moonweaveai/cantilune-client-ui-slots'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/cantilune-schedule/client'
+import type { SessionId } from '@moonweaveai/cantilune-session/types'
+import { bindSnapshotSelector } from '@moonweaveai/cantilune-client-ui-renderer/src/client/bind.ts'
 import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
 import { useSessionScheduleFacts } from '../src/client/session-schedule-state.ts'
 

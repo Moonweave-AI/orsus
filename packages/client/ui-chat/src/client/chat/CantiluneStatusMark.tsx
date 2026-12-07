@@ -1,5 +1,5 @@
 /** Cantilune mark shown while a Chat turn is running. */
-import { CantiluneMark } from '@moonweaveai/dsh-client-ui-primitives'
+import { CantiluneMark } from '@moonweaveai/cantilune-client-ui-primitives'
 import css from './ChatView.module.css'
 
 /**

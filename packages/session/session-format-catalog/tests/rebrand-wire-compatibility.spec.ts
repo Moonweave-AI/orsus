@@ -1,6 +1,6 @@
 /** Package branding does not change released Session event identifiers or their validation. */
 import { expect, it } from 'vitest'
-import type { SessionFormatEvent } from '@moonweaveai/dsh-session-format'
+import type { SessionFormatEvent } from '@moonweaveai/cantilune-session-format'
 import { createSessionFormatCatalogWithChildren } from '../src/index.ts'
 
 const id = 'released-provider-events'
@@ -41,12 +41,16 @@ it('accepts old and new provider event tags together in current format without r
   expect(restore(4, events).events).toEqual(events)
 })
 
-it('converts a released system-prompt producer identifier to its native kind after package rescoping', () => {
+it.each([
+  '@deepseek-ai/dsh-system-prompt',
+  '@moonweaveai/dsh-system-prompt',
+  '@moonweaveai/cantilune-system-prompt',
+])('converts released system-prompt producer %s to its native kind after package rescoping', (plugin) => {
   const events: SessionFormatEvent[] = [
     { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
     { type: 'step/start', seq: 1, time: 2, data: { turn: 1, step: 1 } },
     { type: 'system/message', seq: 2, time: 3, surfaceOp: 'append', data: { turn: 1, step: 1,
-      message: { id: 'released-system', role: 'system', source: { kind: 'plugin', plugin: '@deepseek-ai/dsh-system-prompt' },
+      message: { id: 'released-system', role: 'system', source: { kind: 'plugin', plugin },
         content: [{ type: 'text', text: 'Historical system prompt' }] } } },
     { type: 'step/end', seq: 3, time: 4, data: { turn: 1, step: 1 } },
     { type: 'turn/end', seq: 4, time: 5, data: { turn: 1, reason: { kind: 'completed' } } },

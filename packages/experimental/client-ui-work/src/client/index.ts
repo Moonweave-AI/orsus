@@ -2,15 +2,15 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createElement } from 'react'
-import type {} from '@moonweaveai/dsh-client-locale/client'
-import type {} from '@moonweaveai/dsh-client-ui-entity-surface/client'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type { KindName } from '@moonweaveai/dsh-experimental-client-workspace-store/client'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { createSnapshotStore, type SnapshotSelectorHook, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/dsh-client-ui-primitives'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/dsh-client-ui-layout/client'
+import type {} from '@moonweaveai/cantilune-client-locale/client'
+import type {} from '@moonweaveai/cantilune-client-ui-entity-surface/client'
+import type {} from '@moonweaveai/cantilune-client-ui-renderer/client'
+import type {} from '@moonweaveai/cantilune-client-ui-sidebar/client'
+import type { KindName } from '@moonweaveai/cantilune-experimental-client-workspace-store/client'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
+import { createSnapshotStore, type SnapshotSelectorHook, type SnapshotStore } from '@moonweaveai/cantilune-client-store'
+import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/cantilune-client-ui-primitives'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/cantilune-client-ui-layout/client'
 import { CalendarContainer, ProjectsContainer, WorkTaskPeekContainer, type ContainerProps } from './containers.tsx'
 import { registerWorkEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
@@ -32,7 +32,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Projects and Calendar page copy. */
     'work': WorkKey

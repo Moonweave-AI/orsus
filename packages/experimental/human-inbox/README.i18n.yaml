@@ -5,63 +5,63 @@
 /:
   en: 75d85ebd0e5ef9fb
   zh: 3d707ce95d55b3bc
-/moonweaveai-dsh-experimental-human-inbox:
-  en: 70d9556475baa2ec
-  zh: 33018727edaf0a86
-/moonweaveai-dsh-experimental-human-inbox/summary:
+/moonweaveai-cantilune-experimental-human-inbox:
+  en: 2b2f0b5cfc410850
+  zh: e36b97322f24f799
+/moonweaveai-cantilune-experimental-human-inbox/summary:
   en: d5bb41ec4e4463d3
   zh: 81b2a489cb86c0fc
-/moonweaveai-dsh-experimental-human-inbox/table-of-contents:
+/moonweaveai-cantilune-experimental-human-inbox/table-of-contents:
   en: b563e4ec4727d0de
   zh: f009bdd6b0122ac6
-/moonweaveai-dsh-experimental-human-inbox/use-this-package:
+/moonweaveai-cantilune-experimental-human-inbox/use-this-package:
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
-/moonweaveai-dsh-experimental-human-inbox/use-this-package/when-to-choose-it:
+/moonweaveai-cantilune-experimental-human-inbox/use-this-package/when-to-choose-it:
   en: e6abee4f9d6f3551
   zh: e60d580a6287d7d7
-/moonweaveai-dsh-experimental-human-inbox/use-this-package/minimal-configuration:
+/moonweaveai-cantilune-experimental-human-inbox/use-this-package/minimal-configuration:
   en: f5e162eeb9552430
   zh: e4233bc891f0739b
-/moonweaveai-dsh-experimental-human-inbox/use-this-package/using-the-service:
+/moonweaveai-cantilune-experimental-human-inbox/use-this-package/using-the-service:
   en: d86d72ccb8c21284
   zh: 19ea59c35840280c
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation:
   en: 8f0d3f94572bb7ab
   zh: 6e6bb8564250140b
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/storage:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/storage:
   en: 7d0ae10397555a7c
   zh: 85eefec12078eee5
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/expiry:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/expiry:
   en: a335149185c8308a
   zh: 9c5ef2460cd4abef
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/approval-answerer:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/approval-answerer:
   en: 74f1ff08f971e067
   zh: 1692a30ebb67746f
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/audit-stream:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/audit-stream:
   en: 86254c57e1fa51a2
   zh: 54bc4e9a3fce0458
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/continuations:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/continuations:
   en: f3340cfa55e0ea5f
   zh: 25e3809565acd986
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/session-mirrors:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/session-mirrors:
   en: 126508acae6a4e92
   zh: 2c44e062303b83c8
-/moonweaveai-dsh-experimental-human-inbox/understand-the-implementation/mcp-task-input:
-  en: 7590cea36d810c7a
-  zh: 29a7530a27e056cb
-/moonweaveai-dsh-experimental-human-inbox/further-exploration:
-  en: 9b78defa4102b21d
-  zh: 48168730240dd376
-/moonweaveai-dsh-experimental-human-inbox/model-experience:
+/moonweaveai-cantilune-experimental-human-inbox/understand-the-implementation/mcp-task-input:
+  en: bdaeedc822964eb3
+  zh: c0eae87041433c76
+/moonweaveai-cantilune-experimental-human-inbox/further-exploration:
+  en: f3e99c48a1bcd81a
+  zh: cad9f198cceef41c
+/moonweaveai-cantilune-experimental-human-inbox/model-experience:
   en: 8f7e468f6d1f139c
   zh: 6f8818ba21d20786
-/moonweaveai-dsh-experimental-human-inbox/model-experience/kv-cache-effect:
+/moonweaveai-cantilune-experimental-human-inbox/model-experience/kv-cache-effect:
   en: 3b3df4a56e9a47e3
   zh: 10139e6dad1983e9
-/moonweaveai-dsh-experimental-human-inbox/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-experimental-human-inbox/known-limitations-and-deferred-work:
   en: adc5b14293b2d64b
   zh: 5cadd5199f651d38
-/moonweaveai-dsh-experimental-human-inbox/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-experimental-human-inbox/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 6c5f9788c6536776

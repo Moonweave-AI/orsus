@@ -1,8 +1,8 @@
 /** Taint sink class and result labels of the bus tools. */
 
 import { describe, expect, it } from 'vitest'
-import type { ResultCall } from '@moonweaveai/dsh-experimental-taint'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { ResultCall } from '@moonweaveai/cantilune-experimental-taint'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { classifyBusSink, labelBusResult } from '../src/classify.ts'
 
 const call = (toolName: string, value: JsonValue | undefined, isError = false): ResultCall => (

@@ -1,6 +1,6 @@
 /**
  * Durable record of a member asking for access to a page they cannot read.
- * @module @moonweaveai/dsh-space/src/access-requests
+ * @module @moonweaveai/cantilune-space/src/access-requests
  */
 
 import { z } from 'zod'

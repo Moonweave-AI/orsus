@@ -1,12 +1,12 @@
 /** Read immutable plan arguments from a Session snapshot and earlier history pages. */
 import type { Context } from '@moonweaveai/cordis'
-import type { SessionFollowFrame } from '@moonweaveai/dsh-api-session-controller/types'
-import type { ResourceProvider } from '@moonweaveai/dsh-client-resources/client'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
-import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { SessionFollowFrame } from '@moonweaveai/cantilune-api-session-controller/types'
+import type { ResourceProvider } from '@moonweaveai/cantilune-client-resources/client'
+import { RemoteError, remoteErrorOf } from '@moonweaveai/cantilune-typert-protocol'
+import type { RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import { parsePlanAddress, submittedPlan, type SubmittedPlan } from './plan.ts'
 
-declare module '@moonweaveai/dsh-typert-protocol' {
+declare module '@moonweaveai/cantilune-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The resource URL does not identify a plan invocation. */
     'plan/invalid-address': Record<string, never>
@@ -19,7 +19,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   }
 }
 
-declare module '@moonweaveai/dsh-client-ui-slots' {
+declare module '@moonweaveai/cantilune-client-ui-slots' {
   interface ResourceProtocolMap {
     /** Immutable Markdown from a logged exit_plan_mode invocation. */
     plan: SubmittedPlan

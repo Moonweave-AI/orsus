@@ -5,84 +5,84 @@
 /:
   en: 51d99b2500db958f
   zh: 91f2b113ba7989fd
-/moonweaveai-dsh-system-prompt:
-  en: 4c9b1aa94d791c23
-  zh: dbad27eb28f97c74
-/moonweaveai-dsh-system-prompt/summary:
+/moonweaveai-cantilune-system-prompt:
+  en: aece03ed720ddf88
+  zh: 9d0ea1dbd2351397
+/moonweaveai-cantilune-system-prompt/summary:
   en: f5cce6867daddbab
   zh: 4a1a47623c198207
-/moonweaveai-dsh-system-prompt/table-of-contents:
+/moonweaveai-cantilune-system-prompt/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-system-prompt/use-this-package:
+/moonweaveai-cantilune-system-prompt/use-this-package:
   en: 7bea567207cd7e00
   zh: ffc050b05f07ba7f
-/moonweaveai-dsh-system-prompt/use-this-package/configure-the-prompt:
+/moonweaveai-cantilune-system-prompt/use-this-package/configure-the-prompt:
   en: 23b40d7b33784525
   zh: 9c99ce5d90696bca
-/moonweaveai-dsh-system-prompt/use-this-package/contribute-a-prompt-section:
+/moonweaveai-cantilune-system-prompt/use-this-package/contribute-a-prompt-section:
   en: 4c72d55e434111dc
   zh: 4de3a1dfe97c40c4
-/moonweaveai-dsh-system-prompt/use-this-package/contribute-a-prompt-variable:
+/moonweaveai-cantilune-system-prompt/use-this-package/contribute-a-prompt-variable:
   en: b3e4c9b4ced59488
   zh: d80c791e72bd5821
-/moonweaveai-dsh-system-prompt/use-this-package/contribute-tool-schemas:
+/moonweaveai-cantilune-system-prompt/use-this-package/contribute-tool-schemas:
   en: 009ef267dac2f270
   zh: e79c24bff5cd836f
-/moonweaveai-dsh-system-prompt/use-this-package/suppress-runtime-context:
+/moonweaveai-cantilune-system-prompt/use-this-package/suppress-runtime-context:
   en: a664608a3b37f8d7
   zh: d6dd60772f4d72b8
-/moonweaveai-dsh-system-prompt/understand-the-implementation:
+/moonweaveai-cantilune-system-prompt/understand-the-implementation:
   en: ce7e776e9d516bdb
   zh: 59d2751743db7795
-/moonweaveai-dsh-system-prompt/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-system-prompt/understand-the-implementation/design-concept:
   en: c91963b89a866fed
   zh: ef9ef4940145778f
-/moonweaveai-dsh-system-prompt/understand-the-implementation/source-map:
+/moonweaveai-cantilune-system-prompt/understand-the-implementation/source-map:
   en: d9575bcb07a1145b
   zh: 0f1a388780d055b1
-/moonweaveai-dsh-system-prompt/understand-the-implementation/assembly-and-rendering:
+/moonweaveai-cantilune-system-prompt/understand-the-implementation/assembly-and-rendering:
   en: 54977e6c431f851e
   zh: ef60007054b97ff0
-/moonweaveai-dsh-system-prompt/understand-the-implementation/scoping:
+/moonweaveai-cantilune-system-prompt/understand-the-implementation/scoping:
   en: 1100ab1dfe961631
   zh: c510275c893951b4
-/moonweaveai-dsh-system-prompt/further-exploration:
+/moonweaveai-cantilune-system-prompt/further-exploration:
   en: 108d1b4cca466bc7
   zh: e1275966f83c14f9
-/moonweaveai-dsh-system-prompt/model-experience:
+/moonweaveai-cantilune-system-prompt/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-system-prompt/model-experience/system-prompt:
+/moonweaveai-cantilune-system-prompt/model-experience/system-prompt:
   en: cf78b9dd5596495f
   zh: bd44560f8c2435e8
-/moonweaveai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees:
+/moonweaveai-cantilune-system-prompt/model-experience/system-prompt/what-the-model-sees:
   en: 0aaabee3a9883eea
   zh: 13e6ead5b455fa30
-/moonweaveai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/harness-identity:
+/moonweaveai-cantilune-system-prompt/model-experience/system-prompt/what-the-model-sees/harness-identity:
   en: 40effd71cb503319
   zh: 9969356237a4f398
-/moonweaveai-dsh-system-prompt/model-experience/system-prompt/token-effect:
+/moonweaveai-cantilune-system-prompt/model-experience/system-prompt/token-effect:
   en: 29722e212137deaa
   zh: 92cd0f1a16b10315
-/moonweaveai-dsh-system-prompt/model-experience/system-prompt/kv-cache-effect:
+/moonweaveai-cantilune-system-prompt/model-experience/system-prompt/kv-cache-effect:
   en: ae980c28b57dc060
   zh: 331eea5b204fa9ac
-/moonweaveai-dsh-system-prompt/model-experience/tool-schemas:
+/moonweaveai-cantilune-system-prompt/model-experience/tool-schemas:
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
-/moonweaveai-dsh-system-prompt/model-experience/tool-schemas/what-the-model-sees:
+/moonweaveai-cantilune-system-prompt/model-experience/tool-schemas/what-the-model-sees:
   en: 044b6870d3a0bfb5
   zh: 25241cf2748e9fba
-/moonweaveai-dsh-system-prompt/model-experience/tool-schemas/token-effect:
+/moonweaveai-cantilune-system-prompt/model-experience/tool-schemas/token-effect:
   en: f3a7d374c55e1720
   zh: 0ee48af678cb875f
-/moonweaveai-dsh-system-prompt/model-experience/tool-schemas/kv-cache-effect:
+/moonweaveai-cantilune-system-prompt/model-experience/tool-schemas/kv-cache-effect:
   en: ebd329e360f0d143
   zh: 9d67fe503a6a095a
-/moonweaveai-dsh-system-prompt/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-system-prompt/known-limitations-and-deferred-work:
   en: 23bb9f59ceb1620c
   zh: be34f1770fa2e027
-/moonweaveai-dsh-system-prompt/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-system-prompt/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

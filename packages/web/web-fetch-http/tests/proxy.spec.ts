@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installProxyFromEnvironment } from '@moonweaveai/dsh-http-proxy'
-import { HttpFetchProvider, requestAlternatePublicGet } from '@moonweaveai/dsh-web-fetch-http'
-import type { HttpFetchLimits } from '@moonweaveai/dsh-web-fetch-http'
+import { installProxyFromEnvironment } from '@moonweaveai/cantilune-http-proxy'
+import { HttpFetchProvider, requestAlternatePublicGet } from '@moonweaveai/cantilune-web-fetch-http'
+import type { HttpFetchLimits } from '@moonweaveai/cantilune-web-fetch-http'
 import { isNonPublicIpLiteral, publicHttpNetwork } from '../src/network.ts'
 
 const limits: HttpFetchLimits = {

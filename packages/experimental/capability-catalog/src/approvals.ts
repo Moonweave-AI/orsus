@@ -1,9 +1,9 @@
 /**
  * Records which `capability_request` calls a person approved, from the approval audit events of their own Session.
- * @module @moonweaveai/dsh-experimental-capability-catalog/approvals
+ * @module @moonweaveai/cantilune-experimental-capability-catalog/approvals
  */
 
-import type { SessionEvent, SessionId } from '@moonweaveai/dsh-session'
+import type { SessionEvent, SessionId } from '@moonweaveai/cantilune-session'
 import type { InstallApproval, InstallPlan } from './install-types.ts'
 import { approvedPlanDigest } from './plan-digest.ts'
 import { REQUEST_TOOL_NAME } from './tools.ts'

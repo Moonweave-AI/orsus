@@ -1,17 +1,17 @@
 /**
  * Human inbox: durable items for humans, decisions, an append-only audit log, and the approval answerer for
  * resident Agents. Provided as `ctx.humanInbox`.
- * @module @moonweaveai/dsh-experimental-human-inbox
+ * @module @moonweaveai/cantilune-experimental-human-inbox
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
-import { autonomyVectorOf } from '@moonweaveai/dsh-experimental-resident'
-import { pluginPermission } from '@moonweaveai/dsh-experimental-resident/types'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
-import type {} from '@moonweaveai/dsh-sandbox-policy'
-import type {} from '@moonweaveai/dsh-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
+import { autonomyVectorOf } from '@moonweaveai/cantilune-experimental-resident'
+import { pluginPermission } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { Session, SessionId } from '@moonweaveai/cantilune-session'
+import type {} from '@moonweaveai/cantilune-sandbox-policy'
+import type {} from '@moonweaveai/cantilune-storage-domain'
 import { deliverDecisionNote, originatingSessionIdOf, wakeAfterApproval } from './decision-note.ts'
 import { registerApprovalAnswerer } from './approval-answerer.ts'
 import { registerDecisionRouting } from './decision-routing.ts'

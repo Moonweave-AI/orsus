@@ -3,7 +3,7 @@ description: "在 agent 运行期间使用你现有的 Claude Code hooks.json �
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-hooks-claude-code
+# @moonweaveai/cantilune-hooks-claude-code
 
 [English](README.md) | 中文
 
@@ -36,7 +36,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-hooks-claude-code'
+- name: '@moonweaveai/cantilune-hooks-claude-code'
   config:
     configPath: ./.claude/hooks.json
     pluginRoot: ./.claude/plugins/my-plugin

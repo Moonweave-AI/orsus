@@ -2,16 +2,16 @@
  * Intervention policy (`ctx.intervention`) and the `notify` tool: a resident's proactive message is delivered now,
  * held for a digest, or dropped by `value * urgency * confidence` against the cost of interrupting the human, a daily
  * budget, and per resident and class thresholds that learn from feedback.
- * @module @moonweaveai/dsh-experimental-intervention
+ * @module @moonweaveai/cantilune-experimental-intervention
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { ChannelThreadId } from '@moonweaveai/dsh-experimental-channels'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
-import type {} from '@moonweaveai/dsh-experimental-human-inbox'
-import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-storage-domain'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import { ChannelThreadId } from '@moonweaveai/cantilune-experimental-channels'
+import type {} from '@moonweaveai/cantilune-experimental-autonomy'
+import type {} from '@moonweaveai/cantilune-experimental-human-inbox'
+import type {} from '@moonweaveai/cantilune-experimental-resident'
+import type {} from '@moonweaveai/cantilune-storage-domain'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import { Config, resolveInterventionSpec, type ConfigInput } from './config.ts'
 import { InterventionError } from './errors.ts'
 import { interventionDomainSpec } from './schema.ts'
@@ -35,7 +35,7 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-const PLUGIN = '@moonweaveai/dsh-experimental-intervention'
+const PLUGIN = '@moonweaveai/cantilune-experimental-intervention'
 
 /** Cordis plugin name. */
 export const name = 'intervention'
@@ -91,7 +91,7 @@ async function start(ctx: Context, config: Config, options: InterventionPluginOp
   const channels = config.channelThreads.length === 0 ? undefined : ctx.get('channels')
   if (config.channelThreads.length > 0 && channels === undefined) {
     throw new InterventionError(
-      'intervention channelThreads needs @moonweaveai/dsh-experimental-channels to be mounted before this plugin',
+      'intervention channelThreads needs @moonweaveai/cantilune-experimental-channels to be mounted before this plugin',
       'INTERVENTION_INVALID_CONFIG',
     )
   }

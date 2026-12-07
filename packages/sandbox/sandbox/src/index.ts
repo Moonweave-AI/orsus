@@ -2,13 +2,13 @@
  * Service Definition for the same-world process-confinement capability seam: wrap exact subprocess argv under a
  * host-path file policy. Containers, microVMs, and remote execution replace the
  * surrounding capability seam instead; this service shares the host kernel and filesystem.
- * @module @moonweaveai/dsh-sandbox
+ * @module @moonweaveai/cantilune-sandbox
  */
 
 import { Context, Service } from '@moonweaveai/cordis'
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { SandboxReadDeny } from './read-deny.ts'
-import type { SessionId } from '@moonweaveai/dsh-session'
+import type { SessionId } from '@moonweaveai/cantilune-session'
 
 export {
   ESCALATION_TARGETS,

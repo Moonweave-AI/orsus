@@ -3,7 +3,7 @@ description: "A tool that lets a resident read its current applied charter."
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-tool-resident
+# @moonweaveai/cantilune-experimental-tool-resident
 
 English | [中文](README.zh.md)
 
@@ -27,7 +27,7 @@ Mount the tool package alongside the [resident registry](../resident/README.md) 
 
 ```yaml
 - id: tool-resident
-  name: '@moonweaveai/dsh-experimental-tool-resident'
+  name: '@moonweaveai/cantilune-experimental-tool-resident'
 ```
 
 <a id="understand-the-implementation"></a>

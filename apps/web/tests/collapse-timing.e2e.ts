@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Route } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { deriveReplayScript } from '@moonweaveai/dsh-llm-replay'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { deriveReplayScript } from '@moonweaveai/cantilune-llm-replay'
+import { SessionId } from '@moonweaveai/cantilune-session'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, parseSeedFixture, readPersistedEvents, seedSession, watchConsole, webSnapshotMode, type WebScaffold,

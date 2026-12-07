@@ -1,12 +1,12 @@
 /**
  * Media vocabulary: requests, provider interface, results, and job records.
- * @module @moonweaveai/dsh-experimental-media/types
+ * @module @moonweaveai/cantilune-experimental-media/types
  */
 
-import type { FileAttachmentRef, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/dsh-attachment'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import { brandString } from '@moonweaveai/dsh-brand'
-import type { Session, SessionId } from '@moonweaveai/dsh-session'
+import type { FileAttachmentRef, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/cantilune-attachment'
+import type { Branded } from '@moonweaveai/cantilune-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
+import type { Session, SessionId } from '@moonweaveai/cantilune-session'
 import type { MediaErrorCode } from './errors.ts'
 
 /** Identifies one media job across restarts. */

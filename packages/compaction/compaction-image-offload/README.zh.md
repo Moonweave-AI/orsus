@@ -3,7 +3,7 @@ description: "面向组合 compaction 的部署的图片省略执行器说明：
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-compaction-image-offload
+# @moonweaveai/cantilune-compaction-image-offload
 
 [English](README.md) | 中文
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 ### 最小可用组合
 
 ```yaml
-- name: '@moonweaveai/dsh-compaction-image-offload'
+- name: '@moonweaveai/cantilune-compaction-image-offload'
 ```
 
 ### 你可以观察到什么

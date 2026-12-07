@@ -3,13 +3,13 @@ description: "传输无关的 remote-helper 协议、模式校验、流认证、
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-remote-helper
+# @moonweaveai/cantilune-remote-helper
 
 [English](README.md) | 中文
 
 ## 概述
 
-`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/dsh-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/dsh-fs-remote-helper`、`@moonweaveai/dsh-subprocess-remote-helper` 和 `@moonweaveai/dsh-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
+`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/cantilune-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/cantilune-fs-remote-helper`、`@moonweaveai/cantilune-subprocess-remote-helper` 和 `@moonweaveai/cantilune-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
 
 ## 目录
 

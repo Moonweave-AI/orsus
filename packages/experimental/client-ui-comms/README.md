@@ -3,7 +3,7 @@ description: "Web pages of the communication kinds: Messages, Inbox, and the Ses
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-client-ui-comms
+# @moonweaveai/cantilune-experimental-client-ui-comms
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ This package ports the Messages, Inbox, and Session pages of the design lab to t
 Mount the package in a Web profile after the workspace store and the sidebar. The organization profile mounts it.
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-client-ui-comms'
+- name: '@moonweaveai/cantilune-experimental-client-ui-comms'
 ```
 
 It registers the `comms-messages` and `comms-inbox` main panels with sidebar entries, and mounts the Session panel in the Session header seat `conversation.session.header.utilities`.

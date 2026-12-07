@@ -3,7 +3,7 @@ description: "The anonymous public HTTP(S) fetch backend for ctx.web: how deploy
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-web-fetch-http
+# @moonweaveai/cantilune-web-fetch-http
 
 English | [中文](README.zh.md)
 
@@ -42,8 +42,8 @@ Host integrations can use `HttpFetchProvider.fetchPinned` for HTTPS GET, form PO
 Load the web service and the provider; configurable limits have safe defaults and validate at plugin construction, so an invalid value fails loudly instead of building a provider with nonsensical caps. The URL security limit is fixed at 2,048 characters.
 
 ```yaml
-- name: '@moonweaveai/dsh-web'
-- name: '@moonweaveai/dsh-web-fetch-http'
+- name: '@moonweaveai/cantilune-web'
+- name: '@moonweaveai/cantilune-web-fetch-http'
 ```
 
 | Field | Default | Meaning |

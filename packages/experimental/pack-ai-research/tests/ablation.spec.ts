@@ -1,5 +1,5 @@
-import { ContentHash, RunId, type EvidenceRunRecord, type RunInput } from '@moonweaveai/dsh-experimental-evidence'
-import { CampaignId, CampaignNodeId, type SpawnAblationInput, type SpawnAblationResult } from '@moonweaveai/dsh-experimental-research-loop'
+import { ContentHash, RunId, type EvidenceRunRecord, type RunInput } from '@moonweaveai/cantilune-experimental-evidence'
+import { CampaignId, CampaignNodeId, type SpawnAblationInput, type SpawnAblationResult } from '@moonweaveai/cantilune-experimental-research-loop'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildEvidenceRunInput,

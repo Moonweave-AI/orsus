@@ -2,12 +2,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '../../src/index.ts'
 import type { SpaceRecordRunRequest } from '../../src/types.ts'
-import { installLlmReplay } from '@moonweaveai/dsh-llm-replay'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { installLlmReplay } from '@moonweaveai/cantilune-llm-replay'
+import { SessionId } from '@moonweaveai/cantilune-session'
 
 /** Fixture plugin identity. */
 export const name = 'space-execution-test'

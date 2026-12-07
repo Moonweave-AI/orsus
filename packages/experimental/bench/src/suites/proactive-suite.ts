@@ -1,7 +1,7 @@
 /**
  * Factory of the internal proactive-evaluation suites: the same labelled scenarios run either through a model that
  * decides as the resident (paid) or through the intervention policy (keyless), and the same grader scores both.
- * @module @moonweaveai/dsh-experimental-bench/suites/proactive-suite
+ * @module @moonweaveai/cantilune-experimental-bench/suites/proactive-suite
  */
 
 import { join } from 'node:path'

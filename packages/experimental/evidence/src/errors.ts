@@ -1,9 +1,9 @@
 /**
  * Typed structured errors raised by `ctx.evidence`.
- * @module @moonweaveai/dsh-experimental-evidence/errors
+ * @module @moonweaveai/cantilune-experimental-evidence/errors
  */
 
-import { HarnessError } from '@moonweaveai/dsh-llm'
+import { HarnessError } from '@moonweaveai/cantilune-llm'
 import type { ClaimId, RunId, RunTupleField, SourceId } from './ids.ts'
 
 /**

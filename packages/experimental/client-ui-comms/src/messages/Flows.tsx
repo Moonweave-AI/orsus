@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ConfirmDialog, Dialog, IconPlusOutlineRegular, IconSearchOutlineRegular, Select, SettingRow, SettingsDialog,
-} from '@moonweaveai/dsh-client-ui-primitives'
+} from '@moonweaveai/cantilune-client-ui-primitives'
 import { Button } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'

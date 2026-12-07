@@ -3,16 +3,16 @@
  * deterministic correctness (property tests + brute-force differential oracles) and performance
  * (`perf stat` instruction counts + cgroup/time peak RSS) measurement harness, diversity-aware selection,
  * hard budget enforcement, and evidence lineage recording.
- * @module @moonweaveai/dsh-experimental-evolve
+ * @module @moonweaveai/cantilune-experimental-evolve
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-evidence'
-import type { VerifierService } from '@moonweaveai/dsh-experimental-verify'
-import type {} from '@moonweaveai/dsh-fs'
-import type {} from '@moonweaveai/dsh-subagent'
-import type {} from '@moonweaveai/dsh-subprocess'
-import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
+import type {} from '@moonweaveai/cantilune-experimental-evidence'
+import type { VerifierService } from '@moonweaveai/cantilune-experimental-verify'
+import type {} from '@moonweaveai/cantilune-fs'
+import type {} from '@moonweaveai/cantilune-subagent'
+import type {} from '@moonweaveai/cantilune-subprocess'
+import { systemClock, type Clock } from '@moonweaveai/cantilune-util-time'
 import z from '@moonweaveai/schemastery'
 import {
   EVOLVE_STABILITY_VERIFIER_KIND,
@@ -109,7 +109,7 @@ export interface MeasureConfig {
   wallClockWeight: number
 }
 
-/** Deployment configuration of `@moonweaveai/dsh-experimental-evolve`. */
+/** Deployment configuration of `@moonweaveai/cantilune-experimental-evolve`. */
 export interface Config {
   /** Hard cap on evolution generations per run. */
   maxGenerations: number

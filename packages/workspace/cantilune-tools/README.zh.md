@@ -3,7 +3,7 @@ description: "通过可信应用服务提供按 Agent 限定的 Cantilune 空间
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-cantilune-tools
+# @moonweaveai/cantilune-cantilune-tools
 
 [English](README.md) | 中文
 
@@ -27,7 +27,7 @@ Agent 可以查询和管理逻辑空间、规划项目和任务、编辑页面�
 
 `canti_agent_dispatch` 支持 `mode: "spawn" | "fork"`，也可用 `sessionId` 接续兼容的已有成员执行，两种选择互斥。Agent 按节点选择执行形式；新上下文、已完成上下文的分支与接续均保留相同的项目和任务授权检查。原生子智能体工具继续用于受限范围内的辅助工作，不需要独立任务执行的工作可直接使用内容与图谱工具。观察结果不会启动另一次执行。
 
-Web 配置加载 `cantilune-tools` 注册服务和四个普通 Cordis 提供者行：`@moonweaveai/dsh-cantilune-tools/space`、`/content`、`/work` 和 `/agency`。每个提供者都有本地化包元信息及包内独有的 SVG 图标，并可通过 Loader 独立启用。空间控制器在准备已授权的原生执行作用域时调用 `ctx.cantiluneTools.install(agent, execution, groups)`。返回的清理函数和 Agent 销毁都会移除该安装。禁用提供者会撤回已有 Agent 上对应的工具；重新启用时，仅恢复每次安装所选的工具组。提供者不注册全局工具。底层 `installCantiluneTools` 函数仍可用于 Schema 收集和显式嵌入。
+Web 配置加载 `cantilune-tools` 注册服务和四个普通 Cordis 提供者行：`@moonweaveai/cantilune-cantilune-tools/space`、`/content`、`/work` 和 `/agency`。每个提供者都有本地化包元信息及包内独有的 SVG 图标，并可通过 Loader 独立启用。空间控制器在准备已授权的原生执行作用域时调用 `ctx.cantiluneTools.install(agent, execution, groups)`。返回的清理函数和 Agent 销毁都会移除该安装。禁用提供者会撤回已有 Agent 上对应的工具；重新启用时，仅恢复每次安装所选的工具组。提供者不注册全局工具。底层 `installCantiluneTools` 函数仍可用于 Schema 收集和显式嵌入。
 
 `execution` 回调捕获可信的操作者、Session、工作集与运行时句柄。每次操作重新检查当前权限，包括重放请求。写操作保留持久 `requestId` 回执，并拒绝同一标识携带不同参数的请求。更新在提交前比较已显示的修订。内容读取返回涵盖页面属性和正文指针的不透明 `expectedRevision`；`revisionId` 单独标识可读正文。空间、项目、任务、计划、审核与执行尝试工具使用整数修订标记。新计划从修订零开始。
 

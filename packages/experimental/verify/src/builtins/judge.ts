@@ -1,13 +1,13 @@
 /**
  * Model-judge plumbing shared by the `rubric` and `cross-model` verifiers.
- * @module @moonweaveai/dsh-experimental-verify/builtins/judge
+ * @module @moonweaveai/cantilune-experimental-verify/builtins/judge
  */
 
 import type { z } from 'zod'
 import { VerifyError } from '../errors.ts'
 import type { ModelRoute } from '../ports.ts'
 import type { VerifierRuntime } from '../types.ts'
-import type { ObjectJsonSchema } from '@moonweaveai/dsh-tools'
+import type { ObjectJsonSchema } from '@moonweaveai/cantilune-tools'
 
 /**
  * Ask the configured judge one question and validate its structured answer.

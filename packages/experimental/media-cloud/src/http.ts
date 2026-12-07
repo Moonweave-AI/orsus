@@ -1,13 +1,13 @@
 /**
  * HTTP transport and failure mapping shared by the hosted media providers: timeouts, bounded retries,
  * bounded response reads, credential lookup, and secret-free typed errors.
- * @module @moonweaveai/dsh-experimental-media-cloud/http
+ * @module @moonweaveai/cantilune-experimental-media-cloud/http
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ImageMediaType } from '@moonweaveai/dsh-attachment'
-import { credentialRef } from '@moonweaveai/dsh-credentials'
-import { MediaError, isMediaError } from '@moonweaveai/dsh-experimental-media'
+import type { ImageMediaType } from '@moonweaveai/cantilune-attachment'
+import { credentialRef } from '@moonweaveai/cantilune-credentials'
+import { MediaError, isMediaError } from '@moonweaveai/cantilune-experimental-media'
 import type { z } from 'zod'
 import type { TransportConfig } from './config.ts'
 

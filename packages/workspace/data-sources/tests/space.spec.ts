@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import Storage from '@moonweaveai/dsh-storage'
-import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
-import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/dsh-space'
-import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/dsh-data-tree'
+import Storage from '@moonweaveai/cantilune-storage'
+import { DomainFacility } from '@moonweaveai/cantilune-storage-domain'
+import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/cantilune-space'
+import type { DataAccess, DataReference, DataTarget } from '@moonweaveai/cantilune-data-tree'
 import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { structuredPlan } from '@moonweaveai/dsh-space/types'
+import { structuredPlan } from '@moonweaveai/cantilune-space/types'
 import { spaceAdapter, spaceRetentionRoots } from '../src/space.ts'
 
 async function fixture() {

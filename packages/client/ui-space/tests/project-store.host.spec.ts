@@ -1,9 +1,9 @@
 /** Linked-project file state against a scripted Space Remote: listings, retained tabs, drafts and Data Tree outcomes. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, type RemoteResult } from '@moonweaveai/cantilune-typert-protocol'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
+import type { DataObject } from '@moonweaveai/cantilune-data-tree/types'
 import { projectPanes, projectScope, projectTabKey, type ProjectEntry, type ProjectTab } from '../src/client/project.ts'
 import { ProjectStore } from '../src/client/project-store.ts'
 import type { SpaceApi, SpaceScreen } from '../src/client/store-types.ts'

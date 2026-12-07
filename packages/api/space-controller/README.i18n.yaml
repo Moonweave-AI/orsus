@@ -5,114 +5,114 @@
 /:
   en: 46afb317e99e8efa
   zh: 50629761c46c038d
-/moonweaveai-dsh-api-space-controller:
-  en: c64076af29640733
-  zh: 8eac26357f414be1
-/moonweaveai-dsh-api-space-controller/summary:
+/moonweaveai-cantilune-api-space-controller:
+  en: 07aba7a6771e9094
+  zh: 0159c6a7aeaff1c9
+/moonweaveai-cantilune-api-space-controller/summary:
   en: d5261d9666d386ab
   zh: f34a86ffa29cf793
-/moonweaveai-dsh-api-space-controller/table-of-contents:
+/moonweaveai-cantilune-api-space-controller/table-of-contents:
   en: 65663b0d5dfa1600
   zh: 346661aded06ca97
-/moonweaveai-dsh-api-space-controller/use-this-package:
+/moonweaveai-cantilune-api-space-controller/use-this-package:
   en: 8e9a8694cea03750
   zh: 9b7c05146abf6b07
-/moonweaveai-dsh-api-space-controller/use-this-package/agent-conversations:
+/moonweaveai-cantilune-api-space-controller/use-this-package/agent-conversations:
   en: 8034e9c1d131a44e
   zh: d1e6ad35eeb968a2
-/moonweaveai-dsh-api-space-controller/use-this-package/independent-review:
+/moonweaveai-cantilune-api-space-controller/use-this-package/independent-review:
   en: 4448388c00edaae0
   zh: 364627db02bb36c5
-/moonweaveai-dsh-api-space-controller/use-this-package/authorized-project-execution:
+/moonweaveai-cantilune-api-space-controller/use-this-package/authorized-project-execution:
   en: cc127bd17c49d88d
   zh: ec5964f38dabf42d
-/moonweaveai-dsh-api-space-controller/use-this-package/teams-and-committed-mentions:
+/moonweaveai-cantilune-api-space-controller/use-this-package/teams-and-committed-mentions:
   en: 2ad3305664c3021f
   zh: 9740f2d38e7680d8
-/moonweaveai-dsh-api-space-controller/use-this-package/task-execution:
+/moonweaveai-cantilune-api-space-controller/use-this-package/task-execution:
   en: a63dc4c60d591339
   zh: 34073e7b3b24d23b
-/moonweaveai-dsh-api-space-controller/use-this-package/workspace-refresh-and-page-history:
+/moonweaveai-cantilune-api-space-controller/use-this-package/workspace-refresh-and-page-history:
   en: 6bc48cb2e0c12ea7
   zh: d94c635fdadedfff
-/moonweaveai-dsh-api-space-controller/use-this-package/files-and-refresh:
+/moonweaveai-cantilune-api-space-controller/use-this-package/files-and-refresh:
   en: e292af9322c93234
   zh: ec84b0417562e7e6
-/moonweaveai-dsh-api-space-controller/use-this-package/project-file-operations:
+/moonweaveai-cantilune-api-space-controller/use-this-package/project-file-operations:
   en: 5f84ca4dffcb1dea
   zh: 55b98d9071b8f7f5
-/moonweaveai-dsh-api-space-controller/use-this-package/configuration-and-limits:
+/moonweaveai-cantilune-api-space-controller/use-this-package/configuration-and-limits:
   en: f8793f32d803f30e
   zh: 004f71143a9031bd
-/moonweaveai-dsh-api-space-controller/use-this-package/confirmation-and-validation:
+/moonweaveai-cantilune-api-space-controller/use-this-package/confirmation-and-validation:
   en: 53451c9d2da29c3a
   zh: 804457471b658689
-/moonweaveai-dsh-api-space-controller/understand-the-implementation:
+/moonweaveai-cantilune-api-space-controller/understand-the-implementation:
   en: d0ed9a4373456033
   zh: 82e27cec8012649e
-/moonweaveai-dsh-api-space-controller/further-exploration:
+/moonweaveai-cantilune-api-space-controller/further-exploration:
   en: 43273c98294bd1b7
   zh: 752409d670f94c1c
-/moonweaveai-dsh-api-space-controller/model-experience:
+/moonweaveai-cantilune-api-space-controller/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-api-space-controller/model-experience/native-semantic-tools:
+/moonweaveai-cantilune-api-space-controller/model-experience/native-semantic-tools:
   en: 7c69a540d43735d6
   zh: 1c6d09f7458d8319
-/moonweaveai-dsh-api-space-controller/model-experience/native-semantic-tools/what-the-model-sees:
+/moonweaveai-cantilune-api-space-controller/model-experience/native-semantic-tools/what-the-model-sees:
   en: 0050ddf52c5bd317
   zh: 6543e1b05b9b8524
-/moonweaveai-dsh-api-space-controller/model-experience/native-semantic-tools/token-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/native-semantic-tools/token-effect:
   en: 985b6909b65b87d2
   zh: ec4f3c5894e2370e
-/moonweaveai-dsh-api-space-controller/model-experience/native-semantic-tools/kv-cache-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/native-semantic-tools/kv-cache-effect:
   en: 5833f976a984968d
   zh: bcf6babb5d79ca40
-/moonweaveai-dsh-api-space-controller/model-experience/ordinary-conversation-context:
+/moonweaveai-cantilune-api-space-controller/model-experience/ordinary-conversation-context:
   en: be439091304a7032
   zh: 44c9e8c1fadec0c8
-/moonweaveai-dsh-api-space-controller/model-experience/ordinary-conversation-context/what-the-model-sees:
+/moonweaveai-cantilune-api-space-controller/model-experience/ordinary-conversation-context/what-the-model-sees:
   en: d4a8fc4d4a5b73be
   zh: 57117fa10ac8d813
-/moonweaveai-dsh-api-space-controller/model-experience/ordinary-conversation-context/what-the-model-sees/product-context-policy:
+/moonweaveai-cantilune-api-space-controller/model-experience/ordinary-conversation-context/what-the-model-sees/product-context-policy:
   en: 9202b66cb821489b
   zh: 38c0ff9a989ac595
-/moonweaveai-dsh-api-space-controller/model-experience/ordinary-conversation-context/token-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/ordinary-conversation-context/token-effect:
   en: a9558a9aa9ecd018
   zh: 46b0d0c4c228c86d
-/moonweaveai-dsh-api-space-controller/model-experience/ordinary-conversation-context/kv-cache-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/ordinary-conversation-context/kv-cache-effect:
   en: 9c79a938a07b4d86
   zh: 584396abf3f3d81f
-/moonweaveai-dsh-api-space-controller/model-experience/independent-reviewer-context:
+/moonweaveai-cantilune-api-space-controller/model-experience/independent-reviewer-context:
   en: 3ec5461d139e8963
   zh: 9585d0286c50a896
-/moonweaveai-dsh-api-space-controller/model-experience/independent-reviewer-context/what-the-model-sees:
+/moonweaveai-cantilune-api-space-controller/model-experience/independent-reviewer-context/what-the-model-sees:
   en: 312470fa0938920f
   zh: 9ca08a2f6508962e
-/moonweaveai-dsh-api-space-controller/model-experience/independent-reviewer-context/what-the-model-sees/review-instruction:
+/moonweaveai-cantilune-api-space-controller/model-experience/independent-reviewer-context/what-the-model-sees/review-instruction:
   en: ed852c200f57d80c
   zh: 36403c83dbae9d33
-/moonweaveai-dsh-api-space-controller/model-experience/independent-reviewer-context/token-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/independent-reviewer-context/token-effect:
   en: 67de41f7291a3922
   zh: 137ba4d5d3c3563e
-/moonweaveai-dsh-api-space-controller/model-experience/independent-reviewer-context/kv-cache-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/independent-reviewer-context/kv-cache-effect:
   en: ad23c7898e196137
   zh: 91c85fcc0c1d29e6
-/moonweaveai-dsh-api-space-controller/model-experience/mention-reply:
+/moonweaveai-cantilune-api-space-controller/model-experience/mention-reply:
   en: fd0995ee56a5ea59
   zh: 7a2a028beba0b862
-/moonweaveai-dsh-api-space-controller/model-experience/mention-reply/what-the-model-sees:
+/moonweaveai-cantilune-api-space-controller/model-experience/mention-reply/what-the-model-sees:
   en: 50c2db97dbc18725
   zh: d9d70bd7da190bce
-/moonweaveai-dsh-api-space-controller/model-experience/mention-reply/token-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/mention-reply/token-effect:
   en: cb4673077b61de12
   zh: ebdfb0f6f1fcba33
-/moonweaveai-dsh-api-space-controller/model-experience/mention-reply/kv-cache-effect:
+/moonweaveai-cantilune-api-space-controller/model-experience/mention-reply/kv-cache-effect:
   en: ff272d4d5be98c33
   zh: 2fd74788e57582c2
-/moonweaveai-dsh-api-space-controller/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-api-space-controller/known-limitations-and-deferred-work:
   en: 5098e0c4bca3c87a
   zh: 009be0805263cdc1
-/moonweaveai-dsh-api-space-controller/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-api-space-controller/known-limitations-and-deferred-work/dev-note:
   en: fafcd13b9c770781
   zh: 41dcfea4cb1c7f79

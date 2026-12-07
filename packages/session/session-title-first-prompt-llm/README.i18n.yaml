@@ -5,60 +5,60 @@
 /:
   en: 9debfac1371e2e75
   zh: 48d13d8bde854157
-/moonweaveai-dsh-session-title-first-prompt-llm:
-  en: 883107c05642d5e9
-  zh: cfa505ce7d786692
-/moonweaveai-dsh-session-title-first-prompt-llm/summary:
+/moonweaveai-cantilune-session-title-first-prompt-llm:
+  en: c0db488518a0741f
+  zh: c5c1e62149010749
+/moonweaveai-cantilune-session-title-first-prompt-llm/summary:
   en: f285f80e499c78e7
   zh: 4001261b52131d29
-/moonweaveai-dsh-session-title-first-prompt-llm/table-of-contents:
+/moonweaveai-cantilune-session-title-first-prompt-llm/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
-/moonweaveai-dsh-session-title-first-prompt-llm/use-this-package:
+/moonweaveai-cantilune-session-title-first-prompt-llm/use-this-package:
   en: 2e60e0b77b5f4813
   zh: 0523c0af3a78f67a
-/moonweaveai-dsh-session-title-first-prompt-llm/use-this-package/when-titles-are-generated:
+/moonweaveai-cantilune-session-title-first-prompt-llm/use-this-package/when-titles-are-generated:
   en: 3215179477572a94
   zh: 54bf9a139aeafa44
-/moonweaveai-dsh-session-title-first-prompt-llm/use-this-package/configuration:
+/moonweaveai-cantilune-session-title-first-prompt-llm/use-this-package/configuration:
   en: 23034af4a106e5b2
   zh: 23f61d9f0e919fc2
-/moonweaveai-dsh-session-title-first-prompt-llm/use-this-package/failures-and-recovery:
+/moonweaveai-cantilune-session-title-first-prompt-llm/use-this-package/failures-and-recovery:
   en: 9e5b1bd0b388b87d
   zh: 7b1d07e48d4267ca
-/moonweaveai-dsh-session-title-first-prompt-llm/understand-the-implementation:
+/moonweaveai-cantilune-session-title-first-prompt-llm/understand-the-implementation:
   en: 506933ffa7745b7d
   zh: a9bb6f06a32b7c18
-/moonweaveai-dsh-session-title-first-prompt-llm/understand-the-implementation/design-concept:
+/moonweaveai-cantilune-session-title-first-prompt-llm/understand-the-implementation/design-concept:
   en: dc7b69fcfd3a5538
   zh: 57cbc803f2938cc0
-/moonweaveai-dsh-session-title-first-prompt-llm/understand-the-implementation/source-map:
+/moonweaveai-cantilune-session-title-first-prompt-llm/understand-the-implementation/source-map:
   en: 7daf8c1232bc702d
   zh: 4b4147eb8994e325
-/moonweaveai-dsh-session-title-first-prompt-llm/understand-the-implementation/scheduling:
+/moonweaveai-cantilune-session-title-first-prompt-llm/understand-the-implementation/scheduling:
   en: a79488f550380f5e
   zh: 0ca8a457084c0fca
-/moonweaveai-dsh-session-title-first-prompt-llm/further-exploration:
+/moonweaveai-cantilune-session-title-first-prompt-llm/further-exploration:
   en: 5a8cd304162c6fd1
   zh: 7a8008989d8a0de8
-/moonweaveai-dsh-session-title-first-prompt-llm/model-experience:
+/moonweaveai-cantilune-session-title-first-prompt-llm/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/moonweaveai-dsh-session-title-first-prompt-llm/model-experience/first-message-title-request:
+/moonweaveai-cantilune-session-title-first-prompt-llm/model-experience/first-message-title-request:
   en: b216200be66e9ec4
   zh: 6805c5bfb9c55091
-/moonweaveai-dsh-session-title-first-prompt-llm/model-experience/first-message-title-request/what-the-model-sees:
+/moonweaveai-cantilune-session-title-first-prompt-llm/model-experience/first-message-title-request/what-the-model-sees:
   en: 54d7319253bad069
   zh: 48fe072d55271912
-/moonweaveai-dsh-session-title-first-prompt-llm/model-experience/first-message-title-request/token-effect:
+/moonweaveai-cantilune-session-title-first-prompt-llm/model-experience/first-message-title-request/token-effect:
   en: e4640d9fe3e33875
   zh: fd22d9196a32aa69
-/moonweaveai-dsh-session-title-first-prompt-llm/model-experience/first-message-title-request/kv-cache-effect:
+/moonweaveai-cantilune-session-title-first-prompt-llm/model-experience/first-message-title-request/kv-cache-effect:
   en: 22c407527c295def
   zh: c7e35aa298fe6b5f
-/moonweaveai-dsh-session-title-first-prompt-llm/known-limitations-and-deferred-work:
+/moonweaveai-cantilune-session-title-first-prompt-llm/known-limitations-and-deferred-work:
   en: 7df1fa6515924136
   zh: 39535dca0c9fe9ab
-/moonweaveai-dsh-session-title-first-prompt-llm/known-limitations-and-deferred-work/dev-note:
+/moonweaveai-cantilune-session-title-first-prompt-llm/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

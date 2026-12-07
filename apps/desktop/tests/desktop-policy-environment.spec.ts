@@ -47,9 +47,9 @@ it('rejects login origins in production', () => {
     .toThrow('must not configure allowedAuthOrigins')
 })
 
-it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outside local macOS builds in %j', (options) => {
-  for (const platform of ['win32', 'darwin'] as const) {
-    if (platform === 'darwin' && options.unsigned) {
+it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outside unsigned and Linux builds in %j', (options) => {
+  for (const platform of ['win32', 'darwin', 'linux'] as const) {
+    if (options.unsigned || platform === 'linux') {
       expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })
         .not.toThrow()
       continue

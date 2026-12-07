@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import {
   AttachmentId, AttachmentStore, type FileAttachmentRef, type ImageAttachmentRef,
   type SaveFileStreamAttachment, type SaveImageAttachment, type StoredImageAttachment,
-} from '@moonweaveai/dsh-attachment'
+} from '@moonweaveai/cantilune-attachment'
 import { expect, it } from 'vitest'
 import { encode } from 'silk-wasm'
 import { readStoredMedia } from '../src/media-tool.ts'

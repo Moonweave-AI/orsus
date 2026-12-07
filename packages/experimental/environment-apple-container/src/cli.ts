@@ -1,16 +1,16 @@
 /**
  * Apple `container` CLI process runner, argument builders, scrubbed environment helper,
  * and machine-readable JSON parsers for `inspect`, `stats`, and version probes.
- * @module @moonweaveai/dsh-experimental-environment-apple-container/cli
+ * @module @moonweaveai/cantilune-experimental-environment-apple-container/cli
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import {
   EXEC_STDIO_GUEST_SOCKET_DIRECTORY,
   type ExecSession,
-} from '@moonweaveai/dsh-remote-helper'
-import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/dsh-experimental-environment'
-import { assertNever } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-remote-helper'
+import type { EnvironmentId, EnvironmentSpec } from '@moonweaveai/cantilune-experimental-environment'
+import { assertNever } from '@moonweaveai/cantilune-util-values'
 import { z } from 'zod'
 import type {
   AppleContainerCliRunner,

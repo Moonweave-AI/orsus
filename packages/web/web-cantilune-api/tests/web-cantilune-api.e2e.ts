@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CantiluneFetchApiProvider, CantiluneSearchApiProvider } from '@moonweaveai/dsh-web-cantilune-api'
+import { CantiluneFetchApiProvider, CantiluneSearchApiProvider } from '@moonweaveai/cantilune-web-cantilune-api'
 
 /** Real Search and Fetch API probes; the base names the deployment the key authenticates. */
 const apiKey = process.env.CANTILUNE_API_KEY

@@ -2,9 +2,9 @@
 /** Review surfaces present Host state without starting work on render. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
-import { TaskEvidenceCandidateId } from '@moonweaveai/dsh-space'
-import { ProjectRunId } from '@moonweaveai/dsh-cantilune-tools'
-import type { SpaceReviewState, SpaceProjectExecutionState } from '@moonweaveai/dsh-api-space-controller/types'
+import { TaskEvidenceCandidateId } from '@moonweaveai/cantilune-space'
+import { ProjectRunId } from '@moonweaveai/cantilune-cantilune-tools'
+import type { SpaceReviewState, SpaceProjectExecutionState } from '@moonweaveai/cantilune-api-space-controller/types'
 import { SpaceAiReview, SpaceProjectExecution } from '../src/client/SpaceNativeWork.tsx'
 import { createSpaceActions } from '../src/client/space-actions.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'

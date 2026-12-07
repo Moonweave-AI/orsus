@@ -1,7 +1,7 @@
 /**
  * Point-in-time cutoff (`asOf`) validation, conservative date resolution, archive snapshot parsing,
- * and candidate/URL filtering for `@moonweaveai/dsh-experimental-deep-research`.
- * @module @moonweaveai/dsh-experimental-deep-research/cutoff
+ * and candidate/URL filtering for `@moonweaveai/cantilune-experimental-deep-research`.
+ * @module @moonweaveai/cantilune-experimental-deep-research/cutoff
  */
 
 import type { CandidateSource } from './types.ts'

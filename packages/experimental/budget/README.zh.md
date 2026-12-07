@@ -3,7 +3,7 @@ description: "常驻智能体、圈子与项目的模型花费账本，以及按
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-experimental-budget
+# @moonweaveai/cantilune-experimental-budget
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ### 最小配置
 
 ```yaml
-- name: '@moonweaveai/dsh-experimental-budget'
+- name: '@moonweaveai/cantilune-experimental-budget'
   config:
     breakerWindowMinutes: 15
 ```

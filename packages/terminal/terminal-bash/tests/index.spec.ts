@@ -1,29 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture, unsupportedInbox } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { PassThrough } from 'node:stream'
 import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import Loader from '@moonweaveai/cordis-plugin-loader'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/dsh-session'
-import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
-import SandboxProvider from '@moonweaveai/dsh-sandbox'
-import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/dsh-sandbox'
-import SandboxPolicyService, { setSandboxMode } from '@moonweaveai/dsh-sandbox-policy'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
-import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '@moonweaveai/dsh-terminal'
-import type { TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/dsh-terminal'
-import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '@moonweaveai/dsh-terminal-bash'
-import { ENCODING_PREAMBLE } from '@moonweaveai/dsh-pwsh-local'
-import * as ptyLocal from '@moonweaveai/dsh-terminal-bash'
-import type { ResolvedConfig } from '@moonweaveai/dsh-terminal-bash/src/config.ts'
-import type { LocalPtySession } from '@moonweaveai/dsh-terminal-bash/src/session.ts'
-import { SubprocessRuntime } from '@moonweaveai/dsh-subprocess'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/cantilune-session'
+import AgentRegistry, { type Agent } from '@moonweaveai/cantilune-agent'
+import SandboxProvider from '@moonweaveai/cantilune-sandbox'
+import type { ConfinedArgv, SandboxPolicy } from '@moonweaveai/cantilune-sandbox'
+import SandboxPolicyService, { setSandboxMode } from '@moonweaveai/cantilune-sandbox-policy'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
+import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '@moonweaveai/cantilune-terminal'
+import type { TerminalSendRequest, TerminalWaitReason } from '@moonweaveai/cantilune-terminal'
+import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '@moonweaveai/cantilune-terminal-bash'
+import { ENCODING_PREAMBLE } from '@moonweaveai/cantilune-pwsh-local'
+import * as ptyLocal from '@moonweaveai/cantilune-terminal-bash'
+import type { ResolvedConfig } from '@moonweaveai/cantilune-terminal-bash/src/config.ts'
+import type { LocalPtySession } from '@moonweaveai/cantilune-terminal-bash/src/session.ts'
+import { SubprocessRuntime } from '@moonweaveai/cantilune-subprocess'
 import type {
   SubprocessHandle,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalSpawnSpec,
-} from '@moonweaveai/dsh-subprocess'
+} from '@moonweaveai/cantilune-subprocess'
 
 class EmptySandbox extends SandboxProvider {
   async confine(_argv: readonly string[], _policy: SandboxPolicy): Promise<ConfinedArgv> {

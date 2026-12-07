@@ -3,7 +3,7 @@ description: "The out-of-process SDK subagent backend for users and maintainers 
 kind: "package-reference"
 ---
 
-# @moonweaveai/dsh-subagent-dsh-sdk
+# @moonweaveai/cantilune-subagent-dsh-sdk
 
 English | [中文](README.zh.md)
 
@@ -56,7 +56,7 @@ Request `agentOptions` override `provider`, `model`, and `maxTokens` independent
 
 ```yaml
 - id: subagent-dsh-sdk
-  name: '@moonweaveai/dsh-subagent-dsh-sdk'
+  name: '@moonweaveai/cantilune-subagent-dsh-sdk'
   config:
     providerName: dsh-sdk
     profile: sdk
@@ -66,7 +66,7 @@ Request `agentOptions` override `provider`, `model`, and `maxTokens` independent
     env:
       CANTILUNE_API_KEY: !!js process.env.CANTILUNE_API_KEY
 - id: tool-subagent
-  name: '@moonweaveai/dsh-tool-subagent'
+  name: '@moonweaveai/cantilune-tool-subagent'
   config: { provider: dsh-sdk, toolName: subagent, maxDepth: 'provider-managed' }
 ```
 

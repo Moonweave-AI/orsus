@@ -3,17 +3,17 @@
  * validation, formatting, typed errors, intent dispatch, and observation-driven authorization.
  */
 
-import { provideWorkingDirectoryFixture } from '@moonweaveai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from '@moonweaveai/cantilune-agent-loop-testkit'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { PtcRuntime } from '@moonweaveai/dsh-ptc-runtime'
-import { createScope, type Scope } from '@moonweaveai/dsh-scope'
-import { turnBoundaryProjectionDefinition } from '@moonweaveai/dsh-agent-loop'
-import { ToolCallId } from '@moonweaveai/dsh-llm'
-import SystemPrompt, { renderPrompt } from '@moonweaveai/dsh-system-prompt'
-import ToolRuntime, { type ToolResult } from '@moonweaveai/dsh-tools'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/dsh-fs'
+import { PtcRuntime } from '@moonweaveai/cantilune-ptc-runtime'
+import { createScope, type Scope } from '@moonweaveai/cantilune-scope'
+import { turnBoundaryProjectionDefinition } from '@moonweaveai/cantilune-agent-loop'
+import { ToolCallId } from '@moonweaveai/cantilune-llm'
+import SystemPrompt, { renderPrompt } from '@moonweaveai/cantilune-system-prompt'
+import ToolRuntime, { type ToolResult } from '@moonweaveai/cantilune-tools'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '@moonweaveai/cantilune-fs'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -23,18 +23,18 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '@moonweaveai/dsh-fs'
-import * as FsPolicy from '@moonweaveai/dsh-fs-observation-policy'
-import * as ToolFs from '@moonweaveai/dsh-tool-fs'
+} from '@moonweaveai/cantilune-fs'
+import * as FsPolicy from '@moonweaveai/cantilune-fs-observation-policy'
+import * as ToolFs from '@moonweaveai/cantilune-tool-fs'
 import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
 import { sessionResolveOptions } from '../src/session-cwd.ts'
-import ApprovalService from '@moonweaveai/dsh-user-approval'
-import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/dsh-sandbox'
-import SandboxPolicyService from '@moonweaveai/dsh-sandbox-policy'
-import { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/dsh-session'
-import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
+import ApprovalService from '@moonweaveai/cantilune-user-approval'
+import type { SandboxExecutionPolicy, SandboxMode } from '@moonweaveai/cantilune-sandbox'
+import SandboxPolicyService from '@moonweaveai/cantilune-sandbox-policy'
+import { SessionId, SessionLogOffset, SessionSeq } from '@moonweaveai/cantilune-session'
+import SessionProjectionRegistry from '@moonweaveai/cantilune-session-projection'
 
 const testToolSignal = new AbortController().signal
 
@@ -1150,7 +1150,7 @@ function withPersona(...sections: string[]): string {
 
 /** Schema assembly only: these cases never execute user code. */
 class GuidancePtcRuntime extends PtcRuntime {
-  resolve(request: import('@moonweaveai/dsh-ptc-runtime').PtcRunRequest): import('@moonweaveai/dsh-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
+  resolve(request: import('@moonweaveai/cantilune-ptc-runtime').PtcRunRequest): import('@moonweaveai/cantilune-ptc-runtime').PtcRunSpec { return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 } }
 
   readonly language = 'typescript'
   readonly isolation = 'fake'

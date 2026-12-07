@@ -20,7 +20,7 @@ function createWorkspace(): string {
   const root = mkdtempSync(join(tmpdir(), 'dsh-package-licenses-'))
   roots.push(root)
   writeManifest(root, 'package.json', {
-    name: '@moonweaveai/dsh-root',
+    name: '@moonweaveai/cantilune-root',
     license: 'MIT',
     workspaces: ['apps/*', 'packages/*/*', 'vendor/*'],
   })
@@ -30,9 +30,9 @@ function createWorkspace(): string {
 describe('DSH package license gate', () => {
   it('checks root, unhyphenated CLI, and dsh-prefixed package names while ignoring other families', () => {
     const root = createWorkspace()
-    writeManifest(root, 'apps/cli/package.json', { name: '@moonweaveai/dsh', license: 'MIT' })
+    writeManifest(root, 'apps/cli/package.json', { name: '@moonweaveai/cantilune', license: 'MIT' })
     writeManifest(root, 'packages/core/agent/package.json', {
-      name: '@moonweaveai/dsh-agent',
+      name: '@moonweaveai/cantilune-agent',
       license: 'BSD-3-Clause',
     })
     writeManifest(root, 'vendor/cordis/package.json', {
@@ -43,17 +43,17 @@ describe('DSH package license gate', () => {
     expect(inspectDshPackageLicenses(root)).toEqual({
       packageCount: 3,
       failures: [
-        'packages/core/agent/package.json: @moonweaveai/dsh-agent must declare "license": "MIT"; found "BSD-3-Clause".',
+        'packages/core/agent/package.json: @moonweaveai/cantilune-agent must declare "license": "MIT"; found "BSD-3-Clause".',
       ],
     })
   })
 
   it('rejects a missing license declaration', () => {
     const root = createWorkspace()
-    writeManifest(root, 'packages/core/agent/package.json', { name: '@moonweaveai/dsh-agent' })
+    writeManifest(root, 'packages/core/agent/package.json', { name: '@moonweaveai/cantilune-agent' })
 
     expect(inspectDshPackageLicenses(root).failures).toEqual([
-      'packages/core/agent/package.json: @moonweaveai/dsh-agent must declare "license": "MIT"; found undefined.',
+      'packages/core/agent/package.json: @moonweaveai/cantilune-agent must declare "license": "MIT"; found undefined.',
     ])
   })
 })

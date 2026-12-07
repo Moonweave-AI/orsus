@@ -1,7 +1,7 @@
 /**
  * Service Definition for `ctx.memory`, a resident's valid-time fact memory and episode record. Providers such as
  * `memory-sqlite` implement the abstract service; model tools and residents consume it.
- * @module @moonweaveai/dsh-experimental-memory
+ * @module @moonweaveai/cantilune-experimental-memory
  */
 
 import { Context, Service } from '@moonweaveai/cordis'

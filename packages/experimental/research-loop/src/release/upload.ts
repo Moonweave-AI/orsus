@@ -4,7 +4,7 @@
  * 1. Explicit human `publish`-class approval bound to the exact campaign, target, and package digest (`RESEARCH_LOOP_PUBLISH_UNAPPROVED`).
  * 2. Owner-granted credential resolved strictly via `ctx.credentials` or an injected credential port,
  *    refusing ambient environment secrets (`RESEARCH_LOOP_CREDENTIAL_DENIED`).
- * @module @moonweaveai/dsh-experimental-research-loop/release/upload
+ * @module @moonweaveai/cantilune-experimental-research-loop/release/upload
  */
 
 import {
@@ -12,9 +12,9 @@ import {
   isCredentialRefName,
   parseCredentialKey,
   type CredentialProvider,
-} from '@moonweaveai/dsh-credentials'
-import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+} from '@moonweaveai/cantilune-credentials'
+import type { MemberRef } from '@moonweaveai/cantilune-experimental-resident/types'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 import { ResearchLoopError } from '../errors.ts'
 import { isValidRegistryId, type CampaignId, type CampaignNodeId, type ReleaseUploadTarget } from '../ids.ts'
 

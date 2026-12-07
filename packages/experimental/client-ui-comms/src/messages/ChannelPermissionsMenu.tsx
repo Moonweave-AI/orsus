@@ -2,11 +2,11 @@
  * Unified permission control in the Messages header (`ThreadHeader`), reusing {@link GrantsPopover}
  * so DM agents and Group Chat members share the exact same 3-mode permission stance (`ask` / `auto` / `full`)
  * and per-plugin capability matrix as Work Sessions.
- * @module @moonweaveai/dsh-experimental-client-ui-comms/messages/ChannelPermissionsMenu
+ * @module @moonweaveai/cantilune-experimental-client-ui-comms/messages/ChannelPermissionsMenu
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { lab } from '@moonweaveai/dsh-client-ui-primitives'
+import { lab } from '@moonweaveai/cantilune-client-ui-primitives'
 import type { AllowanceEntity, PersonEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from '../session/GrantsPopover.tsx'

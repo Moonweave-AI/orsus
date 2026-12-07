@@ -13,11 +13,11 @@
  * replaced in place is still named by a fresh read. Signing out, unloading, or a
  * read naming another account clears all of it; a later sign-in shows whatever
  * the server still offers.
- * @module @moonweaveai/dsh-client-ui-settings-account/src/client/bonus-notices
+ * @module @moonweaveai/cantilune-client-ui-settings-account/src/client/bonus-notices
  */
 import type {
   AccountBonusBatch, AccountBonusOrderId, AccountUserId,
-} from '@moonweaveai/dsh-cantilune-account/types'
+} from '@moonweaveai/cantilune-cantilune-account/types'
 
 /** Notice eligible for display; the message is server-authored for the active locale. */
 export interface BonusNotice {

@@ -1,12 +1,12 @@
 /**
  * The ledger model tools: `ledger_import` adds documents to the bills ledger and `ledger_review` lists the open
  * findings and marks them handled.
- * @module @moonweaveai/dsh-experimental-pack-life/ledger/tools
+ * @module @moonweaveai/cantilune-experimental-pack-life/ledger/tools
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { resolveWorkspaceActor, type WorkspaceActor } from '@moonweaveai/dsh-experimental-workspace-domain'
-import { defineTool, type ToolDefinition } from '@moonweaveai/dsh-tools'
+import { resolveWorkspaceActor, type WorkspaceActor } from '@moonweaveai/cantilune-experimental-workspace-domain'
+import { defineTool, type ToolDefinition } from '@moonweaveai/cantilune-tools'
 import { PackLifeError } from '../errors.ts'
 import type { LedgerService } from './service.ts'
 import { IMPORT_FORMATS, ledgerEntryId } from './types.ts'

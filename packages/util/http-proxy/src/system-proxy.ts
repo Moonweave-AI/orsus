@@ -1,6 +1,6 @@
 /**
  * Read operating-system HTTP/HTTPS proxy settings as a fallback when no proxy environment variable is set.
- * @module @moonweaveai/dsh-http-proxy/system-proxy
+ * @module @moonweaveai/cantilune-http-proxy/system-proxy
  */
 
 import { execFileSync } from 'node:child_process'

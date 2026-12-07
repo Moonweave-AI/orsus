@@ -1,10 +1,10 @@
 /**
  * Typed readers for provider JSON. Provider bodies are untrusted: every reader answers a neutral default for a
  * missing or mistyped field instead of throwing.
- * @module @moonweaveai/dsh-experimental-connectors/json
+ * @module @moonweaveai/cantilune-experimental-connectors/json
  */
 
-import type { JsonValue } from '@moonweaveai/dsh-util-values'
+import type { JsonValue } from '@moonweaveai/cantilune-util-values'
 
 /** A JSON object. */
 export type JsonObject = { readonly [key: string]: JsonValue }

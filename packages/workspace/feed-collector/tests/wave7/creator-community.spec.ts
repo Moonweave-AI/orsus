@@ -1,6 +1,6 @@
 /** Native Micro.blog chart order, book identity, and retained summary coverage. */
 import { describe, expect, it } from 'vitest'
-import { brandString } from '@moonweaveai/dsh-brand'
+import { brandString } from '@moonweaveai/cantilune-brand'
 import { feedCatalog } from '../../src/catalog.ts'
 import { FeedCollection } from '../../src/collection.ts'
 import { wave7CreatorCommunityRoutes } from '../../src/platform-batches/wave7/creator-community.ts'

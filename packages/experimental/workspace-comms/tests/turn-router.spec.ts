@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId } from '@moonweaveai/dsh-session/types'
+import { ResidentId } from '@moonweaveai/cantilune-experimental-resident/types'
+import { SessionId } from '@moonweaveai/cantilune-session/types'
 import { lookupCollabCoordinator } from '../src/collab-coordinator.ts'
 import { isCollaborativeTaskPrompt, routeGroupTurn, type RoomAgentProfile } from '../src/turn-router.ts'
 import { setup } from './harness.ts'

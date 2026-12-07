@@ -1,7 +1,7 @@
 {
-  "name": "@moonweaveai/dsh-storage-domain",
+  "name": "@moonweaveai/cantilune-storage-domain",
   "description": "Domain data form (ctx.storage.domain): schema-validated, event-emitting KV domains over storage backends for the Cantilune",
-  "version": "0.2.1-rc.2",
+  "version": "0.3.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
@@ -29,7 +29,7 @@
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
@@ -37,7 +37,7 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
-    "@moonweaveai/dsh-storage": "workspace:*",
+    "@moonweaveai/cantilune-storage": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }

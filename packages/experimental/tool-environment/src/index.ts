@@ -1,15 +1,15 @@
 /**
  * The `environment` model tool family: status, snapshot, approved restore and change requests, and port forwards
  * for the environment bound to the calling Agent.
- * @module @moonweaveai/dsh-experimental-tool-environment
+ * @module @moonweaveai/cantilune-experimental-tool-environment
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/dsh-experimental-environment'
-import type {} from '@moonweaveai/dsh-experimental-environment-egress'
-import type {} from '@moonweaveai/dsh-mcp-client'
-import type {} from '@moonweaveai/dsh-user-approval'
-import type { PreToolDecision } from '@moonweaveai/dsh-tools'
+import type {} from '@moonweaveai/cantilune-experimental-environment'
+import type {} from '@moonweaveai/cantilune-experimental-environment-egress'
+import type {} from '@moonweaveai/cantilune-mcp-client'
+import type {} from '@moonweaveai/cantilune-user-approval'
+import type { PreToolDecision } from '@moonweaveai/cantilune-tools'
 import z from '@moonweaveai/schemastery'
 import { ApprovalLedger } from './approver.ts'
 import { ForwardRegistry } from './forward.ts'
@@ -27,7 +27,7 @@ export const name = 'tool-environment'
 /** Services that own tool registration, environments, and Agent bindings. */
 export const inject = ['tools', 'environments', 'environmentBindings']
 
-const PLUGIN = '@moonweaveai/dsh-experimental-tool-environment'
+const PLUGIN = '@moonweaveai/cantilune-experimental-tool-environment'
 
 /** Deployment configuration of the forward_port action. */
 export interface Config {
