@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,6 +13,8 @@ import {
   verifyDesktopCorePackageSet,
   type DesktopCorePackageRecord,
 } from '../src/core-package-set.ts'
+import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
+import { createRuntimeProjectMetadata } from '../src/project-manager.ts'
 
 const roots: string[] = []
 
@@ -99,5 +101,18 @@ describe('desktop core package set', () => {
         packageSet,
       )
     }).toThrow(/outside the local package set/u)
+  })
+
+  it('writes blockExoticSubdeps: false into bundled runtime pnpm-workspace.yaml for reviewed URL subdependencies', () => {
+    const { root } = packageSetProject()
+    createRuntimeProjectMetadata(root, {
+      schemaVersion: 1,
+      version: '1.2.3',
+      hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
+      nodeVersion: '24.21.0',
+      pnpmVersion: '11.28.5',
+    })
+    const workspaceYaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8')
+    expect(workspaceYaml).toContain('blockExoticSubdeps: false')
   })
 })

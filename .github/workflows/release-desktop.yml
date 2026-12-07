@@ -349,12 +349,21 @@ jobs:
           if (-not (Test-Path -LiteralPath $vswhere)) {
             throw 'Visual Studio Installer vswhere.exe is missing.'
           }
-          $vsPath = & $vswhere -latest -products '*' -property installationPath
+          $vsPath = [string](& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
           if (-not $vsPath) {
             throw 'Visual Studio installation is missing.'
           }
-          $x86Lib = Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC\*\lib\x86\libcmt.lib') -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $x86Lib) {
+          $hasX86Component = [string](& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1).Trim()
+          $defaultVersionFile = Join-Path $vsPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+          $defaultVer = if (Test-Path -LiteralPath $defaultVersionFile) { (Get-Content -LiteralPath $defaultVersionFile -TotalCount 1).Trim() } else { '' }
+          $x86Lib = if ($defaultVer) {
+            $candidate = Join-Path $vsPath "VC\Tools\MSVC\$defaultVer\lib\x86\libcmt.lib"
+            if (Test-Path -LiteralPath $candidate) { Get-Item -LiteralPath $candidate } else { $null }
+          } else {
+            Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC\*\lib\x86\libcmt.lib') -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          $sdkX86Lib = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\Lib\*\um\x86\user32.lib" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $hasX86Component -or -not $x86Lib -or -not $sdkX86Lib) {
             $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
             if (-not (Test-Path -LiteralPath $setup)) {
               throw 'Visual Studio setup.exe is missing; cannot install x86 C++ build tools.'
@@ -372,11 +381,18 @@ jobs:
               throw "Visual Studio x86 C++ tools installation failed with exit code $($proc.ExitCode)."
             }
           }
-          $outDir = Join-Path 'apps\desktop\.desktop-build\targets' $env:TARGET_DIR 'installer-ui'
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/prepare-windows-installer.ps1 -OutputDirectory $outDir
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $outDir = [IO.Path]::Combine((Get-Location).Path, 'apps', 'desktop', '.desktop-build', 'targets', $env:TARGET_DIR, 'installer-ui')
+          $helperOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/prepare-windows-installer.ps1 -OutputDirectory $outDir 2>&1
+          $helperExit = $LASTEXITCODE
+          $helperOut | ForEach-Object { Write-Host $_ }
+          if ($helperExit -ne 0) {
+            $summary = (($helperOut | ForEach-Object { "$_" }) | Select-Object -Last 15) -join ' | '
+            Write-Host "::error title=Windows NSIS helper::$summary"
+            exit $helperExit
+          }
           if (-not (Test-Path -LiteralPath (Join-Path $outDir 'window-frame.dll'))) {
-            throw 'Expected compiled window-frame.dll in installer-ui output.'
+            Write-Host '::error title=Windows NSIS helper::Expected compiled window-frame.dll in installer-ui output.'
+            exit 1
           }
 
       - uses: pnpm/action-setup@v5.0.0
@@ -458,15 +474,24 @@ jobs:
           ORSUS_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
           set -euo pipefail
+          report_failure() {
+            local status=$?
+            if [ "$status" -ne 0 ] && [ -f package-run.log ]; then
+              local tail_msg
+              tail_msg="$(tail -n 15 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
+              echo "::error title=Package macOS Desktop::${tail_msg}"
+            fi
+          }
+          trap report_failure EXIT
           if [ -f apps/desktop/packaging.macos.env ] && [ -n "$CSC_LINK" ] && [ -n "$ORSUS_DESKTOP_MACOS_SIGNING_IDENTITY" ] && [ -n "$ORSUS_DESKTOP_MACOS_TEAM_ID" ]; then
             if { [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; } \
               || { [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; }; then
-              pnpm run "$PACKAGE_SCRIPT" -- --prebuilt-core --fast-smoke
+              pnpm run "$PACKAGE_SCRIPT" -- --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
             else
-              pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization --prebuilt-core --fast-smoke
+              pnpm run "$PACKAGE_SCRIPT" -- --skip-notarization --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
             fi
           else
-            pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke
+            pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
           fi
 
       - name: Package Windows Desktop
@@ -480,18 +505,25 @@ jobs:
           ORSUS_DESKTOP_WINDOWS_TOKEN_PIN: ${{ secrets.ORSUS_DESKTOP_WINDOWS_TOKEN_PIN }}
           ORSUS_DESKTOP_UPDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
         run: |
-          $ErrorActionPreference = 'Stop'
+          $ErrorActionPreference = 'Continue'
           $hasSigning = (Test-Path apps/desktop/packaging.windows.env) `
             -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_CER_FILE) `
             -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_KEY_CONTAINER) `
             -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_SIGNTOOL) `
             -and -not [string]::IsNullOrWhiteSpace($env:ORSUS_DESKTOP_WINDOWS_TOKEN_PIN)
           if ($hasSigning) {
-            pnpm run $env:PACKAGE_SCRIPT -- --prebuilt-core --fast-smoke
+            pnpm run $env:PACKAGE_SCRIPT -- --prebuilt-core --fast-smoke 2>&1 | Tee-Object -FilePath package-run.log
           } else {
-            pnpm run "$($env:PACKAGE_SCRIPT):unsigned" -- --prebuilt-core --fast-smoke
+            pnpm run "$($env:PACKAGE_SCRIPT):unsigned" -- --prebuilt-core --fast-smoke 2>&1 | Tee-Object -FilePath package-run.log
           }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pkgExit = $LASTEXITCODE
+          if ($pkgExit -ne 0) {
+            if (Test-Path package-run.log) {
+              $tailMsg = (Get-Content package-run.log -Tail 15) -join ' | '
+              Write-Host "::error title=Package Windows Desktop::$tailMsg"
+            }
+            exit $pkgExit
+          }
 
       - name: Package Linux Desktop
         if: matrix.platform == 'linux'
@@ -500,7 +532,16 @@ jobs:
           PACKAGE_SCRIPT: ${{ matrix.script }}
         run: |
           set -euo pipefail
-          pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke
+          report_failure() {
+            local status=$?
+            if [ "$status" -ne 0 ] && [ -f package-run.log ]; then
+              local tail_msg
+              tail_msg="$(tail -n 15 package-run.log | tr '\r\n' ' ' | sed 's/  */ /g')"
+              echo "::error title=Package Linux Desktop::${tail_msg}"
+            fi
+          }
+          trap report_failure EXIT
+          pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
 
       - name: Normalize release artifacts (POSIX)
         if: runner.os != 'Windows'

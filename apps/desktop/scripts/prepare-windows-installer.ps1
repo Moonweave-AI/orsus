@@ -10,22 +10,34 @@ $source = Join-Path $installerRoot 'window-frame.cpp'
 $library = Join-Path $output 'window-frame.dll'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Windows installer preparation requires Visual Studio C++ Build Tools and a Windows SDK.' }
-$visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$visualStudio = [string](& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1).Trim()
 if (-not $visualStudio) {
-    $visualStudio = & $vswhere -latest -products '*' -property installationPath
+    $visualStudio = [string](& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1).Trim()
 }
 if (-not $visualStudio) { throw 'Visual Studio C++ Build Tools are missing.' }
 $vcvarsArm64X86 = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvarsarm64_x86.bat'
 $vcvars32 = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvars32.bat'
 $vcvarsAll = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvarsall.bat'
-$x86Lib = Get-ChildItem -Path (Join-Path $visualStudio 'VC/Tools/MSVC/*/lib/x86/libcmt.lib') -ErrorAction SilentlyContinue | Select-Object -First 1
-$hostArm64X86Cl = Get-ChildItem -Path (Join-Path $visualStudio 'VC/Tools/MSVC/*/bin/Hostarm64/x86/cl.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
+$defaultVersionFile = Join-Path $visualStudio 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt'
+$defaultMsvcVersion = if (Test-Path -LiteralPath $defaultVersionFile) { (Get-Content -LiteralPath $defaultVersionFile -TotalCount 1).Trim() } else { '' }
+$x86Lib = if ($defaultMsvcVersion) {
+    $candidate = Join-Path $visualStudio "VC/Tools/MSVC/$defaultMsvcVersion/lib/x86/libcmt.lib"
+    if (Test-Path -LiteralPath $candidate) { Get-Item -LiteralPath $candidate } else { $null }
+} else {
+    Get-ChildItem -Path (Join-Path $visualStudio 'VC/Tools/MSVC/*/lib/x86/libcmt.lib') -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+$msvcPattern = if ($defaultMsvcVersion) { "VC/Tools/MSVC/$defaultMsvcVersion" } else { 'VC/Tools/MSVC/*' }
+$hostArm64X86Cl = Get-ChildItem -Path (Join-Path $visualStudio "$msvcPattern/bin/Hostarm64/x86/cl.exe") -ErrorAction SilentlyContinue | Select-Object -First 1
+$hostX64X86Cl = Get-ChildItem -Path (Join-Path $visualStudio "$msvcPattern/bin/Hostx64/x86/cl.exe") -ErrorAction SilentlyContinue | Select-Object -First 1
 $isArm64 = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64')
 $vcvars = $null
 $vcvarsArgs = ''
 if ($isArm64 -and $hostArm64X86Cl -and (Test-Path -LiteralPath $vcvarsAll)) {
     $vcvars = $vcvarsAll
     $vcvarsArgs = 'arm64_x86'
+} elseif ((-not $isArm64) -and $hostX64X86Cl -and (Test-Path -LiteralPath $vcvarsAll)) {
+    $vcvars = $vcvarsAll
+    $vcvarsArgs = 'amd64_x86'
 } elseif (Test-Path -LiteralPath $vcvarsArm64X86) {
     $vcvars = $vcvarsArm64X86
 } elseif (Test-Path -LiteralPath $vcvars32) {
@@ -40,8 +52,9 @@ if (-not $x86Lib) {
     throw 'Visual Studio x86 C++ Build Tools (Microsoft.VisualStudio.Component.VC.Tools.x86.x64) are missing.'
 }
 $compileScript = Join-Path $output 'compile-frame.cmd'
-$vcvarsCall = if ($vcvarsArgs) { ('call "{0}" {1} >nul' -f $vcvars, $vcvarsArgs) } else { ('call "{0}" >nul' -f $vcvars) }
-$compileLines = @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
+$resetPathLine = 'set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\Wbem"'
+$vcvarsCall = if ($vcvarsArgs) { ('call "{0}" {1}' -f $vcvars, $vcvarsArgs) } else { ('call "{0}"' -f $vcvars) }
+$compileLines = @('@echo off', $resetPathLine, $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
 [IO.File]::WriteAllLines($compileScript, $compileLines, [Text.Encoding]::Default)
 & $env:ComSpec /d /c $compileScript
 if ($LASTEXITCODE -ne 0) { throw 'Native installer helper compilation failed.' }
@@ -50,7 +63,7 @@ if ($TestProgress -or $CompileProgressOnly) {
     # UAC installer detection demands elevation from unmanifested executables named after installation.
     $cleanupExecutable = Join-Path $output 'data-cleanup-test.exe'
     $cleanupScript = Join-Path $output 'compile-data-cleanup-test.cmd'
-    [IO.File]::WriteAllLines($cleanupScript, @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link shell32.lib ole32.lib uuid.lib advapi32.lib' -f $cleanupSource, (Join-Path $output 'data-cleanup-test.obj'), $cleanupExecutable)), [Text.Encoding]::Default)
+    [IO.File]::WriteAllLines($cleanupScript, @('@echo off', $resetPathLine, $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link shell32.lib ole32.lib uuid.lib advapi32.lib' -f $cleanupSource, (Join-Path $output 'data-cleanup-test.obj'), $cleanupExecutable)), [Text.Encoding]::Default)
     & $env:ComSpec /d /c $cleanupScript
     if ($LASTEXITCODE -ne 0) { throw 'Uninstall data test compilation failed.' }
     if ($TestProgress) {
@@ -60,7 +73,7 @@ if ($TestProgress -or $CompileProgressOnly) {
     $testSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-progress.cpp'))
     $testExecutable = Join-Path $output 'progress-test.exe'
     $testScript = Join-Path $output 'compile-progress-test.cmd'
-    [IO.File]::WriteAllLines($testScript, @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}"' -f $testSource, (Join-Path $output 'progress-test.obj'), $testExecutable)), [Text.Encoding]::Default)
+    [IO.File]::WriteAllLines($testScript, @('@echo off', $resetPathLine, $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}"' -f $testSource, (Join-Path $output 'progress-test.obj'), $testExecutable)), [Text.Encoding]::Default)
     & $env:ComSpec /d /c $testScript
     if ($LASTEXITCODE -ne 0) { throw 'Progress test compilation failed.' }
     if ($TestProgress) {
@@ -70,7 +83,7 @@ if ($TestProgress -or $CompileProgressOnly) {
     $presentationSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-presentation.cpp'))
     $presentationExecutable = Join-Path $output 'presentation-test.exe'
     $presentationScript = Join-Path $output 'compile-presentation-test.cmd'
-    [IO.File]::WriteAllLines($presentationScript, @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib' -f $presentationSource, (Join-Path $output 'presentation-test.obj'), $presentationExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
+    [IO.File]::WriteAllLines($presentationScript, @('@echo off', $resetPathLine, $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib' -f $presentationSource, (Join-Path $output 'presentation-test.obj'), $presentationExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
     & $env:ComSpec /d /c $presentationScript
     if ($LASTEXITCODE -ne 0) { throw 'Installer presentation test compilation failed.' }
     if ($TestProgress) {
@@ -80,7 +93,7 @@ if ($TestProgress -or $CompileProgressOnly) {
     $reportSource = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../tests/windows-installer-extract-report.cpp'))
     $reportExecutable = Join-Path $output 'extract-report-test.exe'
     $reportScript = Join-Path $output 'compile-extract-report-test.cmd'
-    [IO.File]::WriteAllLines($reportScript, @('@echo off', $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib shell32.lib' -f $reportSource, (Join-Path $output 'extract-report-test.obj'), $reportExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
+    [IO.File]::WriteAllLines($reportScript, @('@echo off', $resetPathLine, $vcvarsCall, 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /MT /W4 /WX /EHsc "{0}" /Fo"{1}" /Fe"{2}" /link "{3}" user32.lib shell32.lib' -f $reportSource, (Join-Path $output 'extract-report-test.obj'), $reportExecutable, (Join-Path $output 'window-frame.lib'))), [Text.Encoding]::Default)
     & $env:ComSpec /d /c $reportScript
     if ($LASTEXITCODE -ne 0) { throw 'Extraction report test compilation failed.' }
     if ($TestProgress) {

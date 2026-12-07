@@ -10,7 +10,7 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -69,8 +69,12 @@ async function probeWindowsInstallerToolchain(environment: NodeJS.ProcessEnv): P
       join(installation, 'VC/Auxiliary/Build/vcvarsall.bat'),
     ]
     const msvcRoot = join(installation, 'VC/Tools/MSVC')
+    const defaultVersionFile = join(installation, 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')
     let hasX86Crt = false
-    if (existsSync(msvcRoot)) {
+    if (existsSync(defaultVersionFile)) {
+      const defaultVersion = (await readFile(defaultVersionFile, 'utf8')).trim()
+      hasX86Crt = defaultVersion !== '' && existsSync(join(msvcRoot, defaultVersion, 'lib/x86/libcmt.lib'))
+    } else if (existsSync(msvcRoot)) {
       const versions = await readdir(msvcRoot)
       hasX86Crt = versions.some(version => existsSync(join(msvcRoot, version, 'lib/x86/libcmt.lib')))
     }
