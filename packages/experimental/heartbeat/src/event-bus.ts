@@ -132,7 +132,7 @@ export class ProactiveEventBus {
    */
   enqueueEvent(input: ProactiveEventInput): Promise<ProactiveEvent> {
     if (!PROACTIVE_EVENT_SOURCES.includes(input.source)) {
-      throw new HeartbeatError(`proactive event source '${String(input.source)}' is unsupported`, 'HEARTBEAT_INVALID_EVENT')
+      throw new HeartbeatError(`proactive event source '${input.source}' is unsupported`, 'HEARTBEAT_INVALID_EVENT')
     }
     const sourceName = input.sourceName.trim()
     const kind = input.kind.trim()
@@ -142,7 +142,7 @@ export class ProactiveEventBus {
     }
     const priority = input.priority ?? 'normal'
     if (!PROACTIVE_EVENT_PRIORITIES.includes(priority)) {
-      throw new HeartbeatError(`proactive event priority '${String(priority)}' is unsupported`, 'HEARTBEAT_INVALID_EVENT')
+      throw new HeartbeatError(`proactive event priority '${priority}' is unsupported`, 'HEARTBEAT_INVALID_EVENT')
     }
     const now = this.options.clock.now().getTime()
     const occurredAt = input.occurredAt ?? now

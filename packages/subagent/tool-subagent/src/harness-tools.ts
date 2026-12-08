@@ -9,7 +9,6 @@
 import type { Context } from '@moonweaveai/cordis'
 import { defineTool } from '@moonweaveai/orsus-tools'
 import type {
-  HarnessCapabilityKey,
   HarnessRunPriority,
 } from '@moonweaveai/orsus-subagent'
 import { HARNESS_CAPABILITY_KEYS } from '@moonweaveai/orsus-subagent'
@@ -162,8 +161,8 @@ export function registerHarnessTools(ctx: Context): void {
           ...args.harness === undefined ? {} : { preferredHarness: args.harness },
           ...args.required_capabilities === undefined
             ? {}
-            : { requiredCapabilities: args.required_capabilities as HarnessCapabilityKey[] },
-          ...args.priority === undefined ? {} : { priority: args.priority as HarnessRunPriority },
+            : { requiredCapabilities: args.required_capabilities },
+          ...args.priority === undefined ? {} : { priority: args.priority },
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
           ...args.allow_failover === undefined ? {} : { allowFailover: args.allow_failover },
           ...args.cwd === undefined ? {} : { cwd: args.cwd },
@@ -241,7 +240,7 @@ export function registerHarnessTools(ctx: Context): void {
           prompt: args.prompt,
           label: args.description,
           harnessIds: args.harnesses,
-          ...args.priority === undefined ? {} : { priority: args.priority as HarnessRunPriority },
+          ...args.priority === undefined ? {} : { priority: args.priority },
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
           ...args.cwd === undefined ? {} : { cwd: args.cwd },
           ...args.budget_usd === undefined ? {} : { budgetUsd: args.budget_usd },

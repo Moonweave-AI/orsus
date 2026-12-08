@@ -578,7 +578,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     await Promise.all(patches.map(async (patch) => {
       const result = await this.remote.workspace.get({ kind: patch.kind, id: patch.id }, signal)
       if (!result.ok) {
-        if (!signal.aborted) this.background(this.runLoad(patch.kind as KindName))
+        if (!signal.aborted) this.background(this.runLoad(patch.kind))
         return
       }
       const entity = result.value

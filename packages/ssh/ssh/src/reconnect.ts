@@ -251,23 +251,39 @@ export class ReconnectingRemoteHelperConnection implements RemoteHelperConnectio
     void this.reconnecting.catch(() => {})
   }
 
+  private isClosedOrAborted(): boolean {
+    return this.disposed || this.lifetime.signal.aborted
+  }
+
+  private isDisposedNow(): boolean {
+    return this.disposed
+  }
+
+  private currentSession(): ManagedRemoteHelperSession | undefined {
+    return this.session
+  }
+
+  private currentReconnecting(): Promise<ManagedRemoteHelperSession> | undefined {
+    return this.reconnecting
+  }
+
   private async runReconnectLoop(initialError: Error): Promise<ManagedRemoteHelperSession> {
     let lastError = initialError
     for (let attempt = 1; attempt <= this.policy.maxRetries; attempt++) {
-      if (this.disposed || this.lifetime.signal.aborted) {
+      if (this.isClosedOrAborted()) {
         throw new Error('SSH connection closed during reconnect')
       }
       this.transition('reconnecting', attempt, lastError)
       const delayMs = computeReconnectDelayMs(attempt, this.policy)
       await this.sleep(delayMs, this.lifetime.signal)
-      if (this.disposed || this.lifetime.signal.aborted) {
+      if (this.isClosedOrAborted()) {
         throw new Error('SSH connection closed during reconnect')
       }
       let candidate: ManagedRemoteHelperSession | undefined
       try {
         candidate = await this.options.openSession(this.lifetime.signal)
         const hello = await candidate.ready
-        if (this.disposed) {
+        if (this.isDisposedNow()) {
           await candidate.dispose().catch(() => {})
           throw new Error('SSH connection closed during reconnect')
         }
@@ -291,12 +307,15 @@ export class ReconnectingRemoteHelperConnection implements RemoteHelperConnectio
     }
     if (this.session !== undefined) {
       await awaitWithSignal(this.session.ready, signal)
-      if (this.session !== undefined) return this.session
-      if (this.reconnecting !== undefined) return awaitWithSignal(this.reconnecting, signal)
+      const live = this.currentSession()
+      if (live !== undefined) return live
+      const pending = this.currentReconnecting()
+      if (pending !== undefined) return awaitWithSignal(pending, signal)
     }
     if (this.currentState === 'connecting') {
       await awaitWithSignal(this.ready, signal)
-      if (this.session !== undefined) return this.session
+      const live = this.currentSession()
+      if (live !== undefined) return live
     }
     throw this.terminalError ?? new Error('SSH connection is disconnected')
   }

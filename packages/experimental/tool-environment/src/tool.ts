@@ -85,7 +85,7 @@ interface SshProfilesClient {
 function sshProfilesOf(ctx: Context): SshProfilesClient | undefined {
   const candidate: unknown = ctx.get('sshProfiles' as string)
   if (typeof candidate !== 'object' || candidate === null) return undefined
-  return candidate as SshProfilesClient
+  return candidate
 }
 
 function serializeHealth(health: SshHealthSnapshot | undefined): JsonValue {

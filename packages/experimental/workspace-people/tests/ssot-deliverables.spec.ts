@@ -111,7 +111,7 @@ describe('P1-20: default team ("默认") provisioning & immediate role creation'
     const created = await h.act('createSpace', { name: 'Studio' }, h.human(h.owner))
     expect(created.ok).toBe(true)
     if (!created.ok) return
-    const newSpaceId = String(created.value)
+    const newSpaceId = created.value as string
 
     const teams = h.domain.query('team', {}, h.human(h.owner, newSpaceId)).items
     expect(teams).toHaveLength(1)
@@ -135,7 +135,7 @@ describe('P1-20: default team ("默认") provisioning & immediate role creation'
     const createdRole = await h.act('createRole', { name: 'Researcher' }, h.human(h.owner))
     expect(createdRole.ok).toBe(true)
     if (!createdRole.ok) return
-    const roleId = String(createdRole.value)
+    const roleId = createdRole.value as string
 
     const teams = h.domain.query('team', {}, h.human(h.owner)).items
     expect(teams.some(team => team['name'] === DEFAULT_TEAM_NAME && team['isDefault'] === true)).toBe(true)

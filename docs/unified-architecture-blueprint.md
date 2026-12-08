@@ -1,5 +1,7 @@
 # Orsus Unified Architecture Blueprint
 
+English | [中文](unified-architecture-blueprint.zh.md)
+
 This blueprint defines the six canonical subsystems governing the completed full-system remediation of all 40 tracked defects (Phase 1) and the nine product-level architectural upgrades (Phase 2) inside Orsus. Every fix and capability lives on its owning canonical subsystem rather than parallel implementations, duplicate renderers, or local workarounds.
 
 ## Architectural Principles

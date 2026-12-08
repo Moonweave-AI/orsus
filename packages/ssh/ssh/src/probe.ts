@@ -110,7 +110,7 @@ export async function execSshCommand(
     }
     const onAbort = (): void => {
       child.kill('SIGTERM')
-      const reason = options.signal?.aborted
+      const reason: unknown = options.signal?.aborted
         ? options.signal.reason
         : new Error(`SSH command timed out after ${options.timeoutMs}ms`)
       finish(() => { reject(reason instanceof Error ? reason : new Error(String(reason))) })

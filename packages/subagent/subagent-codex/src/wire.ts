@@ -858,10 +858,10 @@ export class CodexAppServerWire {
             : 'completed'
         this.emitEvent({
           kind: 'tool-call',
-          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          runId: this.hooks?.runId ?? this.threadId,
           harnessId: this.hooks?.harnessId ?? 'codex',
           timestamp: Date.now(),
-          toolName: String(item.type),
+          toolName: item.type,
           ...typeof item.id === 'string' ? { callId: item.id } : {},
           status,
         })
@@ -874,7 +874,7 @@ export class CodexAppServerWire {
       if (!this.streamedDelta && text.length > 0) {
         this.emitEvent({
           kind: 'output-chunk',
-          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          runId: this.hooks?.runId ?? this.threadId,
           harnessId: this.hooks?.harnessId ?? 'codex',
           timestamp: Date.now(),
           text,
@@ -916,7 +916,7 @@ export class CodexAppServerWire {
       this.telemetry = usage
       this.emitEvent({
         kind: 'telemetry',
-        runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+        runId: this.hooks?.runId ?? this.threadId,
         harnessId: this.hooks?.harnessId ?? 'codex',
         timestamp: Date.now(),
         telemetry: usage,

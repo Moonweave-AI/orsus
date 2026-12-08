@@ -196,7 +196,7 @@ export interface ChannelProactiveEventSink {
     readonly dedupeKey?: string | undefined
     readonly payload?: Readonly<Record<string, unknown>> | undefined
     readonly occurredAt?: number | undefined
-  }): Promise<unknown> | unknown
+  }): unknown
 }
 
 /** Soft-integration check satisfied by `ctx.intervention` for gating unsolicited proactive channel sends. */

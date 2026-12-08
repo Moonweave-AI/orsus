@@ -20,23 +20,23 @@ The request selects only the new name and local revision. The result identifies 
 /** A new checkout from a locally available Git commit, branch, or tag. */
 interface CreateWorktreeRequest {
   /** New branch name, also used as the relative checkout directory; omission generates a name. */
-  name?: string
+  readonly name?: string | undefined
   /** Local revision to resolve before creation; omission selects HEAD. */
-  from?: string
+  readonly from?: string | undefined
 }
 ```
 
 ```ts type-equiv
-/** Committed Git baseline and the calling Session's resulting working directory. */
+/** Committed Git baseline and resulting isolated checkout directory. */
 interface CreatedWorktree {
   /** Canonical absolute checkout directory in the filesystem provider's execution world. */
-  path: string
+  readonly path: string
   /** Newly created branch name. */
-  branch: string
+  readonly branch: string
   /** Resolved commit object name; repository-local replacement refs can change its checked-out content. */
-  baseCommit: string
+  readonly baseCommit: string
   /** Canonical root of the source checkout. */
-  repositoryRoot: string
+  readonly repositoryRoot: string
 }
 ```
 

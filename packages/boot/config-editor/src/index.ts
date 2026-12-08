@@ -268,7 +268,7 @@ export class ConfigEditor extends Service {
         const index = seq.items.findLastIndex((item, idx) => {
           if (!isMap(item) || document.getIn([idx, 'id']) !== entry.options.id || item.has('insert')) return false
           if (!item.has('name')) return true
-          const declaredName = document.getIn([idx, 'name'])
+          const declaredName: unknown = document.getIn([idx, 'name'])
           return typeof declaredName === 'string' && normalizeLegacyPackageName(declaredName) === entry.options.name
         })
         if (isDeepStrictEqual(next, inherited)) {

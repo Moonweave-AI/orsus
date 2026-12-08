@@ -6,7 +6,6 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent } from '@moonweaveai/orsus-agent'
-import type { EnvironmentProvider } from '@moonweaveai/orsus-experimental-environment'
 import { createFakeProvider } from '../../environment/tests/support.ts'
 import { boot, fakeAgent, type Harness } from './harness.ts'
 
@@ -31,7 +30,7 @@ function mountFakeSsh(h: Harness): {
   }[]
 } {
   const sshProvider = createFakeProvider({ kind: 'ssh', isolation: 'remote', reconfigure: false })
-  h.ctx.environments.registerProvider(sshProvider.provider as EnvironmentProvider)
+  h.ctx.environments.registerProvider(sshProvider.provider)
   const profiles = [{
     id: 'prof-gpu',
     alias: 'gpu-box',
@@ -139,7 +138,7 @@ describe('tool-environment: SSH status, port forwarding, and switch_target', () 
       expect(forwarded).toMatchObject({
         action: 'forward_port',
         port: 8080,
-        url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/u),
+        url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/u) as string,
       })
 
       const stopped = await harness.run(agent, { action: 'forward_port', port: 8080, close: true })

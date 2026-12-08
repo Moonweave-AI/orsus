@@ -27,11 +27,11 @@ describe('P1-08: authoritative lastBy and rev across every task mutation', () =>
     const ada = h.human(h.owner)
     const bo = h.human(member)
 
-    const projA = String(ok(await h.domain.act('createProject', { name: 'Board A' }, ada)).value)
-    const projB = String(ok(await h.domain.act('createProject', { name: 'Board B' }, ada)).value)
+    const projA = ok(await h.domain.act('createProject', { name: 'Board A' }, ada)).value as string
+    const projB = ok(await h.domain.act('createProject', { name: 'Board B' }, ada)).value as string
 
     const created = ok(await h.domain.act('createTask', { title: 'Core Task', project: projA }, ada))
-    const taskId = String(created.value)
+    const taskId = created.value as string
     let current = h.domain.get('task', EntityId(taskId), ada)!
     expect(current['lastBy']).toBe(h.owner)
     let prevRev = current.rev
@@ -71,7 +71,7 @@ describe('P1-08: authoritative lastBy and rev across every task mutation', () =>
     assertMutatedBy(member)
 
     const child = ok(await h.domain.act('createTask', { title: 'Child Task', project: projB }, ada))
-    const childId = String(child.value)
+    const childId = child.value as string
     const merged = ok(await h.domain.act('mergeTasks', { from: childId, into: taskId }, bo))
     assertMutatedBy(member)
     expect(h.domain.get('task', EntityId(childId), ada)?.['lastBy']).toBe(member)
@@ -92,7 +92,7 @@ describe('P1-11: structured Comms message anchor on tasks', () => {
       originChannelId: 'chn-launch',
       originMessageId: 'msg-42',
     }, actor))
-    const id = String(made.value)
+    const id = made.value as string
     expect(h.domain.get('task', EntityId(id), actor)).toMatchObject({
       id,
       originChannelId: 'chn-launch',
@@ -121,13 +121,13 @@ describe('P1-12 & P1-14: shared isActiveWorkTask & bi-directional Goal <-> Proje
 
     const h = await fixture()
     const actor = h.human(h.owner)
-    const projId = String(ok(await h.domain.act('createProject', { name: 'Alpha' }, actor)).value)
+    const projId = ok(await h.domain.act('createProject', { name: 'Alpha' }, actor)).value as string
 
-    const t1 = String(ok(await h.domain.act('createTask', { title: 'Open', project: projId }, actor)).value)
-    const t2 = String(ok(await h.domain.act('createTask', { title: 'Done', project: projId, status: 'done' }, actor)).value)
-    const t3 = String(ok(await h.domain.act('createTask', { title: 'Canceled', project: projId }, actor)).value)
-    const t4 = String(ok(await h.domain.act('createTask', { title: 'Archived', project: projId, status: 'done' }, actor)).value)
-    const t5 = String(ok(await h.domain.act('createTask', { title: 'Trashed', project: projId }, actor)).value)
+    const t1 = ok(await h.domain.act('createTask', { title: 'Open', project: projId }, actor)).value as string
+    const t2 = ok(await h.domain.act('createTask', { title: 'Done', project: projId, status: 'done' }, actor)).value as string
+    const t3 = ok(await h.domain.act('createTask', { title: 'Canceled', project: projId }, actor)).value as string
+    const t4 = ok(await h.domain.act('createTask', { title: 'Archived', project: projId, status: 'done' }, actor)).value as string
+    const t5 = ok(await h.domain.act('createTask', { title: 'Trashed', project: projId }, actor)).value as string
 
     ok(await h.domain.act('cancelTask', { id: t3 }, actor))
     ok(await h.domain.act('archiveTask', { id: t4, archived: true }, actor))
@@ -172,12 +172,12 @@ describe('P1-12 & P1-14: shared isActiveWorkTask & bi-directional Goal <-> Proje
     h.ctx.provide('objectives' as never, objectivesPort as never)
 
     // Create a project using goalId -> automatically links onto goal-1 in objectives!
-    const p1 = String(ok(await h.domain.act('createProject', { name: 'P1', goalId: 'goal-1' }, actor)).value)
+    const p1 = ok(await h.domain.act('createProject', { name: 'P1', goalId: 'goal-1' }, actor)).value as string
     expect(h.domain.get('project', EntityId(p1), actor)).toMatchObject({ id: p1, goalId: 'goal-1' })
     expect(goals.get('goal-1')?.projects).toContain(p1)
 
     // Legacy alias `goal` still works without breaking callers.
-    const p2 = String(ok(await h.domain.act('createProject', { name: 'P2', goal: 'goal-1' }, actor)).value)
+    const p2 = ok(await h.domain.act('createProject', { name: 'P2', goal: 'goal-1' }, actor)).value as string
     expect(h.domain.get('project', EntityId(p2), actor)).toMatchObject({ id: p2, goalId: 'goal-1' })
     expect(goals.get('goal-1')?.projects).toEqual(expect.arrayContaining([p1, p2]))
 

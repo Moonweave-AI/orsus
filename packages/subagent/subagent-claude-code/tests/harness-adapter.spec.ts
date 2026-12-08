@@ -43,7 +43,7 @@ describe('subagent-claude-code harness registry & unified approval/event normali
     await ctx.plugin(ApprovalService, { policy: 'ask' })
 
     const parent = makeAgentWithOpenTurn()
-    const answerer = vi.fn().mockResolvedValue('allowed-once')
+    const answerer = vi.fn<(_req: unknown) => Promise<'allowed-once'>>().mockResolvedValue('allowed-once')
     ctx.on('approval/request', req => answerer(req))
 
     const events: HarnessRunEvent[] = []

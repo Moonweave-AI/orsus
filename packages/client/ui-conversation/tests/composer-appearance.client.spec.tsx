@@ -61,7 +61,7 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
         useConversation: () => undefined,
         useSessions: bindSnapshotSelector(sessionsStore),
         usePanelInfo: selector => selector({ activePanelId: null }),
-        useResource: (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as ConversationContentProps['useResource'],
+        useResource: () => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} }),
         useSessionStatus: bindSnapshotSelector(statusStore),
         useSessionRetainInfo: () => undefined,
         useWorkspaces: bindSnapshotSelector(workspacesStore),
@@ -77,7 +77,7 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
         selectWorkspace: async () => {},
         openWorkspace: async () => {},
         openRecent: () => {},
-        t: ((key: string) => key) as ConversationContentProps['t'],
+        t: (key: string) => key,
         useFactorySlot: () => () => null,
       }
 

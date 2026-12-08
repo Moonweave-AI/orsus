@@ -274,6 +274,10 @@ export class ShellUpdateSource {
     this.controller = undefined
   }
 
+  private isLive(): boolean {
+    return this.live
+  }
+
   private async pollHost(endpoint: string, method: 'GET' | 'POST'): Promise<void> {
     if (!this.live || this.fetchImpl === undefined) return
     this.controller?.abort()
@@ -281,10 +285,10 @@ export class ShellUpdateSource {
     this.controller = controller
     try {
       const response = await this.fetchImpl(endpoint, { method, signal: controller.signal })
-      if (!this.live || !response.ok) return
+      if (!this.isLive() || !response.ok) return
       const payload: unknown = await response.json()
       const parsed = parseHostStatus(payload)
-      if (!this.live || parsed === undefined) return
+      if (!this.isLive() || parsed === undefined) return
       this.store.set({
         ...this.store.getSnapshot(),
         presentation: parsed.presentation,

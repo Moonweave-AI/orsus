@@ -52,7 +52,6 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
     }
     const overrides = new Map<ImageName, ImageRef>()
     for (const [imageName, rawRef] of Object.entries(settings.imageOverrides ?? {})) {
-      if (rawRef === undefined) continue
       if (!isDigestPinnedImageRef(rawRef)) {
         throw notPinned(`image override for ${imageName} "${rawRef}" is not digest-pinned (<repository>@sha256:<hex>)`)
       }

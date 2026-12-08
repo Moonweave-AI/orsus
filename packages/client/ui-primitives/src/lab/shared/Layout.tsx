@@ -6,7 +6,7 @@ import type { MenuEntry } from './Menus.tsx'
 export const FULL_WIDTH_BODY_ATTRIBUTE = 'data-layout-full-width'
 
 interface LayoutPrefs { defaultFull: boolean; pages: Record<string, boolean> }
-const syncFullWidthAttr = (full: boolean) => { if (typeof document !== 'undefined' && document.body != null) document.body.setAttribute(FULL_WIDTH_BODY_ATTRIBUTE, full ? 'true' : 'false') }
+const syncFullWidthAttr = (full: boolean) => { if (typeof document !== 'undefined') document.body.setAttribute(FULL_WIDTH_BODY_ATTRIBUTE, full ? 'true' : 'false') }
 let prefs: LayoutPrefs = { defaultFull: false, pages: {} }
 try { const r = localStorage.getItem('lab.pagelayout.v1'); if (r) prefs = JSON.parse(r) as LayoutPrefs } catch (error) { void error }
 syncFullWidthAttr(prefs.defaultFull)

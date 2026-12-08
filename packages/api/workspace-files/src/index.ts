@@ -699,7 +699,7 @@ export class WorkspaceFiles extends TypertRemoteService {
     }
     const sessionId = overrideSessionId ?? scope.sessionId
     const agent = this.ctx.get('agents')?.get(sessionId)
-    const presets = this.ctx.get('agentPresets') ?? agent?.ctx?.get('agentPresets')
+    const presets = this.ctx.get('agentPresets') ?? agent?.ctx.get('agentPresets')
     const isolatedFs = agent === undefined ? undefined : presets?.serviceFor(agent, 'fs')
     const isolatedPolicy = agent === undefined ? undefined : presets?.serviceFor(agent, 'sandboxPolicy')
     const fs = isolatedFs ?? this.ctx.fs

@@ -50,11 +50,27 @@ type HelperLaunch = {
 ```ts type-equiv
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
 interface Config {
-  /** OpenSSH host alias, including its existing user, key and known-host configuration. */
+  /** OpenSSH host alias, hostname, or IP address. */
   host: string
+  /** Optional SSH username (`-l`). */
+  username?: string
+  /** Optional SSH TCP port (`-p`, 1..65535). */
+  port?: number
+  /** Optional private key path (`-i`). */
+  identityFile?: string
+  /** Optional ProxyJump bastion specification (`-J`). */
+  proxyJump?: string
+  /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
+  strictHostKeyChecking?: SshStrictHostKeyChecking
+  /** Whether to forward the local SSH agent; defaults to `false`. */
+  forwardAgent?: boolean
+  /** Keepalive interval in seconds (`ServerAliveInterval`); defaults to `10`. */
+  keepaliveSeconds?: number
+  /** Maximum missed keepalives (`ServerAliveCountMax`); defaults to `3`. */
+  keepaliveCountMax?: number
   /** Explicit script or self-contained executable invocation. */
   launch: HelperLaunch
-  /** Absolute path to the installed, bundled helper entry. */
+  /** Absolute path to the installed or bootstrapped helper entry. */
   helper: string
   /** SHA-256 of that bundled helper; mismatches refuse the connection. */
   helperHash: string
@@ -68,38 +84,62 @@ interface Config {
   maxPending?: number
   /** Remote helper lease; loss of heartbeats starts remote managed cleanup. */
   leaseMs?: number
+  /** Reconnect automatically with exponential backoff on transient transport loss. */
+  autoReconnect?: boolean
+  /** Maximum consecutive reconnect attempts when `autoReconnect` is enabled. */
+  reconnectMaxRetries?: number
+  /** Initial reconnect backoff delay in milliseconds. */
+  reconnectBaseDelayMs?: number
+  /** Maximum reconnect backoff delay in milliseconds. */
+  reconnectMaxDelayMs?: number
+  /** Optional `ctx.remoteHelper` connection name to re-register automatically on reconnect. */
+  remoteHelperRegistrationName?: string
+  /** Optional lazy secret provider for `SSH_ASKPASS` authentication (same-process only). */
+  resolveSecret?: SshSecretResolver
+  /** Optional client platform override for cross-platform SSH spawning; defaults to `process.platform`. */
+  platform?: NodeJS.Platform
+  /** Optional OpenSSH client binary override. */
+  sshBinary?: string
 }
 ```
 
 ```ts public-api
-/** One non-reconnecting SSH session; loss invalidates all active operations. */
+/** Cross-platform OpenSSH session supporting optional exponential-backoff auto-reconnect. */
 declare class SshConnection extends Service implements RemoteHelperConnection {
   static Config: schema<Config>;
   /** Verified remote helper coordinates; callers must await this before launch. */
   readonly ready: Promise<HelperHello>;
   constructor(ctx: Context, config: Config);
+  /** Current SSH connection lifecycle state (`'connecting' | 'connected' | 'reconnecting' | 'disconnected'`). */
+  get state(): SshConnectionState;
+  /**
+   * Observe connection state transitions on this SSH connection.
+   * @param listener - callback receiving each state change.
+   * @returns disposer removing the listener.
+   */
+  onStateChange(listener: SshConnectionStateListener): () => void;
   /** Hold plugin readiness until the remote identity and helper digest are verified. */
   async [Service.init](): Promise<void>;
   /** Verified remote PTC launch configuration; script deployments require a verified bootstrap. */
   get ptcLaunch(): RemoteHelperPtcLaunch;
   /**
-     * Send a helper operation; cancellation never replays an ambiguous mutation.
-     * @param method - the private helper operation.
-     * @param params - JSON request fields validated by the helper.
-     * @param result - response validation before returning provider-visible data.
-     * @param signal - cancellation, which does not undo completed remote effects.
-     * @param wait - allow a process observation to outlast the administrative deadline.
-     * @returns the validated remote result.
-     */
+   * Send a helper operation; cancellation never replays an ambiguous mutation.
+   * @param method - the private helper operation.
+   * @param params - JSON request fields validated by the helper.
+   * @param result - response validation before returning provider-visible data.
+   * @param signal - cancellation, which does not undo completed remote effects.
+   * @param wait - allow a process observation to outlast the administrative deadline.
+   * @returns the validated remote result.
+   */
   async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait: boolean = false): Promise<T>;
   /**
-     * Forward one authenticated stream through an independent SSH channel.
-     * @param endpoint - private coordinates issued by this connection's helper.
-     * @param signal - cancellation of allocation and the resulting socket.
-     * @returns a paused socket; attach a consumer before resuming it.
-     */
+   * Forward one authenticated stream through an independent SSH channel.
+   * @param endpoint - private coordinates issued by this connection's helper.
+   * @param signal - cancellation of allocation and the resulting socket.
+   * @returns a paused socket; attach a consumer before resuming it.
+   */
   async connectStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>;
-  /** Tear down the helper's remote managed ranges before releasing the SSH master when reachable. */
+  /** Tear down the helper's remote managed ranges before releasing the SSH client when reachable. */
   dispose(): Promise<void>;
 }
 ```

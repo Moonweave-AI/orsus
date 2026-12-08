@@ -70,7 +70,7 @@ export function registerHarnessControlTool(ctx: Context): void {
         render: (_args, value) => [{ type: 'text', text: value.summary }],
       },
       async execute(args, exec) {
-        const action = args.action as HarnessControlAction
+        const action = args.action
         const requireRunId = (): string => {
           const id = args.run_id?.trim()
           if (id === undefined || id.length === 0) {

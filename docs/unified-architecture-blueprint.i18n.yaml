@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for unified-architecture-blueprint.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/unified-architecture-blueprint.md
+/orsus-unified-architecture-blueprint:
+  en: a94dd73c50ec0ab0
+  zh: 614ffe0b1f612b33
+/orsus-unified-architecture-blueprint/architectural-principles:
+  en: 5bbdf7898ba3332b
+  zh: 70013a71847d42ee
+/orsus-unified-architecture-blueprint/canonical-subsystem-1-unified-entity-identity-workspace-scope-engine:
+  en: 6619cc6ced883a5a
+  zh: 26fdf005e49a5cc9
+/orsus-unified-architecture-blueprint/canonical-subsystem-2-unified-orsus-uri-rich-reference-notion-grade-block-engine:
+  en: ffdb40c9d3bdd595
+  zh: 12fc0156e6c4c9e4
+/orsus-unified-architecture-blueprint/canonical-subsystem-3-unified-state-sync-revision-lock-schema-ssot-swarm-history-engine:
+  en: e83bed7ba8311793
+  zh: b67d59aeff3d7c9f
+/orsus-unified-architecture-blueprint/canonical-subsystem-4-unified-per-agent-permission-scope-smart-auto-approve-policy-engine:
+  en: 8a15d43945041c5a
+  zh: 7f1e2b1da031f368
+/orsus-unified-architecture-blueprint/canonical-subsystem-5-unified-execution-fabric-3-surface-cua-antigravity-codex-ssh-grok-bot-dots-cloud-computer:
+  en: 9b6af420c72aec05
+  zh: b3598053ecef49ca
+/orsus-unified-architecture-blueprint/canonical-subsystem-6-proactive-runtime-isomorphic-extensions-lossless-updater-rich-output-deep-memory-multi-harness-fleet:
+  en: 08acf5bba19e8ef0
+  zh: ab5bc35692eefd96

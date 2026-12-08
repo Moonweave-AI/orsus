@@ -167,9 +167,8 @@ async function start(ctx: Context, config: Config, options: InterventionPluginOp
 
   ctx.inject(['duties', 'intervention'], (scope) => {
     const duties: OptionalDutyGateHost = scope.duties
-    const registerGate = duties.setInterruptGate
-    if (typeof registerGate === 'function') {
-      scope.effect(() => registerGate.call(duties, scope.intervention), 'intervention.duty-gate')
+    if (typeof duties.setInterruptGate === 'function') {
+      scope.effect(() => duties.setInterruptGate?.(scope.intervention) ?? (() => {}), 'intervention.duty-gate')
     }
   })
 

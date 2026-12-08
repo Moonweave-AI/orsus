@@ -272,7 +272,7 @@ export class SshTransport implements HelperTransport {
         platform: this.platform,
         ...(this.directory === undefined ? {} : { directory: this.directory }),
       })
-      if (this.closed || signal?.aborted) throw new Error('SSH connection closed before startup')
+      if (this.isClosed() || signal?.aborted) throw new Error('SSH connection closed before startup')
     }
 
     const command = buildSshHelperCommand(this.config.launch, this.config.helper)
@@ -445,6 +445,10 @@ export class SshTransport implements HelperTransport {
 
   private controlPath(): string {
     return join(this.directory as string, 'master')
+  }
+
+  private isClosed(): boolean {
+    return this.closed
   }
 
   private track<T>(operation: Promise<T>): Promise<T> {

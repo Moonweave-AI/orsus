@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for goal-execution-ledger.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/goal-execution-ledger.md
+/orsus-goal-execution-ledger:
+  en: 82393de13b439e73
+  zh: 6ed20293161da1fd
+/orsus-goal-execution-ledger/phase-1-40-defects-remediation-ledger-40-40-verified:
+  en: 993dda127f794b32
+  zh: d9404759ad92e74f
+/orsus-goal-execution-ledger/phase-2-9-product-level-core-capabilities-ledger-9-9-verified:
+  en: 123edb1d28d316ac
+  zh: f65790c21c6f5fba
+/orsus-goal-execution-ledger/phase-3-global-e2e-integration-backtrace-audit-verified:
+  en: 772623ad9dc00dc4
+  zh: 198b4545a9e4aa0b
+/orsus-goal-execution-ledger/phase-4-wave-2-deep-rebuild-boot-hardening-space-doc-surfaces-zero-lag-verification-verified:
+  en: 1d944912838259d8
+  zh: 9b591978af9fa71e

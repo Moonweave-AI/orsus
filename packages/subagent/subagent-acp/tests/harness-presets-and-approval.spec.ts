@@ -68,7 +68,7 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
     expect(ctx.harnessRegistry.getDynamicAcpLauncher()).toBeDefined()
 
     const parent = makeParentAgent()
-    const answerer = vi.fn().mockResolvedValue('allowed-once')
+    const answerer = vi.fn<(_req: unknown) => Promise<'allowed-once'>>().mockResolvedValue('allowed-once')
     const disposeAnswerer = ctx.on('approval/request', req => answerer(req))
 
     const events: HarnessRunEvent[] = []

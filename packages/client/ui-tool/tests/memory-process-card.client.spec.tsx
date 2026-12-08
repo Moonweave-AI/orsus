@@ -30,7 +30,7 @@ function makeResult(name: string, args: object, meta?: object, payload?: object,
     callTime: 1_500,
     content: payload === undefined ? [] : [{ type: 'text', text: JSON.stringify(payload) }],
     isError,
-    ...(meta === undefined ? {} : { meta: meta as never }),
+    ...(meta === undefined ? {} : { meta }),
     subCalls: [],
   }
 }

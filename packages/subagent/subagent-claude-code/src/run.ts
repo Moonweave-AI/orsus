@@ -749,13 +749,22 @@ export async function startClaudeCodeRun(
         .streamInput
       if (typeof maybeStreamInput !== 'function') return false
       try {
-        async function* singleMessage(): AsyncGenerator<{
+        const singleMessage: AsyncIterable<{
           readonly type: 'user'
           readonly message: { readonly role: 'user'; readonly content: string }
-        }> {
-          yield { type: 'user', message: { role: 'user', content: trimmed } }
+        }> = {
+          [Symbol.asyncIterator]() {
+            let sent = false
+            return {
+              next: () => Promise.resolve(
+                sent
+                  ? { value: undefined, done: true as const }
+                  : (sent = true, { value: { type: 'user' as const, message: { role: 'user' as const, content: trimmed } }, done: false as const }),
+              ),
+            }
+          },
         }
-        await maybeStreamInput.call(publishedQuery, singleMessage())
+        await maybeStreamInput.call(publishedQuery, singleMessage)
         spec.onEvent?.({
           kind: 'steer',
           runId: spec.runId ?? publishedId,

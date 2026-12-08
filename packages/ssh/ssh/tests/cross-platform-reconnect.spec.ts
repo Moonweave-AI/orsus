@@ -111,12 +111,12 @@ describe('cross-platform OpenSSH argument construction', () => {
   })
 
   it('rejects unsafe option values before spawning OpenSSH', () => {
-    expect(() => validateSshConnectionOptions({ host: '-oProxyCommand=evil' })).toThrow('Invalid SSH host')
-    expect(() => validateSshConnectionOptions({ host: 'good', username: '-root' })).toThrow('username')
-    expect(() => validateSshConnectionOptions({ host: 'good', port: 0 })).toThrow('port')
-    expect(() => validateSshConnectionOptions({ host: 'good', port: 70000 })).toThrow('port')
-    expect(() => validateSshConnectionOptions({ host: 'good', proxyJump: '-Jevil' })).toThrow('ProxyJump')
-    expect(() => validateSshConnectionOptions({ host: 'good', identityFile: '-i/etc/passwd' })).toThrow('identityFile')
+    expect(() => { validateSshConnectionOptions({ host: '-oProxyCommand=evil' }) }).toThrow('Invalid SSH host')
+    expect(() => { validateSshConnectionOptions({ host: 'good', username: '-root' }) }).toThrow('username')
+    expect(() => { validateSshConnectionOptions({ host: 'good', port: 0 }) }).toThrow('port')
+    expect(() => { validateSshConnectionOptions({ host: 'good', port: 70000 }) }).toThrow('port')
+    expect(() => { validateSshConnectionOptions({ host: 'good', proxyJump: '-Jevil' }) }).toThrow('ProxyJump')
+    expect(() => { validateSshConnectionOptions({ host: 'good', identityFile: '-i/etc/passwd' }) }).toThrow('identityFile')
   })
 })
 

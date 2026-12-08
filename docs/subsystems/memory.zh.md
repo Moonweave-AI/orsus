@@ -45,21 +45,35 @@ interface MemorySource {
  */
 interface MemoryWrite {
   readonly resident: ResidentId
+  /** Target scope in the 5-layer hierarchy; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
+  /** Memory record kind; defaults to `fact`. */
+  readonly kind?: MemoryKind | undefined
   readonly statement: string
   /** Names the statement is about; providers match entities exactly, case-insensitively. */
   readonly entities: readonly string[]
   /** Explicit subject and single-valued predicate; both are required for conflict detection. */
-  readonly entity?: string
-  readonly predicate?: string
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
   readonly validFrom: Date
   readonly source: MemorySource
   readonly trust: Trust
+  /** Whether the fact starts pinned (Mnemosyne Protected) in the Memory Explorer and prompt priority. */
+  readonly pinned?: boolean | undefined
+  /** Optional bi-temporal entity-relation edges linked to this fact. */
+  readonly relations?: readonly MemoryRelationLink[] | undefined
+  /** Optional harness/client attribution id (defaults to `'orsus'`, e.g. `'mcp'`, `'codex'`, `'antigravity'`). */
+  readonly clientId?: string | undefined
+  /** Optional Space identifier associated with this write for lifecycle and governance auditing. */
+  readonly spaceId?: string | undefined
+  /** When true, treat this write as an explicit retraction/negation targeting matching active facts in the scope. */
+  readonly retract?: boolean | undefined
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
    * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
    * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */
-  readonly supersedes?: FactId
+  readonly supersedes?: FactId | undefined
 }
 ```
 
@@ -70,12 +84,26 @@ interface MemoryFact {
   readonly statement: string
   readonly entities: readonly string[]
   /** Explicit subject and single-valued predicate; both are required for conflict detection. */
-  readonly entity?: string
-  readonly predicate?: string
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
+  /** Scope layer and id when scoped beyond the legacy resident default. */
+  readonly scope?: MemoryScope | undefined
+  /** Record kind (`fact`, `preference`, `episode`, or `procedure`). */
+  readonly kind?: MemoryKind | undefined
+  /** Whether the fact is pinned (Mnemosyne Protected) by a human or workflow. */
+  readonly pinned?: boolean | undefined
+  /** Whether the fact is paused (OpenMemory Paused) and excluded from prompt injection and recall. */
+  readonly paused?: boolean | undefined
+  /** Instant when the fact was paused, when paused. */
+  readonly pausedAt?: Date | undefined
+  /** Number of recorded recalls that surfaced this fact. */
+  readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
   readonly validFrom: Date
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
-  readonly invalidAt?: Date
+  readonly invalidAt?: Date | undefined
+  /** Instant when the fact was soft-archived, if archived. */
+  readonly archivedAt?: Date | undefined
   readonly source: MemorySource
   readonly trust: Trust
 }
@@ -97,27 +125,37 @@ interface MemoryItem extends MemoryFact {
 /** A recall request as callers write it; omitted fields take the defaults in {@link RecallSpec}. */
 interface RecallQuery {
   readonly resident: ResidentId
+  /** Optional single scope to query; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
+  /** Ordered hierarchical scopes to search (e.g. `session -> agent -> project -> space -> global`). */
+  readonly scopes?: readonly MemoryScope[] | undefined
+  /** Restrict recalled records to these scope layers. */
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  /** Restrict recalled records to these kinds. */
+  readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements. */
   readonly text: string
   /** Entities that add exact matches ahead of text matches. */
-  readonly entities?: readonly string[]
+  readonly entities?: readonly string[] | undefined
   /** The instant to evaluate facts at. Defaults to the current time. */
-  readonly asOf?: Date
+  readonly asOf?: Date | undefined
   /**
    * Knowledge cutoff: only facts and invalidations the provider had recorded by this instant count, so a fact learned
    * after `asOf` with an earlier `validFrom` stays hidden. Defaults to the resolved `asOf`, so an as-of query never
    * sees later knowledge; pass a later instant to ask what held at `asOf` according to what is known by then.
    */
-  readonly recordedBy?: Date
+  readonly recordedBy?: Date | undefined
   /** Maximum number of items returned; a positive safe integer. */
   readonly limit: number
   /** Least trusted level admitted. Defaults to `untrusted`, which admits every fact. */
-  readonly minTrust?: Trust
+  readonly minTrust?: Trust | undefined
   /**
    * Whether the provider records that the returned facts were used, which a provider may count against their
    * decay. False asks it to change no stored state. Defaults to true.
    */
-  readonly recordUse?: boolean
+  readonly recordUse?: boolean | undefined
+  /** Optional harness/client attribution id logged on `RECALL` lifecycle events (defaults to `'orsus'`). */
+  readonly clientId?: string | undefined
 }
 ```
 
@@ -125,6 +163,10 @@ interface RecallQuery {
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
 interface RecallSpec {
   readonly resident: ResidentId
+  readonly scope?: MemoryScope | undefined
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly layers?: readonly MemoryScopeLayer[] | undefined
+  readonly kinds?: readonly MemoryKind[] | undefined
   readonly text: string
   readonly entities: readonly string[]
   readonly asOf: Date
@@ -132,6 +174,7 @@ interface RecallSpec {
   readonly limit: number
   readonly minTrust: Trust
   readonly recordUse: boolean
+  readonly clientId?: string | undefined
 }
 ```
 
@@ -201,6 +244,8 @@ interface EpisodeCommitment {
 /** A summary of a contiguous event range of one Session. */
 interface MemoryEpisode {
   readonly resident: ResidentId
+  /** Scope in the 5-layer hierarchy; defaults to `{ layer: 'agent', id: resident }`. */
+  readonly scope?: MemoryScope | undefined
   readonly session: SessionId
   /** First summarized event sequence number, inclusive. */
   readonly fromSeq: number
@@ -212,7 +257,7 @@ interface MemoryEpisode {
    * Trust of the content the summary was derived from. Omitted means `internal`: the resident's own work turns.
    * A provider stores the level and weights `untrusted` episodes like `untrusted` facts at compile.
    */
-  readonly trust?: Trust
+  readonly trust?: Trust | undefined
 }
 ```
 
@@ -238,7 +283,15 @@ interface ConsolidationReport {
   /** Number of unused facts whose recall weight was reduced. */
   readonly decayed: number
   /** The resident's regenerated self-summary; absent when the pass did not write one. */
-  readonly selfSummary?: string
+  readonly selfSummary?: string | undefined
+  /** Persisted run id when logged to `consolidation_runs`. */
+  readonly runId?: ConsolidationRunId | undefined
+  /** Number of high-utility facts promoted to a broader scope layer. */
+  readonly promoted?: number | undefined
+  /** Unresolved contradictions detected during consolidation for human review. */
+  readonly contradictions?: readonly MemoryContradiction[] | undefined
+  /** Human-readable summary of consolidation changes. */
+  readonly summary?: string | undefined
 }
 ```
 

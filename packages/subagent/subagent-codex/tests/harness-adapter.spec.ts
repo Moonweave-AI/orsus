@@ -42,7 +42,7 @@ describe('subagent-codex harness registry, unified approval forwarding, steer, a
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(ApprovalService, { policy: 'ask' })
     const parent = makeAgentWithOpenTurn()
-    const answerer = vi.fn().mockResolvedValue('allowed-once')
+    const answerer = vi.fn<(_req: unknown) => Promise<'allowed-once'>>().mockResolvedValue('allowed-once')
     ctx.on('approval/request', req => answerer(req))
 
     const serverToClient = new PassThrough()
