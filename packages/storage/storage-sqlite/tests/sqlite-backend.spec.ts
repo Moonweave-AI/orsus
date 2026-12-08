@@ -540,6 +540,209 @@ describe('sqlite backend specifics', () => {
       verifyLegacy.close()
     }
   })
+
+  it('merges missing rows from sibling cantilune.sqlite and dsh.sqlite into an existing orsus.sqlite without overwriting newer edits', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-merge-'))
+    dirs.push(dir)
+
+    // Pre-initialize orsus.sqlite with a newer edit for 'shared' and an exclusive 'local-only' row.
+    const orsusPath = join(dir, 'orsus.sqlite')
+    const initialBackend = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    const initialUnit = await initialBackend.kv.open(DESCRIPTOR)
+    await initialUnit.putRecord('records', 'shared', { title: 'Newer Orsus edit' })
+    await initialUnit.putRecord('records', 'local-only', { title: 'Only in Orsus' })
+    await initialBackend.close()
+
+    // Populate sibling cantilune.sqlite with an older 'shared' row plus missing 'from-cantilune' and a brand-new unit.
+    const cantilunePath = join(dir, 'cantilune.sqlite')
+    const cantiluneBackend = new SqliteStorageBackend(new Config({ path: cantilunePath }))
+    const cantiluneUnit = await cantiluneBackend.kv.open(DESCRIPTOR)
+    await cantiluneUnit.putRecord('records', 'shared', { title: 'Older Cantilune value' })
+    await cantiluneUnit.putRecord('records', 'from-cantilune', { title: 'Recovered from Cantilune' })
+    const extraUnit = await cantiluneBackend.kv.open({ name: 'circle', version: 1, tables: ['records'], hasGlobal: false })
+    await extraUnit.putRecord('records', 'c-1', { name: 'Executive' })
+    await cantiluneBackend.close()
+
+    // Populate sibling dsh.sqlite with another missing row.
+    const dshPath = join(dir, 'dsh.sqlite')
+    const dshBackend = new SqliteStorageBackend(new Config({ path: dshPath }))
+    const dshUnit = await dshBackend.kv.open(DESCRIPTOR)
+    await dshUnit.putRecord('records', 'from-dsh', { title: 'Recovered from DSH' })
+    await dshBackend.close()
+
+    // Reopening orsus.sqlite converges missing rows and creates pre-merge backup.
+    const converged = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const mergedUnit = await converged.kv.open(DESCRIPTOR)
+      expect((await mergedUnit.loadAll()).tables['records']).toEqual({
+        shared: { title: 'Newer Orsus edit' },
+        'local-only': { title: 'Only in Orsus' },
+        'from-cantilune': { title: 'Recovered from Cantilune' },
+        'from-dsh': { title: 'Recovered from DSH' },
+      })
+      const circleUnit = await converged.kv.open({ name: 'circle', version: 1, tables: ['records'], hasGlobal: false })
+      expect((await circleUnit.loadAll()).tables['records']).toEqual({
+        'c-1': { name: 'Executive' },
+      })
+    } finally {
+      await converged.close()
+    }
+
+    expect((await stat(`${orsusPath}.pre-merge.bak`)).size).toBeGreaterThan(0)
+
+    // Deleting a merged row afterwards stays deleted on subsequent re-open because the watermark already ran.
+    const afterEdit = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const unit = await afterEdit.kv.open(DESCRIPTOR)
+      await unit.deleteRecord('records', 'from-cantilune')
+    } finally {
+      await afterEdit.close()
+    }
+
+    const reopened = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const unit = await reopened.kv.open(DESCRIPTOR)
+      expect((await unit.loadAll()).tables['records']?.['from-cantilune']).toBeUndefined()
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  it('imports missing entries from legacy sibling storages/*.json dumps idempotently without overwriting existing rows', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-json-'))
+    dirs.push(dir)
+    const orsusPath = join(dir, 'orsus.sqlite')
+
+    // Seed an existing row in SQLite that must win over the JSON dump.
+    const seed = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    const circleDescriptor: KvUnitDescriptor = { name: 'circle', version: 1, tables: ['records'], hasGlobal: false }
+    const circleUnit = await seed.kv.open(circleDescriptor)
+    await circleUnit.putRecord('records', 'existing-circle', { id: 'existing-circle', name: 'SQLite Wins' })
+    await seed.close()
+
+    // Write legacy JSON dumps in the exact unit/collection format.
+    await writeFile(join(dir, 'circle.json'), JSON.stringify({
+      unit: { name: 'circle', version: 1 },
+      global: null,
+      tables: {
+        records: {
+          'existing-circle': { id: 'existing-circle', name: 'Old JSON Value' },
+          'legacy-circle': { id: 'legacy-circle', name: 'Recovered Circle' },
+        },
+      },
+    }), 'utf8')
+    await writeFile(join(dir, 'workspace.json'), JSON.stringify({
+      unit: { name: 'workspace', version: 2 },
+      global: { initialized: true, defaultWorkspaceId: 'ws-1', workspaceIds: ['ws-1'] },
+      tables: {
+        workspaces: {
+          'ws-1': { path: '/tmp/ws-1', title: 'Primary' },
+        },
+      },
+    }), 'utf8')
+
+    const backend = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const cUnit = await backend.kv.open(circleDescriptor)
+      expect((await cUnit.loadAll()).tables['records']).toEqual({
+        'existing-circle': { id: 'existing-circle', name: 'SQLite Wins' },
+        'legacy-circle': { id: 'legacy-circle', name: 'Recovered Circle' },
+      })
+      const wsUnit = await backend.kv.open({ name: 'workspace', version: 2, tables: ['workspaces'], hasGlobal: true })
+      const wsSnap = await wsUnit.loadAll()
+      expect(wsSnap.global).toEqual({ initialized: true, defaultWorkspaceId: 'ws-1', workspaceIds: ['ws-1'] })
+      expect(wsSnap.tables['workspaces']?.['ws-1']).toEqual({ path: '/tmp/ws-1', title: 'Primary' })
+      // Delete the imported record to prove idempotency on next open.
+      await cUnit.deleteRecord('records', 'legacy-circle')
+    } finally {
+      await backend.close()
+    }
+
+    const reopened = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const cUnit = await reopened.kv.open(circleDescriptor)
+      expect((await cUnit.loadAll()).tables['records']?.['legacy-circle']).toBeUndefined()
+    } finally {
+      await reopened.close()
+    }
+  })
+
+  it('reconciles workspace registry order, duplicate paths, disjoint sessionIds, and archived/pinned lists after legacy JSON merge', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-ws-reconcile-'))
+    dirs.push(dir)
+    const orsusPath = join(dir, 'orsus.sqlite')
+
+    const wsDescriptor: KvUnitDescriptor = { name: 'workspace', version: 2, tables: ['workspaces'], hasGlobal: true }
+    const seed = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    const seedUnit = await seed.kv.open(wsDescriptor)
+    await seedUnit.setGlobal({
+      initialized: true,
+      workspaceIds: ['ws-space', 'ws-default-new'],
+      archivedSessionIds: ['sess-arch-1'],
+      pinnedSessionIds: ['sess-pin-1'],
+    })
+    await seedUnit.putRecord('workspaces', 'ws-space', {
+      path: '/tmp/local-space',
+      title: 'Local Space',
+      sessionIds: ['sess-space-1'],
+    })
+    await seedUnit.putRecord('workspaces', 'ws-default-new', {
+      path: '/tmp/default-workspace',
+      title: 'default-workspace',
+      sessionIds: ['sess-shared', 'sess-new-1'],
+    })
+    await seed.close()
+
+    // Legacy workspace.json introduces both a duplicate-path workspace UUID and a distinct historical workspace.
+    await writeFile(join(dir, 'workspace.json'), JSON.stringify({
+      unit: { name: 'workspace', version: 2 },
+      global: {
+        initialized: true,
+        workspaceIds: ['ws-default-old', 'ws-extra-old'],
+        archivedSessionIds: ['sess-arch-1', 'sess-arch-legacy'],
+        pinnedSessionIds: ['sess-pin-legacy'],
+      },
+      tables: {
+        workspaces: {
+          'ws-default-old': {
+            path: '/tmp/default-workspace',
+            title: 'default-workspace',
+            sessionIds: ['sess-shared', 'sess-legacy-1', 'sess-legacy-2'],
+          },
+          'ws-extra-old': {
+            path: '/tmp/historical-project',
+            title: 'Historical Project',
+            sessionIds: ['sess-space-1', 'sess-hist-1'],
+          },
+        },
+      },
+    }), 'utf8')
+
+    const backend = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    try {
+      const wsUnit = await backend.kv.open(wsDescriptor)
+      const snap = await wsUnit.loadAll()
+      expect(snap.global).toEqual({
+        initialized: true,
+        workspaceIds: ['ws-space', 'ws-default-new', 'ws-extra-old'],
+        archivedSessionIds: ['sess-arch-1', 'sess-arch-legacy'],
+        pinnedSessionIds: ['sess-pin-1', 'sess-pin-legacy'],
+      })
+      expect(Object.keys(snap.tables['workspaces'] ?? {}).sort()).toEqual(['ws-default-new', 'ws-extra-old', 'ws-space'])
+      expect(snap.tables['workspaces']?.['ws-default-new']).toEqual({
+        path: '/tmp/default-workspace',
+        title: 'default-workspace',
+        sessionIds: ['sess-shared', 'sess-new-1', 'sess-legacy-1', 'sess-legacy-2'],
+      })
+      expect(snap.tables['workspaces']?.['ws-extra-old']).toEqual({
+        path: '/tmp/historical-project',
+        title: 'Historical Project',
+        sessionIds: ['sess-hist-1'],
+      })
+    } finally {
+      await backend.close()
+    }
+  })
 })
 
 runKvMigrationContract('sqlite', async () => {

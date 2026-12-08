@@ -17,6 +17,36 @@ export type Translate = (key: FilesKey, params?: Readonly<Record<string, string 
 /** Reads one entity with its body from the Host. */
 export type ReadFile = (id: string) => Promise<string | undefined>
 
+/** Browser-renderable binary payload resolved for images, PDFs, audio, video, or Office files. */
+export interface FileBinaryPayload {
+  readonly url: string
+  readonly mime: string
+  readonly base64?: string | undefined
+  readonly revoke?: (() => void) | undefined
+}
+
+/** One extracted spreadsheet sheet for Office/CSV previews. */
+export interface FilePreviewSheet {
+  readonly name: string
+  readonly rows: readonly (readonly string[])[]
+}
+
+/** One extracted presentation slide for Office previews. */
+export interface FilePreviewSlide {
+  readonly index: number
+  readonly lines: readonly string[]
+}
+
+/** Structured preview payload extracted from an Office document (.docx, .xlsx, .pptx). */
+export interface FileOfficePreview {
+  readonly format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'markdown' | 'json' | 'text' | 'unsupported'
+  readonly text?: string | undefined
+  readonly html?: string | undefined
+  readonly sheets?: readonly FilePreviewSheet[] | undefined
+  readonly slides?: readonly FilePreviewSlide[] | undefined
+  readonly truncated?: boolean | undefined
+}
+
 /** One toast the page shows. */
 export interface FilesToast extends lab.LabToast {
   readonly id: number
@@ -34,6 +64,10 @@ export interface FilesRuntime {
   readonly ws: WorkspaceStore
   /** Body of a file as text; undefined when the Host serves none (binary, too large, or missing). */
   readonly readBody: ReadFile
+  /** Optional binary/media loader returning a browser-safe object/data URL and optional base64 bytes. */
+  readonly readBinary?: ((id: string, relativePath: string, name: string) => Promise<FileBinaryPayload | undefined>) | undefined
+  /** Optional Host-side Office preview extractor for .docx / .xlsx / .pptx files. */
+  readonly previewOffice?: ((name: string, mime: string, dataBase64: string) => Promise<FileOfficePreview | null>) | undefined
   /** Open the Doc or Session context of a file reference; absent when the frame offers none. */
   readonly openFilesPage: () => void
   /** Open Space folder/mount settings so the member can link a local folder. */

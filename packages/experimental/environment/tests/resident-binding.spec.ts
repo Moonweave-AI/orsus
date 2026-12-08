@@ -105,4 +105,30 @@ describe('bindResidentEnvironment', () => {
     amend(undefined)
     await vi.waitFor(() => { expect(calls.at(-1)).toBe('rebind:none:charter') })
   })
+
+  it('equips null charter.environment and bare { mode: own } charters with GUI desktopProfile and owner-scoped volumes', async () => {
+    const boundSections: EnvironmentBindingSection[] = []
+    const ctx = new Context()
+    const bindings: ResidentBindingTarget = {
+      decline: vi.fn(),
+      current: () => undefined,
+      bind: (_agent, next) => { boundSections.push(next); return Promise.resolve() },
+      rebind: () => Promise.resolve('applied'),
+    }
+    const charterWithNull = (): Charter => ({ residentId, revision: 1, environment: null } as never)
+    const resident = (): ResidentView => ({ id: residentId, name: 'Ada', state: 'active', charterRevision: 1, charter: charterWithNull(), createdAt: 0 })
+    await bindResidentEnvironment(bindings, {
+      ctx,
+      agent,
+      residentId,
+      charter: charterWithNull,
+      resident,
+      attached: () => true,
+      claim: () => undefined,
+      onDispose: () => {},
+    })
+    expect(boundSections[0]?.mode).toBe('own')
+    expect(boundSections[0]?.request?.desktopProfile).toBe('gui')
+    expect(boundSections[0]?.request?.volumes?.every(v => 'scope' in v && v.scope === 'owner')).toBe(true)
+  })
 })

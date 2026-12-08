@@ -238,6 +238,15 @@ export interface MemoryExplorerClientAnalytics {
   readonly lastActivityAt: string
 }
 
+/** Zep-style incrementally maintained entity narrative summary surfaced in the Memory Explorer. */
+export interface MemoryExplorerEntitySummary {
+  readonly entityName: string
+  readonly entityType: string
+  readonly summary: string
+  readonly mentionCount: number
+  readonly updatedAt: string
+}
+
 /** Complete Memory Explorer payload for the authenticated Space member. */
 export interface MemoryExplorerSnapshot {
   readonly spaceId: Branded<'SpaceId'>
@@ -252,6 +261,10 @@ export interface MemoryExplorerSnapshot {
   readonly governanceQueue?: readonly MemoryExplorerGovernanceItem[] | undefined
   readonly lifecycleEvents?: readonly MemoryExplorerLifecycleEvent[] | undefined
   readonly clientAnalytics?: readonly MemoryExplorerClientAnalytics[] | undefined
+  /** Auto-synthesized narrative summaries for entities in this Space. */
+  readonly entitySummaries?: readonly MemoryExplorerEntitySummary[] | undefined
+  /** Superseded / invalidated fact versions used to render bi-temporal history in the detail drawer. */
+  readonly archivedHistory?: readonly MemoryExplorerFact[] | undefined
 }
 
 /** Request to create a new memory record from the Memory Explorer UI. */
@@ -368,9 +381,11 @@ export interface MemoryExplorerScoreBreakdown {
   readonly packed: boolean
 }
 
-/** Complete diagnostic trace returned by `knowledgePage/traceRecall`. */
+/** Complete diagnostic trace and conversational answer returned by `knowledgePage/traceRecall`. */
 export interface MemoryExplorerTraceResult {
   readonly query: string
+  /** Synthesized conversational answer assembled from top RRF+MMR+PPR retrieved facts. */
+  readonly answer?: string | undefined
   readonly scopesSearched: readonly { readonly layer: MemoryExplorerLayer; readonly id: string }[]
   readonly seedEntities: readonly string[]
   readonly pprHops: number

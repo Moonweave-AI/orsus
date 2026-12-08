@@ -310,6 +310,12 @@ class JsonlSessionPersistence extends SessionPersistence {
    * revision guard.
    */
   private readonly coldLogMemo = new Map<SessionId, StoredLog>()
+  /** Bounded revision-keyed cache of parsed generation headers to avoid repeated Zstd reads on unchanged logs. */
+  private readonly headerCache = new Map<string, {
+    readonly revision: PersistenceRevision
+    readonly sourceVersion: number
+    readonly metadata: GenerationHeader | undefined
+  }>()
   /** One joinable decode/migration operation per selected historical Session file revision. */
   private readonly migrationPreparations = new Map<SessionId, MigrationPreparation>()
 
@@ -553,12 +559,13 @@ class JsonlSessionPersistence extends SessionPersistence {
       if (entry === undefined) continue
       const { artifact, identity } = entry
       listed.add(artifact.header.id)
+      const revision = fileRevision(identity)
       snapshots.push({
         header: artifact.header,
         formatStatus: artifact.formatStatus,
         revision: artifact.sourceVersion < SESSION_FORMAT_VERSION
-          ? SessionPersistenceRevision(`${fileRevision(identity)}:${corpusRevision}`)
-          : fileRevision(identity),
+          ? SessionPersistenceRevision(`${revision}:${corpusRevision}`)
+          : revision,
         sizeBytes: Number(identity.size),
       })
     }
@@ -588,6 +595,7 @@ class JsonlSessionPersistence extends SessionPersistence {
       lease = await this.acquireLease(id, undefined, dir)
       options?.signal?.throwIfAborted()
       this.coldLogMemo.delete(id)
+      this.headerCache.delete(resolved.sourcePath)
       this.migrationPreparations.get(id)?.controller.abort()
       this.migrationPreparations.delete(id)
       for (const entry of await readdir(dir)) {
@@ -1182,12 +1190,36 @@ class JsonlSessionPersistence extends SessionPersistence {
     await this.ensureRootEncoding()
     signal?.throwIfAborted()
     const generations = await this.listGenerations(signal)
+    const activePaths = new Set(generations.map(selected => selected.sourcePath))
+    for (const cachedPath of this.headerCache.keys()) {
+      if (!activePaths.has(cachedPath)) this.headerCache.delete(cachedPath)
+    }
     const headers = await settleLimited(this.listLimit, generations, async (selected) => {
       signal?.throwIfAborted()
+      let identity: JsonlPhysicalIdentity
       try {
-        return { selected, metadata: await this.readGenerationHeader(selected, undefined, signal) }
+        identity = await stat(selected.sourcePath, { bigint: true })
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        if (isENOENT(error)) {
+          this.headerCache.delete(selected.sourcePath)
+          return { selected, metadata: undefined }
+        }
+        throw error
+      }
+      signal?.throwIfAborted()
+      const revision = fileRevision(identity)
+      const cached = this.headerCache.get(selected.sourcePath)
+      if (cached !== undefined && cached.revision === revision && cached.sourceVersion === selected.sourceVersion) {
+        return { selected, metadata: cached.metadata }
+      }
+      try {
+        const metadata = await this.readGenerationHeader(selected, undefined, signal)
+        this.headerCache.set(selected.sourcePath, { revision, sourceVersion: selected.sourceVersion, metadata })
+        return { selected, metadata }
       } catch (error: unknown) {
         if (error instanceof SessionFormatUnsupportedError || error instanceof SessionPersistenceCorruptionError) {
+          this.headerCache.set(selected.sourcePath, { revision, sourceVersion: selected.sourceVersion, metadata: undefined })
           return { selected, metadata: undefined }
         }
         throw error

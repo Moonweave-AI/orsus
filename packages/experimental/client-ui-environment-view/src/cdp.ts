@@ -53,8 +53,12 @@ export interface CdpScreencastOptions {
   readonly graceMs: number
   /** Clock owning request and close timers. */
   readonly clock: Clock
-  /** Create an initial blank page when the browser context has no page targets yet. */
+  /** Create an initial page when the browser context has no page targets yet. */
   readonly ensureStandbyPage?: boolean | undefined
+  /** Initial URL opened for standby/new pages (e.g. local SearXNG); falls back to Orsus Start Page when absent. */
+  readonly startUrl?: string | undefined
+  /** Search engine origin used when the human types a natural search query into the omnibox. */
+  readonly searchEngineOrigin?: string | undefined
   /** Receives frames and the end of the connection. */
   readonly sink: CdpSink
 }
@@ -100,28 +104,63 @@ const screencast = z.object({
   metadata: z.object({ deviceWidth: z.number(), deviceHeight: z.number() }),
 })
 
-const STANDBY_BROWSER_HTML = [
-  '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
-  '<style>',
-  '*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
-  'background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 65%,#090e1a 100%);color:#f8fafc;',
-  'display:flex;align-items:center;justify-content:center;padding:32px}',
-  '.card{max-width:560px;width:100%;background:rgba(15,23,42,.86);border:1px solid rgba(148,163,184,.28);',
-  'border-radius:16px;padding:28px 32px;box-shadow:0 20px 50px rgba(0,0,0,.45)}',
-  '.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;',
-  'color:#34d399;background:rgba(16,185,129,.12);border:1px solid rgba(52,211,153,.3);border-radius:999px;padding:4px 12px}',
-  '.dot{width:8px;height:8px;border-radius:50%;background:#34d399}',
-  'h1{margin:16px 0 8px;font-size:20px;font-weight:600;color:#f8fafc}',
-  'p{margin:0 0 12px;font-size:14px;line-height:1.6;color:#cbd5e1}',
-  '.hint{margin-top:16px;padding:12px 14px;border-radius:10px;background:rgba(30,41,59,.8);',
-  'border:1px solid rgba(148,163,184,.18);font-size:12px;color:#94a3b8}',
-  '</style></head><body><div class="card">',
-  '<div class="badge"><span class="dot"></span>ORSUS MANAGED BROWSER · LIVE</div>',
-  '<h1>受管浏览器已就绪</h1>',
-  '<p>当智能体调用浏览器工具访问网页时，实时画面会在此自动更新；你也可以随时点击右上角「接管」亲自操作登录或交互。</p>',
-  '<div class="hint">Managed Chromium CDP Screencast · 1280 × 900 · Ready for navigation</div>',
-  '</div></body></html>',
-].join('')
+const DEFAULT_SEARCH_ENGINE_ORIGIN = 'http://127.0.0.1:8080'
+
+function escapeHtmlAttr(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/**
+ * Build the interactive Orsus Start Page shown when local SearXNG is not listening on `:8080`,
+ * providing an immediately usable search box and quick links instead of a blank screen.
+ * @param searchOrigin - search engine base URL submitted by the start-page search form.
+ * @returns self-contained HTML document.
+ */
+export function buildStartPageHtml(searchOrigin: string = DEFAULT_SEARCH_ENGINE_ORIGIN): string {
+  const normalizedOrigin = searchOrigin.replace(/\/+$/u, '')
+  const formAction = normalizedOrigin.includes('duckduckgo.com')
+    ? `${normalizedOrigin}/`
+    : `${normalizedOrigin}/search`
+  const safeAction = escapeHtmlAttr(formAction)
+  return [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orsus Browser</title>',
+    '<style>',
+    '*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
+    'background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 65%,#090e1a 100%);color:#f8fafc;',
+    'display:flex;align-items:center;justify-content:center;padding:32px}',
+    '.card{max-width:600px;width:100%;background:rgba(15,23,42,.88);border:1px solid rgba(148,163,184,.28);',
+    'border-radius:18px;padding:32px;box-shadow:0 20px 50px rgba(0,0,0,.45)}',
+    '.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;',
+    'color:#34d399;background:rgba(16,185,129,.12);border:1px solid rgba(52,211,153,.3);border-radius:999px;padding:4px 12px}',
+    '.dot{width:8px;height:8px;border-radius:50%;background:#34d399}',
+    'h1{margin:16px 0 8px;font-size:22px;font-weight:600;color:#f8fafc}',
+    'p{margin:0 0 18px;font-size:14px;line-height:1.6;color:#cbd5e1}',
+    'form{display:flex;gap:8px;margin-bottom:16px}',
+    'input[name="q"]{flex:1;height:42px;padding:0 16px;border-radius:999px;border:1px solid rgba(148,163,184,.35);',
+    'background:rgba(30,41,59,.9);color:#f8fafc;font-size:14px;outline:none}',
+    'input[name="q"]:focus{border-color:#38bdf8}',
+    'button[type="submit"]{height:42px;padding:0 20px;border-radius:999px;border:0;background:#38bdf8;color:#0f172a;',
+    'font-size:14px;font-weight:600;cursor:pointer}',
+    '.links{display:flex;flex-wrap:wrap;gap:8px}',
+    '.links a{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;text-decoration:none;',
+    'font-size:12px;color:#e2e8f0;background:rgba(30,41,59,.85);border:1px solid rgba(148,163,184,.22)}',
+    '.links a:hover{border-color:#38bdf8;color:#38bdf8}',
+    '</style></head><body><div class="card">',
+    '<div class="badge"><span class="dot"></span>ORSUS BROWSER · READY</div>',
+    '<h1>受管浏览器已就绪</h1>',
+    '<p>直接输入搜索词或网址即可开始浏览；点击或输入任意内容会自动接管交互，随时可归还给智能体。</p>',
+    `<form method="GET" action="${safeAction}">`,
+    '<input type="text" name="q" placeholder="搜索网页或输入关键词…" autofocus />',
+    '<button type="submit">搜索</button>',
+    '</form>',
+    '<div class="links">',
+    '<a href="https://github.com">GitHub</a>',
+    '<a href="https://news.ycombinator.com">Hacker News</a>',
+    '<a href="https://arxiv.org">arXiv</a>',
+    '<a href="https://en.wikipedia.org">Wikipedia</a>',
+    '</div></div></body></html>',
+  ].join('')
+}
 
 interface Pending {
   readonly method: string
@@ -152,18 +191,34 @@ export function virtualKeyCode(code: string): number | undefined {
 }
 
 /**
- * Normalize an omnibox URL or bare hostname into a navigable URL.
- * Localhost and loopback addresses default to `http://`; other bare hostnames default to `https://`.
- * @param raw - raw URL or host entered by the user.
+ * Normalize an omnibox URL, bare hostname, or natural-language search query into a navigable URL.
+ * - Explicit `http://`, `https://`, `about:`, `file://`, and `data:` URLs are preserved.
+ * - Loopback/local hosts (`localhost`, `127.*`, `0.0.0.0`, `[::1]`, `host.docker.internal`) and bare IPv4 default to `http://`.
+ * - Bare hostnames with a valid domain label (`example.com/docs`) default to `https://`.
+ * - Natural search queries (words with spaces, non-URL keywords, Chinese/Unicode queries) route to `<searchOrigin>/search?q=<encoded>`.
+ * @param raw - raw URL, hostname, or search query entered by the user.
+ * @param searchOrigin - search engine origin for non-URL queries; defaults to `http://127.0.0.1:8080`.
  * @returns normalized navigation URL.
  */
-export function normalizeNavigationUrl(raw: string): string {
+export function normalizeNavigationUrl(raw: string, searchOrigin: string = DEFAULT_SEARCH_ENGINE_ORIGIN): string {
   const trimmed = raw.trim()
-  if (/^https?:\/\//iu.test(trimmed) || /^about:/iu.test(trimmed) || /^file:\/\//iu.test(trimmed)) return trimmed
-  if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/.*)?$/iu.test(trimmed)) {
-    return `http://${trimmed}`
+  if (/^(?:https?:\/\/|about:|file:\/\/|data:|chrome:\/\/)/iu.test(trimmed)) return trimmed
+  if (!/\s/u.test(trimmed)) {
+    if (/^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|host\.docker\.internal)(?::\d+)?(?:\/.*)?$/iu.test(trimmed)) {
+      return `http://${trimmed}`
+    }
+    if (/^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:\/.*)?$/u.test(trimmed)) {
+      return `http://${trimmed}`
+    }
+    if (/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/iu.test(trimmed)) {
+      return `https://${trimmed}`
+    }
   }
-  return `https://${trimmed}`
+  const base = searchOrigin.replace(/\/+$/u, '')
+  if (base.includes('duckduckgo.com')) {
+    return `${base}/?q=${encodeURIComponent(trimmed)}`
+  }
+  return `${base}/search?q=${encodeURIComponent(trimmed)}`
 }
 
 function frameText(data: RawData): string {
@@ -177,6 +232,7 @@ export class CdpScreencast {
   private readonly targetUrls = new Map<string, string>()
   private readonly targetTitles = new Map<string, string>()
   private readonly framedSessions = new Set<string>()
+  private readonly bootstrappedTargets = new Set<string>()
   private nextId = 0
   private page: { readonly targetId: string; readonly sessionId: string } | undefined
   private preferredTargetId: string | undefined
@@ -224,11 +280,12 @@ export class CdpScreencast {
       })
       await client.call('Target.setDiscoverTargets', { discover: true })
       if (options.ensureStandbyPage === true && client.page === undefined && client.pages.length === 0) {
+        const initialUrl = options.startUrl ?? 'about:blank'
         try {
-          const created = await client.call('Target.createTarget', { url: 'about:blank' })
+          const created = await client.call('Target.createTarget', { url: initialUrl })
           const createdId = typeof created['targetId'] === 'string' ? created['targetId'] : undefined
           if (createdId !== undefined && !client.pages.includes(createdId)) {
-            client.targetUrls.set(createdId, 'about:blank')
+            client.targetUrls.set(createdId, initialUrl)
             client.pages.push(createdId)
             client.follow()
           }
@@ -292,7 +349,7 @@ export class CdpScreencast {
         await this.callPage('Input.insertText', { text: input.text })
         return true
       case 'navigate': {
-        const url = normalizeNavigationUrl(input.url)
+        const url = normalizeNavigationUrl(input.url, this.options.searchEngineOrigin)
         await this.callPage('Page.navigate', { url })
         const active = this.page
         if (active !== undefined) {
@@ -302,6 +359,19 @@ export class CdpScreencast {
         return true
       }
       case 'browser-nav': {
+        if (input.action === 'new-tab') {
+          const initialUrl = this.options.startUrl ?? 'about:blank'
+          const created = await this.call('Target.createTarget', { url: initialUrl })
+          const createdId = typeof created['targetId'] === 'string' ? created['targetId'] : undefined
+          if (createdId !== undefined) {
+            if (!this.pages.includes(createdId)) this.pages.push(createdId)
+            this.targetUrls.set(createdId, initialUrl)
+            this.preferredTargetId = createdId
+            this.follow()
+            await this.selecting
+          }
+          return true
+        }
         if (input.action === 'reload') {
           await this.callPage('Page.reload', {})
           if (this.page !== undefined) await this.refreshBrowserMeta(this.page.sessionId)
@@ -516,16 +586,27 @@ export class CdpScreencast {
       }
       const currentUrl = (this.targetUrls.get(targetId) ?? '').trim()
       if (currentUrl === '' || currentUrl === 'about:blank') {
-        try {
-          const tree = await this.call('Page.getFrameTree', {}, sessionId)
-          const frameTree = tree['frameTree'] as { readonly frame?: { readonly id?: unknown; readonly url?: unknown } } | undefined
-          const frameId = typeof frameTree?.frame?.id === 'string' ? frameTree.frame.id : undefined
-          const frameUrl = typeof frameTree?.frame?.url === 'string' ? frameTree.frame.url : currentUrl
-          if (frameId !== undefined && (frameUrl === '' || frameUrl === 'about:blank')) {
-            await this.call('Page.setDocumentContent', { frameId, html: STANDBY_BROWSER_HTML }, sessionId)
+        if (this.options.startUrl !== undefined && this.options.startUrl !== 'about:blank' && !this.bootstrappedTargets.has(targetId)) {
+          this.bootstrappedTargets.add(targetId)
+          try {
+            await this.call('Page.navigate', { url: this.options.startUrl }, sessionId)
+            this.targetUrls.set(targetId, this.options.startUrl)
+          } catch (_navigateUnavailable) {
+            // Fall through to Start Page fallback if endpoint refuses Page.navigate.
           }
-        } catch (_seedUnavailable) {
-          // Fake or restricted CDP endpoints may not implement Page.getFrameTree/setDocumentContent.
+        } else {
+          try {
+            const tree = await this.call('Page.getFrameTree', {}, sessionId)
+            const frameTree = tree['frameTree'] as { readonly frame?: { readonly id?: unknown; readonly url?: unknown } } | undefined
+            const frameId = typeof frameTree?.frame?.id === 'string' ? frameTree.frame.id : undefined
+            const frameUrl = typeof frameTree?.frame?.url === 'string' ? frameTree.frame.url : currentUrl
+            if (frameId !== undefined && (frameUrl === '' || frameUrl === 'about:blank')) {
+              const html = buildStartPageHtml(this.options.searchEngineOrigin ?? DEFAULT_SEARCH_ENGINE_ORIGIN)
+              await this.call('Page.setDocumentContent', { frameId, html }, sessionId)
+            }
+          } catch (_seedUnavailable) {
+            // Fake or restricted CDP endpoints may not implement Page.getFrameTree/setDocumentContent.
+          }
         }
       }
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can close or replace the active page.
@@ -562,7 +643,13 @@ export class CdpScreencast {
         const activeEntry = entries[currentIndex]
         if (activeEntry !== undefined) {
           if (activeEntry.url !== '') this.targetUrls.set(targetId, activeEntry.url)
-          if (activeEntry.title !== undefined && activeEntry.title !== '') this.targetTitles.set(targetId, activeEntry.title)
+          if (activeEntry.title !== undefined && activeEntry.title !== '') {
+            const currentTitle = this.targetTitles.get(targetId) ?? ''
+            const isProvisionalHostTitle = activeEntry.url.includes(activeEntry.title)
+            if (currentTitle === '' || !isProvisionalHostTitle) {
+              this.targetTitles.set(targetId, activeEntry.title)
+            }
+          }
         }
       }
     } catch (_historyUnavailable) {

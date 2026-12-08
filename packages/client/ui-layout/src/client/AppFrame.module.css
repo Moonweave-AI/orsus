@@ -9,16 +9,24 @@
 
 .frame[data-rightbar-collapsed]:not([data-drawer]),
 .frame[data-rightbar-fullscreen]:not([data-drawer]) {
-  --dsh-frame-trailing-clearance: 80px;
+  --dsh-frame-trailing-clearance: max(44px, calc(var(--dsh-right-chrome-measured, 148px) + 16px));
 }
 
 .frame[data-rightbar-collapsed]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)),
 .frame[data-rightbar-fullscreen]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
-  --dsh-frame-trailing-clearance: 44px;
+  --dsh-frame-trailing-clearance: max(44px, calc(var(--dsh-right-chrome-measured, 28px) + 16px));
 }
 
 .frame[data-drawer] {
-  --dsh-frame-trailing-clearance: 76px;
+  --dsh-frame-trailing-clearance: max(76px, calc(var(--dsh-right-chrome-measured, 148px) + 16px));
+}
+
+/* While SidePeek owns the right edge and the right sidebar is collapsed,
+   hide the floating right-chrome cluster so it never overlaps SidePeek's header controls. */
+.frame[data-side-peek-open][data-rightbar-collapsed]:not([data-rightbar-fullscreen]) :global([data-sidebar-right-chrome]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Windows Desktop places the top-right workbench/sidebar chrome inside the

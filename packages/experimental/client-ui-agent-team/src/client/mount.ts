@@ -39,6 +39,7 @@ import {
 } from './harness-fleet-store.ts'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
+import { SwarmComposerTrack, type SwarmComposerTrackInjected } from './SwarmComposerTrack.tsx'
 import {
   DEFAULT_OBSERVATORY_UI_STATE,
   SwarmPage,
@@ -533,6 +534,32 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     cancelRun: harnessFleet.cancelRun,
     loadRunDiff: harnessFleet.loadRunDiff,
     acceptFanOutWinner: harnessFleet.acceptFanOutWinner,
+    ...(harnessFleet.acceptRunWorktree === undefined ? {} : { acceptRunWorktree: harnessFleet.acceptRunWorktree }),
+    ...(harnessFleet.discardRunWorktree === undefined ? {} : { discardRunWorktree: harnessFleet.discardRunWorktree }),
+    ...(harnessFleet.resolveFleetApproval === undefined ? {} : { resolveFleetApproval: harnessFleet.resolveFleetApproval }),
+  }
+
+  const composerTrackActions: SwarmComposerTrackInjected = {
+    hooks: {
+      harnessFleet: harnessFleet.store,
+    },
+    openSession(targetSessionId: SessionId, parentSessionId?: SessionId): void {
+      ctx.get('layout')?.selectPanel(null)
+      if (parentSessionId !== undefined && parentSessionId !== targetSessionId) {
+        ctx.uiWorkspace.openSession({
+          parentSessionId,
+          childSessionId: targetSessionId,
+          mode: 'continuable',
+        })
+        return
+      }
+      ctx.uiWorkspace.openSession(targetSessionId)
+    },
+    openFleet(): void {
+      const current = observatoryUi.getSnapshot()
+      observatoryUi.set({ ...current, activeMode: 'harnessFleet' })
+      openSwarmPage()
+    },
   }
 
   const pageActions: SwarmPageInjected = {
@@ -589,6 +616,17 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       locale: NS,
       inject: () => composerActions,
     }, SwarmComposerChip),
+  )
+
+  ctx.slots.inject(
+    'conversation.composer.dock',
+    () => ctx.slots.register({
+      name: 'conversation.composer.dock',
+      id: 'agent-team-subagents-track',
+      order: -5,
+      locale: NS,
+      inject: () => composerTrackActions,
+    }, SwarmComposerTrack),
   )
 
   ctx.slots.inject(

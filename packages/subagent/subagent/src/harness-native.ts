@@ -40,8 +40,9 @@ function textFromContent(content: readonly ContentBlock[]): string {
 /**
  * Create the built-in `HarnessExecutionAdapter` for the `orsus` ("Orsus Native") harness.
  * Delegates via `ctx.subagents` (`spawn`) when a live parent Agent is present and the
- * provider is mounted; otherwise spins up an ephemeral in-process Orsus Agent session
- * through `ctx.agents` with `agentDefaultModel` and `agentPresets` fallback.
+ * provider is mounted; otherwise spins up a durable in-process Orsus Agent session
+ * through `ctx.agents` with `agentDefaultModel` and `agentPresets` fallback so users
+ * can open, inspect, and continue the conversation directly.
  * @param ctx - Host Cordis context carrying `agents` and optional `agentDefaultModel`, `agentPresets`, and `subagents`.
  * @returns Built-in `orsus` execution adapter.
  */
@@ -79,6 +80,7 @@ export function createOrsusNativeAdapter(ctx: Context): HarnessExecutionAdapter 
         })
         const parent = request.parent
         return {
+          sessionId: String(activation.childId),
           result: activation.result.then((res): HarnessAdapterRunResult => {
             const text = textFromContent(res.output)
             return {
@@ -128,7 +130,6 @@ export function createOrsusNativeAdapter(ctx: Context): HarnessExecutionAdapter 
       const sessionId = `fleet-${randomUUID()}` as SessionId
       const handle: AgentHandle = await agents.create({
         sessionId,
-        ephemeral: true,
         signal: request.signal,
         meta: { cwd: request.cwd },
         ...(resolvedOptions === undefined ? {} : { agentOptions: resolvedOptions }),
@@ -305,6 +306,7 @@ export function createOrsusNativeAdapter(ctx: Context): HarnessExecutionAdapter 
       }
 
       return {
+        sessionId: String(agent.id),
         result: resultDeferred.promise.finally(() => {
           stopStream()
         }),

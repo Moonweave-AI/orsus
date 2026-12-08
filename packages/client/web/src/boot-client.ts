@@ -24,12 +24,47 @@ export interface ClientBootOptions {
   readonly onEntryState?: (name: string, state: EntryStateLabel) => void
 }
 
+function collectRegistryInertia(ctx: Context): Promise<void>[] {
+  const pending: Promise<void>[] = []
+  for (const runtime of ctx.registry.values()) {
+    for (const fiber of runtime.fibers) {
+      if (fiber.inertia !== undefined) pending.push(fiber.inertia)
+    }
+  }
+  return pending
+}
+
+/**
+ * Drain queued entry reconciliations (such as SSE graph updates arriving during
+ * best-effort Host startup), Loader entry tasks, and non-entry child fibers
+ * before auditing final entry activation states.
+ */
+async function awaitBootQuiescence(ctx: Context, modules: ClientModuleLoader): Promise<void> {
+  for (;;) {
+    await modules.entries.whenIdle()
+    await ctx.loader.await()
+    const pending = collectRegistryInertia(ctx)
+    if (pending.length > 0) {
+      await Promise.allSettled(pending)
+      continue
+    }
+    await Promise.resolve()
+    if (
+      !modules.entries.state.getSnapshot().syncing
+      && ctx.loader.getTasks().length === 0
+      && collectRegistryInertia(ctx).length === 0
+    ) {
+      return
+    }
+  }
+}
+
 /**
  * Compose the client: `ctx.plugin(Loader)`, `loader.internal = modules`, one
- * `loader.create({ name })` per manifest row, `loader.await()`, then
- * {@link assertEntriesActive}. A row whose module cannot be imported is marked
- * failed; the Loader logs its import error, the module system records it, and
- * the audit rejects startup with that error text per entry.
+ * `loader.create({ name })` per manifest row, quiescence across entries and
+ * child fibers, then {@link assertEntriesActive}. A row whose module cannot be
+ * imported is marked failed; the Loader logs its import error, the module
+ * system records it, and the audit rejects startup with that error text per entry.
  * @param options - context, module system, manifest, optional progress sink.
  * @returns resolves after every entry is active; rejects with the audit report otherwise.
  */
@@ -48,11 +83,11 @@ export async function bootClient(options: ClientBootOptions): Promise<void> {
   const rows = manifest.plugins.map(row => row.id)
   for (const name of rows) onEntryState?.(name, 'loading')
   await options.modules.entries.start(loader, manifest)
+  await awaitBootQuiescence(ctx, options.modules)
   for (const entry of loader.entries()) {
     if (entry.fiber === undefined) onEntryState?.(entry.options.name, 'failed')
   }
 
-  await loader.await()
   assertEntriesActive(ctx, options.modules)
 }
 

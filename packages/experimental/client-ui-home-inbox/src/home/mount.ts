@@ -24,8 +24,8 @@ import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour
 import type { HomeCaptureResult } from './types.ts'
 import { AmbientStatusDot } from '../proactive/AmbientStatusDot.tsx'
 import {
-  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel, AgentPresenceTrigger,
-  type AgentPresenceBridgeParams, type AgentPresenceBridgeRenderer,
+  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel,
+  type AgentComputerSurface, type AgentPresenceBridgeParams, type AgentPresenceBridgeRenderer,
 } from '../proactive/AgentPresencePanel.tsx'
 import type { ActivityJumpTarget } from '../proactive/ProactiveActivityPanel.tsx'
 import { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
@@ -584,15 +584,47 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     openAgentDm(agent)
   }
 
-  const openAgentBrowser = (agent: ProactiveAgentPresence): void => {
-    openEnvironmentTarget({
-      ...(agent.browserSessionId !== undefined
-        ? { sessionId: agent.browserSessionId }
-        : agent.activeSessionId !== undefined
-          ? { sessionId: agent.activeSessionId }
-          : {}),
-      surface: 'browser',
+  const resolveResidentSessionId = async (agent: ProactiveAgentPresence): Promise<string | undefined> => {
+    const existing = agent.residentSessionId ?? agent.browserSessionId ?? agent.activeSessionId
+    if (existing !== undefined && agent.containerState === 'running') {
+      return existing
+    }
+    try {
+      const outcome = await runProactiveAction('ensureAgentSession', {
+        agentId: agent.id,
+        startContainer: true,
+      })
+      if (outcome.ok && outcome.value !== null && typeof outcome.value === 'object' && !Array.isArray(outcome.value)) {
+        const ensuredId = (outcome.value as { readonly sessionId?: unknown }).sessionId
+        if (typeof ensuredId === 'string' && ensuredId.trim() !== '') return ensuredId
+      }
+    } catch (_error: unknown) {
+      // Fall back to any known resident session id when ensureAgentSession is unavailable.
+    }
+    return existing
+  }
+
+  const openAgentSurface = (agent: ProactiveAgentPresence, surface: AgentComputerSurface): void => {
+    void resolveResidentSessionId(agent).then((sessionId) => {
+      if (sessionId === undefined) return
+      if (surface === 'browser' || surface === 'desktop') {
+        openEnvironmentTarget({ sessionId, surface })
+        return
+      }
+      openSessionDirect(sessionId)
+      const sidebarRight = optionalService(ctx, 'sidebarRight') as {
+        readonly openTabIn?: (targetSessionId: string, kind: string) => void
+      } | undefined
+      if (sidebarRight?.openTabIn !== undefined) {
+        sidebarRight.openTabIn(sessionId, surface)
+        return
+      }
+      openEnvironmentTarget({ sessionId, surface: 'desktop' })
     })
+  }
+
+  const openAgentBrowser = (agent: ProactiveAgentPresence): void => {
+    openAgentSurface(agent, 'browser')
   }
 
   const EMPTY_PROACTIVE_SNAPSHOT: ProactiveSnapshot = {
@@ -644,6 +676,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       onOpenDm: openAgentDm,
       onStartCollab: startAgentCollab,
       onOpenBrowser: openAgentBrowser,
+      onOpenSurface: openAgentSurface,
       onOpenDeliverable: openDeliverableTarget,
     })
   }
@@ -659,6 +692,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     }
   }, 'client-ui-home-inbox: agent presence bridge')
 
+  // Single unified top-right chrome status/activity & agent-presence button so the chrome never crowds.
   ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
     name: 'sidebar.right.chrome.leading',
     id: 'home.proactive-activity',
@@ -669,23 +703,13 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       run: runProactiveAction,
       onTakeControl: openEnvironmentTarget,
       onOpenTarget: openActivityTarget,
-    }),
-  }, AmbientStatusDot))
-
-  ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
-    name: 'sidebar.right.chrome.leading',
-    id: 'home.agent-presence',
-    order: 25,
-    locale: NS,
-    inject: () => ({
-      hooks: { proactive: proactiveView },
-      run: runProactiveAction,
       onOpenDm: openAgentDm,
       onStartCollab: startAgentCollab,
       onOpenBrowser: openAgentBrowser,
+      onOpenSurface: openAgentSurface,
       onOpenDeliverable: openDeliverableTarget,
     }),
-  }, AgentPresenceTrigger))
+  }, AmbientStatusDot))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
     id: 'home.guided-tour',

@@ -93,6 +93,73 @@ describe('bootClient', () => {
     expect(error).toHaveBeenCalledOnce()
     expect(error.mock.calls[0]?.[0]).toHaveProperty('message', expect.stringContaining('client-modules: cannot resolve'))
   })
+
+  it('drains non-entry child fibers and concurrent SSE graph sync before asserting activation', async () => {
+    const graph = graphOf(['provider', 'slow-consumer', 'hmr-trigger'])
+    const lateGraph = graphOf(['provider', 'slow-consumer', 'hmr-trigger', 'late-entry'])
+    const lateSyncReady = Promise.withResolvers<undefined>()
+    let activatedLate = false
+    let activatedSlow = false
+    const pendingQueue: ClientBundleRegistration[] = []
+    const target: ClientModuleLoaderTarget = {
+      mode: 'queue',
+      pendingQueue,
+      load: (registration) => { pendingQueue.push(registration) },
+      create: options => createClientModuleSystem(target, { id: BOOTSTRAP_ID, exports: {} }, options),
+    }
+    const modules = target.create({
+      boot: graph,
+      staticModules: {
+        provider: {
+          apply: (ctx: Context) => {
+            // Non-entry child fiber unparks slow-consumer asynchronously after provider finishes.
+            ctx.plugin({
+              name: 'async-service-child',
+              apply: async (child: Context) => {
+                await new Promise<void>(resolve => setTimeout(resolve, 15))
+                child.reflect.provide('lateService', { ready: true })
+              },
+            })
+          },
+        },
+        'slow-consumer': {
+          inject: ['lateService'],
+          apply: async () => {
+            await new Promise<void>(resolve => setTimeout(resolve, 25))
+            activatedSlow = true
+          },
+        },
+        'hmr-trigger': {
+          apply: () => {
+            // Simulates client-hmr receiving an SSE graph update adding a late Host plugin mid-boot.
+            void modules.entries.sync(lateGraph).finally(() => { lateSyncReady.resolve(undefined) })
+          },
+        },
+      },
+      loadBundle: async (url) => {
+        if (url === '/late-entry.js') {
+          await new Promise<void>(resolve => setTimeout(resolve, 10))
+          target.load({
+            id: 'late-entry',
+            factory: () => ({
+              apply: async () => {
+                await new Promise<void>(resolve => setTimeout(resolve, 20))
+                activatedLate = true
+              },
+            }),
+          })
+        }
+      },
+    })
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+
+    await bootClient({ ctx, modules, manifest: modules.manifest })
+    await lateSyncReady.promise
+
+    expect(activatedSlow).toBe(true)
+    expect(activatedLate).toBe(true)
+  })
 })
 
 describe('assertEntriesActive', () => {

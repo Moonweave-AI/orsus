@@ -17,7 +17,7 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   PROACTIVE_KIND, type AmbientPhase, type HomeProactiveSummary, type ProactiveAgentChannelPill,
   type ProactiveAgentPresence, type ProactiveAsyncTaskItem, type ProactiveCircuitBreakerItem,
-  type ProactiveDeliverableEntry, type ProactiveDeviceEntry, type ProactiveDigestItem,
+  type ProactiveContainerPowerState, type ProactiveDeliverableEntry, type ProactiveDeviceEntry, type ProactiveDigestItem,
   type ProactiveDreamNoteItem, type ProactiveEnvironmentItem, type ProactiveFoldedTick,
   type ProactiveIcebreakerItem, type ProactivePresenceState, type ProactivePresenceSummary,
   type ProactiveSnapshot, type ProactiveThoughtItem,
@@ -223,8 +223,29 @@ interface ChannelsServiceLike {
   listAdapters?(): readonly { readonly id: string; readonly name?: string }[]
 }
 
+interface EnvironmentRecordLike {
+  readonly id: string
+  readonly name?: string
+  readonly provider?: string
+  readonly isolation?: string
+  readonly status?: string
+  readonly state?: string
+  readonly owner?: { readonly kind: string; readonly id: string }
+}
+
 interface EnvironmentsServiceLike {
-  list?(): readonly { readonly id: string; readonly name?: string; readonly status?: string; readonly state?: string }[]
+  list?(): readonly EnvironmentRecordLike[]
+  listProviders?(): readonly string[]
+  startEnv?(id: string): Promise<unknown>
+  ensureGui?(id: string): Promise<unknown>
+}
+
+interface ResidentThreadLike {
+  readonly sessionId: string
+  readonly topic?: string
+  readonly lastActiveAt?: number
+  readonly updatedAt?: number
+  readonly state?: string
 }
 
 interface ResidentsServiceLike {
@@ -234,6 +255,16 @@ interface ResidentsServiceLike {
     readonly state?: string
     readonly charter?: { readonly role?: string; readonly displayName?: string }
   }[]
+  threads?(id: string): readonly ResidentThreadLike[]
+  openThread?(id: string, topic: string): Promise<{ readonly id: string }>
+}
+
+function normalizeContainerPowerState(raw: string | undefined): ProactiveContainerPowerState {
+  if (raw === 'running') return 'running'
+  if (raw === 'provisioning') return 'provisioning'
+  if (raw === 'suspended') return 'suspended'
+  if (raw === 'stopped') return 'stopped'
+  return 'unavailable'
 }
 
 interface OptionalProactiveHostContext {
@@ -393,7 +424,6 @@ class ProactiveRevisions {
 export class ProactiveDomain {
   static readonly inject = [...proactiveDomainInject]
   private readonly revisions = new ProactiveRevisions()
-  private readonly deviceAccess = new Map<string, boolean>()
   private cachedSshProfiles: readonly SshProfileEntryLike[] = []
 
   /**
@@ -651,6 +681,47 @@ export class ProactiveDomain {
       label: adapter.name ?? adapter.id,
       connected: true,
     }))
+    const residentsService = host.get('residents')
+    const envService = host.get('environments')
+    const allEnvs = envService?.list?.() ?? []
+    const containerEnvs = allEnvs.filter(env => env.provider !== 'host' && env.provider !== 'ssh')
+    const hasContainerProvider = (envService?.listProviders?.() ?? []).some(
+      kind => kind === 'docker' || kind === 'apple-container',
+    )
+    const resolveResidentContainer = (agentId: string): {
+      readonly containerId?: string | undefined
+      readonly containerState: ProactiveContainerPowerState
+    } => {
+      const owned = containerEnvs.find(env => env.owner?.kind === 'resident' && env.owner.id === agentId)
+      if (owned !== undefined) {
+        return { containerId: owned.id, containerState: normalizeContainerPowerState(owned.state ?? owned.status) }
+      }
+      if (containerEnvs.length > 0) {
+        const running = containerEnvs.find(env => (env.state ?? env.status) === 'running')
+        if (running !== undefined) return { containerId: running.id, containerState: 'running' }
+        const first = containerEnvs[0]
+        if (first !== undefined) return { containerId: first.id, containerState: normalizeContainerPowerState(first.state ?? first.status) }
+      }
+      return { containerState: hasContainerProvider ? 'suspended' : 'unavailable' }
+    }
+    const resolveResidentSession = (agentId: string): {
+      readonly residentSessionId?: string | undefined
+      readonly lastThreadAt?: number | undefined
+    } => {
+      try {
+        const threads = residentsService?.threads?.(agentId) ?? []
+        const primary = threads[0]
+        if (primary === undefined) return {}
+        const lastThreadAt = primary.lastActiveAt ?? primary.updatedAt
+        return {
+          residentSessionId: primary.sessionId,
+          ...(lastThreadAt === undefined ? {} : { lastThreadAt }),
+        }
+      } catch (_error: unknown) {
+        // Resident thread lookup is optional when the agent is not registered as a resident.
+        return {}
+      }
+    }
     const byId = new Map<string, ProactiveAgentPresence>()
     const groups = this.safeQuery('group', actor)
     const dmChannelFor = (agentId: string): string | undefined => {
@@ -667,7 +738,14 @@ export class ProactiveDomain {
       if (id === '') continue
       const name = typeof person['name'] === 'string' && person['name'].trim() !== '' ? person['name'] : id
       const task = asyncTasks.find(item => item.residentId === id)
-      const activeEnv = environments[0]
+      const { residentSessionId, lastThreadAt } = resolveResidentSession(id)
+      const { containerId, containerState } = resolveResidentContainer(id)
+      const activeEnv = environments.find(env =>
+        (residentSessionId !== undefined && env.sessionId === residentSessionId)
+        || (containerId !== undefined && env.environmentId === containerId))
+      const activeSessionId = residentSessionId ?? task?.subSessionId
+      const browserSessionId = activeEnv?.sessionId ?? residentSessionId ?? task?.subSessionId
+      const lastActiveAt = task?.updatedAt ?? lastThreadAt
       const dmChannelId = dmChannelFor(id)
       const role = typeof person['role'] === 'string' ? person['role'] : undefined
       const avatar = typeof person['avatar'] === 'string' ? person['avatar'] : undefined
@@ -676,27 +754,42 @@ export class ProactiveDomain {
         name,
         ...(role === undefined ? {} : { role }),
         ...(avatar === undefined ? {} : { avatar }),
-        running: task?.state === 'running' || person['online'] === true,
-        ...(task !== undefined ? { lastActiveAt: task.updatedAt, activeSessionId: task.subSessionId } : {}),
+        running: task?.state === 'running' || containerState === 'running' || person['online'] === true,
+        ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
+        ...(residentSessionId === undefined ? {} : { residentSessionId }),
+        ...(activeSessionId === undefined ? {} : { activeSessionId }),
         ...(dmChannelId === undefined ? {} : { dmChannelId }),
-        ...(activeEnv === undefined ? {} : { browserSessionId: activeEnv.sessionId }),
+        ...(browserSessionId === undefined ? {} : { browserSessionId }),
+        ...(containerId === undefined ? {} : { containerId }),
+        containerState,
         channels: connectedChannels,
       })
     }
-    for (const resident of host.get('residents')?.list?.() ?? []) {
+    for (const resident of residentsService?.list?.() ?? []) {
       if (resident.state === 'archived' || byId.has(resident.id)) continue
       const task = asyncTasks.find(item => item.residentId === resident.id)
+      const { residentSessionId, lastThreadAt } = resolveResidentSession(resident.id)
+      const { containerId, containerState } = resolveResidentContainer(resident.id)
+      const activeEnv = environments.find(env =>
+        (residentSessionId !== undefined && env.sessionId === residentSessionId)
+        || (containerId !== undefined && env.environmentId === containerId))
+      const activeSessionId = residentSessionId ?? task?.subSessionId
+      const browserSessionId = activeEnv?.sessionId ?? residentSessionId ?? task?.subSessionId
+      const lastActiveAt = task?.updatedAt ?? lastThreadAt
       const dmChannelId = dmChannelFor(resident.id)
-      const activeEnv = environments[0]
       const role = resident.charter?.role
       byId.set(resident.id, {
         id: resident.id,
         name: resident.charter?.displayName ?? resident.name ?? resident.id,
         ...(role === undefined ? {} : { role }),
-        running: task?.state === 'running',
-        ...(task !== undefined ? { lastActiveAt: task.updatedAt, activeSessionId: task.subSessionId } : {}),
+        running: task?.state === 'running' || containerState === 'running',
+        ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
+        ...(residentSessionId === undefined ? {} : { residentSessionId }),
+        ...(activeSessionId === undefined ? {} : { activeSessionId }),
         ...(dmChannelId === undefined ? {} : { dmChannelId }),
-        ...(activeEnv === undefined ? {} : { browserSessionId: activeEnv.sessionId }),
+        ...(browserSessionId === undefined ? {} : { browserSessionId }),
+        ...(containerId === undefined ? {} : { containerId }),
+        containerState,
         channels: connectedChannels,
       })
     }
@@ -723,18 +816,9 @@ export class ProactiveDomain {
         // Unavailable SSH profile store leaves the last known profile list intact.
       }
     }
-    const buildAccess = (deviceId: string, defaultAllowed: boolean): Record<string, boolean> => {
+    const uniformAccess = (allowed: boolean): Record<string, boolean> => {
       const map: Record<string, boolean> = {}
-      for (const agent of agents) {
-        const override = this.deviceAccess.get(`${agent.id}:${deviceId}`)
-        map[agent.id] = override ?? defaultAllowed
-      }
-      for (const [key, allowed] of this.deviceAccess) {
-        const sep = key.indexOf(':')
-        if (sep > 0 && key.slice(sep + 1) === deviceId) {
-          map[key.slice(0, sep)] = allowed
-        }
-      }
+      for (const agent of agents) map[agent.id] = allowed
       return map
     }
     const localHostName = (() => {
@@ -745,24 +829,45 @@ export class ProactiveDomain {
         return 'Local Machine'
       }
     })()
-    const containerEnvs = host.get('environments')?.list?.() ?? []
-    const containerOnline = environments.length > 0 || containerEnvs.some(env => env.status !== 'stopped' && env.state !== 'stopped')
+    const envService = host.get('environments')
+    const allEnvs = envService?.list?.() ?? []
+    const containerEnvs = allEnvs.filter(env => env.provider !== 'host' && env.provider !== 'ssh')
+    const runningContainer = containerEnvs.find(env => (env.state ?? env.status) === 'running')
+    const provisioningContainer = containerEnvs.find(env => (env.state ?? env.status) === 'provisioning')
+    const hasContainerProvider = (envService?.listProviders?.() ?? []).some(
+      kind => kind === 'docker' || kind === 'apple-container',
+    )
+    const primaryContainer = runningContainer ?? provisioningContainer ?? containerEnvs[0]
+    const containerPowerState: ProactiveContainerPowerState = runningContainer !== undefined
+      ? 'running'
+      : provisioningContainer !== undefined
+        ? 'provisioning'
+        : primaryContainer !== undefined
+          ? normalizeContainerPowerState(primaryContainer.state ?? primaryContainer.status)
+          : hasContainerProvider
+            ? 'suspended'
+            : 'unavailable'
+    const containerOnline = containerPowerState === 'running'
+      || environments.some(env => containerEnvs.some(rec => rec.id === env.environmentId))
     const devices: ProactiveDeviceEntry[] = [
       {
         id: 'local-host',
         name: localHostName,
         kind: 'host',
         online: true,
+        powerState: 'running',
         defaultAllowed: true,
-        allowedByAgent: buildAccess('local-host', true),
+        allowedByAgent: uniformAccess(true),
       },
       {
         id: 'virtual-desktop',
-        name: containerEnvs[0]?.name ?? 'Virtual Desktop',
+        name: primaryContainer?.name ?? 'Virtual Desktop',
         kind: 'container',
         online: containerOnline,
+        powerState: containerPowerState,
+        ...(primaryContainer === undefined ? {} : { environmentId: primaryContainer.id }),
         defaultAllowed: true,
-        allowedByAgent: buildAccess('virtual-desktop', true),
+        allowedByAgent: uniformAccess(true),
       },
     ]
     for (const profile of this.cachedSshProfiles) {
@@ -770,14 +875,16 @@ export class ProactiveDomain {
       if (alias === undefined || alias.trim() === '') continue
       const deviceId = `ssh:${profile.id ?? alias}`
       const detail = profile.host ?? profile.hostname
+      const sshOnline = profile.connected !== false && profile.status !== 'offline'
       devices.push({
         id: deviceId,
         name: alias,
         kind: 'ssh',
         ...(detail === undefined ? {} : { detail }),
-        online: profile.connected !== false && profile.status !== 'offline',
-        defaultAllowed: false,
-        allowedByAgent: buildAccess(deviceId, false),
+        online: sshOnline,
+        powerState: sshOnline ? 'running' : 'suspended',
+        defaultAllowed: true,
+        allowedByAgent: uniformAccess(true),
       })
     }
     return devices
@@ -938,10 +1045,9 @@ export class ProactiveDomain {
       activeApp: sk.optional(sk.string({ max: 200 })),
       source: sk.optional(sk.enum(['browser', 'electron-power-monitor', 'manual', 'os'] as const)),
     })
-    const deviceAccessInput = sk.object({
+    const ensureSessionInput = sk.object({
       agentId: sk.string({ trim: true, min: 1, max: 200 }),
-      deviceId: sk.string({ trim: true, min: 1, max: 200 }),
-      allowed: sk.boolean(),
+      startContainer: sk.optional(sk.boolean()),
     })
     const idInput = sk.object({ id: sk.string({ trim: true, min: 1, max: 200 }) })
     const taskReasonInput = sk.object({
@@ -1101,13 +1207,37 @@ export class ProactiveDomain {
           return this.patch(actor, { key: snap.key, state: snap.state })
         }),
       })),
-      this.define('setAgentDeviceAccess', 'Toggle per-agent access permission for a local, SSH, or container device.', deviceAccessInput, (input, actor) => ({
+      this.define('ensureAgentSession', 'Ensure the resident agent has an active container-bound thread and wake its container if sleeping.', ensureSessionInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
-        text: { key: 'proactive.device-access-updated' },
-        apply: () => Promise.resolve().then(() => {
-          this.deviceAccess.set(`${input.agentId}:${input.deviceId}`, input.allowed)
-          return this.patch(actor, { agentId: input.agentId, deviceId: input.deviceId, allowed: input.allowed })
-        }),
+        text: { key: 'proactive.agent-session-ready' },
+        apply: async () => {
+          const host = this.optionalHost()
+          const residents = host.get('residents')
+          const envService = host.get('environments')
+          let sessionId: string | undefined
+          if (residents !== undefined) {
+            if (typeof residents.openThread === 'function') {
+              const agent = await residents.openThread(input.agentId, 'main')
+              sessionId = agent.id
+            } else if (typeof residents.threads === 'function') {
+              sessionId = residents.threads(input.agentId)[0]?.sessionId
+            }
+          }
+          if (input.startContainer !== false && envService !== undefined && typeof envService.list === 'function') {
+            const owned = envService.list().find(env =>
+              env.provider !== 'host'
+              && env.provider !== 'ssh'
+              && env.owner?.kind === 'resident'
+              && env.owner.id === input.agentId)
+            if (owned !== undefined && (owned.state ?? owned.status) !== 'running' && typeof envService.startEnv === 'function') {
+              await envService.startEnv(owned.id)
+            }
+          }
+          return this.patch(actor, {
+            agentId: input.agentId,
+            sessionId: sessionId ?? null,
+          })
+        },
       })),
     ]
   }

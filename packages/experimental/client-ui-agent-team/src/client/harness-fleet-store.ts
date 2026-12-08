@@ -34,6 +34,9 @@ export type HarnessFleetCapabilityKey =
 /** Queue scheduling priority. */
 export type HarnessFleetPriority = 'urgent' | 'high' | 'normal' | 'low'
 
+/** High-level collaboration intent for Paradev/Paseo-style orchestration. */
+export type HarnessFleetCollaborationMode = 'auto' | 'compare' | 'advisor'
+
 /** Permission mode governing tool approvals for Fleet runs. */
 export type HarnessFleetPermissionMode = 'ask' | 'auto' | 'full'
 
@@ -69,13 +72,17 @@ export interface HarnessFleetWorkspaceOption {
   readonly id: string
   readonly label: string
   readonly cwd: string
+  readonly isGitRepo?: boolean | undefined
+  readonly defaultBranch?: string | undefined
 }
 
 /** Worktree accept/discard result for a single isolated-worktree run. */
 export interface HarnessFleetWorktreeActionResult {
   readonly runId: string
-  readonly action: 'accepted' | 'discarded'
+  readonly action: 'accepted' | 'discarded' | 'blocked'
   readonly mergedBranch?: string | undefined
+  readonly retainedBranch?: string | undefined
+  readonly blockedReason?: string | undefined
   readonly disposedWorktree?: string | undefined
   readonly diff?: HarnessFleetDiffSummary | undefined
 }
@@ -212,6 +219,9 @@ export interface HarnessFleetRunRecord {
   readonly permissionMode?: HarnessFleetPermissionMode | undefined
   readonly toolCalls?: readonly HarnessFleetToolCall[] | undefined
   readonly worktreeResolution?: 'accepted' | 'discarded' | undefined
+  readonly sessionId?: string | undefined
+  readonly mode?: HarnessFleetCollaborationMode | undefined
+  readonly workspaceLabel?: string | undefined
 }
 
 /** Multi-harness fan-out comparison group snapshot. */
@@ -256,6 +266,8 @@ export interface HarnessFleetDispatchInput {
   readonly isolateWorktree?: boolean | undefined
   readonly cwd?: string | undefined
   readonly permissionMode?: HarnessFleetPermissionMode | undefined
+  readonly mode?: HarnessFleetCollaborationMode | undefined
+  readonly readOnly?: boolean | undefined
 }
 
 /** Multi-harness fan-out dispatch parameters. */
@@ -267,6 +279,7 @@ export interface HarnessFleetFanOutInput {
   readonly isolateWorktree?: boolean | undefined
   readonly cwd?: string | undefined
   readonly permissionMode?: HarnessFleetPermissionMode | undefined
+  readonly mode?: HarnessFleetCollaborationMode | undefined
 }
 
 /** Winner merge receipt returned by `harnessFleet/acceptFanOutWinner`. */
@@ -287,7 +300,7 @@ type RemoteEnvelope<T> =
 export interface HarnessFleetRemoteClient {
   listHarnesses(signal?: AbortSignal): Promise<RemoteEnvelope<readonly HarnessFleetDescriptor[]>>
   probeHarnesses(
-    request: { readonly harnessId?: string | undefined },
+    request: { readonly harnessId?: string | undefined; readonly force?: boolean | undefined },
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<readonly HarnessFleetDescriptor[]>>
   registerCustomHarness(
@@ -751,14 +764,15 @@ export function createHarnessFleetController(
     }
   }
 
-  const probeHarnesses = async (harnessId?: string): Promise<void> => {
+  const probeHarnesses = async (harnessId?: string, force = true): Promise<void> => {
     const client = activeClient
     if (client === null) return
     store.set({ ...store.getSnapshot(), probing: true, error: null })
     try {
-      const harnesses = unwrapRemote(await client.probeHarnesses(
-        harnessId === undefined ? {} : { harnessId },
-      ))
+      const request = harnessId === undefined
+        ? (force ? { force: true } : {})
+        : { harnessId, ...(force ? { force: true } : {}) }
+      const harnesses = unwrapRemote(await client.probeHarnesses(request))
       store.set({
         ...store.getSnapshot(),
         probing: false,
@@ -957,7 +971,13 @@ export function createHarnessFleetController(
     store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
     try {
       const result = unwrapRemote(await client.acceptRunWorktree(runId))
-      store.set({ ...store.getSnapshot(), busyWorktreeRunId: null })
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        ...(result.action === 'blocked' && result.blockedReason !== undefined
+          ? { error: result.blockedReason }
+          : {}),
+      })
       await refresh()
       return result
     } catch (error: unknown) {

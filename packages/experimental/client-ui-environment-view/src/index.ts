@@ -5,6 +5,9 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view
  */
 
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -64,6 +67,105 @@ export interface EnvironmentViewOptions {
 
 /** Frames queued for a slow consumer before the desktop byte stream pauses. */
 const HIGH_WATER_FRAMES = 256
+const DEFAULT_HOST_SEARXNG_URL = 'http://127.0.0.1:8080'
+const SEARXNG_PROBE_TTL_MS = 15_000
+const SEARXNG_PROBE_TIMEOUT_MS = 250
+const SSH_CONFIG_CACHE_TTL_MS = 60_000
+
+interface DiscoveredSshConfigHost {
+  readonly alias: string
+  readonly hostName?: string | undefined
+}
+
+let sshConfigCache: { readonly hosts: readonly DiscoveredSshConfigHost[]; readonly at: number } | undefined
+let searxngCheckCache: { readonly url: string; readonly reachable: boolean; readonly at: number } | undefined
+
+function parseSshConfigHosts(raw: string): readonly DiscoveredSshConfigHost[] {
+  const results: DiscoveredSshConfigHost[] = []
+  const seen = new Set<string>()
+  let currentAliases: string[] = []
+  let currentHostName: string | undefined
+  const flush = (): void => {
+    for (const alias of currentAliases) {
+      if (seen.has(alias)) continue
+      seen.add(alias)
+      results.push({ alias, ...(currentHostName === undefined ? {} : { hostName: currentHostName }) })
+    }
+    currentAliases = []
+    currentHostName = undefined
+  }
+  for (const rawLine of raw.split(/\r?\n/u)) {
+    const line = rawLine.replace(/#.*$/u, '').trim()
+    if (line === '') continue
+    const match = /^([A-Za-z]+)(?:\s*=|\s+)(.+)$/u.exec(line)
+    if (match === null) continue
+    const key = match[1]?.toLowerCase()
+    const value = match[2]?.trim() ?? ''
+    if (key === 'host') {
+      flush()
+      currentAliases = value.split(/\s+/u).filter(token =>
+        token !== '' && !token.includes('*') && !token.includes('?') && !token.startsWith('!'))
+    } else if (key === 'hostname' && currentHostName === undefined && value !== '') {
+      currentHostName = value
+    }
+  }
+  flush()
+  return results
+}
+
+function discoverSshConfigHosts(): readonly DiscoveredSshConfigHost[] {
+  if (process.env['VITEST'] === 'true') return []
+  const now = Date.now()
+  if (sshConfigCache !== undefined && now - sshConfigCache.at < SSH_CONFIG_CACHE_TTL_MS) {
+    return sshConfigCache.hosts
+  }
+  try {
+    const content = readFileSync(join(homedir(), '.ssh', 'config'), 'utf8')
+    const hosts = parseSshConfigHosts(content)
+    sshConfigCache = { hosts, at: now }
+    return hosts
+  } catch (_missingOrUnreadable) {
+    // Missing or unreadable ~/.ssh/config is normal on hosts without SSH config.
+    sshConfigCache = { hosts: [], at: now }
+    return []
+  }
+}
+
+async function resolveSearxngConfig(isHostWorld: boolean, signal: AbortSignal): Promise<{
+  readonly startUrl?: string | undefined
+  readonly searchEngineOrigin: string
+}> {
+  const configured = process.env['ORSUS_SEARXNG_URL']?.trim()
+  const hostOrigin = configured !== undefined && configured !== '' ? configured : DEFAULT_HOST_SEARXNG_URL
+  const searchEngineOrigin = isHostWorld
+    ? hostOrigin
+    : hostOrigin.replace(/^(https?:\/\/)(?:127\.0\.0\.1|localhost)(?=[:/]|$)/iu, '$1host.docker.internal')
+  if ((configured === undefined || configured === '') && process.env['VITEST'] === 'true') {
+    return { searchEngineOrigin }
+  }
+  const now = Date.now()
+  if (searxngCheckCache !== undefined && searxngCheckCache.url === hostOrigin && now - searxngCheckCache.at < SEARXNG_PROBE_TTL_MS) {
+    return searxngCheckCache.reachable
+      ? { startUrl: searchEngineOrigin, searchEngineOrigin }
+      : { searchEngineOrigin }
+  }
+  const timerAbort = new AbortController()
+  const timer = setTimeout(() => { timerAbort.abort() }, SEARXNG_PROBE_TIMEOUT_MS)
+  try {
+    const res = await fetch(hostOrigin, { method: 'GET', signal: AbortSignal.any([signal, timerAbort.signal]) })
+    const reachable = res.status >= 200 && res.status < 500
+    searxngCheckCache = { url: hostOrigin, reachable, at: Date.now() }
+    return reachable
+      ? { startUrl: searchEngineOrigin, searchEngineOrigin }
+      : { searchEngineOrigin }
+  } catch (_unreachable) {
+    // SearXNG is not listening locally; use the interactive Start Page fallback.
+    searxngCheckCache = { url: hostOrigin, reachable: false, at: Date.now() }
+    return { searchEngineOrigin }
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** What a connected surface offers the input pump. */
 interface Surface {
@@ -339,9 +441,16 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const hasContainerProvider = providers.some(kind => kind === 'docker' || kind === 'apple-container')
     const hasContainerRecord = records.some(rec => rec.provider === 'docker' || rec.provider === 'apple-container')
     let dockerRunning = !degradedNoDocker && (hasContainerProvider || hasContainerRecord || binding?.data.isolation === 'container')
-    if (typeof envService.probeRuntimeAvailability === 'function') {
+    const cachedProbe = typeof envService.cachedRuntimeAvailability === 'function'
+      ? envService.cachedRuntimeAvailability.bind(envService)
+      : undefined
+    const liveProbe = typeof envService.probeRuntimeAvailability === 'function'
+      ? envService.probeRuntimeAvailability.bind(envService)
+      : undefined
+    const probeAvailability = cachedProbe ?? liveProbe
+    if (probeAvailability !== undefined) {
       try {
-        const probe = await envService.probeRuntimeAvailability(signal)
+        const probe = await probeAvailability(signal)
         dockerRunning = probe.isolatedAvailable && probe.runtimeStatus === 'ready'
       } catch (_probeErr) {
         // Probe errors fall back to the static provider availability check above.
@@ -453,6 +562,21 @@ export default class EnvironmentViewController extends TypertRemoteService {
       }
     }
 
+    // Auto-discover ~/.ssh/config hosts so users can 1-click connect without manual setup.
+    for (const hostEntry of discoverSshConfigHosts()) {
+      if (listedSshAliases.has(hostEntry.alias)) continue
+      listedSshAliases.add(hostEntry.alias)
+      targets.push({
+        id: `ssh:${hostEntry.alias}`,
+        kind: 'ssh',
+        label: hostEntry.alias,
+        provider: 'ssh',
+        active: false,
+        state: 'suspended',
+        health: 'degraded',
+      })
+    }
+
     const snapshots: ContainerSnapshotSummary[] = activeEnvId !== undefined && typeof envService.listSnapshots === 'function'
       ? envService.listSnapshots(activeEnvId).map(snap => ({
         id: snap.id,
@@ -495,15 +619,34 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
         if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
           && 'bindSessionToSsh' in rawSshProfiles && typeof rawSshProfiles.bindSessionToSsh === 'function') {
-          await (rawSshProfiles.bindSessionToSsh as (a: Agent, idOrAlias: string, sig?: AbortSignal) => Promise<unknown>)(
-            agent,
-            alias,
-            signal,
-          )
+          const bindFn = rawSshProfiles.bindSessionToSsh as (a: Agent, idOrAlias: string, sig?: AbortSignal) => Promise<unknown>
+          try {
+            await bindFn(agent, alias, signal)
+          } catch (bindError) {
+            // If the host came from auto-discovered ~/.ssh/config and wasn't imported yet, import once and retry.
+            if ('importSshConfig' in rawSshProfiles && typeof rawSshProfiles.importSshConfig === 'function') {
+              await (rawSshProfiles.importSshConfig as (opts: Record<string, unknown>, sig?: AbortSignal) => Promise<unknown>)({}, signal)
+              await bindFn(agent, alias, signal)
+            } else if (typeof bindings.bindSsh === 'function') {
+              await bindings.bindSsh(agent, alias, options)
+            } else {
+              throw bindError
+            }
+          }
         } else if (typeof bindings.bindSsh === 'function') {
           await bindings.bindSsh(agent, alias, options)
         }
-      } else if (targetId === 'container:own') {
+      } else if (targetId === 'container:auto') {
+        if (typeof bindings.rebind === 'function') {
+          const mode = current?.residentId !== undefined ? 'own' as const : 'project' as const
+          await bindings.rebind(
+            agent,
+            { mode, request: { profile: 'session', desktopProfile: 'gui' } },
+            options,
+            'command',
+          )
+        }
+      } else if (targetId === 'container:own' || targetId === 'container:new') {
         if (typeof bindings.rebind === 'function') {
           await bindings.rebind(
             agent,
@@ -554,18 +697,40 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<EnvironmentControlPlane> {
     signal.throwIfAborted()
-    const binding = this.ctx.environmentBindings.current(agent)
+    const bindings = this.ctx.environmentBindings
+    const binding = bindings.current(agent)
     if (binding === undefined || binding.data.isolation === 'same-world') {
       throw new RemoteError('environmentView/unsupported', 'Container actions require a bound container environment.', {})
     }
     const envId = binding.data.environmentId
     const actor = { kind: 'human' as const, id: 'environment-view' }
     const envService = this.ctx.environments
+    const rebindAgentLease = async (): Promise<EnvironmentBinding['data']['environmentId']> => {
+      if (typeof bindings.rebind !== 'function') return envId
+      const record = typeof envService.get === 'function' ? envService.get(envId) : undefined
+      const needsFreshProvision = record === undefined || record.state === 'destroyed' || record.state === 'failed'
+      const section = needsFreshProvision
+        ? { mode: 'own' as const, request: { profile: 'isolated' as const, desktopProfile: 'gui' as const } }
+        : binding.section
+      await bindings.rebind(
+        agent,
+        section,
+        {
+          source: binding.data.source,
+          residentId: binding.residentId,
+          owner: binding.data.owner,
+        },
+        'command',
+      )
+      return bindings.current(agent)?.data.environmentId ?? envId
+    }
     try {
       switch (action) {
-        case 'start':
-          await envService.ensureGui(envId, signal)
+        case 'start': {
+          const activeEnvId = await rebindAgentLease()
+          await envService.ensureGui(activeEnvId, signal)
           break
+        }
         case 'stop':
           if (typeof envService.suspend === 'function') await envService.suspend(envId, { force: true, signal })
           break
@@ -574,18 +739,23 @@ export default class EnvironmentViewController extends TypertRemoteService {
           if (typeof envService.snapshot === 'function') await envService.snapshot(envId, snapLabel, actor, signal)
           break
         }
-        case 'restore':
+        case 'restore': {
           if (snapshotId === null || snapshotId.trim() === '') {
             throw new RemoteError('environmentView/invalid-input', 'Select a snapshot before restoring.', {})
           }
           if (typeof envService.restore === 'function') {
             await envService.restore(envId, brandString<EnvironmentSnapshotId>(snapshotId), actor, signal)
           }
+          const activeEnvId = await rebindAgentLease()
+          await envService.ensureGui(activeEnvId, signal)
           break
-        case 'reset':
+        }
+        case 'reset': {
           if (typeof envService.suspend === 'function') await envService.suspend(envId, { force: true, signal })
-          await envService.ensureGui(envId, signal)
+          const activeEnvId = await rebindAgentLease()
+          await envService.ensureGui(activeEnvId, signal)
           break
+        }
       }
       return await this.controlPlane(agent, signal)
     } catch (error) {
@@ -932,7 +1102,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       mailbox.end()
     }
     try {
-      if (surface === 'browser') return await this.connectBrowser(agent, authority, mailbox, signal, cleanups, close)
+      if (surface === 'browser') return await this.connectBrowser(agent, binding, authority, mailbox, signal, cleanups, close)
       if (this.hostDesktopAllowed(binding, surface)) return await connectHostDesktop(this.ctx, agent, mailbox, signal, cleanups)
       return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
     } catch (error) {
@@ -944,17 +1114,24 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   private async connectBrowser(
-    agent: Agent, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal, cleanups: Array<() => void | Promise<void>>,
+    agent: Agent, binding: EnvironmentBinding, authority: HumanInput, mailbox: FrameMailbox, signal: AbortSignal,
+    cleanups: Array<() => void | Promise<void>>,
     close: (reason: 'unavailable' | 'ended' | 'failed') => void,
   ): Promise<Surface | undefined> {
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
-    const { endpoint, bearerSecret } = await browserEnvironment.open(agent, signal)
+    const isHostWorld = binding.data.isolation === 'same-world'
+    const [{ endpoint, bearerSecret }, searchConfig] = await Promise.all([
+      browserEnvironment.open(agent, signal),
+      resolveSearxngConfig(isHostWorld, signal),
+    ])
     const cdp = await CdpScreencast.open({
       endpoint, bearerSecret, quality: this.config.screencastQuality,
       maxWidth: this.config.screencastMaxWidth, maxHeight: this.config.screencastMaxHeight,
       requestTimeoutMs: this.config.cdpTimeoutMs, maxMessageBytes: this.config.cdpMaxMessageBytes,
       graceMs: this.config.stopGraceMs, clock: this.clock, ensureStandbyPage: true,
+      ...(searchConfig.startUrl === undefined ? {} : { startUrl: searchConfig.startUrl }),
+      searchEngineOrigin: searchConfig.searchEngineOrigin,
       sink: {
         frame: (data, width, height) => { mailbox.push({ type: 'frame', data, width, height }) },
         browserMeta: (meta) => { mailbox.push({ type: 'browser-meta', ...meta }) },

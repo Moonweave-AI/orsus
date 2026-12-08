@@ -21,7 +21,7 @@ const MAX_TARGET_ID_CHARS = 256
 /** All CDP modifier bits: Alt, Ctrl, Meta, Shift. */
 const MAX_MODIFIERS = 15
 const MAX_CLICKS = 3
-const BROWSER_NAV_ACTIONS: ReadonlySet<string> = new Set(['back', 'forward', 'reload'])
+const BROWSER_NAV_ACTIONS: ReadonlySet<string> = new Set(['back', 'forward', 'reload', 'new-tab'])
 
 const inRange = (value: number, limit: number): boolean => Number.isFinite(value) && Math.abs(value) <= limit
 

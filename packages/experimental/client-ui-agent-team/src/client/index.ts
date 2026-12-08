@@ -5,6 +5,7 @@ import { registerAgentTeamUi } from './mount.ts'
 
 export { consumeSwarmWaveFocus, inject, requestSwarmWaveFocus, SWARM_PANEL_ID, type SwarmWaveFocusRequest } from './mount.ts'
 export { SwarmComposerChip, type SwarmComposerChipInjected, type SwarmComposerChipProps } from './SwarmComposerChip.tsx'
+export { SwarmComposerTrack, type SwarmComposerTrackInjected, type SwarmComposerTrackProps } from './SwarmComposerTrack.tsx'
 export {
   DEFAULT_OBSERVATORY_UI_STATE,
   SwarmPage,
@@ -23,6 +24,7 @@ export {
   type HarnessFleetBudgetSummary,
   type HarnessFleetCapabilities,
   type HarnessFleetCapabilityKey,
+  type HarnessFleetCollaborationMode,
   type HarnessFleetController,
   type HarnessFleetCustomSpec,
   type HarnessFleetDescriptor,

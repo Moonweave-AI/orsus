@@ -32,6 +32,21 @@ function entryTargets(manifest: BootManifest): string {
   return JSON.stringify(manifest.modules.map(row => [row.id, row.rev, row.inject, row.external]))
 }
 
+/** Drain both Loader entries and non-entry child fibers created via `ctx.plugin`/`ctx.inject`. */
+async function awaitLoaderAndRegistry(loader: Loader): Promise<void> {
+  for (;;) {
+    await loader.await()
+    const pending: Promise<void>[] = []
+    for (const runtime of loader.ctx.registry.values()) {
+      for (const fiber of runtime.fibers) {
+        if (fiber.inertia !== undefined) pending.push(fiber.inertia)
+      }
+    }
+    if (pending.length === 0) return
+    await Promise.allSettled(pending)
+  }
+}
+
 /** Manages only entries created from the Host manifest; other Loader contributors retain ownership. */
 export class ClientEntries {
   /** Stable observable consumed by page diagnostics through the renderer's injected hook. */
@@ -94,9 +109,21 @@ export class ClientEntries {
       await Promise.all(this.desired.plugins.map(async ({ id }) => {
         await this.create(loader, id)
       }))
-      await loader.await()
+      await awaitLoaderAndRegistry(loader)
       for (const row of this.modules.manifest.modules) this.revisions.set(row.id, row.rev)
     })
+  }
+
+  /**
+   * Wait until all currently queued start, graph-sync, retry, and reload operations finish.
+   * @returns Resolves once the entry reconciliation queue reaches idle.
+   */
+  async whenIdle(): Promise<void> {
+    for (;;) {
+      const current = this.queue
+      await current
+      if (this.queue === current) return
+    }
   }
 
   /**
@@ -242,7 +269,7 @@ export class ClientEntries {
         failures.push({ id: row.id, message: String(error) })
       }
     }
-    await loader.await()
+    await awaitLoaderAndRegistry(loader)
     for (const [id, entry] of this.managed) {
       if (failures.some(failure => failure.id === id)) continue
       if (entry.fiber?.state === ACTIVE) continue

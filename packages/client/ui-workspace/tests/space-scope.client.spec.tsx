@@ -450,4 +450,55 @@ describe('Workspace Space Isolation (#16a)', () => {
     expect(filtered.ids).toEqual([sid('sess-active-real'), sid('sess-active-open-blank')])
     expect(isSessionAdmittedInSpace(sid('sess-deleted-space'), sessions, [wsActive], scope)).toBe(false)
   })
+
+  it('admits cold sessions under legacy default workspace paths and sibling worktree workspaces/<spaceId> for the primary Space', () => {
+    const spaceId = '216658e0-c827-4e30-9127-1fb19eb4bc84'
+    const wsActive = ws(
+      'ws-local',
+      `/repo/.worktrees/s2-integration/apps/desktop/.desktop-build/development/home/workspaces/${spaceId}`,
+      [],
+      '本地空间',
+    )
+    const sessions: SessionListState = {
+      ids: [
+        sid('sess-cantilune-default'),
+        sid('sess-home-default'),
+        sid('sess-sibling-worktree'),
+        sid('sess-other-space-worktree'),
+      ],
+      byId: {
+        [sid('sess-cantilune-default')]: summary('sess-cantilune-default', 500, {
+          displayTitle: '', title: '', blank: false, cwd: '/Users/me/Documents/cantilune/default-workspace',
+        }),
+        [sid('sess-home-default')]: summary('sess-home-default', 400, {
+          displayTitle: '', title: '', blank: false, cwd: '/repo/home/workspaces/default',
+        }),
+        [sid('sess-sibling-worktree')]: summary('sess-sibling-worktree', 300, {
+          displayTitle: '', title: '', blank: false, cwd: `/repo/apps/desktop/.desktop-build/development/home/workspaces/${spaceId}`,
+        }),
+        [sid('sess-other-space-worktree')]: summary('sess-other-space-worktree', 200, {
+          displayTitle: 'Other Space', title: 'Other Space', blank: false, cwd: '/repo/home/workspaces/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        }),
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    }
+    const primaryScope: WorkspaceSpaceScope = {
+      activeSpaceId: spaceId,
+      activeSpaceTitle: '本地空间',
+      primarySpaceId: spaceId,
+      allowedWorkspaceIds: new Set([wid('ws-local')]),
+      foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set(),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: wid('ws-local'),
+    }
+
+    const filtered = filterSessionsForSpace(sessions, [wsActive], primaryScope)
+    expect(filtered.ids).toEqual([
+      sid('sess-cantilune-default'),
+      sid('sess-home-default'),
+      sid('sess-sibling-worktree'),
+    ])
+  })
 })

@@ -1,6 +1,6 @@
 /** Current-profile plugin and bundle management over shared dsh plugin operations. */
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +12,7 @@ import z from '@moonweaveai/schemastery'
 import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 import { pluginEntryId, readPluginInventory } from '@moonweaveai/orsus-host-plugin-inventory'
 import {
-  readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, composeEntries,
+  readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, loadOptionalPatches, composeEntries,
   readProfilePatches, OPTIONAL_BUNDLES, bundlePatchPaths,
   evaluatePluginCompatibility, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, PROFILE_COMPATIBILITY_FILENAME,
@@ -267,6 +267,21 @@ export class PluginManager extends TypertRemoteService {
   private readonly abort = new AbortController()
   /** Installations by request id, from their call until it settles. */
   private readonly installs = new Map<PluginInstallRequestId, InstallControl>()
+  /** Stat-guarded cache of parsed installation manifest. */
+  private installationCache: { readonly stamp: string; readonly value: InstallationManifest } | undefined
+  /** Stat-guarded cache of each bundle's declared insert rows and override ids. */
+  private readonly bundlePatchCache = new Map<string, {
+    readonly stamp: string
+    readonly declared: readonly { readonly rowId: string; readonly moduleName: string }[]
+    readonly overrides: readonly string[]
+  }>()
+  /** Stat-guarded cache of each bundle's flattened entry rows. */
+  private readonly bundleAllRowsCache = new Map<string, {
+    readonly stamp: string
+    readonly rows: readonly EntryOptions[]
+  }>()
+  /** Stat-guarded cache of the profile's composed flattened rows for `listPlugins()`. */
+  private profileRowsCache: { readonly stamp: string; readonly rows: readonly EntryOptions[] } | undefined
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'pluginManager')
@@ -321,13 +336,22 @@ export class PluginManager extends TypertRemoteService {
    */
   @Remote
   async listPlugins(): Promise<PluginInfo[]> {
-    const rows = flatten(composeEntries([readProfilePatches('orsus', this.profile)]))
+    const rows = this.cachedProfileRows()
     const snapshot = await readPluginInventory(this.ctx)
+    const loaderById = new Map([...this.ctx.loader.entries()].map(row => [row.id, row]))
+    const rowsById = new Map<string, EntryOptions[]>()
+    for (const row of rows) {
+      if (typeof row.id !== 'string') continue
+      const bucket = rowsById.get(row.id)
+      if (bucket === undefined) rowsById.set(row.id, [row])
+      else bucket.push(row)
+    }
     return snapshot.entries.map((entry) => {
-      const actual = [...this.ctx.loader.entries()].find(row => row.id === entry.entryId)
+      const actual = loaderById.get(entry.entryId)
       const services = entry.fiberPhase === 'active' && actual?.fiber !== undefined
         ? { serviceAccess: Object.keys(actual.fiber.inject).sort() } : {}
-      const candidates = rows.filter(row => row.id === actual?.options.id)
+      const actualOptionId = actual?.options.id
+      const candidates = typeof actualOptionId === 'string' ? (rowsById.get(actualOptionId) ?? []) : []
       const candidate = candidates[0]
       if (protectedModules.has(entry.moduleName) || entry.entryId === this.ownerEntryId) {
         return { ...entry, ...services, readOnlyReason: 'management-required' as const }
@@ -352,9 +376,18 @@ export class PluginManager extends TypertRemoteService {
     const selected = bundleSelection(manifest)
     const recorded = manifest.dependencies ?? {}
     const dependencies = Object.keys(recorded)
-    const installation = JSON.parse(readFileSync(this.profile.installAnchor, 'utf8')) as InstallationManifest
+    const installation = this.cachedInstallationManifest()
     const catalog = new Map(OFFICIAL_ON_DEMAND_CATALOG.map(entry => [entry.packageName, entry]))
     const names = [...new Set([...selected, ...dependencies, ...Object.keys(installation.dependencies ?? {}), ...catalog.keys()])]
+    const live = new Map<string, { entryId: PluginEntryId; baseUrl: string | undefined }>()
+    for (const entry of this.ctx.loader.entries()) {
+      /* v8 ignore next -- the Loader gives every entry an id before it is listed */
+      if (typeof entry.options.id === 'string') live.set(entry.options.id, {
+        entryId: pluginEntryId(entry.id), baseUrl: entry.parent.tree.ctx.baseUrl,
+      })
+    }
+    const profileOverrideSet = new Set((loadOptionalPatches('orsus', this.profile.patchPath) ?? [])
+      .flatMap(item => item.insert === undefined && typeof item.id === 'string' ? [item.id] : []))
     const bundles: BundleInfo[] = []
     const runtimeVersion = getDshRuntimeVersion()
     for (const name of names) {
@@ -405,7 +438,7 @@ export class PluginManager extends TypertRemoteService {
           ...meta === undefined ? {} : { meta },
           ...sourceOf(info.name), enabled, installed, optional, removable: removable && readOnlyReason === undefined,
           ...(readOnlyReason === undefined ? {} : { readOnlyReason }),
-          ...this.declaredRows(name, info),
+          ...this.declaredRows(name, info, live, profileOverrideSet),
           ...declaredPermissions === undefined ? {} : { permissions: declaredPermissions },
           ...targetError === undefined ? {} : { error: targetError } })
       } catch (error) {
@@ -816,36 +849,53 @@ export class PluginManager extends TypertRemoteService {
   }
 
   /** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */
-  private declaredRows(name: string, info: ProfileManifest): Pick<BundleInfo, 'rows' | 'overrides' | 'profileOverrides'> {
+  private declaredRows(
+    name: string,
+    info: ProfileManifest,
+    live: ReadonlyMap<string, { entryId: PluginEntryId; baseUrl: string | undefined }>,
+    profileOverrideSet: ReadonlySet<string>,
+  ): Pick<BundleInfo, 'rows' | 'overrides' | 'profileOverrides'> {
     const bundle = (info.orsus ?? info.dsh)?.bundle
     /* v8 ignore next -- bundleManifest answers only manifests that declare a patch */
     if (bundle === undefined) return { rows: [], overrides: [], profileOverrides: [] }
     const dir = resolveBundleDir('orsus', name, this.profile.installAnchor, this.profile.dir)
-    const patches: PatchOptions[] = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('orsus', file))
-    // One entry per row id: the Loader keeps a single entry for an id, whichever layer declared it last.
-    const live = new Map<string, { entryId: PluginEntryId; baseUrl: string | undefined }>()
-    for (const entry of this.ctx.loader.entries()) {
-      /* v8 ignore next -- the Loader gives every entry an id before it is listed */
-      if (typeof entry.options.id === 'string') live.set(entry.options.id, {
-        entryId: pluginEntryId(entry.id), baseUrl: entry.parent.tree.ctx.baseUrl,
-      })
+    const patchPaths = bundlePatchPaths(dir, bundle)
+    const cacheKey = `${dir}\0${patchPaths.join('\0')}`
+    const stamp = this.filesStamp(patchPaths)
+    let cached = this.bundlePatchCache.get(cacheKey)
+    if (cached === undefined || cached.stamp !== stamp) {
+      const patches: PatchOptions[] = patchPaths.flatMap(file => loadOverlayPatches('orsus', file))
+      const declared: { readonly rowId: string; readonly moduleName: string }[] = []
+      for (const row of flatten(composeEntries([patches.filter(item => item.insert !== undefined)]))) {
+        // Group rows are containers without a plugin inventory entry; their children carry the switches.
+        if (typeof row.id !== 'string' || typeof row.name !== 'string' || row.group === true) continue
+        declared.push({ rowId: row.id, moduleName: row.name })
+      }
+      const declaredSet = new Set(declared.map(row => row.rowId))
+      const overrides = [...new Set(patches.flatMap(item =>
+        item.insert === undefined && typeof item.id === 'string' && !declaredSet.has(item.id) ? [item.id] : []))]
+      cached = { stamp, declared, overrides }
+      this.bundlePatchCache.set(cacheKey, cached)
     }
-    const rows: BundleRowInfo[] = []
     const packages = this.ctx.get('pluginPackages')
-    for (const row of flatten(composeEntries([patches.filter(item => item.insert !== undefined)]))) {
-      // Group rows are containers without a plugin inventory entry; their children carry the switches.
-      if (typeof row.id !== 'string' || typeof row.name !== 'string' || row.group === true) continue
-      const active = live.get(row.id)
+    const baseFallback = pathToFileURL(join(dir, 'package.json')).href
+    const rows: BundleRowInfo[] = cached.declared.map(({ rowId, moduleName }) => {
+      const active = live.get(rowId)
       const entryId = active?.entryId
-      const base = active?.baseUrl ?? pathToFileURL(join(dir, 'package.json')).href
-      const meta = packages?.metaOf(row.name, base)
-      rows.push({ rowId: row.id, moduleName: row.name,
-        ...entryId === undefined ? {} : { entryId }, ...meta === undefined ? {} : { meta } })
+      const base = active?.baseUrl ?? baseFallback
+      const meta = packages?.metaOf(moduleName, base)
+      return {
+        rowId,
+        moduleName,
+        ...entryId === undefined ? {} : { entryId },
+        ...meta === undefined ? {} : { meta },
+      }
+    })
+    return {
+      rows,
+      overrides: [...cached.overrides],
+      profileOverrides: cached.declared.map(row => row.rowId).filter(id => profileOverrideSet.has(id)),
     }
-    const declared = new Set(rows.map(row => row.rowId))
-    const overrides = [...new Set(patches.flatMap(item =>
-      item.insert === undefined && typeof item.id === 'string' && !declared.has(item.id) ? [item.id] : []))]
-    return { rows, overrides, profileOverrides: profilePatchRowIds(this.profile, rows.map(row => row.rowId)) }
   }
 
   /** Run one pnpm command in the profile, streaming its output as install-log chunks. */
@@ -962,7 +1012,66 @@ export class PluginManager extends TypertRemoteService {
     const bundle = (info?.orsus ?? info?.dsh)?.bundle
     if (bundle === undefined) return []
     const dir = resolveBundleDir('orsus', name, this.profile.installAnchor, this.profile.dir)
-    return flatten(composeEntries([bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('orsus', file))]))
+    const patchPaths = bundlePatchPaths(dir, bundle)
+    const cacheKey = `${dir}\0${patchPaths.join('\0')}`
+    const stamp = this.filesStamp(patchPaths)
+    const cached = this.bundleAllRowsCache.get(cacheKey)
+    if (cached !== undefined && cached.stamp === stamp) return [...cached.rows]
+    const rows = flatten(composeEntries([patchPaths.flatMap(file => loadOverlayPatches('orsus', file))]))
+    this.bundleAllRowsCache.set(cacheKey, { stamp, rows })
+    return [...rows]
+  }
+
+  private fileStamp(path: string): string {
+    try {
+      const info = statSync(path, { bigint: true })
+      return `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      return `err:${(error as NodeJS.ErrnoException).code ?? 'unknown'}`
+    }
+  }
+
+  private filesStamp(paths: readonly string[]): string {
+    return paths.map(path => `${path}=${this.fileStamp(path)}`).join('\0')
+  }
+
+  private cachedInstallationManifest(): InstallationManifest {
+    const stamp = this.fileStamp(this.profile.installAnchor)
+    if (this.installationCache !== undefined && this.installationCache.stamp === stamp) {
+      return this.installationCache.value
+    }
+    const value = JSON.parse(readFileSync(this.profile.installAnchor, 'utf8')) as InstallationManifest
+    this.installationCache = { stamp, value }
+    return value
+  }
+
+  private cachedProfileRows(): readonly EntryOptions[] {
+    const manifest = readProfileManifest('orsus', this.profile.dir)
+    const selected = bundleSelection(manifest)
+    const trackedPaths: string[] = [
+      join(this.profile.dir, 'package.json'),
+      this.profile.patchPath,
+    ]
+    for (const name of selected) {
+      try {
+        const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+        const bundle = (info?.orsus ?? info?.dsh)?.bundle
+        if (bundle === undefined) continue
+        const dir = resolveBundleDir('orsus', name, this.profile.installAnchor, this.profile.dir)
+        trackedPaths.push(join(dir, 'package.json'), ...bundlePatchPaths(dir, bundle))
+      } catch (_bundleLookupErr) {
+        // Fall back to uncached composition when a selected bundle path is invalid.
+        return flatten(composeEntries([readProfilePatches('orsus', this.profile)]))
+      }
+    }
+    const stamp = this.filesStamp(trackedPaths)
+    if (this.profileRowsCache !== undefined && this.profileRowsCache.stamp === stamp) {
+      return this.profileRowsCache.rows
+    }
+    const rows = flatten(composeEntries([readProfilePatches('orsus', this.profile)]))
+    this.profileRowsCache = { stamp, rows }
+    return rows
   }
 
   private protectsManager(name: string): boolean {

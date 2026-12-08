@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -658,5 +659,168 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(await pauseCtrl.resume()).toBe(true)
     pauseCtrl.resumeIfPaused()
     child.kill('SIGTERM')
+  })
+
+  it('deduplicates concurrent probes with single-flight caching and a 60s TTL', async () => {
+    let clockMs = 1_700_000_000_000
+    let versionProbeCalls = 0
+    const gate = Promise.withResolvers<undefined>()
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+
+    await ctx.plugin(HarnessRegistry, {
+      probeCacheTtlMs: 60_000,
+      probeDeps: {
+        resolveBinary: (cmd: string) => Promise.resolve(cmd === 'claude' ? '/usr/local/bin/claude' : undefined),
+        execCommand: async (cmd: string, args: readonly string[]) => {
+          if (cmd === '/usr/local/bin/claude' && args.includes('--version')) {
+            versionProbeCalls += 1
+            await gate.promise
+            return { exitCode: 0, stdout: 'claude 2.2.0', stderr: '' }
+          }
+          return { exitCode: 0, stdout: 'Authenticated', stderr: '' }
+        },
+        env: { ANTHROPIC_API_KEY: 'test-key' },
+        fileExists: () => false,
+        now: () => clockMs,
+      },
+    })
+
+    // Launch two concurrent probeAll calls: single-flight deduplicates them into one subprocess call.
+    const p1 = ctx.harnessRegistry.probeAll()
+    const p2 = ctx.harnessRegistry.probeAll()
+    gate.resolve(undefined)
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(versionProbeCalls).toBe(1)
+    expect(r1.find(h => h.id === 'claude-code')?.version).toBe('2.2.0')
+    expect(r2.find(h => h.id === 'claude-code')?.version).toBe('2.2.0')
+
+    // Within 60s TTL, repeated probeAll and probeHarness return immediately from cache.
+    clockMs += 30_000
+    await ctx.harnessRegistry.probeAll()
+    await ctx.harnessRegistry.probeHarness('claude-code')
+    expect(versionProbeCalls).toBe(1)
+
+    // Explicit force bypasses TTL cache.
+    await ctx.harnessRegistry.probeHarness('claude-code', undefined, { force: true })
+    expect(versionProbeCalls).toBe(2)
+
+    // Advancing past 60s expires TTL and re-probes.
+    clockMs += 65_000
+    await ctx.harnessRegistry.probeAll()
+    expect(versionProbeCalls).toBe(3)
+  })
+
+  it('resolves real workspaces with Git metadata, places worktrees under $ORSUS_HOME/worktrees, survives non-Git folders, blocks dirty merges, and persists runs across restarts', async () => {
+    const baseDir = mkdtempSync(join(tmpdir(), 'orsus-fleet-e2e-'))
+    onTestFinished(() => { rmSync(baseDir, { recursive: true, force: true }) })
+    const orsusHome = join(baseDir, 'orsus-home')
+    const gitRepo = join(baseDir, 'my-project')
+    const nonGitDir = join(baseDir, 'plain-notes')
+    const uglyInternalDir = join(baseDir, '.desktop-build', 'development', 'home', 'workspaces', 'default')
+    mkdirSync(gitRepo, { recursive: true })
+    mkdirSync(nonGitDir, { recursive: true })
+    mkdirSync(uglyInternalDir, { recursive: true })
+
+    // Initialize a real temporary Git repository with one commit.
+    execFileSync('git', ['init', '-b', 'main'], { cwd: gitRepo, stdio: 'ignore' })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: gitRepo, stdio: 'ignore' })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: gitRepo, stdio: 'ignore' })
+    writeFileSync(join(gitRepo, 'README.md'), 'hello\n', 'utf8')
+    execFileSync('git', ['add', 'README.md'], { cwd: gitRepo, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: gitRepo, stdio: 'ignore' })
+
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    ctx.provide('workspaceRegistry' as never, {
+      list: () => [
+        { id: 'ws-proj', title: 'My Project', path: gitRepo },
+        { id: 'ws-notes', title: 'Plain Notes', path: nonGitDir },
+        { id: 'ws-internal', title: 'default', path: uglyInternalDir },
+      ],
+    } as never)
+
+    await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctx.harnessRegistry.probeAll()
+
+    // Register an adapter that writes a file inside its assigned cwd and returns a durable sessionId.
+    ctx.harnessRegistry.registerAdapter({
+      harnessId: 'orsus',
+      start(request) {
+        writeFileSync(join(request.cwd, 'generated.txt'), 'from harness\n', 'utf8')
+        return Promise.resolve({
+          sessionId: `durable-ses-${request.runId}`,
+          result: Promise.resolve({
+            output: `ran in ${request.cwd}`,
+            stopReason: 'completed',
+          }),
+          interrupt() {},
+          dispose: () => Promise.resolve(),
+        })
+      },
+    })
+
+    await ctx.plugin(HarnessScheduler, {
+      orsusHome,
+      defaultCwd: uglyInternalDir,
+    })
+
+    // 1. Real workspaces have clean human labels + Git repo metadata (ugly internal default omitted when real workspaces exist).
+    const snap = ctx.harnessScheduler.getSnapshot()
+    expect(snap.workspaces?.map(w => ({ label: w.label, isGitRepo: w.isGitRepo, defaultBranch: w.defaultBranch }))).toEqual([
+      { label: 'My Project', isGitRepo: true, defaultBranch: 'main' },
+      { label: 'Plain Notes', isGitRepo: false, defaultBranch: undefined },
+    ])
+
+    // 2. Non-Git folder with isolateWorktree: true NEVER crashes with git rev-parse 128!
+    const nonGitRun = ctx.harnessScheduler.dispatch({
+      prompt: 'Summarize notes',
+      preferredHarness: 'orsus',
+      cwd: nonGitDir,
+      isolateWorktree: true,
+    })
+    const settledNonGit = await ctx.harnessScheduler.waitForRun(nonGitRun.runId)
+    expect(settledNonGit.status).toBe('completed')
+    expect(settledNonGit.worktreePath).toBeUndefined()
+    expect(settledNonGit.sessionId).toBe(`durable-ses-${nonGitRun.runId}`)
+
+    // 3. Uninstalled/missing harness ('antigravity') is guarded and automatically routed to a healthy engine.
+    const guardedRun = ctx.harnessScheduler.dispatch({
+      prompt: 'Write helper',
+      preferredHarness: 'antigravity',
+      cwd: gitRepo,
+      isolateWorktree: true,
+    })
+    const settledGit = await ctx.harnessScheduler.waitForRun(guardedRun.runId)
+    expect(settledGit.status).toBe('completed')
+    expect(settledGit.harnessId).not.toBe('antigravity')
+    expect(settledGit.failoverFrom).toBe('antigravity')
+    expect(settledGit.worktreePath).toBeDefined()
+    expect(settledGit.worktreePath?.startsWith(join(orsusHome, 'worktrees'))).toBe(true)
+
+    // 4. Dirty source checkout safely blocks blind git merge and preserves worktree branch.
+    writeFileSync(join(gitRepo, 'README.md'), 'dirty uncommitted edit\n', 'utf8')
+    const blocked = await ctx.harnessScheduler.acceptRunWorktree(settledGit.runId)
+    expect(blocked.action).toBe('blocked')
+    expect(blocked.retainedBranch).toBe(settledGit.worktreeBranch)
+    expect(blocked.blockedReason).toContain('README.md')
+    expect(existsSync(settledGit.worktreePath ?? '')).toBe(true)
+
+    // Clean the source checkout -> merge succeeds cleanly!
+    writeFileSync(join(gitRepo, 'README.md'), 'hello\n', 'utf8')
+    const accepted = await ctx.harnessScheduler.acceptRunWorktree(settledGit.runId)
+    expect(accepted.action).toBe('accepted')
+    expect(readFileSync(join(gitRepo, 'generated.txt'), 'utf8')).toBe('from harness\n')
+
+    // 5. Persisted runs survive restart into a brand-new HarnessScheduler instance.
+    const runsFile = join(orsusHome, 'worktrees', 'runs.json')
+    expect(existsSync(runsFile)).toBe(true)
+    const ctxRestarted = new Context()
+    onTestFinished(() => ctxRestarted.fiber.dispose())
+    await ctxRestarted.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctxRestarted.plugin(HarnessScheduler, { orsusHome, defaultCwd: gitRepo })
+    const restored = ctxRestarted.harnessScheduler.listRuns()
+    expect(restored.some(r => r.runId === settledGit.runId && r.worktreeResolution === 'accepted')).toBe(true)
+    expect(restored.some(r => r.runId === settledNonGit.runId && r.sessionId === `durable-ses-${nonGitRun.runId}`)).toBe(true)
   })
 })

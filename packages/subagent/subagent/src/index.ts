@@ -100,6 +100,7 @@ export type {
   HarnessExecutionRequest,
   HarnessProbeCommandResult,
   HarnessProbeDeps,
+  HarnessProbeOptions,
   HarnessRegistryConfig,
 } from './harness-registry.ts'
 export { HarnessScheduler } from './harness-scheduler.ts'

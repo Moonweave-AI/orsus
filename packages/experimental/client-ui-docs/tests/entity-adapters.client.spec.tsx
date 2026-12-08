@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 /** Polymorphic Tier 1/2/3 entity adapter coverage for Docs (`doc`, `db`, `db-row`) and Rich zero prop-drilling. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { EntityRegistryService } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import { EntitySurfaceContext, type EntitySurfaceHost } from '@moonweaveai/orsus-client-ui-primitives'
+import { DocPeekBody } from '../src/client/entity-adapters.tsx'
 import { apply, inject, PANEL_ID } from '../src/client/index.ts'
+import { en as docsEn, type DocsKey } from '../src/client/locales.ts'
 import { RichParagraph } from '../src/client/Rich.tsx'
 import { DOCS_PANEL } from '../src/client/Topbar.tsx'
 import type { DocEntity } from '../src/client/types.ts'
@@ -242,6 +244,102 @@ describe('Docs entity adapters', () => {
     expect(docChip).toBeTruthy()
     expect(docChip?.getAttribute('data-interactive')).toBe('false')
 
+    await handle.dispose()
+  })
+
+  it('hydrates full body in DocPeekBody via store.read, renders rich Markdown, and resolves owner sentinel to real owner name', async () => {
+    const longMarkdown = [
+      '# Architecture Overview',
+      '',
+      '- First milestone with **bold detail**',
+      '- Second milestone tracking [CAN-77](orsus://task/CAN-77)',
+      '',
+      '```ts',
+      'export const answer = 42',
+      '```',
+      '',
+      'A'.repeat(240),
+    ].join('\n')
+
+    const { body: _omitted, ...listDoc } = doc('hydrate-1', {
+      title: 'Seeded Architecture',
+      by: 'owner',
+    })
+    const fake = fakeStore([listDoc])
+    const readSpy = vi.fn(async (_kind: string, id: string) => ({
+      ok: true as const,
+      value: { ...listDoc, id, body: longMarkdown },
+    }))
+    const storeWithRead = {
+      ...fake.store,
+      read: readSpy,
+    }
+    const people = [{ id: 'p-chika', name: 'Chika Komari', kind: 'human' as const, self: true }]
+    const peopleSource = {
+      getSnapshot: () => people,
+      subscribe: () => () => undefined,
+    }
+    const openFullPage = vi.fn()
+    const t = (key: DocsKey, params?: Readonly<Record<string, string | number>>): string =>
+      docsEn[key].replace(/\{(\w+)\}/g, (_m, k: string) => String(params?.[k] ?? ''))
+    const host: EntitySurfaceHost = {
+      renderChip: props => <button type="button" data-chip={`${props.kind}:${props.id}`}>{props.label ?? props.id}</button>,
+      renderEmbed: () => null,
+      open: vi.fn(),
+    }
+
+    const { container } = render(
+      <EntitySurfaceContext.Provider value={host}>
+        <DocPeekBody
+          id={'hydrate-1' as never}
+          store={storeWithRead as never}
+          peopleSource={peopleSource}
+          t={t}
+          openFullPage={openFullPage}
+        />
+      </EntitySurfaceContext.Provider>,
+    )
+
+    await waitFor(() => { expect(readSpy).toHaveBeenCalledWith('doc', 'hydrate-1') })
+    await waitFor(() => { expect(container.textContent).toContain('Architecture Overview') })
+    // Full body rendered without 180-char truncation and without raw "owner" sentinel
+    expect(container.textContent).toContain('export const answer = 42')
+    expect(container.textContent).toContain('A'.repeat(240))
+    expect(container.textContent).toContain('Chika Komari')
+    expect(container.textContent).not.toContain('owner')
+    expect(container.querySelector('[data-chip="task:CAN-77"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: docsEn['peek.openInSpace'] }))
+    expect(openFullPage).toHaveBeenCalledWith('hydrate-1')
+  })
+
+  it('uses list-projected doc.excerpt on hover cards and inline embeds when body is omitted from list queries', async () => {
+    const { body: _omitted, ...listDoc } = doc('list-excerpt', {
+      title: 'Agent Harness Digest',
+      excerpt: 'Overview of runtime persistence, multi-agent handoff, and MCP boundaries.',
+    })
+    const { registry, handle } = await mountWithEntities([listDoc])
+    const snap = registry.readSnapshot({ kind: 'doc', id: 'list-excerpt' })
+    expect(snap.excerpt).toContain('Overview of runtime persistence')
+
+    const adapter = registry.getAdapter('doc')!
+    const { container } = render(adapter.renderEmbed!({
+      ref: { kind: 'doc', id: 'list-excerpt' },
+      snapshot: snap,
+      open: vi.fn(),
+    }))
+    expect(container.textContent).toContain('Overview of runtime persistence')
+    expect(container.textContent).not.toContain(docsEn['embed.emptyDoc'])
+    cleanup()
+
+    const hoverRender = render(adapter.renderHover!({
+      ref: { kind: 'doc', id: 'list-excerpt' },
+      snapshot: snap,
+      open: vi.fn(),
+    }))
+    expect(hoverRender.container.textContent).toContain('Overview of runtime persistence')
+    expect(hoverRender.container.textContent).not.toContain(docsEn['embed.emptyDoc'])
+    cleanup()
     await handle.dispose()
   })
 })

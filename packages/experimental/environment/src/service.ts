@@ -145,6 +145,7 @@ const DEFAULT_VNC_PORT = 5900
 const DEFAULT_NOVNC_PORT = 6080
 const DEFAULT_CDP_PORT = 9222
 const MAX_ACTION_OUTPUT_BYTES = 1_048_576
+const DEFAULT_RUNTIME_PROBE_TTL_MS = 60_000
 
 /** A snapshot that passed the restore pre-checks, with the provider operation bound to its provider. */
 interface RestorableSnapshot {
@@ -408,6 +409,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly meter: EnvironmentMeter | undefined
   private readonly sweeper: DestroySweeper
   private readonly orphanedEphemeral = new Set<EnvironmentId>()
+  private runtimeProbeCache: { readonly report: RuntimeAvailabilityReport; readonly cachedAt: number } | undefined
+  private runtimeProbeInFlight: Promise<RuntimeAvailabilityReport> | undefined
   private disposed = false
   private disposal: Promise<void> | undefined
 
@@ -535,7 +538,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   registerDefaultImageSource(source: EnvironmentDefaultImageSource): () => void {
     this.assertOpen()
     this.defaultImageSources.add(source)
-    return () => { this.defaultImageSources.delete(source) }
+    this.invalidateRuntimeProbeCache()
+    return () => {
+      this.defaultImageSources.delete(source)
+      this.invalidateRuntimeProbeCache()
+    }
   }
 
   private resolveDefaultImage(profile: EnvironmentDesktopProfile = 'gui'): ImageRef | undefined {
@@ -580,9 +587,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
     this.providers.set(provider.kind, provider)
     this.reapOrphans(provider.kind)
+    this.invalidateRuntimeProbeCache()
     return () => {
       if (this.providers.get(provider.kind) === provider) {
         this.providers.delete(provider.kind)
+        this.invalidateRuntimeProbeCache()
       }
     }
   }
@@ -621,8 +630,17 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     let selected: { provider: EnvironmentProvider; probe: ProbeResult } | undefined
     let postureSkipped: EgressPosture | undefined
 
+    const hasHostFallback = request.provider === undefined && candidates.includes('host')
+    const fallbackDefaultImage = request.desktopProfile !== undefined
+      ? this.resolveDefaultImage(request.desktopProfile)
+      : this.config.defaultImage ?? this.resolveDefaultImage('gui')
+
     for (const kind of candidates) {
       if (signal?.aborted) throw abortErrorOf(signal)
+      if (kind === 'ssh' && request.provider === undefined && !(request.image?.startsWith('ssh/') === true)) {
+        probeResults.push({ kind, available: false, reason: 'ssh requires an explicit ssh target image' })
+        continue
+      }
       const provider = this.providers.get(kind)
       if (provider === undefined) {
         probeResults.push({ kind, available: false, reason: 'provider not registered' })
@@ -639,6 +657,32 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       try {
         const result = await provider.probe(signal)
         if (result.available) {
+          if (hasHostFallback && kind !== 'host' && kind !== 'ssh') {
+            const candidateImage = request.image !== undefined ? parseImageRef(request.image, kind) : fallbackDefaultImage
+            if (candidateImage === undefined) {
+              probeResults.push({
+                kind,
+                available: false,
+                isolation: result.isolation,
+                ...(result.runtime === undefined ? {} : { runtime: result.runtime }),
+                reason: 'no default container image configured',
+              })
+              continue
+            }
+            if (typeof provider.hasImage === 'function') {
+              const present = await provider.hasImage(candidateImage, signal).catch(() => false)
+              if (!present) {
+                probeResults.push({
+                  kind,
+                  available: false,
+                  isolation: result.isolation,
+                  ...(result.runtime === undefined ? {} : { runtime: result.runtime }),
+                  reason: `container image '${candidateImage}' is not available locally`,
+                })
+                continue
+              }
+            }
+          }
           selected = { provider, probe: result }
           break
         }
@@ -1700,15 +1744,66 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return await provider.stats(current.providerInstanceId, signal)
   }
 
-  probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport> {
+  peekRuntimeAvailability(): RuntimeAvailabilityReport | undefined {
+    return this.runtimeProbeCache?.report
+  }
+
+  async cachedRuntimeAvailability(
+    signal?: AbortSignal,
+    options: { readonly maxAgeMs?: number | undefined } = {},
+  ): Promise<RuntimeAvailabilityReport> {
     this.assertOpen()
-    return probeDynamicRuntimeAvailability({
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const maxAgeMs = options.maxAgeMs ?? DEFAULT_RUNTIME_PROBE_TTL_MS
+    const cached = this.runtimeProbeCache
+    const now = this.clock.now().getTime()
+    if (cached !== undefined) {
+      if (now - cached.cachedAt >= maxAgeMs && this.runtimeProbeInFlight === undefined) {
+        void this.refreshRuntimeProbe().catch(() => undefined)
+      }
+      return cached.report
+    }
+    return await waitUnlessAborted(this.refreshRuntimeProbe(), signal)
+  }
+
+  async probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport> {
+    this.assertOpen()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const report = await probeDynamicRuntimeAvailability({
       isolatedProviders: this.config.providers,
       providers: this.providers,
       defaultImage: this.config.defaultImage ?? this.resolveDefaultImage('gui'),
       now: this.clock.now().getTime(),
       hostDeps: this.runtimeProbeDeps,
     }, signal)
+    if (!this.disposed) {
+      this.runtimeProbeCache = { report, cachedAt: this.clock.now().getTime() }
+    }
+    return report
+  }
+
+  private invalidateRuntimeProbeCache(): void {
+    this.runtimeProbeCache = undefined
+  }
+
+  private refreshRuntimeProbe(): Promise<RuntimeAvailabilityReport> {
+    if (this.runtimeProbeInFlight !== undefined) return this.runtimeProbeInFlight
+    const task = probeDynamicRuntimeAvailability({
+      isolatedProviders: this.config.providers,
+      providers: this.providers,
+      defaultImage: this.config.defaultImage ?? this.resolveDefaultImage('gui'),
+      now: this.clock.now().getTime(),
+      hostDeps: this.runtimeProbeDeps,
+    }).then((report) => {
+      if (!this.disposed) {
+        this.runtimeProbeCache = { report, cachedAt: this.clock.now().getTime() }
+      }
+      return report
+    }).finally(() => {
+      if (this.runtimeProbeInFlight === task) this.runtimeProbeInFlight = undefined
+    })
+    this.runtimeProbeInFlight = task
+    return task
   }
 
   async createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult> {

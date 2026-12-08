@@ -988,3 +988,57 @@ it('does not overwrite the global Host default when selectModel runs on a Reside
   })
   await ctx.fiber.dispose()
 })
+
+it('defaults blank sessions and modelCatalog to the first authenticated configured model when static orsus-official is unavailable', async () => {
+  const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SystemPrompt, { personaPrefix: '' })
+  await ctx.plugin(LlmRuntime)
+  await ctx.plugin(AgentRegistry)
+  // Static official provider fails because user is not signed in to official account,
+  // while user-configured OpenAI and DeepSeek providers are authenticated and routable.
+  ctx.llm.registerAdapter(['orsus-official'], new CatalogAdapter('Orsus Official', new Error('authentication required')))
+  ctx.llm.registerAdapter(['openai'], new CatalogAdapter('OpenAI', [
+    { provider: 'openai', id: 'gpt-4o', name: 'GPT-4o' },
+    { provider: 'openai', id: 'gpt-4.1', name: 'GPT-4.1' },
+  ], REASONING))
+  ctx.llm.registerAdapter(['deepseek'], new CatalogAdapter('DeepSeek', [
+    { provider: 'deepseek', id: 'deepseek-chat', name: 'DeepSeek Chat' },
+  ]))
+  const createSpy = vi.spyOn(ctx.agents, 'create').mockImplementation(async (options) => {
+    const session = ctx.sessions.create(options.sessionId, options.meta === undefined ? undefined : { meta: options.meta })
+    const agent = {
+      id: session.id,
+      session,
+      status: 'idle',
+      ctx,
+      inbox: { nextTurn: [], nextStep: [] },
+    } as never
+    await ctx.agents.register(agent)
+    return { agent, dispose: () => Promise.resolve() }
+  })
+  const remote = createSessionTestRemote(ctx, {
+    defaultModelSelection: () => ({ provider: 'orsus-official', model: 'deepseek-chat' }),
+    cwd: '/tmp',
+  })
+  try {
+    const catalog = expectValue(await remote.modelCatalog())
+    expect(catalog.default).toEqual({
+      provider: 'openai',
+      model: 'gpt-4o',
+      reasoningEffort: 'high',
+    })
+    expect(catalog.routableProviders).toEqual(['openai', 'deepseek'])
+
+    const created = expectValue(await remote.create(request({})))
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: created.sessionId,
+      agentOptions: { provider: 'openai', model: 'gpt-4o' },
+    }))
+    const liveSession = ctx.sessions.get(created.sessionId)
+    expect(liveSession?.seq).toBe(0)
+  } finally {
+    createSpy.mockRestore()
+    await ctx.fiber.dispose()
+  }
+})

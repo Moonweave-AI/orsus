@@ -10,6 +10,8 @@ import { ResidentThreads } from '../src/threads.ts'
 import { extractHarnessDirective, resolveResidentHarnessId } from '../src/types.ts'
 import { approval, provisionRequest } from './harness.ts'
 import { bootHost, makeDisk } from './threads-fixtures.ts'
+import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { TopicKey } from '../src/types.ts'
 
 describe('resident harness binding & directive resolution', () => {
   it('extracts leading [orsus:harness=<id>] directive and prefers explicit charter harnessId', () => {
@@ -99,6 +101,86 @@ describe('resident harness binding & directive resolution', () => {
 
     // Native Orsus resident returns undefined (handled natively by AgentLoop)
     expect(await threads.delegateExternalHarnessTurn(nativeResident.id, 'Hello')).toBeUndefined()
+  })
+
+  it('executes live Resident turns through delegateExternalHarnessTurn when external harness is ready and falls back to Orsus Native when missing', async () => {
+    const disk = await makeDisk()
+    const dispatch = vi.fn().mockReturnValue({ runId: 'hrun-live-1' })
+    const waitForRun = vi.fn().mockResolvedValue({
+      runId: 'hrun-live-1',
+      harnessId: 'codex',
+      status: 'completed',
+      output: 'Live Codex response recorded durably',
+    })
+    let codexReady = true
+    const host = await bootHost(disk, {
+      script: [textResponse('Native fallback response')],
+      setup: async (ctx) => {
+        ctx.provide('harnessScheduler' as never, { dispatch, waitForRun } as never)
+        ctx.provide('harnessRegistry' as never, {
+          getHarness: (id: string) => id === 'codex'
+            ? { installed: codexReady, health: codexReady ? 'ready' : 'missing' }
+            : undefined,
+          getAdapter: () => undefined,
+        } as never)
+      },
+    })
+
+    const req = provisionRequest('Live Codex Resident')
+    const resident = await host.ctx.residents.provision({
+      ...req,
+      charter: {
+        ...req.charter,
+        capabilities: {
+          model: 'mock',
+          skills: [],
+          mcpServers: [],
+          plugins: [],
+          systemPrompt: '[orsus:harness=codex]\nAudit code thoroughly.',
+        },
+      },
+    }, approval)
+
+    const agent = await host.ctx.residents.openThread(resident.id, TopicKey('main'))
+
+    // 1. Codex is ready -> live turn delegates via harnessScheduler and records user + assistant messages durably.
+    agent.followup(createUserMessage({
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Audit the scheduler module' }],
+    }))
+    await agent.whenIdle()
+
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      preferredHarness: 'codex',
+      prompt: 'Audit the scheduler module',
+    }))
+    const eventsAfterCodex = agent.session.snapshotEvents()
+    const assistantMsg = eventsAfterCodex.find(
+      ev => ev.type === 'assistant/message' && ev.data.message.source.provider === 'codex',
+    )
+    expect(assistantMsg).toBeDefined()
+    if (assistantMsg?.type === 'assistant/message') {
+      expect(assistantMsg.data.message.content).toEqual([
+        { type: 'text', text: 'Live Codex response recorded durably' },
+      ])
+    }
+
+    // 2. Codex becomes unavailable ('missing') -> live turn falls back cleanly to Orsus Native LLM!
+    codexReady = false
+    dispatch.mockClear()
+    agent.followup(createUserMessage({
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Fallback to native turn' }],
+    }))
+    await agent.whenIdle()
+
+    expect(dispatch).not.toHaveBeenCalled()
+    const eventsAfterFallback = agent.session.snapshotEvents()
+    const nativeAssistants = eventsAfterFallback.filter(
+      ev => ev.type === 'assistant/message' && ev.data.message.source.provider !== 'codex',
+    )
+    expect(nativeAssistants.length).toBeGreaterThanOrEqual(1)
   })
 })
 

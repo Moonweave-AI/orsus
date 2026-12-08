@@ -10,9 +10,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { chmod, copyFile, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { StorageError } from '@moonweaveai/orsus-storage'
+import { StorageError, UNIT_NAME_RE } from '@moonweaveai/orsus-storage'
 
 /**
  * The current on-disk physical layout version, stored in `PRAGMA user_version`.
@@ -182,45 +182,594 @@ function ensureMetadataTables(db: DatabaseSync, targetVersion: number): void {
   }
 }
 
-/** Record an applied migration when `schema_migrations` exists in the database. */
-function recordSchemaMigration(db: DatabaseSync, version: number, description: string): void {
+/** Sibling legacy SQLite filenames inspected in priority order when converging `orsus.sqlite`. */
+const LEGACY_SQLITE_SIBLINGS = ['cantilune.sqlite', 'dsh.sqlite'] as const
+
+/** Legacy file-storage JSON dumps imported idempotently into `orsus.sqlite` when missing. */
+const LEGACY_JSON_STORAGE_FILES = [
+  'space.json',
+  'workspace.json',
+  'chat_channel.json',
+  'circle.json',
+  'role.json',
+  'role_template.json',
+  'planner_blocks.json',
+  'data_files.json',
+  'org_pages_space_binding.json',
+  'member_preferences.json',
+] as const
+
+const SAFE_UNIT_TABLE_RE = /^u_[a-z][a-z0-9_]*$/
+
+interface TableInfoRow {
+  readonly name: string
+  readonly pk: number
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function hasSchemaMigrationsTable(db: DatabaseSync): boolean {
   const table = db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
   ).get() as { name: string } | undefined
-  if (table === undefined) return
+  return table !== undefined
+}
+
+/** Record an applied migration when `schema_migrations` exists in the database. */
+function recordSchemaMigration(db: DatabaseSync, version: number, description: string): void {
+  if (!hasSchemaMigrationsTable(db)) return
   db.prepare(
     'INSERT OR REPLACE INTO schema_migrations (version, applied_at, description) VALUES (?, ?, ?)',
   ).run(version, new Date().toISOString(), description)
 }
 
+/** Check whether an idempotent convergence watermark is already stamped in `schema_migrations`. */
+function hasMigrationMarker(db: DatabaseSync, marker: string): boolean {
+  if (!hasSchemaMigrationsTable(db)) return false
+  const row = db.prepare(
+    'SELECT version FROM schema_migrations WHERE description = ? LIMIT 1',
+  ).get(marker) as { version: number } | undefined
+  return row !== undefined
+}
+
 /**
- * Migrate a populated sibling `cantilune.sqlite` into a missing `orsus.sqlite` before opening it.
+ * Derive a deterministic negative integer slot in `schema_migrations` so
+ * convergence watermarks never collide with positive schema versions.
+ */
+function markerVersionId(marker: string): number {
+  let hash = 2_166_136_261
+  for (let index = 0; index < marker.length; index++) {
+    hash ^= marker.charCodeAt(index)
+    hash = Math.imul(hash, 16_777_619)
+  }
+  const unsigned = (hash >>> 0) || 1
+  return -unsigned
+}
+
+/** Stamp an idempotent convergence watermark in `schema_migrations` without touching `PRAGMA user_version`. */
+function stampMigrationMarker(db: DatabaseSync, marker: string): void {
+  if (!hasSchemaMigrationsTable(db) || hasMigrationMarker(db, marker)) return
+  let slot = markerVersionId(marker)
+  const check = db.prepare('SELECT description FROM schema_migrations WHERE version = ?')
+  while (true) {
+    const existing = check.get(slot) as { description: string } | undefined
+    if (existing === undefined || existing.description === marker) break
+    slot -= 1
+  }
+  db.prepare(
+    'INSERT OR REPLACE INTO schema_migrations (version, applied_at, description) VALUES (?, ?, ?)',
+  ).run(slot, new Date().toISOString(), marker)
+}
+
+/** Best-effort WAL checkpoint so sibling database reads observe all committed WAL frames. */
+function tryCheckpointDatabase(databasePath: string): boolean {
+  try {
+    const handle = new DatabaseSync(databasePath)
+    try {
+      handle.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      return true
+    } finally {
+      handle.close()
+    }
+  } catch (_checkpointError) {
+    // A read-only or non-WAL database can still be copied or read safely.
+    return false
+  }
+}
+
+/**
+ * Migrate a populated sibling `cantilune.sqlite` or `dsh.sqlite` into a missing `orsus.sqlite` before opening it.
  * Checkpoints any active WAL frames first so all committed data travels intact; preserves the legacy file as backup.
  */
 async function migrateLegacyCantiluneDatabase(actual: string): Promise<void> {
   if (basename(actual) !== 'orsus.sqlite' || existsSync(actual)) return
-  const legacyPath = join(dirname(actual), 'cantilune.sqlite')
-  if (!existsSync(legacyPath)) return
-  const legacyStat = await stat(legacyPath)
-  if (legacyStat.size === 0) return
-  let checkpointed = false
-  try {
-    const legacyDb = new DatabaseSync(legacyPath)
-    try {
-      legacyDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-      checkpointed = true
-    } finally {
-      legacyDb.close()
+  const storageDir = dirname(actual)
+  for (const siblingName of LEGACY_SQLITE_SIBLINGS) {
+    const legacyPath = join(storageDir, siblingName)
+    if (!existsSync(legacyPath)) continue
+    const legacyStat = await stat(legacyPath)
+    if (legacyStat.size === 0) continue
+    const checkpointed = tryCheckpointDatabase(legacyPath)
+    await atomicCopyFile(legacyPath, actual)
+    if (!checkpointed) {
+      const legacyWal = `${legacyPath}-wal`
+      if (existsSync(legacyWal)) {
+        await atomicCopyFile(legacyWal, `${actual}-wal`)
+      }
     }
-  } catch (_checkpointError) {
-    // A read-only legacy database still copies intact alongside any sibling WAL file below.
+    return
   }
-  await atomicCopyFile(legacyPath, actual)
-  if (!checkpointed) {
-    const legacyWal = `${legacyPath}-wal`
-    if (existsSync(legacyWal)) {
-      await atomicCopyFile(legacyWal, `${actual}-wal`)
+}
+
+function readTableInfo(db: DatabaseSync, schema: 'main' | 'legacy_merge', tableName: string): readonly TableInfoRow[] {
+  const rows = db.prepare(`PRAGMA ${schema}.table_info("${tableName}")`).all()
+  const info: TableInfoRow[] = []
+  for (const row of rows) {
+    if (typeof row['name'] === 'string' && typeof row['pk'] === 'number') {
+      info.push({ name: row['name'], pk: row['pk'] })
     }
+  }
+  return info
+}
+
+function listMergeableTables(db: DatabaseSync, schema: 'main' | 'legacy_merge'): ReadonlyMap<string, string> {
+  const rows = db.prepare(
+    `SELECT name, sql FROM ${schema}.sqlite_master WHERE type = 'table' AND name LIKE 'u\\_%' ESCAPE '\\'`,
+  ).all() as Array<{ name: string; sql: string | null }>
+  const tables = new Map<string, string>()
+  for (const row of rows) {
+    if (SAFE_UNIT_TABLE_RE.test(row.name) && typeof row.sql === 'string' && row.sql.length > 0) {
+      tables.set(row.name, row.sql)
+    }
+  }
+  return tables
+}
+
+function tableHasRows(db: DatabaseSync, schema: 'main' | 'legacy_merge', tableName: string): boolean {
+  const row = db.prepare(`SELECT 1 AS present FROM ${schema}."${tableName}" LIMIT 1`).get() as { present: number } | undefined
+  return row !== undefined
+}
+
+function primaryKeyColumn(columns: readonly TableInfoRow[]): string | undefined {
+  const pkCols = columns.filter(col => col.pk > 0).sort((left, right) => left.pk - right.pk)
+  if (pkCols.length === 1 && pkCols[0] !== undefined) return pkCols[0].name
+  if (columns.some(col => col.name === 'key')) return 'key'
+  return undefined
+}
+
+function rewriteCreateTableIfNotExists(sql: string): string {
+  return sql.replace(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, 'CREATE TABLE IF NOT EXISTS ')
+}
+
+function siblingHasMissingRows(
+  db: DatabaseSync,
+  mainTables: ReadonlyMap<string, string>,
+  legacyTables: ReadonlyMap<string, string>,
+): boolean {
+  const legacyHasUnits = db.prepare(
+    "SELECT name FROM legacy_merge.sqlite_master WHERE type = 'table' AND name = 'units'",
+  ).get() !== undefined
+  if (legacyHasUnits) {
+    const missingUnit = db.prepare(
+      'SELECT 1 AS present FROM legacy_merge.units s WHERE NOT EXISTS (SELECT 1 FROM main.units m WHERE m.name = s.name) LIMIT 1',
+    ).get()
+    if (missingUnit !== undefined) return true
+  }
+  const legacyHasGlobals = db.prepare(
+    "SELECT name FROM legacy_merge.sqlite_master WHERE type = 'table' AND name = 'unit_globals'",
+  ).get() !== undefined
+  if (legacyHasGlobals) {
+    const missingGlobal = db.prepare(
+      'SELECT 1 AS present FROM legacy_merge.unit_globals s WHERE NOT EXISTS (SELECT 1 FROM main.unit_globals m WHERE m.unit = s.unit) LIMIT 1',
+    ).get()
+    if (missingGlobal !== undefined) return true
+  }
+  for (const [tableName] of legacyTables) {
+    if (!mainTables.has(tableName)) {
+      if (tableHasRows(db, 'legacy_merge', tableName)) return true
+      continue
+    }
+    const legacyCols = readTableInfo(db, 'legacy_merge', tableName)
+    const mainCols = readTableInfo(db, 'main', tableName)
+    const pkCol = primaryKeyColumn(legacyCols)
+    if (pkCol === undefined || !mainCols.some(col => col.name === pkCol)) continue
+    const missingRow = db.prepare(
+      `SELECT 1 AS present FROM legacy_merge."${tableName}" s WHERE NOT EXISTS (SELECT 1 FROM main."${tableName}" m WHERE m."${pkCol}" = s."${pkCol}") LIMIT 1`,
+    ).get()
+    if (missingRow !== undefined) return true
+  }
+  return false
+}
+
+/**
+ * Merge any missing unit rows from sibling `cantilune.sqlite` / `dsh.sqlite` databases into an existing `orsus.sqlite`.
+ * Runs at most once per sibling `(size, mtimeMs)` watermark recorded in `schema_migrations`, creates
+ * `<actual>.pre-merge.bak` before writing when missing rows exist, and never overwrites existing primary keys.
+ */
+async function mergeLegacySiblingDatabases(actual: string, db: DatabaseSync): Promise<void> {
+  if (basename(actual) !== 'orsus.sqlite') return
+  const storageDir = dirname(actual)
+  for (const siblingName of LEGACY_SQLITE_SIBLINGS) {
+    const legacyPath = join(storageDir, siblingName)
+    if (!existsSync(legacyPath)) continue
+    const legacyStat = await stat(legacyPath)
+    if (!legacyStat.isFile() || legacyStat.size === 0) continue
+    const marker = `legacy-sqlite-merge:${siblingName}:${String(legacyStat.size)}:${String(Math.trunc(legacyStat.mtimeMs))}`
+    if (hasMigrationMarker(db, marker)) continue
+
+    tryCheckpointDatabase(legacyPath)
+    let attached = false
+    try {
+      db.prepare('ATTACH DATABASE ? AS legacy_merge').run(legacyPath)
+      attached = true
+      const mainTables = listMergeableTables(db, 'main')
+      const legacyTables = listMergeableTables(db, 'legacy_merge')
+      if (!siblingHasMissingRows(db, mainTables, legacyTables)) {
+        stampMigrationMarker(db, marker)
+        continue
+      }
+
+      const preMergeBackup = `${actual}.pre-merge.bak`
+      if (!existsSync(preMergeBackup)) {
+        try {
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        } catch (_checkpointError) {
+          // Rollback journal modes do not need WAL checkpointing before backup copy.
+        }
+        await atomicCopyFile(actual, preMergeBackup)
+      }
+
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const legacyHasUnits = db.prepare(
+          "SELECT name FROM legacy_merge.sqlite_master WHERE type = 'table' AND name = 'units'",
+        ).get() !== undefined
+        if (legacyHasUnits) {
+          db.exec('INSERT OR IGNORE INTO main.units (name, version) SELECT name, version FROM legacy_merge.units')
+        }
+        const legacyHasGlobals = db.prepare(
+          "SELECT name FROM legacy_merge.sqlite_master WHERE type = 'table' AND name = 'unit_globals'",
+        ).get() !== undefined
+        if (legacyHasGlobals) {
+          db.exec(
+            'INSERT OR IGNORE INTO main.unit_globals (unit, value) SELECT unit, value FROM legacy_merge.unit_globals WHERE unit IN (SELECT name FROM main.units)',
+          )
+          const legacyWsGlobal = db.prepare(
+            "SELECT value FROM legacy_merge.unit_globals WHERE unit = 'workspace'",
+          ).get() as { value: string } | undefined
+          if (legacyWsGlobal !== undefined) {
+            try {
+              mergeWorkspaceGlobalLists(db, JSON.parse(legacyWsGlobal.value))
+            } catch (_parseError) {
+              // Ignore malformed legacy workspace global JSON.
+            }
+          }
+        }
+        for (const [tableName, legacySql] of legacyTables) {
+          const legacyCols = readTableInfo(db, 'legacy_merge', tableName)
+          if (!mainTables.has(tableName)) {
+            if (!tableHasRows(db, 'legacy_merge', tableName)) continue
+            db.exec(rewriteCreateTableIfNotExists(legacySql))
+          }
+          const mainCols = readTableInfo(db, 'main', tableName)
+          const mainColNames = new Set(mainCols.map(col => col.name))
+          const commonCols = legacyCols.map(col => col.name).filter(col => mainColNames.has(col))
+          if (commonCols.length === 0) continue
+          const colList = commonCols.map(col => `"${col}"`).join(', ')
+          db.exec(`INSERT OR IGNORE INTO main."${tableName}" (${colList}) SELECT ${colList} FROM legacy_merge."${tableName}"`)
+        }
+        stampMigrationMarker(db, marker)
+        db.exec('COMMIT')
+      } catch (mergeError) {
+        if (db.isTransaction) {
+          try {
+            db.exec('ROLLBACK')
+          } catch (_rollbackError) {
+            // Propagate original merge error after best-effort rollback.
+          }
+        }
+        throw mergeError
+      }
+    } finally {
+      if (attached) {
+        try {
+          db.exec('DETACH DATABASE legacy_merge')
+        } catch (_detachError) {
+          // Connection teardown handles any lingering attachment if detach fails.
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Import missing key-value entries from sibling legacy file-storage JSON dumps (`storages/*.json`) into `db`.
+ * Uses `INSERT OR IGNORE` so existing SQLite rows are never overwritten and records a per-file `(size, mtimeMs)`
+ * watermark in `schema_migrations` so each dump is imported at most once.
+ * @param storageDir - directory containing the SQLite database and sibling legacy `*.json` unit dumps.
+ * @param db - open SQLite database handle with metadata tables initialized.
+ * @returns number of record or global entries newly inserted from legacy JSON dumps.
+ */
+export async function importLegacyJsonStorages(storageDir: string, db: DatabaseSync): Promise<number> {
+  let importedCount = 0
+  for (const filename of LEGACY_JSON_STORAGE_FILES) {
+    const filePath = join(storageDir, filename)
+    if (!existsSync(filePath)) continue
+    let fileStat
+    try {
+      fileStat = await stat(filePath)
+    } catch (_statError) {
+      // Skip files that disappeared concurrently during startup scan.
+      continue
+    }
+    if (!fileStat.isFile() || fileStat.size === 0) continue
+    const marker = `legacy-json-import:${filename}:${String(fileStat.size)}:${String(Math.trunc(fileStat.mtimeMs))}`
+    if (hasMigrationMarker(db, marker)) continue
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(await readFile(filePath, 'utf8'))
+    } catch (_parseError) {
+      // Malformed legacy dump must not block database startup.
+      continue
+    }
+    if (!isPlainRecord(parsed) || !isPlainRecord(parsed['unit'])) continue
+    const unitName = parsed['unit']['name']
+    const unitVersion = parsed['unit']['version']
+    if (typeof unitName !== 'string' || !UNIT_NAME_RE.test(unitName)
+      || typeof unitVersion !== 'number' || !Number.isSafeInteger(unitVersion) || unitVersion < 1) {
+      continue
+    }
+    const tablesRaw = parsed['tables']
+    const tables = isPlainRecord(tablesRaw) ? tablesRaw : {}
+    const globalValue = parsed['global']
+
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.prepare('INSERT OR IGNORE INTO units (name, version) VALUES (?, ?)').run(unitName, unitVersion)
+      if (globalValue !== null && globalValue !== undefined) {
+        const res = db.prepare(
+          'INSERT OR IGNORE INTO unit_globals (unit, value) VALUES (?, ?)',
+        ).run(unitName, JSON.stringify(globalValue))
+        if (Number(res.changes) > 0) importedCount += 1
+        else if (unitName === 'workspace') mergeWorkspaceGlobalLists(db, globalValue)
+      }
+      for (const [tableName, tableRecords] of Object.entries(tables)) {
+        if (!UNIT_NAME_RE.test(tableName) || !isPlainRecord(tableRecords)) continue
+        const physical = recordTableName(unitName, tableName)
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS "${physical}" (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          ) STRICT
+        `)
+        const insertRow = db.prepare(`INSERT OR IGNORE INTO "${physical}" (key, value) VALUES (?, ?)`)
+        for (const [key, value] of Object.entries(tableRecords)) {
+          const res = insertRow.run(key, JSON.stringify(value))
+          if (Number(res.changes) > 0) importedCount += 1
+        }
+      }
+      stampMigrationMarker(db, marker)
+      db.exec('COMMIT')
+    } catch (importError) {
+      if (db.isTransaction) {
+        try {
+          db.exec('ROLLBACK')
+        } catch (_rollbackError) {
+          // Propagate original import error after best-effort rollback.
+        }
+      }
+      throw importError
+    }
+  }
+  return importedCount
+}
+
+/** Merge deduplicated `archivedSessionIds` and `pinnedSessionIds` from an incoming legacy workspace global into `main.unit_globals`. */
+function mergeWorkspaceGlobalLists(db: DatabaseSync, incoming: unknown): void {
+  if (!isPlainRecord(incoming)) return
+  const existingRow = db.prepare(
+    "SELECT value FROM main.unit_globals WHERE unit = 'workspace'",
+  ).get() as { value: string } | undefined
+  if (existingRow === undefined) return
+  let existing: unknown
+  try {
+    existing = JSON.parse(existingRow.value)
+  } catch (_parseError) {
+    return
+  }
+  if (!isPlainRecord(existing)) return
+  let changed = false
+  const next: Record<string, unknown> = { ...existing }
+  for (const field of ['archivedSessionIds', 'pinnedSessionIds'] as const) {
+    const incomingRaw = incoming[field]
+    if (!Array.isArray(incomingRaw)) continue
+    const incomingList: readonly unknown[] = incomingRaw
+    const baseRaw = existing[field]
+    const baseList: readonly unknown[] = Array.isArray(baseRaw) ? baseRaw : []
+    const merged: string[] = []
+    const seen = new Set<string>()
+    for (const source of [baseList, incomingList]) {
+      for (const item of source) {
+        if (typeof item !== 'string' || seen.has(item)) continue
+        seen.add(item)
+        merged.push(item)
+      }
+    }
+    if (
+      !Array.isArray(existing[field])
+      || merged.length !== baseList.length
+      || merged.some((item, index) => baseList[index] !== item)
+    ) {
+      next[field] = merged
+      changed = true
+    }
+  }
+  if (changed) {
+    db.prepare("UPDATE main.unit_globals SET value = ? WHERE unit = 'workspace'").run(JSON.stringify(next))
+  }
+}
+
+function stringListEqual(left: readonly unknown[], right: readonly string[]): boolean {
+  return left.length === right.length && right.every((item, index) => left[index] === item)
+}
+
+/**
+ * Reconcile workspace domain invariants across `unit_globals` (`unit = 'workspace'`) and
+ * `u_workspace_workspaces` after legacy SQLite or JSON convergence:
+ * - `workspaceIds` is a deduplicated bijection with `u_workspace_workspaces` keys,
+ * - duplicate `path` entries are consolidated into the highest-priority workspace while
+ *   preserving all unclaimed historical `sessionIds`,
+ * - every `sessionId` appears in at most one workspace record.
+ * @param db - Open SQLite database handle.
+ */
+export function reconcileWorkspaceUnitInvariants(db: DatabaseSync): void {
+  const hasWorkspacesTable = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'u_workspace_workspaces'",
+  ).get() !== undefined
+  if (!hasWorkspacesTable) return
+  const globalRow = db.prepare(
+    "SELECT value FROM unit_globals WHERE unit = 'workspace'",
+  ).get() as { value: string } | undefined
+  if (globalRow === undefined) return
+
+  let globalParsed: unknown
+  try {
+    globalParsed = JSON.parse(globalRow.value)
+  } catch (_parseError) {
+    return
+  }
+  if (!isPlainRecord(globalParsed) || !Array.isArray(globalParsed['workspaceIds'])) return
+
+  const rawRows = db.prepare(
+    'SELECT key, value FROM u_workspace_workspaces',
+  ).all() as Array<{ key: string; value: string }>
+  const records = new Map<string, { raw: string; record: Record<string, unknown>; path: string }>()
+  for (const row of rawRows) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(row.value)
+    } catch (_parseError) {
+      return
+    }
+    if (!isPlainRecord(parsed) || typeof parsed['path'] !== 'string') return
+    records.set(row.key, { raw: row.value, record: parsed, path: parsed['path'] })
+  }
+
+  const existingOrder = globalParsed['workspaceIds'] as unknown[]
+  const priorityIds: string[] = []
+  const queued = new Set<string>()
+  for (const candidate of existingOrder) {
+    if (typeof candidate !== 'string' || queued.has(candidate) || !records.has(candidate)) continue
+    queued.add(candidate)
+    priorityIds.push(candidate)
+  }
+  const orphanIds = [...records.keys()].filter(id => !queued.has(id)).sort()
+  for (const orphan of orphanIds) {
+    queued.add(orphan)
+    priorityIds.push(orphan)
+  }
+
+  interface CanonicalWorkspace {
+    readonly id: string
+    readonly record: Record<string, unknown>
+    readonly originalSessionIds: readonly unknown[] | undefined
+    readonly sessionIds: string[] | undefined
+  }
+  const byPath = new Map<string, CanonicalWorkspace>()
+  const canonicalIds: string[] = []
+  const claimedSessions = new Set<string>()
+  const deleteIds: string[] = []
+
+  for (const id of priorityIds) {
+    const entry = records.get(id)
+    if (entry === undefined) continue
+    const rawSessions = Array.isArray(entry.record['sessionIds']) ? entry.record['sessionIds'] : undefined
+    const unclaimed: string[] = []
+    if (rawSessions !== undefined) {
+      for (const sid of rawSessions) {
+        if (typeof sid !== 'string' || claimedSessions.has(sid)) continue
+        claimedSessions.add(sid)
+        unclaimed.push(sid)
+      }
+    }
+    const existing = byPath.get(entry.path)
+    if (existing !== undefined) {
+      if (unclaimed.length > 0 && existing.sessionIds !== undefined) {
+        existing.sessionIds.push(...unclaimed)
+      }
+      deleteIds.push(id)
+      continue
+    }
+    const canonical: CanonicalWorkspace = {
+      id,
+      record: entry.record,
+      originalSessionIds: rawSessions,
+      sessionIds: rawSessions === undefined ? undefined : unclaimed,
+    }
+    byPath.set(entry.path, canonical)
+    canonicalIds.push(id)
+  }
+
+  const nextGlobal: Record<string, unknown> = { ...globalParsed, workspaceIds: canonicalIds }
+  let globalChanged = !stringListEqual(existingOrder, canonicalIds)
+  for (const field of ['archivedSessionIds', 'pinnedSessionIds'] as const) {
+    const rawList = globalParsed[field]
+    if (!Array.isArray(rawList)) continue
+    const deduped: string[] = []
+    const seen = new Set<string>()
+    for (const item of rawList) {
+      if (typeof item !== 'string' || seen.has(item)) continue
+      seen.add(item)
+      deduped.push(item)
+    }
+    if (!stringListEqual(rawList, deduped)) {
+      nextGlobal[field] = deduped
+      globalChanged = true
+    }
+  }
+
+  const updatedRows: Array<{ id: string; serialized: string }> = []
+  for (const canonical of byPath.values()) {
+    if (
+      canonical.sessionIds !== undefined
+      && canonical.originalSessionIds !== undefined
+      && !stringListEqual(canonical.originalSessionIds, canonical.sessionIds)
+    ) {
+      updatedRows.push({
+        id: canonical.id,
+        serialized: JSON.stringify({ ...canonical.record, sessionIds: canonical.sessionIds }),
+      })
+    }
+  }
+
+  if (!globalChanged && deleteIds.length === 0 && updatedRows.length === 0) return
+
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (deleteIds.length > 0) {
+      const del = db.prepare('DELETE FROM u_workspace_workspaces WHERE key = ?')
+      for (const id of deleteIds) del.run(id)
+    }
+    if (updatedRows.length > 0) {
+      const upd = db.prepare('UPDATE u_workspace_workspaces SET value = ? WHERE key = ?')
+      for (const row of updatedRows) upd.run(row.serialized, row.id)
+    }
+    if (globalChanged) {
+      db.prepare("UPDATE unit_globals SET value = ? WHERE unit = 'workspace'").run(JSON.stringify(nextGlobal))
+    }
+    db.exec('COMMIT')
+  } catch (reconcileError) {
+    if (db.isTransaction) {
+      try {
+        db.exec('ROLLBACK')
+      } catch (_rollbackError) {
+        // Propagate original reconcile error after best-effort rollback.
+      }
+    }
+    throw reconcileError
   }
 }
 
@@ -274,6 +823,11 @@ export async function openDatabase(
         // the obstruction is cleared retries materialization from scratch).
         db.exec(`PRAGMA user_version = ${String(targetVersion)}`)
       }
+      if (actual !== ':memory:' && basename(actual) === 'orsus.sqlite' && targetVersion >= 2) {
+        await mergeLegacySiblingDatabases(actual, db)
+        await importLegacyJsonStorages(dirname(actual), db)
+        reconcileWorkspaceUnitInvariants(db)
+      }
       return db
     }
     const chain = planMigrations(actual, onDisk, targetVersion, migrations)
@@ -325,6 +879,11 @@ export async function openDatabase(
         `storage database migration from v${String(onDisk)} to v${String(targetVersion)} failed and was rolled back`,
         { cause: migrationError },
       )
+    }
+    if (actual !== ':memory:' && basename(actual) === 'orsus.sqlite' && targetVersion >= 2) {
+      await mergeLegacySiblingDatabases(actual, db)
+      await importLegacyJsonStorages(dirname(actual), db)
+      reconcileWorkspaceUnitInvariants(db)
     }
     return db
   } catch (error: unknown) {

@@ -132,9 +132,15 @@ describe('mountEnvironmentView', () => {
     expect(b.unmount).toHaveBeenCalledTimes(2)
   })
 
-  it('registers EnvironmentTargetPill on conversation.session.header.actions and command palette items when mounted', async () => {
+  it('registers EnvironmentTargetPill on conversation.session.header.actions and conversation.input.left and wires non-terminal onClose', async () => {
     const b = await fixture(true, false, {
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+      'conversation.input.left': { kind: 'list', scope: 'session' },
+    })
+    const closeIn = vi.fn()
+    Object.assign(b.sidebar, {
+      tabsIn: () => [{ id: 'tab-env-1', kind: ENVIRONMENT_KIND }],
+      closeIn,
     })
     const providers: Array<() => readonly { readonly id: string; readonly onSelect: () => void }[]> = []
     const disposeProvider = vi.fn()
@@ -147,6 +153,15 @@ describe('mountEnvironmentView', () => {
 
     const dispose = await mountEnvironmentView(b.ctx, contribution)
     expect(b.ctx.slots.entries('conversation.session.header.actions')).toHaveLength(1)
+    expect(b.ctx.slots.entries('conversation.input.left')).toHaveLength(1)
+
+    const tabEntry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    assert(typeof tabEntry?.inject === 'function')
+    const injected = tabEntry.inject(SESSION as never)
+    expect(typeof injected['onClose']).toBe('function')
+    ;(injected['onClose'] as () => void)()
+    expect(closeIn).toHaveBeenCalledWith(SESSION, 'tab-env-1')
+
     expect(providers).toHaveLength(1)
     const items = providers[0]?.() ?? []
     expect(items.map(item => item.id)).toEqual(['command:connect-ssh', 'command:open-workstation'])

@@ -22,8 +22,10 @@ import type {
 export interface CanonicalMemoryScopeInput {
   /** Human principal identifier; omitted defaults to `'default'`. */
   readonly principalId?: string | undefined
-  /** Explicit Space identifier; omitted falls back to parsing `/workspaces/<spaceId>` from `cwd`. */
+  /** Explicit Space identifier; omitted falls back to parsing `/workspaces/<spaceId>` from `cwd` or `primarySpaceId`. */
   readonly spaceId?: string | undefined
+  /** Fallback primary local Space identifier used when `spaceId` and `cwd` do not identify a Space. */
+  readonly primarySpaceId?: string | undefined
   /** Explicit Project identifier; omitted falls back to the resolved `spaceId`. */
   readonly projectId?: string | undefined
   /** Bound Resident agent identifier for the `agent` layer. */
@@ -36,6 +38,8 @@ export interface CanonicalMemoryScopeInput {
   readonly extraSessionIds?: readonly string[] | undefined
   /** Additional authorized resident ids included in read chains. */
   readonly extraResidentIds?: readonly string[] | undefined
+  /** When true, also include legacy `project:default` and `space:default` scopes in `readScopes`. */
+  readonly includeDefaultWorkspaceFallback?: boolean | undefined
   /** Optional layer filter applied to `readScopes`. */
   readonly layers?: readonly MemoryScopeLayer[] | undefined
 }
@@ -137,7 +141,7 @@ export function resolveCanonicalMemoryScopes(input: CanonicalMemoryScopeInput = 
     ? [principalId, 'default']
     : ['default']
 
-  const spaceId = cleanId(input.spaceId) ?? extractSpaceIdFromCwd(input.cwd)
+  const spaceId = cleanId(input.spaceId) ?? extractSpaceIdFromCwd(input.cwd) ?? cleanId(input.primarySpaceId)
   const projectId = cleanId(input.projectId) ?? spaceId
   const residentId = cleanId(input.residentId)
   const sessionId = cleanId(input.sessionId)
@@ -167,7 +171,9 @@ export function resolveCanonicalMemoryScopes(input: CanonicalMemoryScopeInput = 
     if (cleaned !== undefined) push({ layer: 'agent', id: cleaned })
   }
   if (projectId !== undefined) push({ layer: 'project', id: projectId })
+  if (input.includeDefaultWorkspaceFallback === true) push({ layer: 'project', id: 'default' })
   if (spaceId !== undefined) push({ layer: 'space', id: spaceId })
+  if (input.includeDefaultWorkspaceFallback === true) push({ layer: 'space', id: 'default' })
   for (const gid of globalReadIds) push({ layer: 'global', id: gid })
   // Preserve backward compatibility with legacy global scopes keyed by residentId.
   if (residentId !== undefined) push({ layer: 'global', id: residentId })

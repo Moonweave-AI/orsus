@@ -72,6 +72,7 @@ export const zh = {
   'icon.check-square': '任务',
   'cover.add': '添加封面',
   'cover.change': '更换封面',
+  'cover.upload': '上传封面图片…',
   'cover.remove': '移除封面',
   'cover.preset.aurora': '极光',
   'cover.preset.dusk': '暮色',
@@ -787,6 +788,9 @@ export const zh = {
   'block.media.stock.grid': '蓝图网格',
   'block.media.stock.ocean': '蔚蓝海浪',
   'block.embed.githubPr': 'PR #{number}',
+  'peek.openInSpace': '在空间中打开',
+  'peek.loading': '正在加载文档内容…',
+  'peek.imageError': '图片加载失败',
 } as const
 
 /** Dictionary key of Docs copy. */
@@ -861,6 +865,7 @@ export const en = {
   'icon.check-square': 'Checklist',
   'cover.add': 'Add cover',
   'cover.change': 'Change cover',
+  'cover.upload': 'Upload cover image…',
   'cover.remove': 'Remove cover',
   'cover.preset.aurora': 'Aurora',
   'cover.preset.dusk': 'Dusk',
@@ -1576,6 +1581,9 @@ export const en = {
   'block.media.stock.grid': 'Blueprint Grid',
   'block.media.stock.ocean': 'Pacific Waves',
   'block.embed.githubPr': 'PR #{number}',
+  'peek.openInSpace': 'Open in Space',
+  'peek.loading': 'Loading document…',
+  'peek.imageError': 'Could not load image',
 } satisfies Record<DocsKey, string>
 
 /** Translator bound to the Docs namespace. */

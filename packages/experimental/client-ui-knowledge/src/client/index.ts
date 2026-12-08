@@ -19,7 +19,7 @@ import { en, NS, zh } from './locales.ts'
 import { QuestionThread } from './question-thread.ts'
 
 export { MemoryExplorer } from './MemoryExplorer.tsx'
-export type { MemoryExplorerProps, MemoryExplorerView } from './MemoryExplorer.tsx'
+export type { MemoryExplorerProps, MemoryExplorerView, MemoryScopeFilter } from './MemoryExplorer.tsx'
 export { MemoryGraphView } from './MemoryGraphView.tsx'
 export type { MemoryGraphViewProps } from './MemoryGraphView.tsx'
 

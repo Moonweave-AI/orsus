@@ -107,6 +107,24 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           model,
           hooks: { view: model.state },
           sshProfiles: resolveSshProfilesRemote(scope),
+          onClose: () => {
+            const sr = scope.sidebarRight as {
+              tabsIn?: (id: SessionId) => readonly { readonly id: string; readonly kind: string }[]
+              closeIn?: (id: SessionId, tabId: never) => void
+              isExpanded?: () => boolean
+              toggleExpanded?: () => void
+            }
+            const envTabs = typeof sr.tabsIn === 'function'
+              ? sr.tabsIn(sessionId).filter(tab => tab.kind === ENVIRONMENT_KIND)
+              : []
+            if (envTabs.length > 0 && typeof sr.closeIn === 'function') {
+              for (const tab of envTabs) sr.closeIn(sessionId, tab.id as never)
+              return
+            }
+            if (typeof sr.isExpanded === 'function' && sr.isExpanded() && typeof sr.toggleExpanded === 'function') {
+              sr.toggleExpanded()
+            }
+          },
           onOpenSidebarTab: (kind) => { scope.sidebarRight.openTabIn(sessionId, kind) },
         }
       },
@@ -116,23 +134,38 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         inject(key: never, callback: () => () => void): () => void
         register(options: never, component: typeof EnvironmentTargetPill): () => void
       }
-      return dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
+      const injectTargetPill = (
+        sessionId: SessionId,
+        placement: 'header' | 'composer',
+        renderModal: boolean,
+      ): EnvironmentTargetPillInjected => {
+        const model = getOrCreateModel(sessionId)
+        return {
+          model,
+          sshProfiles: resolveSshProfilesRemote(scope),
+          placement,
+          renderModal,
+          onOpenWorkstation: () => { void opener.open({ sessionId }) },
+          setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
+          hooks: { view: model.state, sshModalOpen },
+        }
+      }
+      const offHeader = dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
         name: 'conversation.session.header.actions',
         id: 'environment-target-pill',
         order: -10,
         locale: NS,
-        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => {
-          const model = getOrCreateModel(sessionId)
-          return {
-            model,
-            sshProfiles: resolveSshProfilesRemote(scope),
-            onOpenWorkstation: () => { void opener.open({ sessionId }) },
-            setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
-            hooks: { view: model.state, sshModalOpen },
-          }
-        },
+        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'header', true),
       } as never, EnvironmentTargetPill))
-    }, 'environment-view: header target pill')
+      const offComposer = dynamicSlots.inject('conversation.input.left' as never, () => dynamicSlots.register({
+        name: 'conversation.input.left',
+        id: 'environment-target-pill-composer',
+        order: -5,
+        locale: NS,
+        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'composer', false),
+      } as never, EnvironmentTargetPill))
+      return () => { offComposer(); offHeader() }
+    }, 'environment-view: header and composer target pill')
     scope.inject(['commandPalette' as never], (paletteScope) => {
       const raw: unknown = paletteScope.get('commandPalette' as string)
       if (typeof raw !== 'object' || raw === null || !('registerProvider' in raw) || typeof raw.registerProvider !== 'function') return

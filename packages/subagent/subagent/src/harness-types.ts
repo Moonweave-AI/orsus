@@ -152,6 +152,9 @@ export interface CustomHarnessSpec {
 /** Priority levels for queued harness execution slots. */
 export type HarnessRunPriority = 'urgent' | 'high' | 'normal' | 'low'
 
+/** High-level collaboration intent for Paradev/Paseo-style orchestration. */
+export type HarnessCollaborationMode = 'auto' | 'compare' | 'advisor'
+
 /** Permission mode governing tool approvals for UI-dispatched and delegated harness runs. */
 export type HarnessPermissionMode = 'ask' | 'auto' | 'full'
 
@@ -192,9 +195,16 @@ export interface HarnessRunToolCallRecord {
 
 /** Selectable workspace/repository directory surfaced in the Harness Fleet Console. */
 export interface HarnessWorkspaceOption {
+  /** Stable workspace option identifier. */
   readonly id: string
+  /** Human-readable project/workspace label (never raw internal path). */
   readonly label: string
+  /** Canonical filesystem directory path. */
   readonly cwd: string
+  /** Whether the directory resides inside a Git repository. */
+  readonly isGitRepo?: boolean | undefined
+  /** Detected default/current Git branch when {@link isGitRepo} is true. */
+  readonly defaultBranch?: string | undefined
 }
 
 /** Normalized token and cost telemetry accumulated for a run or harness. */
@@ -359,6 +369,12 @@ export interface HarnessRunRecord {
   readonly toolCalls?: readonly HarnessRunToolCallRecord[] | undefined
   /** Worktree lifecycle resolution once accepted or discarded on single runs. */
   readonly worktreeResolution?: 'accepted' | 'discarded' | undefined
+  /** Durable Orsus Session identifier backing this run, when available. */
+  readonly sessionId?: string | undefined
+  /** Collaboration intent (`auto`, `compare`, or `advisor`). */
+  readonly mode?: HarnessCollaborationMode | undefined
+  /** Human-readable workspace/project name for card badges. */
+  readonly workspaceLabel?: string | undefined
 }
 
 /** Side-by-side multi-harness fan-out comparison group. */
@@ -405,6 +421,10 @@ export interface HarnessDispatchRequest {
   readonly budgetUsd?: number | undefined
   /** Permission mode governing approvals (`ask`, `auto`, `full`; defaults to `auto`). */
   readonly permissionMode?: HarnessPermissionMode | undefined
+  /** High-level collaboration intent (`auto`, `compare`, or `advisor`). */
+  readonly mode?: HarnessCollaborationMode | undefined
+  /** Run in read-only advisory review mode without editing files or creating worktrees. */
+  readonly readOnly?: boolean | undefined
 }
 
 /** Request payload to fan out one prompt across multiple harnesses in parallel. */
@@ -425,6 +445,8 @@ export interface HarnessFanOutRequest {
   readonly budgetUsd?: number | undefined
   /** Permission mode governing approvals across all fan-out branches (defaults to `auto`). */
   readonly permissionMode?: HarnessPermissionMode | undefined
+  /** High-level collaboration intent (`auto`, `compare`, or `advisor`). */
+  readonly mode?: HarnessCollaborationMode | undefined
 }
 
 /** Result returned after accepting and merging a winning fan-out run. */
@@ -481,10 +503,19 @@ export type HarnessFleetStreamEvent =
 
 /** Result returned after accepting or discarding a single isolated-worktree run. */
 export interface HarnessRunWorktreeActionResult {
+  /** Target run identifier. */
   readonly runId: string
-  readonly action: 'accepted' | 'discarded'
+  /** Outcome of the worktree operation (`blocked` when the user checkout has uncommitted changes). */
+  readonly action: 'accepted' | 'discarded' | 'blocked'
+  /** Branch merged into the source checkout when `action === 'accepted'`. */
   readonly mergedBranch?: string | undefined
+  /** Worktree branch retained for manual adoption when `action === 'blocked'`. */
+  readonly retainedBranch?: string | undefined
+  /** Structured explanation when merge was safely blocked. */
+  readonly blockedReason?: string | undefined
+  /** Removed worktree path on disk, when disposed. */
   readonly disposedWorktree?: string | undefined
+  /** Captured diff summary of the run. */
   readonly diff?: HarnessDiffSummary | undefined
 }
 
@@ -497,6 +528,8 @@ export interface HarnessResolveApprovalResult {
 export interface HarnessProbeRequest {
   /** Optional single harness id to probe; omit to probe all registered harnesses. */
   readonly harnessId?: string | undefined
+  /** Bypass the 60s probe TTL cache and force a fresh live check. */
+  readonly force?: boolean | undefined
 }
 
 /** Remote response payload for removing a custom harness. */

@@ -103,6 +103,62 @@
   50% { opacity: 0.55; transform: scale(0.85); }
 }
 
+.unifiedPopover {
+  position: fixed;
+  width: min(364px, calc(100vw - 24px));
+  max-height: min(620px, calc(100vh - 76px));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
+  box-shadow: var(--dsw-elevation-panel), 0 0 0 1px var(--dsw-border-subtle);
+  color: var(--dsw-text-1);
+  overflow: hidden;
+  z-index: 60;
+  -webkit-app-region: no-drag;
+}
+
+.unifiedTabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--dsw-border-subtle);
+  flex: none;
+}
+
+.unifiedTab {
+  flex: 1;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
+  color: var(--dsw-text-3);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
+  cursor: pointer;
+  transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
+}
+
+.unifiedTab:hover {
+  color: var(--dsw-text-1);
+}
+
+.unifiedTab[data-selected='true'] {
+  background: var(--dsw-bg-surface);
+  color: var(--dsw-text-1);
+}
+
+.unifiedBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .trigger[data-phase] .ring,
   .trigger[data-phase] .statusDot {

@@ -7,9 +7,10 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
@@ -19,6 +20,7 @@ import type {
   HarnessApprovalDecision,
   HarnessBudgetSummary,
   HarnessCapabilityKey,
+  HarnessCollaborationMode,
   HarnessDescriptor,
   HarnessDiffFile,
   HarnessDiffSummary,
@@ -106,6 +108,11 @@ export interface HarnessWorktreePool {
     },
     signal?: AbortSignal,
   ): Promise<void>
+  /** Optional cleanliness check before merging a worktree branch into the source checkout. */
+  checkClean?(
+    repositoryRoot: string,
+    signal?: AbortSignal,
+  ): Promise<{ readonly clean: boolean; readonly dirtyFiles: readonly string[] }>
 }
 
 /** Optional runtime attribution passed when dispatching from a live Agent turn. */
@@ -124,6 +131,12 @@ export interface HarnessSchedulerConfig {
   readonly maxTotalConcurrent?: number | undefined
   /** Default working directory for runs dispatched without an explicit `cwd`. */
   readonly defaultCwd?: string | undefined
+  /** Override `$ORSUS_HOME` root used for managed worktrees and run state persistence. */
+  readonly orsusHome?: string | undefined
+  /** Explicit file path for atomic run/worktree state persistence (defaults to `$ORSUS_HOME/worktrees/runs.json`). */
+  readonly runsPersistencePath?: string | undefined
+  /** Disable durable JSON run persistence (useful in isolated tests). */
+  readonly disablePersistence?: boolean | undefined
   /** Optional injectable worktree fleet pool (overrides `ctx.worktrees` and Git fallback). */
   readonly worktreePool?: HarnessWorktreePool | undefined
   /** Optional clock function returning epoch milliseconds for deterministic tests. */
@@ -149,7 +162,139 @@ const PRIORITY_WEIGHT: Readonly<Record<HarnessRunPriority, number>> = {
 
 const MAX_OUTPUT_PREVIEW_CHARS = 360
 const MAX_PATCH_CHARS = 64_000
+const MAX_PERSISTED_RUNS = 200
+const GIT_CACHE_TTL_MS = 60_000
 const FAILOVER_DIAGNOSTIC_PATTERN = /\b(quota|rate.?limit|429|capacity|overloaded|enoent|spawn|unavailable|timeout)\b/iu
+const NOT_A_GIT_REPO_PATTERN = /not a git repository|rev-parse failed|outside repository/iu
+const INTERNAL_DEFAULT_PATH_PATTERN = /(?:[/\\]\.desktop-build[/\\]|[/\\]workspaces[/\\]default(?:[/\\]?$))/iu
+
+interface CachedGitInfo {
+  readonly isGitRepo: boolean
+  readonly defaultBranch: string
+  readonly checkedAt: number
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null
+}
+
+function isPersistedRunRecord(value: unknown): value is HarnessRunRecord {
+  return (
+    isRecord(value)
+    && typeof value['runId'] === 'string'
+    && typeof value['harnessId'] === 'string'
+    && typeof value['family'] === 'string'
+    && typeof value['providerName'] === 'string'
+    && typeof value['label'] === 'string'
+    && typeof value['prompt'] === 'string'
+    && typeof value['status'] === 'string'
+  )
+}
+
+function isPersistedFanOutGroup(value: unknown): value is HarnessFanOutGroup {
+  return (
+    isRecord(value)
+    && typeof value['fanOutId'] === 'string'
+    && typeof value['prompt'] === 'string'
+    && typeof value['label'] === 'string'
+    && typeof value['createdAt'] === 'number'
+    && Array.isArray(value['runIds'])
+  )
+}
+
+function parsePersistedRuns(raw: unknown): readonly HarnessRunRecord[] {
+  if (!Array.isArray(raw)) return []
+  const items: HarnessRunRecord[] = []
+  for (const item of raw) {
+    if (isPersistedRunRecord(item)) items.push(item)
+  }
+  return items
+}
+
+function parsePersistedFanOuts(raw: unknown): readonly HarnessFanOutGroup[] {
+  if (!Array.isArray(raw)) return []
+  const items: HarnessFanOutGroup[] = []
+  for (const item of raw) {
+    if (isPersistedFanOutGroup(item)) items.push(item)
+  }
+  return items
+}
+
+function resolveOrsusHomeDir(explicit?: string): string {
+  if (explicit !== undefined && explicit.trim().length > 0) return explicit.trim()
+  const envHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  if (envHome !== undefined && envHome.length > 0) return envHome
+  return join(homedir(), '.orsus')
+}
+
+function inspectGitDirectorySync(cwd: string): { readonly isGitRepo: boolean; readonly defaultBranch: string } {
+  try {
+    let dir = resolve(cwd)
+    for (let depth = 0; depth < 32; depth += 1) {
+      const dotGit = join(dir, '.git')
+      if (existsSync(dotGit)) {
+        let gitDir = dotGit
+        const st = statSync(dotGit)
+        if (st.isFile()) {
+          const pointer = readFileSync(dotGit, 'utf8').trim()
+          const match = /^gitdir:\s*(.+)$/iu.exec(pointer)
+          if (match?.[1] !== undefined) {
+            gitDir = resolve(dir, match[1].trim())
+          }
+        }
+        const headPath = join(gitDir, 'HEAD')
+        let branch = ''
+        if (existsSync(headPath)) {
+          const headText = readFileSync(headPath, 'utf8').trim()
+          const refMatch = /^ref:\s*refs\/heads\/(.+)$/u.exec(headText)
+          if (refMatch?.[1] !== undefined) {
+            branch = refMatch[1].trim()
+          }
+        }
+        if (branch.length === 0) {
+          const originHead = join(gitDir, 'refs', 'remotes', 'origin', 'HEAD')
+          if (existsSync(originHead)) {
+            const originText = readFileSync(originHead, 'utf8').trim()
+            const originMatch = /refs\/remotes\/origin\/(.+)$/u.exec(originText)
+            if (originMatch?.[1] !== undefined) branch = originMatch[1].trim()
+          }
+        }
+        if (branch.length === 0) {
+          if (existsSync(join(gitDir, 'refs', 'heads', 'main'))) branch = 'main'
+          else if (existsSync(join(gitDir, 'refs', 'heads', 'master'))) branch = 'master'
+          else branch = 'HEAD'
+        }
+        return { isGitRepo: true, defaultBranch: branch }
+      }
+      const parent = dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  } catch {
+    // Non-existent or inaccessible paths are treated as non-Git directories.
+  }
+  return { isGitRepo: false, defaultBranch: '' }
+}
+
+function isInternalDefaultWorkspacePath(cwd: string): boolean {
+  return INTERNAL_DEFAULT_PATH_PATTERN.test(cwd)
+}
+
+function humanizeWorkspaceLabel(rawLabel: string | undefined, cwd: string): string {
+  const trimmed = rawLabel?.trim() ?? ''
+  const isRawPath = trimmed.includes('/') || trimmed.includes('\\')
+  if (trimmed.length > 0 && !isRawPath && trimmed.toLowerCase() !== 'default') {
+    return trimmed
+  }
+  if (isInternalDefaultWorkspacePath(cwd)) {
+    return 'Orsus Workspace'
+  }
+  const base = basename(cwd)
+  if (base.length > 0 && base.toLowerCase() !== 'default') {
+    return base
+  }
+  return 'Orsus Workspace'
+}
 
 interface MutableRunState {
   readonly runId: string
@@ -166,13 +311,16 @@ interface MutableRunState {
   endedAt?: number | undefined
   cwd: string
   readonly requestedCwd: string
-  readonly isolateWorktree: boolean
+  readonly workspaceLabel: string
+  readonly mode: HarnessCollaborationMode
+  isolateWorktree: boolean
   readonly allowFailover: boolean
   readonly requiredCapabilities: readonly HarnessCapabilityKey[]
   readonly preferredHarness?: string | undefined
   readonly budgetUsd?: number | undefined
   readonly permissionMode: HarnessPermissionMode
   readonly parent?: Agent | undefined
+  sessionId?: string | undefined
   worktreePath?: string | undefined
   worktreeBranch?: string | undefined
   baseCommit?: string | undefined
@@ -294,7 +442,7 @@ function truncatePatch(patch: string): string {
   return `${patch.slice(0, MAX_PATCH_CHARS)}\n[diff truncated]`
 }
 
-function createGitFallbackWorktreePool(): HarnessWorktreePool {
+function createGitFallbackWorktreePool(orsusHome: string): HarnessWorktreePool {
   return {
     async createDetached(target, request, signal) {
       const rootOut = await runGit(target.cwd, ['rev-parse', '--show-toplevel'], signal)
@@ -303,11 +451,23 @@ function createGitFallbackWorktreePool(): HarnessWorktreePool {
       const baseOut = await runGit(repositoryRoot, ['rev-parse', '--verify', `${revision}^{commit}`], signal)
       const baseCommit = baseOut.stdout.trim()
       const branch = request?.name?.trim() || `harness-${randomUUID().slice(0, 8)}`
-      const poolRoot = join(repositoryRoot, '.agents', 'worktrees')
+      const repoHash = createHash('sha256').update(repositoryRoot).digest('hex').slice(0, 12)
+      const slug = branch.replace(/[^a-zA-Z0-9._-]+/gu, '-').slice(0, 64)
+      const poolRoot = join(orsusHome, 'worktrees', repoHash)
       mkdirSync(poolRoot, { recursive: true })
-      const checkoutPath = join(poolRoot, branch)
+      const checkoutPath = join(poolRoot, slug)
       await runGit(repositoryRoot, ['worktree', 'add', '-b', branch, checkoutPath, baseCommit], signal)
       return { path: checkoutPath, branch, baseCommit, repositoryRoot }
+    },
+
+    async checkClean(repositoryRoot, signal) {
+      const statusOut = await runGit(repositoryRoot, ['status', '--porcelain'], signal)
+      const dirtyFiles = statusOut.stdout
+        .split(/\r?\n/u)
+        .map(line => line.trim())
+        .filter(line => line.length > 0)
+        .map(line => line.slice(2).trim() || line)
+      return { clean: dirtyFiles.length === 0, dirtyFiles }
     },
 
     async diff(worktreePath, options, signal) {
@@ -535,9 +695,12 @@ export class HarnessScheduler extends Service {
   private readonly maxConcurrentPerHarness: number
   private readonly maxTotalConcurrent: number
   private readonly defaultCwd: string
+  private readonly orsusHome: string
+  private readonly runsPersistencePath: string | undefined
   private readonly explicitWorktreePool?: HarnessWorktreePool | undefined
-  private readonly fallbackWorktreePool = createGitFallbackWorktreePool()
+  private readonly fallbackWorktreePool: HarnessWorktreePool
   private readonly now: () => number
+  private readonly gitInfoCache = new Map<string, CachedGitInfo>()
   private readonly runs = new Map<string, MutableRunState>()
   private readonly fanOuts = new Map<string, MutableFanOutState>()
   private readonly queue: MutableRunState[] = []
@@ -562,9 +725,13 @@ export class HarnessScheduler extends Service {
     this.maxConcurrentPerHarness = Math.max(1, config.maxConcurrentPerHarness ?? 2)
     this.maxTotalConcurrent = Math.max(1, config.maxTotalConcurrent ?? 6)
     this.defaultCwd = this.sanitizeCwd(config.defaultCwd) ?? this.sanitizeCwd(process.cwd()) ?? process.cwd()
+    this.orsusHome = resolveOrsusHomeDir(config.orsusHome)
+    this.runsPersistencePath = this.resolveRunsPersistencePath(config)
     this.explicitWorktreePool = config.worktreePool
+    this.fallbackWorktreePool = createGitFallbackWorktreePool(this.orsusHome)
     this.now = config.now ?? Date.now
 
+    this.loadPersistedState()
     this.syncAllSlotCounts()
 
     // Register the built-in native Orsus adapter whenever `ctx.agents` is mounted
@@ -585,6 +752,7 @@ export class HarnessScheduler extends Service {
         run => run.status === 'queued' || run.status === 'running' || run.status === 'paused',
       )
       await Promise.allSettled(running.map(run => this.cancelRun(run.runId)))
+      this.persistState()
     }, 'harnessScheduler.dispose()')
   }
 
@@ -699,8 +867,11 @@ export class HarnessScheduler extends Service {
     if (prompt.length === 0) {
       throw new Error('harness-scheduler: dispatch prompt must not be empty')
     }
+    const mode: HarnessCollaborationMode = request.mode ?? (request.readOnly === true ? 'advisor' : 'auto')
+    const isReadOnlyAdvisor = mode === 'advisor' || request.readOnly === true
+    const wantWorktree = !isReadOnlyAdvisor && request.isolateWorktree === true
     const requiredCapabilities = [...(request.requiredCapabilities ?? [])]
-    if (request.isolateWorktree === true && !requiredCapabilities.includes('worktree')) {
+    if (wantWorktree && !requiredCapabilities.includes('worktree')) {
       requiredCapabilities.push('worktree')
     }
 
@@ -709,7 +880,13 @@ export class HarnessScheduler extends Service {
     const cwd = this.sanitizeCwd(request.cwd)
       ?? this.sanitizeCwd(context.defaultCwd)
       ?? this.resolveDefaultWorkspaceCwd()
+    const workspaceLabel = this.resolveWorkspaceLabelForCwd(cwd)
     const createdAt = this.now()
+    const reroutedFrom = request.preferredHarness !== undefined
+      && request.preferredHarness.trim().length > 0
+      && request.preferredHarness.trim() !== chosen.id
+      ? request.preferredHarness.trim()
+      : undefined
     const run: MutableRunState = {
       runId,
       harnessId: chosen.id,
@@ -722,13 +899,16 @@ export class HarnessScheduler extends Service {
       createdAt,
       cwd,
       requestedCwd: cwd,
-      isolateWorktree: request.isolateWorktree === true,
+      workspaceLabel,
+      mode,
+      isolateWorktree: wantWorktree,
       allowFailover: request.allowFailover !== false,
       requiredCapabilities,
       preferredHarness: request.preferredHarness,
       budgetUsd: request.budgetUsd,
       permissionMode: request.permissionMode ?? 'auto',
       parent: context.parent,
+      ...(reroutedFrom === undefined ? {} : { failoverFrom: reroutedFrom }),
       output: '',
       telemetry: emptyTelemetry(),
       steeredCount: 0,
@@ -741,6 +921,7 @@ export class HarnessScheduler extends Service {
     }
     this.runs.set(runId, run)
     this.enqueue(run)
+    this.persistState()
     this.emitEvent({
       kind: 'status',
       runId,
@@ -755,6 +936,8 @@ export class HarnessScheduler extends Service {
   /**
    * Dispatch ONE prompt simultaneously across N selected harnesses, each inside
    * its own isolated Git worktree (by default), for side-by-side comparison.
+   * Uninstalled or missing harnesses are guarded against blind dispatch and
+   * replaced by healthy selectable engines when available.
    * @param request - Shared prompt, selected harness ids, priority, and worktree flag.
    * @param context - Optional live calling Agent and default cwd.
    * @returns Created fan-out comparison group containing all child run ids.
@@ -768,15 +951,33 @@ export class HarnessScheduler extends Service {
     if (uniqueIds.length === 0) {
       throw new Error('harness-scheduler: fanOut requires at least one harness id')
     }
+    const selectableIds: string[] = []
     for (const harnessId of uniqueIds) {
-      if (this.ctx.harnessRegistry.getHarness(harnessId) === undefined) {
+      const descriptor = this.ctx.harnessRegistry.getHarness(harnessId)
+      if (descriptor === undefined) {
         throw new Error(`harness-scheduler: unknown harness "${harnessId}"`)
       }
+      if (this.isHarnessSelectable(descriptor)) {
+        selectableIds.push(harnessId)
+      }
+    }
+    if (selectableIds.length === 0) {
+      const healthyFallback = this.ctx.harnessRegistry
+        .listHarnesses()
+        .filter(descriptor => this.isHarnessSelectable(descriptor))
+      if (healthyFallback.length === 0) {
+        throw new Error(
+          `harness-scheduler: requested harnesses [${uniqueIds.join(', ')}] are not installed or ready`,
+        )
+      }
+      const picked = this.pickLeastLoaded(healthyFallback)
+      if (picked !== undefined) selectableIds.push(picked.id)
     }
 
     const fanOutId = `fanout-${randomUUID().slice(0, 10)}`
     const createdAt = this.now()
     const isolateWorktree = request.isolateWorktree !== false
+    const mode: HarnessCollaborationMode = request.mode ?? 'compare'
     const label = request.label?.trim() || prompt.slice(0, 48)
     const group: MutableFanOutState = {
       fanOutId,
@@ -792,7 +993,8 @@ export class HarnessScheduler extends Service {
     const cwd = this.sanitizeCwd(request.cwd)
       ?? this.sanitizeCwd(context.defaultCwd)
       ?? this.resolveDefaultWorkspaceCwd()
-    for (const harnessId of uniqueIds) {
+    const workspaceLabel = this.resolveWorkspaceLabelForCwd(cwd)
+    for (const harnessId of selectableIds) {
       const descriptor = this.ctx.harnessRegistry.getHarness(harnessId)
       if (descriptor === undefined) continue
       const runId = `hrun-${randomUUID().slice(0, 12)}`
@@ -809,6 +1011,8 @@ export class HarnessScheduler extends Service {
         createdAt,
         cwd,
         requestedCwd: cwd,
+        workspaceLabel,
+        mode,
         isolateWorktree,
         allowFailover: false,
         requiredCapabilities: isolateWorktree ? ['worktree'] : [],
@@ -838,6 +1042,7 @@ export class HarnessScheduler extends Service {
       })
     }
 
+    this.persistState()
     this.pumpQueue()
     return this.toFanOutGroup(group)
   }
@@ -1043,6 +1248,22 @@ export class HarnessScheduler extends Service {
     }
     const pool = this.resolveWorktreePool()
     const diff = await this.getRunDiff(runId, signal)
+    if (pool.checkClean !== undefined) {
+      const cleanliness = await pool.checkClean(run.repositoryRoot, signal)
+      if (!cleanliness.clean) {
+        const sample = cleanliness.dirtyFiles.slice(0, 3).join(', ')
+        const suffix = cleanliness.dirtyFiles.length > 3
+          ? ` (+${String(cleanliness.dirtyFiles.length - 3)} more)`
+          : ''
+        return {
+          runId,
+          action: 'blocked',
+          retainedBranch: run.worktreeBranch,
+          blockedReason: `Source checkout has uncommitted changes (${sample}${suffix}). Commit or stash them before merging, or adopt branch "${run.worktreeBranch}" directly.`,
+          diff,
+        }
+      }
+    }
     const merged = await pool.merge({
       repositoryRoot: run.repositoryRoot,
       worktreePath: run.worktreePath,
@@ -1057,6 +1278,7 @@ export class HarnessScheduler extends Service {
     }, signal).catch(() => undefined)
     run.worktreePath = undefined
     run.worktreeResolution = 'accepted'
+    this.persistState()
     return {
       runId,
       action: 'accepted',
@@ -1093,6 +1315,7 @@ export class HarnessScheduler extends Service {
     }, signal)
     run.worktreePath = undefined
     run.worktreeResolution = 'discarded'
+    this.persistState()
     return {
       runId,
       action: 'discarded',
@@ -1127,6 +1350,20 @@ export class HarnessScheduler extends Service {
     }
 
     const pool = this.resolveWorktreePool()
+    if (
+      winner.worktreePath !== undefined
+      && winner.worktreeBranch !== undefined
+      && winner.repositoryRoot !== undefined
+      && pool.checkClean !== undefined
+    ) {
+      const cleanliness = await pool.checkClean(winner.repositoryRoot, signal)
+      if (!cleanliness.clean) {
+        const sample = cleanliness.dirtyFiles.slice(0, 3).join(', ')
+        throw new Error(
+          `harness-scheduler: source checkout has uncommitted changes (${sample}); commit or stash before merging branch "${winner.worktreeBranch}"`,
+        )
+      }
+    }
     const losingRuns = group.runIds
       .filter(id => id !== winnerRunId)
       .map(id => this.runs.get(id))
@@ -1179,6 +1416,7 @@ export class HarnessScheduler extends Service {
     group.winnerRunId = winnerRunId
     group.mergedAt = this.now()
     group.status = 'accepted'
+    this.persistState()
 
     return {
       fanOutId,
@@ -1309,30 +1547,200 @@ export class HarnessScheduler extends Service {
     return trimmed
   }
 
+  private resolveRunsPersistencePath(config: HarnessSchedulerConfig): string | undefined {
+    if (config.disablePersistence === true) return undefined
+    if (config.runsPersistencePath !== undefined && config.runsPersistencePath.trim().length > 0) {
+      return config.runsPersistencePath.trim()
+    }
+    if (config.orsusHome !== undefined && config.orsusHome.trim().length > 0) {
+      return join(this.orsusHome, 'worktrees', 'runs.json')
+    }
+    const envHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+    if (envHome !== undefined && envHome.length > 0) {
+      return join(envHome, 'worktrees', 'runs.json')
+    }
+    if (process.env['VITEST'] === 'true') return undefined
+    return join(this.orsusHome, 'worktrees', 'runs.json')
+  }
+
+  private loadPersistedState(): void {
+    const filePath = this.runsPersistencePath
+    if (filePath === undefined || !existsSync(filePath)) return
+    try {
+      const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+      if (!isRecord(raw) || raw['version'] !== 1) return
+      const restoredRuns = parsePersistedRuns(raw['runs']).slice(0, MAX_PERSISTED_RUNS)
+      for (let idx = restoredRuns.length - 1; idx >= 0; idx -= 1) {
+        const record = restoredRuns[idx]
+        if (record === undefined) continue
+        const wasLive = record.status === 'queued' || record.status === 'running' || record.status === 'paused'
+        const status: HarnessRunStatus = wasLive ? 'cancelled' : record.status
+        const diagnostic = wasLive
+          ? (record.diagnostic ?? 'Interrupted by application restart')
+          : record.diagnostic
+        const settled = Promise.withResolvers<HarnessRunRecord>()
+        const restored: MutableRunState = {
+          runId: record.runId,
+          ...(record.fanOutId === undefined ? {} : { fanOutId: record.fanOutId }),
+          harnessId: record.harnessId,
+          family: record.family,
+          providerName: record.providerName,
+          label: record.label,
+          prompt: record.prompt,
+          priority: record.priority,
+          status,
+          createdAt: record.createdAt,
+          ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
+          ...(record.endedAt === undefined ? (wasLive ? { endedAt: this.now() } : {}) : { endedAt: record.endedAt }),
+          cwd: record.cwd,
+          requestedCwd: record.repositoryRoot ?? record.cwd,
+          workspaceLabel: record.workspaceLabel ?? humanizeWorkspaceLabel(undefined, record.repositoryRoot ?? record.cwd),
+          mode: record.mode ?? 'auto',
+          isolateWorktree: record.worktreePath !== undefined,
+          allowFailover: false,
+          requiredCapabilities: [],
+          permissionMode: record.permissionMode ?? 'auto',
+          ...(record.sessionId === undefined ? {} : { sessionId: record.sessionId }),
+          ...(record.worktreePath === undefined ? {} : { worktreePath: record.worktreePath }),
+          ...(record.worktreeBranch === undefined ? {} : { worktreeBranch: record.worktreeBranch }),
+          ...(record.baseCommit === undefined ? {} : { baseCommit: record.baseCommit }),
+          ...(record.repositoryRoot === undefined ? {} : { repositoryRoot: record.repositoryRoot }),
+          ...(record.worktreeResolution === undefined ? {} : { worktreeResolution: record.worktreeResolution }),
+          output: record.output,
+          telemetry: { ...record.telemetry },
+          ...(record.diff === undefined ? {} : { diff: record.diff }),
+          ...(diagnostic === undefined ? {} : { diagnostic }),
+          ...(record.failoverFrom === undefined ? {} : { failoverFrom: record.failoverFrom }),
+          steeredCount: record.steeredCount,
+          paused: false,
+          toolCalls: [...(record.toolCalls ?? [])],
+          triedHarnesses: new Set([record.harnessId]),
+          pendingSteers: [],
+          settled,
+          sequence: ++this.sequenceCounter,
+        }
+        this.runs.set(restored.runId, restored)
+        settled.resolve(this.toRunRecord(restored))
+      }
+      for (const group of parsePersistedFanOuts(raw['fanOuts'])) {
+        this.fanOuts.set(group.fanOutId, {
+          fanOutId: group.fanOutId,
+          prompt: group.prompt,
+          label: group.label,
+          createdAt: group.createdAt,
+          isolateWorktree: group.isolateWorktree,
+          runIds: [...group.runIds],
+          ...(group.winnerRunId === undefined ? {} : { winnerRunId: group.winnerRunId }),
+          ...(group.mergedAt === undefined ? {} : { mergedAt: group.mergedAt }),
+          status: group.status === 'running' ? 'ready-for-review' : group.status,
+        })
+      }
+    } catch {
+      // Corrupt or unreadable state file must not prevent scheduler startup.
+    }
+  }
+
+  private persistState(): void {
+    const filePath = this.runsPersistencePath
+    if (filePath === undefined) return
+    try {
+      const payload = {
+        version: 1 as const,
+        runs: this.listRuns().slice(0, MAX_PERSISTED_RUNS),
+        fanOuts: this.listFanOuts().slice(0, MAX_PERSISTED_RUNS),
+      }
+      mkdirSync(dirname(filePath), { recursive: true })
+      const tmpPath = `${filePath}.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
+      writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
+      renameSync(tmpPath, filePath)
+    } catch {
+      // Best-effort persistence: disk faults must not abort active run transitions.
+    }
+  }
+
+  private inspectWorkspaceGit(cwd: string): { readonly isGitRepo: boolean; readonly defaultBranch: string } {
+    const now = this.now()
+    const cached = this.gitInfoCache.get(cwd)
+    if (cached !== undefined && now - cached.checkedAt < GIT_CACHE_TTL_MS) {
+      return { isGitRepo: cached.isGitRepo, defaultBranch: cached.defaultBranch }
+    }
+    const fresh = inspectGitDirectorySync(cwd)
+    this.gitInfoCache.set(cwd, { ...fresh, checkedAt: now })
+    return fresh
+  }
+
+  private resolveWorkspaceLabelForCwd(cwd: string): string {
+    const match = this.listWorkspaces().find(option => option.cwd === cwd)
+    return match?.label ?? humanizeWorkspaceLabel(undefined, cwd)
+  }
+
   private listWorkspaces(): readonly HarnessWorkspaceOption[] {
     const seen = new Set<string>()
-    const options: HarnessWorkspaceOption[] = []
-    const push = (id: string, label: string, cwd: string | undefined): void => {
+    const realOptions: HarnessWorkspaceOption[] = []
+    const fallbackOptions: HarnessWorkspaceOption[] = []
+
+    const push = (
+      id: string,
+      rawLabel: string | undefined,
+      cwd: string | undefined,
+      preferFallback = false,
+    ): void => {
       const cleaned = this.sanitizeCwd(cwd)
       if (cleaned === undefined || seen.has(cleaned)) return
       seen.add(cleaned)
-      options.push({ id, label, cwd: cleaned })
+      const git = this.inspectWorkspaceGit(cleaned)
+      const option: HarnessWorkspaceOption = {
+        id,
+        label: humanizeWorkspaceLabel(rawLabel, cleaned),
+        cwd: cleaned,
+        isGitRepo: git.isGitRepo,
+        ...(git.defaultBranch.length > 0 ? { defaultBranch: git.defaultBranch } : {}),
+      }
+      if (preferFallback || isInternalDefaultWorkspacePath(cleaned)) {
+        fallbackOptions.push(option)
+      } else {
+        realOptions.push(option)
+      }
     }
 
-    const wd = this.ctx.get('workingDirectory') as { current?: string; defaultDir?: string } | undefined
-    if (wd !== undefined) {
-      const dir = wd.current ?? wd.defaultDir
-      if (dir !== undefined) push('active-workspace', basename(dir) || dir, dir)
+    // 1. Real user projects/workspaces from ctx.workspaceRegistry.
+    const workspaceRegistry = this.ctx.get('workspaceRegistry' as string) as {
+      list?(): readonly {
+        readonly id: string
+        readonly title?: string | undefined
+        readonly path?: string | undefined
+        readonly cwd?: string | undefined
+      }[]
+    } | undefined
+    if (typeof workspaceRegistry?.list === 'function') {
+      try {
+        for (const ws of workspaceRegistry.list()) {
+          const dir = ws.path ?? ws.cwd
+          if (typeof dir === 'string') {
+            push(`workspace:${ws.id}`, ws.title, dir)
+          }
+        }
+      } catch {
+        // Workspace registry listing is advisory.
+      }
     }
 
+    // 2. Active Space mounts from ctx.spaceRegistry.
     const spaceRegistry = this.ctx.get('spaceRegistry' as string) as {
-      listSpaces?(): readonly { readonly id: string; readonly title?: string; readonly workspacePath?: string }[]
+      listSpaces?(): readonly {
+        readonly id: string
+        readonly title?: string | undefined
+        readonly name?: string | undefined
+        readonly workspacePath?: string | undefined
+        readonly rootPath?: string | undefined
+      }[]
     } | undefined
     if (typeof spaceRegistry?.listSpaces === 'function') {
       try {
         for (const space of spaceRegistry.listSpaces()) {
-          if (typeof space.workspacePath === 'string') {
-            push(`space:${space.id}`, space.title?.trim() || space.id, space.workspacePath)
+          const dir = space.workspacePath ?? space.rootPath
+          if (typeof dir === 'string') {
+            push(`space:${space.id}`, space.title ?? space.name ?? space.id, dir)
           }
         }
       } catch {
@@ -1340,8 +1748,17 @@ export class HarnessScheduler extends Service {
       }
     }
 
-    push('host-default', basename(this.defaultCwd) || this.defaultCwd, this.defaultCwd)
-    return options
+    // 3. Active workingDirectory (prioritize real directories over internal default paths).
+    const wd = this.ctx.get('workingDirectory') as { current?: string; defaultDir?: string } | undefined
+    if (wd !== undefined) {
+      const dir = wd.current ?? wd.defaultDir
+      if (dir !== undefined) push('active-workspace', undefined, dir)
+    }
+
+    // 4. Host default cwd fallback.
+    push('host-default', undefined, this.defaultCwd, realOptions.length > 0)
+
+    return realOptions.length > 0 ? realOptions : fallbackOptions
   }
 
   private resolveDefaultWorkspaceCwd(): string {
@@ -1382,6 +1799,12 @@ export class HarnessScheduler extends Service {
     }
   }
 
+  private isHarnessSelectable(descriptor: HarnessDescriptor): boolean {
+    if (descriptor.id === 'orsus') return true
+    if (this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined) return true
+    return descriptor.installed && descriptor.health === 'ready'
+  }
+
   private selectHarness(
     preferredHarness: string | undefined,
     requiredCapabilities: readonly HarnessCapabilityKey[],
@@ -1403,24 +1826,23 @@ export class HarnessScheduler extends Service {
           `harness-scheduler: preferred harness "${preferredHarness}" lacks required capabilities`,
         )
       }
-      if (preferred.health === 'ready' || this.ctx.harnessRegistry.getAdapter(preferred.id) !== undefined) {
+      if (this.isHarnessSelectable(preferred)) {
         return preferred
       }
-      if (excludeIds.size === 0) {
-        const healthyAlternative = this.pickLeastLoaded(
-          eligible.filter(
-            descriptor => descriptor.id !== preferred.id
-              && (descriptor.health === 'ready' || this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined),
-          ),
-        )
-        if (healthyAlternative !== undefined) return healthyAlternative
-        return preferred
-      }
+      // Guard against blind dispatch to uninstalled / missing / unauthenticated harnesses:
+      // automatically route to the best healthy selectable engine.
+      const healthyAlternative = this.pickLeastLoaded(
+        eligible.filter(
+          descriptor => descriptor.id !== preferred.id && this.isHarnessSelectable(descriptor),
+        ),
+      )
+      if (healthyAlternative !== undefined) return healthyAlternative
+      throw new Error(
+        `harness-scheduler: preferred harness "${preferredHarness}" is ${preferred.health} and no healthy alternative is available`,
+      )
     }
 
-    const healthy = eligible.filter(
-      descriptor => descriptor.health === 'ready' || this.ctx.harnessRegistry.getAdapter(descriptor.id) !== undefined,
-    )
+    const healthy = eligible.filter(descriptor => this.isHarnessSelectable(descriptor))
     const picked = this.pickLeastLoaded(healthy)
     if (picked !== undefined) return picked
 
@@ -1514,16 +1936,36 @@ export class HarnessScheduler extends Service {
     const currentHarnessId = run.harnessId
     try {
       if (run.isolateWorktree && run.worktreePath === undefined) {
-        const provisioned = await this.resolveWorktreePool().createDetached(
-          { cwd: run.requestedCwd, agent: run.parent },
-          { name: `harness-${run.harnessId}-${run.runId.slice(-6)}` },
-          controller.signal,
-        )
-        run.worktreePath = provisioned.path
-        run.worktreeBranch = provisioned.branch
-        run.baseCommit = provisioned.baseCommit
-        run.repositoryRoot = provisioned.repositoryRoot
-        run.cwd = provisioned.path
+        const pool = this.resolveWorktreePool()
+        const usingGitFallback = pool === this.fallbackWorktreePool
+        const gitInfo = usingGitFallback ? this.inspectWorkspaceGit(run.requestedCwd) : { isGitRepo: true, defaultBranch: '' }
+        if (!gitInfo.isGitRepo) {
+          // Non-Git directory: safely disable worktree isolation instead of crashing with git rev-parse 128.
+          run.isolateWorktree = false
+          run.cwd = run.requestedCwd
+        } else {
+          try {
+            const provisioned = await pool.createDetached(
+              { cwd: run.requestedCwd, agent: run.parent },
+              { name: `harness-${run.harnessId}-${run.runId.slice(-6)}` },
+              controller.signal,
+            )
+            run.worktreePath = provisioned.path
+            run.worktreeBranch = provisioned.branch
+            run.baseCommit = provisioned.baseCommit
+            run.repositoryRoot = provisioned.repositoryRoot
+            run.cwd = provisioned.path
+            this.persistState()
+          } catch (wtError: unknown) {
+            const wtMsg = wtError instanceof Error ? wtError.message : String(wtError)
+            if (NOT_A_GIT_REPO_PATTERN.test(wtMsg)) {
+              run.isolateWorktree = false
+              run.cwd = run.requestedCwd
+            } else {
+              throw wtError
+            }
+          }
+        }
       }
 
       const descriptor = this.ctx.harnessRegistry.getHarness(run.harnessId)
@@ -1533,6 +1975,17 @@ export class HarnessScheduler extends Service {
 
       const handle = await this.launchOnHarness(run, descriptor, controller.signal)
       run.handle = handle
+      if (handle.sessionId !== undefined && handle.sessionId.length > 0) {
+        run.sessionId = handle.sessionId
+        this.persistState()
+        this.emitEvent({
+          kind: 'status',
+          runId: run.runId,
+          harnessId: run.harnessId,
+          timestamp: this.now(),
+          status: run.status,
+        })
+      }
 
       while (run.pendingSteers.length > 0 && handle.steer !== undefined) {
         const queuedSteer = run.pendingSteers.shift()
@@ -1767,6 +2220,10 @@ export class HarnessScheduler extends Service {
 
   private finalizeRun(run: MutableRunState): void {
     const snapshot = this.toRunRecord(run)
+    if (run.fanOutId !== undefined) {
+      this.reconcileFanOutStatus(run.fanOutId)
+    }
+    this.persistState()
     this.emitEvent({
       kind: 'status',
       runId: run.runId,
@@ -1775,9 +2232,6 @@ export class HarnessScheduler extends Service {
       status: run.status,
       ...run.diagnostic === undefined ? {} : { reason: run.diagnostic },
     })
-    if (run.fanOutId !== undefined) {
-      this.reconcileFanOutStatus(run.fanOutId)
-    }
     run.settled.resolve(snapshot)
   }
 
@@ -1828,6 +2282,9 @@ export class HarnessScheduler extends Service {
       permissionMode: run.permissionMode,
       ...(run.toolCalls.length > 0 ? { toolCalls: [...run.toolCalls] } : {}),
       ...(run.worktreeResolution === undefined ? {} : { worktreeResolution: run.worktreeResolution }),
+      ...(run.sessionId === undefined ? {} : { sessionId: run.sessionId }),
+      mode: run.mode,
+      workspaceLabel: run.workspaceLabel,
     }
   }
 

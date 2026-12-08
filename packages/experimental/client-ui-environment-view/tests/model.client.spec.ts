@@ -118,11 +118,14 @@ describe('EnvironmentViewModel', () => {
     expect(state().screen).toBeUndefined()
   })
 
-  it('switches the label without attaching when the environment does not offer the surface, and does nothing before start', async () => {
+  it('switches the label without attaching when the environment does not offer the surface, and auto-starts on select when idle', async () => {
+    remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: [] }, takeover: null }))
     const idle = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
     idle.select('desktop')
-    expect(idle.state.getSnapshot().surface).toBe('browser')
-    remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: [] }, takeover: null }))
+    expect(idle.state.getSnapshot().surface).toBe('desktop')
+    await vi.waitFor(() => { expect(idle.state.getSnapshot().phase).toBe('ready') })
+    expect(remote.handles).toHaveLength(0)
+    idle.dispose()
     model.start()
     await vi.waitFor(() => { expect(state().phase).toBe('ready') })
     model.select('desktop')
@@ -202,7 +205,26 @@ describe('EnvironmentViewModel', () => {
     const before = remote.handles.length
     model.dispose()
     model.reconnect()
-    expect(remote.handles).toHaveLength(before)
+    await vi.waitFor(() => { expect(remote.handles.length).toBeGreaterThan(before) })
+  })
+
+  it('auto-steps in and delivers click/key/navigation input when human interacts while agent is controlling', async () => {
+    await browserReady()
+    expect(state().controlling).toBe(false)
+    model.send({ type: 'navigate', url: 'climate news' })
+    await vi.waitFor(() => { expect(state().controlling).toBe(true) })
+    expect(remote.startTakeover).toHaveBeenCalledWith(SESSION, 'browser', VIEW, expect.any(AbortSignal))
+    expect(remote.handle.sent).toEqual([{ type: 'navigate', url: 'climate news' }])
+  })
+
+  it('wakes a disposed model cleanly on selectOnOpen', async () => {
+    await browserReady()
+    const handlesBefore = remote.handles.length
+    model.dispose()
+    model.selectOnOpen('desktop')
+    await vi.waitFor(() => { expect(remote.handles.length).toBeGreaterThan(handlesBefore) })
+    expect(state().surface).toBe('desktop')
+    expect(remote.attached.at(-1)).toBe('desktop')
   })
 
   it('does not overwrite a settled connection when the stream ends afterwards', async () => {

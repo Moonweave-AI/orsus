@@ -150,6 +150,8 @@ export interface DocEntity extends EntityBase {
   readonly trashedAt?: number
   readonly trashedWith?: string
   readonly trashedBy?: string
+  /** Plain-text excerpt projected in list queries for hover cards and inline embeds. */
+  readonly excerpt?: string
   /** Markdown text; present in a `get` and in action patches, absent in a list. */
   readonly body?: string
 }

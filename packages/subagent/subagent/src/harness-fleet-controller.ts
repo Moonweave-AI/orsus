@@ -130,12 +130,13 @@ export class HarnessFleetController extends TypertRemoteService {
   ): Promise<readonly HarnessDescriptor[]> {
     signal.throwIfAborted()
     const registry = this.requireRegistry()
+    const options = request.force === undefined ? {} : { force: request.force }
     try {
       if (request.harnessId !== undefined && request.harnessId.trim().length > 0) {
-        await registry.probeHarness(request.harnessId.trim(), signal)
+        await registry.probeHarness(request.harnessId.trim(), signal, options)
         return registry.listHarnesses()
       }
-      return await registry.probeAll(signal)
+      return await registry.probeAll(signal, options)
     } catch (error: unknown) {
       signal.throwIfAborted()
       rethrowAsRemoteError(error, 'harnessFleet/probe-failed')

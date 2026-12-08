@@ -146,6 +146,17 @@ export interface HeartbeatDreamerOptions {
 
 const DEFAULT_MAX_NOTES = 40
 const MAX_DOCS_ENTRIES = 8
+const MECHANICAL_INVENTORY_RE = /^workspace\s+(?:tasks|goals|projects)\s*\(/iu
+
+function isMechanicalInventoryText(text: string): boolean {
+  const trimmed = text.trim()
+  return trimmed === '' || MECHANICAL_INVENTORY_RE.test(trimmed) || trimmed.includes('Workspace tasks (')
+}
+
+function isColdStartDebugTopic(topic: string): boolean {
+  const normalized = topic.trim().toLowerCase()
+  return normalized === 'cold-start' || normalized === 'idle-exploration'
+}
 
 /**
  * Resolve the default checkpoint directory `$ORSUS_HOME/agent_notes` (falling back to `~/.orsus/agent_notes`).
@@ -369,11 +380,21 @@ export class HeartbeatDreamer {
         this.options.onChange?.()
         return undefined
       }
-      const uniqueFindings = [...new Set(collected.map(entry => entry.finding.trim()).filter(Boolean))]
+      const uniqueFindings = [...new Set(
+        collected
+          .map(entry => entry.finding.trim())
+          .filter(finding => !isMechanicalInventoryText(finding)),
+      )]
+      if (uniqueFindings.length === 0) {
+        this.phase = this.unconsumedCount() > 0 ? 'ready' : 'idle'
+        this.options.onChange?.()
+        return undefined
+      }
       const uniqueSources = [...new Set(collected.map(entry => entry.source.trim()).filter(Boolean))]
       this.revisionCounter += 1
       const id = `dream-${nowMs}-${randomUUID().slice(0, 8)}`
-      const topic = options.topic?.trim() || 'Cold-start workspace briefing'
+      const rawTopic = options.topic?.trim() ?? ''
+      const topic = rawTopic === '' || isColdStartDebugTopic(rawTopic) ? 'Workspace briefing' : rawTopic
       const summary = uniqueFindings.slice(0, 3).join(' · ')
       const filePath = join(this.notesDir, `${String(this.revisionCounter).padStart(4, '0')}-${id}.md`)
       const note: DreamNote = {
@@ -468,7 +489,9 @@ export class HeartbeatDreamer {
       return undefined
     }
     const unconsumed = this.listDreamNotes({ includeConsumed: false, limit: 10 })
-    const thoughts = [...(options.thoughts ?? [])].sort((left, right) => right.effectiveScore - left.effectiveScore)
+    const thoughts = [...(options.thoughts ?? [])]
+      .filter(thought => !isColdStartDebugTopic(thought.topic) && !isMechanicalInventoryText(thought.summary))
+      .sort((left, right) => right.effectiveScore - left.effectiveScore)
     if (unconsumed.length === 0 && thoughts.length === 0) return undefined
     const maxHighlights = options.maxHighlights ?? 5
     const highlights: string[] = []
@@ -479,35 +502,44 @@ export class HeartbeatDreamer {
     for (const note of unconsumed) {
       for (const finding of note.findings) {
         if (highlights.length >= maxHighlights) break
-        if (!highlights.includes(finding)) highlights.push(finding)
+        if (!isMechanicalInventoryText(finding) && !highlights.includes(finding)) highlights.push(finding)
       }
       if (highlights.length >= maxHighlights) break
     }
-    const suggestedActions: string[] = []
-    if (thoughts.length > 0) suggestedActions.push('Review top proactive insights and promote any urgent follow-ups')
-    if (unconsumed.length > 0) suggestedActions.push(`Inspect ${unconsumed.length} cold-start workspace note${unconsumed.length === 1 ? '' : 's'}`)
     const nowMs = this.options.clock.now().getTime()
     const synthesizer = options.llmSynthesizer ?? this.options.llmSynthesizer
-    let synthesizedTitle = unconsumed[0]?.topic ?? thoughts[0]?.topic ?? 'Proactive Check-In'
-    let synthesizedSummary = highlights.slice(0, 2).join(' · ') || 'Workspace context is ready for review.'
+    let synthesizedTitle: string | undefined
+    let synthesizedSummary: string | undefined
     let finalHighlights = highlights
-    let finalActions = suggestedActions
+    let finalActions: string[] = []
     if (synthesizer !== undefined) {
       try {
         const llmResult = await synthesizer({ notes: unconsumed, thoughts, highlights })
         if (llmResult !== undefined) {
-          if (llmResult.title.trim() !== '') synthesizedTitle = llmResult.title.trim()
-          if (llmResult.summary.trim() !== '') synthesizedSummary = llmResult.summary.trim()
-          if (llmResult.highlights !== undefined && llmResult.highlights.length > 0) {
-            finalHighlights = llmResult.highlights.slice(0, maxHighlights)
-          }
-          if (llmResult.suggestedActions !== undefined && llmResult.suggestedActions.length > 0) {
-            finalActions = [...llmResult.suggestedActions]
+          const llmTitle = llmResult.title.trim()
+          const llmSummary = llmResult.summary.trim()
+          if (llmTitle !== '' && llmSummary !== '' && !isColdStartDebugTopic(llmTitle) && !isMechanicalInventoryText(llmSummary)) {
+            synthesizedTitle = llmTitle
+            synthesizedSummary = llmSummary
+            if (llmResult.highlights !== undefined && llmResult.highlights.length > 0) {
+              finalHighlights = llmResult.highlights.slice(0, maxHighlights)
+            }
+            if (llmResult.suggestedActions !== undefined && llmResult.suggestedActions.length > 0) {
+              finalActions = [...llmResult.suggestedActions]
+            }
           }
         }
       } catch (_error: unknown) {
-        // LLM synthesis failure falls back cleanly to deterministic structured synthesis.
+        // LLM synthesis failure does not emit raw mechanical cold-start debug fallbacks.
       }
+    }
+    if (synthesizedTitle === undefined || synthesizedSummary === undefined) {
+      const firstThought = thoughts[0]
+      if (firstThought === undefined) return undefined
+      synthesizedTitle = firstThought.topic.trim()
+      synthesizedSummary = thoughts.slice(0, 2).map(thought => thought.summary.trim()).filter(Boolean).join(' · ')
+      if (synthesizedTitle === '' || synthesizedSummary === '') return undefined
+      finalActions = ['Review top proactive insights and promote any urgent follow-ups']
     }
     const consumedNotes = await this.consumeDreamNotes(unconsumed.map(note => note.id))
     const card: IcebreakerCard = {
@@ -568,6 +600,7 @@ export class HeartbeatDreamer {
       if (content === undefined) continue
       const parsed = parseDreamNoteFile(filePath, content)
       if (parsed === undefined) continue
+      if (isColdStartDebugTopic(parsed.topic) || isMechanicalInventoryText(parsed.summary)) continue
       this.notes.set(parsed.id, parsed)
       if (parsed.revision > this.revisionCounter) this.revisionCounter = parsed.revision
     }

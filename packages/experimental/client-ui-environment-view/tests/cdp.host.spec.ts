@@ -306,4 +306,23 @@ describe('CdpScreencast', () => {
     expect(browser.open).toBe(1)
     await client.close()
   })
+
+  it('routes natural search queries to searchEngineOrigin and creates new tabs at startUrl', async () => {
+    const client = await connect({
+      ensureStandbyPage: true,
+      startUrl: 'http://127.0.0.1:8080',
+      searchEngineOrigin: 'http://127.0.0.1:8080',
+    })
+    expect(browser.sent('Target.createTarget')[0]?.params).toEqual({ url: 'http://127.0.0.1:8080' })
+    browser.createPage('p1')
+    await waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
+    expect(await client.input({ type: 'navigate', url: '人工智能 新闻' })).toBe(true)
+    const navigated = browser.sent('Page.navigate').at(-1)
+    expect(navigated?.params).toEqual({
+      url: `http://127.0.0.1:8080/search?q=${encodeURIComponent('人工智能 新闻')}`,
+    })
+    expect(await client.input({ type: 'browser-nav', action: 'new-tab' })).toBe(true)
+    expect(browser.sent('Target.createTarget')).toHaveLength(2)
+    await client.close()
+  })
 })

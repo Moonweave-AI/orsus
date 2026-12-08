@@ -16,6 +16,7 @@ import {
   type ConsolidationOptions,
   type MemoryClientAnalytics,
   type MemoryEdge,
+  type MemoryEntitySummary,
   type MemoryEpisodeItem,
   type MemoryFact,
   type MemoryGovernanceProposal,
@@ -58,6 +59,7 @@ import type {
   MemoryExplorerContradiction,
   MemoryExplorerCreateRequest,
   MemoryExplorerEdge,
+  MemoryExplorerEntitySummary,
   MemoryExplorerEpisode,
   MemoryExplorerFact,
   MemoryExplorerFactRequest,
@@ -108,8 +110,13 @@ type StoredCitation =
   | Extract<KnowledgeCitation, { kind: 'page' | 'session' }>
   | { readonly kind: 'fact'; readonly factId: string; readonly excerpt: string; readonly sourceSessionId: string }
 
+const UNBOUND_SESSION_CACHE_TTL_MS = 30_000
+
 /** Remote `knowledgePage` controller. */
 export class KnowledgeController extends TypertRemoteService {
+  private readonly unboundSessionCache = new Map<string, { readonly expiresAt: number; readonly ids: readonly string[] }>()
+  private lazyBackfillAttempted = false
+
   /** @param ctx - Host services.
    * @param config - validated question limits.
    * @param domain - package-owned evidence store.
@@ -221,59 +228,104 @@ export class KnowledgeController extends TypertRemoteService {
     signal.throwIfAborted()
     const asker = this.authenticate()
     const parsed = parseListRequest(request)
+    await this.ensureInitialBackfill(asker, signal)
+    signal.throwIfAborted()
     const owner = this.memoryOwner(asker.spaceId)
     const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
     const owners = this.candidateOwners(asker, owner, unboundSessions)
+    const residentOwners = owners.filter(candidate => !String(candidate).startsWith('session:'))
     const scopes = this.explorerScopes(asker, owners, parsed.layer, unboundSessions)
+    const allLayerScopes = parsed.layer === 'all'
+      ? scopes
+      : this.explorerScopes(asker, owners, 'all', unboundSessions)
     const layers = parsed.layer === 'all' ? undefined : [parsed.layer]
     try {
-      const factPage = await this.ctx.memory.listFacts({
-        resident: owner,
-        scopes,
-        ...(layers === undefined ? {} : { layers }),
-        ...(parsed.search === undefined ? {} : { search: parsed.search }),
-        includeArchived: parsed.includeArchived,
-        limit: parsed.limit,
-      })
-      signal.throwIfAborted()
-
-      const episodesRaw = await optionalMemoryRead(
-        () => this.ctx.memory.listEpisodes(owner, {
+      const [
+        factPage,
+        episodesRaw,
+        edgesRaw,
+        procedurePages,
+        runPages,
+        proposalsRaw,
+        lifecycleRaw,
+        analyticsRaw,
+        rawEntitySummaries,
+      ] = await Promise.all([
+        this.ctx.memory.listFacts({
+          resident: owner,
           scopes,
           ...(layers === undefined ? {} : { layers }),
+          ...(parsed.search === undefined ? {} : { search: parsed.search }),
+          includeArchived: parsed.includeArchived,
           limit: parsed.limit,
         }),
-        [],
-      )
+        optionalMemoryRead(
+          () => this.ctx.memory.listEpisodes(owner, {
+            scopes,
+            ...(layers === undefined ? {} : { layers }),
+            limit: parsed.limit,
+          }),
+          [],
+        ),
+        optionalMemoryRead(
+          () => this.ctx.memory.listEdges(owner, {
+            scopes,
+            ...(layers === undefined ? {} : { layers }),
+            includeInvalidated: true,
+            limit: parsed.limit * 2,
+          }),
+          [],
+        ),
+        Promise.all(residentOwners.map(candidate => optionalMemoryRead(
+          () => this.ctx.memory.listProcedures(candidate, { limit: parsed.limit }),
+          [],
+        ))),
+        Promise.all(residentOwners.map(candidate => optionalMemoryRead(
+          () => this.ctx.memory.listConsolidationRuns(candidate, parsed.limit),
+          [],
+        ))),
+        optionalMemoryRead<readonly MemoryGovernanceProposal[]>(
+          () => this.ctx.memory.listGovernanceProposals({
+            scopes: allLayerScopes,
+            spaceId: asker.spaceId,
+            status: 'pending',
+            limit: parsed.limit,
+          }),
+          [],
+        ),
+        optionalMemoryRead<readonly MemoryLifecycleEvent[]>(
+          () => this.ctx.memory.listLifecycleEvents({
+            scopes: allLayerScopes,
+            spaceId: asker.spaceId,
+            limit: parsed.limit,
+          }),
+          [],
+        ),
+        optionalMemoryRead<readonly MemoryClientAnalytics[]>(
+          () => this.ctx.memory.getClientAccessAnalytics({
+            scopes: allLayerScopes,
+            spaceId: asker.spaceId,
+          }),
+          [],
+        ),
+        optionalMemoryRead<readonly MemoryEntitySummary[]>(
+          () => this.ctx.memory.listEntitySummaries({
+            scopes: allLayerScopes,
+            scopeIds: this.isPrimarySpace(asker.spaceId) ? [asker.spaceId, 'default'] : [asker.spaceId],
+            limit: 120,
+          }),
+          [],
+        ),
+      ])
       signal.throwIfAborted()
 
       const proceduresById = new Map<string, MemoryProcedure>()
-      for (const candidate of owners) {
-        const rows = await optionalMemoryRead(
-          () => this.ctx.memory.listProcedures(candidate, { limit: parsed.limit }),
-          [],
-        )
+      for (const rows of procedurePages) {
         for (const row of rows) proceduresById.set(row.id, row)
       }
-      signal.throwIfAborted()
-
-      const edgesRaw = await optionalMemoryRead(
-        () => this.ctx.memory.listEdges(owner, {
-          scopes,
-          ...(layers === undefined ? {} : { layers }),
-          includeInvalidated: true,
-          limit: parsed.limit * 2,
-        }),
-        [],
-      )
-      signal.throwIfAborted()
 
       const runsById = new Map<string, MemoryExplorerConsolidationRun>()
-      for (const candidate of owners) {
-        const rows = await optionalMemoryRead(
-          () => this.ctx.memory.listConsolidationRuns(candidate, parsed.limit),
-          [],
-        )
+      for (const rows of runPages) {
         for (const row of rows) {
           runsById.set(row.id, {
             id: row.id,
@@ -288,7 +340,6 @@ export class KnowledgeController extends TypertRemoteService {
           })
         }
       }
-      signal.throwIfAborted()
 
       const needle = parsed.search?.toLowerCase()
       const facts = factPage.items.map(fact => serializeFact(fact, owner))
@@ -329,9 +380,6 @@ export class KnowledgeController extends TypertRemoteService {
         .slice(0, parsed.limit)
 
       // Compute 5 Sovereign Vault summaries across all layers for the Space member.
-      const allLayerScopes = parsed.layer === 'all'
-        ? scopes
-        : this.explorerScopes(asker, owners, 'all', unboundSessions)
       const vaultSourceFacts = parsed.layer === 'all' && parsed.search === undefined && !parsed.includeArchived
         ? factPage.items
         : (await optionalMemoryRead(
@@ -349,17 +397,6 @@ export class KnowledgeController extends TypertRemoteService {
       const vaults = computeSovereignVaults(vaultSourceFacts, owner)
       const communities: readonly MemoryExplorerCommunity[] = detectMemoryCommunities(edges, facts)
 
-      const proposalsRaw = await optionalMemoryRead<readonly MemoryGovernanceProposal[]>(
-        () => this.ctx.memory.listGovernanceProposals({
-          scopes: allLayerScopes,
-          spaceId: asker.spaceId,
-          status: 'pending',
-          limit: parsed.limit,
-        }),
-        [],
-      )
-      signal.throwIfAborted()
-
       const factLookup = new Map<string, MemoryExplorerFact>()
       for (const item of facts) factLookup.set(item.id, item)
       for (const item of vaultSourceFacts) {
@@ -367,25 +404,6 @@ export class KnowledgeController extends TypertRemoteService {
       }
 
       const governanceQueue = buildGovernanceQueue(contradictions, proposalsRaw, factLookup)
-
-      const lifecycleRaw = await optionalMemoryRead<readonly MemoryLifecycleEvent[]>(
-        () => this.ctx.memory.listLifecycleEvents({
-          scopes: allLayerScopes,
-          spaceId: asker.spaceId,
-          limit: parsed.limit,
-        }),
-        [],
-      )
-      signal.throwIfAborted()
-
-      const analyticsRaw = await optionalMemoryRead<readonly MemoryClientAnalytics[]>(
-        () => this.ctx.memory.getClientAccessAnalytics({
-          scopes: allLayerScopes,
-          spaceId: asker.spaceId,
-        }),
-        [],
-      )
-      signal.throwIfAborted()
 
       const lifecycleEvents: readonly MemoryExplorerLifecycleEvent[] = lifecycleRaw.map(event => ({
         id: event.id,
@@ -413,6 +431,22 @@ export class KnowledgeController extends TypertRemoteService {
         lastActivityAt: entry.lastActivityAt,
       }))
 
+      const entitySummaries = mergeEntitySummaries(rawEntitySummaries, facts, edges)
+
+      const archivedHistoryRaw = parsed.includeArchived
+        ? factPage.items.filter(fact => fact.invalidAt !== undefined || fact.archivedAt !== undefined)
+        : (await optionalMemoryRead(
+          () => this.ctx.memory.listFacts({
+            resident: owner,
+            scopes: allLayerScopes,
+            includeArchived: true,
+            includePaused: true,
+            limit: 150,
+          }),
+          { items: [] },
+        )).items.filter(fact => fact.invalidAt !== undefined || fact.archivedAt !== undefined)
+      const archivedHistory = archivedHistoryRaw.slice(0, 100).map(fact => serializeFact(fact, owner))
+
       return {
         spaceId: asker.spaceId,
         facts,
@@ -426,6 +460,8 @@ export class KnowledgeController extends TypertRemoteService {
         governanceQueue,
         lifecycleEvents,
         clientAnalytics,
+        entitySummaries,
+        archivedHistory,
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
@@ -900,8 +936,11 @@ export class KnowledgeController extends TypertRemoteService {
         ...(compileTrace?.layerTokenUsage ?? {}),
       }
 
+      const synthesizedAnswer = synthesizeMemoryAnswer(recallResult.items, bundle.facts)
+
       return {
         query: parsed.query,
+        answer: synthesizedAnswer,
         scopesSearched: (compileTrace?.scopesSearched ?? rawTrace.scopesSearched).map(scope => ({
           layer: scope.layer,
           id: scope.id,
@@ -978,7 +1017,60 @@ export class KnowledgeController extends TypertRemoteService {
     return ResidentId(`space:${spaceId}`)
   }
 
+  private async ensureInitialBackfill(asker: Asker, signal: AbortSignal): Promise<void> {
+    if (this.lazyBackfillAttempted) return
+    this.lazyBackfillAttempted = true
+    try {
+      const hasWatermarks = await this.ctx.memory.hasIngestionWatermarks()
+      signal.throwIfAborted()
+      if (!hasWatermarks) {
+        const owner = this.memoryOwner(asker.spaceId)
+        const existing = await optionalMemoryRead(
+          () => this.ctx.memory.listFacts({ resident: owner, includeArchived: false, limit: 1 }),
+          { items: [] },
+        )
+        signal.throwIfAborted()
+        const runBackfill = this.ctx.memory.backfillWorkspaceMemory({
+          spaceId: asker.spaceId,
+          principalId: asker.principalId,
+        })
+        if (existing.items.length > 0) {
+          void runBackfill.catch((error: unknown) => {
+            this.ctx.logger.warn(`knowledge: background workspace memory backfill failed: ${String(error)}`)
+          })
+        } else {
+          await runBackfill
+        }
+      }
+    } catch (error: unknown) {
+      if (signal.aborted || isAbort(error)) throw error
+      this.ctx.logger.warn(`knowledge: lazy workspace memory backfill failed: ${String(error)}`)
+    }
+  }
+
+  private isPrimarySpace(spaceId: string): boolean {
+    const space = this.ctx.spaceRegistry as {
+      listSpaces?(): readonly { readonly id: string; readonly archived?: boolean; readonly lifecycle?: string }[]
+    }
+    if (typeof space.listSpaces !== 'function') return true
+    try {
+      const spaces = space.listSpaces()
+      if (spaces.length === 0) return true
+      const primary = spaces.find(item => item.archived !== true && item.lifecycle !== 'archived') ?? spaces[0]
+      return primary === undefined || primary.id === spaceId
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`knowledge: failed to inspect primary Space for scope resolution: ${String(error)}`)
+      return true
+    }
+  }
+
   private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
+    const cacheKey = `${asker.spaceId}:${asker.principalId}`
+    const now = Date.now()
+    const cached = this.unboundSessionCache.get(cacheKey)
+    if (cached !== undefined && cached.expiresAt > now) {
+      return cached.ids
+    }
     const space = this.ctx.spaceRegistry as {
       sessionBindings(actorId: string): readonly { readonly sessionId: string; readonly spaceId: string }[]
       sessionBindingIndex?(actorId: string): {
@@ -1002,8 +1094,8 @@ export class KnowledgeController extends TypertRemoteService {
           if (binding.spaceId !== asker.spaceId) boundElsewhere.add(binding.sessionId)
         }
       }
-    } catch {
-      // Space binding lookup is best-effort for unbound work session discovery.
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`knowledge: session binding lookup failed for space "${asker.spaceId}": ${String(error)}`)
     }
 
     const candidates = new Set<string>()
@@ -1013,8 +1105,8 @@ export class KnowledgeController extends TypertRemoteService {
         for (const session of liveSessions.list()) {
           if (typeof session.id === 'string' && session.id.length > 0) candidates.add(session.id)
         }
-      } catch {
-        // Ignore unavailable live session registry.
+      } catch (error: unknown) {
+        this.ctx.logger.warn(`knowledge: live session registry lookup failed: ${String(error)}`)
       }
     }
     if (typeof this.ctx.sessionQuery.listSessions === 'function') {
@@ -1025,11 +1117,13 @@ export class KnowledgeController extends TypertRemoteService {
         }
       } catch (error) {
         if (signal.aborted || isAbort(error)) throw error
-        // Session listing is optional when only search is wired.
+        this.ctx.logger.warn(`knowledge: session listing failed during explorer discovery: ${String(error)}`)
       }
     }
 
-    return [...candidates].filter(id => !managed.has(id) && !boundElsewhere.has(id))
+    const result = [...candidates].filter(id => !managed.has(id) && !boundElsewhere.has(id))
+    this.unboundSessionCache.set(cacheKey, { expiresAt: now + UNBOUND_SESSION_CACHE_TTL_MS, ids: result })
+    return result
   }
 
   private candidateOwners(
@@ -1056,6 +1150,10 @@ export class KnowledgeController extends TypertRemoteService {
       add(ResidentId(`session:${sessionId}`))
     }
     add(ResidentId(`space:${asker.spaceId}`))
+    if (this.isPrimarySpace(asker.spaceId)) {
+      add(ResidentId('space:default'))
+      add(ResidentId('project:default'))
+    }
     return owners
   }
 
@@ -1072,6 +1170,7 @@ export class KnowledgeController extends TypertRemoteService {
       projectId: asker.spaceId,
       extraSessionIds: [...boundSessions, ...unboundSessions, `space:${asker.spaceId}`],
       extraResidentIds: owners,
+      includeDefaultWorkspaceFallback: this.isPrimarySpace(asker.spaceId),
       ...(layer === 'all' ? {} : { layers: [layer] }),
     })
     return canonical.readScopes
@@ -1838,4 +1937,77 @@ function buildGovernanceQueue(
     })
   }
   return items
+}
+
+function mergeEntitySummaries(
+  stored: readonly MemoryEntitySummary[],
+  facts: readonly MemoryExplorerFact[],
+  edges: readonly MemoryExplorerEdge[],
+): readonly MemoryExplorerEntitySummary[] {
+  const byKey = new Map<string, MemoryExplorerEntitySummary>()
+  for (const item of stored) {
+    const key = item.entityName.trim().toLowerCase()
+    if (key.length === 0) continue
+    const existing = byKey.get(key)
+    if (existing === undefined || item.mentionCount > existing.mentionCount) {
+      byKey.set(key, {
+        entityName: item.entityName,
+        entityType: item.entityType,
+        summary: item.summary,
+        mentionCount: item.mentionCount,
+        updatedAt: item.updatedAt,
+      })
+    }
+  }
+  const fallbackFacts = new Map<string, { name: string; statements: string[]; count: number; latest: string }>()
+  const touch = (rawName: string, note: string, stamp: string): void => {
+    const name = rawName.trim()
+    const key = name.toLowerCase()
+    if (key.length < 2 || byKey.has(key)) return
+    const cur = fallbackFacts.get(key) ?? { name, statements: [], count: 0, latest: stamp }
+    cur.count += 1
+    if (stamp > cur.latest) cur.latest = stamp
+    if (cur.statements.length < 2 && !cur.statements.includes(note)) cur.statements.push(note)
+    fallbackFacts.set(key, cur)
+  }
+  for (const fact of facts) {
+    if (fact.invalidAt !== undefined || fact.archivedAt !== undefined) continue
+    for (const ent of fact.entities) touch(ent, fact.statement, fact.validFrom)
+  }
+  for (const edge of edges) {
+    if (edge.invalidatedAt !== undefined) continue
+    const note = `${edge.sourceEntity} ${edge.relation} ${edge.targetEntity}`
+    touch(edge.sourceEntity, note, edge.validFrom)
+    touch(edge.targetEntity, note, edge.validFrom)
+  }
+  for (const entry of fallbackFacts.values()) {
+    byKey.set(entry.name.toLowerCase(), {
+      entityName: entry.name,
+      entityType: 'concept',
+      summary: entry.statements.join(' · ').slice(0, 320),
+      mentionCount: entry.count,
+      updatedAt: entry.latest,
+    })
+  }
+  return [...byKey.values()]
+    .sort((left, right) => right.mentionCount - left.mentionCount || right.updatedAt.localeCompare(left.updatedAt))
+    .slice(0, 120)
+}
+
+function synthesizeMemoryAnswer(
+  recalled: readonly MemoryItem[],
+  compiled: readonly MemoryItem[],
+): string {
+  const pool = compiled.length > 0 ? compiled : recalled
+  const uniqueStatements: string[] = []
+  const seen = new Set<string>()
+  for (const item of pool) {
+    const norm = item.statement.trim().toLowerCase()
+    if (norm.length === 0 || seen.has(norm)) continue
+    seen.add(norm)
+    uniqueStatements.push(item.statement.trim())
+    if (uniqueStatements.length >= 4) break
+  }
+  if (uniqueStatements.length === 0) return ''
+  return uniqueStatements.join('\n')
 }

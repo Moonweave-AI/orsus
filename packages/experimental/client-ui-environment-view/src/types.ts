@@ -376,10 +376,10 @@ export type ViewInput =
     readonly url: string
   }
   | {
-    /** Browser history or reload action triggered from the omnibox toolbar. */
+    /** Browser history, reload, or new-tab action triggered from the omnibox toolbar. */
     readonly type: 'browser-nav'
     /** Navigation action to execute. */
-    readonly action: 'back' | 'forward' | 'reload'
+    readonly action: 'back' | 'forward' | 'reload' | 'new-tab'
   }
   | {
     /** Switch the followed browser tab to another open page target. */

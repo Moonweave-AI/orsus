@@ -218,3 +218,256 @@ export function formatActor(actor: MemoryActor): string {
     default: return assertNever(actor, 'memory actor kind')
   }
 }
+
+/** Standard Reciprocal Rank Fusion rank-smoothing constant `k`. */
+export const DEFAULT_RRF_K = 60
+
+/** Default modality weights for hybrid Graphiti RRF fusion across lexical, semantic, and graph channels. */
+export const DEFAULT_RRF_WEIGHTS = { lex: 1.0, sem: 0.9, graph: 1.1 } as const
+
+/** Default MMR relevance-vs-diversity trade-off parameter (`lambda`). */
+export const DEFAULT_MMR_LAMBDA = 0.7
+
+/** Modality scores and age for one candidate entering {@link rrfFuseScores}. */
+export interface RrfCandidateInput {
+  readonly id: string
+  /** Positive lexical BM25 / FTS5 score (0 when unmatched). */
+  readonly lexScore: number
+  /** Positive semantic / vector cosine score (0 when unmatched). */
+  readonly semScore: number
+  /** Positive Personalized PageRank graph score (0 when unmatched). */
+  readonly graphScore: number
+  /** Non-negative age in days (`Delta t`) for exponential temporal decay. */
+  readonly ageDays: number
+}
+
+/** Tuning parameters for {@link rrfFuseScores}. */
+export interface RrfFusionOptions {
+  /** Rank smoothing constant `k`; defaults to {@link DEFAULT_RRF_K} (60). */
+  readonly k?: number | undefined
+  /** Half-life in days controlling decay constant `gamma = ln(2) / halfLifeDays`; defaults to 30. */
+  readonly halfLifeDays?: number | undefined
+  /** Explicit exponential decay rate `gamma` per day; overrides `halfLifeDays` when supplied. */
+  readonly decayRate?: number | undefined
+  /** Per-modality fusion weights; defaults to {@link DEFAULT_RRF_WEIGHTS}. */
+  readonly weights?: {
+    readonly lex: number
+    readonly sem: number
+    readonly graph: number
+  } | undefined
+}
+
+/**
+ * Compute exponential temporal recency decay `exp(-gamma * ageDays)` in `(0, 1]`.
+ * @param ageDays - elapsed time in days (clamped to `>= 0`).
+ * @param halfLifeDays - age in days at which decay reaches `0.5`; defaults to 30.
+ * @returns decay multiplier in `(0, 1]`.
+ */
+export function exponentialDecay(ageDays: number, halfLifeDays = 30): number {
+  const clampedAge = Math.max(0, Number.isFinite(ageDays) ? ageDays : 0)
+  const gamma = Math.LN2 / Math.max(1e-6, halfLifeDays)
+  return Math.exp(-gamma * clampedAge)
+}
+
+function buildModalityRanks(
+  candidates: readonly RrfCandidateInput[],
+  selector: (candidate: RrfCandidateInput) => number,
+): ReadonlyMap<string, number> {
+  const positive = candidates
+    .filter(candidate => selector(candidate) > 0)
+    .sort((left, right) => {
+      const diff = selector(right) - selector(left)
+      return diff !== 0 ? diff : left.id.localeCompare(right.id)
+    })
+  const ranks = new Map<string, number>()
+  let lastScore: number | undefined
+  let lastRank = 1
+  positive.forEach((candidate, index) => {
+    const score = selector(candidate)
+    const rank = lastScore !== undefined && Math.abs(score - lastScore) <= 1e-12 ? lastRank : index + 1
+    ranks.set(candidate.id, rank)
+    lastScore = score
+    lastRank = rank
+  })
+  return ranks
+}
+
+/**
+ * Fuse lexical BM25, semantic vector, and Personalized PageRank graph rankings using exact Reciprocal Rank Fusion
+ * weighted by exponential temporal decay:
+ * `S_RRF(f) = sum_{m in {lex, sem, graph}} (w_m / (k + r_m(f))) * exp(-gamma * Delta_t(f))`.
+ * @param candidates - multi-modal retrieval candidates.
+ * @param options - RRF constant `k`, decay rate / half-life, and modality weights.
+ * @returns map from candidate id to fused RRF score.
+ */
+export function rrfFuseScores(
+  candidates: readonly RrfCandidateInput[],
+  options: RrfFusionOptions = {},
+): ReadonlyMap<string, number> {
+  const scores = new Map<string, number>()
+  if (candidates.length === 0) return scores
+  const k = options.k ?? DEFAULT_RRF_K
+  const weights = options.weights ?? DEFAULT_RRF_WEIGHTS
+  const gamma = options.decayRate !== undefined
+    ? Math.max(0, options.decayRate)
+    : Math.LN2 / Math.max(1e-6, options.halfLifeDays ?? 30)
+
+  const lexRanks = buildModalityRanks(candidates, candidate => candidate.lexScore)
+  const semRanks = buildModalityRanks(candidates, candidate => candidate.semScore)
+  const graphRanks = buildModalityRanks(candidates, candidate => candidate.graphScore)
+
+  for (const candidate of candidates) {
+    const decay = Math.exp(-gamma * Math.max(0, candidate.ageDays))
+    let total = 0
+    const rLex = lexRanks.get(candidate.id)
+    if (rLex !== undefined) total += (weights.lex / (k + rLex)) * decay
+    const rSem = semRanks.get(candidate.id)
+    if (rSem !== undefined) total += (weights.sem / (k + rSem)) * decay
+    const rGraph = graphRanks.get(candidate.id)
+    if (rGraph !== undefined) total += (weights.graph / (k + rGraph)) * decay
+    scores.set(candidate.id, total)
+  }
+  return scores
+}
+
+const CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+function buildTextShingles(text: string): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>()
+  const add = (key: string, weight: number): void => {
+    counts.set(key, (counts.get(key) ?? 0) + weight)
+  }
+  const normalized = text.normalize('NFC').toLowerCase()
+  for (const token of normalized.split(/[^\p{L}\p{N}\p{M}]+/u)) {
+    if (token.length === 0) continue
+    const chars = Array.from(token)
+    if (CJK_CHAR_RE.test(token)) {
+      if (chars.length >= 2) {
+        for (let i = 0; i + 2 <= chars.length; i += 1) add(`c2:${chars.slice(i, i + 2).join('')}`, 1)
+      } else {
+        add(`c1:${token}`, 0.5)
+      }
+      if (chars.length >= 3) {
+        for (let i = 0; i + 3 <= chars.length; i += 1) add(`c3:${chars.slice(i, i + 3).join('')}`, 1.2)
+      }
+    } else if (chars.length >= 2) {
+      add(`w:${token}`, 1.5)
+      if (chars.length >= 4) {
+        for (let i = 0; i + 3 <= chars.length; i += 1) add(`g3:${chars.slice(i, i + 3).join('')}`, 0.4)
+      }
+    }
+  }
+  return counts
+}
+
+function shingleCosine(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number {
+  if (a.size === 0 || b.size === 0) return 0
+  let dot = 0
+  let normA = 0
+  let normB = 0
+  for (const [key, val] of a) {
+    normA += val * val
+    const other = b.get(key)
+    if (other !== undefined) dot += val * other
+  }
+  for (const val of b.values()) normB += val * val
+  if (normA === 0 || normB === 0) return 0
+  return Math.min(1, Math.max(0, dot / Math.sqrt(normA * normB)))
+}
+
+/**
+ * Compute multilingual (English + CJK) lexical-shingle cosine similarity between two strings in `[0, 1]`.
+ * @param left - first text.
+ * @param right - second text.
+ * @returns cosine similarity in `[0, 1]`.
+ */
+export function textSimilarity(left: string, right: string): number {
+  return shingleCosine(buildTextShingles(left), buildTextShingles(right))
+}
+
+/** Minimal candidate item accepted by {@link rerankWithMmr}. */
+export interface MmrCandidate {
+  readonly id: string
+  readonly text: string
+  /** Query-relative relevance score (`>= 0`). */
+  readonly score: number
+  /** Optional unit-normalized embedding vector for exact dense pairwise cosine similarity. */
+  readonly vector?: Float32Array | undefined
+}
+
+/** Options controlling {@link rerankWithMmr}. */
+export interface MmrOptions {
+  /** Relevance vs diversity trade-off `lambda` in `[0, 1]`; defaults to {@link DEFAULT_MMR_LAMBDA} (0.7). */
+  readonly lambda?: number | undefined
+  /** Maximum items to return; defaults to all items. */
+  readonly limit?: number | undefined
+}
+
+function pairSimilarity(
+  a: MmrCandidate,
+  b: MmrCandidate,
+  shingles: ReadonlyMap<string, ReadonlyMap<string, number>>,
+): number {
+  if (a.vector !== undefined && b.vector !== undefined && a.vector.length === b.vector.length) {
+    let dot = 0
+    for (let i = 0; i < a.vector.length; i += 1) {
+      dot += (a.vector[i] ?? 0) * (b.vector[i] ?? 0)
+    }
+    return Math.min(1, Math.max(0, dot))
+  }
+  const sa = shingles.get(a.id)
+  const sb = shingles.get(b.id)
+  return sa !== undefined && sb !== undefined ? shingleCosine(sa, sb) : 0
+}
+
+/**
+ * Diversify ranked retrieval candidates using Maximal Marginal Relevance (MMR):
+ * `MMR(f_i) = lambda * sim(q, f_i) - (1 - lambda) * max_{f_j in S} sim(f_i, f_j)`.
+ * @param items - pre-ranked candidates (best relevance first).
+ * @param options - trade-off parameter `lambda` and optional `limit`.
+ * @returns reranked subset balancing relevance and topical diversity.
+ */
+export function rerankWithMmr<T extends MmrCandidate>(
+  items: readonly T[],
+  options: MmrOptions = {},
+): readonly T[] {
+  const limit = options.limit === undefined ? items.length : Math.min(items.length, Math.max(0, options.limit))
+  if (limit === 0) return []
+  if (items.length <= 1 || limit === 1) return items.slice(0, limit)
+
+  const lambda = Math.min(1, Math.max(0, options.lambda ?? DEFAULT_MMR_LAMBDA))
+  const maxScore = Math.max(Number.MIN_VALUE, ...items.map(item => Math.max(0, item.score)))
+  const shingles = new Map<string, ReadonlyMap<string, number>>()
+  for (const item of items) {
+    if (item.vector === undefined) shingles.set(item.id, buildTextShingles(item.text))
+  }
+
+  const remaining = [...items]
+  const selected: T[] = []
+  const first = remaining.shift()
+  if (first !== undefined) selected.push(first)
+
+  while (selected.length < limit && remaining.length > 0) {
+    let bestIdx = 0
+    let bestMmr = Number.NEGATIVE_INFINITY
+    for (let i = 0; i < remaining.length; i += 1) {
+      const candidate = remaining[i]
+      if (candidate === undefined) continue
+      const relevance = Math.max(0, candidate.score) / maxScore
+      let maxRedundancy = 0
+      for (const chosen of selected) {
+        const sim = pairSimilarity(candidate, chosen, shingles)
+        if (sim > maxRedundancy) maxRedundancy = sim
+      }
+      const mmrScore = lambda * relevance - (1 - lambda) * maxRedundancy
+      if (mmrScore > bestMmr + 1e-12) {
+        bestMmr = mmrScore
+        bestIdx = i
+      }
+    }
+    const [picked] = remaining.splice(bestIdx, 1)
+    if (picked !== undefined) selected.push(picked)
+  }
+
+  return selected
+}

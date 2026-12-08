@@ -357,10 +357,14 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
       const parsedWindows = WindowsResult.parse(winRes.value)
       const valid = parsedWindows.filter(win => win.bounds.width > 0 && win.bounds.height > 0)
       if (valid.length > 0) {
+        const onScreenLarge = valid.filter(win => win.isOnScreen && win.bounds.width >= 200 && win.bounds.height >= 200)
         selectedApp = parsedApp
         selectedWindows = valid
-        primaryWindow = valid.find(win => win.bounds.width >= 200 && win.bounds.height >= 200) ?? valid[0]
-        break
+        primaryWindow = onScreenLarge[0]
+          ?? valid.find(win => win.isOnScreen)
+          ?? valid.find(win => win.bounds.width >= 200 && win.bounds.height >= 200)
+          ?? valid[0]
+        if (onScreenLarge.length > 0) break
       }
     }
 
@@ -420,14 +424,46 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
     }
 
     try {
-      // Exercise non-intrusive hover on the selected live window.
-      const hoverRes = await executeCua('hover', {
+      // Establish a fresh AX observation before coordinate hover, retrying on-screen candidates if macOS CG/AX bounds drift.
+      if (capabilities.permissions.accessibility) {
+        await executeCua('getState', {
+          appHandle: selectedApp!.appHandle,
+          windowId: primaryWindow!.windowId,
+        })
+      }
+      let hoverRes = await executeCua('hover', {
         appHandle: selectedApp!.appHandle,
         windowId: primaryWindow!.windowId,
         x: 500,
         y: 500,
         relative: true,
       })
+      if (
+        capabilities.permissions.accessibility
+        && hoverRes.isError
+        && (JSON.stringify(hoverRes.content).includes('WINDOW_CHANGED')
+          || JSON.stringify(hoverRes.content).includes('STALE_SNAPSHOT'))
+      ) {
+        const freshWinRes = await executeCua('listWindows', { appHandle: selectedApp!.appHandle })
+        const candidates = freshWinRes.isError
+          ? selectedWindows
+          : WindowsResult.parse(freshWinRes.value).filter(win => win.isOnScreen && win.bounds.width >= 200 && win.bounds.height >= 200)
+        for (const candidate of candidates) {
+          await executeCua('getState', {
+            appHandle: selectedApp!.appHandle,
+            windowId: candidate.windowId,
+          })
+          const retry = await executeCua('hover', {
+            appHandle: selectedApp!.appHandle,
+            windowId: candidate.windowId,
+            x: 500,
+            y: 500,
+            relative: true,
+          })
+          hoverRes = retry
+          if (!retry.isError) break
+        }
+      }
 
       if (capabilities.permissions.accessibility) {
         expect(hoverRes.isError, JSON.stringify(hoverRes.content)).toBe(false)

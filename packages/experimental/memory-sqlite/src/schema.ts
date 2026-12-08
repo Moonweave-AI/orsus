@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 6
+export const MEMORY_SQLITE_SCHEMA_VERSION = 7
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -279,6 +279,34 @@ export const MIGRATIONS: readonly Migration[] = [
           ON memory_governance_proposals (status, created_at DESC);
         CREATE INDEX IF NOT EXISTS memory_governance_proposals_by_scope
           ON memory_governance_proposals (scope_layer, scope_id, status);
+      `)
+    },
+  },
+  {
+    version: 7,
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS memory_ingestion_watermarks (
+          source_kind TEXT NOT NULL,
+          source_id   TEXT NOT NULL,
+          revision    TEXT NOT NULL,
+          ingested_at TEXT NOT NULL,
+          PRIMARY KEY (source_kind, source_id)
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS memory_ingestion_watermarks_by_kind
+          ON memory_ingestion_watermarks (source_kind, ingested_at DESC);
+
+        CREATE TABLE IF NOT EXISTS entity_summaries (
+          scope_id      TEXT NOT NULL,
+          entity_name   TEXT NOT NULL,
+          entity_type   TEXT NOT NULL,
+          summary       TEXT NOT NULL,
+          mention_count INTEGER NOT NULL DEFAULT 1,
+          updated_at    TEXT NOT NULL,
+          PRIMARY KEY (scope_id, entity_name)
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS entity_summaries_by_scope
+          ON entity_summaries (scope_id, mention_count DESC, updated_at DESC);
       `)
     },
   },

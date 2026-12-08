@@ -1,15 +1,19 @@
-/** Full layered Memory Explorer UI: 5-layer scope switcher, facts, timeline, playbooks, graph, and consolidation. */
+/**
+ * Clean, automated 3-view Mem0 + Zep Memory workspace:
+ * 1. Memories Feed + Bi-Temporal Slide-Over Detail Sheet
+ * 2. Knowledge Graph & Entities + Conversational "Ask Memory" Assistant
+ * 3. Sources (Automatically Ingested Episodes Stream)
+ */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
 import type {
+  MemoryExplorerEpisode,
   MemoryExplorerFact,
   MemoryExplorerKind,
   MemoryExplorerLayer,
-  MemoryExplorerLayerFilter,
   MemoryExplorerSnapshot,
   MemoryExplorerTraceResult,
-  MemoryExplorerVault,
 } from '../types.ts'
 import { failureKey } from './failure.ts'
 import type { KnowledgeKey } from './locales.ts'
@@ -18,16 +22,11 @@ import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import { MemoryGraphView } from './MemoryGraphView.tsx'
 import css from './MemoryExplorer.module.css'
 
-/** View tabs offered by {@link MemoryExplorer}. */
-export type MemoryExplorerView =
-  | 'facts'
-  | 'episodes'
-  | 'procedures'
-  | 'graph'
-  | 'governance'
-  | 'operations'
-  | 'consolidation'
-  | 'trace'
+/** Clean 3-view tabs offered by {@link MemoryExplorer}. */
+export type MemoryExplorerView = 'memories' | 'graph' | 'sources'
+
+/** Human-friendly scope filter pills shown in the header. */
+export type MemoryScopeFilter = 'all' | 'personal' | 'workspace' | 'agent'
 
 /** Props for {@link MemoryExplorer}. */
 export interface MemoryExplorerProps {
@@ -39,54 +38,63 @@ export interface MemoryExplorerProps {
   readonly t: KnowledgeTranslate
   /** Optional initial search string (for example from the command palette input). */
   readonly initialSearch?: string | undefined
-  /** Optional handler to jump from an episode card into its source session. */
+  /** Optional handler to jump from a session source card into its source session. */
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
   /** Optional callback invoked after navigating away from an embedded palette view. */
   readonly onClose?: (() => void) | undefined
 }
 
-const LAYER_FILTERS: readonly MemoryExplorerLayerFilter[] = ['all', 'global', 'space', 'project', 'agent', 'session']
-const WRITE_LAYERS: readonly MemoryExplorerLayer[] = ['global', 'space', 'project', 'agent', 'session']
-const WRITE_KINDS: readonly MemoryExplorerKind[] = ['fact', 'preference', 'episode', 'procedure']
-const PROMOTE_LAYERS: readonly Exclude<MemoryExplorerLayer, 'session'>[] = ['agent', 'project', 'space', 'global']
-const DEFAULT_VAULT_BUDGETS: Readonly<Record<MemoryExplorerLayer, number>> = {
-  global: 400,
-  space: 600,
-  project: 800,
-  agent: 600,
-  session: 600,
+const SCOPE_FILTERS: readonly MemoryScopeFilter[] = ['all', 'personal', 'workspace', 'agent']
+const WRITE_LAYERS: readonly MemoryExplorerLayer[] = ['global', 'space', 'project', 'agent']
+const WRITE_KINDS: readonly MemoryExplorerKind[] = ['fact', 'preference', 'procedure']
+
+type SourceBadgeKind = 'page' | 'comms' | 'project' | 'task' | 'goal' | 'session' | 'manual'
+
+function inferSourceKind(sourceSessionId: string, summaryHint = ''): SourceBadgeKind {
+  if (sourceSessionId.startsWith('page:') || summaryHint.startsWith('[文档]')) return 'page'
+  if (sourceSessionId.startsWith('comms:') || summaryHint.startsWith('[对话]')) return 'comms'
+  if (sourceSessionId.startsWith('project:') || summaryHint.startsWith('[项目]')) return 'project'
+  if (sourceSessionId.startsWith('task:') || summaryHint.startsWith('[任务]')) return 'task'
+  if (sourceSessionId.startsWith('goal:') || summaryHint.startsWith('[目标]')) return 'goal'
+  if (sourceSessionId.startsWith('explorer:')) return 'manual'
+  return 'session'
 }
 
-function fallbackVaults(facts: readonly MemoryExplorerFact[]): readonly MemoryExplorerVault[] {
-  return WRITE_LAYERS.map((vaultLayer) => {
-    let activeCount = 0
-    let pausedCount = 0
-    let protectedCount = 0
-    let usedTokens = 0
-    for (const fact of facts) {
-      if (fact.scopeLayer !== vaultLayer || fact.invalidAt !== undefined || fact.archivedAt !== undefined) continue
-      if (fact.pinned) protectedCount += 1
-      if (fact.paused === true) {
-        pausedCount += 1
-      } else {
-        activeCount += 1
-        usedTokens += Math.max(1, Math.ceil(fact.statement.length / 4))
-      }
-    }
-    return {
-      layer: vaultLayer,
-      activeCount,
-      pausedCount,
-      protectedCount,
-      usedTokens,
-      budgetTokens: DEFAULT_VAULT_BUDGETS[vaultLayer],
-      isolationMode: vaultLayer === 'global' ? 'inheritable' : 'strict-space',
-    }
-  })
+const SOURCE_CHIP_KEY: Readonly<Record<SourceBadgeKind, KnowledgeKey>> = {
+  page: 'memory.sourceChip.page',
+  comms: 'memory.sourceChip.comms',
+  project: 'memory.sourceChip.project',
+  task: 'memory.sourceChip.task',
+  goal: 'memory.sourceChip.goal',
+  session: 'memory.sourceChip.session',
+  manual: 'memory.sourceChip.manual',
+}
+
+function matchesScopeFilter(layer: MemoryExplorerLayer, scopeFilter: MemoryScopeFilter): boolean {
+  switch (scopeFilter) {
+    case 'all': return true
+    case 'personal': return layer === 'global'
+    case 'workspace': return layer === 'space' || layer === 'project'
+    case 'agent': return layer === 'agent' || layer === 'session'
+  }
 }
 
 function formatDateTime(iso: string): string {
   return iso.length >= 16 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso
+}
+
+function formatRelativeTime(iso: string, t: KnowledgeTranslate): string {
+  const ts = Date.parse(iso)
+  if (Number.isNaN(ts)) return formatDateTime(iso)
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+  if (diffSec < 60) return t('memory.time.justNow')
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return t('memory.time.minutesAgo', { count: diffMin })
+  const diffHours = Math.floor(diffMin / 60)
+  if (diffHours < 24) return t('memory.time.hoursAgo', { count: diffHours })
+  const diffDays = Math.floor(diffHours / 24)
+  if (diffDays < 30) return t('memory.time.daysAgo', { count: diffDays })
+  return iso.slice(0, 10)
 }
 
 function splitEntities(raw: string): readonly string[] {
@@ -96,8 +104,18 @@ function splitEntities(raw: string): readonly string[] {
     .filter(part => part.length > 0)
 }
 
+function isRealSessionId(sessionId: string): boolean {
+  return !sessionId.startsWith('page:')
+    && !sessionId.startsWith('comms:')
+    && !sessionId.startsWith('project:')
+    && !sessionId.startsWith('task:')
+    && !sessionId.startsWith('goal:')
+    && !sessionId.startsWith('explorer:')
+}
+
 /**
- * Interactive Memory Explorer across all five memory layers, bi-temporal graph edges, contradictions, and consolidation.
+ * Clean 3-view Mem0 + Zep Memory Explorer for browsing auto-synced memories, exploring the
+ * temporal entity knowledge graph with Ask Memory, and reviewing automatically ingested sources.
  * @param props - Remote port, member lease, translator, and optional session navigation hooks.
  * @returns the rendered Memory Explorer panel.
  */
@@ -109,18 +127,22 @@ export function MemoryExplorer({
   onOpenSession,
   onClose,
 }: MemoryExplorerProps): ReactElement {
-  const [layer, setLayer] = useState<MemoryExplorerLayerFilter>('all')
-  const [view, setView] = useState<MemoryExplorerView>('facts')
+  const [scopeFilter, setScopeFilter] = useState<MemoryScopeFilter>('all')
+  const [view, setView] = useState<MemoryExplorerView>('memories')
   const [search, setSearch] = useState(initialSearch ?? '')
   const [includeArchived, setIncludeArchived] = useState(false)
   const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | undefined>(undefined)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | undefined>(undefined)
   const [busyId, setBusyId] = useState<string | undefined>(undefined)
-  const [consolidating, setConsolidating] = useState(false)
-  const [promoteToLayer, setPromoteToLayer] = useState<'' | Exclude<MemoryExplorerLayer, 'session'>>('')
   const [statusMessage, setStatusMessage] = useState<{ readonly text: string; readonly error: boolean } | undefined>(undefined)
   const [showCreate, setShowCreate] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
+
+  // Detail slide-over drawer & cross-view navigation state
+  const [selectedFactId, setSelectedFactId] = useState<string | undefined>(undefined)
+  const [graphSelectedEntity, setGraphSelectedEntity] = useState<string | undefined>(undefined)
+  const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | undefined>(undefined)
 
   // Create form fields
   const [createStatement, setCreateStatement] = useState('')
@@ -136,14 +158,9 @@ export function MemoryExplorer({
   const [editStatement, setEditStatement] = useState('')
   const [editEntities, setEditEntities] = useState('')
 
-  // Retrieval & Scoring Trace sandbox state
-  const [traceQuery, setTraceQuery] = useState('')
-  const [traceEntities, setTraceEntities] = useState('')
-  const [traceBudget, setTraceBudget] = useState('1200')
-  const [tracing, setTracing] = useState(false)
-  const [traceResult, setTraceResult] = useState<MemoryExplorerTraceResult | undefined>(undefined)
-
   const mounted = useRef(true)
+  const requestSeq = useRef(0)
+
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -158,37 +175,37 @@ export function MemoryExplorer({
   }, [])
 
   useEffect(() => {
-    if (lease.aborted) return
+    if (lease.aborted) {
+      setLoading(false)
+      return
+    }
+    const seq = ++requestSeq.current
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     setLoading(true)
+    setLoadError(undefined)
     const query = search.trim()
     void port.listMemories({
-      layer,
+      layer: scopeFilter === 'personal' ? 'global' : 'all',
       ...(query.length > 0 ? { search: query } : {}),
       includeArchived,
       limit: 150,
     }, signal).then((result) => {
-      if (signal.aborted || !mounted.current) return
+      if (signal.aborted || !mounted.current || seq !== requestSeq.current) return
       setLoading(false)
       if (result.ok) {
         setSnapshot(result.value)
+        setLoadError(undefined)
       } else {
-        setStatusMessage({ text: t(failureKey(result.error)), error: true })
+        setLoadError(t(failureKey(result.error)))
       }
     }).catch(() => {
-      if (signal.aborted || !mounted.current) return
+      if (signal.aborted || !mounted.current || seq !== requestSeq.current) return
       setLoading(false)
-      setStatusMessage({ text: t('error.generic'), error: true })
+      setLoadError(t('memory.loadError'))
     })
     return () => { controller.abort() }
-  }, [port, lease, layer, search, includeArchived, refreshTick, t])
-
-  const factById = useMemo(() => {
-    const map = new Map<string, MemoryExplorerFact>()
-    for (const fact of snapshot?.facts ?? []) map.set(fact.id, fact)
-    return map
-  }, [snapshot])
+  }, [port, lease, scopeFilter, search, includeArchived, refreshTick, t])
 
   const isLeaseAborted = (): boolean => lease.aborted
 
@@ -252,39 +269,8 @@ export function MemoryExplorer({
     if (ok) setEditingFactId(undefined)
   }
 
-  const handleConsolidate = async (): Promise<void> => {
-    if (isLeaseAborted() || consolidating) return
-    setConsolidating(true)
-    setStatusMessage(undefined)
-    try {
-      const result = await port.consolidateMemories({
-        ...(layer !== 'all' ? { layer } : {}),
-        ...(promoteToLayer !== '' ? { promoteToLayer } : {}),
-      }, lease)
-      if (!mounted.current || isLeaseAborted()) return
-      if (result.ok) {
-        setStatusMessage({
-          text: t('memory.runs.done', {
-            promoted: result.value.promoted,
-            merged: result.value.merged,
-            invalidated: result.value.invalidatedCount,
-            decayed: result.value.decayed,
-          }),
-          error: false,
-        })
-        triggerRefresh()
-      } else {
-        setStatusMessage({ text: t(failureKey(result.error)), error: true })
-      }
-    } catch {
-      if (mounted.current && !isLeaseAborted()) setStatusMessage({ text: t('error.generic'), error: true })
-    } finally {
-      if (mounted.current) setConsolidating(false)
-    }
-  }
-
   const handleOpenEpisodeSession = async (sessionId: string, seq: number): Promise<void> => {
-    if (onOpenSession === undefined || isLeaseAborted()) return
+    if (onOpenSession === undefined || isLeaseAborted() || !isRealSessionId(sessionId)) return
     try {
       await onOpenSession(sessionId, seq, lease)
       onClose?.()
@@ -293,92 +279,127 @@ export function MemoryExplorer({
     }
   }
 
-  const handleRunTrace = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault()
-    const query = traceQuery.trim()
-    if (query.length === 0 || isLeaseAborted() || tracing) return
-    setTracing(true)
+  const handleAskMemory = useCallback(async (query: string): Promise<MemoryExplorerTraceResult | undefined> => {
+    if (isLeaseAborted()) return undefined
     setStatusMessage(undefined)
-    const parsedBudget = Number.parseInt(traceBudget, 10)
-    const entities = splitEntities(traceEntities)
     try {
       const result = await port.traceRecall({
         query,
-        layer,
-        ...(entities.length > 0 ? { entities } : {}),
-        ...(Number.isSafeInteger(parsedBudget) && parsedBudget >= 64 ? { tokenBudget: parsedBudget } : {}),
-        limit: 20,
+        layer: scopeFilter === 'personal' ? 'global' : 'all',
+        tokenBudget: 1200,
+        limit: 16,
       }, lease)
-      if (!mounted.current || isLeaseAborted()) return
+      if (!mounted.current || isLeaseAborted()) return undefined
       if (result.ok) {
-        setTraceResult(result.value)
-      } else {
-        setStatusMessage({ text: t(failureKey(result.error)), error: true })
+        setAskResult(result.value)
+        return result.value
       }
+      setStatusMessage({ text: t(failureKey(result.error)), error: true })
+      return undefined
     } catch {
       if (mounted.current && !isLeaseAborted()) setStatusMessage({ text: t('error.generic'), error: true })
-    } finally {
-      if (mounted.current) setTracing(false)
+      return undefined
     }
-  }
+  }, [lease, port, scopeFilter, t])
 
-  const facts = snapshot?.facts ?? []
+  const allFacts = snapshot?.facts ?? []
+  const visibleFacts = useMemo(
+    () => allFacts.filter(fact => matchesScopeFilter(fact.scopeLayer, scopeFilter)),
+    [allFacts, scopeFilter],
+  )
   const episodes = snapshot?.episodes ?? []
-  const procedures = snapshot?.procedures ?? []
-  const edges = snapshot?.edges ?? []
-  const contradictions = snapshot?.contradictions ?? []
-  const consolidationRuns = snapshot?.consolidationRuns ?? []
-  const vaults = snapshot?.vaults ?? fallbackVaults(facts)
+  const edges = useMemo(
+    () => (snapshot?.edges ?? []).filter(edge => matchesScopeFilter(edge.scopeLayer, scopeFilter)),
+    [snapshot?.edges, scopeFilter],
+  )
   const communities = snapshot?.communities ?? []
-  const governanceQueue = snapshot?.governanceQueue ?? []
-  const lifecycleEvents = snapshot?.lifecycleEvents ?? []
-  const clientAnalytics = snapshot?.clientAnalytics ?? []
+  const entitySummaries = snapshot?.entitySummaries ?? []
+  const archivedHistory = snapshot?.archivedHistory ?? []
+
+  const totalEntities = useMemo(() => {
+    if (entitySummaries.length > 0) return entitySummaries.length
+    const set = new Set<string>()
+    for (const fact of allFacts) {
+      for (const ent of fact.entities) set.add(ent.trim().toLowerCase())
+    }
+    for (const edge of snapshot?.edges ?? []) {
+      set.add(edge.sourceEntity.trim().toLowerCase())
+      set.add(edge.targetEntity.trim().toLowerCase())
+    }
+    return set.size
+  }, [entitySummaries, allFacts, snapshot?.edges])
+
+  const selectedFact = useMemo(
+    () => allFacts.find(f => f.id === selectedFactId),
+    [allFacts, selectedFactId],
+  )
+
+  const priorVersionsForSelected = useMemo((): readonly MemoryExplorerFact[] => {
+    if (selectedFact === undefined) return []
+    const archivedFromFeed = allFacts.filter(
+      f => f.id !== selectedFact.id && (f.invalidAt !== undefined || f.archivedAt !== undefined),
+    )
+    const pool = [...archivedHistory, ...archivedFromFeed]
+    const seen = new Set<string>()
+    const matches: MemoryExplorerFact[] = []
+    const selectedEntities = new Set(selectedFact.entities.map(e => e.trim().toLowerCase()))
+    for (const candidate of pool) {
+      if (candidate.id === selectedFact.id || seen.has(candidate.id)) continue
+      const sameSlot = selectedFact.entity !== undefined
+        && selectedFact.predicate !== undefined
+        && candidate.entity?.toLowerCase() === selectedFact.entity.toLowerCase()
+        && candidate.predicate?.toLowerCase() === selectedFact.predicate.toLowerCase()
+      const sharedEntity = candidate.entities.some(e => selectedEntities.has(e.trim().toLowerCase()))
+      if (sameSlot || (selectedFact.entity === undefined && sharedEntity && candidate.invalidAt !== undefined)) {
+        seen.add(candidate.id)
+        matches.push(candidate)
+      }
+    }
+    return matches.sort((a, b) => Date.parse(b.validFrom) - Date.parse(a.validFrom)).slice(0, 6)
+  }, [selectedFact, archivedHistory, allFacts])
+
+  const sourceEpisodeForSelected = useMemo((): MemoryExplorerEpisode | undefined => {
+    if (selectedFact === undefined) return undefined
+    return episodes.find(ep => ep.sessionId === selectedFact.sourceSessionId)
+  }, [selectedFact, episodes])
+
+  const factsBySourceSession = useMemo(() => {
+    const map = new Map<string, MemoryExplorerFact[]>()
+    for (const fact of allFacts) {
+      const list = map.get(fact.sourceSessionId) ?? []
+      list.push(fact)
+      map.set(fact.sourceSessionId, list)
+    }
+    return map
+  }, [allFacts])
+
+  const jumpToEntityInGraph = (entityName: string): void => {
+    setGraphSelectedEntity(entityName)
+    setView('graph')
+  }
 
   return (
     <section className={css.root} aria-label={t('memory.aria.explorer')}>
       <header className={css.header}>
-        <div className={css.heading}>
+        <div className={css.titleGroup}>
           <h2 className={css.title}>{t('memory.title')}</h2>
-          <p className={css.subtitle}>{t('memory.subtitle')}</p>
+          <span className={css.syncStatusPill} data-auto-sync-status="true">
+            <span className={css.syncDot} aria-hidden="true" />
+            {t('memory.autoSyncStatus', { facts: allFacts.length, entities: totalEntities })}
+          </span>
         </div>
         <div className={css.headerActions}>
           <button
             type="button"
-            className={css.actionBtn}
+            className={`${css.actionBtn} ${css.actionBtnPrimary}`}
             onClick={() => { setShowCreate(open => !open) }}
           >
-            {t('memory.newMemory')}
-          </button>
-          <select
-            className={css.fieldSelect}
-            aria-label={t('memory.consolidateNow')}
-            value={promoteToLayer}
-            onChange={(event) => {
-              setPromoteToLayer(event.target.value as '' | Exclude<MemoryExplorerLayer, 'session'>)
-            }}
-          >
-            <option value="">{t('memory.promoteNone')}</option>
-            {PROMOTE_LAYERS.map(target => (
-              <option key={target} value={target}>
-                {t('memory.promoteTarget', { layer: t(`memory.layer.${target}`) })}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-            disabled={consolidating}
-            onClick={() => { void handleConsolidate() }}
-          >
-            {consolidating ? t('memory.consolidating') : t('memory.consolidateNow')}
-          </button>
-          <button type="button" className={css.actionBtn} onClick={triggerRefresh}>
-            {t('memory.refresh')}
+            {t('memory.addMemory')}
           </button>
         </div>
       </header>
 
-      <div className={css.toolbar}>
+      <div className={css.controlsRow}>
         <input
           type="search"
           className={css.searchInput}
@@ -387,68 +408,20 @@ export function MemoryExplorer({
           value={search}
           onChange={(event) => { setSearch(event.target.value) }}
         />
-        <label className={css.checkboxLabel}>
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(event) => { setIncludeArchived(event.target.checked) }}
-          />
-          <span>{t('memory.showArchived')}</span>
-        </label>
-      </div>
-
-      <div className={css.vaultGrid} role="region" aria-label={t('memory.vault.aria')} data-vault-grid="true">
-        {vaults.map((vault) => {
-          const isSelected = layer === vault.layer
-          const pct = Math.min(100, Math.round((vault.usedTokens / Math.max(1, vault.budgetTokens)) * 100))
-          const layerLabel = t(`memory.layer.${vault.layer}`)
-          return (
+        <div className={css.scopeBar} role="group" aria-label={t('memory.aria.scopes')}>
+          {SCOPE_FILTERS.map(candidate => (
             <button
-              key={vault.layer}
+              key={candidate}
               type="button"
-              className={`${css.vaultCard} ${isSelected ? css.vaultCardActive : ''}`}
-              aria-pressed={isSelected}
-              aria-label={t('memory.vault.cardAria', { layer: layerLabel })}
-              data-vault-layer={vault.layer}
-              onClick={() => { setLayer(prev => (prev === vault.layer ? 'all' : vault.layer)) }}
+              aria-pressed={scopeFilter === candidate}
+              data-scope-pill={candidate}
+              className={`${css.scopePill} ${scopeFilter === candidate ? css.scopePillActive : ''}`}
+              onClick={() => { setScopeFilter(candidate) }}
             >
-              <div className={css.vaultCardHeader}>
-                <strong className={css.vaultTitle}>{layerLabel}</strong>
-                <span className={`${css.pill} ${vault.isolationMode === 'strict-space' ? css.pillShield : css.pillAccent}`}>
-                  {t(`memory.vault.isolation.${vault.isolationMode}`)}
-                </span>
-              </div>
-              <div className={css.metaRow}>
-                <span>{t('memory.vault.stats', { active: vault.activeCount, protected: vault.protectedCount })}</span>
-                {vault.pausedCount > 0 && (
-                  <span className={`${css.pill} ${css.pillWarn}`}>
-                    {t('memory.vault.pausedCount', { count: vault.pausedCount })}
-                  </span>
-                )}
-              </div>
-              <div className={css.vaultBudgetTrack} aria-hidden="true">
-                <div className={css.vaultBudgetFill} style={{ width: `${pct}%` }} />
-              </div>
-              <span className={css.vaultBudgetMeta}>
-                {t('memory.vault.tokens', { used: vault.usedTokens, budget: vault.budgetTokens })}
-              </span>
+              {t(`memory.scope.${candidate}`)}
             </button>
-          )
-        })}
-      </div>
-
-      <div className={css.layerBar} role="group" aria-label={t('memory.aria.layers')}>
-        {LAYER_FILTERS.map(candidate => (
-          <button
-            key={candidate}
-            type="button"
-            aria-pressed={layer === candidate}
-            className={`${css.layerChip} ${layer === candidate ? css.layerChipActive : ''}`}
-            onClick={() => { setLayer(candidate) }}
-          >
-            {t(`memory.layer.${candidate}`)}
-          </button>
-        ))}
+          ))}
+        </div>
       </div>
 
       {showCreate && (
@@ -539,29 +512,37 @@ export function MemoryExplorer({
         </form>
       )}
 
-      <div className={css.viewTabs} role="tablist" aria-label={t('memory.aria.views')}>
-        {([
-          ['facts', 'memory.view.facts', facts.length],
-          ['episodes', 'memory.view.episodes', episodes.length],
-          ['procedures', 'memory.view.procedures', procedures.length],
-          ['graph', 'memory.view.graph', edges.length],
-          ['governance', 'memory.view.governance', governanceQueue.length],
-          ['operations', 'memory.view.operations', lifecycleEvents.length],
-          ['consolidation', 'memory.view.consolidation', contradictions.length + consolidationRuns.length],
-          ['trace', 'memory.view.trace', traceResult?.scoreBreakdown.length ?? 0],
-        ] as const).map(([id, labelKey, count]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={view === id}
-            className={`${css.viewTab} ${view === id ? css.viewTabActive : ''}`}
-            onClick={() => { setView(id) }}
-          >
-            <span>{t(labelKey)}</span>
-            <span className={css.tabCount}>{count}</span>
-          </button>
-        ))}
+      <div className={css.navRow}>
+        <div className={css.viewTabs} role="tablist" aria-label={t('memory.aria.views')}>
+          {([
+            ['memories', 'memory.view.memories', visibleFacts.length],
+            ['graph', 'memory.view.graph', totalEntities],
+            ['sources', 'memory.view.sources', episodes.length],
+          ] as const).map(([id, labelKey, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              data-memory-view-tab={id}
+              className={`${css.viewTab} ${view === id ? css.viewTabActive : ''}`}
+              onClick={() => { setView(id) }}
+            >
+              <span>{t(labelKey)}</span>
+              <span className={css.tabCount}>{count}</span>
+            </button>
+          ))}
+        </div>
+        {view === 'memories' && (
+          <label className={css.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(event) => { setIncludeArchived(event.target.checked) }}
+            />
+            <span>{t('memory.showArchived')}</span>
+          </label>
+        )}
       </div>
 
       {statusMessage !== undefined && (
@@ -570,235 +551,284 @@ export function MemoryExplorer({
         </p>
       )}
 
-      {loading && snapshot === undefined && (
+      {loadError !== undefined && snapshot === undefined && (
+        <div className={css.errorCard} role="alert" data-memory-error-state="true">
+          <p className={css.statement}>{loadError}</p>
+          <button type="button" className={`${css.actionBtn} ${css.actionBtnPrimary}`} onClick={triggerRefresh}>
+            {t('retry')}
+          </button>
+        </div>
+      )}
+
+      {loading && snapshot === undefined && loadError === undefined && (
         <p className={css.empty} role="status">{t('memory.loading')}</p>
       )}
 
-      {view === 'facts' && snapshot !== undefined && (
-        <div className={css.list} role="tabpanel">
-          {facts.length === 0 ? (
-            <p className={css.empty}>{t('memory.fact.empty')}</p>
-          ) : facts.map((fact) => {
-            const isArchived = fact.invalidAt !== undefined || fact.archivedAt !== undefined
-            const isPaused = fact.paused === true
-            const isEditing = editingFactId === fact.id
-            const isBusy = busyId !== undefined && busyId.endsWith(`:${fact.id}`)
-            return (
-              <article key={fact.id} className={`${css.card} ${isArchived ? css.cardArchived : ''} ${isPaused ? css.cardPaused : ''}`}>
-                <div className={css.cardHeader}>
-                  <div className={css.badges}>
-                    <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${fact.scopeLayer}`)}</span>
-                    <span className={css.pill}>{t(`memory.kind.${fact.kind}`)}</span>
-                    <span className={css.pill}>{t(`memory.trust.${fact.trust}`)}</span>
-                    {fact.pinned && <span className={`${css.pill} ${css.pillShield}`}>{t('memory.fact.protected')}</span>}
-                    {!isArchived && (
-                      <span className={`${css.pill} ${isPaused ? css.pillWarn : css.pillSuccess}`}>
-                        {t(isPaused ? 'memory.fact.paused' : 'memory.fact.active')}
-                      </span>
-                    )}
-                    {isArchived && <span className={`${css.pill} ${css.pillDanger}`}>{t('memory.fact.archived')}</span>}
-                  </div>
-                  <div className={css.actionsRow}>
-                    {!isArchived && (
-                      <button
-                        type="button"
-                        className={`${css.actionBtn} ${isPaused ? css.actionBtnPrimary : ''}`}
-                        disabled={isBusy}
-                        data-fact-pause-toggle={fact.id}
-                        onClick={() => {
-                          void runMutation(
-                            `pause:${fact.id}`,
-                            signal => port.pauseMemory({ factId: fact.id, paused: !isPaused }, signal),
-                            isPaused ? 'memory.fact.resumedSuccess' : 'memory.fact.pausedSuccess',
-                          )
-                        }}
-                      >
-                        {t(isPaused ? 'memory.fact.resume' : 'memory.fact.pause')}
-                      </button>
-                    )}
-                    {!isArchived && !isEditing && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        disabled={isBusy}
-                        onClick={() => {
-                          setEditingFactId(fact.id)
-                          setEditStatement(fact.statement)
-                          setEditEntities(fact.entities.join(', '))
-                        }}
-                      >
-                        {t('memory.fact.edit')}
-                      </button>
-                    )}
-                    {!isArchived && fact.trust !== 'verified' && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        disabled={isBusy}
-                        onClick={() => { void runMutation(`verify:${fact.id}`, signal => port.verifyMemory({ factId: fact.id }, signal)) }}
-                      >
-                        {t('memory.fact.verify')}
-                      </button>
-                    )}
-                    {!isArchived && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        disabled={isBusy}
-                        onClick={() => {
-                          void runMutation(`pin:${fact.id}`, signal => port.pinMemory({ factId: fact.id, pinned: !fact.pinned }, signal))
-                        }}
-                      >
-                        {t(fact.pinned ? 'memory.fact.unpin' : 'memory.fact.pin')}
-                      </button>
-                    )}
-                    {!isArchived ? (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        disabled={isBusy}
-                        onClick={() => { void runMutation(`forget:${fact.id}`, signal => port.forgetMemory({ factId: fact.id }, signal)) }}
-                      >
-                        {t('memory.fact.forget')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-                        disabled={isBusy}
-                        onClick={() => { void runMutation(`restore:${fact.id}`, signal => port.restoreMemory({ factId: fact.id }, signal)) }}
-                      >
-                        {t('memory.fact.restore')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {isEditing ? (
-                  <div className={css.editBox}>
-                    <textarea
-                      className={css.fieldTextarea}
-                      aria-label={t('memory.create.statement')}
-                      value={editStatement}
-                      onChange={(event) => { setEditStatement(event.target.value) }}
-                    />
-                    <input
-                      type="text"
-                      className={css.fieldInput}
-                      aria-label={t('memory.create.entities')}
-                      value={editEntities}
-                      onChange={(event) => { setEditEntities(event.target.value) }}
-                    />
-                    <div className={css.actionsRow}>
-                      <button
-                        type="button"
-                        className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-                        disabled={isBusy}
-                        onClick={() => { void handleSaveEdit(fact.id) }}
-                      >
-                        {t('memory.fact.save')}
-                      </button>
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        onClick={() => { setEditingFactId(undefined) }}
-                      >
-                        {t('memory.fact.cancel')}
-                      </button>
+      {view === 'memories' && snapshot !== undefined && (
+        <div className={selectedFact !== undefined ? css.feedWithDrawer : css.feedOnly} role="tabpanel">
+          <div className={css.list}>
+            {visibleFacts.length === 0 ? (
+              <div className={css.emptyCard}>
+                <p className={css.empty}>{t('memory.fact.empty')}</p>
+              </div>
+            ) : visibleFacts.map((fact) => {
+              const isArchived = fact.invalidAt !== undefined || fact.archivedAt !== undefined
+              const isPaused = fact.paused === true
+              const isEditing = editingFactId === fact.id
+              const isBusy = busyId !== undefined && busyId.endsWith(`:${fact.id}`)
+              const isSelected = selectedFactId === fact.id
+              const sourceKind = inferSourceKind(fact.sourceSessionId)
+              return (
+                <article
+                  key={fact.id}
+                  data-memory-card={fact.id}
+                  className={`${css.memoryRow} ${isArchived ? css.cardArchived : ''} ${isPaused ? css.cardPaused : ''} ${isSelected ? css.memoryRowSelected : ''}`}
+                  onClick={() => {
+                    if (!isEditing) setSelectedFactId(prev => (prev === fact.id ? undefined : fact.id))
+                  }}
+                >
+                  {isEditing ? (
+                    <div
+                      className={css.editBox}
+                      onClick={(event) => { event.stopPropagation() }}
+                    >
+                      <textarea
+                        className={css.fieldTextarea}
+                        aria-label={t('memory.create.statement')}
+                        value={editStatement}
+                        onChange={(event) => { setEditStatement(event.target.value) }}
+                      />
+                      <input
+                        type="text"
+                        className={css.fieldInput}
+                        aria-label={t('memory.create.entities')}
+                        value={editEntities}
+                        onChange={(event) => { setEditEntities(event.target.value) }}
+                      />
+                      <div className={css.actionsRow}>
+                        <button
+                          type="button"
+                          className={`${css.actionBtn} ${css.actionBtnPrimary}`}
+                          disabled={isBusy}
+                          onClick={() => { void handleSaveEdit(fact.id) }}
+                        >
+                          {t('memory.fact.save')}
+                        </button>
+                        <button
+                          type="button"
+                          className={css.actionBtn}
+                          onClick={() => { setEditingFactId(undefined) }}
+                        >
+                          {t('memory.fact.cancel')}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <p className={css.statement}>{fact.statement}</p>
-                )}
+                  ) : (
+                    <>
+                      <div className={css.memoryRowMain}>
+                        <p className={css.statement}>{fact.statement}</p>
+                        <div
+                          className={css.rowActions}
+                          onClick={(event) => { event.stopPropagation() }}
+                        >
+                          {!isArchived && (
+                            <button
+                              type="button"
+                              className={css.subtleBtn}
+                              disabled={isBusy}
+                              onClick={() => {
+                                void runMutation(`pin:${fact.id}`, signal => port.pinMemory({ factId: fact.id, pinned: !fact.pinned }, signal))
+                              }}
+                            >
+                              {t(fact.pinned ? 'memory.fact.unpin' : 'memory.fact.pin')}
+                            </button>
+                          )}
+                          {!isArchived && (
+                            <button
+                              type="button"
+                              className={css.subtleBtn}
+                              disabled={isBusy}
+                              data-fact-pause-toggle={fact.id}
+                              onClick={() => {
+                                void runMutation(
+                                  `pause:${fact.id}`,
+                                  signal => port.pauseMemory({ factId: fact.id, paused: !isPaused }, signal),
+                                  isPaused ? 'memory.fact.resumedSuccess' : 'memory.fact.pausedSuccess',
+                                )
+                              }}
+                            >
+                              {t(isPaused ? 'memory.fact.resume' : 'memory.fact.pause')}
+                            </button>
+                          )}
+                          {!isArchived && (
+                            <button
+                              type="button"
+                              className={css.subtleBtn}
+                              disabled={isBusy}
+                              onClick={() => {
+                                setEditingFactId(fact.id)
+                                setEditStatement(fact.statement)
+                                setEditEntities(fact.entities.join(', '))
+                              }}
+                            >
+                              {t('memory.fact.edit')}
+                            </button>
+                          )}
+                          {!isArchived ? (
+                            <button
+                              type="button"
+                              className={css.subtleBtn}
+                              disabled={isBusy}
+                              onClick={() => {
+                                void runMutation(`forget:${fact.id}`, signal => port.forgetMemory({ factId: fact.id }, signal))
+                              }}
+                            >
+                              {t('memory.fact.delete')}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`${css.subtleBtn} ${css.actionBtnPrimary}`}
+                              disabled={isBusy}
+                              onClick={() => {
+                                void runMutation(`restore:${fact.id}`, signal => port.restoreMemory({ factId: fact.id }, signal))
+                              }}
+                            >
+                              {t('memory.fact.restore')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                {fact.entities.length > 0 && (
-                  <div className={css.badges}>
-                    {fact.entities.map(entity => (
-                      <span key={entity} className={css.pill}>{entity}</span>
-                    ))}
-                  </div>
-                )}
+                      <div className={css.memoryRowMeta}>
+                        <div className={css.badges}>
+                          <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.kind.${fact.kind}`)}</span>
+                          {fact.pinned && <span className={`${css.pill} ${css.pillShield}`}>{t('memory.fact.pinned')}</span>}
+                          {isPaused && <span className={`${css.pill} ${css.pillWarn}`}>{t('memory.fact.paused')}</span>}
+                          {isArchived && <span className={`${css.pill} ${css.pillDanger}`}>{t('memory.fact.archived')}</span>}
+                          {fact.entities.slice(0, 4).map(entity => (
+                            <button
+                              key={entity}
+                              type="button"
+                              className={`${css.pill} ${css.pillButton}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                jumpToEntityInGraph(entity)
+                              }}
+                            >
+                              {entity}
+                            </button>
+                          ))}
+                        </div>
+                        <div className={css.metaRight}>
+                          <button
+                            type="button"
+                            className={css.sourceChip}
+                            data-source-chip={sourceKind}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              if (sourceKind === 'session' && onOpenSession !== undefined && isRealSessionId(fact.sourceSessionId)) {
+                                void handleOpenEpisodeSession(fact.sourceSessionId, fact.sourceSeq)
+                              } else {
+                                setView('sources')
+                              }
+                            }}
+                          >
+                            {t(SOURCE_CHIP_KEY[sourceKind])}
+                          </button>
+                          <span className={css.timestampText}>{formatRelativeTime(fact.validFrom, t)}</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </article>
+              )
+            })}
+          </div>
 
-                <div className={css.metaRow}>
-                  <span>{t('memory.fact.accesses', { count: fact.accessCount })}</span>
-                  <span>{t('memory.fact.validFrom', { time: formatDateTime(fact.validFrom) })}</span>
-                  {fact.invalidAt !== undefined && (
-                    <span>{t('memory.fact.invalidAt', { time: formatDateTime(fact.invalidAt) })}</span>
+          {selectedFact !== undefined && (
+            <aside className={css.detailDrawer} aria-label={t('memory.aria.detail')} data-memory-detail-drawer="true">
+              <div className={css.cardHeader}>
+                <strong className={css.sectionHeading}>{t('memory.detail.title')}</strong>
+                <button
+                  type="button"
+                  className={css.subtleBtn}
+                  onClick={() => { setSelectedFactId(undefined) }}
+                >
+                  {t('memory.detail.close')}
+                </button>
+              </div>
+
+              <div className={css.badges}>
+                <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${selectedFact.scopeLayer}`)}</span>
+                <span className={css.pill}>{t(`memory.kind.${selectedFact.kind}`)}</span>
+                <span className={css.pill}>{t(`memory.trust.${selectedFact.trust}`)}</span>
+              </div>
+
+              <p className={css.statement}>{selectedFact.statement}</p>
+
+              <div className={css.drawerSection}>
+                <span className={css.fieldLabel}>{t('memory.detail.historyHeading')}</span>
+                <div className={css.historyItem}>
+                  <span className={`${css.pill} ${css.pillAccent}`}>{t('memory.detail.currentBadge')}</span>
+                  <span className={css.metaRow}>
+                    {t('memory.fact.validFrom', { time: formatDateTime(selectedFact.validFrom) })}
+                  </span>
+                  {selectedFact.invalidAt !== undefined && (
+                    <span className={css.metaRow}>
+                      {t('memory.fact.invalidAt', { time: formatDateTime(selectedFact.invalidAt) })}
+                    </span>
                   )}
                 </div>
-              </article>
-            )
-          })}
-        </div>
-      )}
-
-      {view === 'episodes' && snapshot !== undefined && (
-        <div role="tabpanel">
-          {episodes.length === 0 ? (
-            <p className={css.empty}>{t('memory.episode.empty')}</p>
-          ) : (
-            <div className={css.timeline}>
-              {episodes.map(episode => (
-                <article key={episode.id} className={css.timelineItem}>
-                  <span className={css.timelineDot} aria-hidden="true" />
-                  <div className={css.cardHeader}>
+                {priorVersionsForSelected.length === 0 ? (
+                  <span className={css.metaRow}>{t('memory.detail.noPriorVersions')}</span>
+                ) : priorVersionsForSelected.map(prior => (
+                  <div key={prior.id} className={css.historyItem} data-prior-version={prior.id}>
                     <div className={css.badges}>
-                      <span className={css.pill}>{t(`memory.trust.${episode.trust}`)}</span>
-                      <span className={css.metaRow}>
-                        {t('memory.episode.range', {
-                          sessionId: episode.sessionId,
-                          from: episode.fromSeq,
-                          to: episode.toSeq,
-                        })}
-                      </span>
+                      <span className={css.pill}>{t('memory.detail.supersededBadge')}</span>
+                      <span className={css.timestampText}>{formatDateTime(prior.validFrom)}</span>
                     </div>
-                    {onOpenSession !== undefined && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        onClick={() => { void handleOpenEpisodeSession(episode.sessionId, episode.fromSeq) }}
-                      >
-                        {t('memory.episode.openSession')}
-                      </button>
+                    <p className={css.metaRow}>{prior.statement}</p>
+                    {prior.invalidAt !== undefined && (
+                      <span className={css.timestampText}>
+                        {t('memory.fact.invalidAt', { time: formatDateTime(prior.invalidAt) })}
+                      </span>
                     )}
                   </div>
-                  <p className={css.statement}>{episode.summary}</p>
-                  <span className={css.metaRow}>{formatDateTime(episode.recordedAt)}</span>
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+                ))}
+              </div>
 
-      {view === 'procedures' && snapshot !== undefined && (
-        <div className={css.list} role="tabpanel">
-          {procedures.length === 0 ? (
-            <p className={css.empty}>{t('memory.procedure.empty')}</p>
-          ) : procedures.map((proc) => {
-            const total = proc.successes + proc.failures
-            const percent = total > 0 ? Math.round((proc.successes / total) * 100) : 100
-            return (
-              <article key={proc.id} className={css.card}>
-                <div className={css.cardHeader}>
-                  <strong className={css.statement}>{proc.name}</strong>
+              {selectedFact.entities.length > 0 && (
+                <div className={css.drawerSection}>
+                  <span className={css.fieldLabel}>{t('memory.detail.entitiesHeading')}</span>
                   <div className={css.badges}>
-                    <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${proc.scopeLayer}`)}</span>
-                    <span className={css.pill}>{t('memory.procedure.skill', { skill: proc.skill })}</span>
-                    <span className={css.pill}>{t(`memory.trust.${proc.trust}`)}</span>
+                    {selectedFact.entities.map(entity => (
+                      <button
+                        key={entity}
+                        type="button"
+                        className={`${css.pill} ${css.pillAccent} ${css.pillButton}`}
+                        onClick={() => { jumpToEntityInGraph(entity) }}
+                      >
+                        {entity}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <p className={css.statement}>{proc.description}</p>
-                <div className={css.reliabilityTrack} aria-hidden="true">
-                  <div className={css.reliabilityFill} style={{ width: `${percent}%` }} />
-                </div>
-                <div className={css.metaRow}>
-                  <span>{t('memory.procedure.stats', { successes: proc.successes, failures: proc.failures })}</span>
-                  <span>{t('memory.procedure.reliability', { percent })}</span>
-                </div>
-              </article>
-            )
-          })}
+              )}
+
+              <div className={css.drawerSection}>
+                <span className={css.fieldLabel}>{t('memory.detail.sourceHeading')}</span>
+                {sourceEpisodeForSelected !== undefined ? (
+                  <div className={css.historyItem}>
+                    <p className={css.metaRow}>{sourceEpisodeForSelected.summary}</p>
+                    <span className={css.timestampText}>{formatDateTime(sourceEpisodeForSelected.recordedAt)}</span>
+                  </div>
+                ) : (
+                  <span className={css.metaRow}>{t('memory.detail.noSourceEpisode')}</span>
+                )}
+              </div>
+            </aside>
+          )}
         </div>
       )}
 
@@ -807,469 +837,59 @@ export function MemoryExplorer({
           <MemoryGraphView
             edges={edges}
             communities={communities}
-            facts={facts}
+            facts={visibleFacts}
+            entitySummaries={entitySummaries}
+            initialSelectedEntity={graphSelectedEntity}
             t={t}
-            highlightedEntities={traceResult?.seedEntities}
-            highlightedPaths={traceResult?.pprPaths}
+            askResult={askResult}
+            onAskMemory={handleAskMemory}
+            onClearAsk={() => { setAskResult(undefined) }}
           />
         </div>
       )}
 
-      {view === 'governance' && snapshot !== undefined && (
-        <div className={css.list} role="tabpanel" data-governance-panel="true">
-          <h3 className={css.sectionHeading}>{t('memory.governance.heading', { count: governanceQueue.length })}</h3>
-          {governanceQueue.length === 0 ? (
-            <p className={css.empty}>{t('memory.governance.empty')}</p>
-          ) : governanceQueue.map((item) => {
-            const isBusy = busyId === `gov:${item.id}`
-            return (
-              <article key={item.id} className={css.card} data-governance-item={item.id}>
-                <div className={css.cardHeader}>
-                  <div className={css.badges}>
-                    <span className={`${css.pill} ${css.pillWarn}`}>
-                      {t(`memory.governance.kind.${item.kind}`)}
-                    </span>
-                    {item.scopeLayer !== undefined && (
-                      <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${item.scopeLayer}`)}</span>
-                    )}
-                    {item.entity !== undefined && item.predicate !== undefined && (
-                      <span className={css.pill}>
-                        {t('memory.conflict.subject', { entity: item.entity, predicate: item.predicate })}
-                      </span>
-                    )}
-                  </div>
-                  <span className={css.metaRow}>{formatDateTime(item.createdAt)}</span>
-                </div>
-                <div className={css.diffGrid}>
-                  {item.existingStatement !== undefined && (
-                    <div className={css.diffBox}>
-                      <span className={css.fieldLabel}>{t('memory.governance.existing')}</span>
-                      <p className={css.statement}>{item.existingStatement}</p>
-                    </div>
-                  )}
-                  {item.candidateStatement !== undefined && (
-                    <div className={css.diffBox}>
-                      <span className={css.fieldLabel}>{t('memory.governance.candidate')}</span>
-                      <p className={css.statement}>{item.candidateStatement}</p>
-                    </div>
-                  )}
-                </div>
-                {item.reason !== undefined && <span className={css.metaRow}>{item.reason}</span>}
-                <div className={css.actionsRow}>
-                  <button
-                    type="button"
-                    className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-                    disabled={isBusy}
-                    onClick={() => {
-                      void runMutation(
-                        `gov:${item.id}`,
-                        signal => port.resolveGovernance({ itemId: item.id, action: 'approve' }, signal),
-                        'memory.governance.resolved',
-                      )
-                    }}
-                  >
-                    {t('memory.governance.approve')}
-                  </button>
-                  <button
-                    type="button"
-                    className={css.actionBtn}
-                    disabled={isBusy}
-                    onClick={() => {
-                      void runMutation(
-                        `gov:${item.id}`,
-                        signal => port.resolveGovernance({ itemId: item.id, action: 'keep-existing' }, signal),
-                        'memory.governance.resolved',
-                      )
-                    }}
-                  >
-                    {t('memory.governance.keepExisting')}
-                  </button>
-                  <button
-                    type="button"
-                    className={css.actionBtn}
-                    disabled={isBusy}
-                    onClick={() => {
-                      void runMutation(
-                        `gov:${item.id}`,
-                        signal => port.resolveGovernance({ itemId: item.id, action: 'reject' }, signal),
-                        'memory.governance.resolved',
-                      )
-                    }}
-                  >
-                    {t('memory.governance.reject')}
-                  </button>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      )}
-
-      {view === 'operations' && snapshot !== undefined && (
-        <div className={css.list} role="tabpanel" data-operations-panel="true">
-          <h3 className={css.sectionHeading}>{t('memory.operations.analyticsHeading', { count: clientAnalytics.length })}</h3>
-          {clientAnalytics.length === 0 ? (
-            <p className={css.empty}>{t('memory.operations.analyticsEmpty')}</p>
-          ) : (
-            <div className={css.analyticsGrid}>
-              {clientAnalytics.map(client => (
-                <article key={client.clientId} className={css.card} data-client-analytics={client.clientId}>
-                  <div className={css.cardHeader}>
-                    <strong className={css.statement}>{client.clientId}</strong>
-                    <span className={css.metaRow}>{formatDateTime(client.lastActivityAt)}</span>
-                  </div>
-                  <span className={css.metaRow}>
-                    {t('memory.operations.clientSummary', {
-                      total: client.totalEvents,
-                      adds: client.adds,
-                      updates: client.updates,
-                      deletes: client.deletes,
-                      noops: client.noops,
-                      pauses: client.pauses,
-                      recalls: client.recalls,
-                    })}
-                  </span>
-                </article>
-              ))}
+      {view === 'sources' && snapshot !== undefined && (
+        <div role="tabpanel" data-memory-sources-panel="true">
+          {episodes.length === 0 ? (
+            <div className={css.emptyCard}>
+              <p className={css.empty}>{t('memory.sources.empty')}</p>
             </div>
-          )}
-
-          <h3 className={css.sectionHeading}>{t('memory.operations.eventsHeading', { count: lifecycleEvents.length })}</h3>
-          {lifecycleEvents.length === 0 ? (
-            <p className={css.empty}>{t('memory.operations.eventsEmpty')}</p>
-          ) : lifecycleEvents.map((event) => {
-            const opClass = event.operation === 'ADD' || event.operation === 'RESUME'
-              ? css.pillSuccess
-              : event.operation === 'UPDATE' || event.operation === 'PAUSE'
-                ? css.pillWarn
-                : event.operation === 'DELETE'
-                  ? css.pillDanger
-                  : css.pillAccent
-            return (
-              <article key={event.id} className={css.card} data-lifecycle-op={event.operation}>
-                <div className={css.cardHeader}>
-                  <div className={css.badges}>
-                    <span className={`${css.pill} ${opClass}`}>
-                      {t(`memory.operations.op.${event.operation}`)}
-                    </span>
-                    <span className={css.pill}>{event.clientId}</span>
-                    {event.scopeLayer !== undefined && (
-                      <span className={css.pill}>{t(`memory.layer.${event.scopeLayer}`)}</span>
-                    )}
-                  </div>
-                  <span className={css.metaRow}>{formatDateTime(event.recordedAt)}</span>
-                </div>
-                {(event.previousStatement !== undefined || event.newStatement !== undefined) && (
-                  <div className={css.diffGrid}>
-                    {event.previousStatement !== undefined && (
-                      <div className={css.diffBox}>
-                        <span className={css.fieldLabel}>{t('memory.operations.diffBefore')}</span>
-                        <p className={css.statement}>{event.previousStatement}</p>
+          ) : (
+            <div className={css.timeline}>
+              {episodes.map((episode) => {
+                const sourceKind = inferSourceKind(episode.sessionId, episode.summary)
+                const distilled = factsBySourceSession.get(episode.sessionId) ?? []
+                return (
+                  <article key={episode.id} className={css.timelineItem} data-source-episode={episode.id}>
+                    <span className={css.timelineDot} aria-hidden="true" />
+                    <div className={css.cardHeader}>
+                      <div className={css.badges}>
+                        <span className={`${css.pill} ${css.pillAccent}`}>{t(SOURCE_CHIP_KEY[sourceKind])}</span>
+                        <span className={css.pill}>{t('memory.sources.distilledCount', { count: distilled.length })}</span>
+                        <span className={css.timestampText}>{formatRelativeTime(episode.recordedAt, t)}</span>
                       </div>
-                    )}
-                    {event.newStatement !== undefined && (
-                      <div className={css.diffBox}>
-                        <span className={css.fieldLabel}>{t('memory.operations.diffAfter')}</span>
-                        <p className={css.statement}>{event.newStatement}</p>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {event.reason !== undefined && <span className={css.metaRow}>{event.reason}</span>}
-              </article>
-            )
-          })}
-        </div>
-      )}
-
-      {view === 'consolidation' && snapshot !== undefined && (
-        <div className={css.list} role="tabpanel">
-          <h3 className={css.sectionHeading}>{t('memory.conflict.heading', { count: contradictions.length })}</h3>
-          {contradictions.length === 0 ? (
-            <p className={css.empty}>{t('memory.conflict.empty')}</p>
-          ) : contradictions.map((conflict) => {
-            const conflictKey = `${conflict.entity}:${conflict.predicate}:${conflict.preferred}`
-            return (
-              <article key={conflictKey} className={css.card}>
-                <div className={css.cardHeader}>
-                  <strong className={css.statement}>
-                    {t('memory.conflict.subject', { entity: conflict.entity, predicate: conflict.predicate })}
-                  </strong>
-                </div>
-                <div className={css.conflictGrid}>
-                  {conflict.facts.map((factId) => {
-                    const detail = factById.get(factId)
-                    const losers = conflict.facts.filter(other => other !== factId)
-                    const isPreferred = factId === conflict.preferred
-                    return (
-                      <div key={factId} className={css.conflictOption}>
-                        <div className={css.badges}>
-                          {isPreferred && <span className={`${css.pill} ${css.pillAccent}`}>{t('memory.conflict.preferred')}</span>}
-                          {detail !== undefined && <span className={css.pill}>{t(`memory.trust.${detail.trust}`)}</span>}
-                        </div>
-                        <p className={css.statement}>{detail?.statement ?? factId}</p>
+                      {onOpenSession !== undefined && isRealSessionId(episode.sessionId) && (
                         <button
                           type="button"
-                          className={`${css.actionBtn} ${isPreferred ? css.actionBtnPrimary : ''}`}
-                          disabled={busyId === `resolve:${factId}`}
-                          onClick={() => {
-                            void runMutation(
-                              `resolve:${factId}`,
-                              signal => port.resolveContradiction({ winnerFactId: factId, loserFactIds: losers }, signal),
-                              'memory.conflict.resolved',
-                            )
-                          }}
+                          className={css.subtleBtn}
+                          onClick={() => { void handleOpenEpisodeSession(episode.sessionId, episode.fromSeq) }}
                         >
-                          {t('memory.conflict.keep')}
+                          {t('memory.sources.openSession')}
                         </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              </article>
-            )
-          })}
-
-          <div className={css.cardHeader}>
-            <h3 className={css.sectionHeading}>{t('memory.runs.heading', { count: consolidationRuns.length })}</h3>
-            <button
-              type="button"
-              className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-              disabled={consolidating}
-              onClick={() => { void handleConsolidate() }}
-            >
-              {consolidating ? t('memory.consolidating') : t('memory.consolidateNow')}
-            </button>
-          </div>
-          {consolidationRuns.length === 0 ? (
-            <p className={css.empty}>{t('memory.runs.empty')}</p>
-          ) : consolidationRuns.map(run => (
-            <article key={run.id} className={css.card}>
-              <div className={css.cardHeader}>
-                <span className={`${css.pill} ${css.pillAccent}`}>{run.scopeKey}</span>
-                <span className={css.metaRow}>{formatDateTime(run.finishedAt)}</span>
-              </div>
-              <p className={css.statement}>{run.summary}</p>
-              <div className={css.metaRow}>
-                <span>
-                  {t('memory.runs.metrics', {
-                    promoted: run.promotedCount,
-                    merged: run.mergedCount,
-                    invalidated: run.invalidatedCount,
-                  })}
-                </span>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-
-      {view === 'trace' && (
-        <div className={css.list} role="tabpanel" data-memory-trace-panel="true">
-          <div className={css.heading}>
-            <h3 className={css.sectionHeading}>{t('memory.trace.title')}</h3>
-            <p className={css.subtitle}>{t('memory.trace.subtitle')}</p>
-          </div>
-          <form className={css.traceForm} onSubmit={(event) => { void handleRunTrace(event) }}>
-            <input
-              type="search"
-              className={css.searchInput}
-              placeholder={t('memory.trace.queryPlaceholder')}
-              aria-label={t('memory.trace.queryPlaceholder')}
-              value={traceQuery}
-              onChange={(event) => { setTraceQuery(event.target.value) }}
-              data-trace-query-input="true"
-            />
-            <input
-              type="text"
-              className={css.fieldInput}
-              placeholder={t('memory.trace.entitiesPlaceholder')}
-              aria-label={t('memory.trace.entitiesPlaceholder')}
-              value={traceEntities}
-              onChange={(event) => { setTraceEntities(event.target.value) }}
-              data-trace-entities-input="true"
-            />
-            <input
-              type="number"
-              min={64}
-              max={32000}
-              className={`${css.fieldInput} ${css.traceBudgetInput}`}
-              aria-label={t('memory.trace.budgetLabel')}
-              value={traceBudget}
-              onChange={(event) => { setTraceBudget(event.target.value) }}
-              data-trace-budget-input="true"
-            />
-            <button
-              type="submit"
-              className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-              disabled={tracing || traceQuery.trim().length === 0}
-              data-trace-run-btn="true"
-            >
-              {tracing ? t('memory.trace.running') : t('memory.trace.run')}
-            </button>
-          </form>
-
-          {traceResult === undefined ? (
-            <p className={css.empty}>{t('memory.trace.empty')}</p>
-          ) : (
-            <>
-              <div className={css.card} data-trace-summary="true">
-                <div className={css.metaRow}>
-                  <span>
-                    {t('memory.trace.metrics', {
-                      candidates: traceResult.candidatesEvaluated,
-                      packed: traceResult.compiledFactsCount,
-                      ms: Math.round(traceResult.durationMs * 10) / 10,
-                      used: traceResult.tokenBudgetUsed,
-                      max: traceResult.tokenBudgetMax,
-                    })}
-                  </span>
-                </div>
-
-                <div className={css.layerPackRow}>
-                  <strong className={css.fieldLabel}>{t('memory.trace.seeds')}</strong>
-                  {traceResult.seedEntities.length === 0 ? (
-                    <span className={css.metaRow}>{t('memory.trace.noSeeds')}</span>
-                  ) : (
-                    <div className={css.badges}>
-                      {traceResult.seedEntities.map(seed => (
-                        <span key={seed} className={`${css.pill} ${css.pillAccent}`} data-trace-seed={seed}>
-                          {seed}
-                        </span>
-                      ))}
+                      )}
                     </div>
-                  )}
-                </div>
-
-                <div className={css.layerPackRow}>
-                  <strong className={css.fieldLabel}>{t('memory.trace.layerBudget')}</strong>
-                  <div className={css.layerPackTrack} aria-hidden="true">
-                    {WRITE_LAYERS.map((layerName) => {
-                      const used = traceResult.layerTokenUsage[layerName] ?? 0
-                      if (used <= 0) return null
-                      const pct = Math.min(100, Math.round((used / Math.max(1, traceResult.tokenBudgetMax)) * 100))
-                      return <div key={layerName} className={css.layerPackSegment} style={{ width: `${Math.max(4, pct)}%` }} />
-                    })}
-                  </div>
-                  <div className={css.badges}>
-                    {WRITE_LAYERS.map((layerName) => {
-                      const used = traceResult.layerTokenUsage[layerName] ?? 0
-                      return (
-                        <span key={layerName} className={css.pill}>
-                          {t('memory.trace.layerTokens', { layer: t(`memory.layer.${layerName}`), tokens: used })}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              <div className={css.card} data-trace-ppr="true">
-                <strong className={css.sectionHeading}>
-                  {t('memory.trace.pprPaths', { hops: traceResult.pprHops })}
-                </strong>
-                {traceResult.pprPaths.length === 0 ? (
-                  <span className={css.metaRow}>{t('memory.trace.noPprPaths')}</span>
-                ) : (
-                  <div className={css.pprPathList}>
-                    {traceResult.pprPaths.map((pprPath) => {
-                      const label = pprPath.entities.join(' → ')
-                      return (
-                        <div key={`${label}:${pprPath.hops}`} className={css.pprPathRow} data-trace-ppr-path={label}>
-                          <span>{label}</span>
-                          <span className={`${css.pill} ${css.pillAccent}`}>
-                            {t('memory.trace.hopBadge', { hops: pprPath.hops, score: pprPath.score.toFixed(3) })}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {edges.length > 0 && (
-                <div className={css.card} data-trace-graph-preview="true">
-                  <strong className={css.sectionHeading}>{t('memory.trace.graphPreview')}</strong>
-                  <MemoryGraphView
-                    edges={edges}
-                    communities={communities}
-                    facts={facts}
-                    t={t}
-                    highlightedEntities={traceResult.seedEntities}
-                    highlightedPaths={traceResult.pprPaths}
-                  />
-                </div>
-              )}
-
-              <div className={css.list} data-trace-breakdown="true">
-                <h4 className={css.sectionHeading}>{t('memory.trace.scoresHeading')}</h4>
-                {traceResult.scoreBreakdown.length === 0 ? (
-                  <p className={css.empty}>{t('memory.trace.noCandidates')}</p>
-                ) : traceResult.scoreBreakdown.map((row) => {
-                  const signals = [
-                    ['ppr', row.ppr] as const,
-                    ['fts', row.fts] as const,
-                    ['vector', row.vector] as const,
-                    ['recency', row.recency] as const,
-                    ['trust', row.trustWeight] as const,
-                    ['total', row.total] as const,
-                  ]
-                  return (
-                    <article key={row.factId} className={css.card} data-trace-candidate={row.factId}>
-                      <div className={css.cardHeader}>
-                        <div className={css.badges}>
-                          <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${row.scopeLayer}`)}</span>
-                          <span className={css.pill}>{t(`memory.trust.${row.trust}`)}</span>
-                          <span className={`${css.pill} ${row.packed ? css.pillAccent : css.pillDanger}`}>
-                            {t(row.packed ? 'memory.trace.packedBadge' : 'memory.trace.omittedBadge')}
-                          </span>
-                        </div>
-                        <strong className={css.pill}>{`${t('memory.trace.signal.total')}: ${row.total.toFixed(3)}`}</strong>
-                      </div>
-                      <p className={css.statement}>{row.statement}</p>
-                      <div className={css.scoreBarsGrid}>
-                        {signals.map(([key, value]) => {
-                          const pct = Math.min(100, Math.max(0, Math.round(value * 100)))
-                          return (
-                            <div key={key} className={css.scoreBarItem}>
-                              <div className={css.scoreBarHeader}>
-                                <span>{t(`memory.trace.signal.${key}`)}</span>
-                                <span>{value.toFixed(3)}</span>
-                              </div>
-                              <div className={css.scoreBarTrack} aria-hidden="true">
-                                <div className={css.scoreBarFill} style={{ width: `${pct}%` }} />
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-
-              {traceResult.recentConsolidations.length > 0 && (
-                <div className={css.list} data-trace-consolidations="true">
-                  <h4 className={css.sectionHeading}>{t('memory.trace.consolidationDiffs')}</h4>
-                  {traceResult.recentConsolidations.map(run => (
-                    <article key={run.id} className={css.card}>
-                      <div className={css.cardHeader}>
-                        <span className={`${css.pill} ${css.pillAccent}`}>{run.scopeKey}</span>
-                        <span className={css.metaRow}>{formatDateTime(run.finishedAt)}</span>
-                      </div>
-                      <p className={css.statement}>{run.summary}</p>
-                      <span className={css.metaRow}>
-                        {t('memory.runs.metrics', {
-                          promoted: run.promotedCount,
-                          merged: run.mergedCount,
-                          invalidated: run.invalidatedCount,
-                        })}
-                      </span>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </>
+                    <p className={css.statement}>{episode.summary}</p>
+                    {distilled.length > 0 && (
+                      <ul className={css.distilledList}>
+                        {distilled.slice(0, 3).map(fact => (
+                          <li key={fact.id} className={css.metaRow}>{fact.statement}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
           )}
         </div>
       )}

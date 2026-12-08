@@ -41,6 +41,9 @@ export function parseDocIcon(icon: string | undefined): ParsedDocIcon | null {
     const src = icon.slice(IMG_ICON_PREFIX.length).trim()
     return isSafeImageIconSrc(src) ? { kind: 'image', src } : null
   }
+  if (isSafeImageIconSrc(icon)) {
+    return { kind: 'image', src: icon.trim() }
+  }
   if (icon.startsWith(LUCIDE_ICON_PREFIX)) {
     const rest = icon.slice(LUCIDE_ICON_PREFIX.length)
     const sep = rest.lastIndexOf(':')

@@ -123,6 +123,12 @@ const YAML_PAT: readonly Pattern[] = [
   ['h', /\b(?:true|false|null|yes|no)\b/y],
   ['n', /-?\b\d+(?:\.\d+)?\b/y],
 ]
+const SQL_PAT: readonly Pattern[] = [
+  ['m', /--.*|\/\*.*?\*\//y],
+  ['s', /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/y],
+  ['k', /\b(?:SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|INDEX|DROP|ALTER|JOIN|LEFT|RIGHT|INNER|OUTER|ON|GROUP|BY|ORDER|ASC|DESC|LIMIT|OFFSET|HAVING|UNION|ALL|AS|AND|OR|NOT|NULL|IS|IN|EXISTS|DISTINCT|CASE|WHEN|THEN|ELSE|END|PRIMARY|KEY|FOREIGN|REFERENCES|DEFAULT|COUNT|SUM|AVG|MIN|MAX)\b/iy],
+  ['n', /\b\d+(?:\.\d+)?\b/y],
+]
 
 const scan = (line: string, patterns: readonly Pattern[]): Tok[] => {
   const out: Tok[] = []
@@ -150,19 +156,20 @@ const extOf = (name?: string): string => {
 }
 
 const tint = (kind: FNode['kind'], line: string, ln: number, ext: string): Tok[] => {
-  if (kind === 'md' || ext === 'md' || ext === 'markdown') {
+  if (kind === 'md' || ext === 'md' || ext === 'mdx' || ext === 'markdown') {
     if (/^#{1,6} /.test(line)) return [['h', line]]
     if (/^\s*```/.test(line)) return [['c', line]]
     if (/^\s*([-*]|\d+\.) /.test(line)) { const m = /^(\s*(?:[-*]|\d+\.) )(.*)/.exec(line)!; return [['p', m[1]!], [undefined, m[2]!]] }
     return line.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((x): Tok => [x.startsWith('`') ? 'c' : x.startsWith('**') ? 'b' : undefined, x])
   }
   if (kind === 'html' || ext === 'html' || ext === 'htm') return line.split(/(<[^>]+>?)/).map((x): Tok => [x.startsWith('<') ? 'k' : undefined, x])
-  if (kind === 'csv' || ext === 'csv') return line.split(/(,)/).map((x): Tok => [x === ',' ? 'p' : ln === 0 ? 'h' : undefined, x])
+  if (kind === 'csv' || ext === 'csv' || ext === 'tsv') return line.split(ext === 'tsv' ? /(\t)/ : /(,)/).map((x): Tok => [x === ',' || x === '\t' ? 'p' : ln === 0 ? 'h' : undefined, x])
   if (ext === 'ts' || ext === 'tsx' || ext === 'mts' || ext === 'cts' || ext === 'js' || ext === 'jsx' || ext === 'mjs' || ext === 'cjs') return scan(line, JS_PAT)
   if (ext === 'json') return scan(line, JSON_PAT)
-  if (ext === 'css') return scan(line, CSS_PAT)
+  if (ext === 'css' || ext === 'scss') return scan(line, CSS_PAT)
   if (ext === 'py') return scan(line, PY_PAT)
   if (ext === 'sh' || ext === 'bash' || ext === 'zsh') return scan(line, SH_PAT)
+  if (ext === 'sql') return scan(line, SQL_PAT)
   if (ext === 'yml' || ext === 'yaml') {
     const m = /^(\s*(?:-\s+)?)([^:#\s][^:#]*)(:)(.*)$/.exec(line)
     if (m) return [[undefined, m[1]!], ['k', m[2]!], ['p', m[3]!], ...scan(m[4]!, YAML_PAT)]

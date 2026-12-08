@@ -16,6 +16,7 @@ import { SqliteKvUnit } from './unit.ts'
 export {
   STORAGE_SQLITE_MIGRATIONS,
   STORAGE_SQLITE_SCHEMA_VERSION,
+  importLegacyJsonStorages,
   preMigrationBackupPath,
   type JournalMode,
   type OpenDatabaseOptions,

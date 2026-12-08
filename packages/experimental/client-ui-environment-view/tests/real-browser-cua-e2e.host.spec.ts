@@ -88,6 +88,13 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
         res.writeHead(204).end()
         return
       }
+      if (reqUrl.pathname === '/search') {
+        const q = reqUrl.searchParams.get('q') ?? ''
+        domEvents.push({ kind: 'search', value: q })
+        res.writeHead(200, { 'content-type': 'text/html; charset=UTF-8' })
+        res.end(`<!doctype html><html><head><meta charset="utf-8"><title>Search: ${q}</title></head><body><h1>Results for ${q}</h1></body></html>`)
+        return
+      }
       if (reqUrl.pathname === '/page2') {
         res.writeHead(200, { 'content-type': 'text/html; charset=UTF-8' })
         res.end(page2Html)
@@ -145,6 +152,8 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
       graceMs: 1000,
       clock: systemClock,
       ensureStandbyPage: true,
+      startUrl: `${baseUrl}/`,
+      searchEngineOrigin: baseUrl,
       sink: {
         frame: (data, width, height) => { frames.push({ data, width, height }) },
         browserMeta: (meta) => { metas.push(meta) },
@@ -224,6 +233,21 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     await vi.waitFor(() => {
       const page2LoadsAfter = domEvents.filter(ev => ev.kind === 'load' && ev.value === 'page2').length
       expect(page2LoadsAfter).toBeGreaterThan(page2LoadsBefore)
+    }, { timeout: 10_000 })
+
+    // 5. Real omnibox natural search query routes directly to configured searchEngineOrigin/search?q=...
+    expect(await cdp.input({ type: 'navigate', url: 'orsus cloud desktop' })).toBe(true)
+    await vi.waitFor(() => {
+      const latest = metas.at(-1)
+      expect(latest?.url).toBe(`${baseUrl}/search?q=orsus%20cloud%20desktop`)
+      expect(domEvents.some(ev => ev.kind === 'search' && ev.value === 'orsus cloud desktop')).toBe(true)
+    }, { timeout: 10_000 })
+
+    // 6. Real New Tab opens a second browser target loaded at startUrl.
+    expect(await cdp.input({ type: 'browser-nav', action: 'new-tab' })).toBe(true)
+    await vi.waitFor(() => {
+      const latest = metas.at(-1)
+      expect((latest?.tabs.length ?? 0)).toBeGreaterThanOrEqual(2)
     }, { timeout: 10_000 })
   }, 45_000)
 })

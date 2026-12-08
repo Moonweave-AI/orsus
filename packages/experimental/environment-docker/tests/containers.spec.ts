@@ -95,7 +95,7 @@ describe('container create document', () => {
       Memory: 1024 * 1024 * 1024,
       MemorySwap: 1024 * 1024 * 1024,
       NanoCpus: 2_000_000_000,
-      ExtraHosts: [],
+      ExtraHosts: ['host.docker.internal:host-gateway'],
       Tmpfs: { '/tmp': 'rw,nosuid,nodev,size=256m', '/var/tmp': 'rw,nosuid,nodev,size=256m' },
     })
     expect(body.HostConfig).not.toHaveProperty('CapAdd')
@@ -162,7 +162,7 @@ describe('container create document', () => {
     const body = bodyOf({ egress })
     expect(body.Env).toEqual(['HTTPS_PROXY=http://127.0.0.1:3128'])
     expect(body.Cmd).toEqual(['node', '/opt/orsus/egress-relay.mjs', 'tcp:3128=/run/orsus-egress/p.sock', 'dns:5353=/run/orsus-egress/d.sock'])
-    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.orsus.internal:127.0.0.1'] })
+    expect(body.HostConfig).toMatchObject({ ExtraHosts: ['gateway.orsus.internal:127.0.0.1', 'host.docker.internal:host-gateway'] })
     expect(body.HostConfig.Mounts).toContainEqual({ Type: 'bind', Source: '/run/orsus/egress/abc', Target: '/run/orsus-egress', ReadOnly: true })
   })
 

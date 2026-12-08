@@ -33,7 +33,11 @@ type Page = NonNullable<ReturnType<KnowledgePorts['space']['getPage']>>
 export function isDoc(page: Page): boolean {
   if (page.lifecycle === 'purged') return false
   if (page.kind === 'content') return page.bodyKind === 'prose' && (page.organizationRole === null || page.organizationRole === 'folder' || page.organizationRole === 'project' || page.organizationRole === 'wiki' || page.organizationRole === 'collection')
-  return page.kind === 'organization'
+  if (page.kind === 'organization') {
+    if (page.organizationRole === 'project' && page.bodyKind !== 'prose') return false
+    return true
+  }
+  return false
 }
 
 /**
@@ -73,32 +77,60 @@ const DOC_LINK_REFERENCE = /\[[^\]]*\]\((?:page:)?([A-Za-z0-9_-]+)\)/g
 /** Obsidian-style wikilink to a doc by title or id: `[[Doc Title]]` or `[[Doc Title|alias]]`. */
 const WIKILINK_REFERENCE = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g
 
-function docReferencesFromText(ports: KnowledgePorts, spaceId: string, selfId: string, text: string): string[] {
-  const activeDocs = ports.space.listPages(spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'active' && page.id !== selfId)
-  const byId = new Set(activeDocs.map(page => page.id))
-  const byTitle = new Map(activeDocs.map(page => [page.title.trim().toLowerCase(), page.id]))
+interface DocSpaceIndex {
+  readonly activeById: ReadonlySet<string>
+  readonly activeByTitle: ReadonlyMap<string, string>
+  readonly ownerPrincipalId: string | undefined
+}
+
+function buildDocSpaceIndex(ports: KnowledgePorts, spaceId: string): DocSpaceIndex {
+  const activeDocs = ports.space.listPages(spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'active')
+  const activeById = new Set<string>()
+  const activeByTitle = new Map<string, string>()
+  for (const page of activeDocs) {
+    activeById.add(page.id)
+    activeByTitle.set(page.title.trim().toLowerCase(), page.id)
+  }
+  return {
+    activeById,
+    activeByTitle,
+    ownerPrincipalId: resolveSpaceOwnerPrincipalId(ports, spaceId),
+  }
+}
+
+function docReferencesFromText(
+  ports: KnowledgePorts,
+  spaceId: string,
+  selfId: string,
+  text: string,
+  index?: DocSpaceIndex,
+): string[] {
+  if (text === '') return []
+  const resolvedIndex = index ?? buildDocSpaceIndex(ports, spaceId)
+  const { activeById: byId, activeByTitle: byTitle } = resolvedIndex
   const targets = new Set<string>()
   for (const match of scanEntityRefs(text)) {
-    if ((match.ref.kind === DOC_KIND || match.ref.kind === 'page') && byId.has(match.ref.id)) {
+    if ((match.ref.kind === DOC_KIND || match.ref.kind === 'page') && match.ref.id !== selfId && byId.has(match.ref.id)) {
       targets.add(match.ref.id)
     }
   }
   for (const match of text.matchAll(DOC_LINK_REFERENCE)) {
     const candidate = match[1]!
-    if (byId.has(candidate)) targets.add(candidate)
+    if (candidate !== selfId && byId.has(candidate)) targets.add(candidate)
   }
   for (const match of text.matchAll(WIKILINK_REFERENCE)) {
     const raw = match[1]!.trim()
-    if (byId.has(raw)) targets.add(raw)
+    if (raw !== selfId && byId.has(raw)) targets.add(raw)
     else {
       const resolved = byTitle.get(raw.toLowerCase())
-      if (resolved !== undefined) targets.add(resolved)
+      if (resolved !== undefined && resolved !== selfId) targets.add(resolved)
     }
   }
   return [...targets]
 }
 
 function fileReferencesFromText(text: string): string[] {
+  if (text === '') return []
   const ids = new Set<string>()
   for (const match of scanEntityRefs(text)) {
     if (match.ref.kind === 'file') ids.add(match.ref.id)
@@ -124,6 +156,7 @@ export function fileReferencesOf(ports: KnowledgePorts, page: Page): string[] {
  * @returns unique referenced task ids in order of first appearance.
  */
 export function taskReferencesOf(text: string): string[] {
+  if (text === '') return []
   const ids = new Set<string>()
   for (const match of scanEntityRefs(text)) {
     if (match.ref.kind === 'task') ids.add(match.ref.id)
@@ -209,7 +242,62 @@ function trashedDocRoot(ports: KnowledgePorts, id: string, actor: WorkspaceActor
   return root
 }
 
-function entity(ports: KnowledgePorts, page: Page, order: number, refs: References, withBody: boolean): WorkspaceEntity {
+function resolveSpaceOwnerPrincipalId(ports: KnowledgePorts, spaceId: string): string | undefined {
+  if (typeof ports.space.listMembers !== 'function') return undefined
+  const owners = ports.space.listMembers(spaceId).filter(member => member.role === 'owner')
+  if (owners.length === 0) return undefined
+  if (typeof ports.space.getPrincipal === 'function') {
+    const humanOwner = owners.find((member) => {
+      const principal = ports.space.getPrincipal(member.principalId)
+      return principal?.kind === 'local-user' || principal?.kind === 'account'
+    })
+    if (humanOwner !== undefined) return humanOwner.principalId
+  }
+  return owners[0]?.principalId
+}
+
+function resolveDocAuthorId(
+  ports: KnowledgePorts,
+  spaceId: string,
+  raw: string | null | undefined,
+  index?: DocSpaceIndex,
+): string | undefined {
+  if (raw == null || raw === '') return undefined
+  if (raw === 'owner') return index !== undefined ? index.ownerPrincipalId : resolveSpaceOwnerPrincipalId(ports, spaceId)
+  return raw
+}
+
+/**
+ * Extract a compact plain-text excerpt from a Space doc's Markdown body for list-projected embeds and hover cards.
+ * @param markdown - Raw Markdown body stored on the page's head revision.
+ * @param maxChars - Maximum character budget for the returned excerpt.
+ * @returns Trimmed plain-text excerpt, or undefined when the document has no visible text.
+ */
+export function extractDocExcerpt(markdown: string, maxChars = 240): string | undefined {
+  if (markdown.trim() === '') return undefined
+  const plain = markdown
+    .replace(/```[\s\S]*?```/gu, ' ')
+    .replace(/^:::[a-z0-9_]+.*$/gmu, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/gu, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (_m, target: string, alias?: string) => alias ?? target)
+    .replace(/^#{1,6}\s+/gmu, '')
+    .replace(/^>\s?/gmu, '')
+    .replace(/[*_~`]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim()
+  if (plain === '') return undefined
+  return plain.length <= maxChars ? plain : `${plain.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+}
+
+function entity(
+  ports: KnowledgePorts,
+  page: Page,
+  order: number,
+  refs: References,
+  withBody: boolean,
+  index?: DocSpaceIndex,
+): WorkspaceEntity {
   const trash = ports.domain.table('doc_trash').get(page.id)
   const meta = ports.domain.table('doc_meta').get(page.id)
   const shares = ports.space.grantsFor(page.id).map(grant => ({
@@ -220,8 +308,12 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
   const headText = head?.text ?? ''
   const agent = meta?.agent ?? page.assigneeAgentId
   const kind = docKind(page)
+  const resolvedOwner = resolveDocAuthorId(ports, page.spaceId, meta?.owner, index)
+  const resolvedBy = resolveDocAuthorId(ports, page.spaceId, page.createdBy, index)
+  const effectiveCover = meta?.cover ?? (page.cover ?? undefined)
+  const excerpt = extractDocExcerpt(headText)
   const taskMentions = [...new Set([...(refs.tasks.get(page.id) ?? []), ...taskReferencesOf(headText)])].toSorted()
-  const docMentions = [...new Set([...(refs.docs.get(page.id) ?? []), ...docReferencesFromText(ports, page.spaceId, page.id, headText)])].toSorted()
+  const docMentions = [...new Set([...(refs.docs.get(page.id) ?? []), ...docReferencesFromText(ports, page.spaceId, page.id, headText, index)])].toSorted()
   return {
     id: EntityId(page.id),
     rev: currentDocRev(ports, page),
@@ -234,9 +326,10 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
     ...agent === null ? {} : { agent },
     ...meta?.status === undefined ? {} : { status: normalizeDocStatus(meta.status) },
     ...meta?.project === undefined ? {} : { project: meta.project },
-    ...meta?.owner === undefined ? {} : { owner: meta.owner },
+    ...resolvedOwner === undefined ? {} : { owner: resolvedOwner },
     ...meta?.goal === undefined ? {} : { goal: meta.goal },
-    ...meta?.cover === undefined ? {} : { cover: meta.cover },
+    ...effectiveCover === undefined ? {} : { cover: effectiveCover },
+    ...excerpt === undefined ? {} : { excerpt },
     mentions: {
       tasks: taskMentions,
       files: fileReferencesFromText(headText).filter((id) => {
@@ -247,7 +340,7 @@ function entity(ports: KnowledgePorts, page: Page, order: number, refs: Referenc
     },
     created: Date.parse(page.createdAt),
     updated: Date.parse(page.updatedAt),
-    ...page.createdBy === null ? {} : { by: page.createdBy },
+    ...resolvedBy === undefined ? {} : { by: resolvedBy },
     ...page.icon === null ? {} : { icon: page.icon },
     shares,
     headRevisionId: page.headRevisionId,
@@ -443,8 +536,9 @@ function adapter(ports: KnowledgePorts): KindAdapter {
       const rest = after === undefined ? rows : rows.filter(row => row.page.id > after)
       const page = rest.slice(0, filter.limit ?? rest.length)
       const last = page.at(-1)
+      const spaceIndex = buildDocSpaceIndex(ports, actor.spaceId)
       return {
-        items: page.map(row => entity(ports, row.page, row.order, refs, false)),
+        items: page.map(row => entity(ports, row.page, row.order, refs, false, spaceIndex)),
         nextCursor: last !== undefined && page.length < rest.length ? last.page.id : null,
       }
     },
@@ -982,14 +1076,16 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         const nextOwner = input.owner === undefined ? prior?.owner : input.owner ?? undefined
         const nextGoal = input.goal === undefined ? prior?.goal : input.goal ?? undefined
         const nextAgent = input.agent === undefined ? prior?.agent : input.agent ?? undefined
-        const nextCover = input.cover === undefined ? prior?.cover : input.cover ?? undefined
+        const nextCover = input.cover === undefined ? (prior?.cover ?? (doc.cover ?? undefined)) : input.cover ?? undefined
         return {
           target: target(doc),
           text: { key: 'doc.meta-updated', params: { title: doc.title } },
           async apply() {
-            if (input.fav !== undefined) {
-              const favorite = input.fav
-              await guard(() => ports.space.updatePage(doc.id, { favorite }))
+            const pagePatch: { favorite?: boolean; cover?: string | null } = {}
+            if (input.fav !== undefined) pagePatch.favorite = input.fav
+            if (input.cover !== undefined) pagePatch.cover = input.cover
+            if (Object.keys(pagePatch).length > 0) {
+              await guard(() => ports.space.updatePage(doc.id, pagePatch))
             }
             const latestPrior = ports.domain.table('doc_meta').get(doc.id)
             const nextRev = Math.max(docRev(ports.space.getPage(doc.id)!), latestPrior?.rev ?? 0, ports.domain.table('doc_db').get(doc.id)?.rev ?? 0) + 1
@@ -1028,7 +1124,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               ...(input.owner === undefined ? {} : { owner: prior?.owner ?? null }),
               ...(input.goal === undefined ? {} : { goal: prior?.goal ?? null }),
               ...(input.agent === undefined ? {} : { agent: prior?.agent ?? null }),
-              ...(input.cover === undefined ? {} : { cover: prior?.cover ?? null }),
+              ...(input.cover === undefined ? {} : { cover: prior?.cover ?? doc.cover ?? null }),
               ...(input.fav === undefined ? {} : { fav: doc.favorite }),
             },
           }),

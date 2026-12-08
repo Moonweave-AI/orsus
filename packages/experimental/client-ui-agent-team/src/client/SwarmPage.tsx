@@ -535,6 +535,7 @@ export function SwarmPage({
             onModeChange={updateActiveMode}
             harnessFleet={harnessFleet}
             {...harnessFleetActions === undefined ? {} : { harnessFleetActions }}
+            onOpenFleetSession={(sessionId) => { openSession(sessionId) }}
             {...ui.activeEntryId === null ? {} : { activeEntryId: ui.activeEntryId }}
             onSelectEntry={(entryId) => { updateActiveEntryId(entryId) }}
             onExitPreview={() => { setPreviewEnabled(false) }}

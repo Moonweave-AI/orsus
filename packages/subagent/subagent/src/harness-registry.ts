@@ -98,6 +98,8 @@ export interface HarnessAdapterRunResult {
 
 /** Live controllable run handle returned by a {@link HarnessExecutionAdapter}. */
 export interface HarnessExecutionHandle {
+  /** Durable Orsus Session identifier backing this run, when available. */
+  readonly sessionId?: string | undefined
   /** Resolves when the underlying harness run settles (never rejects on ordinary run failures). */
   readonly result: Promise<HarnessAdapterRunResult>
   /** Optional mid-run steering hook. */
@@ -157,6 +159,8 @@ export type DynamicAcpLauncher = (request: HarnessExecutionRequest) => Promise<H
 export interface HarnessRegistryConfig {
   /** Timeout in milliseconds for individual version/auth probe subprocesses (default `4000`). */
   readonly probeTimeoutMs?: number | undefined
+  /** Probe cache TTL in milliseconds for binary/version/auth discovery (default `60000`). */
+  readonly probeCacheTtlMs?: number | undefined
   /** Default maximum concurrent slots advertised per harness before scheduler overrides (default `2`). */
   readonly defaultMaxSlots?: number | undefined
   /** Optional injectable probe dependencies for deterministic tests. */
@@ -165,6 +169,12 @@ export interface HarnessRegistryConfig {
   readonly customStore?: HarnessCustomStore | undefined
   /** Optional explicit persistence file path when `customStore` and `storageDomain` are absent. */
   readonly persistencePath?: string | undefined
+}
+
+/** Optional controls for {@link HarnessRegistry.probeAll} and {@link HarnessRegistry.probeHarness}. */
+export interface HarnessProbeOptions {
+  /** Bypass the TTL cache and run fresh discovery probes. */
+  readonly force?: boolean | undefined
 }
 
 interface BuiltinHarnessDefinition {
@@ -542,27 +552,32 @@ function parsePersistedCustomSpecs(raw: unknown): CustomHarnessSpec[] {
 export class HarnessRegistry extends Service {
   static Config = z.object({
     probeTimeoutMs: z.number().default(4_000),
+    probeCacheTtlMs: z.number().default(60_000),
     defaultMaxSlots: z.number().default(2),
   })
 
   private readonly probeTimeoutMs: number
+  private readonly probeCacheTtlMs: number
   private readonly defaultMaxSlots: number
   private readonly probeDeps: HarnessProbeDeps
   private readonly customStore: HarnessCustomStore
   private readonly entries = new Map<string, InternalHarnessEntry>()
   private readonly customSpecs = new Map<string, CustomHarnessSpec>()
   private readonly adapters = new Map<string, HarnessExecutionAdapter>()
+  private readonly inflightProbes = new Map<string, Promise<HarnessDescriptor>>()
+  private inflightProbeAll: Promise<readonly HarnessDescriptor[]> | undefined
   private dynamicAcpLauncher: DynamicAcpLauncher | undefined
   private customLoaded = false
 
   /**
    * Construct and register `ctx.harnessRegistry` with all built-in harness definitions.
    * @param ctx - Owning Cordis context.
-   * @param config - Probe timeout, default concurrency slots, and optional test/storage overrides.
+   * @param config - Probe timeout, cache TTL, default concurrency slots, and optional test/storage overrides.
    */
   constructor(ctx: Context, config: HarnessRegistryConfig = {}) {
     super(ctx, 'harnessRegistry')
     this.probeTimeoutMs = config.probeTimeoutMs ?? 4_000
+    this.probeCacheTtlMs = Math.max(0, config.probeCacheTtlMs ?? 60_000)
     this.defaultMaxSlots = config.defaultMaxSlots ?? 2
     this.probeDeps = config.probeDeps ?? {}
     this.customStore = config.customStore ?? this.createDefaultCustomStore(config.persistencePath)
@@ -740,29 +755,57 @@ export class HarnessRegistry extends Service {
 
   /**
    * Probe all registered harnesses concurrently for binary availability, version,
-   * redacted auth readiness, latency, and health state.
+   * redacted auth readiness, latency, and health state. Uses single-flight deduplication
+   * and a 60s TTL cache unless `options.force` is true.
    * @param signal - Optional cancellation signal.
+   * @param options - Optional cache bypass flags.
    * @returns Updated descriptors for all harnesses.
    */
-  async probeAll(signal?: AbortSignal): Promise<readonly HarnessDescriptor[]> {
-    await this.ensureCustomLoaded()
-    const ids = [...this.entries.keys()]
-    await Promise.all(ids.map(id => this.probeHarnessInternal(id, signal, false)))
-    const snapshot = this.listHarnesses()
-    this.emitChanged(snapshot)
-    return snapshot
+  async probeAll(
+    signal?: AbortSignal,
+    options: HarnessProbeOptions = {},
+  ): Promise<readonly HarnessDescriptor[]> {
+    const force = options.force === true
+    if (!force && this.inflightProbeAll !== undefined) {
+      return this.inflightProbeAll
+    }
+    const run = (async (): Promise<readonly HarnessDescriptor[]> => {
+      await this.ensureCustomLoaded()
+      const ids = [...this.entries.keys()]
+      const staleIds = force ? ids : ids.filter(id => !this.isProbeCacheFresh(this.entries.get(id)))
+      if (staleIds.length === 0) {
+        return this.listHarnesses()
+      }
+      await Promise.all(staleIds.map(id => this.probeHarnessCached(id, signal, false, force)))
+      const snapshot = this.listHarnesses()
+      this.emitChanged(snapshot)
+      return snapshot
+    })()
+    if (!force) {
+      this.inflightProbeAll = run
+      void run.finally(() => {
+        if (this.inflightProbeAll === run) {
+          this.inflightProbeAll = undefined
+        }
+      })
+    }
+    return run
   }
 
   /**
-   * Probe one specific harness by id.
+   * Probe one specific harness by id with single-flight deduplication and 60s TTL caching.
    * @param id - Harness identifier to probe.
    * @param signal - Optional cancellation signal.
+   * @param options - Optional cache bypass flags.
    * @returns Updated descriptor for the probed harness.
    */
-  async probeHarness(id: string, signal?: AbortSignal): Promise<HarnessDescriptor> {
+  async probeHarness(
+    id: string,
+    signal?: AbortSignal,
+    options: HarnessProbeOptions = {},
+  ): Promise<HarnessDescriptor> {
     await this.ensureCustomLoaded()
-    const descriptor = await this.probeHarnessInternal(id, signal, true)
-    return descriptor
+    return this.probeHarnessCached(id, signal, true, options.force === true)
   }
 
   /**
@@ -777,7 +820,7 @@ export class HarnessRegistry extends Service {
     this.customSpecs.set(normalized.id, normalized)
     this.entries.set(normalized.id, this.entryFromCustomSpec(normalized))
     await this.customStore.save([...this.customSpecs.values()])
-    const probed = await this.probeHarnessInternal(normalized.id, signal, false)
+    const probed = await this.probeHarnessCached(normalized.id, signal, false, true)
     this.emitChanged(this.listHarnesses())
     return probed
   }
@@ -797,6 +840,7 @@ export class HarnessRegistry extends Service {
     const existed = this.customSpecs.delete(normalizedId)
     this.entries.delete(normalizedId)
     this.adapters.delete(normalizedId)
+    this.inflightProbes.delete(normalizedId)
     if (!existed) return false
     await this.customStore.save([...this.customSpecs.values()])
     this.emitChanged(this.listHarnesses())
@@ -888,6 +932,41 @@ export class HarnessRegistry extends Service {
    */
   getMaxConcurrentOverride(harnessId: string): number | undefined {
     return this.entries.get(harnessId)?.maxConcurrentOverride
+  }
+
+  private isProbeCacheFresh(entry: InternalHarnessEntry | undefined): boolean {
+    if (entry === undefined || entry.lastProbedAt === undefined || this.probeCacheTtlMs <= 0) {
+      return false
+    }
+    const now = this.probeDeps.now ?? Date.now
+    return now() - entry.lastProbedAt < this.probeCacheTtlMs
+  }
+
+  private probeHarnessCached(
+    id: string,
+    signal: AbortSignal | undefined,
+    emit: boolean,
+    force: boolean,
+  ): Promise<HarnessDescriptor> {
+    const entry = this.entries.get(id)
+    if (entry === undefined) {
+      return Promise.reject(new Error(`harness-registry: unknown harness "${id}"`))
+    }
+    if (!force && this.isProbeCacheFresh(entry)) {
+      return Promise.resolve(this.toDescriptor(entry))
+    }
+    const inflight = this.inflightProbes.get(id)
+    if (inflight !== undefined && !force) {
+      return inflight
+    }
+    const pending = this.probeHarnessInternal(id, signal, emit)
+    this.inflightProbes.set(id, pending)
+    void pending.finally(() => {
+      if (this.inflightProbes.get(id) === pending) {
+        this.inflightProbes.delete(id)
+      }
+    })
+    return pending
   }
 
   private async probeHarnessInternal(

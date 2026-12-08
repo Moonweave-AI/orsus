@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Maximize2, Monitor, MoreHorizontal,
-  RotateCw, ShieldAlert, Sparkles, Terminal, X,
+  Plus, RotateCw, ShieldAlert, Sparkles, Terminal, X,
 } from 'lucide-react'
 import { Button, MenuSurface, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -558,6 +558,15 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
                 onChange={(event) => { setUrlDraft(event.target.value) }}
               />
             </form>
+            <button
+              type="button"
+              className={css.omniboxNavBtn}
+              aria-label={t('omnibox.newTab')}
+              disabled={!connected}
+              onClick={() => { model.browserNav('new-tab') }}
+            >
+              <Plus size={13} aria-hidden="true" />
+            </button>
           </div>
           {tabs.length > 1 && (
             <div className={css.omniboxTabs} role="group" aria-label={t('omnibox.tabsLabel')} data-omnibox-tabs="">
@@ -590,6 +599,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           ? (
             <ScreencastSurface
               screen={state.screen} label={label} controlling={controlling}
+              autoStepIn={connected && (state.takeover === null || state.takeover.claimable === true)}
               cursor={state.cursor} cursorLabels={cursorLabels}
               send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
             />

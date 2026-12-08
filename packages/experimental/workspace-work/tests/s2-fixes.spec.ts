@@ -5,7 +5,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import Storage from '@moonweaveai/orsus-storage'
 import { DomainFacility, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { computeTaskBlocked, normalizeLegacyTaskActors, reconcileProjectGoalLinks } from '../src/index.ts'
+import { computeTaskBlocked, normalizeLegacyTaskActors, reconcileLegacySpaceWorkPages, reconcileProjectGoalLinks } from '../src/index.ts'
 import { workDomainSpec } from '../src/schema.ts'
 import { ok, setup, type Host } from './harness.ts'
 
@@ -194,5 +194,165 @@ describe('S2 work fixes', () => {
       await memCtx.fiber.dispose()
     }
     expect(computeTaskBlocked({ status: 'done', blockedBy: ['x'] }, () => undefined)).toBe(false)
+  })
+
+  it('reconciles legacy u_space_pages project and task pages into workspace-work idempotently without duplicating existing CAN tasks', async () => {
+    const spaceId = 'space-local-1'
+    const { ctx: memCtx, workDomain } = await openIsolatedWorkDomain()
+    try {
+      // Seed existing workspace-work project + CAN-1 task (matching one legacy title to verify deduplication).
+      await workDomain.transaction((tx) => {
+        scopedTxTable(tx.table('project'), spaceId).put('cantilune', {
+          id: 'cantilune',
+          spaceId,
+          rev: 1,
+          name: '完成cantilune测试',
+          lead: null,
+          members: [],
+          health: 'on',
+          due: 20823,
+          hue: 'var(--dsx-cat-violet)',
+          status: 'active',
+        })
+        scopedTxTable(tx.table('task'), spaceId).put('CAN-1', {
+          id: 'CAN-1',
+          spaceId,
+          rev: 1,
+          title: 'T-1 内容层测试：页面创建、块写入与修订推进',
+          status: 'done',
+          prio: 2,
+          assignee: null,
+          project: 'cantilune',
+          labels: [],
+          start: null,
+          due: null,
+          created: 20793,
+        })
+      })
+
+      const legacyPort = {
+        listSpaces: () => [{ id: spaceId }],
+        snapshot: () => ({
+          pages: [
+            {
+              id: 'proj-collab-1',
+              spaceId,
+              title: 'Cantilune 协同测试验证',
+              kind: 'organization',
+              organizationRole: 'project',
+              parentId: null,
+              status: null,
+              lifecycle: 'active',
+              createdAt: '2026-12-06T15:59:48.626Z',
+              createdBy: 'owner',
+            },
+            {
+              id: 'task-page-t1',
+              spaceId,
+              title: 'T-1 内容层测试报告',
+              kind: 'task',
+              organizationRole: null,
+              parentId: null,
+              status: 'draft',
+              lifecycle: 'active',
+              createdAt: '2026-12-06T16:01:40.047Z',
+              createdBy: 'owner',
+            },
+            {
+              id: 'task-page-t2',
+              spaceId,
+              title: 'T-2 计划层复核报告',
+              kind: 'task',
+              organizationRole: null,
+              parentId: null,
+              status: 'submitted',
+              lifecycle: 'active',
+              createdAt: '2026-12-06T16:01:47.468Z',
+              createdBy: 'owner',
+            },
+            {
+              id: 'task-page-dup-title',
+              spaceId,
+              title: '  t-1 内容层测试：页面创建、块写入与修订推进  ',
+              kind: 'task',
+              organizationRole: null,
+              parentId: null,
+              status: 'draft',
+              lifecycle: 'active',
+            },
+            {
+              id: 'content-doc-1',
+              spaceId,
+              title: '普通文档不应导入',
+              kind: 'content',
+              organizationRole: null,
+              parentId: null,
+              status: null,
+              lifecycle: 'active',
+            },
+          ],
+          taskMeta: [
+            {
+              pageId: 'task-page-t1',
+              objective: '验证内容层页面与块写入',
+              acceptanceCriteria: '页面创建并修订推进',
+              priority: 'high',
+            },
+            {
+              pageId: 'task-page-t2',
+              objective: '验证计划层目标与验收规则',
+            },
+          ],
+          taskRelations: [
+            {
+              taskPageId: 'task-page-t1',
+              primaryProjectId: 'proj-collab-1',
+              projectIds: ['proj-collab-1'],
+              dependencyTaskIds: [],
+            },
+            {
+              taskPageId: 'task-page-t2',
+              primaryProjectId: 'proj-collab-1',
+              projectIds: ['proj-collab-1'],
+              dependencyTaskIds: ['task-page-t1'],
+            },
+          ],
+        }),
+      }
+
+      const announced: unknown[] = []
+      const fakeWorkspace = { announce: (_sid: string, patches: unknown[]) => { announced.push(...patches) } } as never
+      const first = await reconcileLegacySpaceWorkPages(fakeWorkspace, workDomain, legacyPort, () => Date.UTC(2026, 11, 8))
+
+      expect(first).toEqual({ importedProjects: 1, importedTasks: 2 })
+      expect(announced).toHaveLength(3)
+
+      const importedProject = workDomain.table('project').get(`${spaceId}\0proj-collab-1`)
+      expect(importedProject?.name).toBe('Cantilune 协同测试验证')
+
+      const t1 = workDomain.table('task').get(`${spaceId}\0task-page-t1`)
+      expect(t1?.project).toBe('proj-collab-1')
+      expect(t1?.status).toBe('backlog')
+      expect(t1?.prio).toBe(1)
+      expect(t1?.desc).toContain('验证内容层页面与块写入')
+      expect(t1?.desc).toContain('页面创建并修订推进')
+
+      const t2 = workDomain.table('task').get(`${spaceId}\0task-page-t2`)
+      expect(t2?.project).toBe('proj-collab-1')
+      expect(t2?.status).toBe('review')
+      expect(t2?.blockedBy).toEqual(['task-page-t1'])
+      expect(t2?.blocked).toBe(true)
+
+      // Existing CAN-1 was preserved without duplicating the normalized-title match or importing content pages.
+      expect(workDomain.table('task').get(`${spaceId}\0CAN-1`)?.status).toBe('done')
+      expect(workDomain.table('task').get(`${spaceId}\0task-page-dup-title`)).toBeUndefined()
+      expect(workDomain.table('task').get(`${spaceId}\0content-doc-1`)).toBeUndefined()
+
+      // Second run is strictly idempotent.
+      const second = await reconcileLegacySpaceWorkPages(fakeWorkspace, workDomain, legacyPort, () => Date.UTC(2026, 11, 8))
+      expect(second).toEqual({ importedProjects: 0, importedTasks: 0 })
+    } finally {
+      await memCtx.fiber.dispose()
+    }
   })
 })

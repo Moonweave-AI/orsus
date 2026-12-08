@@ -23,6 +23,68 @@ export interface BrowserStartOptions {
   readonly profileDir?: string | undefined
   /** Explicit loopback CDP port override inside the environment. */
   readonly cdpPort?: number | undefined
+  /** Explicit initial page URL; defaults to the live local SearXNG start URL when reachable, else `'about:blank'`. */
+  readonly startUrl?: string | undefined
+}
+
+/** Default local SearXNG search engine URL on the Host. */
+export const DEFAULT_HOST_SEARXNG_URL = 'http://127.0.0.1:8080'
+
+/** Default local SearXNG search engine URL reached from inside a Docker container via `host-gateway`. */
+export const DEFAULT_CONTAINER_SEARXNG_URL = 'http://host.docker.internal:8080'
+
+const SEARXNG_PROBE_TTL_MS = 15_000
+const SEARXNG_PROBE_TIMEOUT_MS = 250
+let searxngProbeCache: { readonly url: string; readonly ok: boolean; readonly at: number } | undefined
+
+function toContainerSearxngUrl(hostUrl: string): string {
+  return hostUrl.replace(/^(https?:\/\/)(?:127\.0\.0\.1|localhost)(?=[:/]|$)/iu, '$1host.docker.internal')
+}
+
+/**
+ * Resolve the default start URL for a managed Chromium launch: returns the live built-in SearXNG URL
+ * (`http://127.0.0.1:8080` on Host, `http://host.docker.internal:8080` inside containers) when reachable,
+ * otherwise falls back to `'about:blank'` so the CDP viewer can render the interactive Orsus Start Page.
+ * @param hostWorld - `true` when Chromium runs directly on the Host rather than inside a container.
+ * @param options - optional override URL, probe target, timeout, and cancellation signal.
+ * @returns navigable initial start URL.
+ */
+export async function resolveBrowserStartUrl(
+  hostWorld: boolean,
+  options: {
+    readonly startUrl?: string | undefined
+    readonly probeUrl?: string | undefined
+    readonly timeoutMs?: number | undefined
+    readonly signal?: AbortSignal | undefined
+  } = {},
+): Promise<string> {
+  if (options.startUrl !== undefined && options.startUrl.trim() !== '') return options.startUrl.trim()
+  const configured = process.env['ORSUS_SEARXNG_URL']?.trim()
+  const probeTarget = options.probeUrl ?? (configured !== undefined && configured !== '' ? configured : DEFAULT_HOST_SEARXNG_URL)
+  if (options.probeUrl === undefined && (configured === undefined || configured === '') && process.env['VITEST'] === 'true') {
+    return 'about:blank'
+  }
+  const now = Date.now()
+  if (searxngProbeCache !== undefined && searxngProbeCache.url === probeTarget && now - searxngProbeCache.at < SEARXNG_PROBE_TTL_MS) {
+    if (!searxngProbeCache.ok) return 'about:blank'
+    return hostWorld ? probeTarget : toContainerSearxngUrl(probeTarget)
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => { controller.abort() }, options.timeoutMs ?? SEARXNG_PROBE_TIMEOUT_MS)
+  try {
+    const fetchSignal = options.signal === undefined ? controller.signal : AbortSignal.any([options.signal, controller.signal])
+    const response = await fetch(probeTarget, { method: 'GET', signal: fetchSignal })
+    const reachable = response.status >= 200 && response.status < 500
+    searxngProbeCache = { url: probeTarget, ok: reachable, at: Date.now() }
+    if (!reachable) return 'about:blank'
+    return hostWorld ? probeTarget : toContainerSearxngUrl(probeTarget)
+  } catch (_probeErr: unknown) {
+    // SearXNG is not listening locally; cache negative probe briefly and let the Start Page fallback take over.
+    searxngProbeCache = { url: probeTarget, ok: false, at: Date.now() }
+    return 'about:blank'
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -506,6 +568,7 @@ function claimHostProfileDir(desiredProfileDir: string, forceIsolated: boolean):
  * @param cdpPort - loopback remote-debugging port.
  * @param hostWorld - `true` when running directly on the Host.
  * @param resolvedCommand - optional pre-resolved executable path to avoid repeated filesystem lookups.
+ * @param startUrl - initial page URL opened on launch; defaults to `'about:blank'`.
  * @returns command argv array suitable for `SubprocessRuntime.spawn`.
  */
 export function chromiumArgv(
@@ -514,6 +577,7 @@ export function chromiumArgv(
   cdpPort: number,
   hostWorld = false,
   resolvedCommand?: string,
+  startUrl = 'about:blank',
 ): string[] {
   const command = resolvedCommand ?? resolveChromiumCommand(config, hostWorld)
   if (isHeadlessShellExecutable(command)) {
@@ -526,7 +590,7 @@ export function chromiumArgv(
       '--disable-gpu',
       '--window-size=1280,900',
       ...config.chromiumSandbox ? [] : ['--no-sandbox'],
-      'about:blank',
+      startUrl,
     ]
   }
   const useHeadless = hostWorld || config.display === undefined
@@ -540,7 +604,7 @@ export function chromiumArgv(
     ...hostWorld ? ['--disable-save-password-bubble', '--window-size=1280,900'] : [],
     ...useHeadless ? ['--headless=new'] : [],
     ...config.chromiumSandbox ? [] : ['--no-sandbox'],
-    'about:blank',
+    startUrl,
   ]
 }
 
@@ -706,7 +770,8 @@ export class EnvironmentBrowser {
         let handle: SubprocessHandle | undefined
         try {
           signal.throwIfAborted()
-          const argv = chromiumArgv(effectiveConfig, profileDir, cdpPort, hostWorld, command)
+          const initialStartUrl = await resolveBrowserStartUrl(hostWorld, { startUrl: options.startUrl, signal })
+          const argv = chromiumArgv(effectiveConfig, profileDir, cdpPort, hostWorld, command, initialStartUrl)
           const spawnEnv = hostWorld
             ? (command === process.execPath ? { ...process.env, ELECTRON_RUN_AS_NODE: '' } : undefined)
             : chromiumEnv(effectiveConfig, profileDir)

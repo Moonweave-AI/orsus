@@ -12,12 +12,12 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
-import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef } from '@moonweaveai/orsus-agent'
+import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef, type PreStepDecision } from '@moonweaveai/orsus-agent'
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/orsus-agent-default-model'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
-import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/orsus-session'
-import type { LlmCallConfig } from '@moonweaveai/orsus-llm'
+import { SessionId, type Session, type SessionUseAuthority, type UserMessage } from '@moonweaveai/orsus-session'
+import { createAssistantMessage, type LlmCallConfig } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-skill'
 import type {} from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-system-prompt'
@@ -529,6 +529,7 @@ export class ResidentThreads {
       readonly priority?: 'urgent' | 'high' | 'normal' | 'low' | undefined
       readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
       readonly isolateWorktree?: boolean | undefined
+      readonly signal?: AbortSignal | undefined
     } = {},
   ): Promise<{
     readonly runId: string
@@ -550,7 +551,8 @@ export class ResidentThreads {
           readonly priority?: 'urgent' | 'high' | 'normal' | 'low' | undefined
           readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
           readonly isolateWorktree?: boolean | undefined
-        }): { readonly runId: string }
+          readonly allowFailover?: boolean | undefined
+        }): { readonly runId: string } | Promise<{ readonly runId: string }>
         waitForRun(runId: string): Promise<{
           readonly runId: string
           readonly harnessId: string
@@ -558,14 +560,16 @@ export class ResidentThreads {
           readonly output: string
           readonly diagnostic?: string | undefined
         }>
+        cancelRun?(runId: string): Promise<boolean>
       } | undefined
     } = this.options.ctx
     const scheduler = host.get('harnessScheduler')
     if (scheduler === undefined) {
       throw new Error(`resident "${residentId}" is bound to harness "${harnessId}", but ctx.harnessScheduler is not mounted`)
     }
+    options.signal?.throwIfAborted()
     const cwd = options.cwd ?? resolveResidentWorkspaceDir(view.charter.personaPage.spaceId)
-    const dispatched = scheduler.dispatch({
+    const dispatched = await scheduler.dispatch({
       prompt,
       label: view.name,
       preferredHarness: harnessId,
@@ -573,12 +577,41 @@ export class ResidentThreads {
       priority: options.priority ?? 'normal',
       permissionMode: options.permissionMode ?? 'auto',
       isolateWorktree: options.isolateWorktree ?? false,
+      allowFailover: false,
     })
-    const settled = await scheduler.waitForRun(dispatched.runId)
-    return {
-      ...settled,
-      harnessId: settled.harnessId || harnessId,
+    const onAbort = (): void => {
+      void scheduler.cancelRun?.(dispatched.runId)
     }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      const settled = await scheduler.waitForRun(dispatched.runId)
+      return {
+        ...settled,
+        harnessId: settled.harnessId || harnessId,
+      }
+    } finally {
+      options.signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
+  private isExternalHarnessAvailable(harnessId: string): boolean {
+    const host = this.options.ctx as {
+      get(key: string): unknown
+    }
+    if (host.get('harnessScheduler') === undefined) return false
+    const registry = host.get('harnessRegistry') as {
+      getHarness?(id: string): { readonly installed: boolean; readonly health: string } | undefined
+      getAdapter?(id: string): unknown
+    } | undefined
+    if (registry === undefined) return true
+    if (typeof registry.getAdapter === 'function' && registry.getAdapter(harnessId) !== undefined) {
+      return true
+    }
+    if (typeof registry.getHarness === 'function') {
+      const descriptor = registry.getHarness(harnessId)
+      return descriptor !== undefined && descriptor.installed && descriptor.health === 'ready'
+    }
+    return false
   }
 
   /**
@@ -783,9 +816,62 @@ export class ResidentThreads {
       if (server === undefined) return resource ? 'Select a charter-approved MCP server.' : undefined
       return current.mcpServers.includes(server) ? undefined : 'The resident charter does not grant this MCP server.'
     })
+    const removeHarnessDelegation = ctx.on(
+      'agent/pre-step',
+      async ({ messages, turn, step, signal }, next): Promise<PreStepDecision> => {
+        const upstream = await next()
+        if (!attached || this.disposed || upstream.kind === 'reject' || signal.aborted || step !== 1) {
+          return upstream
+        }
+        const currentResident = this.options.resident(residentId)
+        if (currentResident === undefined || currentResident.state === 'archived') return upstream
+        const harnessId = resolveResidentHarnessId(currentResident.charter)
+        if (harnessId === 'orsus' || !this.isExternalHarnessAvailable(harnessId)) return upstream
+        const userMessages = messages.filter(msg => msg.source.kind !== 'runtime-context')
+        const promptText = extractPromptTextFromMessages(userMessages)
+        if (promptText.length === 0) return upstream
+        const isAborted = (): boolean => signal.aborted
+        try {
+          const delegated = await this.delegateExternalHarnessTurn(residentId, promptText, {
+            cwd: session.header.cwd,
+            signal,
+          })
+          if (delegated === undefined) return upstream
+          if (delegated.status !== 'completed' && delegated.output.trim().length === 0) {
+            return upstream
+          }
+          signal.throwIfAborted()
+          session.append('step/start', { turn, step })
+          for (const msg of userMessages) {
+            session.append('user/message', msg, { surfaceOp: 'append' })
+          }
+          const assistantText = delegated.output.trim().length > 0
+            ? delegated.output
+            : (delegated.diagnostic ?? '')
+          session.append('assistant/message', {
+            turn,
+            step,
+            message: createAssistantMessage({
+              content: [{ type: 'text', text: assistantText }],
+              source: { provider: delegated.harnessId, model: delegated.harnessId },
+            }),
+            stream: [],
+          }, { surfaceOp: 'append' })
+          session.append('step/end', { turn, step })
+          return { kind: 'enter', messages: [] }
+        } catch (error: unknown) {
+          if (isAborted()) throw error
+          hostCtx.logger.warn(
+            `resident '${residentId}': external harness '${harnessId}' failed (${String(error)}); falling back to Orsus Native`,
+          )
+          return upstream
+        }
+      },
+    )
     return { dispose() {
       attached = false
       for (const dispose of attachmentDisposers) dispose()
+      removeHarnessDelegation()
       removeGuard()
       removeSkills?.()
       removeAssembly()
@@ -858,6 +944,19 @@ export class ResidentThreads {
       this.schedule({ ...record, lastActivityAt: this.options.clock.now().getTime() })
     }
   }
+}
+
+/** Extract plain prompt text from user messages claimed for a turn. */
+function extractPromptTextFromMessages(messages: readonly UserMessage[]): string {
+  const parts: string[] = []
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === 'text' && block.text.trim().length > 0) {
+        parts.push(block.text.trim())
+      }
+    }
+  }
+  return parts.join('\n\n')
 }
 
 /** Apply the skill allowlist of {@link AgentCapabilityConfig.skills}; a charter without capabilities admits every skill. */

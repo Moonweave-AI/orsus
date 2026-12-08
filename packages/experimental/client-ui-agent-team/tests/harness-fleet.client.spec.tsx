@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en, zh } from '../src/client/locales.ts'
 import {
@@ -17,6 +18,7 @@ import {
   type HarnessFleetState,
 } from '../src/client/harness-fleet-store.ts'
 import { HarnessFleetView } from '../src/client/views/HarnessFleetView.tsx'
+import { SwarmComposerTrack } from '../src/client/SwarmComposerTrack.tsx'
 import { SwarmWorkbench } from '../src/client/SwarmWorkbench.tsx'
 import { buildPreviewSwarmModel } from '../src/client/swarm-data.ts'
 
@@ -84,7 +86,7 @@ const SAMPLE_DIFF: HarnessFleetDiffSummary = {
   insertions: 8,
   deletions: 2,
   files: [{ path: 'src/router.ts', insertions: 8, deletions: 2, status: 'modified' }],
-  patch: '@@ -1,2 +1,8 @@\n-old line\n+new winner line',
+  patch: 'diff --git a/src/router.ts b/src/router.ts\n@@ -1,2 +1,8 @@\n-old line\n+new winner line',
   branch: 'harness-claude-code-abc123',
 }
 
@@ -102,8 +104,12 @@ const SAMPLE_RUNS: readonly HarnessFleetRunRecord[] = [
     createdAt: 1_000,
     startedAt: 1_010,
     endedAt: 2_500,
-    cwd: '/repo/.agents/worktrees/harness-claude-code-abc123',
+    cwd: '/Users/dev/.orsus/worktrees/abc123/harness-claude-code-abc123',
+    worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-claude-code-abc123',
     worktreeBranch: 'harness-claude-code-abc123',
+    workspaceLabel: 'Main Repo',
+    sessionId: 'fleet-ses-1',
+    mode: 'compare',
     outputPreview: 'Implemented sliding window limiter',
     output: 'Implemented sliding window limiter',
     telemetry: { inputTokens: 400, outputTokens: 200, totalTokens: 600, costUsd: 0.012 },
@@ -123,8 +129,12 @@ const SAMPLE_RUNS: readonly HarnessFleetRunRecord[] = [
     status: 'running',
     createdAt: 1_000,
     startedAt: 1_015,
-    cwd: '/repo/.agents/worktrees/harness-orsus-def456',
+    cwd: '/Users/dev/.orsus/worktrees/abc123/harness-orsus-def456',
+    worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-orsus-def456',
     worktreeBranch: 'harness-orsus-def456',
+    workspaceLabel: 'Main Repo',
+    sessionId: 'fleet-ses-2',
+    mode: 'compare',
     outputPreview: 'Drafting token bucket...',
     output: 'Drafting token bucket...',
     telemetry: { inputTokens: 300, outputTokens: 150, totalTokens: 450, costUsd: 0.008 },
@@ -162,26 +172,26 @@ function makeActions() {
       runId: 'hrun-solo',
       action: 'accepted',
       mergedBranch: 'harness-codex-solo',
-      disposedWorktree: '/repo/.agents/worktrees/harness-codex-solo',
+      disposedWorktree: '/Users/dev/.orsus/worktrees/abc123/harness-codex-solo',
       diff: SAMPLE_DIFF,
     }),
     discardRunWorktree: vi.fn().mockResolvedValue({
       runId: 'hrun-solo',
       action: 'discarded',
-      disposedWorktree: '/repo/.agents/worktrees/harness-codex-solo',
+      disposedWorktree: '/Users/dev/.orsus/worktrees/abc123/harness-codex-solo',
     }),
     resolveFleetApproval: vi.fn().mockResolvedValue(true),
     acceptFanOutWinner: vi.fn().mockResolvedValue({
       fanOutId: 'fanout-1',
       winnerRunId: 'hrun-1',
       mergedBranch: 'harness-claude-code-abc123',
-      disposedWorktrees: ['/repo/.agents/worktrees/harness-orsus-def456'],
+      disposedWorktrees: ['/Users/dev/.orsus/worktrees/abc123/harness-orsus-def456'],
       diff: SAMPLE_DIFF,
     }),
   } satisfies HarnessFleetActions
 }
 
-describe('Harness Fleet Console UI & Store', () => {
+describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
   it('keeps bilingual en and zh Harness Fleet keys in exact 1:1 parity', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
     expect(en['harness.tab']).toBe('Harness Fleet')
@@ -234,7 +244,7 @@ describe('Harness Fleet Console UI & Store', () => {
     expect(controller.store.getSnapshot().runs).toHaveLength(2)
 
     await controller.probeHarnesses('claude-code')
-    expect(remote.probeHarnesses).toHaveBeenCalledWith({ harnessId: 'claude-code' })
+    expect(remote.probeHarnesses).toHaveBeenCalledWith({ harnessId: 'claude-code', force: true })
 
     expect(await controller.steerRun('hrun-2', 'Add unit tests')).toBe(true)
     expect(remote.steerRun).toHaveBeenCalledWith('hrun-2', 'Add unit tests')
@@ -247,8 +257,9 @@ describe('Harness Fleet Console UI & Store', () => {
     await ctx.fiber.dispose()
   })
 
-  it('renders harnesses, custom ACP modal, fan-out dispatcher, steer/cancel, and side-by-side diff merge', async () => {
+  it('renders Paradev/Paseo single-bar launcher with 3 intents, workspace/engine pills, engine settings drawer, and split diff viewer', async () => {
     const actions = makeActions()
+    const onOpenSession = vi.fn()
     const state: HarnessFleetState = {
       connected: true,
       loading: false,
@@ -270,25 +281,92 @@ describe('Harness Fleet Console UI & Store', () => {
       acceptingFanOutId: null,
       busyWorktreeRunId: null,
       pendingApprovals: [],
-      defaultCwd: '/repo',
-      workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
+      defaultCwd: '/repo/main',
+      workspaces: [
+        { id: 'ws-main', label: 'Main Repo', cwd: '/repo/main', isGitRepo: true, defaultBranch: 'main' },
+        { id: 'ws-notes', label: 'Plain Notes', cwd: '/Users/dev/notes', isGitRepo: false },
+      ],
     }
 
-    const { container } = render(<HarnessFleetView state={state} actions={actions} t={t} />)
+    const { container } = render(
+      <HarnessFleetView state={state} actions={actions} onOpenSession={onOpenSession} t={t} />,
+    )
 
-    // 1. All 7 harness cards render (6 built-in + 1 custom ACP).
+    // 1. No legacy 7-field checkbox / priority / permission dropdown wall!
+    expect(container.querySelector('[data-dispatch-priority]')).toBeNull()
+    expect(container.querySelector('[data-dispatch-permission]')).toBeNull()
+    expect(container.querySelector('[data-dispatch-cwd-select]')).toBeNull()
+
+    // Workspace pill shows human-readable label only (never raw filesystem path).
+    const wsPill = container.querySelector('[data-workspace-pill="true"]')
+    expect(wsPill?.textContent).toContain('Main Repo')
+    expect(wsPill?.textContent).not.toContain('/repo/main')
+
+    // 2. Engine pill disables uninstalled & unauthenticated engines so users never blind-dispatch.
+    fireEvent.click(container.querySelector('[data-engine-pill="true"]') as Element)
+    expect((container.querySelector('[data-engine-option="antigravity"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((container.querySelector('[data-engine-option="codex"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((container.querySelector('[data-engine-option="claude-code"]') as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(container.querySelector('[data-engine-option="claude-code"]') as Element)
+
+    // 3. Compare intent automatically dispatches top 2 ready engines side-by-side!
+    fireEvent.click(container.querySelector('[data-launcher-intent="compare"]') as Element)
+    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
+      target: { value: 'Build cache layer' },
+    })
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
+    })
+    expect(actions.fanOutRuns).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'Build cache layer',
+      cwd: '/repo/main',
+      isolateWorktree: true,
+      mode: 'compare',
+    }))
+    const [fanOutInput] = actions.fanOutRuns.mock.calls[0] ?? []
+    expect(fanOutInput?.harnessIds).toHaveLength(2)
+    expect(fanOutInput?.harnessIds).toContain('claude-code')
+
+    // 4. Advisor intent launches read-only review without worktree isolation.
+    fireEvent.click(container.querySelector('[data-launcher-intent="advisor"]') as Element)
+    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
+      target: { value: 'Review auth middleware' },
+    })
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
+    })
+    expect(actions.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'Review auth middleware',
+      mode: 'advisor',
+      readOnly: true,
+      isolateWorktree: false,
+    }))
+
+    // 5. Switching to non-Git workspace automatically disables isolateWorktree on Auto intent.
+    fireEvent.click(container.querySelector('[data-workspace-pill="true"]') as Element)
+    fireEvent.click(container.querySelector('[data-workspace-option="ws-notes"]') as Element)
+    fireEvent.click(container.querySelector('[data-launcher-intent="auto"]') as Element)
+    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
+      target: { value: 'Summarize notes' },
+    })
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
+    })
+    expect(actions.dispatchRun).toHaveBeenLastCalledWith(expect.objectContaining({
+      prompt: 'Summarize notes',
+      cwd: '/Users/dev/notes',
+      isolateWorktree: false,
+      mode: 'auto',
+    }))
+
+    // 6. Discreet Engine Settings drawer handles Re-Probe All, Remove Custom, and Add Custom ACP/CLI.
+    fireEvent.click(container.querySelector('[data-harness-engine-config="true"]') as Element)
     expect(container.querySelectorAll('[data-harness-card]')).toHaveLength(7)
-    expect(container.querySelector('[data-harness-card="claude-code"]')?.getAttribute('data-harness-health')).toBe('ready')
-    expect(container.querySelector('[data-harness-card="codex"]')?.getAttribute('data-harness-health')).toBe('unauthenticated')
-
-    // Re-probe all and remove custom harness.
     fireEvent.click(container.querySelector('[data-harness-reprobe-all="true"]') as Element)
     expect(actions.probeHarnesses).toHaveBeenCalledTimes(1)
-
     fireEvent.click(container.querySelector('[data-harness-remove="my-acp"]') as Element)
     expect(actions.removeCustomHarness).toHaveBeenCalledWith('my-acp')
 
-    // 2. Open "Add Custom ACP/CLI Harness" form and register a custom engine.
     fireEvent.click(container.querySelector('[data-harness-add-custom="true"]') as Element)
     fireEvent.change(container.querySelector('[data-custom-harness-id="true"]') as Element, { target: { value: 'local-acp' } })
     fireEvent.change(container.querySelector('[data-custom-harness-name="true"]') as Element, { target: { value: 'Local ACP' } })
@@ -306,27 +384,17 @@ describe('Harness Fleet Console UI & Store', () => {
       }))
     })
 
-    // 3. Multi-harness fan-out dispatcher (select claude-code in addition to default orsus).
-    fireEvent.click(container.querySelector('[data-dispatch-harness="claude-code"]') as Element)
-    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
-      target: { value: 'Build cache layer' },
-    })
-    fireEvent.change(container.querySelector('[data-dispatch-priority="true"]') as Element, {
-      target: { value: 'urgent' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
-    })
-    expect(actions.fanOutRuns).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: 'Build cache layer',
-      priority: 'urgent',
-      isolateWorktree: true,
-    }))
-    const [fanOutInput] = actions.fanOutRuns.mock.calls[0] ?? []
-    expect(fanOutInput?.harnessIds).toContain('orsus')
-    expect(fanOutInput?.harnessIds).toContain('claude-code')
+    // 7. Workspace card actions: Open Chat, Changes Split View + Steer, Cancel, Accept Winner.
+    fireEvent.click(container.querySelector('[data-card-open-session="hrun-1"]') as Element)
+    expect(onOpenSession).toHaveBeenCalledWith('fleet-ses-1')
 
-    // 4. Steer running worker, cancel worker, open side-by-side diff, and accept winner.
+    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-1"]') as Element)
+    expect(container.querySelector('[data-changes-split-view="hrun-1"]')).not.toBeNull()
+    expect(screen.getByText('+new winner line')).toBeTruthy()
+
+    // Open split view for running hrun-2 and steer via Output tab.
+    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-2"]') as Element)
+    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
     fireEvent.change(container.querySelector('[data-steer-input="hrun-2"]') as Element, {
       target: { value: 'Use atomic counters' },
     })
@@ -338,21 +406,18 @@ describe('Harness Fleet Console UI & Store', () => {
     fireEvent.click(container.querySelector('[data-run-cancel="hrun-2"]') as Element)
     expect(actions.cancelRun).toHaveBeenCalledWith('hrun-2')
 
-    fireEvent.click(container.querySelector('[data-fanout-compare-diffs="fanout-1"]') as Element)
-    expect(screen.getByText('+new winner line')).toBeTruthy()
-
     fireEvent.click(container.querySelector('[data-accept-winner="fanout-1:hrun-1"]') as Element)
     expect(actions.acceptFanOutWinner).toHaveBeenCalledWith('fanout-1', 'hrun-1')
   })
 
-  it('supports workspace & permissionMode dispatch, pending approvals, single-run worktree accept/discard, and full live drawer', async () => {
+  it('supports pending approvals, solo worktree accept/archive, and full output inspection in Split View', () => {
     const longOutput = `${'A'.repeat(420)} TAIL_UNTRUNCATED_MARKER`
     const actions = makeActions()
     const soloRun: HarnessFleetRunRecord = {
       runId: 'hrun-solo',
-      harnessId: 'codex',
-      family: 'codex',
-      providerName: 'codex',
+      harnessId: 'claude-code',
+      family: 'claude-code',
+      providerName: 'claude-code',
       label: 'Solo refactor',
       prompt: 'Refactor module',
       priority: 'normal',
@@ -360,9 +425,11 @@ describe('Harness Fleet Console UI & Store', () => {
       createdAt: 2_000,
       startedAt: 2_010,
       endedAt: 3_000,
-      cwd: '/repo/.agents/worktrees/harness-codex-solo',
-      worktreePath: '/repo/.agents/worktrees/harness-codex-solo',
-      worktreeBranch: 'harness-codex-solo',
+      cwd: '/Users/dev/.orsus/worktrees/abc123/harness-claude-solo',
+      worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-claude-solo',
+      worktreeBranch: 'harness-claude-solo',
+      workspaceLabel: 'App Workspace',
+      sessionId: 'fleet-solo-1',
       outputPreview: longOutput.slice(0, 360),
       output: longOutput,
       telemetry: { inputTokens: 120, outputTokens: 80, totalTokens: 200, costUsd: 0.004 },
@@ -399,7 +466,7 @@ describe('Harness Fleet Console UI & Store', () => {
         {
           approvalId: 'appr-1',
           runId: 'hrun-solo',
-          harnessId: 'codex',
+          harnessId: 'claude-code',
           toolName: 'shell',
           riskLevel: 'high',
           reason: 'Run destructive migration command',
@@ -407,10 +474,7 @@ describe('Harness Fleet Console UI & Store', () => {
         },
       ],
       defaultCwd: '/repo',
-      workspaces: [
-        { id: 'ws-main', label: 'Main Repo', cwd: '/repo' },
-        { id: 'ws-app', label: 'App Workspace', cwd: '/workspaces/app' },
-      ],
+      workspaces: [{ id: 'ws-app', label: 'App Workspace', cwd: '/workspaces/app', isGitRepo: true, defaultBranch: 'main' }],
     }
 
     const { container } = render(<HarnessFleetView state={state} actions={actions} t={t} />)
@@ -422,32 +486,13 @@ describe('Harness Fleet Console UI & Store', () => {
     fireEvent.click(container.querySelector('[data-approval-deny="appr-1"]') as Element)
     expect(actions.resolveFleetApproval).toHaveBeenCalledWith('appr-1', 'deny')
 
-    // Select workspace cwd and permissionMode, then dispatch single run
-    fireEvent.change(container.querySelector('[data-dispatch-cwd-select="true"]') as Element, {
-      target: { value: '/workspaces/app' },
-    })
-    fireEvent.change(container.querySelector('[data-dispatch-permission="true"]') as Element, {
-      target: { value: 'ask' },
-    })
-    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
-      target: { value: 'Audit API routes' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
-    })
-    expect(actions.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: 'Audit API routes',
-      cwd: '/workspaces/app',
-      permissionMode: 'ask',
-    }))
-
-    // Open Live Drawer and confirm full output > 360 chars + tool calls + diff are shown
-    fireEvent.click(container.querySelector('[data-run-drawer-toggle="hrun-solo"]') as Element)
-    const fullOutputEl = container.querySelector('[data-run-full-output="hrun-solo"]')
-    expect(fullOutputEl?.textContent).toContain('TAIL_UNTRUNCATED_MARKER')
+    // Open Changes Split View -> Output tab shows full output > 360 chars + tool calls.
+    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-solo"]') as Element)
+    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
+    expect(container.querySelector('[data-run-full-output="hrun-solo"]')?.textContent).toContain('TAIL_UNTRUNCATED_MARKER')
     expect(container.querySelector('[data-run-tool-calls="hrun-solo"]')?.textContent).toContain('shell')
 
-    // Single-run worktree accept & discard buttons
+    // Solo worktree Accept & Merge + Archive buttons
     fireEvent.click(container.querySelector('[data-run-accept-worktree="hrun-solo"]') as Element)
     expect(actions.acceptRunWorktree).toHaveBeenCalledWith('hrun-solo')
     fireEvent.click(container.querySelector('[data-run-discard-worktree="hrun-solo"]') as Element)
@@ -472,7 +517,7 @@ describe('Harness Fleet Console UI & Store', () => {
           },
           pendingApprovals: [],
           defaultCwd: '/repo',
-          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
+          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo', isGitRepo: true, defaultBranch: 'main' }],
         },
       }
       yield {
@@ -521,7 +566,7 @@ describe('Harness Fleet Console UI & Store', () => {
           },
           pendingApprovals: [],
           defaultCwd: '/repo',
-          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
+          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo', isGitRepo: true, defaultBranch: 'main' }],
         },
       }),
       dispatchRun: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_RUNS[0] }),
@@ -568,6 +613,65 @@ describe('Harness Fleet Console UI & Store', () => {
     await controller.discardRunWorktree('hrun-1')
     expect(remote.discardRunWorktree).toHaveBeenCalledWith('hrun-1')
     await ctx.fiber.dispose()
+  })
+
+  it('hides SwarmComposerTrack completely when idle and renders compact live pills when active', () => {
+    const openSession = vi.fn()
+    const openFleet = vi.fn()
+    const sessionId = 'ses-lead' as SessionId
+
+    // 1. Idle -> renders null!
+    const { container: idleContainer } = render(
+      <SwarmComposerTrack
+        sessionId={sessionId}
+        useSessionStatus={select => select(new Map())}
+        useProjection={() => undefined}
+        useHarnessFleet={select => select(EMPTY_HARNESS_FLEET_STATE)}
+        openSession={openSession}
+        openFleet={openFleet}
+        t={t}
+      />,
+    )
+    expect(idleContainer.firstChild).toBeNull()
+
+    // 2. Active parallel workspace runs -> shows collapsible live pills with diff stats!
+    const activeState: HarnessFleetState = {
+      ...EMPTY_HARNESS_FLEET_STATE,
+      connected: true,
+      harnesses: SAMPLE_HARNESSES,
+      runs: SAMPLE_RUNS,
+      diffsByRunId: { 'hrun-1': SAMPLE_DIFF },
+    }
+    const { container } = render(
+      <SwarmComposerTrack
+        sessionId={sessionId}
+        useSessionStatus={select => select(new Map())}
+        useProjection={() => undefined}
+        useHarnessFleet={select => select(activeState)}
+        openSession={openSession}
+        openFleet={openFleet}
+        t={t}
+      />,
+    )
+
+    expect(container.querySelector('[data-composer-subagents-track="true"]')).not.toBeNull()
+    const reviewPill = container.querySelector('[data-track-pill="fleet:hrun-1"]')
+    const runningPill = container.querySelector('[data-track-pill="fleet:hrun-2"]')
+    expect(reviewPill?.textContent).toContain('Claude Code')
+    expect(reviewPill?.textContent).toContain('+8')
+    expect(reviewPill?.textContent).toContain('-2')
+    expect(runningPill?.textContent).toContain('Orsus Native')
+    expect(runningPill?.textContent).toContain('working')
+
+    fireEvent.click(reviewPill as Element)
+    expect(openSession).toHaveBeenCalledWith('fleet-ses-1', undefined)
+
+    fireEvent.click(container.querySelector('[data-track-open-fleet="true"]') as Element)
+    expect(openFleet).toHaveBeenCalledTimes(1)
+
+    // Collapsible toggle hides pills cleanly.
+    fireEvent.click(container.querySelector('[data-track-toggle="true"]') as Element)
+    expect(container.querySelector('[data-track-pills="true"]')).toBeNull()
   })
 
   it('integrates the Harness Fleet tab inside SwarmWorkbench without disturbing the 15 Affect-UI views', () => {

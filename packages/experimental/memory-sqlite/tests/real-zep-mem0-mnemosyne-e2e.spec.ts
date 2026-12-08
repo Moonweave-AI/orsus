@@ -4,7 +4,9 @@
  * paused lifecycle, strict Space isolation, prompt injection, and the Memory MCP Bridge.
  */
 
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
   ResidentId,
@@ -512,5 +514,202 @@ describe('Real on-disk SQLite Zep + Mem0 + Mnemosyne-OS multi-turn E2E', () => {
     expect(mcpEvents.some(ev => ev.operation === 'PAUSE' && ev.clientId === 'mcp')).toBe(true)
 
     expect(source).toBeDefined()
+  })
+
+  it('backfills real Space pages, Comms messages, Projects/Tasks/Goals, and persisted Sessions with watermarks, entity summaries, RRF+MMR+PPR, and Label Propagation communities', async () => {
+    const home = await tempHome()
+    await mkdir(join(home, 'storages'), { recursive: true })
+    await mkdir(join(home, 'sessions', 'ses-hist-1'), { recursive: true })
+
+    // Populate a realistic on-disk workspace SQLite database (orsus.sqlite)
+    const wsDbPath = join(home, 'storages', 'orsus.sqlite')
+    const wsDb = new DatabaseSync(wsDbPath)
+    try {
+      wsDb.exec(`
+        CREATE TABLE u_space_spaces (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_space_pages (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_space_revisions (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_chat_channel_channel (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_chat_message_message (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_workspace_work_project (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_workspace_work_task (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_objective_objectives (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+        CREATE TABLE u_objective_key_results (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+      `)
+      wsDb.prepare('INSERT INTO u_space_spaces (key, value) VALUES (?, ?)').run(
+        'space-prod',
+        JSON.stringify({ title: 'Product HQ', archived: false, lifecycle: 'active' }),
+      )
+      wsDb.prepare('INSERT INTO u_space_pages (key, value) VALUES (?, ?)').run(
+        'page-arch',
+        JSON.stringify({
+          spaceId: 'space-prod',
+          title: 'Atlas 架构设计文档',
+          kind: 'content',
+          lifecycle: 'active',
+          headRevisionId: 'rev-1',
+          tags: ['Atlas', 'Architecture'],
+          updatedAt: '2026-11-10T08:00:00.000Z',
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_space_revisions (key, value) VALUES (?, ?)').run(
+        'rev-1',
+        JSON.stringify({
+          pageId: 'page-arch',
+          text: '# Atlas 架构\n- 架构决策：AtlasGateway 使用 PostgreSQL16 存储核心业务数据。\n- AtlasGateway 依赖 MercuryAuth 提供身份鉴权。',
+          createdAt: '2026-11-10T08:00:00.000Z',
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_chat_channel_channel (key, value) VALUES (?, ?)').run(
+        'ch-eng',
+        JSON.stringify({
+          id: 'ch-eng',
+          scope: { kind: 'space', ref: 'space-prod' },
+          topic: '研发同步频道',
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_chat_message_message (key, value) VALUES (?, ?)').run(
+        'msg-1',
+        JSON.stringify({
+          id: 'msg-1',
+          channelId: 'ch-eng',
+          author: { kind: 'human', principal: 'owner-lin' },
+          content: '团队约定：MercuryAuth 部署在 TokyoCluster，并由 Elena 负责发布审批。',
+          createdAt: Date.parse('2026-11-11T09:00:00.000Z'),
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_workspace_work_project (key, value) VALUES (?, ?)').run(
+        'space-prod\0proj-atlas',
+        JSON.stringify({
+          id: 'proj-atlas',
+          spaceId: 'space-prod',
+          name: 'Atlas 2.0',
+          lead: 'Elena',
+          health: 'on',
+          status: 'active',
+          goal: '完成多区域灰度上线',
+          rev: 1,
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_workspace_work_task (key, value) VALUES (?, ?)').run(
+        'space-prod\0CAN-42',
+        JSON.stringify({
+          id: 'CAN-42',
+          spaceId: 'space-prod',
+          title: '配置 TokyoCluster 自动扩缩容',
+          status: 'progress',
+          prio: 1,
+          assignee: 'Elena',
+          project: 'Atlas 2.0',
+          labels: ['infra'],
+          desc: 'TokyoCluster 需要启用多可用区故障切换以支持 AtlasGateway。',
+          rev: 1,
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_objective_objectives (key, value) VALUES (?, ?)').run(
+        'obj-q4',
+        JSON.stringify({
+          id: 'obj-q4',
+          spaceId: 'space-prod',
+          title: 'Q4 稳定性提升目标',
+          description: '核心服务可用性达到 99.95%',
+          owner: { kind: 'human', principal: 'owner-lin' },
+          state: 'active',
+          confidence: 'high',
+          updatedAt: Date.parse('2026-11-12T08:00:00.000Z'),
+        }),
+      )
+      wsDb.prepare('INSERT INTO u_objective_key_results (key, value) VALUES (?, ?)').run(
+        'kr-1',
+        JSON.stringify({
+          id: 'kr-1',
+          objectiveId: 'obj-q4',
+          title: 'AtlasGateway P99 延迟降至 120ms 以下',
+          state: 'active',
+          current: 85,
+        }),
+      )
+    } finally {
+      wsDb.close()
+    }
+
+    // Write a persisted JSONL session under home/sessions
+    await writeFile(
+      join(home, 'sessions', 'ses-hist-1', 'session.jsonl'),
+      [
+        JSON.stringify({ id: 'ses-hist-1', meta: { spaceId: 'space-prod' } }),
+        JSON.stringify({
+          type: 'user/message',
+          seq: 1,
+          timestamp: '2026-11-12T10:00:00.000Z',
+          data: {
+            source: { kind: 'user', principal: 'owner-lin' },
+            content: [{ type: 'text', text: '请记住我偏好使用中文回复，并且不要在生产环境跳过灰度检查。' }],
+          },
+        }),
+        JSON.stringify({
+          type: 'assistant/message',
+          seq: 2,
+          timestamp: '2026-11-12T10:00:05.000Z',
+          data: {
+            message: { content: [{ type: 'text', text: '好的，已记录你的中文回复偏好和生产灰度发布规范。' }] },
+          },
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    )
+
+    const { memory } = await mount({
+      dshHome: home,
+      path: 'memory/memory.sqlite',
+      autoBackfillOnStart: false,
+    })
+
+    expect(await memory.hasIngestionWatermarks()).toBe(false)
+    const firstPass = await memory.backfillWorkspaceMemory({ spaceId: 'space-prod', principalId: 'owner-lin' })
+    expect(firstPass.processedSources).toBeGreaterThanOrEqual(6)
+    expect(firstPass.ingestedFacts).toBeGreaterThanOrEqual(6)
+    expect(firstPass.ingestedEpisodes).toBeGreaterThanOrEqual(6)
+    expect(firstPass.updatedEntities).toBeGreaterThanOrEqual(4)
+    expect(await memory.hasIngestionWatermarks()).toBe(true)
+
+    // Second pass with unchanged revisions skips every watermarked source cleanly
+    const secondPass = await memory.backfillWorkspaceMemory({ spaceId: 'space-prod', principalId: 'owner-lin' })
+    expect(secondPass.processedSources).toBe(0)
+    expect(secondPass.skippedWatermarks).toBeGreaterThanOrEqual(6)
+
+    // Verify Zep entity summaries were incrementally populated
+    const summaries = await memory.listEntitySummaries({ scopeIds: ['space-prod'] })
+    expect(summaries.length).toBeGreaterThanOrEqual(3)
+    expect(summaries.some(item => item.entityName.includes('AtlasGateway') || item.entityName.includes('Elena'))).toBe(true)
+
+    // Verify RRF + MMR + PPR hybrid retrieval surfaces facts across docs, comms, and tasks
+    const recalled = await memory.recallWithTrace({
+      resident: ResidentId('space:space-prod'),
+      scopes: [
+        { layer: 'space', id: 'space-prod' },
+        { layer: 'project', id: 'space-prod' },
+        { layer: 'global', id: 'owner-lin' },
+      ],
+      text: 'AtlasGateway PostgreSQL16 TokyoCluster',
+      limit: 10,
+      recordUse: false,
+    })
+    expect(recalled.items.length).toBeGreaterThanOrEqual(2)
+    expect(recalled.items.some(f => f.statement.includes('PostgreSQL16') || f.statement.includes('TokyoCluster'))).toBe(true)
+
+    // Verify Weighted Label Propagation community detection over backfilled graph edges
+    const edges = await memory.listEdges(ResidentId('space:space-prod'), {
+      scopes: [{ layer: 'space', id: 'space-prod' }, { layer: 'project', id: 'space-prod' }],
+      limit: 100,
+    })
+    const facts = (await memory.listFacts({
+      resident: ResidentId('space:space-prod'),
+      scopes: [{ layer: 'space', id: 'space-prod' }, { layer: 'project', id: 'space-prod' }],
+      limit: 100,
+    })).items
+    expect(edges.length).toBeGreaterThanOrEqual(3)
+    const communities = detectMemoryCommunities(edges, facts)
+    expect(communities.length).toBeGreaterThanOrEqual(1)
   })
 })

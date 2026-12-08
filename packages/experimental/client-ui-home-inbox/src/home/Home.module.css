@@ -81,10 +81,16 @@
 .awayR { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 6px; border: 0; background: none; font: inherit; text-align: left; }
 .awayEnd { display: flex; justify-content: flex-end; padding-top: var(--dsw-space-1); }
 
-.proactiveCard { display: flex; flex-direction: column; gap: var(--dsw-space-2); padding: var(--dsw-space-3) var(--dsw-space-4); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-surface); box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle); }
-.proactiveRow { display: flex; align-items: flex-start; gap: var(--dsw-space-3); padding: var(--dsw-space-2) 0; border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); }
-.proactiveRow:first-child { border-top: 0; padding-top: 0; }
+.proactiveCard { display: flex; flex-direction: column; gap: 0; padding: var(--dsw-space-2) var(--dsw-space-4); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-surface); box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle); }
+.proactiveRow { display: flex; align-items: flex-start; gap: var(--dsw-space-3); padding: var(--dsw-space-3) 0; border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.proactiveRow:first-child { border-top: 0; }
+.proactiveCopy { gap: 3px; }
+.proactiveTitle { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
+.proactiveBody { margin: 0; font-size: var(--dsw-font-size-13); line-height: 1.5; font-weight: 400; color: var(--dsw-text-2); }
 .proactiveActions { display: flex; align-items: center; gap: var(--dsw-space-1); flex: none; }
+.proactiveDismissBtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); cursor: pointer; transition: background var(--dsw-dur-color), color var(--dsw-dur-color); }
+.proactiveDismissBtn:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.proactiveDismissBtn:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsx-accent-fill); outline-offset: -2px; }
 
 @container (max-width: 1000px) { .pick { gap: 4px; } }
 @container (max-width: 640px) { .tourBanner { flex-direction: column; align-items: flex-start; } .greet { flex-wrap: wrap; } }

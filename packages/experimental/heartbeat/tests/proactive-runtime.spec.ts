@@ -287,6 +287,39 @@ describe('cold-start dreamer and parent synthesis hook', () => {
     expect(dreamer.listDreamNotes({ includeConsumed: true })).toHaveLength(2)
     disposeProvider()
   })
+
+  it('suppresses raw cold-start and mechanical Workspace tasks debug fallbacks without LLM synthesis or actionable thoughts', async () => {
+    const notesDir = await makeTempDir('orsus-dream-filter-')
+    await writeFile(
+      join(notesDir, '0001-dream-legacy.md'),
+      '---\nid: legacy-1\nrevision: 1\ncreatedAt: 1000\nupdatedAt: 1000\ntopic: "cold-start"\nconsumed: false\nsources: []\n---\n\n# cold-start\n\nWorkspace tasks (6): T-1 · Workspace goals (1): test\n\n## Findings\n- Workspace tasks (6): T-1\n',
+      'utf8',
+    )
+    const clock = createFakeClock(START)
+    const dreamer = new HeartbeatDreamer({ clock, notesDir })
+    // Legacy persisted cold-start debug note is ignored on load.
+    expect(dreamer.listDreamNotes({ includeConsumed: true })).toHaveLength(0)
+
+    // Raw mechanical inventory findings do not produce a note.
+    const mechanical = await dreamer.runDreamCycle({
+      topic: 'cold-start',
+      extraFindings: [
+        { source: 'workspace', finding: 'Workspace tasks (6): T-1, T-2' },
+        { source: 'workspace', finding: 'Workspace goals (1): Ship S2' },
+      ],
+    })
+    expect(mechanical).toBeUndefined()
+
+    // Without an LLM synthesizer or actionable thoughts, synthesizeIcebreaker emits no mechanical fallback card.
+    const note = await dreamer.runDreamCycle({
+      topic: 'cold-start',
+      extraFindings: [{ source: 'readme', finding: 'README heading: Cantilune' }],
+    })
+    expect(note).toBeDefined()
+    expect(note?.topic).not.toBe('cold-start')
+    const card = await dreamer.synthesizeIcebreaker({ isOpportuneMoment: () => true })
+    expect(card).toBeUndefined()
+  })
 })
 
 describe('interruptible async multi-task isolation', () => {

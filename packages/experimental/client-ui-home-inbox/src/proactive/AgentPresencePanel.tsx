@@ -1,10 +1,9 @@
 /**
- * Canonical Agent Presence Drawer & Panel matching Img 44:
+ * Canonical Dots-style Agent Presence Drawer & Panel:
  * - Large `lab.PersonAvatar` + Agent Name + live running or `上次活跃：<relative time>` status
  * - Quick Reachability Pills (`发消息`, `发起协作`, active channel connectors)
- * - `<Agent Name> 的浏览器` launcher opening the right-sidebar live browser/environment pane (Img 45)
- * - `设备` access matrix (Local Host, SSH profiles, Persistent Virtual Desktop Container) with
- *   online status dot, interactive `• 已允许访问` / `• 无访问权限` toggle, and `展开显示`
+ * - `<Agent Name> 的专属云电脑` card showing truthful container power status (`运行中` / `待机休眠` / `启动中…`),
+ *   1-click 启动/打开 action, and 4-surface quick-launch dock (`浏览器` / `桌面` / `终端` / `文件`)
  * - `输出内容` deliverables (`.md`, `.html`, `.pdf`, `.zip`, Space pages) with `显示更多` and click-to-open
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/AgentPresencePanel
  */
@@ -40,7 +39,7 @@ export interface AgentPresenceBridgeParams {
 export type AgentPresenceBridgeRenderer = (params: AgentPresenceBridgeParams) => ReactNode
 
 /** Launchable surface inside the Agent's Cloud Computer quick-launch app dock. */
-export type AgentComputerSurface = 'browser' | 'desktop' | 'terminal' | 'files' | 'snapshot'
+export type AgentComputerSurface = 'browser' | 'desktop' | 'terminal' | 'files'
 
 /** Props of {@link AgentPresencePanel}. */
 export interface AgentPresencePanelProps {
@@ -52,7 +51,7 @@ export interface AgentPresencePanelProps {
   readonly agentName?: string | undefined
   /** Optional current DM channel id. */
   readonly dmChannelId?: string | undefined
-  /** Run a proactive workspace action (such as `setAgentDeviceAccess`). */
+  /** Run a proactive workspace action (such as `ensureAgentSession`). */
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   /** Open the Agent's 1:1 DM conversation. */
   readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
@@ -92,7 +91,6 @@ interface PopoverAnchor {
   readonly maxHeight: number
 }
 
-const DEFAULT_VISIBLE_DEVICES = 3
 const DEFAULT_VISIBLE_DELIVERABLES = 4
 
 const FALLBACK_SNAPSHOT: ProactiveSnapshot = {
@@ -195,48 +193,13 @@ function FolderGlyph(): ReactNode {
   )
 }
 
-function SnapshotGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2.4 5.5C2.4 4.7 3 4.1 3.8 4.1H5.2L6.1 2.9H9.9L10.8 4.1H12.2C13 4.1 13.6 4.7 13.6 5.5V11.5C13.6 12.3 13 12.9 12.2 12.9H3.8C3 12.9 2.4 12.3 2.4 11.5V5.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
-      <circle cx="8" cy="8.4" r="2.2" stroke="currentColor" strokeWidth="1.35" />
-    </svg>
-  )
-}
-
 function DockSurfaceGlyph({ surface }: { readonly surface: AgentComputerSurface }): ReactNode {
   switch (surface) {
     case 'browser': return <GlobeGlyph />
     case 'desktop': return <DesktopGlyph />
     case 'terminal': return <TerminalGlyph />
     case 'files': return <FolderGlyph />
-    case 'snapshot': return <SnapshotGlyph />
   }
-}
-
-function DeviceGlyph({ kind }: { readonly kind: ProactiveDeviceEntry['kind'] }): ReactNode {
-  if (kind === 'ssh') {
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.35" />
-        <path d="M4.8 6.5L7 8.2L4.8 9.9M8.4 9.9H11.2" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-  if (kind === 'container') {
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2.2" y="2.6" width="11.6" height="8.2" rx="1.6" stroke="currentColor" strokeWidth="1.35" />
-        <path d="M5.5 13.4H10.5M8 10.8V13.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-      </svg>
-    )
-  }
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2.5" y="3.2" width="11" height="7.6" rx="1.5" stroke="currentColor" strokeWidth="1.35" />
-      <path d="M1.5 12.6H14.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-    </svg>
-  )
 }
 
 function FileGlyph({ kind }: { readonly kind: ProactiveDeliverableEntry['kind'] }): ReactNode {
@@ -296,7 +259,7 @@ export function AgentPresencePanel({
   agentId,
   agentName,
   dmChannelId,
-  run,
+  run: _run,
   onOpenDm,
   onStartCollab,
   onOpenBrowser,
@@ -307,10 +270,8 @@ export function AgentPresencePanel({
 }: AgentPresencePanelProps): ReactNode {
   const agents = snapshot.agents ?? []
   const [selectedId, setSelectedId] = useState<string | undefined>(agentId ?? agents[0]?.id)
-  const [devicesExpanded, setDevicesExpanded] = useState(false)
   const [deliverablesExpanded, setDeliverablesExpanded] = useState(false)
-  const [optimisticAccess, setOptimisticAccess] = useState<Readonly<Record<string, boolean>>>({})
-  const [togglingKey, setTogglingKey] = useState<string | undefined>(undefined)
+  const [launching, setLaunching] = useState(false)
 
   const activeAgent: ProactiveAgentPresence = useMemo(() => {
     const targetId = agentId ?? selectedId ?? agents[0]?.id
@@ -334,7 +295,6 @@ export function AgentPresencePanel({
   }, [agentId, agentName, agents, dmChannelId, selectedId, snapshot.asyncTasks, snapshot.environments, snapshot.phase, t])
 
   const devices: readonly ProactiveDeviceEntry[] = snapshot.devices ?? []
-  const visibleDevices = devicesExpanded ? devices : devices.slice(0, DEFAULT_VISIBLE_DEVICES)
 
   const agentDeliverables = useMemo(() => {
     const all = snapshot.deliverables ?? []
@@ -352,51 +312,16 @@ export function AgentPresencePanel({
       ? t('proactive.agentDrawer.lastActive', { time: relativeTime(t, activeAgent.lastActiveAt, nowMs) })
       : t('proactive.agentDrawer.standby')
 
-  const isDeviceAllowed = (device: ProactiveDeviceEntry): boolean => {
-    const key = `${activeAgent.id}:${device.id}`
-    if (key in optimisticAccess) return optimisticAccess[key] === true
-    if (activeAgent.id in device.allowedByAgent) return device.allowedByAgent[activeAgent.id] === true
-    return device.defaultAllowed
-  }
-
-  const toggleDeviceAccess = async (device: ProactiveDeviceEntry): Promise<void> => {
-    const key = `${activeAgent.id}:${device.id}`
-    if (togglingKey === key) return
-    const nextAllowed = !isDeviceAllowed(device)
-    setTogglingKey(key)
-    setOptimisticAccess(prev => ({ ...prev, [key]: nextAllowed }))
-    try {
-      const outcome = await run('setAgentDeviceAccess', {
-        agentId: activeAgent.id,
-        deviceId: device.id,
-        allowed: nextAllowed,
-      })
-      if (!outcome.ok) {
-        setOptimisticAccess((prev) => {
-          const { [key]: _removed, ...rest } = prev
-          return rest
-        })
-      }
-    } finally {
-      setTogglingKey(undefined)
-    }
-  }
-
-  const deviceKindLabel = (kind: ProactiveDeviceEntry['kind']): string => {
-    if (kind === 'ssh') return t('proactive.agentDrawer.device.ssh')
-    if (kind === 'container') return t('proactive.agentDrawer.device.container')
-    return t('proactive.agentDrawer.device.host')
-  }
-
-  const allowedOnlineDevices = devices.filter(device => device.online && isDeviceAllowed(device))
-  const primaryDevice = allowedOnlineDevices.find(device => device.kind === 'container')
-    ?? allowedOnlineDevices.find(device => device.kind === 'ssh')
-    ?? allowedOnlineDevices.find(device => device.kind === 'host')
-    ?? devices.find(device => device.kind === 'container')
-    ?? devices.find(device => device.kind === 'ssh')
-    ?? devices[0]
-  const executionSurfaceKind: ProactiveDeviceEntry['kind'] = primaryDevice?.kind
-    ?? (snapshot.environments.some(env => env.surface === 'desktop') ? 'container' : 'host')
+  const containerDevice = devices.find(device => device.kind === 'container')
+  const sshDevice = devices.find(device => device.kind === 'ssh' && device.online)
+  const effectiveContainerState = activeAgent.containerState
+    ?? containerDevice?.powerState
+    ?? (containerDevice === undefined ? 'unavailable' : containerDevice.online ? 'running' : 'suspended')
+  const executionSurfaceKind: ProactiveDeviceEntry['kind'] = effectiveContainerState !== 'unavailable'
+    ? 'container'
+    : sshDevice !== undefined
+      ? 'ssh'
+      : 'host'
   const executionSurfaceLabel = executionSurfaceKind === 'container'
     ? t('proactive.agentDrawer.computer.surfaceContainer')
     : executionSurfaceKind === 'ssh'
@@ -406,39 +331,36 @@ export function AgentPresencePanel({
   const activeAgentTasks = snapshot.asyncTasks.filter(
     task => task.residentId === activeAgent.id && task.state === 'running',
   )
-  const activeEnvironment = snapshot.environments.find(env => env.sessionId === activeAgent.browserSessionId)
-    ?? snapshot.environments[0]
-  const computerStatus: 'running' | 'standby' = activeAgent.running || activeAgentTasks.length > 0 || activeEnvironment !== undefined
-    ? 'running'
-    : 'standby'
+  const activeEnvironment = snapshot.environments.find(env =>
+    env.sessionId === activeAgent.residentSessionId || env.sessionId === activeAgent.browserSessionId)
+  const computerStatus: 'running' | 'provisioning' | 'standby' = launching || effectiveContainerState === 'provisioning'
+    ? 'provisioning'
+    : effectiveContainerState === 'running' || activeEnvironment !== undefined
+      ? 'running'
+      : 'standby'
   const computerSubtitle = activeAgentTasks[0]?.title
     ?? (activeEnvironment !== undefined
       ? t('proactive.env.active', {
         surface: t(activeEnvironment.surface === 'desktop' ? 'proactive.env.desktop' : 'proactive.env.browser'),
       })
-      : primaryDevice?.detail
-        ?? snapshot.presence.activeApp
-        ?? t('proactive.agentDrawer.computer.idleSubtitle'))
-
-  const onlineDeviceCount = devices.filter(device => device.online).length
-  const telemetryPills: string[] = []
-  if (activeEnvironment !== undefined) {
-    telemetryPills.push(t('proactive.env.active', {
-      surface: t(activeEnvironment.surface === 'desktop' ? 'proactive.env.desktop' : 'proactive.env.browser'),
-    }))
-  }
-  if (primaryDevice?.detail !== undefined && primaryDevice.detail.trim().length > 0) {
-    telemetryPills.push(primaryDevice.detail)
-  }
-  if (onlineDeviceCount > 0) {
-    telemetryPills.push(t('proactive.agentDrawer.computer.onlineDevices', { count: onlineDeviceCount }))
-  }
-  if (activeAgentTasks.length > 0) {
-    telemetryPills.push(t('proactive.agentDrawer.computer.activeTasks', { count: activeAgentTasks.length }))
-  }
+      : t('proactive.agentDrawer.computer.idleSubtitle'))
+  const computerStatusLabel = computerStatus === 'running'
+    ? t('proactive.agentDrawer.computer.statusRunning')
+    : computerStatus === 'provisioning'
+      ? t('proactive.agentDrawer.computer.statusProvisioning')
+      : t('proactive.agentDrawer.computer.statusStandby')
+  const primaryCtaLabel = launching
+    ? t('proactive.agentDrawer.computer.starting')
+    : computerStatus === 'running'
+      ? t('proactive.agentDrawer.computer.openLive')
+      : t('proactive.agentDrawer.computer.startAndOpen')
 
   const launchSurface = (surface: AgentComputerSurface): void => {
     if (onOpenSurface !== undefined) {
+      if (computerStatus !== 'running') {
+        setLaunching(true)
+        setTimeout(() => { setLaunching(false) }, 1200)
+      }
       onOpenSurface(activeAgent, surface)
     } else {
       onOpenBrowser?.(activeAgent)
@@ -450,7 +372,6 @@ export function AgentPresencePanel({
     { surface: 'desktop', label: t('proactive.agentDrawer.computer.dock.desktop') },
     { surface: 'terminal', label: t('proactive.agentDrawer.computer.dock.terminal') },
     { surface: 'files', label: t('proactive.agentDrawer.computer.dock.files') },
-    { surface: 'snapshot', label: t('proactive.agentDrawer.computer.dock.snapshot') },
   ]
 
   return (
@@ -540,11 +461,7 @@ export function AgentPresencePanel({
             </span>
             <span className={css.computerStatusPill} data-status={computerStatus}>
               <span className={css.computerPulseDot} aria-hidden="true" />
-              <span>
-                {t(computerStatus === 'running'
-                  ? 'proactive.agentDrawer.computer.statusRunning'
-                  : 'proactive.agentDrawer.computer.statusStandby')}
-              </span>
+              <span>{computerStatusLabel}</span>
             </span>
           </div>
 
@@ -555,6 +472,7 @@ export function AgentPresencePanel({
             data-cloud-computer-preview=""
             data-surface-kind={executionSurfaceKind}
             data-status={computerStatus}
+            disabled={launching}
             aria-label={t('proactive.agentDrawer.browser', { name: activeAgent.name })}
             onClick={() => { launchSurface('browser') }}
           >
@@ -579,21 +497,11 @@ export function AgentPresencePanel({
             <span className={css.pipFooter}>
               <span className={css.pipSubtitle}>{computerSubtitle}</span>
               <span className={css.pipOpenCue}>
-                <span>{t('proactive.agentDrawer.computer.openLive')}</span>
+                <span>{primaryCtaLabel}</span>
                 <ChevronRightGlyph />
               </span>
             </span>
           </button>
-
-          {telemetryPills.length > 0 && (
-            <div className={css.telemetryRow} data-cloud-computer-telemetry="">
-              {telemetryPills.map((pill, index) => (
-                <span key={`${pill}-${String(index)}`} className={css.telemetryPill}>
-                  {pill}
-                </span>
-              ))}
-            </div>
-          )}
 
           <div
             className={css.appDock}
@@ -607,6 +515,7 @@ export function AgentPresencePanel({
                 type="button"
                 className={css.dockButton}
                 data-computer-surface={item.surface}
+                disabled={launching}
                 onClick={() => { launchSurface(item.surface) }}
               >
                 <span className={css.dockIcon}><DockSurfaceGlyph surface={item.surface} /></span>
@@ -614,59 +523,6 @@ export function AgentPresencePanel({
               </button>
             ))}
           </div>
-        </section>
-
-        <section className={css.section} aria-label={t('proactive.agentDrawer.devices')}>
-          <div className={css.sectionHead}>
-            <h3 className={css.sectionTitle}>{t('proactive.agentDrawer.devices')}</h3>
-            {devices.length > 0 && <span className={css.sectionCount}>{devices.length}</span>}
-          </div>
-          {devices.length === 0 && (
-            <p className={css.empty}>{t('proactive.agentDrawer.devicesEmpty')}</p>
-          )}
-          <div className={css.list}>
-            {visibleDevices.map((device) => {
-              const allowed = isDeviceAllowed(device)
-              const busyKey = `${activeAgent.id}:${device.id}`
-              return (
-                <div key={device.id} className={css.deviceRow} data-device-id={device.id}>
-                  <span className={css.deviceIconWrap}>
-                    <DeviceGlyph kind={device.kind} />
-                    <span className={css.onlineDot} data-online={device.online ? 'true' : undefined} aria-hidden="true" />
-                  </span>
-                  <span className={css.deviceMeta}>
-                    <span className={css.deviceName}>{device.name}</span>
-                    <span className={css.deviceSub}>{device.detail ?? deviceKindLabel(device.kind)}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className={css.accessToggle}
-                    data-allowed={allowed ? 'true' : 'false'}
-                    aria-pressed={allowed}
-                    disabled={togglingKey === busyKey}
-                    onClick={() => { void toggleDeviceAccess(device) }}
-                  >
-                    <span className={css.accessDot} aria-hidden="true" />
-                    <span>
-                      {t(allowed ? 'proactive.agentDrawer.accessAllowed' : 'proactive.agentDrawer.accessDenied')}
-                    </span>
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          {devices.length > DEFAULT_VISIBLE_DEVICES && (
-            <button
-              type="button"
-              className={css.expandBtn}
-              onClick={() => { setDevicesExpanded(prev => !prev) }}
-            >
-              <ChevronDownGlyph flipped={devicesExpanded} />
-              <span>
-                {t(devicesExpanded ? 'proactive.agentDrawer.collapseDevices' : 'proactive.agentDrawer.expandDevices')}
-              </span>
-            </button>
-          )}
         </section>
 
         <section className={css.section} aria-label={t('proactive.agentDrawer.outputs')}>

@@ -566,9 +566,9 @@ describe('JsonlSessionPersistence: default Zstandard encoding', () => {
     async (compression) => {
       const root = await freshRoot()
       const ctx = await mount(root, compression)
+      await ctx.sessionPersistence.list()
       const header = meta(`cancel-${compression}-header-read`, '/work')
       await writeLog(ctx.sessionPersistence, header, oneTurnLog())
-      await ctx.sessionPersistence.list()
       const path = logPath(root, header.cwd, header.id, compression)
       const probe = await open(path, 'r')
       const prototype = Object.getPrototypeOf(probe) as { read: HeaderRead }

@@ -15,11 +15,15 @@ import type {
   MaintenanceReport,
   MaintenanceRequest,
   MemoryActor,
+  MemoryBackfillOptions,
+  MemoryBackfillResult,
   MemoryBundle,
   MemoryClientAnalytics,
   MemoryEdge,
   MemoryEdgeQuery,
   MemoryEdgeWrite,
+  MemoryEntitySummary,
+  MemoryEntitySummaryQuery,
   MemoryEpisode,
   MemoryEpisodeItem,
   MemoryEpisodeQuery,
@@ -63,6 +67,7 @@ export type { MemoryErrorCode, MemoryErrorOptions } from './errors.ts'
 export {
   detectMemoryCommunities,
   filterEdgesAsOf,
+  weightedLabelPropagation,
 } from './communities.ts'
 export type {
   BiTemporalEdgeLike,
@@ -94,20 +99,33 @@ export {
 } from './compile.ts'
 export type { BundleInput } from './compile.ts'
 export {
+  DEFAULT_MMR_LAMBDA,
+  DEFAULT_RRF_K,
+  DEFAULT_RRF_WEIGHTS,
   MEMORY_SCOPE_LAYERS,
   TRUST_LEVELS,
   compareListedFacts,
   compareRecallItems,
   defaultScopeForResident,
+  exponentialDecay,
   formatActor,
   isCurrentAt,
   isTrustAtLeast,
   leastTrusted,
+  rerankWithMmr,
   resolveRecallQuery,
   resolveScopeChain,
+  rrfFuseScores,
   scopeKey,
   scoreFact,
   selectRecall,
+  textSimilarity,
+} from './semantics.ts'
+export type {
+  MmrCandidate,
+  MmrOptions,
+  RrfCandidateInput,
+  RrfFusionOptions,
 } from './semantics.ts'
 
 /** Facts read per page while {@link MemoryService.confirmFact} looks for its fact. */
@@ -736,5 +754,43 @@ export abstract class MemoryService extends Service {
       `memory: the provider does not support resolving governance proposal ${proposalId} (${action} by ${actor.kind} at ${at.getTime()}) for resident "${resident}"`,
       'MEMORY_INVALID_REQUEST',
     ))
+  }
+
+  /**
+   * List incrementally maintained Zep-style narrative summaries for entities in the requested scopes.
+   * Providers without entity summary storage return an empty array.
+   * @param _query - optional scope filter and maximum count.
+   * @returns entity summaries ordered by mention count and freshness.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns empty array asynchronously
+  async listEntitySummaries(_query?: MemoryEntitySummaryQuery): Promise<readonly MemoryEntitySummary[]> {
+    return []
+  }
+
+  /**
+   * Trigger a watermarked incremental multi-source backfill across workspace pages, comms, tasks, goals, and sessions.
+   * Providers without automatic workspace backfill return a zero-count summary.
+   * @param _options - optional force flag, primary Space id, and principal id.
+   * @returns summary counts of ingested records and skipped watermarks.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns empty summary asynchronously
+  async backfillWorkspaceMemory(_options?: MemoryBackfillOptions): Promise<MemoryBackfillResult> {
+    return {
+      processedSources: 0,
+      ingestedFacts: 0,
+      ingestedEdges: 0,
+      ingestedEpisodes: 0,
+      updatedEntities: 0,
+      skippedWatermarks: 0,
+    }
+  }
+
+  /**
+   * Check whether at least one workspace ingestion watermark has been recorded.
+   * @returns true when initial workspace backfill has already run.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns false asynchronously
+  async hasIngestionWatermarks(): Promise<boolean> {
+    return false
   }
 }

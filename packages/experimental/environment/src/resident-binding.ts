@@ -38,10 +38,6 @@ const DEFAULT_CHROMIUM_PROFILE_VOLUME: EnvironmentVolumeSpec = {
  */
 export function normalizeResidentEnvironmentSection(section: EnvironmentBindingSection): EnvironmentBindingSection {
   if (section.mode !== 'own') return section
-  const hasDesktopPolicy = section.profile !== undefined
-    || section.persistentVolumes !== undefined
-    || section.autoFallbackToHost !== undefined
-  if (!hasDesktopPolicy) return section
   const desktopProfile = section.request?.desktopProfile ?? section.profile ?? 'gui'
   const existingVolumes = section.request?.volumes ?? []
   const addedVolumes: EnvironmentVolumeSpec[] = []
@@ -56,6 +52,9 @@ export function normalizeResidentEnvironmentSection(section: EnvironmentBindingS
   const volumes = addedVolumes.length > 0 ? [...addedVolumes, ...existingVolumes] : existingVolumes
   return {
     ...section,
+    profile: section.profile ?? desktopProfile,
+    persistentVolumes: section.persistentVolumes ?? true,
+    autoFallbackToHost: section.autoFallbackToHost ?? true,
     request: {
       ...section.request,
       profile: section.request?.profile ?? 'isolated',
@@ -83,7 +82,7 @@ export async function bindResidentEnvironment(bindings: ResidentBindingTarget, a
   const key = (): string => JSON.stringify(attachment.charter().environment ?? null)
   let applied = key()
   const apply = async (initial: boolean): Promise<void> => {
-    const charterSection = attachment.charter().environment
+    const charterSection = attachment.charter().environment ?? undefined
     const baseOptions: EnvironmentBindOptions = { source: 'charter', residentId }
     if (charterSection === undefined && !initial) {
       if (bindings.current(agent) !== undefined) await bindings.rebind(agent, undefined, baseOptions, 'charter')
@@ -94,21 +93,30 @@ export async function bindResidentEnvironment(bindings: ResidentBindingTarget, a
     let targetSection = desiredSection
     let bindOptions: EnvironmentBindOptions = baseOptions
 
-    if (rawSection.mode === 'own') {
+    if (desiredSection.mode === 'own') {
       const environments = ctx.get('environments')
-      if (environments !== undefined && typeof environments.probeRuntimeAvailability === 'function') {
-        const availability = await environments.probeRuntimeAvailability()
-        if (!availability.isolatedAvailable || availability.runtimeStatus !== 'ready') {
-          if (rawSection.autoFallbackToHost === true && availability.hostAvailable) {
-            const degradedReason: EnvironmentDegradedReason = availability.runtimeStatus === 'image-missing'
-              ? 'image-missing'
-              : 'container-runtime-unavailable'
-            ctx.logger.warn(
-              `resident '${residentId}': isolated container unavailable (${degradedReason}); degrading cleanly to Host. `
-                + availability.diagnostic,
-            )
-            targetSection = { ...rawSection, mode: 'host', request: undefined }
-            bindOptions = { ...baseOptions, degradedReason, desiredSection }
+      if (environments !== undefined) {
+        const cachedProbe = typeof environments.cachedRuntimeAvailability === 'function'
+          ? environments.cachedRuntimeAvailability.bind(environments)
+          : undefined
+        const liveProbe = typeof environments.probeRuntimeAvailability === 'function'
+          ? environments.probeRuntimeAvailability.bind(environments)
+          : undefined
+        const probeFn = cachedProbe ?? liveProbe
+        if (probeFn !== undefined) {
+          const availability = await probeFn()
+          if (!availability.isolatedAvailable || availability.runtimeStatus !== 'ready') {
+            if (desiredSection.autoFallbackToHost === true && availability.hostAvailable) {
+              const degradedReason: EnvironmentDegradedReason = availability.runtimeStatus === 'image-missing'
+                ? 'image-missing'
+                : 'container-runtime-unavailable'
+              ctx.logger.warn(
+                `resident '${residentId}': isolated container unavailable (${degradedReason}); degrading cleanly to Host. `
+                  + availability.diagnostic,
+              )
+              targetSection = { ...rawSection, mode: 'host', request: undefined }
+              bindOptions = { ...baseOptions, degradedReason, desiredSection }
+            }
           }
         }
       }

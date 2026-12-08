@@ -204,7 +204,27 @@ function createProactiveServices(humanId: string) {
     list: () => [{ id: 'tk-1', sessionId: 'env-ses-1', environmentId: 'env-1', surface: 'browser' as const, startedAt: NOW.getTime() - 1_000 }],
   }
 
-  return { heartbeat, intervention, takeover }
+  let envState: 'suspended' | 'running' = 'suspended'
+  const environments = {
+    list: () => [
+      { id: 'env-host-1', provider: 'host', state: 'running', owner: { kind: 'session', id: 'work-1' } },
+      { id: 'env-scout-1', provider: 'docker', state: envState, owner: { kind: 'resident', id: 'scout' } },
+    ],
+    startEnv: vi.fn(async (id: string) => {
+      if (id === 'env-scout-1') envState = 'running'
+    }),
+  }
+
+  const residents = {
+    threads: vi.fn((residentId: string) => (
+      residentId === 'scout'
+        ? [{ sessionId: 'res-ses-scout', slug: 'main' }]
+        : []
+    )),
+    openThread: vi.fn(async (residentId: string) => ({ id: `res-ses-${residentId}` })),
+  }
+
+  return { heartbeat, intervention, takeover, environments, residents }
 }
 
 describe('proactive host domain and folding helpers', () => {
@@ -232,6 +252,12 @@ describe('proactive host domain and folding helpers', () => {
     h.ctx.provide('heartbeat' as never, services.heartbeat as never)
     h.ctx.provide('intervention' as never, services.intervention as never)
     h.ctx.provide('environmentTakeover' as never, services.takeover as never)
+    h.ctx.provide('environments' as never, services.environments as never)
+    const residentsService = (h.ctx as { get(key: string): Record<string, unknown> }).get('residents')
+    Object.assign(residentsService, {
+      threads: services.residents.threads,
+      openThread: services.residents.openThread,
+    })
     await h.ctx.plugin(ProactiveDomain)
 
     const announcements: string[] = []
@@ -273,11 +299,25 @@ describe('proactive host domain and folding helpers', () => {
     applied(await h.act('resetCircuitBreaker', { key: 'scout:check' }, h.human(h.owner)))
     applied(await h.act('promoteDigest', { id: 'ntf-1' }, h.human(h.owner)))
     applied(await h.act('dismissThought', { id: 'th-1' }, h.human(h.owner)))
-    applied(await h.act('setAgentDeviceAccess', { agentId: 'scout', deviceId: 'local-host', allowed: false }, h.human(h.owner)))
+
+    const initialScout = snap?.agents?.find(item => item.id === 'scout')
+    expect(initialScout?.residentSessionId).toBe('res-ses-scout')
+    expect(initialScout?.containerState).toBe('suspended')
+    const initialCloudDevice = snap?.devices?.find(item => item.kind === 'container')
+    expect(initialCloudDevice?.powerState).toBe('suspended')
+    expect(initialCloudDevice?.online).toBe(false)
+
+    const ensured = applied<{ sessionId: string }>(await h.act('ensureAgentSession', { agentId: 'scout' }, h.human(h.owner)))
+    expect(ensured.value.sessionId).toBe('res-ses-scout')
+    expect(services.residents.openThread).toHaveBeenCalledWith('scout', 'main')
+    expect(services.environments.startEnv).toHaveBeenCalledWith('env-scout-1')
 
     const updatedSnap = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
-    const localDevice = updatedSnap?.devices?.find(item => item.id === 'local-host')
-    expect(localDevice?.allowedByAgent['scout']).toBe(false)
+    const updatedScout = updatedSnap?.agents?.find(item => item.id === 'scout')
+    expect(updatedScout?.containerState).toBe('running')
+    const updatedCloudDevice = updatedSnap?.devices?.find(item => item.kind === 'container')
+    expect(updatedCloudDevice?.powerState).toBe('running')
+    expect(updatedCloudDevice?.online).toBe(true)
     expect(updatedSnap?.deliverables?.some(item => item.title === 'audit.md')).toBe(true)
 
     expect(announcements).toContain('proactive')

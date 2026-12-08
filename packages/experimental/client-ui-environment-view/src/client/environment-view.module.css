@@ -150,15 +150,27 @@
 .sshCheckboxField { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .sshFormActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 
-/* Codex-style session header target switcher pill. */
-.targetPillWrap { position: relative; display: inline-flex; align-items: center; }
-.targetPillButton { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+/* Codex-style portaled searchable execution target switcher pill (header + composer). */
+.targetPillWrap { position: relative; display: inline-flex; align-items: center; -webkit-app-region: no-drag; }
+.targetPillButton { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-app-region: no-drag; }
 .targetPillButton:hover { border-color: var(--dsw-accent-fg); }
 .targetPillButton[data-target-kind='ssh'] { border-color: color-mix(in srgb, var(--dsw-accent-fg) 60%, transparent); }
 .targetPillButton[data-target-kind='container'] { border-color: color-mix(in srgb, var(--dsw-ok-fg) 60%, transparent); }
+.targetPillButton[data-placement='composer'] { height: 26px; padding: 0 9px; font-size: 12px; }
 .targetPillLabel { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.targetPillMenu { position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 30; min-width: 220px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.targetPillMenuLead { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.targetPillMenu { position: fixed; z-index: 70; width: 284px; max-height: min(440px, calc(100vh - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px; -webkit-app-region: no-drag; }
+.targetPillSearchWrap { position: relative; display: flex; align-items: center; padding: 2px 2px 6px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); margin-bottom: 2px; }
+.targetPillSearchIcon { position: absolute; inset-inline-start: 10px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
+.targetPillSearchInput { width: 100%; height: 28px; padding-inline-start: 28px; padding-inline-end: 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; outline: none; }
+.targetPillSearchInput:focus { border-color: var(--dsw-accent-fg); background: var(--dsw-alias-bg-base); }
+.targetPillScroll { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; max-height: 280px; }
+.targetPillSection { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary); letter-spacing: 0.02em; }
+.targetPillMenuLead { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.targetPillMenuCopy { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.targetPillMenuTitle { font-size: 12.5px; line-height: 17px; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.targetPillMenuSub { font-size: 11px; line-height: 14px; color: var(--dsw-alias-label-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.targetPillEmpty { margin: 8px; text-align: center; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.targetPillFooter { display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
 .targetDot[data-health='degraded'] { background: var(--dsw-warning-fg); }
 .targetDot[data-health='offline'] { background: var(--dsw-danger-fg); }
 

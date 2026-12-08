@@ -279,18 +279,8 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
     fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
     expect(onOpenBrowser).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout', browserSessionId: 'env-ses-1' }))
 
-    // Device list shows first 3 devices and expands on Show all.
-    expect(screen.getByText('MacBook-Pro')).toBeTruthy()
-    expect(screen.getByText('Virtual Desktop')).toBeTruthy()
-    expect(screen.getByText('prod-box')).toBeTruthy()
-    expect(screen.queryByText('gpu-node')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.expandDevices'] }))
-    expect(screen.getByText('gpu-node')).toBeTruthy()
-
-    // Toggling access on prod-box dispatches setAgentDeviceAccess.
-    const noAccessButtons = screen.getAllByRole('button', { name: en['proactive.agentDrawer.accessDenied'] })
-    await act(async () => { fireEvent.click(noAccessButtons[0] as HTMLElement) })
-    expect(run).toHaveBeenCalledWith('setAgentDeviceAccess', { agentId: 'scout', deviceId: 'ssh:prod', allowed: true })
+    // Confusing fake device access toggle ("No access") is retired in favor of truthful Cloud Computer card.
+    expect(screen.queryByRole('button', { name: en['proactive.agentDrawer.accessDenied'] })).toBeNull()
 
     // Deliverables show first 4 and expand on Show more; clicking opens deliverable.
     expect(screen.getByText('design-spec.md')).toBeTruthy()
@@ -320,8 +310,7 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
     expect(screen.getByText("Nova's Cloud Computer")).toBeTruthy()
     expect(screen.getByText(en['proactive.agentDrawer.computer.surfaceContainer'])).toBeTruthy()
     expect(screen.getByText('GPT Conversation Design')).toBeTruthy()
-    expect(screen.getByText('3 online')).toBeTruthy()
-    expect(screen.getByText('1 active')).toBeTruthy()
+    expect(screen.getByText(en['proactive.agentDrawer.computer.statusRunning'])).toBeTruthy()
 
     const preview = screen.getByRole('button', { name: "Nova's browser" })
     expect(preview.hasAttribute('data-agent-browser-launcher')).toBe(true)
@@ -334,13 +323,12 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
       ['desktop', en['proactive.agentDrawer.computer.dock.desktop']],
       ['terminal', en['proactive.agentDrawer.computer.dock.terminal']],
       ['files', en['proactive.agentDrawer.computer.dock.files']],
-      ['snapshot', en['proactive.agentDrawer.computer.dock.snapshot']],
     ] as const
     for (const [surface, label] of dockSurfaces) {
       fireEvent.click(screen.getByRole('button', { name: label }))
       expect(onOpenSurface).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'scout' }), surface)
     }
-    expect(onOpenSurface).toHaveBeenCalledTimes(5)
+    expect(onOpenSurface).toHaveBeenCalledTimes(4)
 
     // Graceful fallback to onOpenBrowser when onOpenSurface is omitted, plus SSH surface & standby state.
     rerender(
@@ -469,7 +457,7 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
 
     const handle = await runtime.mount({ inject: [...inject], apply })
     expect(runtime.slots.entries('shell.ambient')).toHaveLength(0)
-    expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(2)
+    expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(1)
 
     runtime.renderSlot('sidebar.right.chrome.leading', {})
     act(() => {
@@ -481,17 +469,17 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
       })
     })
 
-    // Click top-right Activity trigger and jump to active browser environment.
+    // Click unified top-right Activity/Agents trigger and jump to active browser environment.
     const activityTrigger = await screen.findByRole('button', { name: /Needs attention/ })
     fireEvent.click(activityTrigger)
     fireEvent.click(screen.getByText('Active environment · Browser'))
     expect(openEnv).toHaveBeenCalledWith({ sessionId: 'env-ses-1', surface: 'browser' })
 
-    // Click top-right Agent Presence [⊶] trigger and launch Nova's browser.
-    const presenceTrigger = screen.getByRole('button', { name: en['proactive.agentDrawer.buttonAria'] })
-    fireEvent.click(presenceTrigger)
+    // Re-open unified popover, switch to Agents tab, and launch Nova's browser.
+    fireEvent.click(activityTrigger)
+    fireEvent.click(screen.getByRole('tab', { name: en['proactive.tabs.agents'] }))
     fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
-    expect(openEnv).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => { expect(openEnv).toHaveBeenCalledTimes(2) })
 
     // Comms 1:1 Agent DM bridge is registered and cleans up on dispose.
     const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>

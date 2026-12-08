@@ -12,18 +12,32 @@ import type { HomeKey } from '../home/locales.ts'
 import type { HomeTranslate } from '../home/model.ts'
 import type { HomeOutcome } from '../home/outcome.ts'
 import type { ProactiveView } from './outcome.ts'
+import {
+  AgentPresencePanel,
+  type AgentComputerSurface,
+} from './AgentPresencePanel.tsx'
 import { ProactiveActivityPanel, type ActivityJumpTarget } from './ProactiveActivityPanel.tsx'
-import type { AmbientPhase, ProactiveSnapshot } from './types.ts'
+import type {
+  AmbientPhase,
+  ProactiveAgentPresence,
+  ProactiveDeliverableEntry,
+  ProactiveSnapshot,
+} from './types.ts'
 import css from './AmbientStatusDot.module.css'
 
 /** Visual state rendered by the morphing SVG dot. */
 export type AmbientVisualPhase = AmbientPhase | 'paused'
 
-/** Services injected into the `sidebar.right.chrome.leading` activity slot entry. */
+/** Services injected into the single unified `sidebar.right.chrome.leading` activity & agent-presence trigger. */
 export interface AmbientStatusDotInjected {
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   readonly onTakeControl?: ((target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => void) | undefined
   readonly onOpenTarget?: ((target: ActivityJumpTarget) => void) | undefined
+  readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
+  readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
+  readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
+  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) => void) | undefined
+  readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
 }
 
 /** Props of {@link AmbientStatusDot}. */
@@ -154,9 +168,21 @@ export function AmbientStatusSvg({ phase }: { readonly phase: AmbientVisualPhase
  * @param props - translator, live proactive store hook, action runner, and navigation callbacks.
  * @returns chrome icon trigger and portalled Activity dialog.
  */
-export function AmbientStatusDot({ t, useProactive, run, onTakeControl, onOpenTarget }: AmbientStatusDotProps): ReactNode {
+export function AmbientStatusDot({
+  t,
+  useProactive,
+  run,
+  onTakeControl,
+  onOpenTarget,
+  onOpenDm,
+  onStartCollab,
+  onOpenBrowser,
+  onOpenSurface,
+  onOpenDeliverable,
+}: AmbientStatusDotProps): ReactNode {
   const view = useProactive(current => current)
   const [open, setOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<'activity' | 'agents'>('activity')
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverHostRef = useRef<HTMLDivElement | null>(null)
   const [anchor, setAnchor] = useState<PopoverAnchor>(() => measurePopoverAnchor(null))
@@ -196,25 +222,105 @@ export function AmbientStatusDot({ t, useProactive, run, onTakeControl, onOpenTa
   const visualPhase: AmbientVisualPhase = snapshot.paused ? 'paused' : snapshot.phase
   const phaseText = t(PHASE_KEY[visualPhase])
   const attentionCount = snapshot.digests.length + snapshot.thoughts.length
+  const hasAgentsView = (snapshot.agents?.length ?? 0) > 0
+    || onOpenSurface !== undefined
+    || onOpenBrowser !== undefined
 
   const popover = open && typeof document !== 'undefined'
     ? createPortal(
       <div ref={popoverHostRef}>
-        <ProactiveActivityPanel
-          t={t}
-          snapshot={snapshot}
-          run={run}
-          style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
-          onClose={() => { setOpen(false) }}
-          onTakeControl={onTakeControl === undefined ? undefined : (target) => {
-            setOpen(false)
-            onTakeControl(target)
-          }}
-          onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
-            setOpen(false)
-            onOpenTarget(target)
-          }}
-        />
+        {hasAgentsView ? (
+          <div
+            className={css.unifiedPopover}
+            style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
+            data-unified-proactive-popover=""
+          >
+            <div className={css.unifiedTabs} role="tablist" aria-label={t('proactive.panelTitle')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'activity'}
+                className={css.unifiedTab}
+                data-selected={drawerTab === 'activity' ? 'true' : undefined}
+                onClick={() => { setDrawerTab('activity') }}
+              >
+                {t('proactive.tabs.activity')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'agents'}
+                className={css.unifiedTab}
+                data-selected={drawerTab === 'agents' ? 'true' : undefined}
+                onClick={() => { setDrawerTab('agents') }}
+              >
+                {t('proactive.tabs.agents')}
+              </button>
+            </div>
+            <div className={css.unifiedBody}>
+              {drawerTab === 'activity' ? (
+                <ProactiveActivityPanel
+                  t={t}
+                  snapshot={snapshot}
+                  run={run}
+                  style={{ position: 'static', width: '100%', maxHeight: 'none', boxShadow: 'none', borderRadius: 0 }}
+                  onClose={() => { setOpen(false) }}
+                  onTakeControl={onTakeControl === undefined ? undefined : (target) => {
+                    setOpen(false)
+                    onTakeControl(target)
+                  }}
+                  onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
+                    setOpen(false)
+                    onOpenTarget(target)
+                  }}
+                />
+              ) : (
+                <AgentPresencePanel
+                  t={t}
+                  snapshot={snapshot}
+                  run={run}
+                  embedded
+                  onOpenDm={onOpenDm === undefined ? undefined : (agent) => {
+                    setOpen(false)
+                    onOpenDm(agent)
+                  }}
+                  onStartCollab={onStartCollab === undefined ? undefined : (agent) => {
+                    setOpen(false)
+                    onStartCollab(agent)
+                  }}
+                  onOpenBrowser={onOpenBrowser === undefined ? undefined : (agent) => {
+                    setOpen(false)
+                    onOpenBrowser(agent)
+                  }}
+                  onOpenSurface={onOpenSurface === undefined ? undefined : (agent, surface) => {
+                    setOpen(false)
+                    onOpenSurface(agent, surface)
+                  }}
+                  onOpenDeliverable={onOpenDeliverable === undefined ? undefined : (item) => {
+                    setOpen(false)
+                    onOpenDeliverable(item)
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
+          <ProactiveActivityPanel
+            t={t}
+            snapshot={snapshot}
+            run={run}
+            style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
+            onClose={() => { setOpen(false) }}
+            onTakeControl={onTakeControl === undefined ? undefined : (target) => {
+              setOpen(false)
+              onTakeControl(target)
+            }}
+            onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
+              setOpen(false)
+              onOpenTarget(target)
+            }}
+          />
+        )}
       </div>,
       document.body,
     )

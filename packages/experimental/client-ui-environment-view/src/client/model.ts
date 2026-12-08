@@ -152,6 +152,9 @@ export function base64Of(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+const CONTROL_PLANE_CACHE_TTL_MS = 15_000
+const MAX_PENDING_INPUTS = 32
+
 /** State and commands of one Session's Environment tab. */
 export class EnvironmentViewModel {
   /** Observable state. */
@@ -164,6 +167,10 @@ export class EnvironmentViewModel {
     viewId?: ViewId
   } | undefined
   private bindingChanged = false
+  private pendingInputs: ViewInput[] = []
+  private autoTakeoverPromise: Promise<void> | undefined
+  private controlPlaneFetchedAt = 0
+  private controlPlaneInFlight: Promise<void> | undefined
 
   /**
    * @param sessionId - the Session whose environment the tab shows.
@@ -196,6 +203,8 @@ export class EnvironmentViewModel {
   dispose(): void {
     this.lifetime?.abort()
     this.lifetime = undefined
+    this.pendingInputs = []
+    this.autoTakeoverPromise = undefined
     this.detach()
   }
 
@@ -210,12 +219,19 @@ export class EnvironmentViewModel {
   }
 
   /**
-   * Switch to another surface.
+   * Switch to another surface. Wakes up a disposed/unstarted model automatically.
    * @param surface - the surface to show; ignored while the human controls the current one.
    */
   select(surface: ViewSurface): void {
     const { takeover, status, surface: current } = this.state.getSnapshot()
-    if (takeover !== null || surface === current || this.lifetime === undefined) return
+    if (takeover !== null) return
+    if (this.lifetime === undefined) {
+      this.remember(surface)
+      this.patch({ surface, screen: undefined })
+      this.start()
+      return
+    }
+    if (surface === current) return
     this.remember(surface)
     this.patch({ surface, screen: undefined })
     if (status?.environment?.surfaces.includes(surface) === true) this.attach(this.lifetime)
@@ -223,16 +239,25 @@ export class EnvironmentViewModel {
 
   /**
    * Honor an explicit surface when the tab is opened or already mounted.
+   * Wakes up a closed/disposed model automatically so reopening never stays dead.
    * @param surface - requested surface, subject to any active takeover.
    */
   selectOnOpen(surface: ViewSurface): void {
-    if (this.lifetime === undefined) this.patch({ surface })
-    else this.select(surface)
+    if (this.lifetime === undefined) {
+      this.remember(surface)
+      this.patch({ surface })
+      this.start()
+      return
+    }
+    this.select(surface)
   }
 
-  /** Reattach the current surface after it ended or failed. */
+  /** Reattach the current surface after it ended or failed. Wakes up a disposed model automatically. */
   reconnect(): void {
-    if (this.lifetime === undefined) return
+    if (this.lifetime === undefined) {
+      this.start()
+      return
+    }
     if (this.bindingChanged) this.reload()
     else this.attach(this.lifetime)
   }
@@ -241,12 +266,21 @@ export class EnvironmentViewModel {
   async takeOver(): Promise<void> {
     const viewId = this.attachment?.viewId
     if (viewId === undefined) return
-    await this.change(signal => this.remote.startTakeover(this.sessionId, this.state.getSnapshot().surface, viewId, signal))
+    await this.change(
+      signal => this.remote.startTakeover(this.sessionId, this.state.getSnapshot().surface, viewId, signal),
+      (takeover) => {
+        if (this.attachment?.viewId === viewId) {
+          this.patch({ takeover, controlling: true, notice: undefined })
+          this.flushPendingInputs()
+        }
+      },
+    )
   }
 
   /** Hand control back to the agent. */
   async giveBack(): Promise<void> {
     const id = this.state.getSnapshot().takeover?.id
+    this.pendingInputs = []
     await this.change(signal => this.remote.returnTakeover(this.sessionId, signal), () => {
       if (this.state.getSnapshot().takeover?.id === id) {
         this.patch({ takeover: null, controlling: false, stepIn: undefined })
@@ -256,21 +290,43 @@ export class EnvironmentViewModel {
     })
   }
 
-  /** Refresh the unified control-plane snapshot (targets, snapshots, Docker health, CUA telemetry). */
-  async refreshControlPlane(): Promise<void> {
-    const lifetime = this.lifetime
-    if (lifetime === undefined || this.remote.controlPlane === undefined) return
-    try {
-      const result = await this.remote.controlPlane(this.sessionId, lifetime.signal)
-      if (this.lifetime !== lifetime || !result.ok) return
-      this.patch({ controlPlane: result.value, paused: result.value.paused })
-    } catch {
-      // Control-plane metadata is advisory; keep existing view rendered.
+  /**
+   * Refresh the unified control-plane snapshot (targets, snapshots, Docker health, CUA telemetry)
+   * using single-flight stale-while-revalidate caching to avoid per-mount RPC storms.
+   * @param force - bypass the freshness TTL and force a live refresh.
+   */
+  async refreshControlPlane(force = false): Promise<void> {
+    if (this.remote.controlPlane === undefined) return
+    const now = Date.now()
+    const hasCached = this.state.getSnapshot().controlPlane !== undefined
+    if (!force && hasCached && now - this.controlPlaneFetchedAt < CONTROL_PLANE_CACHE_TTL_MS) return
+    if (this.controlPlaneInFlight !== undefined) {
+      if (!hasCached || force) await this.controlPlaneInFlight
+      return
     }
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const request = (async () => {
+      try {
+        const result = await this.remote.controlPlane?.(this.sessionId, signal)
+        if (result === undefined || !result.ok || signal.aborted) return
+        this.controlPlaneFetchedAt = Date.now()
+        this.patch({ controlPlane: result.value, paused: result.value.paused })
+      } catch {
+        // Control-plane metadata is advisory; keep existing view rendered.
+      }
+    })().finally(() => {
+      if (this.controlPlaneInFlight === request) this.controlPlaneInFlight = undefined
+    })
+    this.controlPlaneInFlight = request
+    await request
   }
 
   /** Toggle standalone Agent pause/resume without claiming surface input takeover. */
   async togglePause(): Promise<void> {
+    if (this.lifetime === undefined) this.start()
     const lifetime = this.lifetime
     if (lifetime === undefined || this.remote.setPaused === undefined || this.state.getSnapshot().controlBusy) return
     const next = !this.state.getSnapshot().paused
@@ -295,9 +351,11 @@ export class EnvironmentViewModel {
 
   /**
    * Switch the Session's active execution target (`host`, container id, or SSH target id).
+   * Wakes up a disposed/unstarted model automatically.
    * @param targetId - target identifier from `controlPlane.targets`.
    */
   async switchTarget(targetId: string): Promise<void> {
+    if (this.lifetime === undefined) this.start()
     const lifetime = this.lifetime
     if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return
     this.patch({ controlBusy: true, notice: undefined })
@@ -305,6 +363,7 @@ export class EnvironmentViewModel {
       const result = await this.remote.switchTarget(this.sessionId, targetId, lifetime.signal)
       if (this.lifetime !== lifetime) return
       if (result.ok) {
+        this.controlPlaneFetchedAt = Date.now()
         this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
         this.reload()
       } else {
@@ -317,6 +376,7 @@ export class EnvironmentViewModel {
 
   /**
    * Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`).
+   * Wakes up a disposed/unstarted model automatically and reattaches surfaces after `start`/`restore`/`reset`.
    * @param action - lifecycle operation to execute.
    * @param options - optional snapshot id (for `restore`) or label (for `snapshot`).
    */
@@ -324,6 +384,7 @@ export class EnvironmentViewModel {
     action: ContainerActionKind,
     options: { readonly snapshotId?: string | undefined; readonly label?: string | undefined } = {},
   ): Promise<void> {
+    if (this.lifetime === undefined) this.start()
     const lifetime = this.lifetime
     if (lifetime === undefined || this.remote.containerAction === undefined || this.state.getSnapshot().controlBusy) return
     this.patch({ controlBusy: true, notice: undefined })
@@ -337,7 +398,11 @@ export class EnvironmentViewModel {
       )
       if (this.lifetime !== lifetime) return
       if (result.ok) {
+        this.controlPlaneFetchedAt = Date.now()
         this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
+        if (action === 'start' || action === 'reset' || action === 'restore') {
+          this.reload()
+        }
       } else {
         this.patch({ controlBusy: false, notice: 'container-failed' })
       }
@@ -386,10 +451,10 @@ export class EnvironmentViewModel {
   }
 
   /**
-   * Trigger a browser history or reload command from the omnibox toolbar.
-   * @param action - `'back'`, `'forward'`, or `'reload'`.
+   * Trigger a browser history, reload, or new-tab command from the omnibox toolbar.
+   * @param action - `'back'`, `'forward'`, `'reload'`, or `'new-tab'`.
    */
-  browserNav(action: 'back' | 'forward' | 'reload'): void {
+  browserNav(action: 'back' | 'forward' | 'reload' | 'new-tab'): void {
     this.send({ type: 'browser-nav', action })
   }
 
@@ -402,14 +467,52 @@ export class EnvironmentViewModel {
   }
 
   /**
-   * Send one input item to the surface. The Host applies it only while the human controls the surface.
-   * @param input - pointer, wheel, key, or text input.
+   * Send one input item to the surface. When the human interacts intentionally while `controlling === false`
+   * (click, key, text, scroll, omnibox navigation, or tab switch), automatically acquires interactive control
+   * (`Auto-Step-In`) and delivers the queued input immediately.
+   * @param input - pointer, wheel, key, text, or navigation input.
    */
   send(input: ViewInput): void {
-    if (input.type !== 'vnc' && !this.state.getSnapshot().controlling) {
-      this.patch({ notice: 'refused' })
+    const snap = this.state.getSnapshot()
+    if (input.type !== 'vnc' && !snap.controlling) {
+      const isPassiveHover = input.type === 'pointer' && input.action === 'move'
+      const canAutoStepIn = !isPassiveHover
+        && this.lifetime !== undefined
+        && this.attachment?.viewId !== undefined
+        && (snap.takeover === null || snap.takeover.claimable === true)
+      if (!canAutoStepIn) {
+        this.patch({ notice: 'refused' })
+        return
+      }
+      if (this.pendingInputs.length < MAX_PENDING_INPUTS) {
+        this.pendingInputs.push(input)
+      }
+      this.ensureAutoTakeover()
       return
     }
+    this.dispatchInput(input)
+  }
+
+  private ensureAutoTakeover(): void {
+    if (this.autoTakeoverPromise !== undefined) return
+    const promise = this.takeOver().finally(() => {
+      if (this.autoTakeoverPromise === promise) this.autoTakeoverPromise = undefined
+      if (!this.state.getSnapshot().controlling) {
+        this.pendingInputs = []
+      }
+    })
+    this.autoTakeoverPromise = promise
+  }
+
+  private flushPendingInputs(): void {
+    if (!this.state.getSnapshot().controlling || this.pendingInputs.length === 0) return
+    const queued = this.pendingInputs.splice(0)
+    for (const item of queued) {
+      this.dispatchInput(item)
+    }
+  }
+
+  private dispatchInput(input: ViewInput): void {
     try {
       this.attachment?.handle.send(input)
     } catch {
@@ -422,7 +525,7 @@ export class EnvironmentViewModel {
     this.state.set({ ...this.state.getSnapshot(), ...next })
   }
 
-  private async change<T>(call: (signal: AbortSignal) => Promise<RemoteResult<T>>, onSuccess?: () => void): Promise<void> {
+  private async change<T>(call: (signal: AbortSignal) => Promise<RemoteResult<T>>, onSuccess?: (value: T) => void): Promise<void> {
     const lifetime = this.lifetime
     if (lifetime === undefined || this.state.getSnapshot().busy) return
     this.patch({ busy: true, notice: undefined })
@@ -435,7 +538,7 @@ export class EnvironmentViewModel {
     if (this.lifetime !== lifetime) return
     if (result === undefined) this.patch({ busy: false, notice: 'takeover-failed' })
     else if (result.ok) {
-      onSuccess?.()
+      onSuccess?.(result.value)
       this.patch({ busy: false })
     }
     else {
@@ -537,10 +640,12 @@ export class EnvironmentViewModel {
             ? 'waiting'
             : 'connecting',
         })
+        if (frame.controlling) this.flushPendingInputs()
         this.followTakeover(frame.takeover)
         return
       case 'takeover':
         this.patch({ takeover: frame.takeover, controlling: frame.controlling })
+        if (frame.controlling) this.flushPendingInputs()
         this.followTakeover(frame.takeover)
         return
       case 'waiting':

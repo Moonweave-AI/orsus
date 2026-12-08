@@ -353,7 +353,7 @@ export function apply(ctx: Context): void {
   })
   const pickerInjected = (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
-    hooks: { directoryFlow: pickerFlowSource },
+    hooks: { directoryFlow: pickerFlowSource, spaceScope: uiWorkspace.spaceScope },
   })
   const sessionMenuInjected = (): ConversationSessionMenuInjected => ({
     ...archiveInjected(), ...pinInjected(), ...forkInjected(), ...renameInjected(), ...sessionIdInjected(),

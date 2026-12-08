@@ -92,8 +92,8 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     expect(await credentials.readRecord(anthropicOAuth)).toEqual({ kind: 'grant', payload: { access: 'tok-a' } })
     expect(await credentials.describeRecord(anthropicOAuth)).toEqual({ configured: true, kind: 'grant', writable: true })
     expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
-      'orsus-account-platform/default',
       'llm-pi-ai/anthropic',
+      'orsus-account-platform/default',
     ])
 
     // Sign out: credentials become unreadable and non-writable, while system records stay intact.
@@ -126,8 +126,8 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     await credentials.modifyRecord(openaiOAuth, () => Promise.resolve({ kind: 'grant', payload: { access: 'tok-b' } }))
     expect(await credentials.resolve(volcRef)).toEqual({ value: 'user-b-volc-key', source: 'file' })
     expect((await credentials.listRecords()).map(entry => String(entry.key)).sort()).toEqual([
-      'orsus-account-platform/default',
       'llm-pi-ai/openai',
+      'orsus-account-platform/default',
     ])
 
     // Switch back to User A: User A's vault is intact and isolated from User B.
@@ -152,5 +152,40 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     expect(await reloaded.credentials.resolve(volcRef)).toBeUndefined()
     reloaded.credentials.setPrincipalScope('account-550e8400-e29b-41d4-a716-446655440000')
     expect(await reloaded.credentials.resolve(volcRef)).toEqual({ value: 'user-a-volc-key', source: 'file' })
+  })
+
+  it('allows only the designated legacyOwnerId to inherit pre-vault top-level refs and rescoped ORSUS_API_KEY aliases', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cred-principal-legacy-owner-'))
+    dirs.push(dir)
+    const file = join(dir, '.credentials.yaml')
+    const ctx = await mount(file)
+    const { credentials } = ctx
+    const legacyOwnerId = '95ca8958-85fe-4613-9c3c-d66aaacc4306'
+    const otherUserId = '11111111-2222-4333-8444-555555555555'
+    const cantiluneRef = credentialRef('CANTILUNE_API_KEY')
+    const orsusRef = credentialRef('ORSUS_API_KEY')
+    const identityKey = credentialKey('orsus-account-platform', 'identity')
+
+    await credentials.set(cantiluneRef, 'legacy-cantilune-key')
+    await credentials.modifyRecord(identityKey, () => Promise.resolve({
+      kind: 'grant',
+      payload: { version: 1, activeUserId: legacyOwnerId, legacyOwnerId },
+    }))
+
+    // Legacy owner inherits pre-vault top-level refs (including CANTILUNE_API_KEY -> ORSUS_API_KEY).
+    credentials.setPrincipalScope(`account-${legacyOwnerId}`)
+    expect(await credentials.resolve(orsusRef)).toEqual({ value: 'legacy-cantilune-key', source: 'file' })
+    expect(await credentials.describe(orsusRef)).toEqual({ configured: true, source: 'file', writable: true })
+
+    // Secondary user never inherits legacyOwnerId's top-level refs.
+    credentials.setPrincipalScope(`account-${otherUserId}`)
+    expect(await credentials.resolve(orsusRef)).toBeUndefined()
+    expect(await credentials.describe(orsusRef)).toEqual({ configured: false, writable: true })
+
+    // Explicit unset by legacyOwnerId clears the legacy top-level fallback cleanly.
+    credentials.setPrincipalScope(`account-${legacyOwnerId}`)
+    await credentials.unset(orsusRef)
+    expect(await credentials.resolve(orsusRef)).toBeUndefined()
+    expect(await credentials.describe(orsusRef)).toEqual({ configured: false, writable: true })
   })
 })

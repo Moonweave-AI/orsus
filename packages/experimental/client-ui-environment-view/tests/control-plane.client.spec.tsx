@@ -382,9 +382,19 @@ describe('EnvironmentTab unified control plane', () => {
     )
 
     fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))
-    expect(pill.container.querySelector('[data-environment-target-menu]')).not.toBeNull()
+    expect(pill.container.querySelector('[data-environment-target-menu]')).toBeNull()
+    expect(document.body.querySelector('[data-environment-target-menu]')).not.toBeNull()
     fireEvent.click(pill.getByRole('menuitem', { name: en['targetPill.openWorkstation'] }))
     expect(onOpenWorkstation).toHaveBeenCalledOnce()
+
+    // Search filter narrows Cloud / Local / SSH options inside the portaled picker.
+    fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))
+    const searchInput = pill.getByPlaceholderText(en['targetPill.searchPlaceholder'])
+    fireEvent.change(searchInput, { target: { value: 'Auto' } })
+    expect(document.body.querySelector('[data-target-menu-id="container:auto"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-target-menu-id="host"]')).toBeNull()
+    fireEvent.change(searchInput, { target: { value: '' } })
+    fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))
 
     // Re-open menu and open SSH Profile Modal -> Quick-Paste -> Browse -> Save & Connect.
     fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))

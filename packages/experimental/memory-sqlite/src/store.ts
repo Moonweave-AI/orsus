@@ -13,16 +13,18 @@ import {
   conflictPart, defaultScopeForResident, formatActor, isTrustAtLeast, resolveScopeChain, scopeKey,
   type ConsolidationOptions, type ConsolidationRunRecord, type ExtractionId, type MemoryActor,
   type MemoryClientAnalytics, type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
-  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
-  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryGovernanceProposal,
-  type MemoryGovernanceProposalKind, type MemoryGovernanceProposalStatus, type MemoryGovernanceQuery,
-  type MemoryGovernanceResolutionAction, type MemoryKind, type MemoryLifecycleEvent, type MemoryLifecycleOperation,
-  type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryProcedure, type MemoryProcedureItem,
-  type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer, type MemoryWrite, type NotesReceipt,
-  type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RetrievalPprPath, type Trust,
+  type MemoryEntitySummary, type MemoryEntitySummaryQuery, type MemoryEpisode, type MemoryEpisodeItem,
+  type MemoryEpisodeQuery, type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate,
+  type MemoryGovernanceProposal, type MemoryGovernanceProposalKind, type MemoryGovernanceProposalStatus,
+  type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryIngestionWatermark, type MemoryKind,
+  type MemoryLifecycleEvent, type MemoryLifecycleOperation, type MemoryLifecycleQuery, type MemoryListQuery,
+  type MemoryNotes, type MemoryProcedure, type MemoryProcedureItem, type MemoryReconciliationOutcome, type MemoryScope,
+  type MemoryScopeLayer, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
+  type ProcedureQuery, type ProcedureWrite, type RetrievalPprPath, type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { collectUnresolvedContradictions, consolidateEdges, consolidateFacts } from './consolidation.ts'
+import { classifyEntityType } from './extraction.ts'
 import type { LocalSemanticEmbedder } from './local-embedder.ts'
 import { runPersonalizedPageRank, type GraphEntityEdge, type GraphFactEntityLink } from './ppr.ts'
 import { runInTransaction } from './schema.ts'
@@ -82,6 +84,7 @@ export interface Candidate {
   readonly similarity: number
   readonly ppr: number
   readonly entityHit: boolean
+  readonly vector?: Float32Array | undefined
 }
 
 /** Full candidate collection result including PPR graph diagnostics. */
@@ -519,6 +522,13 @@ export class MemoryStore {
       const eKey = entityKey(entity)
       this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, eKey)
       this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, eKey)
+      this.mergeEntitySummaryRow(
+        scope.id,
+        entity.trim(),
+        classifyEntityType(entity, write.statement),
+        write.statement,
+        new Date(createdAt).toISOString(),
+      )
     })
     this.db.prepare('INSERT INTO facts_fts (statement, fact_id) VALUES (?, ?)').run(write.statement, id)
     if (vector !== undefined) {
@@ -1407,7 +1417,7 @@ export class MemoryStore {
     const kindClause = kindsJson === null ? '' : ' AND f.kind IN (SELECT value FROM json_each(?))'
     const kindParams = kindsJson === null ? [] : [kindsJson]
 
-    const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'ppr' | 'entityHit'>>): void => {
+    const merge = (row: Row, signals: Partial<Pick<Candidate, 'rank' | 'similarity' | 'ppr' | 'entityHit' | 'vector'>>): void => {
       const id = String(row['id'])
       const known = found.get(id) ?? {
         fact: toFact(row, plan.recordedBy),
@@ -1439,11 +1449,14 @@ export class MemoryStore {
         WHERE v.model = ? AND v.dimensions = ? AND ${HOLDS_AT_SCOPES}${kindClause}`)
         .all(plan.query.model, plan.query.vector.length, ...holds, ...kindParams)
       const query = plan.query.vector
-      rows.map(row => ({ row, score: similarity(query, decodeVector(row['embedding'] as Uint8Array)) }))
+      rows.map((row) => {
+        const vector = decodeVector(row['embedding'] as Uint8Array)
+        return { row, vector, score: similarity(query, vector) }
+      })
         .filter(({ score }) => score > 0 && score >= plan.minVectorSimilarity)
         .sort((a, b) => b.score - a.score)
         .slice(0, plan.candidateLimit)
-        .forEach(({ row, score }) => { merge(row, { similarity: score }) })
+        .forEach(({ row, vector, score }) => { merge(row, { similarity: score, vector }) })
     }
 
     // HippoRAG-style Multi-Hop Personalized PageRank over active bi-temporal edges.
@@ -2196,5 +2209,136 @@ export class MemoryStore {
         )
       return { runId, merged, decayed, invalidated, promoted, contradictions, summary }
     })
+  }
+
+  /**
+   * Read one persisted ingestion watermark for a workspace data source.
+   * @param sourceKind - source category (`space_page`, `comms_channel`, `work_project`, `work_task`, `objective`, `session`).
+   * @param sourceId - stable source identifier.
+   * @returns stored watermark, or `undefined` when never ingested.
+   */
+  getWatermark(sourceKind: string, sourceId: string): MemoryIngestionWatermark | undefined {
+    const row = this.db.prepare(
+      'SELECT source_kind, source_id, revision, ingested_at FROM memory_ingestion_watermarks WHERE source_kind = ? AND source_id = ?',
+    ).get(sourceKind, sourceId)
+    if (row === undefined) return undefined
+    return {
+      sourceKind: String(row['source_kind']),
+      sourceId: String(row['source_id']),
+      revision: String(row['revision']),
+      ingestedAt: String(row['ingested_at']),
+    }
+  }
+
+  /**
+   * Insert or update one workspace ingestion watermark.
+   * @param sourceKind - source category.
+   * @param sourceId - stable source identifier.
+   * @param revision - latest ingested revision stamp.
+   * @param ingestedAt - ISO timestamp of ingestion.
+   */
+  upsertWatermark(sourceKind: string, sourceId: string, revision: string, ingestedAt: string): void {
+    this.db.prepare(`INSERT INTO memory_ingestion_watermarks (source_kind, source_id, revision, ingested_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT (source_kind, source_id) DO UPDATE SET revision = excluded.revision, ingested_at = excluded.ingested_at`)
+      .run(sourceKind, sourceId, revision, ingestedAt)
+  }
+
+  /**
+   * Count total recorded workspace ingestion watermarks.
+   * @returns number of rows in `memory_ingestion_watermarks`.
+   */
+  countWatermarks(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM memory_ingestion_watermarks').get()
+    return Number(row?.['n'] ?? 0)
+  }
+
+  /**
+   * Incrementally merge a statement or context note into one Zep-style entity narrative summary.
+   * @param scopeId - owning scope identifier (e.g. Space id or `'default'`).
+   * @param entityName - canonical display name of the entity.
+   * @param entityType - semantic type (`person`, `agent`, `project`, `document`, `technology`, `concept`).
+   * @param contextNote - fact statement or narrative snippet describing the entity.
+   * @param updatedAt - ISO timestamp.
+   */
+  upsertEntitySummary(
+    scopeId: string,
+    entityName: string,
+    entityType: string,
+    contextNote: string,
+    updatedAt: string,
+  ): void {
+    runInTransaction(this.db, () => {
+      this.mergeEntitySummaryRow(scopeId, entityName, entityType, contextNote, updatedAt)
+    })
+  }
+
+  private mergeEntitySummaryRow(
+    scopeId: string,
+    entityName: string,
+    entityType: string,
+    contextNote: string,
+    updatedAt: string,
+  ): void {
+    const cleanName = entityName.trim()
+    const cleanNote = contextNote.replace(/\s+/gu, ' ').trim().slice(0, 200)
+    if (cleanName.length < 2 || cleanNote.length === 0) return
+    const existing = this.db.prepare(
+      'SELECT entity_type, summary, mention_count FROM entity_summaries WHERE scope_id = ? AND entity_name = ?',
+    ).get(scopeId, cleanName)
+    if (existing === undefined) {
+      this.db.prepare(`INSERT INTO entity_summaries (scope_id, entity_name, entity_type, summary, mention_count, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?)`)
+        .run(scopeId, cleanName, entityType, cleanNote, updatedAt)
+      return
+    }
+    const priorSummary = String(existing['summary'])
+    const priorType = String(existing['entity_type'])
+    const nextType = priorType === 'concept' && entityType !== 'concept' ? entityType : priorType
+    const nextCount = Number(existing['mention_count'] ?? 1) + 1
+    let nextSummary = priorSummary
+    if (!priorSummary.toLowerCase().includes(cleanNote.toLowerCase().slice(0, 48))) {
+      const pieces = priorSummary.split(' · ').filter(p => p.length > 0)
+      pieces.push(cleanNote)
+      while (pieces.length > 3 || pieces.join(' · ').length > 480) {
+        if (pieces.length <= 1) break
+        pieces.shift()
+      }
+      nextSummary = pieces.join(' · ').slice(0, 480)
+    }
+    this.db.prepare(`UPDATE entity_summaries
+      SET entity_type = ?, summary = ?, mention_count = ?, updated_at = ?
+      WHERE scope_id = ? AND entity_name = ?`)
+      .run(nextType, nextSummary, nextCount, updatedAt, scopeId, cleanName)
+  }
+
+  /**
+   * List incrementally maintained entity narrative summaries across one or more scopes.
+   * @param query - optional scope filter and maximum count (defaults to 100).
+   * @returns entity summaries ordered by mention count descending, then most recently updated.
+   */
+  listEntitySummaries(query?: MemoryEntitySummaryQuery): MemoryEntitySummary[] {
+    const limit = query?.limit ?? 100
+    const scopeIds = new Set<string>(query?.scopeIds ?? [])
+    for (const scope of query?.scopes ?? []) scopeIds.add(scope.id)
+    const idsList = [...scopeIds]
+    const rows = idsList.length === 0
+      ? this.db.prepare(`SELECT scope_id, entity_name, entity_type, summary, mention_count, updated_at
+          FROM entity_summaries
+          ORDER BY mention_count DESC, updated_at DESC, entity_name ASC
+          LIMIT ?`).all(limit)
+      : this.db.prepare(`SELECT scope_id, entity_name, entity_type, summary, mention_count, updated_at
+          FROM entity_summaries
+          WHERE scope_id IN (SELECT value FROM json_each(?))
+          ORDER BY mention_count DESC, updated_at DESC, entity_name ASC
+          LIMIT ?`).all(JSON.stringify(idsList), limit)
+    return rows.map((row): MemoryEntitySummary => ({
+      scopeId: String(row['scope_id']),
+      entityName: String(row['entity_name']),
+      entityType: String(row['entity_type']),
+      summary: String(row['summary']),
+      mentionCount: Number(row['mention_count'] ?? 1),
+      updatedAt: String(row['updated_at']),
+    }))
   }
 }

@@ -26,6 +26,14 @@ const SPACE_SCOPED_CWD_RE = new RegExp(
   'iu',
 )
 
+const LEGACY_DEFAULT_WORKSPACE_CWD_RE = new RegExp(
+  '(?:^|[/\\\\])(?:'
+  + 'Documents[/\\\\](?:cantilune|deepseek-harness|orsus|dsh)[/\\\\]default-workspace'
+  + '|workspaces[/\\\\](?:default|default-workspace)'
+  + ')(?:[/\\\\]|$)',
+  'iu',
+)
+
 /**
  * Check whether a display candidate is a raw internal identifier (UUID,
  * resident/session/account/chat prefix, or `default-workspace`).
@@ -334,12 +342,18 @@ function classifySessionForSpace(
 
   if (cwd !== undefined && cwd.trim() !== '') {
     const cwdSpaceMatch = SPACE_SCOPED_CWD_RE.exec(cwd)
-    if (
-      cwdSpaceMatch?.[1] !== undefined
-      && scope.activeSpaceId !== null
-      && cwdSpaceMatch[1].toLowerCase() !== scope.activeSpaceId.toLowerCase()
-    ) {
+    if (cwdSpaceMatch?.[1] !== undefined && scope.activeSpaceId !== null) {
+      if (cwdSpaceMatch[1].toLowerCase() === scope.activeSpaceId.toLowerCase()) {
+        return 'admitted'
+      }
       return 'foreign'
+    }
+    if (
+      scope.primarySpaceId != null
+      && scope.primarySpaceId === scope.activeSpaceId
+      && LEGACY_DEFAULT_WORKSPACE_CWD_RE.test(cwd)
+    ) {
+      return 'admitted'
     }
   }
 

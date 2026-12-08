@@ -574,6 +574,22 @@ export interface EnvironmentService {
    */
   probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport>
   /**
+   * Read the cached single-flight runtime availability report (default 60s TTL), refreshing asynchronously in the
+   * background when stale so per-session resolution incurs zero blocking probe latency.
+   * @param signal - cancels a cold initial probe when no cached snapshot exists yet.
+   * @param options - optional TTL override (`maxAgeMs`).
+   * @returns latest available {@link RuntimeAvailabilityReport}.
+   */
+  cachedRuntimeAvailability?(
+    signal?: AbortSignal,
+    options?: { readonly maxAgeMs?: number | undefined },
+  ): Promise<RuntimeAvailabilityReport>
+  /**
+   * Synchronously read the last probed runtime availability report without triggering I/O.
+   * @returns cached {@link RuntimeAvailabilityReport}, or `undefined` before the first probe completes.
+   */
+  peekRuntimeAvailability?(): RuntimeAvailabilityReport | undefined
+  /**
    * Canonical Sandbox Manager helper: probe availability, resolve defaults (including persistent `/workspace`
    * volumes and `env-gui` image), provision an environment, optionally start it, and degrade cleanly to Host
    * when `autoFallbackToHost` is enabled and no container runtime is running.

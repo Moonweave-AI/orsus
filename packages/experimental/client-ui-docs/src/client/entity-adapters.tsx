@@ -4,14 +4,19 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/client/entity-adapters
  */
 
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ExternalLink, FileText } from 'lucide-react'
 import {
   EntityEmbedShell,
   EntityHoverFrame,
   EntityRichText,
+  EntitySurfaceContext,
+  MarkdownText,
+  defaultIntelligentMarkdownLabels,
+  lab,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
+import { parseEntityUri, truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type {
   EntityRegistryService,
   EntityRenderProps,
@@ -20,8 +25,13 @@ import type {
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { extractDocAssetId } from './controller.ts'
+import { EmbeddedDocumentViewer } from './EmbeddedDocumentViewer.tsx'
 import type { DocsT } from './locales.ts'
-import type { DbCellValue, DbPropertyEntity, DbRowEntity, DbRowStatus, DocEntity, Person } from './types.ts'
+import { resolveDocCoverPresentation } from './SpaceDocHeader.tsx'
+import { docIcon } from './tree.ts'
+import type { DbCellValue, DbPropertyEntity, DbRowEntity, DbRowStatus, DocEntity, DocumentAssetPreview, Person } from './types.ts'
 import css from './Docs.module.css'
 
 const MAX_EMBED_ROWS = 5
@@ -147,9 +157,26 @@ function rowRiskLabel(t: DocsT, risk: DbRowEntity['risk']): string {
   }
 }
 
+function resolvePerson(people: readonly Person[], id: string | undefined): Person | undefined {
+  if (id === undefined || id.trim() === '') return undefined
+  const trimmed = id.trim()
+  const direct = people.find(person => person.id === trimmed)
+  if (direct !== undefined) return direct
+  if (trimmed.toLowerCase() === 'owner') {
+    return people.find(person => person.self && person.kind === 'human')
+      ?? people.find(person => person.kind === 'human')
+      ?? people[0]
+  }
+  return {
+    id: trimmed,
+    name: trimmed,
+    kind: trimmed.startsWith('agent') ? 'agent' : 'human',
+    self: false,
+  }
+}
+
 function personNameOf(people: readonly Person[], id: string | undefined): string | undefined {
-  if (id === undefined || id === '') return undefined
-  return people.find(person => person.id === id)?.name ?? id
+  return resolvePerson(people, id)?.name
 }
 
 function resolveDbColumns(doc: DocEntity, t: DocsT): readonly MiniColumn[] {
@@ -219,7 +246,7 @@ function buildDocSnapshot(
     ? t('db.rowCount', { count: doc.db?.rows.length ?? 0 })
     : docStatusLabel(t, doc.status)
   const statusTone = doc.kind === 'db' ? undefined : docStatusTone(doc.status)
-  const excerpt = stripMarkdownExcerpt(doc.body)
+  const excerpt = stripMarkdownExcerpt(doc.body) ?? stripMarkdownExcerpt(doc.excerpt)
   return {
     status: 'ready',
     kind: 'doc',
@@ -673,8 +700,352 @@ export interface DocPeekBodyProps extends PeekOwnerProps {
   readonly openFullPage: (id: string) => void
 }
 
+interface HydratedDocCacheEntry {
+  readonly rev: number
+  readonly body: string
+}
+
+const hydratedDocBodies = new Map<string, HydratedDocCacheEntry>()
+const peekAssetUrlCache = new Map<string, string>()
+
+const DIRECTIVE_LINE_RE = /^:::([a-z0-9_]+)(?: (.*))?$/u
+const DOC_ASSET_URI_RE = /^(?:orsus|cantilune|dsh):\/\/(?:workspace\/)?doc_asset\//iu
+const EMBEDDABLE_FILE_EXT_RE = /\.(?:pdf|docx|xlsx|pptx|csv|tsv|md|markdown|json|txt)(?:[?#]|$)/iu
+
+type PeekSegment =
+  | { readonly kind: 'markdown'; readonly text: string }
+  | { readonly kind: 'directive'; readonly type: string; readonly payload: Record<string, JsonValue> }
+
+function parseDirectivePayload(raw: string | undefined): Record<string, JsonValue> {
+  if (raw === undefined || raw.trim() === '') return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, JsonValue>
+    }
+  } catch (_jsonErr: unknown) {
+    // Non-JSON directive payloads fall back to plain text field.
+  }
+  return { text: raw }
+}
+
+function splitPeekSegments(body: string): readonly PeekSegment[] {
+  const lines = body.replaceAll('\r\n', '\n').split('\n')
+  const segments: PeekSegment[] = []
+  let mdBuffer: string[] = []
+  let inFence = false
+
+  const flushMd = (): void => {
+    if (mdBuffer.length === 0) return
+    const text = mdBuffer.join('\n')
+    mdBuffer = []
+    if (text.trim() !== '') segments.push({ kind: 'markdown', text })
+  }
+
+  for (const line of lines) {
+    if (/^\s*(?:```|~~~)/u.test(line)) {
+      inFence = !inFence
+      mdBuffer.push(line)
+      continue
+    }
+    if (!inFence) {
+      const match = DIRECTIVE_LINE_RE.exec(line.trim())
+      if (match?.[1] !== undefined) {
+        flushMd()
+        segments.push({
+          kind: 'directive',
+          type: match[1],
+          payload: parseDirectivePayload(match[2]),
+        })
+        continue
+      }
+    }
+    mdBuffer.push(line)
+  }
+  flushMd()
+  return segments
+}
+
+function readStringField(payload: Record<string, JsonValue>, key: string): string {
+  const value = payload[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function asJsonRecord(value: JsonValue | undefined): Record<string, JsonValue> | null {
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  return value
+}
+
+function useResolvedAssetUrl(store: WorkspaceStore, url: string): string {
+  const isAsset = DOC_ASSET_URI_RE.test(url)
+  const assetId = isAsset ? extractDocAssetId(url) : ''
+  const [resolved, setResolved] = useState<string>(() => {
+    if (!isAsset) return url
+    return peekAssetUrlCache.get(assetId) ?? ''
+  })
+
+  useEffect(() => {
+    if (!isAsset) {
+      setResolved(url)
+      return
+    }
+    if (assetId === '') {
+      setResolved('')
+      return
+    }
+    const cached = peekAssetUrlCache.get(assetId)
+    if (cached !== undefined) {
+      setResolved(cached)
+      return
+    }
+    if (typeof store.act !== 'function') return
+    let cancelled = false
+    void store.act('getDocAsset', { id: assetId, includeData: true }).then((outcome) => {
+      if (cancelled || !outcome.ok) return
+      const rec = asJsonRecord(outcome.value)
+      if (rec === null) return
+      const mediaType = typeof rec['mediaType'] === 'string' ? rec['mediaType'] : 'application/octet-stream'
+      const dataBase64 = typeof rec['dataBase64'] === 'string' ? rec['dataBase64'] : undefined
+      const dataUrl = typeof rec['dataUrl'] === 'string'
+        ? rec['dataUrl']
+        : dataBase64 !== undefined
+          ? `data:${mediaType};base64,${dataBase64}`
+          : ''
+      if (dataUrl !== '') {
+        peekAssetUrlCache.set(assetId, dataUrl)
+        setResolved(dataUrl)
+      }
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [assetId, isAsset, store, url])
+
+  return resolved
+}
+
+function PeekImageBlock({ store, payload, t }: {
+  readonly store: WorkspaceStore
+  readonly payload: Record<string, JsonValue>
+  readonly t: DocsT
+}): ReactNode {
+  const url = readStringField(payload, 'url')
+  const caption = readStringField(payload, 'caption')
+  const resolvedUrl = useResolvedAssetUrl(store, url)
+  const [failed, setFailed] = useState(false)
+  if (url === '') return null
+  return (
+    <figure className={css.entityPeekFigure}>
+      {failed || resolvedUrl === '' ? (
+        <span className={css.entityMuted}>{failed ? t('peek.imageError') : t('loading')}</span>
+      ) : (
+        <img
+          src={resolvedUrl}
+          alt={caption || t('block.image.alt')}
+          className={css.entityPeekImg}
+          onError={() => { setFailed(true) }}
+        />
+      )}
+      {caption !== '' && <figcaption className={css.entityPeekCaption}>{caption}</figcaption>}
+    </figure>
+  )
+}
+
+function parsePreviewValue(raw: JsonValue | undefined): DocumentAssetPreview | null {
+  const rec = asJsonRecord(raw)
+  if (rec === null || typeof rec['format'] !== 'string') return null
+  const valid = new Set(['docx', 'xlsx', 'pptx', 'csv', 'markdown', 'json', 'text', 'unsupported'])
+  if (!valid.has(rec['format'])) return null
+  const sheets = Array.isArray(rec['sheets'])
+    ? rec['sheets'].flatMap((entry) => {
+      const sheet = asJsonRecord(entry)
+      if (sheet === null || typeof sheet['name'] !== 'string' || !Array.isArray(sheet['rows'])) return []
+      const rows = sheet['rows']
+        .filter((row): row is JsonValue[] => Array.isArray(row))
+        .map(row => row.map((cell) => {
+          if (typeof cell === 'string') return cell
+          if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell)
+          if (cell === null) return ''
+          return JSON.stringify(cell)
+        }))
+      return [{ name: sheet['name'], rows }]
+    })
+    : undefined
+  const slides = Array.isArray(rec['slides'])
+    ? rec['slides'].flatMap((entry) => {
+      const slide = asJsonRecord(entry)
+      if (slide === null || typeof slide['index'] !== 'number' || !Array.isArray(slide['lines'])) return []
+      return [{ index: slide['index'], lines: slide['lines'].filter((line): line is string => typeof line === 'string') }]
+    })
+    : undefined
+  return {
+    format: rec['format'] as DocumentAssetPreview['format'],
+    ...(typeof rec['html'] === 'string' ? { html: rec['html'] } : {}),
+    ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
+    ...(sheets !== undefined && sheets.length > 0 ? { sheets } : {}),
+    ...(slides !== undefined && slides.length > 0 ? { slides } : {}),
+    ...(rec['truncated'] === true ? { truncated: true } : {}),
+  }
+}
+
+function PeekFileBlock({ store, payload, t }: {
+  readonly store: WorkspaceStore
+  readonly payload: Record<string, JsonValue>
+  readonly t: DocsT
+}): ReactNode {
+  const entitySurface = useContext(EntitySurfaceContext)
+  const url = readStringField(payload, 'url')
+  const name = readStringField(payload, 'name') || url
+  const mime = readStringField(payload, 'mime') || undefined
+  const resolvedUrl = useResolvedAssetUrl(store, url)
+
+  const previewCommands = useMemo(() => ({
+    previewDocAsset: async (idOrUri: string): Promise<DocumentAssetPreview | null> => {
+      if (typeof store.act !== 'function') return null
+      const assetId = extractDocAssetId(idOrUri)
+      if (assetId === '') return null
+      const outcome = await store.act('previewDocAsset', { id: assetId })
+      return outcome.ok ? parsePreviewValue(outcome.value) : null
+    },
+  }), [store])
+
+  if (url === '') return null
+  const parsedRef = parseEntityUri(url)
+  const workspaceFileId = parsedRef?.kind === 'file'
+    ? parsedRef.id
+    : url.startsWith('dsh-file:')
+      ? url.slice('dsh-file:'.length)
+      : undefined
+  if (workspaceFileId !== undefined && workspaceFileId !== '') {
+    return (
+      <button
+        type="button"
+        className={css.entityPeekFileChip}
+        onClick={() => { entitySurface?.open?.({ kind: 'file', id: workspaceFileId, label: name }, 'peek') }}
+      >
+        <FileText size={14} aria-hidden="true" />
+        <span>{name}</span>
+      </button>
+    )
+  }
+
+  const canEmbed = DOC_ASSET_URI_RE.test(url)
+    || url.startsWith('data:')
+    || EMBEDDABLE_FILE_EXT_RE.test(name)
+    || EMBEDDABLE_FILE_EXT_RE.test(url)
+    || (mime !== undefined && (mime.includes('pdf') || mime.includes('officedocument') || mime.startsWith('text/')))
+
+  if (canEmbed) {
+    return (
+      <EmbeddedDocumentViewer
+        url={url}
+        resolvedUrl={resolvedUrl}
+        name={name}
+        {...(mime === undefined ? {} : { mime })}
+        height={320}
+        commands={previewCommands}
+        t={t}
+      />
+    )
+  }
+
+  return (
+    <a href={resolvedUrl || url} target="_blank" rel="noreferrer noopener" className={css.entityPeekBookmark}>
+      <span>{name}</span>
+    </a>
+  )
+}
+
+function DocPeekRichBody({ body, store, t }: {
+  readonly body: string
+  readonly store: WorkspaceStore
+  readonly t: DocsT
+}): ReactNode {
+  const segments = useMemo(() => splitPeekSegments(body), [body])
+  if (segments.length === 0) {
+    return <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>
+  }
+  return (
+    <div className={css.entityPeekContent}>
+      {segments.map((segment, index) => {
+        if (segment.kind === 'markdown') {
+          return (
+            <MarkdownText
+              key={`md-${index}`}
+              text={segment.text}
+              labels={defaultIntelligentMarkdownLabels}
+              variant="compact"
+            />
+          )
+        }
+        switch (segment.type) {
+          case 'image':
+            return <PeekImageBlock key={`img-${index}`} store={store} payload={segment.payload} t={t} />
+          case 'file':
+            return <PeekFileBlock key={`file-${index}`} store={store} payload={segment.payload} t={t} />
+          case 'bookmark': {
+            const url = readStringField(segment.payload, 'url')
+            const title = readStringField(segment.payload, 'title') || url
+            const desc = readStringField(segment.payload, 'description')
+            if (url === '') return null
+            return (
+              <a key={`bm-${index}`} href={url} target="_blank" rel="noreferrer noopener" className={css.entityPeekBookmark}>
+                <strong>{title}</strong>
+                {desc !== '' && <span className={css.entityPeekCaption}>{desc}</span>}
+              </a>
+            )
+          }
+          case 'toggle_h1':
+          case 'toggle_h2':
+          case 'toggle_h3': {
+            const heading = readStringField(segment.payload, 'title') || readStringField(segment.payload, 'text')
+            const inner = readStringField(segment.payload, 'body')
+            return (
+              <details key={`tog-${index}`} className={css.entityPeekToggle} open>
+                <summary>{heading}</summary>
+                {inner !== '' && (
+                  <MarkdownText text={inner} labels={defaultIntelligentMarkdownLabels} variant="compact" />
+                )}
+              </details>
+            )
+          }
+          case 'callout': {
+            const text = readStringField(segment.payload, 'text')
+            const tone = readStringField(segment.payload, 'tone') || 'note'
+            if (text === '') return null
+            return (
+              <div key={`call-${index}`} className={css.nbCallout} data-callout-tone={tone}>
+                <div className={css.nbCalloutContent}>
+                  <MarkdownText text={text} labels={defaultIntelligentMarkdownLabels} variant="compact" />
+                </div>
+              </div>
+            )
+          }
+          case 'video': {
+            const url = readStringField(segment.payload, 'url')
+            if (url === '') return null
+            return <video key={`vid-${index}`} src={url} controls className={css.entityPeekImg} />
+          }
+          case 'audio': {
+            const url = readStringField(segment.payload, 'url')
+            if (url === '') return null
+            return <audio key={`aud-${index}`} src={url} controls />
+          }
+          default: {
+            const text = readStringField(segment.payload, 'text') || readStringField(segment.payload, 'title')
+            return text === '' ? null : (
+              <MarkdownText key={`dir-${index}`} text={text} labels={defaultIntelligentMarkdownLabels} variant="compact" />
+            )
+          }
+        }
+      })}
+    </div>
+  )
+}
+
 /**
- * Lightweight SidePeek body previewing a Space doc or database from `ctx.workspaceStore`.
+ * Rich SidePeek body previewing a Space doc or database from `ctx.workspaceStore`.
+ * Hydrates the full Markdown body via `store.read('doc', id)` when the list projection omits it,
+ * resolves the `'owner'` ledger sentinel to the real Space owner with avatar, and renders full
+ * rich Markdown plus Notion media/file blocks.
  * @param props - peek id, store, people source, translator, and full-page opener.
  * @returns live doc preview content for the `shell.peek` slot.
  */
@@ -688,30 +1059,111 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
     () => peopleSource.getSnapshot(),
   )
   const doc = docsView.byId.get(id) ?? docsView.items.find(item => String(item.id) === String(id))
+  const cachedEntry = doc !== undefined ? hydratedDocBodies.get(doc.id) : undefined
+  const cachedMatch = cachedEntry !== undefined && doc !== undefined && cachedEntry.rev === doc.rev
+    ? cachedEntry.body
+    : undefined
+
+  const [hydrated, setHydrated] = useState<{ readonly id: string; readonly rev: number; readonly body: string } | null>(null)
+  const [loadingBody, setLoadingBody] = useState<boolean>(false)
+
+  useEffect(() => {
+    if (doc === undefined || doc.kind === 'db') {
+      setLoadingBody(false)
+      return
+    }
+    if (doc.body !== undefined && doc.body.trim() !== '') {
+      hydratedDocBodies.set(doc.id, { rev: doc.rev, body: doc.body })
+      setHydrated({ id: doc.id, rev: doc.rev, body: doc.body })
+      setLoadingBody(false)
+      return
+    }
+    const existing = hydratedDocBodies.get(doc.id)
+    if (existing !== undefined && existing.rev >= doc.rev && existing.body.trim() !== '') {
+      setHydrated({ id: doc.id, rev: existing.rev, body: existing.body })
+      setLoadingBody(false)
+      return
+    }
+    if (typeof store.read !== 'function') {
+      setLoadingBody(false)
+      return
+    }
+    let cancelled = false
+    setLoadingBody(true)
+    void store.read('doc', doc.id).then((fetched) => {
+      if (cancelled) return
+      if (fetched.ok && fetched.value !== null) {
+        const nextBody = fetched.value.body ?? ''
+        const nextRev = fetched.value.rev
+        hydratedDocBodies.set(doc.id, { rev: nextRev, body: nextBody })
+        setHydrated({ id: doc.id, rev: nextRev, body: nextBody })
+      }
+    }).catch(() => undefined).finally(() => {
+      if (!cancelled) setLoadingBody(false)
+    })
+    return () => { cancelled = true }
+  }, [doc, store])
+
   if (doc === undefined) {
     return <div className={css.entityPeekBody}><span className={css.entityMuted}>{t('reason.doc.not-found')}</span></div>
   }
   const title = doc.title.trim() || t('title.untitled')
-  const owner = personNameOf(people, doc.owner ?? doc.by)
+  const ownerPerson = resolvePerson(people, doc.owner ?? doc.by)
   const statusLabel = docStatusLabel(t, doc.status)
-  const excerpt = stripMarkdownExcerpt(doc.body)
+  const coverPresentation = resolveDocCoverPresentation(doc.cover)
+  const inlineBody = doc.body !== undefined && doc.body.trim() !== '' ? doc.body : undefined
+  const resolvedBody = inlineBody
+    ?? (hydrated !== null && hydrated.id === doc.id && hydrated.rev >= doc.rev ? hydrated.body : undefined)
+    ?? cachedMatch
+  const fallbackExcerpt = doc.excerpt !== undefined && doc.excerpt.trim() !== '' ? doc.excerpt.trim() : undefined
+  const displayBody = resolvedBody !== undefined && resolvedBody.trim() !== '' ? resolvedBody : fallbackExcerpt
+
   return (
-    <div className={css.entityPeekBody}>
-      <h2 className={css.entityPeekTitle}>{title}</h2>
+    <div className={css.entityPeekBody} data-doc-peek={doc.id}>
+      {coverPresentation !== null && (
+        <div
+          className={css.cover}
+          data-preset={coverPresentation.preset}
+          style={{ ...coverPresentation.style, height: 96, borderRadius: 'var(--dsw-radius-8)', marginBottom: 8 }}
+        />
+      )}
+      <div className={css.entityPeekHeader}>
+        <h2 className={css.entityPeekTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {doc.icon !== undefined && <span aria-hidden="true">{docIcon(doc, 22)}</span>}
+          <span>{title}</span>
+        </h2>
+        <button
+          type="button"
+          className={css.entityPeekOpenBtn}
+          onClick={() => { openFullPage(doc.id) }}
+        >
+          <ExternalLink size={13} aria-hidden="true" />
+          <span>{t('peek.openInSpace')}</span>
+        </button>
+      </div>
       <div className={css.entityPeekMeta}>
         {statusLabel !== undefined && <span className={css.entityColPill}>{statusLabel}</span>}
-        {owner !== undefined && <span>{owner}</span>}
+        {ownerPerson !== undefined && (
+          <span className={css.entityPeekOwner}>
+            <lab.PersonAvatar
+              id={ownerPerson.id}
+              name={ownerPerson.name}
+              kind={ownerPerson.kind}
+              avatar={ownerPerson.avatar}
+              size={18}
+            />
+            <span>{ownerPerson.name}</span>
+          </span>
+        )}
         {doc.kind === 'db' && <span>{t('db.rowCount', { count: doc.db?.rows.length ?? 0 })}</span>}
       </div>
       {doc.kind === 'db'
         ? renderDbEmbed({ ref: { kind: 'db', id: doc.id }, snapshot: buildDbSnapshot(doc, t), open: () => { openFullPage(doc.id) } }, people, t, (targetId) => { openFullPage(targetId) })
-        : (
-          <div className={css.entityPeekContent}>
-            {excerpt !== undefined
-              ? <EntityRichText text={excerpt} />
-              : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
-          </div>
-        )}
+        : displayBody !== undefined && displayBody.trim() !== ''
+          ? <DocPeekRichBody body={displayBody} store={store} t={t} />
+          : loadingBody
+            ? <lab.SkeletonRows n={5} label={t('peek.loading')} />
+            : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
     </div>
   )
 }

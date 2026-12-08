@@ -249,6 +249,96 @@ describe('sessions.list cold merge', () => {
     expect(inspect).not.toHaveBeenCalledWith(sid('resident-550e8400-e29b-41d4-a716-446655440000'), expect.anything())
   })
 
+  it('caches cold session summaries by artifact fingerprint (revision + sizeBytes) with zero repeated open/decompression and classifies non-empty resident-* logs (>600B) as non-blank', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SessionStore)
+      const regularMeta = header('cold-regular', 100, { cwd: '/Users/me/Documents/cantilune/default-workspace' })
+      const bigResidentMeta = header('resident-big-1', 200, { cwd: '/repo/.worktrees/other/home/workspaces/216658e0-c827-4e30-9127-1fb19eb4bc84' })
+      const emptyResidentMeta = header('resident-empty-1', 250, { cwd: '/home/workspaces/default' })
+      const metas = [regularMeta, bigResidentMeta, emptyResidentMeta]
+
+      let regularRev = 'rev-1'
+      let regularSize = 1200
+      let regularEvents = conversationEvents()
+      const stat = vi.fn(async (id: SessionId) => {
+        if (id === regularMeta.id) {
+          return {
+            header: regularMeta,
+            revision: SessionPersistenceRevision(regularRev),
+            sizeBytes: regularSize,
+          }
+        }
+        if (id === bigResidentMeta.id) {
+          return {
+            header: bigResidentMeta,
+            revision: SessionPersistenceRevision('res-big-1'),
+            sizeBytes: 1400,
+          }
+        }
+        if (id === emptyResidentMeta.id) {
+          return {
+            header: emptyResidentMeta,
+            revision: SessionPersistenceRevision('res-empty-1'),
+            sizeBytes: 320,
+          }
+        }
+        return undefined
+      })
+      const inspect = vi.fn(async (id: SessionId) => ({
+        meta: metas.find(meta => meta.id === id)!,
+        events: id === regularMeta.id ? regularEvents : [],
+      }))
+      providePersistence(ctx, {
+        list: () => Promise.resolve(metas),
+        stat,
+        inspect,
+      })
+      const remote = createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+
+      // First list inspects regularMeta once, never opens either resident-* log.
+      const first = await remote.list(request({}))
+      expect(first.ok).toBe(true)
+      if (!first.ok) throw new Error('unreachable')
+      const firstById = Object.fromEntries(first.value.items.map(item => [item.sessionId, item]))
+      expect(firstById['cold-regular']).toMatchObject({ blank: false, updatedAt: 1200 })
+      expect(firstById['resident-big-1']).toMatchObject({ blank: false, updatedAt: 200 })
+      expect(firstById['resident-empty-1']).toMatchObject({ blank: true, updatedAt: 250 })
+      expect(inspect).toHaveBeenCalledTimes(1)
+      expect(inspect).toHaveBeenCalledWith(regularMeta.id, expect.anything())
+
+      // Second list on unchanged files hits the in-memory cache with ZERO open/decompression calls.
+      const second = await remote.list(request({}))
+      expect(second.ok).toBe(true)
+      if (!second.ok) throw new Error('unreachable')
+      expect(inspect).toHaveBeenCalledTimes(1)
+      const secondById = Object.fromEntries(second.value.items.map(item => [item.sessionId, item]))
+      expect(secondById['cold-regular']).toMatchObject({ blank: false, updatedAt: 1200 })
+      expect(secondById['resident-big-1']).toMatchObject({ blank: false })
+      expect(secondById['resident-empty-1']).toMatchObject({ blank: true })
+
+      // When artifact revision/size changes, the cache invalidates and re-inspects once.
+      regularRev = 'rev-2'
+      regularSize = 2400
+      regularEvents = [
+        { type: 'turn/start', seq: SessionSeq(0), time: 800, data: { turn: 1 } },
+        {
+          type: 'user/message', seq: SessionSeq(1), time: 5500,
+          data: createUserMessage({ content: [{ type: 'text', text: 'updated' }], source: { kind: 'user' } }),
+          surfaceOp: 'append',
+        },
+      ] as SessionEvent[]
+      const third = await remote.list(request({}))
+      expect(third.ok).toBe(true)
+      if (!third.ok) throw new Error('unreachable')
+      expect(inspect).toHaveBeenCalledTimes(2)
+      const thirdById = Object.fromEntries(third.value.items.map(item => [item.sessionId, item]))
+      expect(thirdById['cold-regular']).toMatchObject({ blank: false, updatedAt: 5500 })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
 })
 
 describe('attached updatedAt tracks human prompts', () => {
@@ -700,7 +790,7 @@ describe('subagent ownership fence', () => {
       model: 'm',
     }))
     expect(selection.ok).toBe(false)
-    if (!selection.ok) expect(selection.error.code).toBe('session/agent-busy')
+    if (!selection.ok) expect(selection.error.code).toBe('session/model-unavailable')
 
     const create = await remote.create(request({ sessionId: originChild.id, cwd: '/proj' }))
     expect(create.ok).toBe(false)

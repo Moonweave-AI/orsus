@@ -30,8 +30,8 @@ export interface EmbeddedDocumentViewerProps {
   readonly height?: number
   /** Stored container width percentage (40..100). */
   readonly widthPct?: number
-  /** Docs controller for Host-side Office/CSV/text preview extraction. */
-  readonly commands: DocsController
+  /** Docs controller (or minimal asset preview bridge) for Host-side Office/CSV/text preview extraction. */
+  readonly commands?: Pick<DocsController, 'previewDocAsset'> | undefined
   /** Bound translator. */
   readonly t: DocsT
   /** Optional hover toolbar actions rendered in the top-right floating pill. */
@@ -160,7 +160,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
       return
     }
     const isAssetUri = /^(?:orsus|cantilune|dsh):\/\/(?:workspace\/)?doc_asset\//i.test(url)
-    if (!isAssetUri || typeof commands.previewDocAsset !== 'function') return
+    if (!isAssetUri || typeof commands?.previewDocAsset !== 'function') return
     let cancelled = false
     setLoading(true)
     void commands.previewDocAsset(url).then((result) => {

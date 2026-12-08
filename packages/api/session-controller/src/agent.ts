@@ -16,6 +16,7 @@ import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
 import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import type {} from '@moonweaveai/orsus-typert-registry'
+import { resolveEffectiveDefaultModel } from './catalog.ts'
 import type { ModelSelection } from './types.ts'
 
 /** Cold Session identity absent from persistence. */
@@ -205,10 +206,14 @@ export class ApiSessionAgentController {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly claims = new Map<SessionId, Promise<void>>()
   private readonly selections = new WeakMap<Agent, InstalledSelection>()
+  private readonly initialDefaultFallbacks = new Map<SessionId, AgentModelSelection>()
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
 
   /** @param ctx - Host context carrying Agent, model, persistence, and Typert services. */
   constructor(private readonly ctx: Context) {
+    ctx.on('session/disposed', (session) => {
+      this.initialDefaultFallbacks.delete(session.id)
+    })
     ctx.typert.lookups.configure('agent', async (sessionId: SessionId) => {
       const found = await this.resolveAgent(sessionId)
       if ('error' in found) throw found.error
@@ -363,6 +368,8 @@ export class ApiSessionAgentController {
           : { reasoningEffort: logged.reasoningEffort }),
       }
     }
+    const fallbackDefault = (): AgentModelSelection =>
+      this.initialDefaultFallbacks.get(agent.id) ?? defaultModel.currentSelection()
     const ref: ModelSelectionRef = {
       get current(): AgentModelSelection | undefined {
         if (picked !== undefined) return picked
@@ -376,11 +383,12 @@ export class ApiSessionAgentController {
         return undefined
       },
       get fallback(): AgentModelSelection {
-        return loggedSelection() ?? defaultModel.currentSelection()
+        return loggedSelection() ?? fallbackDefault()
       },
       assembled: undefined,
     }
     const ctx = this.ctx
+    const initialDefaultFallbacks = this.initialDefaultFallbacks
     const selection: InstalledSelection = {
       get current(): AgentModelSelection {
         if (deferred !== undefined) return deferred
@@ -391,13 +399,15 @@ export class ApiSessionAgentController {
           const bound = currentModelSelection(agent.ctx)
           if (bound !== undefined) return bound
         }
-        return defaultModel.currentSelection()
+        return fallbackDefault()
       },
       set current(next: AgentModelSelection) {
         picked = next
         deferred = undefined
+        initialDefaultFallbacks.delete(agent.id)
       },
       select(next: AgentModelSelection, defer: boolean): void {
+        initialDefaultFallbacks.delete(agent.id)
         if (defer) {
           deferred = next
         } else {
@@ -740,9 +750,14 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
+    const configured = this.ctx.agentDefaultModel.currentSelection()
+    const effective = await resolveEffectiveDefaultModel(this.ctx, configured)
+    if (effective.provider !== configured.provider || effective.model !== configured.model) {
+      this.initialDefaultFallbacks.set(sessionId, agentModelSelection(effective))
+    }
     return owner.agents.create({
       sessionId,
-      agentOptions: this.agentOptions(),
+      agentOptions: { provider: effective.provider, model: effective.model },
       meta: {
         cwd,
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),

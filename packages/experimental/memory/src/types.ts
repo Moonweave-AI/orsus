@@ -716,6 +716,53 @@ export interface MemoryCommunity {
   readonly activeEdgeCount: number
 }
 
+/** Incrementally maintained Zep-style narrative summary for a known entity in one scope. */
+export interface MemoryEntitySummary {
+  readonly scopeId: string
+  readonly entityName: string
+  readonly entityType: string
+  readonly summary: string
+  readonly mentionCount: number
+  readonly updatedAt: string
+}
+
+/** Filter parameters for listing synthesized entity narrative summaries. */
+export interface MemoryEntitySummaryQuery {
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly scopeIds?: readonly string[] | undefined
+  readonly limit?: number | undefined
+}
+
+/** Persisted ingestion watermark tracking the latest processed revision of an external workspace source. */
+export interface MemoryIngestionWatermark {
+  readonly sourceKind: string
+  readonly sourceId: string
+  readonly revision: string
+  readonly ingestedAt: string
+}
+
+/** Options controlling automatic multi-source workspace memory backfill. */
+export interface MemoryBackfillOptions {
+  /** Re-ingest sources even when their watermark revision has not changed. */
+  readonly force?: boolean | undefined
+  /** Primary Space identifier to associate with workspace records lacking an explicit Space id. */
+  readonly spaceId?: string | undefined
+  /** Authenticated human principal id used for global preferences and personal sessions. */
+  readonly principalId?: string | undefined
+  /** Maximum records processed per source category in one pass. */
+  readonly maxItemsPerSource?: number | undefined
+}
+
+/** Summary metrics returned after one automatic multi-source workspace backfill pass. */
+export interface MemoryBackfillResult {
+  readonly processedSources: number
+  readonly ingestedFacts: number
+  readonly ingestedEdges: number
+  readonly ingestedEpisodes: number
+  readonly updatedEntities: number
+  readonly skippedWatermarks: number
+}
+
 /** Receipt describing what automatic post-turn extraction wrote. */
 export interface TurnExtractionResult {
   readonly factIds: readonly FactId[]

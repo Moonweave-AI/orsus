@@ -1,7 +1,7 @@
 /** Source-checkout preparation and installed native executable resolution. */
 import { constants } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { access, mkdir, readFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import type { SubprocessOutcome, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
@@ -100,18 +100,60 @@ async function compileNative(spec: NativeBuildSpec, signal: AbortSignal, executa
   }
   signal.throwIfAborted()
   if (!previous?.equals(built)) await writeFileAtomic(executable, built, { mode: 0o755 })
-  const digest = createHash('sha256').update(built).digest('hex')
-  const runtime = join(nativeRoot, '.build', 'prepared', spec.architecture, digest, 'dsh-cua-native')
+  return retainPreparedExecutable(nativeRoot, spec.architecture, built, signal)
+}
+
+async function retainPreparedExecutable(
+  nativeRoot: string,
+  architecture: NativeArchitecture,
+  bytes: Buffer,
+  signal: AbortSignal,
+): Promise<string> {
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  const runtime = join(nativeRoot, '.build', 'prepared', architecture, digest, 'dsh-cua-native')
   await mkdir(dirname(runtime), { recursive: true })
   let retained: Buffer | undefined
   try { retained = await readFile(runtime) } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  if (retained && !retained.equals(built)) throw new Error('Computer Use retained executable does not match its content digest')
+  if (retained && !retained.equals(bytes)) throw new Error('Computer Use retained executable does not match its content digest')
   signal.throwIfAborted()
-  if (!retained) await writeFileAtomic(runtime, built, { mode: 0o755 })
+  if (!retained) await writeFileAtomic(runtime, bytes, { mode: 0o755 })
   await access(runtime, constants.X_OK)
   return runtime
+}
+
+async function latestMtimeMs(target: string): Promise<number> {
+  const info = await stat(target)
+  if (!info.isDirectory()) return info.mtimeMs
+  const entries = await readdir(target)
+  let newest = info.mtimeMs
+  for (const entry of entries) {
+    const child = await latestMtimeMs(join(target, entry))
+    if (child > newest) newest = child
+  }
+  return newest
+}
+
+async function tryFreshSourceExecutable(spec: NativeBuildSpec): Promise<string | undefined> {
+  const executable = nativeExecutablePath(spec.packageRoot, spec.architecture)
+  const nativeRoot = join(spec.packageRoot, 'native')
+  try {
+    await access(executable, constants.X_OK)
+    const [binaryInfo, manifestMtime, sourcesMtime] = await Promise.all([
+      stat(executable),
+      latestMtimeMs(join(nativeRoot, 'Package.swift')),
+      latestMtimeMs(join(nativeRoot, 'Sources')),
+    ])
+    if (binaryInfo.mtimeMs < Math.max(manifestMtime, sourcesMtime)) return undefined
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'EACCES') return undefined
+    throw error
+  }
+  spec.signal.throwIfAborted()
+  const bytes = await readFile(executable)
+  return retainPreparedExecutable(nativeRoot, spec.architecture, bytes, spec.signal)
 }
 
 /**
@@ -120,7 +162,11 @@ async function compileNative(spec: NativeBuildSpec, signal: AbortSignal, executa
  * @returns Ready native executable without requiring a compiler for an installed package.
  */
 export async function prepareNativeExecutable(spec: NativeBuildSpec): Promise<string> {
-  if (await isSourcePackage(spec.packageRoot)) return buildNativeExecutable(spec)
+  if (await isSourcePackage(spec.packageRoot)) {
+    const fresh = await tryFreshSourceExecutable(spec)
+    if (fresh !== undefined) return fresh
+    return buildNativeExecutable(spec)
+  }
   const executable = nativeExecutablePath(spec.packageRoot, spec.architecture)
   try {
     await access(executable, constants.X_OK)

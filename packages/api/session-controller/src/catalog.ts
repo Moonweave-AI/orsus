@@ -7,9 +7,87 @@ import type { LlmModelInfo } from '@moonweaveai/orsus-llm'
 import type { Context } from '@moonweaveai/cordis'
 import type {
   ModelCatalog,
+  ModelProviderGroup,
   ModelReasoning,
   ModelSelection,
 } from './types.ts'
+
+/** Static official default providers that automatically fall back to the first authenticated configured model when unavailable. */
+const STATIC_OFFICIAL_DEFAULT_PROVIDERS = new Set([
+  'orsus-official',
+  'orsus-account',
+  'cantilune-official',
+  'dsh-official',
+])
+
+function isSelectionInGroups(
+  selection: ModelSelection,
+  groups: readonly ModelProviderGroup[],
+): boolean {
+  return groups.some(group => group.id === selection.provider
+    && group.models.some(model => model.id === selection.model))
+}
+
+/**
+ * Resolve the effective default model selection against available catalog groups.
+ * When the static configured official default provider (such as `orsus-official`) is
+ * unavailable or unauthenticated while at least one authenticated model is configured,
+ * falls back to the first authenticated model so new sessions open ready to send.
+ * @param defaultSelection - configured deployment default selection.
+ * @param groups - currently routable non-empty provider groups.
+ * @returns the configured default when routable or user-specified, otherwise the first authenticated model.
+ */
+export function resolveCatalogDefaultSelection(
+  defaultSelection: ModelSelection,
+  groups: readonly ModelProviderGroup[],
+): ModelSelection {
+  if (isSelectionInGroups(defaultSelection, groups)) {
+    return { ...defaultSelection }
+  }
+  if (!STATIC_OFFICIAL_DEFAULT_PROVIDERS.has(defaultSelection.provider)) {
+    return { ...defaultSelection }
+  }
+  const fallbackGroup = groups.find(group => !STATIC_OFFICIAL_DEFAULT_PROVIDERS.has(group.id) && group.models.length > 0)
+    ?? groups.find(group => group.models.length > 0)
+  const fallbackModel = fallbackGroup?.models[0]
+  if (fallbackGroup === undefined || fallbackModel === undefined) {
+    return { ...defaultSelection }
+  }
+  return {
+    provider: fallbackGroup.id,
+    model: fallbackModel.id,
+    ...(fallbackModel.reasoning?.defaultEffort === undefined
+      ? {}
+      : { reasoningEffort: fallbackModel.reasoning.defaultEffort }),
+  }
+}
+
+/**
+ * Resolve the effective default model for a fresh blank Session.
+ * Avoids catalog enumeration when the configured default is user-specified or already routable;
+ * when a static official default provider is unavailable while authenticated providers exist,
+ * returns the first authenticated configured model.
+ * @param ctx - Host context carrying the live LLM registry and default model service.
+ * @param defaultSelection - deployment default selection; defaults to `ctx.agentDefaultModel.currentSelection()`.
+ * @returns effective model selection for a blank Session.
+ */
+export async function resolveEffectiveDefaultModel(
+  ctx: Context,
+  defaultSelection: ModelSelection = ctx.agentDefaultModel.currentSelection(),
+): Promise<ModelSelection> {
+  if (!STATIC_OFFICIAL_DEFAULT_PROVIDERS.has(defaultSelection.provider)) {
+    return { ...defaultSelection }
+  }
+  try {
+    if (await modelAvailable(ctx, defaultSelection)) {
+      return { ...defaultSelection }
+    }
+  } catch (_error) {
+    // Unavailable or unauthenticated official provider falls through to catalog fallback.
+  }
+  const catalog = await buildModelCatalog(ctx, defaultSelection)
+  return catalog.default
+}
 
 /**
  * Build the browser model catalog without requiring a Session.
@@ -64,7 +142,7 @@ export async function buildModelCatalog(
   const groups = catalog.flatMap(item => item.kind === 'group' ? [item.group] : [])
     .filter(group => group.models.length > 0)
   return {
-    default: { ...defaultSelection },
+    default: resolveCatalogDefaultSelection(defaultSelection, groups),
     routableProviders: groups.map(group => group.id),
     groups,
     failures: catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),

@@ -271,6 +271,11 @@
   color: var(--dsw-success-fg);
 }
 
+.computerStatusPill[data-status='provisioning'] {
+  background: color-mix(in oklch, var(--dsx-accent-fill) 14%, var(--dsw-bg-raised));
+  color: var(--dsx-accent-fill);
+}
+
 .computerPulseDot {
   width: 6px;
   height: 6px;
@@ -479,8 +484,8 @@
 
 .appDock {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .dockButton {

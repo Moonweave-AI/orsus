@@ -11,6 +11,7 @@ import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweavea
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
+import { UNSCOPED_WORKSPACE_SPACE_SCOPE, type WorkspaceSpaceScope } from '../src/client/space-scope.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -88,6 +89,7 @@ function mount(
   items: readonly WorkspaceView[] = [workspace('alpha', 'Alpha')],
   createWorkspace = vi.fn(),
   occupancy = occupancySource(),
+  spaceScope: WorkspaceSpaceScope = UNSCOPED_WORKSPACE_SPACE_SCOPE,
 ) {
   const onPick = vi.fn()
   const onClose = vi.fn()
@@ -102,6 +104,7 @@ function mount(
       useSessionRetainInfo={() => undefined}
       usePanelInfo={usePanelInfo} useResource={useResource}
       useWorkspaces={hook(workspaceState(nextItems))}
+      useSpaceScope={hook(spaceScope)}
       {...allowAllAccess}
       onPick={onPick}
       onClose={onClose}
@@ -225,6 +228,7 @@ describe('WorkspacePicker', () => {
         useSessionStatus={hook(noPendingInteraction)}
         useSessionRetainInfo={() => undefined}
         usePanelInfo={usePanelInfo} useResource={useResource}
+        useSpaceScope={hook(UNSCOPED_WORKSPACE_SPACE_SCOPE)}
         {...allowAllAccess}
         onPick={vi.fn()} onClose={vi.fn()} createWorkspace={vi.fn()}
         useDirectoryFlow={occupancySource().useDirectoryFlow} renderSlot={renderSlot} t={t}
@@ -244,6 +248,7 @@ describe('WorkspacePicker', () => {
         useSessionStatus={hook(noPendingInteraction)}
         useSessionRetainInfo={() => undefined}
         usePanelInfo={usePanelInfo} useResource={useResource}
+        useSpaceScope={hook(UNSCOPED_WORKSPACE_SPACE_SCOPE)}
         {...allowAllAccess}
         onPick={vi.fn()} onClose={vi.fn()} createWorkspace={vi.fn()}
         useDirectoryFlow={occupancySource().useDirectoryFlow} renderSlot={renderSlot} t={t}
@@ -322,5 +327,36 @@ describe('WorkspacePicker', () => {
     expect(b.probe.owner!.open).toBe(false)
     expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(false)
     expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
+  })
+
+  it('filters Workspace choices with spaceScope so unlisted default-workspace never leaks alongside 本地空间', () => {
+    const internalDefault: WorkspaceView = {
+      ...workspace('ws-default', 'default-workspace'),
+      path: '/Users/me/.orsus/workspaces/default',
+    }
+    const localSpaceWs: WorkspaceView = {
+      ...workspace('ws-local', '本地空间'),
+      path: '/Users/me/.orsus/workspaces/216658e0-c827-4e30-9127-1fb19eb4bc84',
+    }
+    const otherSpaceWs: WorkspaceView = {
+      ...workspace('ws-other', '其他空间'),
+      path: '/Users/me/.orsus/workspaces/other-space',
+    }
+    const scope: WorkspaceSpaceScope = {
+      activeSpaceId: '216658e0-c827-4e30-9127-1fb19eb4bc84',
+      activeSpaceTitle: '本地空间',
+      primarySpaceId: '216658e0-c827-4e30-9127-1fb19eb4bc84',
+      allowedWorkspaceIds: new Set([wid('ws-local')]),
+      foreignWorkspaceIds: new Set([wid('ws-other')]),
+      boundSessionIds: new Set(),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: wid('ws-local'),
+    }
+    const b = mount([internalDefault, localSpaceWs, otherSpaceWs], vi.fn(), occupancySource(), scope)
+    expect(screen.getByRole('menuitem', { name: '本地空间' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: '默认工作区' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '其他空间' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: '本地空间' }))
+    expect(b.onPick).toHaveBeenCalledWith(wid('ws-local'))
   })
 })

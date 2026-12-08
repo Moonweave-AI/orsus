@@ -95,6 +95,25 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
     const fetched = domain.get('doc', EntityId(created.page.id), human(owner))
     expect(fetched?.['kind']).toBe('page')
     expect(fetched?.['title']).toBe('Project Hub')
+    // Non-prose project container records are excluded from docs.
+    expect(isDoc({ ...created.page, organizationRole: 'project', bodyKind: 'structured' as never })).toBe(false)
+  })
+
+  it('resolves the ledger owner sentinel to the Space owner principal id instead of emitting raw owner', async () => {
+    const { domain, owner, human, registry, space } = await mk()
+    const created = await registry.createPage({
+      spaceId: space.id,
+      title: 'Seeded Overview',
+      parentId: null,
+      actorId: 'owner',
+      kind: 'content',
+      bodyKind: 'prose',
+      mediaType: 'text/markdown',
+      text: '# Seeded\n\nBody text.',
+    })
+    const fetched = domain.get('doc', EntityId(created.page.id), human(owner))
+    expect(fetched?.['by']).toBe(owner)
+    expect(fetched?.['by']).not.toBe('owner')
   })
 
   it('resolves legacy cantilune://, dsh://, and two-segment workspace/<kind>/<id> URIs for docs, files, and attachments', async () => {
@@ -201,5 +220,14 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
 
     const fetched = ok<{ preview?: { kind: string } }>(await domain.act('getDocAsset', { id: uploaded.id, includePreview: true }, actor)).value
     expect(fetched.preview?.kind).toBe('html')
+
+    const createdDoc = ok<{ id: string }>(await domain.act('createDoc', {
+      title: 'Excerpt Check',
+      text: '# Heading\n\nConcise **plain** summary for [Guide](orsus://workspace/doc/other).',
+    }, actor)).value
+    const listed = domain.query('doc', {}, actor)
+    const listedDoc = listed.items.find(item => item.id === createdDoc.id)
+    expect(listedDoc?.['body']).toBeUndefined()
+    expect(listedDoc?.['excerpt']).toBe('Heading Concise plain summary for Guide.')
   })
 })

@@ -130,6 +130,8 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   readonly harnessFleet?: HarnessFleetState
   /** Optional interactive RPC controls for the Harness Fleet tab. */
   readonly harnessFleetActions?: HarnessFleetActions
+  /** Optional callback opening a durable Orsus Session from a Harness Fleet workspace card. */
+  readonly onOpenFleetSession?: (sessionId: import('@moonweaveai/orsus-session/types').SessionId) => void
   /** Optional initial top-level workbench mode (`'swarm'` or `'harnessFleet'`). */
   readonly initialMode?: 'swarm' | 'harnessFleet'
   /** Optional controlled workbench mode (`'swarm'` or `'harnessFleet'`). */
@@ -243,6 +245,7 @@ export function SwarmWorkbench({
   timelineActions,
   harnessFleet,
   harnessFleetActions,
+  onOpenFleetSession,
   initialMode = 'swarm',
   activeMode: controlledMode,
   onModeChange,
@@ -606,6 +609,7 @@ export function SwarmWorkbench({
               state={harnessFleet ?? EMPTY_HARNESS_FLEET_STATE}
               actions={harnessFleetActions}
               {...timeline === undefined ? {} : { timeline }}
+              {...onOpenFleetSession === undefined ? {} : { onOpenSession: onOpenFleetSession }}
               t={t}
             />
           )

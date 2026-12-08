@@ -71,8 +71,7 @@ export function filterEdgesAsOf<T extends BiTemporalEdgeLike>(
 }
 
 const COMMUNITY_PALETTE_SIZE = 6
-const LABEL_PROP_MAX_ITERATIONS = 10
-const LARGE_COMPONENT_THRESHOLD = 8
+const LABEL_PROP_MAX_ITERATIONS = 20
 
 interface AdjacencyMap {
   readonly displayNames: Map<string, string>
@@ -99,31 +98,62 @@ function addUndirectedLink(graph: AdjacencyMap, aName: string, bName: string, we
   graph.degrees.set(bKey, (graph.degrees.get(bKey) ?? 0) + weight)
 }
 
-function splitLargeComponent(component: readonly string[], graph: AdjacencyMap): readonly (readonly string[])[] {
-  const labels = new Map<string, string>()
-  for (const node of component) labels.set(node, node)
+/**
+ * Partition an undirected weighted node set using deterministic Graphiti Weighted Label Propagation:
+ * `c^(k+1)(u) = argmax_c sum_{v in N(u)} w(u, v) * I[c^(k)(v) = c]`, breaking ties by largest current community
+ * size and then lexicographically.
+ * @param nodes - node identifiers to cluster.
+ * @param neighbors - symmetric weighted adjacency map (`node -> neighbor -> weight`).
+ * @param maxIterations - maximum propagation passes; defaults to 20.
+ * @returns deterministic list of node clusters.
+ */
+export function weightedLabelPropagation(
+  nodes: readonly string[],
+  neighbors: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  maxIterations: number = LABEL_PROP_MAX_ITERATIONS,
+): readonly (readonly string[])[] {
+  if (nodes.length === 0) return []
+  const ordered = [...nodes].sort()
+  if (ordered.length <= 2) return [ordered]
 
-  const ordered = [...component].sort()
-  for (let iter = 0; iter < LABEL_PROP_MAX_ITERATIONS; iter += 1) {
+  const labels = new Map<string, string>()
+  const labelCounts = new Map<string, number>()
+  for (const node of ordered) {
+    labels.set(node, node)
+    labelCounts.set(node, 1)
+  }
+
+  for (let iter = 0; iter < maxIterations; iter += 1) {
     let changed = false
     for (const node of ordered) {
-      const neighborWeights = graph.neighbors.get(node)
+      const neighborWeights = neighbors.get(node)
       if (neighborWeights === undefined || neighborWeights.size === 0) continue
       const labelScores = new Map<string, number>()
       for (const [neighbor, weight] of neighborWeights) {
         const label = labels.get(neighbor)
-        if (label === undefined) continue
+        if (label === undefined || weight <= 0) continue
         labelScores.set(label, (labelScores.get(label) ?? 0) + weight)
       }
-      let bestLabel = labels.get(node) ?? node
+      if (labelScores.size === 0) continue
+      const currentLabel = labels.get(node) ?? node
+      let bestLabel = currentLabel
       let bestScore = -1
+      let bestCommunitySize = -1
       for (const [candidate, score] of [...labelScores.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-        if (score > bestScore) {
+        const communitySize = labelCounts.get(candidate) ?? 0
+        if (
+          score > bestScore + 1e-12
+          || (Math.abs(score - bestScore) <= 1e-12 && communitySize > bestCommunitySize)
+          || (Math.abs(score - bestScore) <= 1e-12 && communitySize === bestCommunitySize && candidate.localeCompare(bestLabel) < 0)
+        ) {
           bestScore = score
+          bestCommunitySize = communitySize
           bestLabel = candidate
         }
       }
-      if (bestLabel !== labels.get(node)) {
+      if (bestLabel !== currentLabel) {
+        labelCounts.set(currentLabel, Math.max(0, (labelCounts.get(currentLabel) ?? 1) - 1))
+        labelCounts.set(bestLabel, (labelCounts.get(bestLabel) ?? 0) + 1)
         labels.set(node, bestLabel)
         changed = true
       }
@@ -203,8 +233,8 @@ export function detectMemoryCommunities(
         }
       }
     }
-    if (component.length > LARGE_COMPONENT_THRESHOLD) {
-      rawClusters.push(...splitLargeComponent(component, graph))
+    if (component.length >= 3) {
+      rawClusters.push(...weightedLabelPropagation(component, graph.neighbors))
     } else {
       rawClusters.push(component)
     }

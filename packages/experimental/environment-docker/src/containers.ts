@@ -241,6 +241,10 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
   const socketMounts = plan.socketDirectory === undefined
     ? []
     : [{ Type: 'bind', Source: plan.socketDirectory, Target: EXEC_STDIO_GUEST_SOCKET_DIRECTORY, ReadOnly: false }]
+  const extraHosts = [...(egress?.extraHosts ?? [])]
+  if (!extraHosts.some(entry => entry.startsWith('host.docker.internal:'))) {
+    extraHosts.push('host.docker.internal:host-gateway')
+  }
   return {
     Image: plan.imageOverride ?? spec.image,
     User: docker.user,
@@ -271,7 +275,7 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
       ...(docker.storageLimitBytes !== undefined && docker.storageLimitBytes > 0 && plan.storageQuotaSupported === true
         ? { StorageOpt: { size: `${docker.storageLimitBytes}b` } }
         : {}),
-      ExtraHosts: [...(egress?.extraHosts ?? [])],
+      ExtraHosts: extraHosts,
       Tmpfs: tmpfs,
       ...(docker.runtimeClass === '' ? {} : { Runtime: docker.runtimeClass }),
       ...(spec.resources.gpus === 0

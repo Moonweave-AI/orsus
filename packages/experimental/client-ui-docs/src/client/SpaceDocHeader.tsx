@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/SpaceDocHeader
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImagePlus, SmilePlus } from 'lucide-react'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController } from './controller.ts'
@@ -19,6 +19,42 @@ const { Button, InlineText, Menu, PageFrame } = lab
 
 /** Supported cover banner gradient preset names. */
 export const COVER_PRESETS = ['aurora', 'dusk', 'ocean', 'forest', 'amber', 'slate'] as const
+
+const COVER_PRESET_SET = new Set<string>(COVER_PRESETS)
+const COVER_IMAGE_RE = /^(?:https?:\/\/|data:image\/|blob:|\/)/iu
+const COVER_CSS_BG_RE = /^(?:linear-gradient|radial-gradient|conic-gradient|#|oklch|oklab|rgb|hsl)/iu
+
+/**
+ * Resolve a persisted Space document `cover` string into preset attribute and/or inline CSS style.
+ * Supports built-in gradient presets, uploaded `data:image/...` or `http(s)://` image covers, and CSS backgrounds.
+ * @param cover - Persisted cover token or image URL.
+ * @returns Preset name (when matched) and optional inline style for the cover banner element.
+ */
+export function resolveDocCoverPresentation(cover: string | undefined): {
+  readonly preset?: string
+  readonly style?: CSSProperties
+} | null {
+  if (cover === undefined) return null
+  const trimmed = cover.trim()
+  if (trimmed === '') return null
+  if (COVER_PRESET_SET.has(trimmed)) {
+    return { preset: trimmed }
+  }
+  if (COVER_IMAGE_RE.test(trimmed)) {
+    return {
+      style: {
+        backgroundImage: `url(${JSON.stringify(trimmed)})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      },
+    }
+  }
+  if (COVER_CSS_BG_RE.test(trimmed)) {
+    return { style: { background: trimmed } }
+  }
+  return { preset: 'aurora' }
+}
 
 /** Props of {@link SpaceDocHeader}. */
 export interface SpaceDocHeaderProps {
@@ -45,6 +81,7 @@ export interface SpaceDocHeaderProps {
 export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
   const { t, commands, doc, width = 'read', aside, children } = props
   const [title, setTitle] = useState(doc.title)
+  const coverInputRef = useRef<HTMLInputElement | null>(null)
   useEffect(() => { setTitle(doc.title) }, [doc.title, doc.id])
 
   const rename = (next: string): void => {
@@ -57,6 +94,8 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
     void commands.run('setDocIcon', { id: doc.id, icon })
   }
 
+  const coverPresentation = resolveDocCoverPresentation(doc.cover)
+
   const coverItems = [
     ...COVER_PRESETS.map(preset => ({
       id: preset,
@@ -64,19 +103,48 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
       checked: doc.cover === preset,
       onSelect: () => { void commands.run('setDocMeta', { id: doc.id, cover: preset }) },
     })),
-    ...(doc.cover === undefined ? [] : [{ type: 'sep' as const }, {
+    { type: 'sep' as const },
+    {
+      id: 'upload',
+      label: t('cover.upload'),
+      onSelect: () => { coverInputRef.current?.click() },
+    },
+    ...(coverPresentation === null ? [] : [{ type: 'sep' as const }, {
       id: 'remove',
       label: t('cover.remove'),
       onSelect: () => { void commands.run('setDocMeta', { id: doc.id, cover: null }) },
     }]),
   ]
 
-  const showHoverStrip = doc.icon === undefined || doc.cover === undefined
+  const showHoverStrip = doc.icon === undefined || coverPresentation === null
 
   return (
     <article className={css.doc} aria-label={doc.title}>
-      {doc.cover !== undefined && (
-        <div className={css.cover} data-preset={doc.cover}>
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        aria-label={t('cover.upload')}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file === undefined) return
+          const reader = new FileReader()
+          reader.onload = () => {
+            if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+              void commands.run('setDocMeta', { id: doc.id, cover: reader.result })
+            }
+          }
+          reader.readAsDataURL(file)
+        }}
+      />
+      {coverPresentation !== null && (
+        <div
+          className={css.cover}
+          data-preset={coverPresentation.preset}
+          style={coverPresentation.style}
+        >
           <div className={css.coverControls}>
             <Menu
               align="end"
@@ -93,7 +161,7 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
       <div className={css.docShell}>
         <div className={css.docMainCol}>
           <PageFrame width={width} pageId={doc.id} fullWidthToggle>
-            <div className={`${css.chrome} ${doc.cover === undefined ? '' : css.chromeHasCover}`}>
+            <div className={`${css.chrome} ${coverPresentation === null ? '' : css.chromeHasCover}`}>
               {doc.icon !== undefined && (
                 <DocIconPicker
                   t={t}
@@ -124,7 +192,7 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
                       trigger={p => <Button ref={p.ref} v="ghost" size="xs" icon={SmilePlus} onClick={p.onClick}>{t('icon.add')}</Button>}
                     />
                   )}
-                  {doc.cover === undefined && (
+                  {coverPresentation === null && (
                     <Menu
                       align="start"
                       label={t('cover.add')}

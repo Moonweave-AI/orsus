@@ -145,6 +145,9 @@ export type ProactiveAgentChannelPill = {
   readonly connected: boolean
 }
 
+/** Truthful container power state surfaced from `EnvironmentService`. */
+export type ProactiveContainerPowerState = 'running' | 'suspended' | 'provisioning' | 'stopped' | 'unavailable'
+
 /** Live presence and reachability entry for one Space Agent rendered in AgentPresencePanel. */
 export type ProactiveAgentPresence = {
   readonly id: string
@@ -153,19 +156,24 @@ export type ProactiveAgentPresence = {
   readonly avatar?: string
   readonly running: boolean
   readonly lastActiveAt?: number
+  readonly residentSessionId?: string
   readonly activeSessionId?: string
   readonly dmChannelId?: string
   readonly browserSessionId?: string
+  readonly containerId?: string
+  readonly containerState?: ProactiveContainerPowerState
   readonly channels: ProactiveAgentChannelPill[]
 }
 
-/** Device or execution host entry listed in the Agent Presence Drawer device matrix. */
+/** Device or execution host entry listed in the Agent Presence Drawer device summary. */
 export type ProactiveDeviceEntry = {
   readonly id: string
   readonly name: string
   readonly kind: 'host' | 'ssh' | 'container'
   readonly detail?: string
   readonly online: boolean
+  readonly powerState?: ProactiveContainerPowerState
+  readonly environmentId?: string
   readonly defaultAllowed: boolean
   readonly allowedByAgent: Record<string, boolean>
 }
@@ -236,11 +244,10 @@ export type ReportPresenceInput = {
   readonly source?: 'browser' | 'electron-power-monitor' | 'manual' | 'os'
 }
 
-/** Input of `setAgentDeviceAccess`. */
-export type SetAgentDeviceAccessInput = {
+/** Input of `ensureAgentSession`. */
+export type EnsureAgentSessionInput = {
   readonly agentId: string
-  readonly deviceId: string
-  readonly allowed: boolean
+  readonly startContainer?: boolean
 }
 
 /**
@@ -286,5 +293,5 @@ export const PROACTIVE_ACTIONS = [
   'runDreamCycle',
   'synthesizeIcebreaker',
   'resetCircuitBreaker',
-  'setAgentDeviceAccess',
+  'ensureAgentSession',
 ] as const

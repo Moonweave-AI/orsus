@@ -708,6 +708,10 @@ const PRINCIPAL_REF_PREFIX = `${PRINCIPAL_REF_SCOPE}/`
 const PRINCIPAL_OAUTH_PREFIX = `${PRINCIPAL_OAUTH_SCOPE}/`
 const USER_OAUTH_PREFIX = `${USER_OAUTH_SCOPE}/`
 const HEX_PATTERN = /^[0-9a-f]+$/
+const IDENTITY_RECORD_KEYS = ['orsus-account-platform/identity', 'cantilune-account-platform/identity'] as const
+const RESCOPED_REF_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  ORSUS_API_KEY: ['CANTILUNE_API_KEY', 'DSH_API_KEY'],
+}
 
 /** Encode a principal account id into a CredentialKey-safe lowercase segment prefix. */
 function encodePrincipalUid(uid: string): string {
@@ -952,6 +956,29 @@ export class LocalCredentialProvider extends CredentialProvider {
     return this.activePrincipalScope !== null && this.activeAccountUid() === undefined
   }
 
+  /** Account id designated as the pre-vault legacy local owner, if recorded in the identity state. */
+  private legacyOwnerAccountUid(): string | undefined {
+    for (const key of IDENTITY_RECORD_KEYS) {
+      const record = this.records.get(key)
+      if (record?.kind !== 'grant' || typeof record.payload !== 'object' || record.payload === null) continue
+      const ownerId: unknown = Reflect.get(record.payload, 'legacyOwnerId')
+      if (typeof ownerId === 'string' && ownerId.length > 0) return ownerId
+    }
+    return undefined
+  }
+
+  /** Look up a ref (and rescoped legacy aliases such as `CANTILUNE_API_KEY` for `ORSUS_API_KEY`) in top-level file/keychain refs. */
+  private async resolveTopLevelFileOrKeychainRef(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+    const candidates = [ref, ...(RESCOPED_REF_ALIASES[ref] ?? []).map(alias => credentialRef(alias))]
+    for (const candidate of candidates) {
+      const stored = this.values.get(candidate)
+      if (stored !== undefined) return { value: stored, source: 'file' }
+      const sealed = await this.readKeychainRef(candidate)
+      if (sealed !== undefined) return { value: sealed, source: 'keychain' }
+    }
+    return undefined
+  }
+
   /** Remap a user-scoped OAuth record key into the active principal's vault when signed in. */
   private resolveStorageRecordKey(key: CredentialKey): CredentialKey {
     const uid = this.activeAccountUid()
@@ -1001,16 +1028,20 @@ export class LocalCredentialProvider extends CredentialProvider {
       if (fileValue !== undefined) return { value: fileValue, source: 'file' }
       const sealedValue = readPrincipalRefValue(await this.readKeychainRecord(storageKey))
       if (sealedValue !== undefined) return { value: sealedValue, source: 'keychain' }
+      if (uid === this.legacyOwnerAccountUid()) {
+        return this.resolveTopLevelFileOrKeychainRef(ref)
+      }
       return undefined
     }
-    const stored = this.values.get(ref)
-    if (stored !== undefined) return { value: stored, source: 'file' }
-    const sealed = await this.readKeychainRef(ref)
-    if (sealed !== undefined) return { value: sealed, source: 'keychain' }
-    const inherited = this.inherited(ref)
-    if (inherited !== undefined) return { value: inherited, source: 'env' }
-    const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return { value: fallback.value, source: fallback.source }
+    const direct = await this.resolveTopLevelFileOrKeychainRef(ref)
+    if (direct !== undefined) return direct
+    const envCandidates = [ref, ...(RESCOPED_REF_ALIASES[ref] ?? []).map(alias => credentialRef(alias))]
+    for (const candidate of envCandidates) {
+      const inherited = this.inherited(candidate)
+      if (inherited !== undefined) return { value: inherited, source: 'env' }
+      const fallback = this.dotenvFallback(candidate)
+      if (fallback !== undefined) return { value: fallback.value, source: fallback.source }
+    }
     return undefined
   }
 
@@ -1025,16 +1056,24 @@ export class LocalCredentialProvider extends CredentialProvider {
       if (readPrincipalRefValue(await this.readKeychainRecord(storageKey)) !== undefined) {
         return { configured: true, source: 'keychain', writable: true }
       }
+      if (uid === this.legacyOwnerAccountUid()) {
+        const inheritedLegacy = await this.resolveTopLevelFileOrKeychainRef(ref)
+        if (inheritedLegacy !== undefined) {
+          return { configured: true, source: inheritedLegacy.source, writable: true }
+        }
+      }
       return { configured: false, writable: true }
     }
-    const stored = this.values.get(ref)
-    if (stored !== undefined) return { configured: true, source: 'file', writable: true }
-    if (await this.readKeychainRef(ref) !== undefined) return { configured: true, source: 'keychain', writable: true }
+    const direct = await this.resolveTopLevelFileOrKeychainRef(ref)
+    if (direct !== undefined) return { configured: true, source: direct.source, writable: true }
     // Every reference is writable: a set writes the managed file, which
     // outranks every fallback, and an unset exposes the fallback again.
-    if (this.inherited(ref) !== undefined) return { configured: true, source: 'env', writable: true }
-    const fallback = this.dotenvFallback(ref)
-    if (fallback !== undefined) return { configured: true, source: fallback.source, writable: true }
+    const envCandidates = [ref, ...(RESCOPED_REF_ALIASES[ref] ?? []).map(alias => credentialRef(alias))]
+    for (const candidate of envCandidates) {
+      if (this.inherited(candidate) !== undefined) return { configured: true, source: 'env', writable: true }
+      const fallback = this.dotenvFallback(candidate)
+      if (fallback !== undefined) return { configured: true, source: fallback.source, writable: true }
+    }
     return { configured: false, writable: true }
   }
 
@@ -1062,8 +1101,17 @@ export class LocalCredentialProvider extends CredentialProvider {
     const uid = this.activeAccountUid()
     if (uid !== undefined) {
       const storageKey = principalRefKey(uid, ref)
-      const deleted = await this.deleteRawRecord(storageKey, undefined)
-      if (deleted) this.notifyUpdated(ref)
+      let changed = await this.deleteRawRecord(storageKey, undefined)
+      if (uid === this.legacyOwnerAccountUid()) {
+        const legacyTargets = [ref, ...(RESCOPED_REF_ALIASES[ref] ?? []).map(alias => credentialRef(alias))]
+        for (const target of legacyTargets) {
+          if (this.values.has(target) || this.keychainRefs.has(target)) {
+            await this.write(target, undefined)
+            changed = true
+          }
+        }
+      }
+      if (changed) this.notifyUpdated(ref)
       return
     }
     await this.write(ref, undefined)

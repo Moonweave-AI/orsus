@@ -2,19 +2,26 @@
 
 import { spawn, execFileSync } from 'node:child_process'
 import {
+  chmodSync,
+  constants as fsConstants,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import yaml from 'js-yaml'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import type { DesktopRelease } from '../src/release.ts'
 import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
@@ -88,6 +95,318 @@ function ensureOrgProfileSymlink(orgProfileDir: string, linkPath: string): void 
     }
   }
   symlinkSync(orgProfileDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+}
+
+/** Options for {@link convergeDevelopmentHome}. */
+export interface DevelopmentHomeConvergenceOptions {
+  /** Current monorepo checkout or worktree root. */
+  readonly repositoryRoot: string
+  /** Operating-system home directory; defaults to `os.homedir()`. */
+  readonly osHomeDir?: string
+  /** Optional explicit historical home list overriding automatic candidate discovery (tests). */
+  readonly candidateHomes?: readonly string[]
+}
+
+/** Summary returned by {@link convergeDevelopmentHome}. */
+export interface DevelopmentHomeConvergenceResult {
+  /** Relative paths copied under `sessions/`. */
+  readonly copiedSessions: readonly string[]
+  /** Relative paths copied under `attachments/`. */
+  readonly copiedAttachments: readonly string[]
+  /** Filenames copied under `storages/*.json`. */
+  readonly copiedStorageJson: readonly string[]
+  /** Credential keys added to `.credentials.yaml` (`records:<k>` or `refs:<k>`). */
+  readonly mergedCredentialKeys: readonly string[]
+  /** Path of the `.credentials.yaml.bak` backup written before merging, when created. */
+  readonly credentialsBackupPath?: string
+}
+
+const IGNORED_CONVERGENCE_FILES = new Set(['.DS_Store', 'Thumbs.db', 'lock'])
+
+/**
+ * Discover candidate historical homes for a development checkout: the parent main-repo
+ * checkout's development home (when running inside `.worktrees/<name>`), followed by
+ * `~/.orsus`, `~/.dsh`, and `~/.cantilune`.
+ * @param repositoryRoot - Current monorepo or worktree root path.
+ * @param osHomeDir - Operating-system home directory; defaults to `os.homedir()`.
+ * @returns Deduplicated existing historical home directories in priority order.
+ */
+export function detectHistoricalDevelopmentHomes(
+  repositoryRoot: string,
+  osHomeDir: string = homedir(),
+): string[] {
+  const resolvedRepo = resolve(repositoryRoot)
+  const rawCandidates: string[] = []
+  const parentDir = dirname(resolvedRepo)
+  if (basename(parentDir) === '.worktrees') {
+    const mainRepoRoot = dirname(parentDir)
+    rawCandidates.push(join(mainRepoRoot, 'apps', 'desktop', '.desktop-build', 'development', 'home'))
+  }
+  rawCandidates.push(
+    join(osHomeDir, '.orsus'),
+    join(osHomeDir, '.dsh'),
+    join(osHomeDir, '.cantilune'),
+  )
+  const seen = new Set<string>()
+  const existing: string[] = []
+  for (const candidate of rawCandidates) {
+    const normalized = resolve(candidate)
+    if (seen.has(normalized)) continue
+    seen.add(normalized)
+    try {
+      if (lstatSync(normalized).isDirectory()) existing.push(normalized)
+    } catch (_error) {
+      // Missing or inaccessible historical home directory is skipped.
+    }
+  }
+  return existing
+}
+
+function copyTreeMissingFiles(
+  sourceDir: string,
+  destDir: string,
+  relPrefix: string,
+  remainingDepth: number,
+  copied: string[],
+): void {
+  let entries
+  try {
+    entries = readdirSync(sourceDir, { withFileTypes: true })
+  } catch (_error) {
+    // Missing source subtree requires no copy.
+    return
+  }
+  for (const entry of entries) {
+    if (IGNORED_CONVERGENCE_FILES.has(entry.name) || entry.isSymbolicLink()) continue
+    const sourcePath = join(sourceDir, entry.name)
+    const destPath = join(destDir, entry.name)
+    const relPath = relPrefix === '' ? entry.name : `${relPrefix}/${entry.name}`
+    if (entry.isDirectory()) {
+      if (remainingDepth > 0) {
+        copyTreeMissingFiles(sourcePath, destPath, relPath, remainingDepth - 1, copied)
+      }
+      continue
+    }
+    if (!entry.isFile() || existsSync(destPath)) continue
+    mkdirSync(dirname(destPath), { recursive: true })
+    try {
+      copyFileSync(sourcePath, destPath, fsConstants.COPYFILE_EXCL)
+      copied.push(relPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
+function copyMissingLegacyStorageJson(sourceHome: string, targetHome: string, copied: string[]): void {
+  const sourceStorages = join(sourceHome, 'storages')
+  const targetStorages = join(targetHome, 'storages')
+  let entries
+  try {
+    entries = readdirSync(sourceStorages, { withFileTypes: true })
+  } catch (_error) {
+    // Missing legacy storages directory requires no copy.
+    return
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.json')) continue
+    const sourcePath = join(sourceStorages, entry.name)
+    const destPath = join(targetStorages, entry.name)
+    if (existsSync(destPath)) continue
+    mkdirSync(targetStorages, { recursive: true })
+    try {
+      copyFileSync(sourcePath, destPath, fsConstants.COPYFILE_EXCL)
+      copied.push(entry.name)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
+function writeSecretFileAtomically(filePath: string, content: string): void {
+  const tempPath = `${filePath}.tmp-${String(process.pid)}-${String(Date.now())}`
+  try {
+    writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o600 })
+    if (process.platform !== 'win32') chmodSync(tempPath, 0o600)
+    renameSync(tempPath, filePath)
+  } catch (error) {
+    rmSync(tempPath, { force: true })
+    throw error
+  }
+}
+
+function mergeCredentialsYaml(
+  sourcePath: string,
+  targetPath: string,
+  mergedKeys: string[],
+): string | undefined {
+  if (!existsSync(sourcePath)) return undefined
+  let sourceDoc: unknown
+  try {
+    sourceDoc = yaml.load(readFileSync(sourcePath, 'utf8'))
+  } catch (_parseError) {
+    // Malformed historical credentials file is skipped without touching the target.
+    return undefined
+  }
+  if (!isRecord(sourceDoc)) return undefined
+
+  if (!existsSync(targetPath)) {
+    mkdirSync(dirname(targetPath), { recursive: true })
+    copyFileSync(sourcePath, targetPath)
+    if (process.platform !== 'win32') chmodSync(targetPath, 0o600)
+    if (isRecord(sourceDoc['records'])) {
+      for (const key of Object.keys(sourceDoc['records'])) mergedKeys.push(`records:${key}`)
+    }
+    if (isRecord(sourceDoc['refs'])) {
+      for (const key of Object.keys(sourceDoc['refs'])) mergedKeys.push(`refs:${key}`)
+    }
+    return undefined
+  }
+
+  let targetDoc: unknown
+  try {
+    targetDoc = yaml.load(readFileSync(targetPath, 'utf8'))
+  } catch (_parseError) {
+    // Never overwrite an unreadable existing credentials file.
+    return undefined
+  }
+  if (!isRecord(targetDoc)) return undefined
+
+  const nextDoc: Record<string, unknown> = { ...targetDoc }
+  const addedKeys: string[] = []
+  for (const section of ['records', 'refs'] as const) {
+    const sourceSection = sourceDoc[section]
+    if (!isRecord(sourceSection)) continue
+    const existingSection = isRecord(nextDoc[section]) ? { ...nextDoc[section] } : {}
+    let sectionChanged = false
+    for (const [key, value] of Object.entries(sourceSection)) {
+      if (Object.hasOwn(existingSection, key)) continue
+      existingSection[key] = value
+      addedKeys.push(`${section}:${key}`)
+      sectionChanged = true
+    }
+    if (sectionChanged) nextDoc[section] = existingSection
+  }
+  if (addedKeys.length === 0) return undefined
+
+  const backupPath = `${targetPath}.bak`
+  if (!existsSync(backupPath)) {
+    copyFileSync(targetPath, backupPath)
+    if (process.platform !== 'win32') chmodSync(backupPath, 0o600)
+  }
+  const serialized = yaml.dump(nextDoc, { lineWidth: -1, noRefs: true })
+  writeSecretFileAtomically(targetPath, serialized)
+  mergedKeys.push(...addedKeys)
+  return backupPath
+}
+
+function aliasRescopedCredentialRefs(targetPath: string, mergedKeys: string[]): string | undefined {
+  if (!existsSync(targetPath)) return undefined
+  let targetDoc: unknown
+  try {
+    targetDoc = yaml.load(readFileSync(targetPath, 'utf8'))
+  } catch (_parseError) {
+    return undefined
+  }
+  if (!isRecord(targetDoc) || !isRecord(targetDoc['refs'])) return undefined
+  const nextRefs: Record<string, unknown> = { ...targetDoc['refs'] }
+  const nextRecords: Record<string, unknown> = isRecord(targetDoc['records']) ? { ...targetDoc['records'] } : {}
+  const addedKeys: string[] = []
+
+  if (!Object.hasOwn(nextRefs, 'ORSUS_API_KEY') && Object.hasOwn(nextRefs, 'CANTILUNE_API_KEY')) {
+    nextRefs['ORSUS_API_KEY'] = nextRefs['CANTILUNE_API_KEY']
+    addedKeys.push('refs:ORSUS_API_KEY')
+  }
+
+  const identityRecord = nextRecords['orsus-account-platform/identity'] ?? nextRecords['cantilune-account-platform/identity']
+  const identityPayload = isRecord(identityRecord) && isRecord(identityRecord['payload']) ? identityRecord['payload'] : undefined
+  const legacyOwnerId = typeof identityPayload?.['legacyOwnerId'] === 'string' && identityPayload['legacyOwnerId'].length > 0
+    ? identityPayload['legacyOwnerId']
+    : undefined
+  if (legacyOwnerId !== undefined) {
+    const uidHex = `u${Buffer.from(legacyOwnerId, 'utf8').toString('hex')}`
+    for (const [refName, value] of Object.entries(nextRefs)) {
+      if (typeof value !== 'string' || value.length === 0) continue
+      const principalKey = `principal-ref/${uidHex}--${Buffer.from(refName, 'utf8').toString('hex')}`
+      if (Object.hasOwn(nextRecords, principalKey)) continue
+      nextRecords[principalKey] = {
+        kind: 'grant',
+        payload: { ref: refName, value },
+      }
+      addedKeys.push(`records:${principalKey}`)
+    }
+  }
+
+  if (addedKeys.length === 0) return undefined
+  const backupPath = `${targetPath}.bak`
+  if (!existsSync(backupPath)) {
+    copyFileSync(targetPath, backupPath)
+    if (process.platform !== 'win32') chmodSync(backupPath, 0o600)
+  }
+  const nextDoc: Record<string, unknown> = {
+    ...targetDoc,
+    records: nextRecords,
+    refs: nextRefs,
+  }
+  writeSecretFileAtomically(targetPath, yaml.dump(nextDoc, { lineWidth: -1, noRefs: true }))
+  mergedKeys.push(...addedKeys)
+  return backupPath
+}
+
+/**
+ * Non-destructively converge missing sessions, attachments, legacy `storages/*.json` dumps,
+ * and missing `.credentials.yaml` provider entries from historical homes into `targetHome`.
+ * Existing files and tokens in `targetHome` are never overwritten, `.credentials.yaml.bak` is
+ * written before modifying existing credentials, and repeated calls are idempotent.
+ * @param targetHome - Development Harness home (`ORSUS_HOME`) being prepared.
+ * @param options - Repository root and optional OS/candidate home overrides.
+ * @returns Summary of newly copied artifacts and merged credential keys.
+ */
+export function convergeDevelopmentHome(
+  targetHome: string,
+  options: DevelopmentHomeConvergenceOptions,
+): DevelopmentHomeConvergenceResult {
+  const resolvedTarget = resolve(targetHome)
+  mkdirSync(resolvedTarget, { recursive: true })
+  const candidates = options.candidateHomes !== undefined
+    ? options.candidateHomes.map(candidate => resolve(candidate))
+    : detectHistoricalDevelopmentHomes(options.repositoryRoot, options.osHomeDir)
+
+  const copiedSessions: string[] = []
+  const copiedAttachments: string[] = []
+  const copiedStorageJson: string[] = []
+  const mergedCredentialKeys: string[] = []
+  let credentialsBackupPath: string | undefined
+
+  for (const sourceHome of candidates) {
+    if (sourceHome === resolvedTarget) continue
+    try {
+      if (!lstatSync(sourceHome).isDirectory()) continue
+    } catch (_error) {
+      // Skip absent candidate directory.
+      continue
+    }
+    copyTreeMissingFiles(join(sourceHome, 'sessions'), join(resolvedTarget, 'sessions'), '', 6, copiedSessions)
+    copyTreeMissingFiles(join(sourceHome, 'attachments'), join(resolvedTarget, 'attachments'), '', 6, copiedAttachments)
+    copyMissingLegacyStorageJson(sourceHome, resolvedTarget, copiedStorageJson)
+    const backup = mergeCredentialsYaml(
+      join(sourceHome, '.credentials.yaml'),
+      join(resolvedTarget, '.credentials.yaml'),
+      mergedCredentialKeys,
+    )
+    if (backup !== undefined) credentialsBackupPath ??= backup
+  }
+
+  const aliasBackup = aliasRescopedCredentialRefs(join(resolvedTarget, '.credentials.yaml'), mergedCredentialKeys)
+  if (aliasBackup !== undefined) credentialsBackupPath ??= aliasBackup
+
+  return {
+    copiedSessions,
+    copiedAttachments,
+    copiedStorageJson,
+    mergedCredentialKeys,
+    ...(credentialsBackupPath === undefined ? {} : { credentialsBackupPath }),
+  }
 }
 
 /**
@@ -260,16 +579,48 @@ async function main(): Promise<void> {
     pnpmVersion,
   }
   const locations = resolveDevelopmentLocations(DEVELOPMENT_ROOT, process.env)
+  convergeDevelopmentHome(locations.home, { repositoryRoot: REPOSITORY_ROOT })
   const projectDir = join(locations.directory, 'project')
+  const targetBuild = resolveDesktopBuildTarget()
   prepareDevelopmentProject({
     projectDir,
     cliDir: join(REPOSITORY_ROOT, 'apps', 'cli'),
     hostDir: join(REPOSITORY_ROOT, 'apps', 'desktop-host'),
     dependencyDir: join(REPOSITORY_ROOT, 'node_modules', '.pnpm', 'node_modules'),
     release,
-    target: resolveDesktopBuildTarget(),
+    target: targetBuild,
   })
-  await preparePrimaryRuntime()
+  const primaryRuntimeDir = resolve(process.env.ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory())
+  const runtimeJsonPath = join(primaryRuntimeDir, 'runtime.json')
+  const searxngDir = join(dirname(primaryRuntimeDir), 'searxng')
+  const smokeStampPath = join(locations.directory, '.dev-runtime-stamp.json')
+  let skipRuntimePrepare = false
+  if (values['skip-build'] && existsSync(runtimeJsonPath) && existsSync(searxngDir) && existsSync(smokeStampPath)) {
+    try {
+      const runtimeStat = lstatSync(runtimeJsonPath)
+      const stamp: unknown = JSON.parse(readFileSync(smokeStampPath, 'utf8'))
+      if (
+        isRecord(stamp)
+        && stamp['version'] === version
+        && stamp['runtimeJsonMtimeMs'] === Math.trunc(runtimeStat.mtimeMs)
+        && stamp['runtimeJsonSize'] === runtimeStat.size
+      ) {
+        skipRuntimePrepare = true
+      }
+    } catch (_stampErr) {
+      skipRuntimePrepare = false
+    }
+  }
+  if (!skipRuntimePrepare) {
+    await preparePrimaryRuntime()
+    if (existsSync(runtimeJsonPath)) {
+      const runtimeStat = lstatSync(runtimeJsonPath)
+      writeFileSync(
+        smokeStampPath,
+        `${JSON.stringify({ version, runtimeJsonMtimeMs: Math.trunc(runtimeStat.mtimeMs), runtimeJsonSize: runtimeStat.size })}\n`,
+      )
+    }
+  }
   if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
     ensureDevelopmentOrgProfile(locations.home, REPOSITORY_ROOT)
   }

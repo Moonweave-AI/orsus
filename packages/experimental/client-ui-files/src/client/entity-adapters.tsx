@@ -34,6 +34,8 @@ export interface FilesEntityAdapterDeps {
   readonly ws: WorkspaceStore
   readonly t: Translate
   readonly openFilesPage: () => void
+  /** Optional mode-aware file opener routing `'peek'` clicks to SidePeek when available. */
+  readonly openFile?: ((id: string, mode: 'peek' | 'main') => void) | undefined
 }
 
 interface FileSnapshotData {
@@ -367,7 +369,7 @@ function searchNodes(
  * @returns disposer unregistering both adapters.
  */
 export function registerFilesEntityAdapters({
-  entityRegistry, ws, t, openFilesPage,
+  entityRegistry, ws, t, openFilesPage, openFile,
 }: FilesEntityAdapterDeps): () => void {
   const subscribe = (listener: () => void): (() => void) => {
     const stopWs = typeof ws.subscribe === 'function' ? ws.subscribe(listener) : () => undefined
@@ -386,10 +388,15 @@ export function registerFilesEntityAdapters({
     search(query, limit) {
       return searchNodes(allNodes(ws), query, limit, false, t)
     },
-    open(ref) {
+    open(ref, mode) {
       const items = allNodes(ws)
       const node = findNode(items, ref.id, false)
-      requestOpenEntity('file', node?.id ?? ref.id)
+      const targetId = node?.id ?? ref.id
+      if (openFile !== undefined) {
+        openFile(targetId, mode)
+        return
+      }
+      requestOpenEntity('file', targetId)
       openFilesPage()
     },
     renderChip(props) {

@@ -209,18 +209,15 @@ export function AppFrame({
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
 
-  // Track the frame's own box (not the window): rAF-throttled ResizeObserver.
+  // Track the frame's own box and top-right chrome width (not the window):
+  // one rAF-throttled ResizeObserver + MutationObserver keeps --dsh-right-chrome-measured exact.
   useLayoutEffect(() => {
     const el = frameRef.current
     /* v8 ignore next -- the ref is always attached by effect time: the frame div renders unconditionally. */
     if (el === null) return
     let raf: number | null = null
     let disposed = false
-    const measure = () => {
-      const width = el.getBoundingClientRect().width
-      if (width > 0) actions.setViewportWidth(width)
-    }
-    measure()
+    let observedChrome: Element | null = null
     const observer = new ResizeObserver(() => {
       if (disposed) return
       raf ??= requestAnimationFrame(() => {
@@ -228,9 +225,41 @@ export function AppFrame({
         measure()
       })
     })
+    const measureChrome = (): void => {
+      const chrome = el.querySelector<HTMLElement>('[data-sidebar-right-chrome]')
+      if (chrome !== observedChrome) {
+        if (observedChrome !== null) observer.unobserve(observedChrome)
+        observedChrome = chrome
+        if (chrome !== null) observer.observe(chrome)
+      }
+      if (chrome === null) {
+        el.style.removeProperty('--dsh-right-chrome-measured')
+        return
+      }
+      const rectWidth = chrome.getBoundingClientRect().width
+      const chromeWidth = rectWidth > 0 ? rectWidth : chrome.offsetWidth
+      if (chromeWidth > 0) {
+        el.style.setProperty('--dsh-right-chrome-measured', `${Math.ceil(chromeWidth)}px`)
+      } else {
+        el.style.removeProperty('--dsh-right-chrome-measured')
+      }
+    }
+    const measure = () => {
+      const width = el.getBoundingClientRect().width
+      if (width > 0) actions.setViewportWidth(width)
+      measureChrome()
+    }
     observer.observe(el)
+    measure()
+    const mutations = typeof MutationObserver === 'function'
+      ? new MutationObserver(() => {
+        if (!disposed) measureChrome()
+      })
+      : null
+    mutations?.observe(el, { childList: true, subtree: true })
     return () => {
       disposed = true
+      mutations?.disconnect()
       observer.disconnect()
       if (raf !== null) cancelAnimationFrame(raf)
     }
@@ -252,6 +281,7 @@ export function AppFrame({
   const leftTrack = drawer ? 0 : sidebarCollapsed ? collapsedWidth : sidebarPreference
   const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport - leftTrack)
   const hierarchical = useBreadcrumbs(crumbs => crumbs.length > 0)
+  const sidePeekOpen = useSidePeek(state => state.target !== undefined)
   const renderPeek = useCallback((target: PeekTarget) =>
     renderSlot('shell.peek', { id: target.id }, { entryKey: target.kind }), [renderSlot])
   const sidebarColRef = useRef<HTMLDivElement>(null)
@@ -383,6 +413,7 @@ export function AppFrame({
       data-rightbar-collapsed={cols.rightbar === 0 || undefined}
       data-rightbar-fullscreen={layoutInfo.rightbarFullscreen || undefined}
       data-rightbar-instant={layoutInfo.rightbarInstant || undefined}
+      data-side-peek-open={sidePeekOpen || undefined}
       data-dragging={dragging || undefined}
       data-animating={animating > 0 || undefined}
     >

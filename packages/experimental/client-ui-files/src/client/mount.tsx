@@ -1,11 +1,11 @@
 /** Browser registration of the Files page: main panel, sidebar tree, toast stack, and the workspace file bridge. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createDerivedStore, createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
@@ -13,11 +13,18 @@ import type {} from '@moonweaveai/orsus-experimental-workspace-domain/remote'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { en, NS, zh, type FilesKey } from './locales.ts'
 import { registerFilesEntityAdapters } from './entity-adapters.tsx'
+import { FilePeek } from './FilePeek.tsx'
 import { FilesPage } from './FilesPage.tsx'
 import { FilesSidebar } from './FilesSidebar.tsx'
 import { FilesToasts } from './FilesToasts.tsx'
-import { bindRuntime, type MountedLocalFolder, type Translate } from './runtime.tsx'
-import { resetFsState, setFsState } from './store.ts'
+import {
+  bindRuntime,
+  type FileBinaryPayload,
+  type FileOfficePreview,
+  type MountedLocalFolder,
+  type Translate,
+} from './runtime.tsx'
+import { requestOpenEntity, resetFsState, setFsState } from './store.ts'
 import './kinds.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
@@ -49,6 +56,96 @@ interface DuckWorkspacesService {
     getSnapshot(): { readonly items: readonly { readonly workspaceId: string; readonly title?: string; readonly path?: string }[] }
   }
 }
+
+interface DuckSessionsService {
+  getSnapshot?(): { readonly ids?: readonly string[] }
+}
+
+const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  avif: 'image/avif',
+  pdf: 'application/pdf',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  flac: 'audio/flac',
+  aac: 'audio/aac',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mkv: 'video/x-matroska',
+  avi: 'video/x-msvideo',
+  m4v: 'video/mp4',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+}
+
+function guessMimeFromName(name: string): string {
+  const dot = name.lastIndexOf('.')
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+  return MIME_BY_EXT[ext] ?? 'application/octet-stream'
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000
+  const chunks: string[] = []
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const slice = bytes.subarray(offset, offset + chunkSize)
+    chunks.push(String.fromCharCode(...slice))
+  }
+  return btoa(chunks.join(''))
+}
+
+function parseOfficePreview(raw: unknown): FileOfficePreview | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const rec = raw as Record<string, unknown>
+  const format = rec['format']
+  const valid = new Set(['docx', 'xlsx', 'pptx', 'csv', 'markdown', 'json', 'text', 'unsupported'])
+  if (typeof format !== 'string' || !valid.has(format)) return null
+  const sheets = Array.isArray(rec['sheets'])
+    ? rec['sheets'].flatMap((entry) => {
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return []
+      const s = entry as Record<string, unknown>
+      if (typeof s['name'] !== 'string' || !Array.isArray(s['rows'])) return []
+      const rows = s['rows']
+        .filter((row): row is unknown[] => Array.isArray(row))
+        .map(row => row.map((cell) => {
+          if (typeof cell === 'string') return cell
+          if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell)
+          if (cell == null) return ''
+          return JSON.stringify(cell)
+        }))
+      return [{ name: s['name'], rows }]
+    })
+    : undefined
+  const slides = Array.isArray(rec['slides'])
+    ? rec['slides'].flatMap((entry) => {
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return []
+      const s = entry as Record<string, unknown>
+      if (typeof s['index'] !== 'number' || !Array.isArray(s['lines'])) return []
+      return [{ index: s['index'], lines: s['lines'].filter((line): line is string => typeof line === 'string') }]
+    })
+    : undefined
+  return {
+    format: format as FileOfficePreview['format'],
+    ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
+    ...(typeof rec['html'] === 'string' ? { html: rec['html'] } : {}),
+    ...(sheets !== undefined && sheets.length > 0 ? { sheets } : {}),
+    ...(slides !== undefined && slides.length > 0 ? { slides } : {}),
+    ...(rec['truncated'] === true ? { truncated: true } : {}),
+  }
+}
+
+const FILE_PEEK_KIND = 'file' as PeekKind
 
 function folderBaseName(dirPath: string): string {
   const cleaned = dirPath.replace(/[/\\]+$/u, '')
@@ -161,6 +258,82 @@ export function registerFiles(ctx: Context): void {
     return mounted
   }
 
+  const readBinary = async (id: string, relativePath: string, name: string): Promise<FileBinaryPayload | undefined> => {
+    const mime = guessMimeFromName(name)
+    try {
+      const entity = await ctx.remote.workspace.get({ kind: 'file', id: id as EntityId })
+      if (entity.ok && entity.value !== null) {
+        const record = entity.value as Record<string, unknown>
+        const dataUrl = typeof record['dataUrl'] === 'string' ? record['dataUrl'] : undefined
+        const dataBase64 = typeof record['dataBase64'] === 'string' ? record['dataBase64'] : undefined
+        const body = typeof record['body'] === 'string' ? record['body'] : undefined
+        if (dataUrl !== undefined && dataUrl !== '') {
+          return { url: dataUrl, mime, ...(dataBase64 === undefined ? {} : { base64: dataBase64 }) }
+        }
+        if (dataBase64 !== undefined && dataBase64 !== '') {
+          return { url: `data:${mime};base64,${dataBase64}`, mime, base64: dataBase64 }
+        }
+        if (body !== undefined && body.trim() !== '') {
+          const trimmed = body.trim()
+          if (/^(?:data:|https?:\/\/|blob:)/iu.test(trimmed)) return { url: trimmed, mime }
+          if (name.toLowerCase().endsWith('.svg') && trimmed.includes('<svg')) {
+            return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`, mime: 'image/svg+xml' }
+          }
+        }
+      }
+    } catch (_getErr: unknown) {
+      // Fall through to workspaceFiles.readBytes below.
+    }
+
+    const wfRemote = 'workspaceFiles' in ctx.remote ? ctx.remote.workspaceFiles : undefined
+    if (typeof wfRemote === 'object' && 'readBytes' in wfRemote && typeof wfRemote.readBytes === 'function') {
+      const sessions = typeof ctx.get === 'function' ? (lab.optionalService(ctx, 'sessions') as DuckSessionsService | undefined) : undefined
+      const sessionId = sessions?.getSnapshot?.().ids?.[0]
+      const rootPath = await resolveMountedRootPath()
+      const targetPath = rootPath !== undefined && rootPath.trim() !== '' ? joinMountedPath(rootPath, relativePath) : relativePath
+      if (sessionId !== undefined && sessionId !== '') {
+        try {
+          const readBytes = wfRemote.readBytes as (
+            scope: never,
+            path: string,
+            options: Readonly<Record<string, never>>,
+          ) => Promise<{ readonly ok: true; readonly value: { readonly bytes: Uint8Array } } | { readonly ok: false }>
+          const res = await readBytes(sessionId as never, targetPath, {})
+          if (res.ok && res.value.bytes instanceof Uint8Array) {
+            const copy = new Uint8Array(res.value.bytes)
+            const base64 = bytesToBase64(copy)
+            if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+              const blob = new Blob([copy], { type: mime })
+              const url = URL.createObjectURL(blob)
+              return {
+                url,
+                mime,
+                base64,
+                revoke: () => {
+                  if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url)
+                },
+              }
+            }
+            return { url: `data:${mime};base64,${base64}`, mime, base64 }
+          }
+        } catch (_bytesErr: unknown) {
+          // Binary read unavailable in this host.
+        }
+      }
+    }
+    return undefined
+  }
+
+  const previewOffice = async (name: string, mime: string, dataBase64: string): Promise<FileOfficePreview | null> => {
+    if (typeof ctx.workspaceStore.act !== 'function') return null
+    try {
+      const res = await ctx.workspaceStore.act('previewDocAsset', { name, mediaType: mime, dataBase64 })
+      return res.ok ? parseOfficePreview(res.value) : null
+    } catch (_previewErr: unknown) {
+      return null
+    }
+  }
+
   ctx.effect(() => {
     const unbind = bindRuntime({
       ws: ctx.workspaceStore,
@@ -169,6 +342,8 @@ export function registerFiles(ctx: Context): void {
         const body = result.ok ? result.value?.body : undefined
         return typeof body === 'string' ? body : undefined
       },
+      readBinary,
+      previewOffice,
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
       openFolderSettings,
       mountLocalFolder,
@@ -200,12 +375,70 @@ export function registerFiles(ctx: Context): void {
     name: 'sidebar.navigation', id: FILES_PANEL_ID, order: 20, locale: NS, inject: () => ({}),
   }, FilesSidebar))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'files.toasts', locale: NS, inject: () => ({}) }, FilesToasts))
+
+  const openFullFile = (fileId: string): void => {
+    requestOpenEntity('file', fileId)
+    ctx.layout.selectPanel(FILES_PANEL_ID)
+  }
+
+  let sidePeekAvailable = false
+  ctx.inject(['sidePeek'], (peekScope) => {
+    peekScope.slots.inject('shell.peek', () => peekScope.slots.register({
+      name: 'shell.peek',
+      key: FILE_PEEK_KIND,
+      locale: NS,
+      inject: () => ({
+        ws: ctx.workspaceStore,
+        t,
+        openInFiles: openFullFile,
+      }),
+    }, FilePeek))
+    peekScope.effect(() => {
+      sidePeekAvailable = true
+      const disposePeek = peekScope.sidePeek.register(FILE_PEEK_KIND, {
+        crumbs: (peekId) => {
+          const derived = createDerivedStore<readonly Crumb[]>(() => {
+            const view = ctx.workspaceStore.view('file') as { readonly items?: readonly { readonly id: string; readonly name: string }[] } | undefined
+            const found = view?.items?.find(item => item.id === String(peekId))
+            return [{ id: `file:${peekId}`, label: found?.name ?? t('files') }]
+          }, items => items.map(item => `${item.id}:${item.label}`).join('\0'), [
+            listener => (typeof ctx.workspaceStore.subscribe === 'function' ? ctx.workspaceStore.subscribe(listener) : () => undefined),
+            listener => ctx.locale.subscribe(listener),
+          ])
+          return derived.source
+        },
+        expand: (peekId) => {
+          openFullFile(peekId)
+        },
+      })
+      return () => {
+        sidePeekAvailable = false
+        disposePeek()
+      }
+    }, 'client-ui-files: side peek')
+  })
+
+  const openFile = (id: string, mode: 'peek' | 'main'): void => {
+    if (mode === 'peek' && sidePeekAvailable && typeof ctx.get === 'function') {
+      const sidePeek = ctx.get('sidePeek')
+      if (sidePeek !== undefined) {
+        try {
+          if (sidePeek.open({ kind: FILE_PEEK_KIND, id: id as PeekId })) return
+        } catch (_peekErr: unknown) {
+          // Fall back to main Files workbench when shell.peek slot is unavailable.
+        }
+      }
+    }
+    openFullFile(id)
+  }
+
   ctx.inject(['entityRegistry'], (entityScope) => {
     entityScope.effect(() => registerFilesEntityAdapters({
       entityRegistry: entityScope.entityRegistry,
       ws: ctx.workspaceStore,
       t,
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
+      openFile,
     }), 'client-ui-files: entity adapters')
   })
 }

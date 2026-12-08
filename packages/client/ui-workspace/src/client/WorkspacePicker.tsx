@@ -16,12 +16,18 @@ import {
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@moonweaveai/orsus-api-workspace-controller/client'
-import { formatWorkspaceDisplayLabel } from './space-scope.ts'
+import {
+  filterWorkspacesForSpace,
+  formatWorkspaceDisplayLabel,
+  UNSCOPED_WORKSPACE_SPACE_SCOPE,
+  type WorkspaceSpaceScope,
+} from './space-scope.ts'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from './contract/slots.ts'
 import css from './WorkspacePicker.module.css'
 
 const ADD_WORKSPACE = '::add-workspace'
+const useUnscopedSpaceScope: SnapshotSelectorHook<WorkspaceSpaceScope> = selector => selector(UNSCOPED_WORKSPACE_SPACE_SCOPE)
 
 /** Core flow props: the owner supplies popover control and pick semantics. */
 export interface WorkspacePickFlowProps {
@@ -51,6 +57,8 @@ export interface WorkspacePickFlowProps {
   side?: 'bottom' | 'top' | 'right'
   /** Currently active workspace (trailing check in the picker list). */
   selectedId?: WorkspaceId | undefined
+  /** Optional active Space isolation scope hook matching the left sidebar's Workspace filter. */
+  useSpaceScope?: SnapshotSelectorHook<WorkspaceSpaceScope> | undefined
 }
 
 /**
@@ -72,9 +80,11 @@ export function WorkspacePickFlow({
   onBusyChange,
   side = 'bottom',
   selectedId,
+  useSpaceScope,
 }: WorkspacePickFlowProps) {
   const workspaceSnapshot = useWorkspaces(state => state)
-  const workspaces = workspaceSnapshot.items
+  const spaceScope = (useSpaceScope ?? useUnscopedSpaceScope)(state => state)
+  const workspaces = filterWorkspacesForSpace(workspaceSnapshot.items, spaceScope)
   const getAnchorRect = useCallback(
     () => anchorRef?.current?.getBoundingClientRect() ?? null,
     [anchorRef],
@@ -112,7 +122,7 @@ export function WorkspacePickFlow({
   const items: MenuEntry[] = pinAdd
     ? workspaces.map(workspace => ({
       id: workspace.workspaceId,
-      label: formatWorkspaceDisplayLabel(workspace.title, t('workspace.defaultName')),
+      label: formatWorkspaceDisplayLabel(workspace.title, t('workspace.defaultName'), spaceScope.activeSpaceTitle),
       icon: <IconFolderCloseRegular size={16} />,
       disabled: flowBusy,
     }))
@@ -236,6 +246,7 @@ export function WorkspacePicker({
   onClose,
   createWorkspace,
   useDirectoryFlow,
+  useSpaceScope,
   renderSlot,
   t,
 }: WorkspacePickerProps) {
@@ -247,6 +258,7 @@ export function WorkspacePicker({
       useWorkspaces={useWorkspaces}
       createWorkspace={createWorkspace}
       useDirectoryFlow={useDirectoryFlow}
+      useSpaceScope={useSpaceScope}
       renderDirectoryFlow={owner => renderSlot('conversation.hero.workspace.directoryFlow', owner)}
       selectedId={selectedId}
       onPick={onPick}

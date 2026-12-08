@@ -2,10 +2,12 @@
 import { k } from './cx.ts'
 import { Skeleton } from './kit.ts'
 
-import { useT } from './runtime.tsx'
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { FNode } from './data.ts'
+import { runtime, useT, type FileBinaryPayload } from './runtime.tsx'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Download, ImageOff, Maximize2, Minus, Plus, X } from 'lucide-react'
+import { pathStr, type FNode } from './data.ts'
 import { highlight, renderMd } from './parts.tsx'
+import { cachedBodyOf } from './store.ts'
 
 const LH = 20; const PAD = 10
 const posOf = (text: string, at: number) => { const before = text.slice(0, at); const nl = before.lastIndexOf('\n'); return { ln: before.split('\n').length, col: at - nl } }
@@ -109,17 +111,145 @@ export function LivePreview({ file, text }: { file: FNode; text: string }) {
   return file.kind === 'html' ? <iframe className={k('fl-frame')} title={t('preview')} sandbox="" srcDoc={text} /> : <div className={k('fl-md')} tabIndex={0} aria-label={t('preview')}>{renderMd(text)}</div>
 }
 
-/** Image viewer on a transparency checkerboard (the lab has no pixel data: a generated picture stands in). */
-export function ImageView({ file }: { file: FNode }) {
+function inlineImageSrcOf(file: FNode): string | undefined {
+  const raw = (file.body ?? cachedBodyOf(file.id))?.trim()
+  if (raw === undefined || raw === '') return undefined
+  if (/^(?:data:image\/|https?:\/\/|blob:)/iu.test(raw)) return raw
+  if (/^<svg[\s>]/iu.test(raw) || (file.name.toLowerCase().endsWith('.svg') && raw.includes('<svg'))) {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`
+  }
+  return undefined
+}
+
+/**
+ * Image viewer on a transparency checkerboard rendering real image bytes or URLs with error fallback and lightbox zoom.
+ * @param props - target image file node and optional resolved media URL override.
+ * @returns interactive image viewer with zoom controls and lightbox preview.
+ */
+export function ImageView({ file, src }: { readonly file: FNode; readonly src?: string | undefined }) {
+  const t = useT()
+  const inlineSrc = src ?? inlineImageSrcOf(file)
+  const [loaded, setLoaded] = useState<FileBinaryPayload | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [zoom, setZoom] = useState(100)
+  const [lightbox, setLightbox] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+    setZoom(100)
+    setLightbox(false)
+    if (inlineSrc !== undefined) {
+      setLoaded(null)
+      setLoading(false)
+      return
+    }
+    let readBinary: ((id: string, relativePath: string, name: string) => Promise<FileBinaryPayload | undefined>) | undefined
+    let relPath = file.name
+    try {
+      const rt = runtime()
+      readBinary = rt.readBinary
+      const nodes = rt.ws.all('file') as FNode[]
+      const computed = pathStr(nodes, file.id)
+      if (computed !== '') relPath = computed
+    } catch (_unbound: unknown) {
+      // Isolated unit tests may render ImageView without a bound Files runtime.
+    }
+    if (readBinary === undefined) {
+      setLoaded(null)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    let acquired: FileBinaryPayload | undefined
+    setLoading(true)
+    void readBinary(file.id, relPath, file.name).then((payload) => {
+      if (cancelled) {
+        payload?.revoke?.()
+        return
+      }
+      acquired = payload
+      setLoaded(payload ?? null)
+      if (payload === undefined) setFailed(true)
+    }).catch(() => {
+      if (!cancelled) setFailed(true)
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => {
+      cancelled = true
+      acquired?.revoke?.()
+    }
+  }, [file.id, file.name, inlineSrc])
+
+  useEffect(() => {
+    if (!lightbox) return
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') setLightbox(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { window.removeEventListener('keydown', onKeyDown) }
+  }, [lightbox])
+
+  const resolvedSrc = inlineSrc ?? loaded?.url
+
+  if (loading && resolvedSrc === undefined) {
+    return <EditorSkeleton />
+  }
+
   return (
-    <div className={k('fl-img')}>
-      <svg viewBox="0 0 320 200" role="img" aria-label={file.name}>
-        <defs><linearGradient id="fl-sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--dsx-ring-stroke)" stopOpacity=".55" /><stop offset="1" stopColor="var(--dsx-info-dot)" stopOpacity=".45" /></linearGradient></defs>
-        <rect width="320" height="200" rx="6" fill="url(#fl-sky)" />
-        <circle cx="236" cy="56" r="22" fill="var(--dsw-text-1)" opacity=".7" />
-        <path d="M0 200V150l70-52 56 40 62-70 132 92v40z" fill="var(--dsx-surface)" opacity=".55" />
-        <path d="M0 200v-26l80-34 70 26 60-30 110 50v14z" fill="var(--dsx-surface)" opacity=".8" />
-      </svg>
+    <div className={k('fl-img')} data-image-view={file.id}>
+      {resolvedSrc !== undefined && !failed ? (
+        <>
+          <div className={k('fl-img-bar')}>
+            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomOut')} onClick={() => { setZoom(z => Math.max(25, z - 25)) }}><Minus size={13} /></button>
+            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomReset')} onClick={() => { setZoom(100) }}>{`${zoom}%`}</button>
+            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomIn')} onClick={() => { setZoom(z => Math.min(300, z + 25)) }}><Plus size={13} /></button>
+            <button type="button" className={k('fl-img-btn')} aria-label={t('preview')} onClick={() => { setLightbox(true) }}><Maximize2 size={13} /></button>
+            <a href={resolvedSrc} download={file.name} className={k('fl-img-btn')} aria-label={t('download')}><Download size={13} /></a>
+          </div>
+          <div className={k('fl-img-stage')}>
+            <img
+              src={resolvedSrc}
+              alt={file.name}
+              className={k('fl-img-el')}
+              style={zoom === 100 ? undefined : { transform: `scale(${zoom / 100})`, transformOrigin: 'center center' }}
+              onClick={() => { setLightbox(true) }}
+              onError={() => { setFailed(true) }}
+            />
+          </div>
+          {lightbox && (
+            <div
+              className={k('fl-lightbox')}
+              role="dialog"
+              aria-modal="true"
+              aria-label={file.name}
+              onClick={() => { setLightbox(false) }}
+            >
+              <button
+                type="button"
+                className={k('fl-lightbox-close')}
+                aria-label={t('peek.closeLightbox')}
+                onClick={(event) => { event.stopPropagation(); setLightbox(false) }}
+              >
+                <X size={16} />
+              </button>
+              <img
+                src={resolvedSrc}
+                alt={file.name}
+                className={k('fl-lightbox-img')}
+                onClick={(event) => { event.stopPropagation() }}
+              />
+            </div>
+          )}
+        </>
+      ) : (
+        <div className={k('fl-img-fallback')} role="img" aria-label={file.name}>
+          <ImageOff size={22} aria-hidden="true" />
+          <span className={k('fl-img-fallback-name')}>{file.name}</span>
+          <span className={k('fl-img-fallback-msg')}>{t('peek.imageUnavailable')}</span>
+        </div>
+      )}
     </div>
   )
 }

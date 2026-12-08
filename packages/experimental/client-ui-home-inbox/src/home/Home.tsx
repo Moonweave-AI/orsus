@@ -2,8 +2,9 @@
 import { useRef, useState, type ReactNode } from 'react'
 import {
   BrandMark, EntityRichText, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular, IconRightOutlineRegular,
-  IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
+  IconCloseOutlineRegular, IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular,
+  IconRightOutlineRegular, IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular,
+  Toast, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -57,6 +58,15 @@ interface Notice {
 
 const NEEDS_SHOWN = 4
 const DAY_MS = 86_400_000
+const LEGACY_DEBUG_SUMMARY_RE = /^workspace\s+(?:tasks|goals|projects)\s*\(/iu
+
+function isLegacyDebugInsight(title: string | undefined, body: string | undefined): boolean {
+  const normalizedTitle = (title ?? '').trim().toLowerCase()
+  const normalizedBody = (body ?? '').trim()
+  if (normalizedTitle === 'cold-start' || normalizedTitle === 'idle-exploration') return true
+  if (LEGACY_DEBUG_SUMMARY_RE.test(normalizedBody) || normalizedBody.includes('Workspace tasks (')) return true
+  return false
+}
 
 function dueDayFor(choice: DueChoice, now: number): number | null {
   if (choice === 'none') return null
@@ -111,6 +121,7 @@ export function Home({
   const locale = useLocale(current => current)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [customizing, setCustomizing] = useState(false)
+  const [dismissedIcebreakerId, setDismissedIcebreakerId] = useState<string | null>(null)
   const busy = useRef(false)
   const home = view.status === 'ready' ? view.home : undefined
 
@@ -278,9 +289,16 @@ export function Home({
   const proactiveSection = (h: HomeFields | undefined): ReactNode => {
     const proactive = h?.proactive
     if (proactive === undefined) return null
-    const hasContent = proactive.icebreaker !== undefined
-      || proactive.digests.length > 0
-      || proactive.thoughts.length > 0
+    const visibleIcebreaker = proactive.icebreaker !== undefined
+      && proactive.icebreaker.id !== dismissedIcebreakerId
+      && !isLegacyDebugInsight(proactive.icebreaker.title, proactive.icebreaker.summary)
+      ? proactive.icebreaker
+      : undefined
+    const visibleDigests = proactive.digests.filter(item => !isLegacyDebugInsight(item.title, item.body))
+    const visibleThoughts = proactive.thoughts.filter(thought => !isLegacyDebugInsight(thought.topic, thought.summary))
+    const hasContent = visibleIcebreaker !== undefined
+      || visibleDigests.length > 0
+      || visibleThoughts.length > 0
     if (!hasContent) return null
     return (
       <section className={css.sec} aria-labelledby="home-proactive" data-home-proactive="">
@@ -293,19 +311,35 @@ export function Home({
           )}
         </div>
         <div className={css.proactiveCard}>
-          {proactive.icebreaker !== undefined && (
+          {visibleIcebreaker !== undefined && (
             <div className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow}`}>
-                <span className={`${css.ui} ${css.c1}`}>{proactive.icebreaker.title}</span>
-                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={proactive.icebreaker.summary} interactive={false} /></p>
+              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
+                <span className={css.proactiveTitle}>{visibleIcebreaker.title}</span>
+                <p className={css.proactiveBody}><EntityRichText text={visibleIcebreaker.summary} /></p>
+              </div>
+              <div className={css.proactiveActions}>
+                {openInbox !== undefined && (
+                  <lab.Button size="xs" v="ghost" onClick={openInbox}>
+                    {t('needs.review')}
+                  </lab.Button>
+                )}
+                <button
+                  type="button"
+                  className={css.proactiveDismissBtn}
+                  aria-label={t('proactive.action.dismiss')}
+                  title={t('proactive.action.dismiss')}
+                  onClick={() => { setDismissedIcebreakerId(visibleIcebreaker.id) }}
+                >
+                  <IconCloseOutlineRegular size={14} />
+                </button>
               </div>
             </div>
           )}
-          {proactive.digests.map(item => (
+          {visibleDigests.map(item => (
             <div key={item.id} className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow}`}>
-                <span className={`${css.ui} ${css.c1}`}>{item.title}</span>
-                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={item.body} interactive={false} /></p>
+              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
+                <span className={css.proactiveTitle}>{item.title}</span>
+                <p className={css.proactiveBody}><EntityRichText text={item.body} /></p>
               </div>
               <div className={css.proactiveActions}>
                 <lab.Button
@@ -315,21 +349,23 @@ export function Home({
                 >
                   {t('proactive.action.promote')}
                 </lab.Button>
-                <lab.Button
-                  size="xs"
-                  v="ghost"
+                <button
+                  type="button"
+                  className={css.proactiveDismissBtn}
+                  aria-label={t('proactive.action.dismiss')}
+                  title={t('proactive.action.dismiss')}
                   onClick={() => { void act('dismissDigest', { id: item.id }, t('proactive.action.dismissed')) }}
                 >
-                  {t('proactive.action.dismiss')}
-                </lab.Button>
+                  <IconCloseOutlineRegular size={14} />
+                </button>
               </div>
             </div>
           ))}
-          {proactive.thoughts.map(thought => (
+          {visibleThoughts.map(thought => (
             <div key={thought.id} className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow}`}>
-                <span className={`${css.ui} ${css.c1}`}>{thought.topic}</span>
-                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={thought.summary} interactive={false} /></p>
+              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
+                <span className={css.proactiveTitle}>{thought.topic}</span>
+                <p className={css.proactiveBody}><EntityRichText text={thought.summary} /></p>
               </div>
               <div className={css.proactiveActions}>
                 <lab.Button
@@ -339,13 +375,15 @@ export function Home({
                 >
                   {t('proactive.action.promote')}
                 </lab.Button>
-                <lab.Button
-                  size="xs"
-                  v="ghost"
+                <button
+                  type="button"
+                  className={css.proactiveDismissBtn}
+                  aria-label={t('proactive.action.dismiss')}
+                  title={t('proactive.action.dismiss')}
                   onClick={() => { void act('dismissThought', { id: thought.id }, t('proactive.action.dismissed')) }}
                 >
-                  {t('proactive.action.dismiss')}
-                </lab.Button>
+                  <IconCloseOutlineRegular size={14} />
+                </button>
               </div>
             </div>
           ))}

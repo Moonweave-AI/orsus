@@ -2501,3 +2501,434 @@
 .hfDiffCtx {
   color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
 }
+
+/* ── Paradev + Paseo Launcher, Workspace Cards, Changes Split View & Composer Track ── */
+
+.hfLauncherCard {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.hfIntentRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hfIntentPill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--aui-border);
+  background: var(--aui-surface-2);
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hfIntentPill:hover {
+  border-color: var(--aui-border-strong);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfIntentPillActive {
+  border-color: var(--aui-blue);
+  background: color-mix(in srgb, var(--aui-blue) 12%, var(--aui-surface));
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfLauncherInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  border: 1px solid var(--aui-border);
+  background: var(--aui-surface-2);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 52px;
+}
+
+.hfLauncherInput:focus {
+  outline: none;
+  border-color: var(--aui-blue);
+}
+
+.hfLauncherHint {
+  font-size: 11px;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+}
+
+.hfLauncherFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfPillBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hfPillAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.hfInlinePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--aui-border-strong);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.hfInlinePill:hover {
+  background: var(--dsw-state-hover);
+}
+
+.hfMenuPopover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  min-width: 210px;
+  max-width: 280px;
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+}
+
+.hfMenuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: transparent;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hfMenuItem:hover:not(:disabled) {
+  background: var(--dsw-state-hover);
+}
+
+.hfMenuItemActive {
+  background: color-mix(in srgb, var(--aui-blue) 12%, transparent);
+  font-weight: 500;
+}
+
+.hfMenuItemDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hfMenuItemMuted {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+}
+
+.hfMenuEngineRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hfMenuDivider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--aui-border);
+}
+
+.hfEngineBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfEngineIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--dsw-radius-4, 4px);
+  background: color-mix(in srgb, var(--aui-blue) 14%, var(--aui-surface-2));
+  color: var(--aui-blue);
+  font-family: var(--aui-mono);
+  font-size: 9px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.hfWorkspaceSplitLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(320px, 1.15fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.hfWorkspaceCard {
+  padding: 11px 13px;
+  gap: 8px;
+}
+
+.hfWorkspaceCardSelected {
+  box-shadow: 0 0 0 1.5px var(--aui-blue);
+}
+
+.hfWorkspaceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hfDiffPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hfCardExcerpt {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hfCardFootActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.hfSplitCard {
+  padding: 12px;
+  gap: 10px;
+}
+
+.hfSplitHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hfSplitIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hfSplitTabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hfSplitBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hfDiffSplitGrid {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.42fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.hfDiffFileList {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.hfDiffFileBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: var(--dsw-radius-6, 6px);
+  background: transparent;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hfDiffFileBtn:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfDiffFileBtnActive {
+  background: color-mix(in srgb, var(--aui-blue) 12%, transparent);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}
+
+.hfDiffMiniStat {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.hfEngineSettingsList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hfEngineSettingsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+}
+
+.hfCustomInlineForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+}
+
+.hfComposerTrack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-8, 8px);
+  background: var(--aui-surface-2);
+  font-size: 11px;
+}
+
+.hfTrackToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hfTrackToggle:hover {
+  background: var(--dsw-state-hover);
+}
+
+.hfTrackPills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.hfTrackPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--aui-border);
+  background: var(--aui-surface);
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.hfTrackPill:hover {
+  border-color: var(--aui-border-strong);
+}
+
+.hfTrackPillName {
+  font-weight: 500;
+}
+
+.hfTrackFleetLink {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-text-2, var(--dsw-alias-label-secondary));
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.hfTrackFleetLink:hover {
+  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+}

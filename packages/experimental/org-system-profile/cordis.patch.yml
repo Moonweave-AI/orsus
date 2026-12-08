@@ -206,6 +206,9 @@
     # their own package rows; the Host never substitutes for an isolated provider that is missing.
     - id: environment
       name: '@moonweaveai/orsus-experimental-environment'
+      config:
+        providers: [docker, apple-container]
+        sessionProviders: [docker, ssh, host]
 
     - id: environment-binding
       name: '@moonweaveai/orsus-experimental-environment/binding'

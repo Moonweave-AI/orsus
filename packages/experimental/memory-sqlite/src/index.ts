@@ -11,25 +11,28 @@ import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import {
-  FactId, MemoryEdgeId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, ResidentId, TRUST_LEVELS,
-  conflictingGroups, defaultScopeForResident, estimateTokens,
-  formatActor, formatCompiledMemoryPrompt, isTrustAtLeast, packBundle, resolveCanonicalMemoryScopes,
-  resolveCompile, resolveRecallQuery, resolveScopeChain, scoreFact, selectEpisodes, selectProcedures, selectRecall,
+  DEFAULT_MMR_LAMBDA, FactId, MemoryEdgeId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, ResidentId,
+  TRUST_LEVELS, conflictingGroups, defaultScopeForResident, estimateTokens, extractSpaceIdFromCwd,
+  formatActor, formatCompiledMemoryPrompt, isTrustAtLeast, packBundle, rerankWithMmr, resolveCanonicalMemoryScopes,
+  resolveCompile, resolveRecallQuery, resolveScopeChain, rrfFuseScores, scoreFact, selectEpisodes, selectProcedures,
+  selectRecall,
   type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationOptions, type ConsolidationReport,
   type ConsolidationRunRecord, type ConsolidationWindow, type MaintenanceReport, type MaintenanceRequest,
-  type MemoryActor, type MemoryBundle, type MemoryClientAnalytics, type MemoryEdge, type MemoryEdgeQuery,
-  type MemoryEdgeWrite, type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
-  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryGovernanceProposal,
-  type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryItem, type MemoryLifecycleEvent,
-  type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryPage, type MemoryPageRequest,
-  type MemoryProcedure, type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer, type MemoryWrite,
-  type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite,
-  type RecallQuery, type RecallScoreBreakdown, type RecallSpec, type RecallWithTraceResult, type RetrievalTrace,
-  type TurnExtractionInput, type TurnExtractionResult,
+  type MemoryActor, type MemoryBackfillOptions, type MemoryBackfillResult, type MemoryBundle,
+  type MemoryClientAnalytics, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite, type MemoryEntitySummary,
+  type MemoryEntitySummaryQuery, type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery,
+  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate,
+  type MemoryGovernanceProposal, type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryItem,
+  type MemoryLifecycleEvent, type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryPage,
+  type MemoryPageRequest, type MemoryProcedure, type MemoryReconciliationOutcome, type MemoryScope,
+  type MemoryScopeLayer, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
+  type ProcedureQuery, type ProcedureWrite, type RecallQuery, type RecallScoreBreakdown, type RecallSpec,
+  type RecallWithTraceResult, type RetrievalTrace, type TurnExtractionInput, type TurnExtractionResult,
 } from '@moonweaveai/orsus-experimental-memory'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-system-prompt'
+import { backfillWorkspaceMemory, type LiveSpaceBackfillReader } from './backfill.ts'
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
@@ -41,12 +44,17 @@ import { blendRelevance, conflictKey, entityKey, ftsQuery, recencyScore, unitVec
 import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
-export { detectMemoryCommunities, filterEdgesAsOf } from '@moonweaveai/orsus-experimental-memory'
+export { detectMemoryCommunities, filterEdgesAsOf, rerankWithMmr, rrfFuseScores, weightedLabelPropagation } from '@moonweaveai/orsus-experimental-memory'
+export { backfillWorkspaceMemory } from './backfill.ts'
+export type { BackfillLogger, LiveSpaceBackfillReader, WorkspaceBackfillDeps } from './backfill.ts'
 export type { ConsolidationSummaryConfig } from './consolidation-summary.ts'
 export { MemorySqliteError } from './errors.ts'
 export type { MemorySqliteErrorCode } from './errors.ts'
-export { extractTurnSignals } from './extraction.ts'
-export type { ExtractedFactCandidate, ExtractedProcedureCandidate, ExtractedTurnSignals } from './extraction.ts'
+export { classifyEntityType, extractDocumentSignals, extractTurnSignals } from './extraction.ts'
+export type {
+  DocumentExtractionInput, ExtractedDocumentSignals, ExtractedEntityMention, ExtractedEntityType,
+  ExtractedFactCandidate, ExtractedProcedureCandidate, ExtractedTurnSignals,
+} from './extraction.ts'
 export {
   LOCAL_SEMANTIC_DIMENSIONS, LOCAL_SEMANTIC_MODEL, LOCAL_VECTOR_MIN_SIMILARITY, LocalSemanticEmbedder,
 } from './local-embedder.ts'
@@ -169,9 +177,14 @@ export interface Config {
   promptMemoryTokenBudget?: number
   /** Minimum interval in milliseconds between lightweight idle-tick consolidations. Defaults to `300000` (5m). */
   idleConsolidationIntervalMs?: number
+  /** Automatically backfill existing Space pages, Comms, Tasks, Goals, and Sessions on startup. Defaults to `true`. */
+  autoBackfillOnStart?: boolean
+  /** MMR relevance-vs-diversity trade-off parameter in `[0, 1]`. Defaults to `0.7`. */
+  mmrLambda?: number
 }
 
 interface ResolvedConfig {
+  readonly dshHome: string
   readonly location: string
   readonly journalMode: JournalMode
   readonly untrustedRecallWeight: number
@@ -193,12 +206,16 @@ interface ResolvedConfig {
   readonly injectIntoSystemPrompt: boolean
   readonly promptMemoryTokenBudget: number
   readonly idleConsolidationIntervalMs: number
+  readonly autoBackfillOnStart: boolean
+  readonly mmrLambda: number
 }
 
 function resolveConfig(config: Config): ResolvedConfig {
   const path = config.path ?? DEFAULT_MEMORY_PATH
+  const dshHome = resolveDshHome(config.dshHome)
   return {
-    location: path === ':memory:' || isAbsolute(path) ? path : join(resolveDshHome(config.dshHome), path),
+    dshHome,
+    location: path === ':memory:' || isAbsolute(path) ? path : join(dshHome, path),
     journalMode: config.journalMode ?? 'wal',
     untrustedRecallWeight: config.untrustedRecallWeight ?? DEFAULT_UNTRUSTED_RECALL_WEIGHT,
     mode: config.consolidationMode ?? 'nightly',
@@ -224,6 +241,8 @@ function resolveConfig(config: Config): ResolvedConfig {
     injectIntoSystemPrompt: config.injectIntoSystemPrompt ?? true,
     promptMemoryTokenBudget: config.promptMemoryTokenBudget ?? 1200,
     idleConsolidationIntervalMs: config.idleConsolidationIntervalMs ?? 300_000,
+    autoBackfillOnStart: config.autoBackfillOnStart ?? true,
+    mmrLambda: config.mmrLambda ?? DEFAULT_MMR_LAMBDA,
   }
 }
 
@@ -291,6 +310,8 @@ export class SqliteMemory extends MemoryService {
     injectIntoSystemPrompt: z.boolean().default(true),
     promptMemoryTokenBudget: z.number().step(1).min(64).default(1200),
     idleConsolidationIntervalMs: z.number().step(1).min(1000).default(300_000),
+    autoBackfillOnStart: z.boolean().default(true),
+    mmrLambda: z.number().min(0).max(1).default(DEFAULT_MMR_LAMBDA),
   })
 
   /** Validated and defaulted configuration. */
@@ -305,6 +326,7 @@ export class SqliteMemory extends MemoryService {
   private readonly maintenanceTails = new Map<ResidentId, Promise<void>>()
   private readonly schedule: ConsolidationSchedule
   private lastIdleConsolidationMs = 0
+  private activeBackfill: Promise<MemoryBackfillResult> | undefined
 
   /**
    * @param ctx - plugin context; `ctx.memory` is registered on it.
@@ -391,6 +413,16 @@ export class SqliteMemory extends MemoryService {
       // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
       verifyCommittedExtraction: async expected => this.store.verifyCommittedExtraction(expected, extractionDigest(expected)),
     })
+    if (this.config.autoBackfillOnStart && this.config.location !== ':memory:') {
+      setImmediate(() => {
+        if (this.abort.signal.aborted) return
+        void this.backfillWorkspaceMemory().catch((error: unknown) => {
+          if (!this.abort.signal.aborted) {
+            this.ctx.logger.warn(`memory-sqlite: startup workspace backfill failed: ${String(error)}`)
+          }
+        })
+      })
+    }
   }
 
   /** @inheritDoc */
@@ -815,13 +847,120 @@ export class SqliteMemory extends MemoryService {
     }
   }
 
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listEntitySummaries(query?: MemoryEntitySummaryQuery): Promise<readonly MemoryEntitySummary[]> {
+    return this.store.listEntitySummaries(query)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async hasIngestionWatermarks(): Promise<boolean> {
+    return this.store.countWatermarks() > 0
+  }
+
+  /** @inheritDoc */
+  override async backfillWorkspaceMemory(options: MemoryBackfillOptions = {}): Promise<MemoryBackfillResult> {
+    if (this.abort.signal.aborted) {
+      return {
+        processedSources: 0,
+        ingestedFacts: 0,
+        ingestedEdges: 0,
+        ingestedEpisodes: 0,
+        updatedEntities: 0,
+        skippedWatermarks: 0,
+      }
+    }
+    if (this.activeBackfill !== undefined) return this.activeBackfill
+    const primarySpaceId = options.spaceId ?? this.resolvePrimarySpaceId()
+    const principalId = this.resolveOwnerPrincipalId(options.principalId, primarySpaceId)
+    const run = this.track(backfillWorkspaceMemory({
+      store: this.store,
+      dshHome: this.config.dshHome,
+      embed: text => this.embed(text),
+      localEmbedder: this.localEmbedder,
+      now: () => this.clock.now(),
+      signal: this.abort.signal,
+      logger: this.ctx.logger,
+      liveSpaceReader: this.buildLiveSpaceReader(),
+    }, {
+      ...options,
+      ...(primarySpaceId === undefined ? {} : { spaceId: primarySpaceId }),
+      ...(principalId === undefined ? {} : { principalId }),
+    })).finally(() => {
+      this.activeBackfill = undefined
+    })
+    this.activeBackfill = run
+    return run
+  }
+
+  private buildLiveSpaceReader(): LiveSpaceBackfillReader | undefined {
+    const registry = readSpaceRegistryService(this.ctx)
+    if (registry === undefined || typeof registry.listSpaces !== 'function' || typeof registry.listPages !== 'function') {
+      return undefined
+    }
+    return {
+      listSpaces: () => (registry.listSpaces?.() ?? []).map(space => ({ id: space.id, title: space.title })),
+      listPages: spaceId => (registry.listPages?.(spaceId) ?? []).map(page => ({
+        id: page.id,
+        spaceId: page.spaceId,
+        title: page.title,
+        kind: page.kind,
+        lifecycle: page.lifecycle,
+        headRevisionId: page.headRevisionId,
+        updatedAt: page.updatedAt,
+      })),
+      getRevisionText: (pageId, revisionId) => {
+        const rev = registry.getRevision?.(pageId, revisionId) ?? registry.resolveReadableRevision?.(pageId, 'owner', revisionId)
+        return typeof rev?.text === 'string' ? rev.text : undefined
+      },
+    }
+  }
+
+  private resolvePrimarySpaceId(): string | undefined {
+    const registry = readSpaceRegistryService(this.ctx)
+    const spaces = registry?.listSpaces?.()
+    if (spaces === undefined || spaces.length === 0) return undefined
+    const active = spaces.find(space => space.archived !== true && space.lifecycle !== 'archived')
+    const chosen = active ?? spaces[0]
+    return typeof chosen?.id === 'string' && chosen.id.trim().length > 0 ? chosen.id.trim() : undefined
+  }
+
+  private resolveOwnerPrincipalId(explicitPrincipal: string | undefined, spaceId: string | undefined): string | undefined {
+    const cleaned = explicitPrincipal?.trim()
+    if (cleaned !== undefined && cleaned.length > 0 && cleaned !== 'default') return cleaned
+    if (spaceId === undefined) return cleaned
+    const registry = readSpaceRegistryService(this.ctx)
+    const members = registry?.listMembers?.(spaceId)
+    const owner = members?.find(m => m.status === 'active' && m.role === 'owner')
+      ?? members?.find(m => m.status === 'active')
+    return typeof owner?.principalId === 'string' && owner.principalId.trim().length > 0
+      ? owner.principalId.trim()
+      : cleaned
+  }
+
   private resolveSessionSpaceId(session: Session): string | undefined {
     const registry = readSpaceRegistryService(this.ctx)
     const bound = registry?.sessionBindingForSession?.(String(session.id))?.spaceId
     if (typeof bound === 'string' && bound.trim().length > 0) return bound.trim()
     const meta = (session as { readonly meta?: { readonly cwd?: string; readonly spaceId?: string } }).meta
     if (typeof meta?.spaceId === 'string' && meta.spaceId.trim().length > 0) return meta.spaceId.trim()
-    return undefined
+    const cwd = typeof meta?.cwd === 'string' ? meta.cwd : undefined
+    const fromCwd = extractSpaceIdFromCwd(cwd)
+    if (fromCwd !== undefined) return fromCwd
+    if (cwd !== undefined && registry?.listSpaces !== undefined) {
+      const wsRegistry = readWorkspaceRegistryService(this.ctx)
+      const spaces = registry.listSpaces()
+      for (const space of spaces) {
+        if (space.mountWorkspaceId == null) continue
+        const ws = wsRegistry?.get?.(space.mountWorkspaceId)
+        const rootPath = ws?.path ?? ws?.rootPath
+        if (typeof rootPath === 'string' && rootPath.length > 0 && cwd.startsWith(rootPath)) {
+          return space.id
+        }
+      }
+    }
+    return this.resolvePrimarySpaceId()
   }
 
   private sessionCwd(session: Session): string | undefined {
@@ -886,10 +1025,12 @@ export class SqliteMemory extends MemoryService {
     const link = this.ctx.get('residentMemory') as { residentOf(sessionId: Session['id']): Promise<ResidentId | undefined> } | undefined
     const residentId = link === undefined ? undefined : await link.residentOf(session.id)
     const spaceId = this.resolveSessionSpaceId(session)
+    const principalId = this.resolveOwnerPrincipalId(turnInfo.principalId, spaceId)
     const cwd = this.sessionCwd(session)
     const bundle = await this.compileLayered({
-      principalId: turnInfo.principalId,
+      principalId,
       spaceId,
+      primarySpaceId: this.resolvePrimarySpaceId(),
       residentId,
       sessionId: String(session.id),
       cwd,
@@ -932,8 +1073,11 @@ export class SqliteMemory extends MemoryService {
     if (userText === '' && assistantText === '') return
 
     const userSource = userEvent.data.source as { readonly principal?: string }
-    const principalId = typeof userSource.principal === 'string' ? userSource.principal : undefined
     const spaceId = this.resolveSessionSpaceId(session)
+    const principalId = this.resolveOwnerPrincipalId(
+      typeof userSource.principal === 'string' ? userSource.principal : undefined,
+      spaceId,
+    )
     const cwd = this.sessionCwd(session)
 
     const task = (async () => {
@@ -943,6 +1087,7 @@ export class SqliteMemory extends MemoryService {
       const canonical = resolveCanonicalMemoryScopes({
         principalId,
         spaceId,
+        primarySpaceId: this.resolvePrimarySpaceId(),
         residentId,
         sessionId: String(session.id),
         cwd,
@@ -1139,12 +1284,25 @@ export class SqliteMemory extends MemoryService {
     const { candidates, seedEntities, pprHops, pprPaths } = this.store.candidates(plan)
     // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
+    const rrfScores = rrfFuseScores(
+      candidates.map(candidate => ({
+        id: candidate.fact.id,
+        lexScore: candidate.rank,
+        semScore: candidate.similarity,
+        graphScore: candidate.ppr,
+        ageDays: Math.max(0, (plan.asOf - candidate.fact.validFrom.getTime()) / MS_PER_DAY),
+      })),
+      { halfLifeDays: this.config.recencyHalfLifeDays },
+    )
+    const maxRrf = Math.max(0, ...rrfScores.values())
     const fallbackScope = defaultScopeForResident(spec.resident)
     const breakdownById = new Map<FactId, RecallScoreBreakdown>()
+    const vectorById = new Map<FactId, Float32Array>()
     const items = candidates.map((candidate) => {
+      if (candidate.vector !== undefined) vectorById.set(candidate.fact.id, candidate.vector)
       const recency = recencyScore(candidate.fact.validFrom.getTime(), plan.asOf, this.config.recencyHalfLifeDays)
       const ftsNorm = candidate.rank / maxRank
-      const relevance = blendRelevance({
+      const blended = blendRelevance({
         rank: candidate.rank,
         maxRank,
         similarity: candidate.similarity,
@@ -1153,6 +1311,13 @@ export class SqliteMemory extends MemoryService {
         entityHit: candidate.entityHit,
         recallWeight: candidate.recallWeight,
       })
+      const rrfRaw = rrfScores.get(candidate.fact.id) ?? 0
+      const rrfNorm = maxRrf > 0 ? (rrfRaw / maxRrf) * candidate.recallWeight : 0
+      const relevance = candidate.entityHit
+        ? blended + 0.15 * rrfNorm
+        : maxRrf > 0
+          ? 0.55 * blended + 0.45 * rrfNorm
+          : blended
       const scored = scoreFact(candidate.fact, relevance, this.config.untrustedRecallWeight)
       breakdownById.set(scored.id, {
         factId: scored.id,
@@ -1170,7 +1335,19 @@ export class SqliteMemory extends MemoryService {
       })
       return scored
     })
-    const selected = selectRecall(items, spec)
+    const mmrPoolLimit = Math.min(items.length, Math.max(spec.limit * 2, 24))
+    const preRanked = selectRecall(items, { ...spec, limit: Math.max(1, mmrPoolLimit) })
+    const mmrSelected = rerankWithMmr(
+      preRanked.map(item => ({
+        id: item.id,
+        text: item.statement,
+        score: item.score,
+        vector: vectorById.get(item.id),
+        item,
+      })),
+      { lambda: this.config.mmrLambda, limit: spec.limit },
+    )
+    const selected = mmrSelected.map(entry => entry.item)
     const nowMs = this.clock.now().getTime()
     if (recordUse) this.store.markUsed(selected.map(item => item.id), nowMs)
     if (recordUse || spec.clientId !== undefined) {
@@ -1343,10 +1520,41 @@ export class SqliteMemory extends MemoryService {
 
 interface OptionalSpaceRegistry {
   sessionBindingForSession?(sessionId: string): { readonly spaceId?: string } | undefined
+  listSpaces?(): readonly {
+    readonly id: string
+    readonly title?: string
+    readonly archived?: boolean
+    readonly lifecycle?: string
+    readonly mountWorkspaceId?: string | null
+  }[]
+  listMembers?(spaceId: string): readonly {
+    readonly principalId: string
+    readonly role?: string
+    readonly status?: string
+  }[]
+  listPages?(spaceId: string): readonly {
+    readonly id: string
+    readonly spaceId: string
+    readonly title: string
+    readonly kind?: string
+    readonly lifecycle?: string
+    readonly headRevisionId?: string
+    readonly updatedAt?: string
+  }[]
+  getRevision?(pageId: string, revisionId?: string): { readonly text?: string | null } | undefined
+  resolveReadableRevision?(pageId: string, principalId: string, revisionId?: string): { readonly text?: string | null } | undefined
+}
+
+interface OptionalWorkspaceRegistry {
+  get?(id: string): { readonly path?: string; readonly rootPath?: string } | undefined
 }
 
 function readSpaceRegistryService(ctx: Context): OptionalSpaceRegistry | undefined {
   return (ctx as { get(name: string): OptionalSpaceRegistry | undefined }).get('spaceRegistry')
+}
+
+function readWorkspaceRegistryService(ctx: Context): OptionalWorkspaceRegistry | undefined {
+  return (ctx as { get(name: string): OptionalWorkspaceRegistry | undefined }).get('workspaceRegistry')
 }
 
 function roundTrace(value: number): number {

@@ -1,5 +1,5 @@
 /** Preparation uses the existing compiler cache and publishes only successful build output. */
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -181,4 +181,45 @@ it('refuses a corrupted retained generation without replacing it', async () => {
 it('reports an actionable build instruction when an installed package lacks its native binary', async () => {
   const f = await fixture()
   await expect(prepareNativeExecutable(f.spec)).rejects.toThrow(/build:native/u)
+})
+
+it('reuses a fresh prebuilt source executable without invoking swift build, and rebuilds when sources change', async () => {
+  const f = await fixture()
+  await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
+  const nativeRoot = join(f.spec.packageRoot, 'native')
+  const sourcesDir = join(nativeRoot, 'Sources', 'CuaNative')
+  await mkdir(sourcesDir, { recursive: true })
+  const manifest = join(nativeRoot, 'Package.swift')
+  const swiftFile = join(sourcesDir, 'Main.swift')
+  await writeFile(manifest, '// swift-tools-version: 5.9\n')
+  await writeFile(swiftFile, 'print("v1")\n')
+  const oldTime = new Date(Date.now() - 60_000)
+  await utimes(manifest, oldTime, oldTime)
+  await utimes(swiftFile, oldTime, oldTime)
+  await utimes(sourcesDir, oldTime, oldTime)
+  await utimes(join(nativeRoot, 'Sources'), oldTime, oldTime)
+
+  const prebuilt = nativeExecutablePath(f.spec.packageRoot, 'arm64')
+  await mkdir(join(prebuilt, '..'), { recursive: true })
+  await writeFile(prebuilt, f.output, { mode: 0o755 })
+
+  const cached = await prepareNativeExecutable(f.spec)
+  expect(cached).toContain(join('native', '.build', 'prepared', 'arm64'))
+  expect(await readFile(cached)).toEqual(f.output)
+  expect(f.spawn).not.toHaveBeenCalled()
+
+  const futureTime = new Date(Date.now() + 60_000)
+  await utimes(swiftFile, futureTime, futureTime)
+  await prepareNativeExecutable(f.spec)
+  expect(f.spawn).toHaveBeenCalledTimes(1)
+
+  await chmod(prebuilt, 0o644)
+  await prepareNativeExecutable(f.spec)
+  expect(f.spawn).toHaveBeenCalledTimes(2)
+
+  const badBinFixture = await fixture()
+  await writeFile(join(badBinFixture.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
+  await mkdir(join(badBinFixture.spec.packageRoot, 'native'), { recursive: true })
+  await writeFile(join(badBinFixture.spec.packageRoot, 'native', 'bin'), 'not-a-dir')
+  await expect(prepareNativeExecutable(badBinFixture.spec)).rejects.toMatchObject({ code: 'ENOTDIR' })
 })

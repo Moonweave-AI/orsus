@@ -12,8 +12,10 @@ export interface ScreencastSurfaceProps {
   readonly screen: ViewScreen | undefined
   /** Accessible name of the screen. */
   readonly label: string
-  /** Whether the human controls the browser; without it, interaction only reports that a takeover is needed. */
+  /** Whether the human controls the browser; without it, interaction either auto-steps-in or reports that a takeover is needed. */
   readonly controlling: boolean
+  /** When `true`, intentional clicks, keys, scroll, or paste forward to `send` so the model can auto-acquire control. */
+  readonly autoStepIn?: boolean | undefined
   /** Send one input item to the Host. */
   readonly send: (input: ViewInput) => void
   /** Report that the human tried to interact without taking over. */
@@ -49,9 +51,12 @@ function heldButton(buttons: number): ViewPointerButton {
  * @param props - frame, label, control state, and the input sinks.
  * @returns the focusable screen.
  */
-export function ScreencastSurface({ screen, label, controlling, send, blocked, cursor, cursorLabels }: ScreencastSurfaceProps): ReactNode {
+export function ScreencastSurface({
+  screen, label, controlling, autoStepIn = false, send, blocked, cursor, cursorLabels,
+}: ScreencastSurfaceProps): ReactNode {
   const image = useRef<HTMLImageElement>(null)
   const lastMove = useRef(0)
+  const interactive = controlling || autoStepIn
 
   /** Viewport position of a client position, in the coordinate space of the frame. */
   const position = (clientX: number, clientY: number): { x: number; y: number } | undefined => {
@@ -61,7 +66,8 @@ export function ScreencastSurface({ screen, label, controlling, send, blocked, c
   }
 
   const onPointer = (action: 'move' | 'down' | 'up') => (event: PointerEvent<HTMLDivElement>): void => {
-    if (!controlling) {
+    if (action === 'move' && !controlling) return
+    if (!interactive) {
       if (action === 'down') blocked()
       return
     }
@@ -81,13 +87,13 @@ export function ScreencastSurface({ screen, label, controlling, send, blocked, c
   }
 
   const onWheel = (event: WheelEvent<HTMLDivElement>): void => {
-    if (!controlling) return
+    if (!interactive) return
     const at = position(event.clientX, event.clientY)
     if (at !== undefined) send({ type: 'wheel', ...at, deltaX: event.deltaX, deltaY: event.deltaY, modifiers: modifiersOf(event) })
   }
 
   const onKey = (action: 'down' | 'up') => (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (!controlling) {
+    if (!interactive) {
       if (action === 'down') blocked()
       return
     }
@@ -98,7 +104,7 @@ export function ScreencastSurface({ screen, label, controlling, send, blocked, c
   }
 
   const onPaste = (event: ClipboardEvent<HTMLDivElement>): void => {
-    if (!controlling) return
+    if (!interactive) return
     event.preventDefault()
     const text = event.clipboardData.getData('text/plain')
     if (text !== '') send({ type: 'text', text })

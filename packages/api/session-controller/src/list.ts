@@ -25,7 +25,14 @@ const SEARCH_PROVIDER_CALL_LIMIT = 100
 const SESSION_SEARCH_QUERY_MAX_CHARS = 500
 const COLD_INSPECT_CHUNK_SIZE = 64
 const COLD_INSPECT_MAX_EVENTS = 512
+/** Physical `.v4.jsonl.zstd` artifact size above which a cold `resident-*` log contains turn events beyond an empty header. */
+const RESIDENT_NON_EMPTY_BYTES_THRESHOLD = 600
 const MESSAGE_TYPES = new Set(['user/message', 'assistant/message'])
+
+interface CachedColdMetadata {
+  readonly fingerprint: string
+  readonly metadata: SessionListMetadata | undefined
+}
 
 const sessionListMetadataSchema: z.ZodType<SessionListMetadata> = z.object({
   blank: z.boolean(),
@@ -79,6 +86,8 @@ export function truncateUnicodeCodePoints(value: string, maximum: number): strin
 
 /** Owns list projection registration, bounded cold summaries, and authorized search. */
 export class ApiSessionList {
+  private readonly coldMetadataCache = new Map<SessionId, CachedColdMetadata>()
+
   /**
    * @param ctx - Host context carrying Session, query, persistence, and projection services.
    * @param workSliceMs - Resolved positive integral list-work budget in milliseconds.
@@ -138,13 +147,16 @@ export class ApiSessionList {
     signal?.throwIfAborted()
     const items: SessionSummary[] = []
     const cold: SessionRecord[] = []
+    const listedColdIds = new Set<SessionId>()
     let yieldDeadline = performance.now() + this.workSliceMs
     for (const record of records) {
       signal?.throwIfAborted()
       const live = this.ctx.sessions.get(record.header.id)
       if (live !== undefined) {
+        this.coldMetadataCache.delete(record.header.id)
         items.push(this.summaryFor(live))
       } else if (record.header.cwd !== undefined) {
+        listedColdIds.add(record.header.id)
         cold.push(record)
       }
       if (performance.now() >= yieldDeadline) {
@@ -153,15 +165,37 @@ export class ApiSessionList {
         yieldDeadline = performance.now() + this.workSliceMs
       }
     }
+    for (const cachedId of this.coldMetadataCache.keys()) {
+      if (!listedColdIds.has(cachedId)) this.coldMetadataCache.delete(cachedId)
+    }
+    const uncached: SessionRecord[] = []
     for (const record of cold) {
       signal?.throwIfAborted()
       const cached = this.summarizeColdCached(record)
-      items.push(cached ?? await this.summarizeColdUncached(record, signal))
+      if (cached !== undefined) items.push(cached)
+      else uncached.push(record)
       if (performance.now() >= yieldDeadline) {
         await scheduler.yield()
         signal?.throwIfAborted()
         yieldDeadline = performance.now() + this.workSliceMs
       }
+    }
+    if (uncached.length > 0) {
+      const concurrency = Math.min(8, uncached.length)
+      let cursor = 0
+      const resolved = new Array<SessionSummary>(uncached.length)
+      const workers = Array.from({ length: concurrency }, async () => {
+        for (;;) {
+          signal?.throwIfAborted()
+          const index = cursor++
+          if (index >= uncached.length) return
+          const record = uncached[index]
+          if (record === undefined) return
+          resolved[index] = await this.summarizeColdUncached(record, signal)
+        }
+      })
+      await Promise.all(workers)
+      for (const summary of resolved) items.push(summary)
     }
     signal?.throwIfAborted()
     items.sort((left, right) => right.updatedAt - left.updatedAt)
@@ -172,6 +206,7 @@ export class ApiSessionList {
     const projections = this.projectionsFor(header, undefined)
     const metadata = projections?.values.sessionListMetadata
     const titleInputCount = cachedTitleInputCount(projections?.values)
+    const isResident = header.id.startsWith('resident-')
     if (metadata !== undefined) {
       return {
         sessionId: header.id,
@@ -184,7 +219,7 @@ export class ApiSessionList {
         ...(projections === undefined ? {} : { projections }),
       }
     }
-    if (titleInputCount === 0) {
+    if (titleInputCount === 0 && !isResident) {
       return {
         sessionId: header.id,
         updatedAt: header.createdAt,
@@ -196,44 +231,32 @@ export class ApiSessionList {
         ...(projections === undefined ? {} : { projections }),
       }
     }
-    if (formatStatus === 'migration-required') {
+    if (formatStatus === 'migration-required' && !isResident) {
       return {
         sessionId: header.id,
         updatedAt: header.createdAt,
         agentAvailable: false,
         formatStatus,
         running: false,
-        blank: header.id.startsWith('resident-'),
+        blank: false,
         ...listFields(header),
         ...(projections === undefined ? {} : { projections }),
       }
     }
-    if (projections?.values.title !== undefined) {
+    if (projections?.values.title !== undefined && !isResident) {
       const titleValue = typeof projections.values.title === 'string' ? projections.values.title : ''
       const opaqueSeededTitle = titleValue.trim() === '' || isOpaqueIdentifier(titleValue)
-      if (!opaqueSeededTitle || header.id.startsWith('resident-') || (titleInputCount !== undefined && titleInputCount > 0)) {
+      if (!opaqueSeededTitle || (titleInputCount !== undefined && titleInputCount > 0)) {
         return {
           sessionId: header.id,
           updatedAt: header.createdAt,
           agentAvailable: false,
           ...(formatStatus === undefined ? {} : { formatStatus }),
           running: false,
-          blank: header.id.startsWith('resident-'),
+          blank: false,
           ...listFields(header),
           projections,
         }
-      }
-    }
-    if (header.id.startsWith('resident-')) {
-      return {
-        sessionId: header.id,
-        updatedAt: header.createdAt,
-        agentAvailable: false,
-        ...(formatStatus === undefined ? {} : { formatStatus }),
-        running: false,
-        blank: true,
-        ...listFields(header),
-        ...(projections === undefined ? {} : { projections }),
       }
     }
     return undefined
@@ -244,7 +267,9 @@ export class ApiSessionList {
     signal?: AbortSignal,
   ): Promise<SessionSummary> {
     const projections = this.projectionsFor(header, undefined)
-    const inspected = await this.inspectColdMetadata(header, signal)
+    const inspected = header.id.startsWith('resident-')
+      ? await this.inspectColdResidentMetadata(header, signal)
+      : await this.inspectColdMetadata(header, signal)
     return {
       sessionId: header.id,
       updatedAt: updatedAt(header, inspected),
@@ -257,6 +282,37 @@ export class ApiSessionList {
     }
   }
 
+  private async inspectColdResidentMetadata(
+    header: SessionHeader,
+    signal?: AbortSignal,
+  ): Promise<SessionListMetadata> {
+    const persistence = this.ctx.get('sessionPersistence')
+    if (persistence === undefined || typeof persistence.stat !== 'function') {
+      return { blank: true, lastPromptAt: null }
+    }
+    try {
+      const snapshot = await persistence.stat(header.id, signal === undefined ? undefined : { signal })
+      signal?.throwIfAborted()
+      if (snapshot === undefined) return { blank: true, lastPromptAt: null }
+      const fingerprint = coldArtifactFingerprint(snapshot)
+      const cached = this.coldMetadataCache.get(header.id)
+      if (cached !== undefined && cached.fingerprint === fingerprint && cached.metadata !== undefined) {
+        return cached.metadata
+      }
+      const nonEmptyBySize = snapshot.sizeBytes !== undefined && snapshot.sizeBytes > RESIDENT_NON_EMPTY_BYTES_THRESHOLD
+      const blank = snapshot.eventCount === 0 || snapshot.sizeBytes === 0 ? true : !nonEmptyBySize
+      const metadata: SessionListMetadata = { blank, lastPromptAt: null }
+      this.coldMetadataCache.set(header.id, { fingerprint, metadata })
+      return metadata
+    } catch (error) {
+      if (signal?.aborted) throw error
+      this.ctx.logger.warn(
+        `api-session.list: cold resident stat for "${header.id}" failed; defaulting to blank: ${String(error)}`,
+      )
+      return { blank: true, lastPromptAt: null }
+    }
+  }
+
   private async inspectColdMetadata(
     header: SessionHeader,
     signal?: AbortSignal,
@@ -264,12 +320,26 @@ export class ApiSessionList {
     const persistence = this.ctx.get('sessionPersistence')
     if (persistence === undefined) return undefined
     try {
+      let fingerprint: string | undefined
       if (typeof persistence.stat === 'function') {
         const snapshot = await persistence.stat(header.id, signal === undefined ? undefined : { signal })
         signal?.throwIfAborted()
         if (snapshot !== undefined) {
-          if (snapshot.formatStatus === 'migration-required') return { blank: false, lastPromptAt: null }
-          if (snapshot.eventCount === 0 || snapshot.sizeBytes === 0) return { blank: true, lastPromptAt: null }
+          fingerprint = coldArtifactFingerprint(snapshot)
+          const cached = this.coldMetadataCache.get(header.id)
+          if (cached !== undefined && cached.fingerprint === fingerprint) {
+            return cached.metadata
+          }
+          if (snapshot.formatStatus === 'migration-required') {
+            const metadata: SessionListMetadata = { blank: false, lastPromptAt: null }
+            this.coldMetadataCache.set(header.id, { fingerprint, metadata })
+            return metadata
+          }
+          if (snapshot.eventCount === 0 || snapshot.sizeBytes === 0) {
+            const metadata: SessionListMetadata = { blank: true, lastPromptAt: null }
+            this.coldMetadataCache.set(header.id, { fingerprint, metadata })
+            return metadata
+          }
         }
       }
       if (typeof persistence.open !== 'function') return undefined
@@ -294,10 +364,18 @@ export class ApiSessionList {
             }
           }
           offset += page.events.length
-          if (!state.blank) return state
-          if (page.events.length < limit) return state
+          if (!state.blank) {
+            if (fingerprint !== undefined) this.coldMetadataCache.set(header.id, { fingerprint, metadata: state })
+            return state
+          }
+          if (page.events.length < limit) {
+            if (fingerprint !== undefined) this.coldMetadataCache.set(header.id, { fingerprint, metadata: state })
+            return state
+          }
         }
-        return { blank: false, lastPromptAt: state.lastPromptAt }
+        const bounded: SessionListMetadata = { blank: false, lastPromptAt: state.lastPromptAt }
+        if (fingerprint !== undefined) this.coldMetadataCache.set(header.id, { fingerprint, metadata: bounded })
+        return bounded
       } finally {
         await handle.close()
       }
@@ -474,6 +552,15 @@ function normalizeSearchQuery(query: string): string {
     throw new RemoteError('gateway/bad-request', 'session search query must not contain NUL', {})
   }
   return normalized
+}
+
+function coldArtifactFingerprint(snapshot: {
+  readonly revision: string
+  readonly sizeBytes?: number
+  readonly eventCount?: number
+  readonly formatStatus?: string
+}): string {
+  return `${snapshot.revision}:${String(snapshot.sizeBytes ?? -1)}:${String(snapshot.eventCount ?? -1)}:${snapshot.formatStatus ?? ''}`
 }
 
 function updatedAt(header: SessionHeader, metadata: SessionListMetadata | undefined): number {

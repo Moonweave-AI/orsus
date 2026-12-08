@@ -235,7 +235,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       this.registerAgendaClass(customClass)
     }
     if (options.dreamerAutoEnabled === true) {
-      this.armDreamerTimer(options.dreamerInitialDelayMs ?? 15_000, 'cold-start')
+      this.armDreamerTimer(options.dreamerInitialDelayMs ?? 15_000, 'workspace-briefing')
     }
   }
 
@@ -620,10 +620,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       const opportune = this.options.isOpportuneForDelivery?.() ?? true
       if (opportune && (note !== undefined || this.dreamer.getDreamStatus().unconsumedNotes > 0)) {
         const thoughts = this.options.readEligibleThoughts?.() ?? []
-        await this.dreamer.synthesizeIcebreaker({
-          thoughts,
-          isOpportuneMoment: () => this.options.isOpportuneForDelivery?.() ?? true,
-        })
+        if (this.options.dreamerLlmSynthesizer !== undefined || thoughts.length > 0) {
+          await this.dreamer.synthesizeIcebreaker({
+            thoughts,
+            isOpportuneMoment: () => this.options.isOpportuneForDelivery?.() ?? true,
+          })
+        }
       }
     } catch (error: unknown) {
       const failMs = this.ports.clock.now().getTime()
