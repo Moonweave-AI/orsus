@@ -36,7 +36,8 @@ export interface AmbientStatusDotInjected {
   readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
   readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
   readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) => void) | undefined
+  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
+    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
   readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
 }
 
@@ -288,14 +289,9 @@ export function AmbientStatusDot({
                     setOpen(false)
                     onStartCollab(agent)
                   }}
-                  onOpenBrowser={onOpenBrowser === undefined ? undefined : (agent) => {
-                    setOpen(false)
-                    onOpenBrowser(agent)
-                  }}
-                  onOpenSurface={onOpenSurface === undefined ? undefined : (agent, surface) => {
-                    setOpen(false)
-                    onOpenSurface(agent, surface)
-                  }}
+                  onOpenBrowser={onOpenBrowser}
+                  onOpenSurface={onOpenSurface}
+                  onOpened={() => { setOpen(false) }}
                   onOpenDeliverable={onOpenDeliverable === undefined ? undefined : (item) => {
                     setOpen(false)
                     onOpenDeliverable(item)

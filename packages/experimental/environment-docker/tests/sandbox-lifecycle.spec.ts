@@ -129,6 +129,7 @@ describe('Docker 4-layer Sandbox Manager lifecycle', () => {
     expect(engine.containers.get(instanceId)?.running).toBe(true)
 
     engine.execOutcome = (exec) => {
+      if (exec.cmd[0] === 'sh') return { exitCode: 0, stdout: '', stderr: '' }
       if (exec.cmd[0] === 'write-file') {
         const key = exec.cmd[1] ?? ''
         const val = exec.cmd[2] ?? ''

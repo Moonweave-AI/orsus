@@ -438,6 +438,86 @@ describe('admin-only data streams through Engine execs', () => {
   })
 })
 
+describe('managed writable volume ownership', () => {
+  it('repairs a root-owned profile once, excluding read-only mounts and preserving the agent isolation settings', async () => {
+    const spec = specFor({ volumes: [
+      { name: 'workspace', mountPath: '/workspace', readOnly: false },
+      { name: 'profile', mountPath: '/workspace/.chromium-profile', readOnly: false, scope: 'owner' },
+      { name: 'reference', mountPath: '/reference', readOnly: true },
+    ] })
+    await provider.create(spec, ENV_ID)
+    let prepared = false
+    engine.execOutcome = () => ({ exitCode: 0, stdout: prepared ? '' : '1000:1000\n1\n' })
+    engine.waitExitCode = () => { prepared = true; return 0 }
+    await provider.start(NAME)
+    await provider.start(NAME)
+    const repair = engine.requestsMatching('POST', /\/containers\/create$/u)
+      .find(request => request.query.get('name')?.includes('-volume-owner-'))
+    expect(repair?.body).toMatchObject({
+      User: '0:0', Entrypoint: ['chown'], Cmd: ['-h', '--', '1000:1000', '/mnt/v0'],
+      HostConfig: {
+        NetworkMode: 'none', ReadonlyRootfs: true, CapDrop: ['ALL'], CapAdd: ['CHOWN'],
+        Mounts: [{ Type: 'volume', Source: 'orsus-ovol-profile', Target: '/mnt/v0', VolumeOptions: { NoCopy: true } }],
+      },
+    })
+    expect(engine.containers.get(NAME)?.body).toMatchObject({
+      User: '1000:1000', HostConfig: { ReadonlyRootfs: true, CapDrop: ['ALL'] },
+    })
+    expect(engine.containers.size).toBe(1)
+    expect(engine.execs.size).toBe(2)
+  })
+
+  it('checks the retained volumes of a hydrated running container before opening its helper', async () => {
+    await created()
+    await provider.dispose()
+    provider = build()
+    provider.hydrate(NAME, ENV_ID, specFor(), true)
+    let repaired = false
+    engine.execOutcome = exec => exec.cmd[0] === 'cat'
+      ? { exitCode: 0, stdout: `${HELPER_HASH}\n` }
+      : { exitCode: 0, stdout: repaired ? '' : '1000:1000\n0\n' }
+    engine.waitExitCode = () => { repaired = true; return 0 }
+    await provider.connect(NAME)
+    expect(repaired).toBe(true)
+    expect(helpers.clients).toHaveLength(1)
+    expect(engine.containers.size).toBe(1)
+  })
+
+  it('refuses to change a volume without this provider ownership label', async () => {
+    await created()
+    engine.volumes.set('orsus-vol-env_1-workspace', { labels: {} })
+    engine.execOutcome = () => ({ exitCode: 0, stdout: '1000:1000\n0\n' })
+    await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.requestsMatching('POST', /\/containers\/create$/u)).toHaveLength(1)
+  })
+
+  it.each(['start', 'chown'] as const)('removes the transient helper after %s fails and permits retry', async (failure) => {
+    await created()
+    engine.execOutcome = () => ({ exitCode: 0, stdout: '1000:1000\n0\n' })
+    if (failure === 'start') {
+      engine.rules.push({ match: request => request.path.includes('-volume-owner-') && request.path.endsWith('/start'), status: 500, once: true })
+    } else engine.waitExitCode = () => 1
+    await expectCode(provider.start(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.containers.size).toBe(1)
+    engine.waitExitCode = () => { engine.execOutcome = () => ({ exitCode: 0, stdout: '' }); return 0 }
+    await provider.start(NAME)
+    expect(engine.containers.size).toBe(1)
+  })
+
+  it('aborts and removes an in-flight ownership helper before stop completes', async () => {
+    await created()
+    engine.execOutcome = () => ({ exitCode: 0, stdout: '1000:1000\n0\n' })
+    engine.rules.push({ match: request => request.path.includes('-volume-owner-') && request.path.endsWith('/wait'), status: 500, hang: true })
+    const start = provider.start(NAME)
+    const rejected = expect(start).rejects.toThrow()
+    await vi.waitFor(() => { expect(engine.requestsMatching('POST', /-volume-owner-.*\/wait$/u)).toHaveLength(1) })
+    await provider.stop(NAME)
+    await rejected
+    expect(engine.containers.size).toBe(1)
+    expect(engine.containers.get(NAME)?.running).toBe(false)
+  })
+})
+
 describe('start and stop', () => {
   it('starts the container once and stops it again', async () => {
     const instanceId = await created()

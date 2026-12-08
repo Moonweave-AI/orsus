@@ -95,8 +95,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           scope.sidebarRight.openTab(ENVIRONMENT_KIND)
           return
         }
-        scope.uiWorkspace.openSession(sessionId)
-        scope.sidebarRight.openTabIn(sessionId, ENVIRONMENT_KIND)
+        scope.sidebarRight.openSessionTab(sessionId, ENVIRONMENT_KIND)
       },
     }
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({

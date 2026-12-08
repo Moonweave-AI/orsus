@@ -171,6 +171,8 @@ export class EnvironmentViewModel {
   private autoTakeoverPromise: Promise<void> | undefined
   private controlPlaneFetchedAt = 0
   private controlPlaneInFlight: Promise<void> | undefined
+  private controlPlaneAbort: AbortController | undefined
+  private viewers = 0
 
   /**
    * @param sessionId - the Session whose environment the tab shows.
@@ -191,18 +193,37 @@ export class EnvironmentViewModel {
     })
   }
 
-  /** Read the status and attach the surface. Restartable after {@link EnvironmentViewModel.dispose}. */
+  /** Read the status and attach once; repeated consumers share the active lifetime. Restartable after disposal. */
   start(): void {
-    this.lifetime?.abort()
+    if (this.lifetime !== undefined) return
     const lifetime = new AbortController()
     this.lifetime = lifetime
     void this.load(lifetime)
+  }
+
+  /**
+   * Attach a view without restarting another view or a pending command.
+   * @returns an idempotent release; the final view release stops the attachment and pending calls.
+   */
+  retain(): () => void {
+    this.viewers++
+    this.start()
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      if (--this.viewers === 0) this.dispose()
+    }
   }
 
   /** Detach the surface and cancel pending calls. The environment keeps running and the takeover state is unchanged. */
   dispose(): void {
     this.lifetime?.abort()
     this.lifetime = undefined
+    this.controlPlaneAbort?.abort()
+    this.controlPlaneAbort = undefined
+    this.controlPlaneInFlight = undefined
+    this.patch({ busy: false, controlBusy: false })
     this.pendingInputs = []
     this.autoTakeoverPromise = undefined
     this.detach()
@@ -210,6 +231,7 @@ export class EnvironmentViewModel {
 
   /** Read the status again and reattach the surface. */
   reload(): void {
+    this.dispose()
     this.start()
   }
 
@@ -305,6 +327,7 @@ export class EnvironmentViewModel {
       return
     }
     const controller = new AbortController()
+    this.controlPlaneAbort = controller
     const signal = this.lifetime === undefined
       ? controller.signal
       : AbortSignal.any([this.lifetime.signal, controller.signal])
@@ -318,7 +341,10 @@ export class EnvironmentViewModel {
         // Control-plane metadata is advisory; keep existing view rendered.
       }
     })().finally(() => {
-      if (this.controlPlaneInFlight === request) this.controlPlaneInFlight = undefined
+      if (this.controlPlaneInFlight === request) {
+        this.controlPlaneInFlight = undefined
+        this.controlPlaneAbort = undefined
+      }
     })
     this.controlPlaneInFlight = request
     await request

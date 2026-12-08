@@ -107,6 +107,84 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
 }
 
 describe('ui-sidebar-right apply', () => {
+  it('opens a requested Session tab after its first seat commits without changing the main page', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    h.current.set({ key: SESSION })
+    h.layout.panelInfo.set({ activePanelId: 'teams' })
+    const target = 'agent-workstation' as SessionId
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    h.ctx.sidebarRight.openSessionTab(target, 'environment')
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target)
+    expect(h.ctx.sidebarRight.active()).toBeUndefined()
+    const entry = h.seat('rightbar.session')
+    const handle = entry.store as ReturnType<typeof createSidebarRightStore>
+    handle.create(target)
+    const injected = entry.inject!(target) as SidebarRightInjected
+    injected.commitAssistantOpen?.()
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('environment')
+    expect(h.ctx.sidebarRight.isExpanded()).toBe(true)
+    expect(h.current.getSnapshot().key).toBe(SESSION)
+    expect(h.layout.panelInfo.getSnapshot().activePanelId).toBe('teams')
+    h.ctx.sidebarRight.openTab('guide')
+    injected.commitAssistantOpen?.()
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
+  })
+
+  it('opens only the active Space resident tools and cancels their queued tab on a Space switch', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const active = 'resident-active' as SessionId
+    const foreign = 'resident-foreign' as SessionId
+    const registry = new WorkspaceSpaceScopeRegistry()
+    const scope = createSnapshotStore<WorkspaceSpaceScope>({
+      activeSpaceId: 'space-a', primarySpaceId: 'space-a', allowedWorkspaceIds: new Set(), foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set([active]), foreignSessionIds: new Set([foreign]), defaultWorkspaceId: null,
+    })
+    onTestFinished(registry.register('test', scope))
+    Object.assign(h.ctx.sessions, { list: createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }) })
+    await h.fiber.dispose()
+    Object.assign(h.ctx.uiWorkspace, { spaceScope: registry })
+    await h.ctx.plugin({ inject: [...inject], apply }).await()
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    await h.ctx.sidebarRight.openAssistant(active)
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    h.ctx.sidebarRight.openSessionTab(foreign, 'environment')
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    h.ctx.sidebarRight.openSessionTab(active, 'environment')
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(active)
+    scope.set({ ...scope.getSnapshot(), activeSpaceId: 'space-b', boundSessionIds: new Set([foreign]), foreignSessionIds: new Set([active]) })
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    const seat = h.seat('rightbar.session')
+    const handle = seat.store as ReturnType<typeof createSidebarRightStore>
+    const instance = handle.create(active)
+    ;(seat.inject!(active) as SidebarRightInjected).commitAssistantOpen?.()
+    expect(instance.getSnapshot().bySession[active]).toBeUndefined()
+    h.ctx.sidebarRight.openSessionTab(active, 'environment')
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    h.ctx.sidebarRight.openSessionTab(foreign, 'environment')
+    handle.create(foreign)
+    ;(seat.inject!(foreign) as SidebarRightInjected).commitAssistantOpen?.()
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('environment')
+  })
+
+  it('ignores a departing Session presentation after another Session becomes selected', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    h.current.set({ key: SESSION })
+    const entry = h.seat('rightbar.session')
+    const previous = entry.inject!(SESSION) as SidebarRightInjected
+    const nextId = 'next-session' as SessionId
+    h.current.set({ key: nextId })
+    const next = entry.inject!(nextId) as SidebarRightInjected
+    next.syncPresentation({ shown: true, track: true, fullscreen: false })
+    previous.syncPresentation({ shown: false, track: false, fullscreen: false })
+    expect(h.layout.closeRightbar).not.toHaveBeenCalled()
+    expect(h.layout.openRightbar).toHaveBeenCalledExactlyOnceWith(true, false)
+  })
+
   it('keeps an explicit assistant conversation through panel changes until the main conversation is changed', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
@@ -318,6 +396,7 @@ describe('ui-sidebar-right apply', () => {
 
   it('hands the panel seat the frame report, the room rule, the opens, the observable registry, and the Tab domain', async () => {
     const { ctx, layout, current, resources, seat, injectedOf } = await boot()
+    current.set({ key: SESSION })
     const injected = injectedOf(seat('rightbar.session')) as SidebarRightInjected
     // The frame learns the composition of expanded and presentation, nothing else.
     injected.syncPresentation({ shown: true, track: true, fullscreen: false })
@@ -383,7 +462,8 @@ describe('ui-sidebar-right apply', () => {
   })
 
   it('holds the frame right side while its column is drawn and collapses when another panel takes it', async () => {
-    const { ctx, rightPanel, seat, injectedOf, fiber } = await boot()
+    const { ctx, rightPanel, seat, injectedOf, fiber, current } = await boot()
+    current.set({ key: SESSION })
     onTestFinished(async () => { await ctx.fiber.dispose() })
     const injected = injectedOf(seat('rightbar.session')) as SidebarRightInjected
     const handle = seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>

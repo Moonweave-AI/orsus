@@ -184,6 +184,26 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     )
   })
 
+  it('rejects missing and destroyed device targets instead of reporting a successful switch', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const places = new Map<Agent, Place>()
+    const fake = agentOf('s-missing-target')
+    const envCtx = new Context()
+    ctx = envCtx
+    const rebind = vi.fn(async () => 'applied' as const)
+    envCtx.provide('environmentBindings', Object.assign(bindingsOf(places), { rebind }))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [{ id: eid('deleted'), provider: 'docker', state: 'destroyed' }],
+    }).service)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    for (const targetId of ['missing', 'deleted']) {
+      await expect(controller.switchTarget(fake.agent, targetId, new AbortController().signal))
+        .rejects.toMatchObject({ code: 'environmentView/invalid-input' })
+    }
+    expect(rebind).not.toHaveBeenCalled()
+  })
+
   it('tracks cursor prevX/prevY, forwards cua/step-in frames, and compiles CUA traces via compileRoutine()', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const places = new Map<Agent, Place>()

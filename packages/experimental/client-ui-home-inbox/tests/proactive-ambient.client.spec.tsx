@@ -25,6 +25,7 @@ import {
   AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel,
   type AgentPresenceBridgeRenderer,
 } from '../src/proactive/AgentPresencePanel.tsx'
+import type { HomeOutcome } from '../src/home/outcome.ts'
 import type { ProactiveView } from '../src/proactive/outcome.ts'
 import { startPresenceReporter } from '../src/proactive/presence-reporter.ts'
 import type { ProactiveSnapshot } from '../src/proactive/types.ts'
@@ -248,6 +249,59 @@ describe('Img 43: top-right Activity trigger and chronological Activity popover'
 })
 
 describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, and deliverables)', () => {
+  it.each(['refused', 'throws'] as const)('keeps the device popover retryable after a %s opening', async (failure) => {
+    let resolve!: (outcome: HomeOutcome) => void
+    let reject!: (error: Error) => void
+    const pending = new Promise<HomeOutcome>((done, fail) => { resolve = done; reject = fail })
+    const onOpenSurface = vi.fn<() => Promise<HomeOutcome>>()
+      .mockImplementationOnce(() => pending).mockResolvedValue({ ok: true, value: null })
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const store = createSnapshotStore<ProactiveView>({ status: 'ready', snapshot: { id: 'me', rev: 1, ...snapshotFixture() } as never })
+      render(<AmbientStatusDot t={translate} useProactive={bindSnapshotSelector(store)}
+        run={async () => ({ ok: true, value: null })} onOpenSurface={onOpenSurface} />)
+      const trigger = screen.getByRole('button', { name: /Needs attention/ })
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByRole('tab', { name: en['proactive.tabs.agents'] }))
+      const launcher = screen.getByRole('button', { name: "Nova's browser" })
+      fireEvent.click(launcher)
+      expect(launcher.hasAttribute('disabled')).toBe(true)
+      expect(trigger.hasAttribute('disabled')).toBe(false)
+      await act(async () => {
+        if (failure === 'refused') resolve({ ok: false, key: 'reason.proactive.container-unavailable' })
+        else reject(new Error('transport closed'))
+      })
+      expect(launcher.hasAttribute('disabled')).toBe(false)
+      expect(screen.getByRole('alert').textContent).toBe(en[failure === 'refused' ? 'reason.proactive.container-unavailable' : 'reason.generic'])
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+      await act(async () => { fireEvent.click(launcher) })
+      expect(onOpenSurface).toHaveBeenCalledTimes(2)
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    } finally { report.mockRestore() }
+  })
+
+  it.each(['switch', 'unmount'] as const)('discards a device result after the owning Agent view changes by %s', async (change) => {
+    let resolve!: (outcome: HomeOutcome) => void
+    const pending = new Promise<HomeOutcome>((done) => { resolve = done })
+    const onOpened = vi.fn()
+    const snap = snapshotFixture()
+    const agents = snap.agents ?? []
+    const first = agents[0]
+    if (first === undefined) throw new Error('Device fixture requires an Agent')
+    const second = { ...first, id: 'other', name: 'Other agent' }
+    const snapshot = { ...snap, agents: [...agents, second] }
+    const props = { t: translate, snapshot, run: async () => ({ ok: true as const, value: null }), onOpened,
+      onOpenSurface: () => pending }
+    const view = render(<AgentPresencePanel {...props} agentId="scout" />)
+    fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
+    if (change === 'switch') view.rerender(<AgentPresencePanel {...props} agentId="other" />)
+    else view.unmount()
+    await act(async () => { resolve(change === 'unmount' ? { ok: true, value: null } : { ok: false, key: 'reason.proactive.container-unavailable' }) })
+    expect(onOpened).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+    if (change === 'switch') expect(screen.getByRole('button', { name: "Other agent's browser" }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('renders avatar, status, reachability pills, browser launcher, device access toggle, and outputs', async () => {
     const run = vi.fn(async () => ({ ok: true as const, value: {} }))
     const onOpenDm = vi.fn()
@@ -291,7 +345,7 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
     expect(onOpenDeliverable).toHaveBeenCalledWith(expect.objectContaining({ id: 'del-5', target: 'orsus://doc/arch-1' }))
   })
 
-  it('renders the Cloud Computer 16:10 Live PiP workstation card, telemetry pills, and Quick-Launch App Dock', () => {
+  it('renders the Cloud Computer 16:10 Live PiP workstation card, telemetry pills, and Quick-Launch App Dock', async () => {
     const run = vi.fn(async () => ({ ok: true as const, value: {} }))
     const onOpenSurface = vi.fn()
     const onOpenBrowser = vi.fn()
@@ -325,7 +379,7 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
       ['files', en['proactive.agentDrawer.computer.dock.files']],
     ] as const
     for (const [surface, label] of dockSurfaces) {
-      fireEvent.click(screen.getByRole('button', { name: label }))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: label })) })
       expect(onOpenSurface).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'scout' }), surface)
     }
     expect(onOpenSurface).toHaveBeenCalledTimes(4)
@@ -425,11 +479,13 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
     const runtime = await SlotTestRuntime.create()
     runtimes.push(runtime)
     const store = workspaceStoreStub()
+    store.act.mockResolvedValue({ ok: true, value: { sessionId: 'env-ses-1' }, id: 'a', patches: [] })
     const panels = createSnapshotStore<PanelInfo>({ activePanelId: null })
     const breadcrumbs = new BreadcrumbRegistry(panels)
     const sidePeek = new SidePeekController({ claim: () => () => {} } as never, () => false)
     const locale = new LocaleRuntime(runtime.ctx)
     const openEnv = vi.fn(async () => undefined)
+    const openSessionTab = vi.fn()
     const memberSignal = new AbortController().signal
 
     runtime.ctx.provide('uiSpaceMemberAccess', {
@@ -442,6 +498,7 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
     runtime.ctx.provide('sidePeek', sidePeek)
     runtime.ctx.provide('locale', locale)
     runtime.ctx.provide('environmentViewTab' as never, { open: openEnv } as never)
+    runtime.ctx.provide('sidebarRight' as never, { openSessionTab } as never)
     runtime.slots.installLocale(locale)
     locale.setLocale('en')
 
@@ -475,11 +532,29 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
     fireEvent.click(screen.getByText('Active environment · Browser'))
     expect(openEnv).toHaveBeenCalledWith({ sessionId: 'env-ses-1', surface: 'browser' })
 
+    // A refused container recovery must not open the stale resident Session.
+    store.act.mockResolvedValueOnce({ ok: false, status: 'refused', reason: { key: 'proactive.container-unavailable' } } as never)
+    fireEvent.click(activityTrigger)
+    fireEvent.click(screen.getByRole('tab', { name: en['proactive.tabs.agents'] }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Nova's browser" })) })
+    expect(screen.getByRole('alert').textContent).toBe(en['reason.proactive.container-unavailable'])
+    expect(openEnv).toHaveBeenCalledTimes(1)
+    fireEvent.click(activityTrigger)
+
     // Re-open unified popover, switch to Agents tab, and launch Nova's browser.
     fireEvent.click(activityTrigger)
     fireEvent.click(screen.getByRole('tab', { name: en['proactive.tabs.agents'] }))
     fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
     await vi.waitFor(() => { expect(openEnv).toHaveBeenCalledTimes(2) })
+
+    for (const surface of ['terminal', 'files']) {
+      fireEvent.click(activityTrigger)
+      fireEvent.click(screen.getByRole('tab', { name: en['proactive.tabs.agents'] }))
+      const launcher = document.querySelector(`[data-computer-surface="${surface}"]`)
+      if (!(launcher instanceof HTMLElement)) throw new Error(`Missing ${surface} launcher`)
+      fireEvent.click(launcher)
+      await vi.waitFor(() => { expect(openSessionTab).toHaveBeenLastCalledWith('env-ses-1', surface) })
+    }
 
     // Comms 1:1 Agent DM bridge is registered and cleans up on dispose.
     const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>

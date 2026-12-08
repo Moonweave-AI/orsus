@@ -80,10 +80,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const [urlDraft, setUrlDraft] = useState('')
   const [urlEditing, setUrlEditing] = useState(false)
 
-  useEffect(() => {
-    model.start()
-    return () => { model.dispose() }
-  }, [model])
+  useEffect(() => model.retain(), [model])
 
   const browserMetaUrl = state.browserMeta?.url ?? ''
   useEffect(() => {

@@ -963,12 +963,18 @@ importers:
       '@moonweaveai/orsus-experimental-cot-translation-bundle':
         specifier: workspace:*
         version: link:../../packages/experimental/cot-translation-bundle
+      '@moonweaveai/orsus-experimental-environment-docker':
+        specifier: workspace:*
+        version: link:../../packages/experimental/environment-docker
       '@moonweaveai/orsus-experimental-plugin-market-bundle':
         specifier: workspace:*
         version: link:../../packages/experimental/plugin-market-bundle
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../../packages/experimental/resident
+      '@moonweaveai/orsus-experimental-resident-profile-controller':
+        specifier: workspace:*
+        version: link:../../packages/experimental/resident-profile-controller
       '@moonweaveai/orsus-experimental-speech-to-text':
         specifier: workspace:*
         version: link:../../packages/experimental/speech-to-text
@@ -10090,6 +10096,9 @@ importers:
       '@moonweaveai/orsus-client-ui-sidebar':
         specifier: workspace:*
         version: link:../../client/ui-sidebar
+      '@moonweaveai/orsus-client-ui-sidebar-right':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-right
       '@moonweaveai/orsus-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots

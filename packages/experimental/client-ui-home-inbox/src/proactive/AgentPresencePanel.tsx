@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { HomeKey } from '../home/locales.ts'
 import type { HomeTranslate } from '../home/model.ts'
 import type { HomeOutcome } from '../home/outcome.ts'
 import type { ProactiveView } from './outcome.ts'
@@ -60,7 +61,10 @@ export interface AgentPresencePanelProps {
   /** Open or focus the Agent's live browser / environment split-pane (Img 45). */
   readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
   /** Open a specific Cloud Computer surface (`browser`, `desktop`, `terminal`, `files`, or `snapshot`). */
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) => void) | undefined
+  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
+    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
+  /** Close the containing popover after the current Agent's device opens successfully. */
+  readonly onOpened?: (() => void) | undefined
   /** Open a deliverable file or Space page. */
   readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
   /** Optional embedded styling mode (removes floating drawer chrome when rendered inside Details). */
@@ -75,7 +79,8 @@ export interface AgentPresenceTriggerInjected {
   readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
   readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
   readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) => void) | undefined
+  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
+    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
   readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
 }
 
@@ -264,6 +269,7 @@ export function AgentPresencePanel({
   onStartCollab,
   onOpenBrowser,
   onOpenSurface,
+  onOpened,
   onOpenDeliverable,
   embedded = false,
   style,
@@ -272,6 +278,8 @@ export function AgentPresencePanel({
   const [selectedId, setSelectedId] = useState<string | undefined>(agentId ?? agents[0]?.id)
   const [deliverablesExpanded, setDeliverablesExpanded] = useState(false)
   const [launching, setLaunching] = useState(false)
+  const [launchError, setLaunchError] = useState<HomeKey | undefined>()
+  const launchEpoch = useRef(0)
 
   const activeAgent: ProactiveAgentPresence = useMemo(() => {
     const targetId = agentId ?? selectedId ?? agents[0]?.id
@@ -293,6 +301,13 @@ export function AgentPresencePanel({
       channels: [],
     }
   }, [agentId, agentName, agents, dmChannelId, selectedId, snapshot.asyncTasks, snapshot.environments, snapshot.phase, t])
+
+  useLayoutEffect(() => {
+    launchEpoch.current++
+    setLaunching(false)
+    setLaunchError(undefined)
+    return () => { launchEpoch.current++ }
+  }, [activeAgent.id])
 
   const devices: readonly ProactiveDeviceEntry[] = snapshot.devices ?? []
 
@@ -356,15 +371,23 @@ export function AgentPresencePanel({
       : t('proactive.agentDrawer.computer.startAndOpen')
 
   const launchSurface = (surface: AgentComputerSurface): void => {
-    if (onOpenSurface !== undefined) {
-      if (computerStatus !== 'running') {
-        setLaunching(true)
-        setTimeout(() => { setLaunching(false) }, 1200)
+    if (onOpenSurface === undefined && onOpenBrowser === undefined) return
+    const epoch = ++launchEpoch.current
+    setLaunching(true)
+    setLaunchError(undefined)
+    void (async () => {
+      try {
+        const outcome = await (onOpenSurface === undefined ? onOpenBrowser?.(activeAgent) : onOpenSurface(activeAgent, surface))
+        if (launchEpoch.current !== epoch) return
+        if (outcome !== undefined && !outcome.ok) setLaunchError(outcome.key)
+        else onOpened?.()
+      } catch (error: unknown) {
+        console.error('Agent device launch failed:', error)
+        if (launchEpoch.current === epoch) setLaunchError('reason.generic')
+      } finally {
+        if (launchEpoch.current === epoch) setLaunching(false)
       }
-      onOpenSurface(activeAgent, surface)
-    } else {
-      onOpenBrowser?.(activeAgent)
-    }
+    })()
   }
 
   const dockItems: readonly { readonly surface: AgentComputerSurface; readonly label: string }[] = [
@@ -503,6 +526,8 @@ export function AgentPresencePanel({
             </span>
           </button>
 
+          {launchError !== undefined && <p className={css.deviceError} role="alert">{t(launchError)}</p>}
+
           <div
             className={css.appDock}
             role="toolbar"
@@ -637,14 +662,9 @@ export function AgentPresenceTrigger({
             setOpen(false)
             onStartCollab(agent)
           }}
-          onOpenBrowser={onOpenBrowser === undefined ? undefined : (agent) => {
-            setOpen(false)
-            onOpenBrowser(agent)
-          }}
-          onOpenSurface={onOpenSurface === undefined ? undefined : (agent, surface) => {
-            setOpen(false)
-            onOpenSurface(agent, surface)
-          }}
+          onOpenBrowser={onOpenBrowser}
+          onOpenSurface={onOpenSurface}
+          onOpened={() => { setOpen(false) }}
           onOpenDeliverable={onOpenDeliverable === undefined ? undefined : (item) => {
             setOpen(false)
             onOpenDeliverable(item)

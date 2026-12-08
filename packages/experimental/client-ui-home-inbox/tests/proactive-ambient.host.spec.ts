@@ -4,7 +4,7 @@
  * announcements, and Home proactive digest integration.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ProactiveDomain, foldHeartbeatTicks, resolveAmbientPhase } from '../src/proactive/domain.ts'
 import type { ProactiveSnapshot } from '../src/proactive/types.ts'
 import { applied, boot, NOW } from './home-domain.support.host.ts'
@@ -228,6 +228,104 @@ function createProactiveServices(humanId: string) {
 }
 
 describe('proactive host domain and folding helpers', () => {
+  it('shows only each resident\'s container, never another resident or a same-id session owner', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    h.residents.push({ ...h.residents[0]!, id: 'other' })
+    h.residents.push({ ...h.residents[0]!, id: 'foreign', charter: { ...h.residents[0]!.charter, personaPage: { spaceId: 'another-space' } } })
+    h.ctx.provide('environments' as never, {
+      list: () => [
+        { id: 'destroyed-container', provider: 'docker', state: 'destroyed', owner: { kind: 'resident', id: 'other' } },
+        { id: 'other-container', provider: 'docker', state: 'running', owner: { kind: 'resident', id: 'other' } },
+        { id: 'same-id-session', provider: 'docker', state: 'running', owner: { kind: 'session', id: 'scout' } },
+      ],
+      listProviders: () => ['docker'],
+    } as never)
+    await h.ctx.plugin(ProactiveDomain)
+    const snapshot = h.ctx.proactive.snapshot(h.human(h.owner))
+    expect(snapshot.agents?.find(agent => agent.id === 'scout')).toMatchObject({ containerState: 'suspended', running: false })
+    expect(snapshot.agents?.find(agent => agent.id === 'scout')?.containerId).toBeUndefined()
+    expect(snapshot.agents?.find(agent => agent.id === 'other')).toMatchObject({ containerId: 'other-container', containerState: 'running' })
+    expect(snapshot.agents?.some(agent => agent.id === 'foreign')).toBe(false)
+  })
+
+  it('upgrades a live Host fallback before returning its resident session when the container runtime returns', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    const services = createProactiveServices(h.owner)
+    const agent = { id: 'res-ses-scout' }
+    const openThread = vi.fn(async () => agent)
+    Object.assign(h.ctx.residents, { openThread })
+    let upgraded = false
+    const current = () => upgraded
+      ? { data: { environmentId: 'env-scout-1', provider: 'docker', isolation: 'container', owner: { kind: 'resident', id: 'scout' } } }
+      : { degradedReason: 'container-runtime-unavailable', data: { environmentId: 'host', provider: 'host', isolation: 'same-world', owner: { kind: 'resident', id: 'scout' } } }
+    const upgradeDegraded = vi.fn(async () => { upgraded = true; return 'upgraded' as const })
+    h.ctx.provide('environmentBindings' as never, { current, upgradeDegraded } as never)
+    h.ctx.provide('environments' as never, {
+      ...services.environments,
+      list: () => upgraded ? services.environments.list() : [],
+    } as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    const ensured = applied<{ sessionId: string }>(await h.act('ensureAgentSession', { agentId: 'scout' }, h.human(h.owner)))
+    expect(ensured.value.sessionId).toBe(agent.id)
+    expect(upgradeDegraded).toHaveBeenCalledWith(agent)
+    expect(services.environments.startEnv).toHaveBeenCalledWith('env-scout-1')
+    expect(services.environments.list().find(env => env.id === 'env-scout-1')?.state).toBe('running')
+  })
+
+  it('reports an unavailable desktop while Host fallback still cannot upgrade', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    const services = createProactiveServices(h.owner)
+    Object.assign(h.ctx.residents, { openThread: services.residents.openThread })
+    const upgradeDegraded = vi.fn(async () => 'still-degraded' as const)
+    h.ctx.provide('environmentBindings' as never, {
+      current: () => ({ degradedReason: 'container-runtime-unavailable' }), upgradeDegraded,
+    } as never)
+    h.ctx.provide('environments' as never, services.environments as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    expect(await h.act('ensureAgentSession', { agentId: 'scout' }, h.human(h.owner)))
+      .toMatchObject({ ok: false, reason: { key: 'proactive.container-unavailable' } })
+    expect(services.environments.startEnv).not.toHaveBeenCalled()
+  })
+
+  it('refuses foreign-Space residents before opening a thread or waking their container', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    h.residents.push({ ...h.residents[0]!, id: 'foreign', charter: { ...h.residents[0]!.charter, personaPage: { spaceId: 'another-space' } } })
+    const services = createProactiveServices(h.owner)
+    Object.assign(h.ctx.residents, { openThread: services.residents.openThread })
+    h.ctx.provide('environments' as never, services.environments as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    expect(await h.act('ensureAgentSession', { agentId: 'foreign' }, h.human(h.owner)))
+      .toMatchObject({ ok: false, reason: { key: 'home.assignee-unknown' } })
+    expect(services.residents.openThread).not.toHaveBeenCalled()
+    expect(services.environments.startEnv).not.toHaveBeenCalled()
+  })
+
+  it('keeps an explicit Host binding and does not wake a former container', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    const services = createProactiveServices(h.owner)
+    Object.assign(h.ctx.residents, { openThread: services.residents.openThread })
+    const upgradeDegraded = vi.fn()
+    h.ctx.provide('environmentBindings' as never, {
+      current: () => ({ data: { environmentId: 'host', provider: 'host', isolation: 'same-world', owner: { kind: 'resident', id: 'scout' } } }),
+      upgradeDegraded,
+    } as never)
+    h.ctx.provide('environments' as never, services.environments as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    expect(applied<{ sessionId: string }>(await h.act('ensureAgentSession', { agentId: 'scout' }, h.human(h.owner))).value.sessionId)
+      .toBe('res-ses-scout')
+    expect(upgradeDegraded).not.toHaveBeenCalled()
+    expect(services.environments.startEnv).not.toHaveBeenCalled()
+  })
+
   it('folds consecutive silent ticks while preserving notable ticks and computes ambient phases', () => {
     const { folded, silentCount } = foldHeartbeatTicks([
       { id: '1', residentId: 'r', at: 300, state: 'nothing-to-report', reason: 'model-acknowledged' },

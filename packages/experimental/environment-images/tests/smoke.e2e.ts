@@ -1,9 +1,10 @@
 /**
  * Opt-in image smoke test. It needs a Docker-compatible runtime (`docker` or `podman`, or the command in
  * ORSUS_IMAGE_SMOKE_RUNTIME), a built catalog, and `ORSUS_ENV_IMAGE_REGISTRY`, the registry prefix that serves the catalog
- * images (for example `localhost:5001`). Without them it skips and says why. For each catalog image it starts a
+ * images (for example `localhost:5001`), or ORSUS_IMAGE_SMOKE_LOCAL=1 to test existing <repository>:local images.
+ * Without them it skips and says why. For each catalog image it starts a
  * container with the isolation settings of the Docker provider, runs every tool of the image and its catalog parents,
- * starts every lazy service and checks that it stays alive past its settle time, drives the egress relay end to end
+ * starts every lazy service, checks its settle time and the VNC/CDP connections, drives the egress relay end to end
  * over container loopback, and prints one `IMAGE_MEASUREMENT` JSON line with the numbers that the package README records.
  */
 import { execFile, spawnSync } from 'node:child_process'
@@ -47,6 +48,7 @@ function findRuntime(): string | undefined {
 
 const runtime = findRuntime()
 const registry = process.env.ORSUS_ENV_IMAGE_REGISTRY
+const localImages = process.env.ORSUS_IMAGE_SMOKE_LOCAL === '1'
 const catalog = loadCatalog(`${IMAGES_DIR}images.json`)
 const recipes = shippedRecipes()
 
@@ -61,7 +63,7 @@ const skipReason = runtime === undefined
   ? 'no container runtime (docker or podman) answered `version`'
   : catalog.images.length === 0
     ? 'images.json lists no built image; run images/build.sh first'
-    : registry === undefined
+    : registry === undefined && !localImages
       ? 'ORSUS_ENV_IMAGE_REGISTRY is not set to the registry that serves the catalog images'
       : undefined
 if (skipReason !== undefined) console.warn(`image smoke test skipped: ${skipReason}`)
@@ -69,13 +71,13 @@ if (skipReason !== undefined) console.warn(`image smoke test skipped: ${skipReas
 describe.skipIf(skipReason !== undefined)('built images', () => {
   const entries = IMAGE_NAMES.flatMap(name => catalog.images.filter(entry => entry.name === name))
 
-  it.each(entries.map(entry => [entry.name, `${registry}/${entry.ref}`] as const))('%s starts, runs every tool and service, relays, and reports its idle memory', async (name, ref) => {
+  it.each(entries.map(entry => [entry.name, localImages ? `${recipes[entry.name].recipe.repository}:local` : `${registry}/${entry.ref}`] as const))('%s starts, runs every tool and service, relays, and reports its idle memory', async (name, ref) => {
     const exec = (id: string, argv: readonly string[], timeout = 60_000) => run(runtime!, ['exec', id, ...argv], { timeout })
     const alive = (id: string, process: string) => exec(id, ['pgrep', '-x', process]).then(() => true, () => false)
     const started = performance.now()
     const { stdout } = await run(runtime!, [
       'run', '-d', '--rm', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
-      '--tmpfs', '/tmp:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/home/agent:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/cache:rw,nosuid,nodev,uid=1000,gid=1000',
+      '--tmpfs', '/tmp:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/workspace:rw,nosuid,nodev,uid=1000,gid=1000', '--tmpfs', '/cache:rw,nosuid,nodev,uid=1000,gid=1000',
       ref,
     ], { timeout: 300_000 })
     const id = stdout.trim()
@@ -103,6 +105,14 @@ describe.skipIf(skipReason !== undefined)('built images', () => {
         lazyMs[service.name] = Math.round(performance.now() - begun)
         await new Promise(resolve => setTimeout(resolve, service.settleMs))
         expect(await alive(id, process), `lazy service ${service.name} of ${name} stays alive past ${service.settleMs} ms`).toBe(true)
+      }
+      if ('browser' in lazyMs) {
+        const cdp = await exec(id, ['node', '-e', "fetch('http://127.0.0.1:9222/json/version').then(r=>r.json()).then(v=>{if(!v.webSocketDebuggerUrl)process.exit(1);console.log(v.Browser)}).catch(()=>process.exit(1))"])
+        expect(cdp.stdout).toMatch(/Chrom(?:e|ium)\//)
+      }
+      if ('vnc' in lazyMs) {
+        const vnc = await exec(id, ['node', '-e', "const s=require('net').connect(5900,'127.0.0.1');s.once('data',b=>{console.log(b.toString().trim());s.destroy()});s.once('error',()=>process.exit(1));s.setTimeout(5000,()=>process.exit(1))"])
+        expect(vnc.stdout).toBe('RFB 003.008\n')
       }
 
       const servicesMiB = Object.keys(lazyMs).length === 0 ? undefined : await memoryMiB()

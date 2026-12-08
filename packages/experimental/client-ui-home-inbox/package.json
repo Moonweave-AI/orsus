@@ -76,6 +76,7 @@
     "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",

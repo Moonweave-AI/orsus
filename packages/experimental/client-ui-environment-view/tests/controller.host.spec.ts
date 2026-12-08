@@ -176,6 +176,39 @@ describe('EnvironmentViewController', () => {
   })
 
   describe('attach', () => {
+    it('starts the isolated GUI before opening the browser endpoint', async () => {
+      const ready = Promise.withResolvers<undefined>()
+      const ensure = vi.spyOn(ctx.environments, 'ensureGui').mockImplementation(async () => {
+        await ready.promise
+        return { running: true, services: ['display', 'browser'] }
+      })
+      const open = vi.fn(openBrowser)
+      openBrowser = open
+      const abort = new AbortController()
+      const collector = attach('browser', abort.signal)
+      try {
+        await vi.waitFor(() => { expect(ensure).toHaveBeenCalledOnce() })
+        expect(open).not.toHaveBeenCalled()
+        ready.resolve(undefined)
+        await viewIdOf(collector)
+        expect(open).toHaveBeenCalledOnce()
+      } finally {
+        ready.resolve(undefined)
+        abort.abort()
+        await collector.settled()
+      }
+    })
+
+    it('does not open the browser endpoint when its GUI fails to start', async () => {
+      vi.spyOn(ctx.environments, 'ensureGui').mockRejectedValue(new Error('GUI start failed'))
+      const open = vi.fn(openBrowser)
+      openBrowser = open
+      const collector = attach('browser')
+      await collector.settled()
+      expect(open).not.toHaveBeenCalled()
+      expect(collector.items).toContainEqual({ type: 'closed', reason: 'failed' })
+    })
+
     it('needs a Remote invocation', () => {
       current = undefined
       expect(() => controller.attach(fake.agent, 'browser', signal())).toThrow('requires a Remote invocation')
@@ -191,6 +224,66 @@ describe('EnvironmentViewController', () => {
       const collector = new Collector(controller.attach(other.agent, 'browser', signal()))
       await collector.settled()
       expect(collector.error).toMatchObject({ code })
+    })
+
+    it('waits for one default Host binding before concurrent first views attach', async () => {
+      await ctx.fiber.dispose()
+      places.delete(fake.agent)
+      await mount({ allowHostBrowser: true, maxViewers: 1 })
+      const bindingReady = Promise.withResolvers<undefined>()
+      const bind = vi.fn(async () => {
+        await bindingReady.promise
+        places.set(fake.agent, { isolation: 'same-world', display: 'none' })
+        return ctx.environmentBindings.current(fake.agent)!
+      })
+      Object.assign(ctx.environmentBindings, { bind })
+      expect(controller.status(fake.agent, signal()).environment?.surfaces).toEqual(['browser'])
+      expect(bind).not.toHaveBeenCalled()
+      const abort = new AbortController()
+      const first = attach('browser', abort.signal)
+      const second = attach('browser', abort.signal)
+      try {
+        await vi.waitFor(() => { expect(bind).toHaveBeenCalledOnce() })
+        expect(first.items).toEqual([])
+        expect(second.items).toEqual([])
+        bindingReady.resolve(undefined)
+        await viewIdOf(first)
+        await second.settled()
+        expect(second.error).toMatchObject({ code: 'environmentView/limit' })
+        expect(bind).toHaveBeenCalledOnce()
+      } finally {
+        bindingReady.resolve(undefined)
+        abort.abort()
+        await Promise.all([first.settled(), second.settled()])
+      }
+    })
+
+    it('keeps a cancelled first Host view closed after its binding finishes', async () => {
+      await ctx.fiber.dispose()
+      places.delete(fake.agent)
+      await mount({ allowHostBrowser: true })
+      const bindingReady = Promise.withResolvers<undefined>()
+      const bind = vi.fn(async () => {
+        await bindingReady.promise
+        places.set(fake.agent, { isolation: 'same-world', display: 'none' })
+        return ctx.environmentBindings.current(fake.agent)!
+      })
+      Object.assign(ctx.environmentBindings, { bind })
+      const abort = new AbortController()
+      const first = attach('browser', abort.signal)
+      try {
+        await vi.waitFor(() => { expect(bind).toHaveBeenCalledOnce() })
+        abort.abort(new Error('closed'))
+        bindingReady.resolve(undefined)
+        await first.settled()
+        expect(first.items).toEqual([])
+        expect(first.error).toMatchObject({ message: 'closed' })
+        expect(browser).toBeUndefined()
+      } finally {
+        bindingReady.resolve(undefined)
+        abort.abort()
+        await first.settled()
+      }
     })
 
     it('serves at most the configured number of streams and frees a slot when one ends', async () => {

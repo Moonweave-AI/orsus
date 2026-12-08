@@ -164,3 +164,5 @@ None.
 None.
 
 </details>
+
+Agent device launchers open browser, desktop, terminal, and files in the right sidebar without navigating the main conversation. The sidebar retains the requested tab until the resident Session view is mounted and enforces the active Space’s Session ownership. Device status uses only that resident’s own containers. Opening a device retries a degraded Host binding when the configured container runtime returns; inaccessible residents and unavailable desktops return an actionable failure. The popover stays open on failure and releases its device buttons for retry. Pending launches belong to the selected Agent view; switching Agents or closing that view discards their late results.

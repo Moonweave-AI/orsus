@@ -1,0 +1,138 @@
+/** Assembled organization device launchers retain resident tools without replacing the main conversation. */
+import { mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { expect, it } from 'vitest'
+import { EngineClient, volumeNameOf } from '@moonweaveai/orsus-experimental-environment-docker'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import type {} from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { launchWebScaffold, seedSession, selectedSessionFixture, watchConsole } from './scaffold.ts'
+import { newEnglishPage } from './support.ts'
+
+it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident workstation tabs, keeps the main page, and recovers the sidebar after resizing', async () => {
+  const profile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
+  const host = await launchWebScaffold({
+    extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', profile)),
+    extraInstallAnchors: [fileURLToPath(new URL('package.json', profile))],
+  })
+  let fixtureResident: string | undefined
+  try {
+    const { space, principalId } = await host.ctx.spaceRegistry.ensureCleanPersonalSpace('Device tester', 'Device sidebar evidence')
+    const workspace = await host.ctx.workspaceRegistry.create(host.workspaceCwd)
+    await host.ctx.spaceRegistry.setMount(space.id, workspace.id)
+    const fixturePath = await selectedSessionFixture(fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url)))
+    const fixture = (await readFile(fixturePath, 'utf8')).replaceAll('Reply with the single word', 'DeviceSidebarMain')
+    const mainSession = await seedSession(host, fixture, '11111111-2222-4333-8444-666666666666')
+    await workspace.attachSession(mainSession)
+    await host.ctx.sessionController.rename({ sessionId: mainSession, title: 'DeviceSidebarMain' })
+    const catalog = await host.ctx.sessionController.list({}, new AbortController().signal)
+    expect(catalog.items.some(item => item.sessionId === mainSession)).toBe(true)
+    const created = await host.ctx.agentManagement.create({ principalId, spaceId: space.id }, {
+      requestId: 'device-sidebar-agent', name: 'Device reviewer', model: 'orsus-official/orsus-v4-flash',
+      systemPrompt: 'Review the device sidebar.', pluginPermissions: {},
+    })
+    const residentId = ResidentId(created.residentId)
+    fixtureResident = residentId
+    const browser = await chromium.launch()
+    const page = await newEnglishPage(browser)
+    try {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      page.setDefaultTimeout(15_000)
+      const console = watchConsole(page)
+      await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
+      await page.getByRole('button', { name: 'Close guided tour', exact: true }).click()
+      await page.getByRole('button', { name: 'Search work sessions', exact: true }).click()
+      await page.getByPlaceholder('Search work session names', { exact: false }).fill('DeviceSidebarMain')
+      await page.getByRole('treeitem').filter({ hasText: 'DeviceSidebarMain' }).first().click()
+      const mainHeader = page.locator('[data-conversation-header-leading]').locator('..')
+      await mainHeader.locator('[data-environment-target-pill]').waitFor()
+      const mainTitle = await mainHeader.innerText()
+      const launch = async (surface: 'browser' | 'terminal' | 'files') => {
+        await page.locator('[data-proactive-activity-trigger]').click()
+        await page.getByRole('tab', { name: 'Agents', exact: true }).click()
+        const presence = page.locator(`[data-agent-presence-panel="${residentId}"]`)
+        await presence.locator(`[data-computer-surface="${surface}"]`).click()
+      }
+      await launch('browser')
+      await expect.poll(() => host.ctx.residents.threads(residentId).length, { timeout: 30_000 }).toBeGreaterThan(0)
+      const residentSessionId = host.ctx.residents.threads(residentId)[0]?.sessionId
+      if (residentSessionId === undefined) throw new Error('Device launch did not create a resident Session')
+      const panel = page.locator(`[data-sidebar-right-panel][data-sidebar-right-session="${residentSessionId}"]`)
+      await panel.locator('[data-environment-view]').waitFor()
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBe('true')
+      expect(await mainHeader.innerText()).toBe(mainTitle)
+      expect(await page.locator('[data-sidebar-right-toggle]').isEnabled()).toBe(true)
+      await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
+      const environment = host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === residentId)
+      expect(environment?.provider).toBe('docker')
+      await launch('terminal')
+      await panel.locator('.xterm-helper-textarea').waitFor()
+      await panel.locator('.xterm-helper-textarea').click()
+      await page.keyboard.insertText('echo DEVICE_SIDEBAR_TERMINAL_READY')
+      await page.keyboard.press('Enter')
+      await expect.poll(async () => (await panel.locator('.xterm-rows').innerText()).split('\n').some(line => line.trim() === 'DEVICE_SIDEBAR_TERMINAL_READY')).toBe(true)
+      await page.keyboard.insertText('echo DEVICE_SIDEBAR_FILE_CONTENT | tee device-sidebar-proof.txt')
+      await page.keyboard.press('Enter')
+      await expect.poll(async () => (await panel.locator('.xterm-rows').innerText()).split('\n').some(line => line.trim() === 'DEVICE_SIDEBAR_FILE_CONTENT')).toBe(true)
+      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await page.locator('[data-sidebar-right-toggle]').click()
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBeNull()
+      await page.locator('[data-sidebar-right-toggle]').click()
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBe('true')
+      await page.setViewportSize({ width: 900, height: 700 })
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBe('true')
+      const box = await panel.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.width).toBeGreaterThan(200)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
+      expect(await page.locator('[data-sidebar-right-toggle]').isEnabled()).toBe(true)
+      const shots = process.env.ORSUS_SHOWCASE_SHOTS
+      if (shots !== undefined) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({ path: join(shots, 'resident-device-sidebar-mobile.png'), animations: 'disabled' })
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await launch('files')
+      const files = panel.locator('[data-workbench-files]')
+      await files.getByRole('button', { name: 'device-sidebar-proof.txt', exact: true }).click()
+      await expect.poll(() => files.locator('[data-workbench-file-editor]').inputValue()).toBe('DEVICE_SIDEBAR_FILE_CONTENT\n')
+      expect(await mainHeader.innerText()).toBe(mainTitle)
+      const other = await host.ctx.spaceController.createSpace({ title: 'Other device Space' })
+      await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+      await page.getByRole('menuitem', { name: other.space.title, exact: true }).click()
+      await expect.poll(() => panel.isVisible()).toBe(false)
+      expect(console.pageErrors).toEqual([])
+    } catch (error) {
+      const shots = process.env.ORSUS_SHOWCASE_SHOTS
+      if (shots !== undefined) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({ path: join(shots, 'resident-device-sidebar-failed.png'), animations: 'disabled' })
+      }
+      throw error
+    } finally {
+      await browser.close()
+    }
+  } finally {
+    try {
+      const volumes = new Set<string>()
+      for (const environment of host.ctx.environments.list()) {
+        if (environment.provider === 'host' || environment.owner.kind !== 'resident' || environment.owner.id !== fixtureResident) continue
+        if (environment.provider === 'docker') {
+          for (const volume of environment.volumes) {
+            if (volume.scope === 'owner') volumes.add(volumeNameOf('orsus', environment.id, volume))
+          }
+        }
+        await host.ctx.environments.destroyEnv(environment.id)
+      }
+      if (volumes.size > 0) {
+        const runtime = await host.ctx.environments.probeRuntimeAvailability()
+        const socketPath = runtime.providers.find(provider => provider.kind === 'docker')?.endpoint
+        if (socketPath === undefined) throw new Error('The fixture Docker runtime did not report its socket for volume cleanup')
+        const engine = new EngineClient({ socketPath, apiVersion: '', requestTimeoutMs: 30_000 })
+        for (const volume of volumes) await engine.removeVolume(volume)
+      }
+    } finally { await host.close() }
+  }
+})

@@ -157,15 +157,18 @@ function isSessionAdmittedInActiveSpace(
   ctx: ClientContext,
   spaceScope: WorkspaceSpaceScopeRegistry | undefined,
   sessionId: SessionId,
+  includeResident = false,
 ): boolean {
-  if (sessionId.startsWith('resident-')) return false
+  const resident = sessionId.startsWith('resident-')
+  if (resident && (!includeResident || spaceScope?.getSnapshot().activeSpaceId == null)) return false
   if (spaceScope === undefined) return true
   const list = readSessionsList(ctx)
-  if (list === undefined) return true
+  if (list === undefined) return !resident
   return spaceScope.isSessionAdmitted(
     sessionId,
     list,
     readWorkspacesSnapshot(ctx).items,
+    includeResident,
   )
 }
 
@@ -249,7 +252,7 @@ export function apply(ctx: ClientContext): void {
   const fallbackSpaceScope = createSnapshotStore<WorkspaceSpaceScope>(EMPTY_SPACE_SCOPE)
   const spaceScopeObservable = spaceScope ?? fallbackSpaceScope
   const assistantBySpace = new Map<string, SessionId>()
-  const assistant = createSnapshotStore<{ open: boolean; sessionId?: SessionId }>({ open: false })
+  const assistant = createSnapshotStore<{ open: boolean; sessionId?: SessionId; tools?: true }>({ open: false })
   const assistantKind = 'assistant'
   const assistantId = '@moonweaveai/orsus-client-ui-sidebar-right/assistant'
   let activeSpaceKey = spaceKeyOf(spaceScopeObservable.getSnapshot().activeSpaceId)
@@ -261,7 +264,7 @@ export function apply(ctx: ClientContext): void {
     const sync = (): void => {
       const state = assistant.getSnapshot()
       if (state.open) {
-        const admitted = state.sessionId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, state.sessionId)
+        const admitted = state.sessionId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, state.sessionId, state.tools)
           ? state.sessionId
           : undefined
         views.select(admitted)
@@ -380,10 +383,16 @@ export function apply(ctx: ClientContext): void {
     const adoptedActions = new Map<SessionId, ReturnType<typeof handle.create>['actions']>()
     let pendingExpandSession: SessionId | undefined
     let pendingAssistantOpen: SessionId | undefined
+    let pendingTabOpen: { readonly sessionId: SessionId; readonly open: () => void } | undefined
     const commitAssistantOpen = (sessionId: SessionId): void => {
       if (pendingExpandSession === sessionId) {
         pendingExpandSession = undefined
         adoptedActions.get(sessionId)?.setExpanded(sessionId, true)
+      }
+      if (pendingTabOpen?.sessionId === sessionId && controller.mounted.getSnapshot() === sessionId) {
+        const pending = pendingTabOpen
+        pendingTabOpen = undefined
+        pending.open()
       }
       if (pendingAssistantOpen !== sessionId) return
       pendingAssistantOpen = undefined
@@ -448,6 +457,8 @@ export function apply(ctx: ClientContext): void {
         inject: (sessionId): SidebarRightInjected => ({
           ...injected,
           syncPresentation: ({ shown, track, fullscreen }) => {
+            const selected = controller.mounted.getSnapshot()
+            if (selected !== sessionId && (selected !== undefined || shown)) return
             if (shown) layout.openRightbar(track, fullscreen)
             else layout.closeRightbar()
             dock.report(shown ? sessionId : undefined)
@@ -526,6 +537,7 @@ export function apply(ctx: ClientContext): void {
       openingTarget = undefined
       pendingAssistantOpen = undefined
       pendingExpandSession = undefined
+      pendingTabOpen = undefined
     }
     onSpaceChangeReveal = revealAssistant
     const disposeAssistant = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
@@ -575,6 +587,7 @@ export function apply(ctx: ClientContext): void {
       name: 'sidebar.right.pane.tab.title', key: assistantId,
     }, AssistantTitle))
     const openAssistant = (requestedSessionId?: SessionId): Promise<SessionId | undefined> => {
+      pendingTabOpen = undefined
       if (opening !== undefined && openingTarget === requestedSessionId) return opening
       openingTarget = requestedSessionId
       const selection = ++workspaceSelection
@@ -619,6 +632,27 @@ export function apply(ctx: ClientContext): void {
       return operation
     }
     const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
+    const disposeSessionTabOpener = controller.registerSessionTabOpener((sessionId, open) => {
+      if (!isSessionAdmittedInActiveSpace(ctx, spaceScope, sessionId, true)) return
+      workspaceSelection++
+      opening = undefined
+      openingTarget = undefined
+      pendingAssistantOpen = undefined
+      pendingExpandSession = undefined
+      pendingTabOpen = { sessionId, open }
+      assistant.set({ open: true, sessionId, tools: true })
+      if (adoptions.has(sessionId)) commitAssistantOpen(sessionId)
+    })
+    const unsubscribePendingTab = controller.mounted.subscribe(() => {
+      if (pendingTabOpen === undefined) return
+      const requested = assistant.getSnapshot()
+      if (!requested.open || requested.sessionId !== pendingTabOpen.sessionId) {
+        pendingTabOpen = undefined
+        return
+      }
+      const selected = controller.mounted.getSnapshot()
+      if (selected === pendingTabOpen.sessionId && adoptions.has(selected)) commitAssistantOpen(selected)
+    })
     const disposeLauncher = ctx.slots.inject('shell.topbar', () => ctx.slots.register({
       name: 'shell.topbar', id: 'sidebar.assistant', locale: NS,
       inject: () => ({ openAssistant: () => controller.openAssistant(), hooks: { shortcuts: ctx.shortcuts.catalog, assistant } }),
@@ -632,6 +666,9 @@ export function apply(ctx: ClientContext): void {
       onSpaceChangeReveal = undefined
       lifetime.abort()
       dock.dispose()
+      pendingTabOpen = undefined
+      unsubscribePendingTab()
+      disposeSessionTabOpener()
       disposeAssistantOpener()
       disposeLauncher()
       disposeAssistantTitle()

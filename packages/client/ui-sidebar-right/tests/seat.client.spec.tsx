@@ -666,18 +666,20 @@ describe('RightbarSeat presentation', () => {
     expect(h.instance.getSnapshot()).toBe(stored)
   })
 
-  it('collapses a normal panel that cannot fit without clearing records or reopening on growth', async () => {
+  it('keeps an open panel available fullscreen when its dock track cannot fit', async () => {
     const h = await mountSeat()
     const tab = h.open()
     const signal = h.bodies.get(tab.id)!.tab.signal
     h.view.update({ width: 420, viewportWidth: 900, canShow: false })
-    expect(h.layout().expanded).toBe(false)
+    expect(h.layout().expanded).toBe(true)
+    expect(h.frame.openRightbar).toHaveBeenLastCalledWith(false, true)
     expect(h.layout().tabs[tab.id]).toBeDefined()
     expect(signal.aborted).toBe(false)
     const stored = h.instance.getSnapshot()
     h.view.update({ width: 420, viewportWidth: 1440, canShow: true })
     expect(h.instance.getSnapshot()).toBe(stored)
-    expect(h.layout().expanded).toBe(false)
+    expect(h.layout().expanded).toBe(true)
+    expect(h.frame.openRightbar).toHaveBeenLastCalledWith(true, false)
   })
 })
 

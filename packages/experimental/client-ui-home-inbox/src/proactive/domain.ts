@@ -7,7 +7,7 @@
 
 import { hostname } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/orsus-space'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import {
   EntityId, WorkspaceActionInvalid, type ActionDefinition, type ActionPlan, type ApplyOutcome, type EntityFilter,
   type EntityPage, type EntitySummary, type WorkspaceActor, type WorkspaceEntity,
@@ -248,15 +248,39 @@ interface ResidentThreadLike {
   readonly state?: string
 }
 
+interface ResidentLike {
+  readonly id: string
+  readonly name?: string
+  readonly state?: string
+  readonly charter?: {
+    readonly role?: string
+    readonly displayName?: string
+    readonly personaPage?: { readonly spaceId: string; readonly pageId?: string }
+  }
+}
+
+interface ResidentAgentLike {
+  readonly id: string
+}
+
 interface ResidentsServiceLike {
-  list?(): readonly {
-    readonly id: string
-    readonly name?: string
-    readonly state?: string
-    readonly charter?: { readonly role?: string; readonly displayName?: string }
-  }[]
+  get?(id: string): ResidentLike | undefined
+  list?(): readonly ResidentLike[]
   threads?(id: string): readonly ResidentThreadLike[]
-  openThread?(id: string, topic: string): Promise<{ readonly id: string }>
+  openThread?(id: string, topic: string): Promise<ResidentAgentLike>
+}
+
+interface EnvironmentBindingsServiceLike {
+  current(agent: ResidentAgentLike): {
+    readonly degradedReason?: string | undefined
+    readonly data: {
+      readonly environmentId: string
+      readonly provider: string
+      readonly isolation: string
+      readonly owner: { readonly kind: string; readonly id: string }
+    }
+  } | undefined
+  upgradeDegraded(agent: ResidentAgentLike): Promise<'upgraded' | 'still-degraded' | 'not-degraded'>
 }
 
 function normalizeContainerPowerState(raw: string | undefined): ProactiveContainerPowerState {
@@ -275,6 +299,7 @@ interface OptionalProactiveHostContext {
   get(name: 'channels'): ChannelsServiceLike | undefined
   get(name: 'environments'): EnvironmentsServiceLike | undefined
   get(name: 'residents'): ResidentsServiceLike | undefined
+  get(name: 'environmentBindings'): EnvironmentBindingsServiceLike | undefined
   inject(deps: readonly string[], callback: (scope: OptionalProactiveHostContext & Context) => void): void
 }
 
@@ -692,15 +717,10 @@ export class ProactiveDomain {
       readonly containerId?: string | undefined
       readonly containerState: ProactiveContainerPowerState
     } => {
-      const owned = containerEnvs.find(env => env.owner?.kind === 'resident' && env.owner.id === agentId)
+      const owned = containerEnvs.find(env => env.owner?.kind === 'resident' && env.owner.id === agentId
+        && (env.state ?? env.status) !== 'destroyed' && (env.state ?? env.status) !== 'failed')
       if (owned !== undefined) {
         return { containerId: owned.id, containerState: normalizeContainerPowerState(owned.state ?? owned.status) }
-      }
-      if (containerEnvs.length > 0) {
-        const running = containerEnvs.find(env => (env.state ?? env.status) === 'running')
-        if (running !== undefined) return { containerId: running.id, containerState: 'running' }
-        const first = containerEnvs[0]
-        if (first !== undefined) return { containerId: first.id, containerState: normalizeContainerPowerState(first.state ?? first.status) }
       }
       return { containerState: hasContainerProvider ? 'suspended' : 'unavailable' }
     }
@@ -766,7 +786,8 @@ export class ProactiveDomain {
       })
     }
     for (const resident of residentsService?.list?.() ?? []) {
-      if (resident.state === 'archived' || byId.has(resident.id)) continue
+      if (resident.state === 'archived' || byId.has(resident.id)
+        || resident.charter?.personaPage?.spaceId !== actor.spaceId) continue
       const task = asyncTasks.find(item => item.residentId === resident.id)
       const { residentSessionId, lastThreadAt } = resolveResidentSession(resident.id)
       const { containerId, containerState } = resolveResidentContainer(resident.id)
@@ -1214,28 +1235,56 @@ export class ProactiveDomain {
           const host = this.optionalHost()
           const residents = host.get('residents')
           const envService = host.get('environments')
-          let sessionId: string | undefined
-          if (residents !== undefined) {
-            if (typeof residents.openThread === 'function') {
-              const agent = await residents.openThread(input.agentId, 'main')
-              sessionId = agent.id
-            } else if (typeof residents.threads === 'function') {
-              sessionId = residents.threads(input.agentId)[0]?.sessionId
+          const assertAccess = (): void => {
+            if (!this.serves(actor)) throw invalid('home.not-a-member')
+            const resident = residents?.get?.(input.agentId) ?? residents?.list?.().find(item => item.id === input.agentId)
+            const personaPage = resident?.charter?.personaPage
+            if (resident === undefined || resident.state === 'archived' || personaPage?.spaceId !== actor.spaceId) {
+              throw invalid('home.assignee-unknown')
+            }
+            if (personaPage.pageId !== undefined) {
+              try {
+                this.ctx.spaceRegistry.assertPageAction(personaPage.pageId, actor.id, 'read')
+              } catch (error: unknown) {
+                if (error instanceof SpaceStateError) throw invalid('home.assignee-unknown')
+                throw error
+              }
             }
           }
+          assertAccess()
+          if (residents?.openThread === undefined) throw invalid('proactive.unavailable')
+          const agent = await residents.openThread(input.agentId, 'main')
+          assertAccess()
           if (input.startContainer !== false && envService !== undefined && typeof envService.list === 'function') {
-            const owned = envService.list().find(env =>
+            const bindings = host.get('environmentBindings')
+            if (bindings?.current(agent)?.degradedReason !== undefined) {
+              const outcome = await bindings.upgradeDegraded(agent)
+              assertAccess()
+              if (outcome === 'still-degraded' || bindings.current(agent)?.degradedReason !== undefined) {
+                throw invalid('proactive.container-unavailable')
+              }
+            }
+            const binding = bindings?.current(agent)
+            const boundToContainer = binding !== undefined && binding.data.provider !== 'host' && binding.data.provider !== 'ssh'
+            const owned = binding !== undefined && !boundToContainer ? undefined : envService.list().find(env =>
               env.provider !== 'host'
               && env.provider !== 'ssh'
-              && env.owner?.kind === 'resident'
-              && env.owner.id === input.agentId)
-            if (owned !== undefined && (owned.state ?? owned.status) !== 'running' && typeof envService.startEnv === 'function') {
+              && (binding === undefined
+                ? env.owner?.kind === 'resident' && env.owner.id === input.agentId
+                  && (env.state ?? env.status) !== 'destroyed' && (env.state ?? env.status) !== 'failed'
+                : env.id === binding.data.environmentId && env.owner?.kind === binding.data.owner.kind
+                  && env.owner.id === binding.data.owner.id
+                  && (env.owner.kind !== 'resident' || env.owner.id === input.agentId)))
+            if (boundToContainer && owned === undefined) throw invalid('proactive.container-unavailable')
+            if (owned !== undefined && (owned.state ?? owned.status) !== 'running') {
+              if (envService.startEnv === undefined) throw invalid('proactive.container-unavailable')
               await envService.startEnv(owned.id)
+              assertAccess()
             }
           }
           return this.patch(actor, {
             agentId: input.agentId,
-            sessionId: sessionId ?? null,
+            sessionId: agent.id,
           })
         },
       })),

@@ -32,7 +32,7 @@ async function fixture(mounted: boolean, autoMount = true, extraRootChildren: Re
   ctx.provide('sidebarRightTabs', fakeOf<Context['sidebarRightTabs']>({ register: (definition: SidebarRightTabDefinition) => { definitions.push(definition); return unregister } }))
   const sidebar = {
     mounted: createSnapshotStore(mounted ? SESSION : undefined),
-    openTab: vi.fn(), openTabIn: vi.fn(), resolveOrCreateSession: vi.fn(async () => sid('created')),
+    openTab: vi.fn(), openTabIn: vi.fn(), openSessionTab: vi.fn(), resolveOrCreateSession: vi.fn(async () => sid('created')),
   }
   ctx.provide('sidebarRight', fakeOf<Context['sidebarRight']>(sidebar))
   const openSession = vi.fn()
@@ -89,12 +89,12 @@ describe('mountEnvironmentView', () => {
     await opener.open({ surface: 'desktop' })
     expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND)
     await opener.open({ sessionId: sid('named') })
-    expect(b.openSession).toHaveBeenCalledWith('named')
-    expect(b.sidebar.openTabIn).toHaveBeenCalledWith('named', ENVIRONMENT_KIND)
+    expect(b.openSession).not.toHaveBeenCalled()
+    expect(b.sidebar.openSessionTab).toHaveBeenCalledWith('named', ENVIRONMENT_KIND)
     await b.dispose()
     const none = await fixture(false)
     await none.ctx.environmentViewTab.open()
-    expect(none.sidebar.openTabIn).toHaveBeenCalledWith('created', ENVIRONMENT_KIND)
+    expect(none.sidebar.openSessionTab).toHaveBeenCalledWith('created', ENVIRONMENT_KIND)
     await none.dispose()
   })
 

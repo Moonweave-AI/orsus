@@ -25,7 +25,7 @@ Watch the browser or desktop of the environment a Session runs in, from the Envi
 <a id="use-this-package"></a>
 ## Use this package
 
-Open the Environment tab from the Overview popover, from the tab guide beside Review, Files, Terminal and Browser, or from an approval card's Open in takeover action. A Session bound to a Docker, VM or remote environment with a virtual display offers a Browser view and a Desktop view; switch between them above the screen. Opening the Desktop view starts the environment's virtual display. The Browser view shows the Agent's own browser, which starts when the Agent first browses; until it has a page, the view says it is waiting.
+Open the Environment tab from the Overview popover, from the tab guide beside Review, Files, Terminal and Browser, or from an approval card's Open in takeover action. A Session bound to a Docker, VM or remote environment with a virtual display offers a Browser view and a Desktop view; switch between them above the screen. Opening either view starts the environment's GUI services before connecting. The Browser view shares the Agent's browser; until it has a page, the view says it is waiting.
 
 Open in takeover selects the browser in the approval's Session. After approving, select Take over in the connected view to accept control. Later tool calls wait, and the surface switch locks. Return control revokes input immediately and resumes tool calls after the Session saves the return. Return also starts after `maxTakeoverMinutes`, when the binding changes, or when the Session closes. If Return control reports a mouse button release failure, the Agent stays paused. Try Return control again, or end the Session if the controlling view disconnected.
 
@@ -39,13 +39,13 @@ The plugin's settings are viewer and stream limits, screencast quality and size,
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-The Host streams the Agent's browser through `ctx.browserEnvironment` and reaches its desktop through a leased subprocess relay to the environment's configured loopback VNC port. The desktop accepts VNC from the image or the computer-use provider. The client starts a new noVNC handshake for every connection. A binding change ends the old stream and drops its queued frames. Reconnect reads the current binding.
+The Host streams the Agent's browser through `ctx.browserEnvironment` and reaches its desktop through a leased subprocess relay to the environment's configured loopback VNC port. The desktop accepts VNC from the image or the computer-use provider. The client starts a new noVNC handshake for every connection. A binding change ends the old stream and drops its queued frames. Reconnect reads the current binding. An eligible Host view completes its default environment binding before connecting. Selecting a missing target is rejected rather than reported as a successful switch.
 
 The Host authorizes human input on the attached stream that starts or claims the takeover. It waits for baseline listeners to settle, up to `summaryTimeoutMs`, before enabling input. Watching a desktop permits shared RFB negotiation and display updates. Framebuffer update requests refresh the environment's GUI idle timer. Keyboard, pointer, clipboard and resize messages require a takeover. Before collecting the return summary, the Host drains accepted input and sends a release for any desktop buttons still held. Later non-exempt Session tool calls wait until the return is saved. If the append fails, Return control retries the same record with input still revoked.
 
 Each takeover transition is appended to the Session before publication. When the human inbox is mounted, it also records the start and end in its audit stream with the environment id, takeover id, and any redacted return summary. The Session owns control state. An audit-stream write failure is reported in the Host log. The browser runtime uses `onStart` and `registerSummarizer` to produce the summary that the Session projection supplies to the model.
 
-The Client plugin registers the `environment` tab type, one view model per Session, and the `ctx.environmentViewTab` service that opens the tab in a named Session. The model owns the stream and keeps the surface the human last chose.
+The Client plugin registers the `environment` tab type, one view model per Session, and the `ctx.environmentViewTab` service that opens the tab in a named Session. The model owns the stream and keeps the surface the human last chose. Multiple views share its connection; mounting another view does not cancel a target switch. Reload and final-view release cancel pending calls and release their busy state, and cancelled responses cannot overwrite a later selection. Opening a named Session waits for its sidebar seat without navigating the main page.
 
 </details>
 

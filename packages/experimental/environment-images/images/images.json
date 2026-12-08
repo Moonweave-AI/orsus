@@ -45,7 +45,7 @@
           }
         }
       },
-      "recipeDigest": "3c98d033f5fb7a720015597e5a3ea1bace98fe8e6baf15dbaee47216bc0442d3",
+      "recipeDigest": "d29db34968488de5a6049c38908673927efe3edfac58551c30ff0b95af4d0f07",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": [
         {
@@ -64,6 +64,12 @@
         {
           "name": "dbus",
           "argv": [
+            "env",
+            "HOME=/tmp",
+            "DISPLAY=:99",
+            "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config",
+            "XDG_CACHE_HOME=/tmp/gui-desktop/xdg-cache",
+            "XDG_DATA_HOME=/tmp/gui-desktop/xdg-data",
             "dbus-daemon",
             "--session",
             "--address=unix:path=/tmp/orsus-dbus.sock",
@@ -76,6 +82,8 @@
           "name": "desktop",
           "argv": [
             "env",
+            "HOME=/tmp",
+            "XDG_DATA_HOME=/tmp/gui-desktop/xdg-data",
             "DISPLAY=:99",
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock",
             "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config",
@@ -113,6 +121,8 @@
           "name": "browser",
           "argv": [
             "env",
+            "HOME=/tmp",
+            "XDG_DATA_HOME=/tmp/gui-browser/xdg-data",
             "DISPLAY=:99",
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock",
             "XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config",
@@ -152,7 +162,7 @@
           }
         }
       },
-      "recipeDigest": "b21c6890976d6727e0e57e8c265088834da0b808700fd7b7ba5868d9733a82d8",
+      "recipeDigest": "682d39a8301b70a9fc38486786810c138674521eaa126760670c13d6b04fb328",
       "buildDate": "2026-12-01T00:00:00.000Z",
       "lazyServices": [
         {
@@ -171,6 +181,12 @@
         {
           "name": "dbus",
           "argv": [
+            "env",
+            "HOME=/tmp",
+            "DISPLAY=:99",
+            "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config",
+            "XDG_CACHE_HOME=/tmp/gui-desktop/xdg-cache",
+            "XDG_DATA_HOME=/tmp/gui-desktop/xdg-data",
             "dbus-daemon",
             "--session",
             "--address=unix:path=/tmp/orsus-dbus.sock",
@@ -183,6 +199,8 @@
           "name": "desktop",
           "argv": [
             "env",
+            "HOME=/tmp",
+            "XDG_DATA_HOME=/tmp/gui-desktop/xdg-data",
             "DISPLAY=:99",
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock",
             "XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config",
@@ -220,6 +238,8 @@
           "name": "browser",
           "argv": [
             "env",
+            "HOME=/tmp",
+            "XDG_DATA_HOME=/tmp/gui-browser/xdg-data",
             "DISPLAY=:99",
             "DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock",
             "XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config",

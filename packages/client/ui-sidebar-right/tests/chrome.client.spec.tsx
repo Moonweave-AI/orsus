@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Invariant top-right chrome cluster: fixed toggle state, active glyph switch, and leading slot. */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -20,7 +20,30 @@ const standard: GlobalStandardProps = {
   ...allowAllAccess,
 }
 
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
 describe('SidebarRightChrome', () => {
+  it('allows another toggle after a synchronous opening failure', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('Session is unavailable')
+    const toggleSidebar = vi.fn<() => void>().mockImplementationOnce(() => { throw failure })
+    const view = render(<SidebarRightChrome
+      {...standard}
+      useExpanded={selector => selector(false)}
+      useShortcuts={selector => selector([])}
+      toggleSidebar={toggleSidebar}
+      renderSlot={() => null}
+      t={key => key}
+    />)
+    const button = view.getByRole('button')
+    await act(async () => { fireEvent.click(button) })
+    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(report).toHaveBeenCalledWith('Right sidebar toggle failed:', failure)
+    await act(async () => { fireEvent.click(button) })
+    expect(toggleSidebar).toHaveBeenCalledTimes(2)
+    expect(button.hasAttribute('disabled')).toBe(false)
+  })
+
   it('keeps the same right toggle element across open/closed states and renders leading chrome without a left toggle', () => {
     const expanded = createSnapshotStore(false)
     const toggleSidebar = vi.fn(() => { expanded.set(!expanded.getSnapshot()) })

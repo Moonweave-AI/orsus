@@ -23,8 +23,10 @@ describe('env-gui image', () => {
 
   it('starts one unified lazy Chromium on DISPLAY=:99 with persistent /workspace/.chromium-profile and CDP on 9222', () => {
     const browser = recipe.lazyServices.find(service => service.name === 'browser')
-    expect(browser?.argv.slice(0, 6)).toEqual([
+    expect(browser?.argv.slice(0, 8)).toEqual([
       'env',
+      'HOME=/tmp',
+      'XDG_DATA_HOME=/tmp/gui-browser/xdg-data',
       'DISPLAY=:99',
       'DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/orsus-dbus.sock',
       'XDG_CONFIG_HOME=/workspace/.chromium-profile/.xdg-config',
@@ -38,6 +40,20 @@ describe('env-gui image', () => {
     expect(dockerfile).toContain('CHROMIUM_USER_DATA_DIR=/workspace/.chromium-profile')
     expect(dockerfile).toContain('novnc')
     expect(dockerfile).toContain('websockify')
+  })
+
+  it('gives the desktop and D-Bus activated helpers the same writable home and XDG directories', () => {
+    for (const name of ['dbus', 'desktop']) {
+      const service = recipe.lazyServices.find(service => service.name === name)
+      expect(service?.argv[0]).toBe('env')
+      expect(service?.argv).toEqual(expect.arrayContaining([
+        'HOME=/tmp',
+        'DISPLAY=:99',
+        'XDG_CONFIG_HOME=/tmp/gui-desktop/xdg-config',
+        'XDG_CACHE_HOME=/tmp/gui-desktop/xdg-cache',
+        'XDG_DATA_HOME=/tmp/gui-desktop/xdg-data',
+      ]))
+    }
   })
 })
 

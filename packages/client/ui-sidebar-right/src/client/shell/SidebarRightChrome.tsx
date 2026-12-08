@@ -63,11 +63,15 @@ export function SidebarRightChrome({
 
   const handleToggle = (): void => {
     setPending(true)
-    void Promise.resolve(toggleSidebar()).catch((error: unknown) => {
-      console.error('Right sidebar toggle failed:', error)
-    }).finally(() => {
-      setPending(false)
-    })
+    void (async () => {
+      try {
+        await toggleSidebar()
+      } catch (error: unknown) {
+        console.error('Right sidebar toggle failed:', error)
+      } finally {
+        setPending(false)
+      }
+    })()
   }
 
   return (

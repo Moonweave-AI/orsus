@@ -37,6 +37,17 @@ describe('EnvironmentViewModel', () => {
     expect(bytesOf(base64Of(bytes))).toEqual(bytes)
   })
 
+  it('shares a connection until the final view releases it', async () => {
+    const first = model.retain()
+    const second = model.retain()
+    await vi.waitFor(() => { expect(remote.handles).toHaveLength(1) })
+    first()
+    first()
+    expect(remote.handle.disposed).toBe(0)
+    second()
+    expect(remote.handle.disposed).toBe(1)
+  })
+
   it('loads the status, attaches the surface, and follows ready, waiting, frames, and takeover changes', async () => {
     expect(state()).toMatchObject({ phase: 'loading', connection: 'idle', surface: 'browser' })
     await ready()

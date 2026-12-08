@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Unified Control Plane UI: targets, virtual cursor overlay, SSH modal, container controls, pause/takeover, telemetry. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
@@ -74,6 +74,56 @@ class ControlPlaneFakeRemote extends FakeRemote implements EnvironmentViewRemote
     },
   }))
 }
+
+describe('environment command lifetimes', () => {
+  it('preserves an in-flight target switch when its view mounts again', async () => {
+    const remote = new ControlPlaneFakeRemote()
+    const result = Promise.withResolvers<Awaited<ReturnType<typeof remote.switchTarget>>>()
+    remote.switchTarget.mockReturnValueOnce(result.promise)
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { result.resolve(ok(CONTROL_PLANE)); model.dispose() })
+    const switching = model.switchTarget('host')
+    model.start()
+    expect(model.state.getSnapshot().controlBusy).toBe(true)
+    result.resolve(ok({ ...CONTROL_PLANE, activeTargetId: 'host' }))
+    await switching
+    expect(model.state.getSnapshot().controlBusy).toBe(false)
+    expect(model.state.getSnapshot().controlPlane?.activeTargetId).toBe('host')
+  })
+
+  it.each(['reload', 'dispose'] as const)('releases cancelled controls on %s without accepting a stale result', async (action) => {
+    const remote = new ControlPlaneFakeRemote()
+    const result = Promise.withResolvers<Awaited<ReturnType<typeof remote.switchTarget>>>()
+    remote.switchTarget.mockReturnValueOnce(result.promise)
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { result.resolve(ok(CONTROL_PLANE)); model.dispose() })
+    const switching = model.switchTarget('host')
+    expect(model.state.getSnapshot().controlBusy).toBe(true)
+    model[action]()
+    expect(model.state.getSnapshot().controlBusy).toBe(false)
+    await model.switchTarget('ssh-prod')
+    result.resolve(ok({ ...CONTROL_PLANE, activeTargetId: 'host' }))
+    await switching
+    expect(remote.switchTarget).toHaveBeenCalledTimes(2)
+    expect(model.state.getSnapshot().controlPlane?.activeTargetId).toBe('ssh-prod')
+  })
+
+  it('restarts a metadata read after disposal and ignores the cancelled response', async () => {
+    const remote = new ControlPlaneFakeRemote()
+    const result = Promise.withResolvers<Awaited<ReturnType<typeof remote.controlPlane>>>()
+    remote.controlPlane.mockReturnValueOnce(result.promise)
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { result.resolve(ok(CONTROL_PLANE)); model.dispose() })
+    const first = model.refreshControlPlane()
+    model.dispose()
+    remote.plane = { ...CONTROL_PLANE, activeTargetId: 'host' }
+    await model.refreshControlPlane()
+    result.resolve(ok(CONTROL_PLANE))
+    await first
+    expect(remote.controlPlane).toHaveBeenCalledTimes(2)
+    expect(model.state.getSnapshot().controlPlane?.activeTargetId).toBe('host')
+  })
+})
 
 function createFakeSshProfiles() {
   let items: SshProfileItem[] = [

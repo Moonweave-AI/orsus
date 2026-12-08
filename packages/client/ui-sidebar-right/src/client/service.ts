@@ -241,6 +241,13 @@ export interface ISidebarRight {
    */
   openTab<K extends string>(kind: K, options?: SidebarRightOpenTabOptions<K>): void
   /**
+   * Select a Session and open its page after the Session's sidebar commits.
+   * @param sessionId - Session to show without changing the main workspace page.
+   * @param kind - registered page type.
+   * @param options - placement and navigation parameters.
+   */
+  openSessionTab<K extends string>(sessionId: SessionId, kind: K, options?: SidebarRightOpenTabOptions<K>): void
+  /**
    * Close one tab of the on-screen Session; the sole docked guide remains open.
    * @param tabId - the tab to close.
    */
@@ -293,6 +300,7 @@ export class SidebarRightController implements ISidebarRight {
   private readonly adopted: ReadonlyMap<SessionId, Adoption>
   private readonly rooms: ReadonlyMap<SessionId, RoomRule>
   private assistantOpener: ((sessionId?: SessionId) => Promise<SessionId | undefined>) | undefined
+  private sessionTabOpener: ((sessionId: SessionId, open: () => void) => void) | undefined
   private readonly closeHandlers = new Map<string, SidebarRightCloseHandler>()
 
   /**
@@ -304,6 +312,29 @@ export class SidebarRightController implements ISidebarRight {
     if (this.assistantOpener !== undefined) throw new Error('sidebarRight: assistant opener already registered')
     this.assistantOpener = opener
     return () => { if (this.assistantOpener === opener) this.assistantOpener = undefined }
+  }
+
+  /**
+   * Bind Session selection and deferred page opening to the sidebar owner.
+   * @param opener - selects the Session and invokes the page operation after its seat commits.
+   * @returns removal of this registration; the owner cancels queued requests when disposed.
+   */
+  registerSessionTabOpener(opener: (sessionId: SessionId, open: () => void) => void): () => void {
+    if (this.sessionTabOpener !== undefined) throw new Error('sidebarRight: session tab opener already registered')
+    this.sessionTabOpener = opener
+    return () => { if (this.sessionTabOpener === opener) this.sessionTabOpener = undefined }
+  }
+
+  /**
+   * Select a Session and open its page after the Session's sidebar commits.
+   * @param sessionId - Session to show without changing the main workspace page.
+   * @param kind - registered page type.
+   * @param options - placement and navigation parameters.
+   */
+  openSessionTab<K extends string>(sessionId: SessionId, kind: K, options: SidebarRightOpenTabOptions<K> = {}): void {
+    if (this.tabs.get(kind) === undefined) throw new Error(`sidebarRight: no tab type is registered as "${kind}"`)
+    if (this.sessionTabOpener === undefined) throw new Error('sidebarRight: session tab opener is unavailable')
+    this.sessionTabOpener(sessionId, () => { this.openTabIn(sessionId, kind, options) })
   }
 
   /**

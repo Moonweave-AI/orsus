@@ -173,14 +173,16 @@ export class WorkspaceSpaceScopeRegistry {
    * @param sessionId - Session identifier to test.
    * @param list - unfiltered Session catalog snapshot.
    * @param allWorkspaces - unfiltered Host Workspaces.
+   * @param includeResident - admit an internal resident Session with explicit Space ownership for a tool view.
    * @returns true when the Session is visible in the active Space.
    */
   isSessionAdmitted(
     sessionId: SessionId,
     list: SessionListState,
     allWorkspaces: readonly WorkspaceView[],
+    includeResident: boolean = false,
   ): boolean {
-    return isSessionAdmittedInSpace(sessionId, list, allWorkspaces, this.state.getSnapshot())
+    return isSessionAdmittedInSpace(sessionId, list, allWorkspaces, this.state.getSnapshot(), includeResident)
   }
 
   private publish(): void {
@@ -382,13 +384,14 @@ function isLegacyStubSession(summary: SessionSummary | undefined): boolean {
 
 /**
  * Determine whether one Session is admitted in the active Space.
- * Internal `resident-*` sessions and unowned legacy blank stubs are excluded.
+ * Internal `resident-*` sessions require tool-view admission and explicit Space ownership; unowned legacy blank stubs are excluded.
  * Space-owned blank sessions remain admitted for direct open/reuse while
  * {@link filterSessionsForSpace} suppresses zero-turn blank stubs from listings.
  * @param sessionId - Session identifier to test.
  * @param list - complete Session catalog snapshot.
  * @param allWorkspaces - unfiltered Host Workspaces (needed to match foreign and allowed root paths).
  * @param scope - active Space isolation scope.
+ * @param includeResident - allow an internal resident Session with explicit ownership; it never uses legacy admission.
  * @returns true when the Session is admitted in the active Space.
  */
 export function isSessionAdmittedInSpace(
@@ -396,14 +399,17 @@ export function isSessionAdmittedInSpace(
   list: SessionListState,
   allWorkspaces: readonly WorkspaceView[],
   scope: WorkspaceSpaceScope,
+  includeResident: boolean = false,
 ): boolean {
-  if (sessionId.startsWith('resident-')) return false
+  const resident = sessionId.startsWith('resident-')
+  if (resident && (!includeResident || scope.activeSpaceId === null)) return false
   if (scope.activeSpaceId === null) return true
   const summary = list.byId[sessionId]
   const index = buildSpaceScopeIndex(allWorkspaces, scope)
   const classification = classifySessionForSpace(sessionId, list, index, scope, new Set())
   if (classification === 'admitted') return true
   if (classification === 'foreign') return false
+  if (resident) return false
   if (scope.primarySpaceId == null || scope.primarySpaceId !== scope.activeSpaceId) return false
   return !isLegacyStubSession(summary)
 }

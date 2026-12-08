@@ -411,6 +411,32 @@ describe('Workspace Space Isolation (#16a)', () => {
     expect(workspaceLabel('/Users/me/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000')).toBe('')
   })
 
+  it('admits resident tool views only with current Space ownership and keeps them out of conversation lists', () => {
+    const active = ws('active', '/spaces/active', [])
+    const foreign = ws('foreign', '/spaces/foreign', [])
+    const ids = ['resident-active', 'resident-foreign', 'resident-unowned', 'resident-bound']
+    const sessions: SessionListState = {
+      phase: 'ready', ids: ids.map(sid), projectionsBySession: {},
+      byId: {
+        [sid(ids[0]!)]: summary(ids[0]!, 4, { cwd: active.path }),
+        [sid(ids[1]!)]: summary(ids[1]!, 3, { cwd: foreign.path }),
+        [sid(ids[2]!)]: summary(ids[2]!, 2, { cwd: '/legacy' }),
+      },
+    }
+    const scope: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-active', primarySpaceId: 'space-active',
+      allowedWorkspaceIds: new Set([active.workspaceId]), foreignWorkspaceIds: new Set([foreign.workspaceId]),
+      boundSessionIds: new Set([sid('resident-bound')]), foreignSessionIds: new Set(), defaultWorkspaceId: active.workspaceId,
+    }
+    expect(filterSessionsForSpace(sessions, [active, foreign], scope).ids).toEqual([])
+    for (const id of ids) expect(isSessionAdmittedInSpace(sid(id), sessions, [active, foreign], scope)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('resident-active'), sessions, [active, foreign], scope, true)).toBe(true)
+    expect(isSessionAdmittedInSpace(sid('resident-bound'), sessions, [active, foreign], scope, true)).toBe(true)
+    expect(isSessionAdmittedInSpace(sid('resident-foreign'), sessions, [active, foreign], scope, true)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('resident-unowned'), sessions, [active, foreign], scope, true)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('resident-active'), sessions, [active, foreign], { ...scope, activeSpaceId: null }, true)).toBe(false)
+  })
+
   it('suppresses zero-turn blank stubs across admitted and legacy scopes and classifies deleted-space UUID paths as foreign', () => {
     const wsActive = ws('ws-active', '/home/.orsus/workspaces/space-active', ['sess-active-real', 'sess-active-blank', 'sess-active-open-blank'], 'Active')
     const sessions: SessionListState = {

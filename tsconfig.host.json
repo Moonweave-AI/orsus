@@ -35,6 +35,7 @@
     "vitest.config.ts",
     "vitest.shared.ts",
     "apps/web/tests/memory-explorer.e2e.ts",
+    "apps/web/tests/device-sidebar.e2e.ts",
     "apps/web/tests/window-navigation.perf.ts",
     "apps/web/tests/project-map.e2e.ts",
     "apps/web/tests/project-workbench-showcase.e2e.ts",

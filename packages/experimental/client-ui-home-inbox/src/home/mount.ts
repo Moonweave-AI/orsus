@@ -7,6 +7,7 @@ import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -19,7 +20,7 @@ import { HomeIcon } from './HomeIcon.tsx'
 import { OnboardingPill } from './OnboardingPill.tsx'
 import type { CaptureInput } from './entity.ts'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
+import { outcomeOf, viewOf, type HomeView, type HomeOutcome } from './outcome.ts'
 import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
 import { AmbientStatusDot } from '../proactive/AmbientStatusDot.tsx'
@@ -38,10 +39,6 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Home page copy. */
     'home': HomeKey
-  }
-  interface SlotMap {
-    /** Persistent top-right chrome controls rendered before the right-sidebar toggle. */
-    'sidebar.right.chrome.leading': { kind: 'list'; scope: 'root' }
   }
 }
 
@@ -584,47 +581,38 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     openAgentDm(agent)
   }
 
-  const resolveResidentSessionId = async (agent: ProactiveAgentPresence): Promise<string | undefined> => {
+  const resolveResidentSession = async (agent: ProactiveAgentPresence): Promise<
+    { readonly ok: true; readonly sessionId: string } | Extract<HomeOutcome, { ok: false }>
+  > => {
     const existing = agent.residentSessionId ?? agent.browserSessionId ?? agent.activeSessionId
-    if (existing !== undefined && agent.containerState === 'running') {
-      return existing
+    if (existing !== undefined && agent.containerState === 'running') return { ok: true, sessionId: existing }
+    const outcome = await runProactiveAction('ensureAgentSession', { agentId: agent.id, startContainer: true })
+    if (!outcome.ok) return outcome
+    if (outcome.value !== null && typeof outcome.value === 'object' && !Array.isArray(outcome.value)) {
+      const sessionId = (outcome.value as { readonly sessionId?: unknown }).sessionId
+      if (typeof sessionId === 'string' && sessionId.trim() !== '') return { ok: true, sessionId }
     }
-    try {
-      const outcome = await runProactiveAction('ensureAgentSession', {
-        agentId: agent.id,
-        startContainer: true,
-      })
-      if (outcome.ok && outcome.value !== null && typeof outcome.value === 'object' && !Array.isArray(outcome.value)) {
-        const ensuredId = (outcome.value as { readonly sessionId?: unknown }).sessionId
-        if (typeof ensuredId === 'string' && ensuredId.trim() !== '') return ensuredId
-      }
-    } catch (_error: unknown) {
-      // Fall back to any known resident session id when ensureAgentSession is unavailable.
-    }
-    return existing
+    return { ok: false, key: 'reason.proactive.unavailable' }
   }
 
-  const openAgentSurface = (agent: ProactiveAgentPresence, surface: AgentComputerSurface): void => {
-    void resolveResidentSessionId(agent).then((sessionId) => {
-      if (sessionId === undefined) return
-      if (surface === 'browser' || surface === 'desktop') {
-        openEnvironmentTarget({ sessionId, surface })
-        return
-      }
-      openSessionDirect(sessionId)
-      const sidebarRight = optionalService(ctx, 'sidebarRight') as {
-        readonly openTabIn?: (targetSessionId: string, kind: string) => void
+  const openAgentSurface = async (agent: ProactiveAgentPresence, surface: AgentComputerSurface): Promise<HomeOutcome> => {
+    const result = await resolveResidentSession(agent)
+    if (!result.ok) return result
+    const { sessionId } = result
+    if (surface === 'browser' || surface === 'desktop') {
+      const envOpener = optionalService(ctx, 'environmentViewTab') as {
+        readonly open?: (options: { readonly sessionId: string; readonly surface: 'browser' | 'desktop' }) => Promise<void>
       } | undefined
-      if (sidebarRight?.openTabIn !== undefined) {
-        sidebarRight.openTabIn(sessionId, surface)
-        return
-      }
-      openEnvironmentTarget({ sessionId, surface: 'desktop' })
-    })
-  }
-
-  const openAgentBrowser = (agent: ProactiveAgentPresence): void => {
-    openAgentSurface(agent, 'browser')
+      if (envOpener?.open === undefined) return { ok: false, key: 'reason.proactive.unavailable' }
+      await envOpener.open({ sessionId, surface })
+    } else {
+      const sidebarRight = optionalService(ctx, 'sidebarRight') as {
+        readonly openSessionTab?: (targetSessionId: string, kind: string) => void
+      } | undefined
+      if (sidebarRight?.openSessionTab === undefined) return { ok: false, key: 'reason.proactive.unavailable' }
+      sidebarRight.openSessionTab(sessionId, surface)
+    }
+    return { ok: true, value: null }
   }
 
   const EMPTY_PROACTIVE_SNAPSHOT: ProactiveSnapshot = {
@@ -675,7 +663,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       embedded: true,
       onOpenDm: openAgentDm,
       onStartCollab: startAgentCollab,
-      onOpenBrowser: openAgentBrowser,
       onOpenSurface: openAgentSurface,
       onOpenDeliverable: openDeliverableTarget,
     })
@@ -705,7 +692,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       onOpenTarget: openActivityTarget,
       onOpenDm: openAgentDm,
       onStartCollab: startAgentCollab,
-      onOpenBrowser: openAgentBrowser,
       onOpenSurface: openAgentSurface,
       onOpenDeliverable: openDeliverableTarget,
     }),

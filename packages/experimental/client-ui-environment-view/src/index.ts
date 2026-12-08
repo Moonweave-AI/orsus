@@ -303,6 +303,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly clock: Clock
   private readonly vnc: VncOpener
   private readonly attached = new Map<ViewId, AttachedView>()
+  private readonly hostBindings = new WeakMap<Agent, Promise<void>>()
   private readonly pointerReleases = new WeakMap<TakeoverRecord, () => Promise<void>>()
   private viewers = 0
 
@@ -334,27 +335,18 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const binding = this.ctx.environmentBindings.current(agent)
     const takeover = this.takeover.view(agent.id)
     if (binding === undefined) {
-      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) {
-        if (typeof this.ctx.environmentBindings.bind === 'function') {
-          void this.ctx.environmentBindings.bind(agent, { mode: 'host' }, { source: 'default' }).catch(() => {})
-        }
-        const surfaces: ViewSurface[] = ['browser']
-        if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
-        return {
-          environment: {
-            provider: 'host',
-            os: process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux',
-            surfaces,
-          },
-          takeover,
-        }
+      const surfaces = this.hostSurfaces()
+      return {
+        environment: surfaces.length === 0 ? null : {
+          provider: 'host',
+          os: process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux',
+          surfaces,
+        },
+        takeover,
       }
-      return { environment: null, takeover }
     }
     if (binding.data.isolation === 'same-world') {
-      const surfaces: ViewSurface[] = []
-      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
-      if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
+      const surfaces = this.hostSurfaces()
       if (surfaces.length > 0) {
         return {
           environment: { provider: binding.data.provider, os: binding.data.os, surfaces },
@@ -659,12 +651,15 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const existing = typeof this.ctx.environments.list === 'function'
           ? this.ctx.environments.list().find(record => record.id === targetId)
           : undefined
-        if (existing !== undefined && existing.provider === 'host' && typeof bindings.rebind === 'function') {
+        if (existing === undefined || existing.state === 'destroyed' || existing.state === 'failed') {
+          throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
+        }
+        if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
           await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        } else if (existing !== undefined && existing.provider === 'ssh' && typeof bindings.bindSsh === 'function') {
+        } else if (existing.provider === 'ssh' && typeof bindings.bindSsh === 'function') {
           const match = /^ssh\/([^@]+)@/u.exec(existing.image)
           if (match?.[1] !== undefined) await bindings.bindSsh(agent, match[1], options)
-        } else if (existing !== undefined && typeof bindings.rebind === 'function') {
+        } else if (typeof bindings.rebind === 'function') {
           await bindings.rebind(
             agent,
             { mode: 'own', request: { provider: existing.provider, image: existing.image } },
@@ -894,6 +889,27 @@ export default class EnvironmentViewController extends TypertRemoteService {
     return this.view(agent, surface, invocation.peer.id, invocation.uplink<ViewInput>(), signal)
   }
 
+  private hostSurfaces(): ViewSurface[] {
+    const surfaces: ViewSurface[] = []
+    if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
+    if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
+    return surfaces
+  }
+
+  private async prepareHostBinding(agent: Agent, surface: ViewSurface): Promise<void> {
+    if (this.ctx.environmentBindings.current(agent) !== undefined || !this.hostSurfaces().includes(surface)) return
+    let pending = this.hostBindings.get(agent)
+    if (pending === undefined) {
+      pending = this.ctx.environmentBindings.bind(agent, { mode: 'host' }, { source: 'default' }).then(() => {})
+      this.hostBindings.set(agent, pending)
+    }
+    try {
+      await pending
+    } finally {
+      if (this.hostBindings.get(agent) === pending) this.hostBindings.delete(agent)
+    }
+  }
+
   private hostBrowserAllowed(binding: EnvironmentBinding, surface: ViewSurface): boolean {
     return binding.data.isolation === 'same-world'
       && surface === 'browser'
@@ -940,6 +956,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
   ): AsyncGenerator<ViewFrame> {
     let binding: EnvironmentBinding
     try {
+      signal.throwIfAborted()
+      await this.prepareHostBinding(agent, surface)
+      signal.throwIfAborted()
       binding = this.bindingForSurface(agent, surface)
       this.requireSurface(binding, surface)
       if (this.viewers >= this.config.maxViewers) {
@@ -1121,6 +1140,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
     const isHostWorld = binding.data.isolation === 'same-world'
+    if (!isHostWorld) {
+      await this.ctx.environments.ensureGui(binding.data.environmentId, signal)
+      signal.throwIfAborted()
+    }
     const [{ endpoint, bearerSecret }, searchConfig] = await Promise.all([
       browserEnvironment.open(agent, signal),
       resolveSearxngConfig(isHostWorld, signal),

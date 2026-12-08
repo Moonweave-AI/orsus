@@ -44,6 +44,7 @@ import {
   environmentIdOf,
   labelsOf,
   namesOf,
+  PREFIX_LABEL,
   snapshotArchiveVolumeName,
   snapshotImageRepoTag,
   snapshotLabelsOf,
@@ -54,6 +55,7 @@ import {
   volumeNameOf,
 } from './containers.ts'
 import { EngineClient } from './engine.ts'
+import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
 import { describeEngine, engineLabel } from './runtime.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
@@ -78,6 +80,19 @@ const HELPER_ENV: readonly string[] = ['NODE_OPTIONS=--disable-sigusr1']
 const HELPER_HASH = /^[0-9a-f]{64}$/
 /** Engine wording of a failed GPU device request (`nvidia` driver, CDI, or `nvml`). */
 const GPU_REFUSAL = /gpu|device driver|cdi|nvidia|nvml/iu
+
+/** Mount paths are positional arguments; only root-owned unwritable directory roots may be repaired. */
+const VOLUME_WRITE_PROBE = `set -eu
+index=0
+reported=0
+for target do
+  if [ ! -w "$target" ]; then
+    [ -d "$target" ] && [ ! -L "$target" ] && [ "$(stat -c %u -- "$target")" = 0 ] || exit 73
+    if [ "$reported" = 0 ]; then printf '%s:%s\\n' "$(id -u)" "$(id -g)"; reported=1; fi
+    printf '%s\\n' "$index"
+  fi
+  index=$((index + 1))
+done`
 
 const snapshotVolumeSchema = z.object({
   name: z.string().min(1),
@@ -148,6 +163,12 @@ interface DockerInstance {
   /** Cancels `opening` when the instance is released. */
   openAbort: AbortController | undefined
   readonly connections: Set<() => void>
+  /** One readiness check per container creation or Host adoption; halt owns cancellation and cleanup. */
+  readonly volumeReadiness: {
+    ready: boolean
+    opening: Promise<void> | undefined
+    openAbort: AbortController | undefined
+  }
 }
 
 /** Options for constructing a {@link DockerEnvironmentProvider}. */
@@ -953,6 +974,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       await egress?.release()
       throw error
     }
+    instance.volumeReadiness.ready = false
     instance.egress = egress
     instance.usingFallbackNetwork = overrides?.networkModeOverride !== undefined
   }
@@ -1060,9 +1082,69 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       )
     }
     if (!state.running) await this.startWithGpus(instance, signal)
+    await this.ensureVolumeReadiness(instance, signal)
     await this.ensureTunnel(instance, signal)
     instance.running = true
     instance.egressFailure = undefined
+  }
+
+  private async ensureVolumeReadiness(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
+    if (instance.volumeReadiness.ready) return
+    await openSingleFlight(instance.volumeReadiness, async (operationSignal) => {
+      await this.prepareWritableVolumes(instance, operationSignal)
+      instance.volumeReadiness.ready = true
+    }, signal)
+  }
+
+  private async prepareWritableVolumes(instance: DockerInstance, signal: AbortSignal): Promise<void> {
+    const volumes = effectiveVolumes(this.docker, instance.spec).filter(volume => !volume.readOnly)
+    if (volumes.length === 0) return
+    const command = ['sh', '-c', VOLUME_WRITE_PROBE, '--', ...volumes.map(volume => volume.mountPath)]
+    const probe = await this.engine.exec(instance.name, command, { signal })
+    const unavailable = (detail: string): EnvironmentError => new EnvironmentError(
+      `Docker environment '${instance.id}' cannot prepare its writable volumes: ${detail}.`,
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE', { environmentId: instance.id, provider: this.kind },
+    )
+    if (probe.exitCode !== 0) throw unavailable('a volume root is inaccessible or belongs to another non-root user')
+    if (probe.stdout === '') return
+    const [user, ...rawIndices] = probe.stdout.trim().split('\n')
+    if (user === undefined || !/^[1-9]\d*:\d+$/u.test(user)
+      || rawIndices.length === 0 || rawIndices.some(index => !/^\d+$/u.test(index))) {
+      throw unavailable('the ownership probe returned invalid results')
+    }
+    const managed = new Set(await this.engine.listVolumesByLabel(`${PREFIX_LABEL}=${this.docker.namePrefix}`, signal))
+    const names = rawIndices.map((rawIndex) => {
+      const volume = volumes[Number(rawIndex)]
+      if (volume === undefined) throw unavailable('the ownership probe returned an unknown volume')
+      const name = volumeNameOf(this.docker.namePrefix, instance.id, volume)
+      if (!managed.has(name)) throw unavailable('the Engine volume is not labelled for this provider')
+      return name
+    })
+    const helperName = `${instance.name}-volume-owner-${randomUUID().slice(0, 8)}`
+    const image = await this.ensureImage(instance.committedImage ?? instance.spec.image, signal)
+    const body = volumeOwnershipContainerBody({
+      image, docker: this.docker, id: instance.id, resources: instance.spec.resources, user, volumes: names,
+    })
+    const failures: unknown[] = []
+    try {
+      await this.engine.createContainer(helperName, body, this.docker.platform, signal)
+      await this.engine.startContainer(helperName, signal)
+      const exitCode = await this.engine.waitContainer(helperName, signal)
+      if (exitCode !== 0) throw unavailable(`the volume ownership helper exited with code ${exitCode}`)
+    } catch (error: unknown) {
+      failures.push(error)
+    } finally {
+      await attempt(failures, () => this.engine.removeContainer(helperName))
+    }
+    if (failures.length > 0) {
+      throw new EnvironmentError(
+        `Docker environment '${instance.id}' could not initialize writable volume permissions; check the Engine's volume access and retry startup.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: instance.id, provider: this.kind, cause: new AggregateError(failures) },
+      )
+    }
+    const verified = await this.engine.exec(instance.name, command, { signal })
+    if (verified.exitCode !== 0 || verified.stdout !== '') throw unavailable('a volume remains unwritable after ownership initialization')
   }
 
   /**
@@ -1137,6 +1219,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const tunnelClosed = Promise.allSettled([tunnel?.close()])
     for (const close of [...instance.connections]) close()
     instance.openAbort?.abort(new Error('Docker environment instance was released.'))
+    instance.volumeReadiness.openAbort?.abort(new Error('Docker environment instance was released.'))
+    await instance.volumeReadiness.opening?.then(undefined, () => undefined)
     await this.cancelReattach(instance)
     instance.tunnelAbort?.abort(new Error('Docker environment instance was released.'))
     await instance.tunnelOpening?.then(undefined, () => undefined)
@@ -1327,6 +1411,7 @@ function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, run
     id, name, spec, running, removed: false, usingFallbackNetwork: false, committedImage: undefined, egress: undefined,
     reattach: undefined, reattachAbort: undefined, egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined,
     tunnelAbort: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
+    volumeReadiness: { ready: false, opening: undefined, openAbort: undefined },
   }
 }
 

@@ -965,7 +965,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionNavigationOptions',
-    declaration: 'export interface SessionNavigationOptions {\n    readonly source?: NavigationDestination;\n    readonly label?: string;\n}',
+    declaration: 'export interface SessionNavigationOptions {\n    readonly source?: NavigationDestination;\n    readonly label?: string;\n    readonly turnSeq?: number;\n    readonly highlightText?: string;\n}',
   },
   {
     name: 'SessionProjectionSnapshot',
