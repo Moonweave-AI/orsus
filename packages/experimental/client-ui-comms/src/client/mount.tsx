@@ -100,9 +100,15 @@ interface WorkspaceSpaceScopeFace {
 
 /** Optional workspace navigation service for switching between branched Sessions and subagents. */
 interface UiWorkspaceNavigation {
-  openSession(sessionId: string | SubagentSessionTarget): void
+  openSession(
+    sessionId: string | SubagentSessionTarget,
+    options?: { readonly turnSeq?: number; readonly highlightText?: string },
+  ): void
   readonly spaceScope?: WorkspaceSpaceScopeFace | undefined
 }
+
+/** Optional agent profile opener contributed by `client-ui-people`. */
+type OpenAgentProfileFn = (agentId: string, tab?: string) => void
 
 /** Optional workspaces catalog face consulted when checking Space session admission. */
 interface WorkspacesListFace {
@@ -381,14 +387,15 @@ export function apply(ctx: ClientContext): void {
       for (const listener of channelFocusListeners) listener(cleanChannelId, cleanOptions)
     }
   }
+  const isReadonlyArray = <T,>(value: readonly T[] | undefined): value is readonly T[] => Array.isArray(value)
   const listGroups = (): readonly GroupEntity[] => {
     if (typeof store.all === 'function') {
       const list = store.all('group')
-      if (Array.isArray(list)) return list
+      if (isReadonlyArray(list)) return list
     }
     if (typeof store.view === 'function') {
       const items = store.view('group').items
-      if (Array.isArray(items)) return items
+      if (isReadonlyArray(items)) return items
     }
     return []
   }
@@ -410,6 +417,12 @@ export function apply(ctx: ClientContext): void {
     }
     const existing = findExistingDm(targetPersonId)
     if (existing !== undefined) {
+      if (existing.sec === 'hidden') {
+        const unhideOutcome = await store.act('setGroupPreference', { id: existing.id, hidden: false }).catch(() => ({ ok: false as const }))
+        if (!unhideOutcome.ok) {
+          await store.act('createDM', { with: targetPersonId }).catch(() => undefined)
+        }
+      }
       openChannel(existing.id)
       return
     }
@@ -446,6 +459,17 @@ export function apply(ctx: ClientContext): void {
   })
   ctx.effect(() => ctx.provide('uiCommsOpenChannel', openChannel), 'client-ui-comms: open channel')
   ctx.effect(() => ctx.provide('uiCommsOpenDm', openDm), 'client-ui-comms: open dm')
+  const openAgentPermissionsProfile = (agentId?: string): void => {
+    const openProfile = (ctx as { get(name: string): unknown }).get('uiPeopleOpenAgentProfile') as OpenAgentProfileFn | undefined
+    if (agentId !== undefined && agentId.trim() !== '' && typeof openProfile === 'function') {
+      openProfile(agentId, 'permissions')
+      return
+    }
+    ctx.get('layout')?.selectPanel('org-chart' as MainPanelId)
+  }
+  const hasAgentPermissionsDestination = (): boolean =>
+    typeof (ctx as { get(name: string): unknown }).get('uiPeopleOpenAgentProfile') === 'function'
+    || ctx.get('layout') !== undefined
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
     inject: () => ({
@@ -462,9 +486,11 @@ export function apply(ctx: ClientContext): void {
       t: tMessages,
       sessionT: tSession,
       onFocusChannel,
-      onOpenAgentPermissions: ctx.get('layout') === undefined
-        ? undefined
-        : () => { ctx.get('layout')?.selectPanel('org-chart' as MainPanelId) },
+      onOpenAgentPermissions: hasAgentPermissionsDestination() ? openAgentPermissionsProfile : undefined,
+      onOpenWorkSession: (sessionId: string, options?: { readonly turnSeq?: number }) => {
+        const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
+        uiWorkspace?.openSession(sessionId, options)
+      },
       externalSources,
       cards,
     }),
@@ -732,9 +758,9 @@ export function apply(ctx: ClientContext): void {
         if (live === undefined) return
         await live.command(`/permission ${preset}`)
       },
-      openAgentPermissions: ctx.get('layout') === undefined
-        ? undefined
-        : () => { ctx.get('layout')?.selectPanel('org-chart' as MainPanelId) },
+      openAgentPermissions: hasAgentPermissionsDestination()
+        ? (agentId: string) => { openAgentPermissionsProfile(agentId) }
+        : undefined,
     }),
   }, SessionChrome))
   // Global reactive agent activity bridge: mirror workspace persons, open inbox items, and live session status into animated avatars.

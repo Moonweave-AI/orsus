@@ -196,10 +196,28 @@ export const MCP_PLUGIN_PREFIX = 'mcp:'
 /** Preset module that gives an agent the skill capability. */
 export const SKILL_PLUGIN_ID = '@moonweaveai/orsus-tool-skill'
 
+/** Built-in harness identifiers selectable per Resident agent. */
+export const RESIDENT_HARNESS_IDS = [
+  'orsus',
+  'codex',
+  'antigravity',
+  'opencode',
+  'claude-code',
+  'gemini-cli',
+] as const
+
+/** Pattern matching a leading `[orsus:harness=<id>]` charter directive inside `systemPrompt`. */
+const HARNESS_DIRECTIVE_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]\s*/iu
+
 /** Model, instructions and capability selections approved for a resident. */
 export interface AgentCapabilityConfig {
   readonly model: string
   readonly systemPrompt: string
+  /**
+   * Optional execution harness binding (`'orsus'`, `'codex'`, `'antigravity'`, `'opencode'`,
+   * `'claude-code'`, `'gemini-cli'`, or custom id).
+   */
+  readonly harnessId?: string | undefined
   /**
    * Skill names the resident may load. An empty list admits no skill, except when `pluginPermissions`
    * names {@link SKILL_PLUGIN_ID}: then an empty list admits every skill the Agent can see.
@@ -213,6 +231,34 @@ export interface AgentCapabilityConfig {
    * a plugin id without an entry is unavailable. Read it through {@link pluginPermission}.
    */
   readonly pluginPermissions?: Readonly<Record<string, PluginPermission>> | undefined
+}
+
+/**
+ * Extract an explicit `[orsus:harness=<id>]` binding directive from a persona prompt string.
+ * @param systemPrompt - raw persona prompt text.
+ * @returns normalized harness id (e.g. `'codex'`), or `undefined` when absent.
+ */
+export function extractHarnessDirective(systemPrompt: string | undefined): string | undefined {
+  if (systemPrompt === undefined) return undefined
+  const match = HARNESS_DIRECTIVE_RE.exec(systemPrompt.trimStart())
+  return match?.[1]?.toLowerCase()
+}
+
+/**
+ * Resolve the effective execution harness id bound to a resident charter.
+ * Checks explicit `charter.harnessId`, then `charter.capabilities.harnessId`, then a leading
+ * `[orsus:harness=<id>]` directive inside `charter.capabilities.systemPrompt`, defaulting to `'orsus'`.
+ * @param charter - resident charter or partial capability fields.
+ * @returns canonical harness id (default `'orsus'`).
+ */
+export function resolveResidentHarnessId(
+  charter: Pick<Charter, 'harnessId' | 'capabilities'>,
+): string {
+  const explicit = charter.harnessId?.trim().toLowerCase()
+  if (explicit !== undefined && explicit.length > 0) return explicit
+  const capHarness = charter.capabilities?.harnessId?.trim().toLowerCase()
+  if (capHarness !== undefined && capHarness.length > 0) return capHarness
+  return extractHarnessDirective(charter.capabilities?.systemPrompt) ?? 'orsus'
 }
 
 /**
@@ -385,6 +431,11 @@ export interface Charter {
    * amendment: the checklist steers unattended work and the idle share spends budget.
    */
   readonly heartbeat?: CharterHeartbeat | undefined
+  /**
+   * Optional execution harness identifier (`'orsus'`, `'codex'`, `'antigravity'`, `'opencode'`, `'claude-code'`,
+   * `'gemini-cli'`, or a custom harness id). Absent defaults to `'orsus'`.
+   */
+  readonly harnessId?: string | undefined
 }
 
 /** Charter content supplied by a caller; the registry assigns the resident id and the revision. */

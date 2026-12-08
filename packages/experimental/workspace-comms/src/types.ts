@@ -41,6 +41,8 @@ export interface GroupLiveActivity {
   readonly stepTitle?: string
   readonly startedAt?: number
   readonly updatedAt: number
+  /** Live execution trace steps accumulated during the active turn. */
+  readonly traceSteps?: readonly MessageTraceStep[]
 }
 
 /** Status of a collaboration wave or one of its steps. */
@@ -150,6 +152,18 @@ export interface MessageRun {
   readonly via: 'direct' | 'duty'
 }
 
+/** One persisted execution trace step attached to an Agent's reply message. */
+export interface MessageTraceStep {
+  readonly tool: string
+  readonly summary?: string | undefined
+  readonly entityUris?: readonly string[] | undefined
+  readonly durationMs?: number | undefined
+  readonly collaboratingResidents?: readonly string[] | undefined
+  readonly workSessionId?: string | undefined
+  readonly turnSeq?: number | undefined
+  readonly status?: 'done' | 'error' | undefined
+}
+
 /** One structured reference carried by a message. */
 export interface MessageRef {
   readonly kind: string
@@ -189,6 +203,8 @@ export interface MessageFields {
   readonly attachments: readonly MessageAttachment[]
   /** Agent runs triggered by this message. */
   readonly runs?: readonly MessageRun[]
+  /** Structured execution trace steps persisted on an Agent's reply message. */
+  readonly traceSteps?: readonly MessageTraceStep[]
   /** Bus envelope metadata when the message projects an agent-bus handoff. */
   readonly handoff?: MessageHandoff
   /** Structured references carried by the message. */

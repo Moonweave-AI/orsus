@@ -47,6 +47,7 @@ export function ProjectsPage({
 }) {
   const t = useT(); const work = useWork(); const d = useDo(); const name = useName(); const personOf = usePersonOf(); const fmt =
     useFmtDate()
+  const push = lab.useLabToast()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
   const projects = work.projects.filter(p => p.status !== 'trashed')
   const [tab, setTab] = useState<'tasks' | 'projects'>('tasks')
@@ -131,15 +132,11 @@ export function ProjectsPage({
     manageLabels: () => { setMore('labels') },
   }, menuCtx)
   const taskDrawerMenu = (x: Task): lab.MenuEntry[] => taskDrawerMenuItems(x, {
-    run: () => {
-      const runTitle = `${x.id}: ${x.title[0]}`
-      void d.act(() => actions.startRun({ agent: x.assignee ?? undefined, task: x.id, project: x.project, title: runTitle }), { ok: t('runStarted') })
-      if (x.status === 'todo' || x.status === 'backlog') void d.patch(x.id, { status: 'progress' })
-    },
     dup: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) },
     cancel: () => { setCancel([x.id]) },
     archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
     del: () => { setDel([x.id]) },
+    onCopy: () => { push({ v: 'success', title: t('linkCopied') }) },
   }, { t, personOf })
   const peeked = tasks.find(x => x.id === peekId)
   const peekedProject = projects.find(p => p.id === peekProjectId)

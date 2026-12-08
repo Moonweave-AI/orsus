@@ -185,18 +185,18 @@ describe('memory_recall', () => {
           validFrom: at(2).toISOString(), source: { session: 'older', seq: 9 }, trust: 'untrusted', untrusted: true, score: 0.6,
         },
       ],
-      trace: expect.objectContaining({
+      trace: {
         query: 'staging deploys',
         tokenBudgetUsed: 20,
         tokenBudgetMax: 1500,
-      }),
+      },
     })
     expect(result.meta).toMatchObject({
       count: 2,
       trustFloor: 'untrusted',
       tokens: 20,
       omitted: 0,
-      retrievalTrace: expect.objectContaining({ query: 'staging deploys' }),
+      retrievalTrace: { query: 'staging deploys' },
     })
   })
 
@@ -294,7 +294,7 @@ describe('memory_recall', () => {
     expect(recallValue(result).count).toBe(1)
     expect(result.meta).toMatchObject({
       count: 1,
-      retrievalTrace: expect.objectContaining({ query: 'alpha' }),
+      retrievalTrace: { query: 'alpha' },
     })
   })
 
@@ -392,9 +392,9 @@ describe('memory_consolidate', () => {
       merged: 0,
       invalidatedCount: 0,
       decayed: 0,
-      consolidationReport: expect.objectContaining({
+      consolidationReport: {
         scope: { layer: 'agent', id: alice },
-      }),
+      },
     })
   })
 })

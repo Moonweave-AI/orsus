@@ -5,6 +5,13 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { NativeError } from '@moonweaveai/orsus-cua/native-client'
 import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
+import {
+  assignStableShortIds,
+  computeTreeStateHash,
+  renderCompressedTree,
+  type CompressedUiNode,
+  type UiBounds,
+} from '@moonweaveai/orsus-cua'
 import { sleep } from '@moonweaveai/orsus-experimental-browser-use-env'
 import type { EnvironmentId, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
 import { AppsReply, ElementReply, TreeReply, ATSPI_SOURCE, renderTree, type Element } from './atspi.ts'
@@ -64,6 +71,7 @@ interface Snapshot {
   readonly windowId: number | undefined
   readonly root: string
   readonly elements: readonly Element[]
+  readonly compressed: readonly CompressedUiNode[]
 }
 
 type ScreenRect = readonly [x: number, y: number, width: number, height: number]
@@ -88,6 +96,7 @@ export function pngSize(png: Buffer): { width: number; height: number } {
 export class AgentOperations {
   private readonly names = new Map<number, string>()
   private readonly snapshots = new Map<string, Snapshot>()
+  private readonly latestSnapshotByHandle = new Map<string, string>()
   private sequence = 0
   private readonly input: InputCommands
 
@@ -108,6 +117,40 @@ export class AgentOperations {
   reset(): void {
     this.names.clear()
     this.snapshots.clear()
+    this.latestSnapshotByHandle.clear()
+  }
+
+  /**
+   * Look up the latest observed compressed node and center point for an action's element target.
+   * @param appHandle - selected application handle.
+   * @param params - raw request parameter object.
+   * @returns matched compressed node and screen-space bounds when available.
+   */
+  lookupActivityTarget(
+    appHandle: string,
+    params: Readonly<Record<string, unknown>>,
+  ): { readonly node?: CompressedUiNode | undefined; readonly bounds?: UiBounds | undefined } {
+    const snapId = typeof params.snapshotId === 'string' && params.snapshotId.length > 0
+      ? params.snapshotId
+      : this.latestSnapshotByHandle.get(appHandle)
+    const snapshot = snapId === undefined ? undefined : this.snapshots.get(snapId)
+    if (snapshot === undefined) return {}
+    const node = typeof params.targetId === 'string'
+      ? snapshot.compressed.find(candidate => candidate.shortId === params.targetId)
+      : typeof params.elementIndex === 'number'
+        ? snapshot.compressed.find(candidate => candidate.elementIndex === params.elementIndex)
+        : undefined
+    return { node, bounds: node?.bounds }
+  }
+
+  /**
+   * Read the latest compressed accessibility nodes cached for `appHandle`.
+   * @param appHandle - selected application handle.
+   * @returns cached compressed UI nodes, or an empty array when unobserved.
+   */
+  latestCompressedNodes(appHandle: string): readonly CompressedUiNode[] {
+    const snapId = this.latestSnapshotByHandle.get(appHandle)
+    return snapId === undefined ? [] : (this.snapshots.get(snapId)?.compressed ?? [])
   }
 
   /**
@@ -133,11 +176,17 @@ export class AgentOperations {
       case 'activate': return this.activate(run, request.params.appHandle)
       case 'show': return { ...await this.activate(run, request.params.appHandle, request.params.windowId), windowId: request.params.windowId ?? null, foregroundChanged: null }
       case 'listWindows': return this.windows(run, this.pid(run, request.params.appHandle))
-      case 'getState': return this.state(run, request.params.appHandle, request.params.windowId, request.params.details === true)
+      case 'getState': return this.state(run, request.params.appHandle, request.params.windowId, request.params.details === true, request.params.compressed === true)
       case 'hover': return this.hover(run, request.params, native)
       case 'click': return this.click(run, request.params, native)
-      case 'setValue': return this.edit(run, request.params.appHandle, request.params.snapshotId, request.params.elementIndex, 'set-value', request.params.value)
-      case 'performSecondaryAction': return this.edit(run, request.params.appHandle, request.params.snapshotId, request.params.elementIndex, 'do-action', request.params.action)
+      case 'setValue': {
+        const target = this.resolveElementRef(request.params.appHandle, request.params)
+        return this.edit(run, request.params.appHandle, target.snapshotId, target.elementIndex, 'set-value', request.params.value)
+      }
+      case 'performSecondaryAction': {
+        const target = this.resolveElementRef(request.params.appHandle, request.params)
+        return this.edit(run, request.params.appHandle, target.snapshotId, target.elementIndex, 'do-action', request.params.action)
+      }
       case 'selectText': throw new NativeError('UNSUPPORTED', 'selectText is not available on the environment desktop; use setValue or keyboard selection')
       case 'typeText': return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
       case 'paste':
@@ -318,7 +367,13 @@ export class AgentOperations {
     return [x, y]
   }
 
-  private async state(run: Run, handle: string, windowId: number | undefined, details: boolean): Promise<JsonValue> {
+  private async state(
+    run: Run,
+    handle: string,
+    windowId: number | undefined,
+    details: boolean,
+    compressedOnly = false,
+  ): Promise<JsonValue> {
     const pid = this.pid(run, handle)
     const windows = await this.windows(run, pid)
     const scope = await this.scopeOf(run, windows, windowId)
@@ -330,11 +385,29 @@ export class AgentOperations {
     const active = this.config.display === 'x11' ? await run.desktop.exec([this.config.xdotoolCommand, 'getactivewindow'], run.signal) : undefined
     const focused = Number(active?.stdout.toString('utf8').trim() ?? windows[0]?.windowId)
     const snapshotId = `snapshot-${++this.sequence}`
-    this.snapshots.set(snapshotId, { pid, windowId, root: tree.elements[0].reference, elements: tree.elements })
+    const compressed = assignStableShortIds(tree.elements.map(element => ({
+      index: element.index,
+      depth: element.depth,
+      role: element.role,
+      name: element.name,
+      text: element.text,
+      states: element.states,
+      actions: element.actions,
+      bounds: element.bounds,
+    })))
+    this.snapshots.set(snapshotId, { pid, windowId, root: tree.elements[0].reference, elements: tree.elements, compressed })
+    this.latestSnapshotByHandle.set(handle, snapshotId)
+    const compressedTree = compressed.length > 0 ? renderCompressedTree(compressed) : undefined
+    const stateHash = compressed.length > 0 ? computeTreeStateHash(compressed) : undefined
+    const rawTree = renderTree(tree.elements, details)
     return {
       appHandle: handle, pid, windowId: windowId ?? null,
       focusedWindowId: windows.some(window => window.windowId === focused) ? focused : null,
-      snapshotId, tree: renderTree(tree.elements, details), windows, truncated: tree.truncated,
+      snapshotId,
+      tree: compressedOnly && compressedTree !== undefined ? compressedTree : rawTree,
+      ...(compressedTree === undefined ? {} : { compressedTree }),
+      ...(stateHash === undefined ? {} : { stateHash }),
+      windows, truncated: tree.truncated,
     }
   }
 
@@ -415,12 +488,42 @@ export class AgentOperations {
     return [element.bounds[0] + element.bounds[2] / 2, element.bounds[1] + element.bounds[3] / 2]
   }
 
+  private resolveElementRef(
+    appHandle: string,
+    params: {
+      readonly snapshotId?: string | undefined
+      readonly elementIndex?: number | undefined
+      readonly targetId?: string | undefined
+    },
+  ): { readonly snapshotId: string; readonly elementIndex: number } {
+    if (params.elementIndex !== undefined && params.snapshotId !== undefined) {
+      return { snapshotId: params.snapshotId, elementIndex: params.elementIndex }
+    }
+    if (params.targetId !== undefined) {
+      const snapId = params.snapshotId ?? this.latestSnapshotByHandle.get(appHandle)
+      const snapshot = snapId === undefined ? undefined : this.snapshots.get(snapId)
+      const matched = snapshot?.compressed.find(node => node.shortId === params.targetId)
+      if (snapId === undefined || matched === undefined || matched.elementIndex === undefined) {
+        throw new NativeError('STALE_SNAPSHOT', `Unknown or stale short ID "${params.targetId}"; read fresh application state first`)
+      }
+      return { snapshotId: snapId, elementIndex: matched.elementIndex }
+    }
+    throw new NativeError('STALE_SNAPSHOT', 'Read fresh application state before using element indices')
+  }
+
   private async point(
-    run: Run, params: { appHandle: string; snapshotId?: string | undefined; elementIndex?: number | undefined },
+    run: Run,
+    params: {
+      appHandle: string
+      snapshotId?: string | undefined
+      elementIndex?: number | undefined
+      targetId?: string | undefined
+    },
     native: Record<string, JsonValue>,
   ): Promise<readonly [number, number]> {
-    if (params.elementIndex !== undefined) {
-      const reply = await this.element(run, params.appHandle, params.snapshotId as string, params.elementIndex, 'inspect', [])
+    if (params.elementIndex !== undefined || params.targetId !== undefined) {
+      const resolved = this.resolveElementRef(params.appHandle, params)
+      const reply = await this.element(run, params.appHandle, resolved.snapshotId, resolved.elementIndex, 'inspect', [])
       if (reply.status !== 'element') throw new NativeError('NATIVE_PROTOCOL', 'The desktop accessibility service did not return element geometry')
       return this.center(reply.element)
     }

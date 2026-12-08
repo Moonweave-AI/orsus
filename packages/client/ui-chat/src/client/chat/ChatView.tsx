@@ -12,6 +12,8 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatScrollPosition, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
+import type { SessionDeepLinkAnchor } from '@moonweaveai/orsus-client-ui-workspace/client'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 import { findMessageNode, type ChatMessageDestination } from '../navigation.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
@@ -54,7 +56,55 @@ type PendingInput = PendingSubmission | InboxState['next-step'][number]
 
 /** How long fold transitions stay enabled after a Turn stops running. */
 const MOTION_TAIL_MS = 800
+const DEEP_LINK_HIGHLIGHT_MS = 2200
 const EMPTY_TURN_NAVIGATION = [] as const
+
+function extractSearchableNodeText(node: { readonly data?: unknown }): string {
+  const data = node.data
+  if (typeof data === 'string') return data
+  if (typeof data !== 'object' || data === null) return ''
+  const parts: string[] = []
+  if ('text' in data && typeof data.text === 'string') parts.push(data.text)
+  if ('content' in data && typeof data.content === 'string') parts.push(data.content)
+  if ('finalNode' in data && typeof data.finalNode === 'object' && data.finalNode !== null) {
+    const finalNode = data.finalNode as { readonly text?: unknown; readonly content?: unknown }
+    if (typeof finalNode.text === 'string') parts.push(finalNode.text)
+    if (typeof finalNode.content === 'string') parts.push(finalNode.content)
+  }
+  if ('blocks' in data && Array.isArray(data.blocks)) {
+    const blocks: readonly unknown[] = data.blocks
+    for (const block of blocks) {
+      if (typeof block === 'object' && block !== null && 'text' in block && typeof block.text === 'string') {
+        parts.push(block.text)
+      }
+    }
+  }
+  return parts.join('\n')
+}
+
+function findDeepLinkNode(
+  nodes: ChatSnapshot['nodes'],
+  anchor: SessionDeepLinkAnchor,
+) {
+  const all = nodes.values()
+  if (anchor.turnSeq !== undefined) {
+    const exact = findMessageNode(all, anchor.turnSeq as SessionSeq)
+    if (exact !== undefined) return exact
+    const byTurn = all.find((candidate) => {
+      if (candidate.location.kind === 'turn' || candidate.location.kind === 'step') {
+        return candidate.location.turn.turn === anchor.turnSeq
+      }
+      return false
+    })
+    if (byTurn !== undefined) return byTurn
+  }
+  if (anchor.highlightText !== undefined && anchor.highlightText.trim() !== '') {
+    const needle = anchor.highlightText.trim().toLowerCase()
+    const match = all.find(candidate => extractSearchableNodeText(candidate).toLowerCase().includes(needle))
+    if (match !== undefined) return match
+  }
+  return undefined
+}
 
 /**
  * The chat view slot entry: pure component over the composed props; each
@@ -64,11 +114,15 @@ export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, openInternalLink, onActionPrompt,
   loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
-  usePresentation, useProjection, useMessageNavigation, acknowledgeNavigation, actions, t, chatOrigin,
+  usePresentation, useProjection, useMessageNavigation, useDeepLinkAnchor,
+  acknowledgeNavigation, acknowledgeDeepLink, actions, t, chatOrigin,
 }: ChatViewSlotProps) {
   const scoped = chatOrigin !== undefined
   const destination = useMessageNavigation(value => scoped ? null : value)
+  const rawDeepLink = useDeepLinkAnchor(value => scoped ? null : value)
+  const deepLink = rawDeepLink !== null && rawDeepLink.sessionId === sessionId ? rawDeepLink : null
   const [loadedDestination, setLoadedDestination] = useState<ChatMessageDestination | null>(null)
+  const [loadedDeepLink, setLoadedDeepLink] = useState<SessionDeepLinkAnchor | null>(null)
   const [navigationError, setNavigationError] = useState<string | null>(null)
   const sessionOrder = useChat(s => s.order)
   const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
@@ -235,6 +289,35 @@ export function ChatView({
     loadedTurns: scoped ? EMPTY_TURN_NAVIGATION : turnNavigationItems,
     transcriptView,
   })
+  const deepLinkAttempt = useRef<SessionDeepLinkAnchor | null>(null)
+  const desiredDeepLink = useRef<SessionDeepLinkAnchor | null>(null)
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const highlightedEl = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    desiredDeepLink.current = openState === 'open' ? deepLink : null
+    deepLinkAttempt.current = null
+    setLoadedDeepLink(null)
+    return () => { desiredDeepLink.current = null }
+  }, [deepLink, openState])
+  useEffect(() => {
+    if (deepLink === null || openState !== 'open' || loadingOlder || deepLinkAttempt.current === deepLink) return
+    deepLinkAttempt.current = deepLink
+    if (deepLink.turnSeq === undefined) {
+      setLoadedDeepLink(deepLink)
+      return
+    }
+    void loadThrough(deepLink.turnSeq as SessionSeq).then(() => {
+      if (desiredDeepLink.current === deepLink) setLoadedDeepLink(deepLink)
+    }, () => {
+      if (desiredDeepLink.current === deepLink) setLoadedDeepLink(deepLink)
+    })
+  }, [deepLink, openState, loadingOlder, loadThrough])
+  useEffect(() => () => {
+    if (highlightTimer.current !== null) clearTimeout(highlightTimer.current)
+    highlightedEl.current?.removeAttribute('data-deep-link-highlight')
+    highlightedEl.current = null
+  }, [])
+
   useLayoutEffect(() => {
     if (destination === null || loadedDestination !== destination || !scroll.initialized) return
     const node = findMessageNode(nodeStore.values(), destination.seq)
@@ -251,6 +334,46 @@ export function ChatView({
     })
     return () => { cancelAnimationFrame(frame) }
   }, [destination, loadedDestination, scroll.initialized, scroll.navigateToMessage, nodeStore, order, actions, acknowledgeNavigation, t])
+
+  useLayoutEffect(() => {
+    if (deepLink === null || loadedDeepLink !== deepLink || !scroll.initialized) return
+    const node = findDeepLinkNode(nodeStore, deepLink)
+    if (node === undefined) {
+      acknowledgeDeepLink?.(deepLink)
+      return
+    }
+    const process = nodeStore.processSource(node.key).getSnapshot()
+    if (process !== undefined) actions.setTurnProcessOpen(process.spec.turn, process.spec.answerStep ?? 0, true)
+    const frame = requestAnimationFrame(() => {
+      scroll.navigateToMessage(node.key)
+      const rootEl = scroll.columnRef.current
+      if (rootEl !== null) {
+        let targetEl: HTMLElement | null = null
+        for (const candidate of rootEl.querySelectorAll<HTMLElement>('[data-chat-node-key]')) {
+          if (candidate.getAttribute('data-chat-node-key') === node.key) {
+            targetEl = candidate
+            break
+          }
+        }
+        if (targetEl !== null) {
+          if (highlightTimer.current !== null) clearTimeout(highlightTimer.current)
+          highlightedEl.current?.removeAttribute('data-deep-link-highlight')
+          targetEl.setAttribute('data-deep-link-highlight', 'true')
+          highlightedEl.current = targetEl
+          highlightTimer.current = setTimeout(() => {
+            targetEl.removeAttribute('data-deep-link-highlight')
+            if (highlightedEl.current === targetEl) highlightedEl.current = null
+            highlightTimer.current = null
+          }, DEEP_LINK_HIGHLIGHT_MS)
+        }
+      }
+      acknowledgeDeepLink?.(deepLink)
+    })
+    return () => { cancelAnimationFrame(frame) }
+  }, [
+    deepLink, loadedDeepLink, scroll.initialized, scroll.navigateToMessage,
+    scroll.columnRef, nodeStore, order, actions, acknowledgeDeepLink,
+  ])
   const flowContext = useMemo<ChatFlowHookContext>(() => ({ motion: scroll.motion }), [scroll.motion])
 
   return (

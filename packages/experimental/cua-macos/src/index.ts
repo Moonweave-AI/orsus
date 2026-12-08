@@ -2,7 +2,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
-import { CuaConfig, installCua } from '@moonweaveai/orsus-cua'
+import { CuaConfig, installCua, registerLinuxCuaDriver, registerWindowsCuaDriver } from '@moonweaveai/orsus-cua'
 import { nativeHostArchitecture, prepareNativeExecutable } from './native-build.ts'
 import { createSharedNativeChannel } from './shared-native.ts'
 import { GUIDANCE } from './guidance.ts'
@@ -35,6 +35,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       description,
       scope: 'host',
     })
+    return
+  }
+  if (process.platform === 'win32') {
+    registerWindowsCuaDriver(ctx, config)
+    return
+  }
+  if (process.platform === 'linux') {
+    registerLinuxCuaDriver(ctx, config)
     return
   }
   const architecture = nativeHostArchitecture(process.platform, process.arch)

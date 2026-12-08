@@ -101,15 +101,20 @@ function cleanViewSort(sort: DbViewSortRecord): DbViewSortRecord {
 
 function cleanDbView(view: DbViewRecord): DbViewRecord {
   const chartConfig = cleanChartConfig(view.chartConfig)
+  const colWidths = view.colWidths === undefined ? undefined : Object.fromEntries(Object.entries(view.colWidths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w)))
+  const colCalcs = view.colCalcs === undefined ? undefined : { ...view.colCalcs }
   return {
     id: view.id,
     name: view.name,
     kind: view.kind,
     ...(view.filters === undefined ? {} : { filters: view.filters.map(cleanViewFilter) }),
+    ...(view.filterLogic === undefined ? {} : { filterLogic: view.filterLogic }),
     ...(view.sorts === undefined ? {} : { sorts: view.sorts.map(cleanViewSort) }),
     ...(view.groupBy === undefined ? {} : { groupBy: view.groupBy }),
     ...(view.hiddenProperties === undefined ? {} : { hiddenProperties: [...view.hiddenProperties] }),
     ...(chartConfig === undefined ? {} : { chartConfig }),
+    ...(colWidths === undefined || Object.keys(colWidths).length === 0 ? {} : { colWidths }),
+    ...(colCalcs === undefined || Object.keys(colCalcs).length === 0 ? {} : { colCalcs }),
   }
 }
 
@@ -123,6 +128,7 @@ function toJsonDbView(view: DbViewRecord): JsonRecord {
       ...(filter.value === undefined ? {} : { value: Array.isArray(filter.value) ? [...filter.value] : filter.value }),
     }))
   }
+  if (cleaned.filterLogic !== undefined) out['filterLogic'] = cleaned.filterLogic
   if (cleaned.sorts !== undefined) {
     out['sorts'] = cleaned.sorts.map((sort): JsonRecord => ({ property: sort.property, dir: sort.dir }))
   }
@@ -139,6 +145,8 @@ function toJsonDbView(view: DbViewRecord): JsonRecord {
     if (cleaned.chartConfig.showValues !== undefined) chart['showValues'] = cleaned.chartConfig.showValues
     out['chartConfig'] = chart
   }
+  if (cleaned.colWidths !== undefined) out['colWidths'] = { ...cleaned.colWidths }
+  if (cleaned.colCalcs !== undefined) out['colCalcs'] = { ...cleaned.colCalcs }
   return out
 }
 
@@ -695,11 +703,14 @@ export function buildDbSchemaFields(sk: SchemaKit) {
     name: sk.string({ min: 1 }),
     kind: sk.enum(DB_VIEW_KINDS),
     filters: sk.optional(sk.array(dbViewFilterField)),
+    filterLogic: sk.optional(sk.enum(['and', 'or'] as const)),
     sorts: sk.optional(sk.array(dbViewSortField)),
     groupBy: sk.optional(sk.nullable(sk.string({ min: 1 }))),
     hiddenProperties: sk.optional(sk.array(sk.string({ min: 1 }))),
     chartConfig: sk.optional(dbChartConfigField),
-  }, { description: 'Saved database view tab with optional per-view filters, sorts, grouping, hidden properties, and chart config.' })
+    colWidths: sk.optional(sk.record(sk.number({ min: 48, max: 960 }))),
+    colCalcs: sk.optional(sk.record(sk.enum(['count', 'sum', 'avg', 'percent_checked'] as const))),
+  }, { description: 'Saved database view tab with optional per-view filters, sorts, grouping, hidden properties, column widths/calcs, and chart config.' })
 
   const dbPropertyField = sk.struct({
     id: sk.string({ min: 1 }),

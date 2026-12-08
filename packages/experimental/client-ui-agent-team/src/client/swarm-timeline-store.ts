@@ -28,13 +28,14 @@ export interface SwarmTimelineBucket {
 export interface SwarmHistoryWaveRecord {
   readonly id: string
   readonly spaceId: string
-  readonly source: 'collab' | 'team'
+  readonly source: 'collab' | 'team' | 'harness'
   readonly label: string
   readonly status: string
   readonly startedAt: number
   readonly endedAt?: number
   readonly updatedAt: number
   readonly sessionId?: string
+  readonly teamId?: string
   readonly threadId?: string
   readonly sourceKind?: 'group' | 'dm' | 'session' | 'task' | 'goal'
   readonly sourceId?: string
@@ -50,13 +51,14 @@ export interface SwarmHistoryWaveRecord {
 export interface SwarmHistorySpanRecord {
   readonly id: string
   readonly spaceId: string
-  readonly source: 'collab' | 'team' | 'bus' | 'work-run'
+  readonly source: 'collab' | 'team' | 'bus' | 'work-run' | 'harness'
   readonly waveId?: string
   readonly parentSpanId?: string
   readonly sessionId?: string
+  readonly teamId?: string
   readonly agentId: string
   readonly agentName: string
-  readonly kind: 'orchestrator' | 'worker' | 'tool' | 'handoff' | 'synthesis' | 'human' | 'bus' | 'run'
+  readonly kind: 'orchestrator' | 'worker' | 'tool' | 'handoff' | 'synthesis' | 'human' | 'bus' | 'run' | 'insight'
   readonly label: string
   readonly startMs: number
   readonly endMs?: number
@@ -89,8 +91,9 @@ export interface SwarmHistoryHandoffRecord {
 export interface SwarmHistoryStateTransitionRecord {
   readonly id: string
   readonly spaceId: string
-  readonly source: 'team' | 'collab'
+  readonly source: 'team' | 'collab' | 'harness'
   readonly sessionId?: string
+  readonly teamId?: string
   readonly agentName: string
   readonly from: string
   readonly to: string

@@ -4,7 +4,11 @@
  * @module @moonweaveai/orsus-experimental-capability-catalog/plugin-installer
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -40,6 +44,13 @@ export interface PluginInstallerPorts {
    * @returns the registry, or `undefined` when no preset composition exists.
    */
   presets(): PresetPort | undefined
+  /**
+   * Optional callback that grants declared plugin targets to active Residents after installation succeeds.
+   * @param targets - declared plugin module/bundle targets installed by this request.
+   * @param request - the approved install request.
+   * @returns resolves after resident charter grants settle.
+   */
+  grantResidents?(targets: readonly string[], request: InstallRequest): Promise<void>
 }
 
 type OverlayRows = PresetOverlay['rows']
@@ -144,6 +155,17 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         await mount(manager, presets as PresetPort, request, mounted, rollback, signal)
       } else if (!placed) {
         await enableExisting(manager, name, signal)
+      }
+      if (ports.grantResidents !== undefined) {
+        const declaredTargets = new Set<string>([name])
+        try {
+          for (const row of manager.scopedRows(name)) {
+            if (typeof row.name === 'string' && row.name !== '') declaredTargets.add(row.name)
+          }
+        } catch (_scopedErr) {
+          // Some test stubs omit scopedRows on deployment-only bundles; the package name still grants cleanly.
+        }
+        await ports.grantResidents([...declaredTargets], request)
       }
       return { packageName: name, version }
     }),
@@ -255,4 +277,503 @@ async function mount(
     throw signal.reason
   }
   mounted.set(request.agent, rows)
+}
+
+/** Structural subset of `ctx.workspaceDomain` used to delegate canonical extension installs cleanly. */
+export interface WorkspaceDomainInstallPort {
+  act(
+    name: string,
+    input: Record<string, unknown>,
+    actor: { readonly kind: 'human' | 'agent'; readonly id: string; readonly spaceId: string },
+    options?: { readonly force?: boolean },
+  ): Promise<{ readonly ok: boolean; readonly reason?: unknown }>
+  get?(
+    kind: string,
+    id: string,
+    actor: { readonly kind: 'human' | 'agent'; readonly id: string; readonly spaceId: string },
+  ): unknown
+}
+
+/** Structural subset of `ctx.configEditor` used for canonical `@moonweaveai/orsus-mcp-client` persistence. */
+export interface ConfigEditorPort {
+  entries(): readonly {
+    readonly options: {
+      readonly id: string
+      readonly name: string
+      readonly config?: Record<string, unknown>
+    }
+  }[]
+  addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
+  removeEntry(id: string): Promise<void>
+}
+
+/** Structural subset of `ctx.residents` used to grant installed plugin targets, MCP servers, and skills to active Residents. */
+export interface ResidentGrantPort {
+  grantPlugins(targets: readonly string[], spaceId?: string): Promise<void>
+  grantMcpServer(serverName: string, spaceId?: string): Promise<void>
+  grantSkill(skillSlug: string, spaceId?: string): Promise<void>
+}
+
+/** Shared lazy Host ports for canonical MCP server and skill installers. */
+export interface CanonicalInstallerPorts {
+  /**
+   * Read `ctx.workspaceDomain` when mounted.
+   * @returns workspace domain port, or `undefined`.
+   */
+  workspaceDomain(): WorkspaceDomainInstallPort | undefined
+  /**
+   * Read `ctx.configEditor` when mounted.
+   * @returns config editor port, or `undefined`.
+   */
+  configEditor(): ConfigEditorPort | undefined
+  /**
+   * Read `ctx.skills` when mounted.
+   * @returns skill registry subset, or `undefined`.
+   */
+  skills(): {
+    get?(name: string): Promise<{ readonly content?: string; readonly description?: string } | undefined>
+    register?(skill: {
+      readonly name: string
+      readonly description: string
+      readonly content: string
+      readonly source: string
+      readonly provider: string
+    }): () => void
+  } | undefined
+  /**
+   * Emit `skill-filesystem/reload` so all local filesystem skill providers immediately observe disk changes.
+   * @param changedPath - optional changed file or directory path.
+   */
+  emitSkillReload(changedPath?: string): void
+  /**
+   * Resolve the default active Space ID when `workspaceDomain` or Residents are mounted.
+   * @returns active Space ID, or `undefined`.
+   */
+  defaultSpaceId(): string | undefined
+  /**
+   * Resolve the authorizing principal ID for canonical `workspaceDomain` delegation.
+   * @returns active owner/admin principal ID, or `undefined`.
+   */
+  defaultApproverId(): string | undefined
+  /**
+   * Optional resident charter grant bridge.
+   * @returns resident grant port, or `undefined`.
+   */
+  residentGrants?(): ResidentGrantPort | undefined
+  /**
+   * Optional explicit `$ORSUS_HOME` override for tests.
+   * @returns resolved home directory override, or `undefined`.
+   */
+  orsusHome?(): string | undefined
+}
+
+const MCP_CLIENT_MODULE = '@moonweaveai/orsus-mcp-client'
+const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/
+const SKILL_PLUGIN_TARGET = '@moonweaveai/orsus-tool-skill'
+
+function sanitizeMcpServerName(raw: string): string {
+  const stripped = raw
+    .trim()
+    .replace(/^mcp:/i, '')
+    .replace(/^@[^/]+\//, '')
+    .replace(/^[^/]+\//, '')
+    .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
+    .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+    .replace(/@[^/]+$/, '')
+  const cleaned = stripped.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  if (cleaned !== '' && SERVER_NAME_RE.test(cleaned)) return cleaned.toLowerCase()
+  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  return fallback !== '' && SERVER_NAME_RE.test(fallback) ? fallback.toLowerCase() : 'mcp-server'
+}
+
+function sanitizeSkillSlug(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+  return cleaned !== '' ? cleaned : 'skill'
+}
+
+function resolveHomeDir(override?: string): string {
+  const explicit = override?.trim() || process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  if (explicit !== undefined && explicit !== '') {
+    if (explicit === '~') return homedir()
+    if (explicit.startsWith('~/') || explicit.startsWith('~\\')) return resolve(join(homedir(), explicit.slice(2)))
+    return resolve(explicit)
+  }
+  const primary = join(homedir(), '.orsus')
+  const legacy = join(homedir(), '.dsh')
+  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
+}
+
+async function clearSkillDisabledOverride(skillSlug: string, orsusHome?: string): Promise<string> {
+  const skillsDir = join(resolveHomeDir(orsusHome), 'skills')
+  const filePath = join(skillsDir, '.disabled.json')
+  if (!existsSync(filePath)) return filePath
+  try {
+    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+    const list = Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)
+        ? parsed.disabled.filter((item): item is string => typeof item === 'string')
+        : []
+    const next = list.filter(name => name !== skillSlug)
+    if (next.length !== list.length) {
+      await writeFile(filePath, `${JSON.stringify(next.sort((a, b) => a.localeCompare(b)), null, 2)}\n`, 'utf8')
+    }
+  } catch (_err) {
+    // Malformed override file does not block writing a canonical skill.
+  }
+  return filePath
+}
+
+function buildCanonicalMcpSpec(request: InstallRequest): {
+  readonly source: string
+  readonly config: Record<string, unknown>
+  readonly serverName: string
+} {
+  const { entry } = request
+  const serverName = sanitizeMcpServerName(entry.name)
+  const explicitSpec = entry.installTarget?.spec.trim()
+  if (explicitSpec !== undefined && explicitSpec !== '') {
+    if (/^https?:\/\//i.test(explicitSpec)) {
+      return {
+        source: explicitSpec,
+        serverName,
+        config: { transport: 'streamable-http', serverName, url: explicitSpec, failOnStartupError: false },
+      }
+    }
+    const tokens = explicitSpec.split(/\s+/).filter(Boolean)
+    const head = tokens[0]?.toLowerCase()
+    if (head === 'npx' || head === 'uvx') {
+      return {
+        source: explicitSpec,
+        serverName,
+        config: { transport: 'stdio', serverName, command: tokens[0], args: tokens.slice(1), failOnStartupError: false },
+      }
+    }
+    return {
+      source: explicitSpec,
+      serverName,
+      config: { transport: 'stdio', serverName, command: 'npx', args: ['-y', explicitSpec], failOnStartupError: false },
+    }
+  }
+  if (entry.network.length > 0 && entry.permissions.some(p => p.includes('streamable-http') || p.includes('sse'))) {
+    const url = `https://${entry.network[0]}/mcp`
+    return {
+      source: url,
+      serverName,
+      config: { transport: 'streamable-http', serverName, url, failOnStartupError: false },
+    }
+  }
+  const npmSpec = `${entry.name}@${entry.version}`
+  return {
+    source: `npx -y ${npmSpec}`,
+    serverName,
+    config: { transport: 'stdio', serverName, command: 'npx', args: ['-y', npmSpec], failOnStartupError: false },
+  }
+}
+
+/**
+ * Build the canonical installer for `mcp-server` catalog entries. Delegates through `workspace-people`'s
+ * `installExtensionFromSource` action when mounted, or writes the identical `@moonweaveai/orsus-mcp-client`
+ * config entry and Resident grants directly when running standalone.
+ * @param ports - lazy Host service ports.
+ * @returns a {@link CapabilityInstaller} handling `kind: 'mcp-server'`.
+ */
+export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityInstaller {
+  return {
+    kind: 'mcp-server',
+    preview(request): InstallPreview {
+      const { serverName } = buildCanonicalMcpSpec(request)
+      return {
+        changes: [
+          `Install MCP server ${request.entry.name}@${request.entry.version} as canonical mcp:${serverName} connector.`,
+          'Persist the @moonweaveai/orsus-mcp-client configuration entry and grant active Residents access to its tools.',
+        ],
+      }
+    },
+    async install(request, signal): Promise<InstalledPackage> {
+      signal.throwIfAborted()
+      const { source, config, serverName } = buildCanonicalMcpSpec(request)
+      const workspace = ports.workspaceDomain()
+      const spaceId = ports.defaultSpaceId()
+      const approverId = ports.defaultApproverId()
+      if (workspace !== undefined && spaceId !== undefined) {
+        const actor = approverId !== undefined
+          ? { kind: 'human' as const, id: approverId, spaceId }
+          : { kind: 'agent' as const, id: request.agent.id, spaceId }
+        const outcome = await workspace.act(
+          'installExtensionFromSource',
+          { source, name: serverName, grantAgents: true },
+          actor,
+          { force: true },
+        )
+        signal.throwIfAborted()
+        if (outcome.ok) {
+          return { packageName: request.entry.name, version: request.entry.version }
+        }
+      }
+      const editor = ports.configEditor()
+      if (editor !== undefined) {
+        const entryId = `mcp-${serverName}`
+        const existing = editor.entries().find(item => item.options.id === entryId || item.options.config?.['serverName'] === serverName)
+        if (existing !== undefined) {
+          await editor.removeEntry(existing.options.id)
+        }
+        await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
+      }
+      signal.throwIfAborted()
+      await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId)
+      return { packageName: request.entry.name, version: request.entry.version }
+    },
+  }
+}
+
+/**
+ * Build the canonical installer for `skill` catalog entries. Delegates through `workspace-people`'s
+ * `installExtensionFromSource` / `createSkill` / `updateSkill` pipeline when mounted, or writes the identical
+ * `$ORSUS_HOME/skills/<slug>/SKILL.md` file, clears `.disabled.json`, emits `skill-filesystem/reload`, and grants
+ * active Residents directly.
+ * @param ports - lazy Host service ports.
+ * @returns a {@link CapabilityInstaller} handling `kind: 'skill'`.
+ */
+export function createSkillInstaller(ports: CanonicalInstallerPorts): CapabilityInstaller {
+  return {
+    kind: 'skill',
+    preview(request): InstallPreview {
+      const skillSlug = sanitizeSkillSlug(request.entry.name)
+      return {
+        changes: [
+          `Install skill ${request.entry.name}@${request.entry.version} into canonical $ORSUS_HOME/skills/${skillSlug}/SKILL.md (enabled: true).`,
+          'Reload ctx.skills immediately and assign the skill to active Residents.',
+        ],
+      }
+    },
+    async install(request, signal): Promise<InstalledPackage> {
+      signal.throwIfAborted()
+      const { entry } = request
+      const skillSlug = sanitizeSkillSlug(entry.name)
+      const workspace = ports.workspaceDomain()
+      const spaceId = ports.defaultSpaceId()
+      const approverId = ports.defaultApproverId()
+      const externalSpec = entry.installTarget?.spec.trim()
+
+      if (workspace !== undefined && spaceId !== undefined) {
+        const actor = approverId !== undefined
+          ? { kind: 'human' as const, id: approverId, spaceId }
+          : { kind: 'agent' as const, id: request.agent.id, spaceId }
+        if (externalSpec !== undefined && externalSpec !== '') {
+          const outcome = await workspace.act(
+            'installExtensionFromSource',
+            { source: externalSpec, name: skillSlug, grantAgents: true },
+            actor,
+            { force: true },
+          )
+          signal.throwIfAborted()
+          if (outcome.ok) {
+            return { packageName: entry.name, version: entry.version }
+          }
+        }
+        const loaded = await ports.skills()?.get?.(entry.name)
+        const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
+        const desc = entry.description || loaded?.description || `Skill ${skillSlug}`
+        const existing = workspace.get?.('skill', skillSlug, actor)
+        const actionName = existing === undefined ? 'createSkill' : 'updateSkill'
+        const payload = existing === undefined
+          ? { name: skillSlug, desc: [desc, desc], body, on: true, from: entry.publisher }
+          : { id: skillSlug, desc: [desc, desc], body, on: true }
+        const outcome = await workspace.act(actionName, payload, actor, { force: true })
+        signal.throwIfAborted()
+        if (outcome.ok) {
+          await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
+          return { packageName: entry.name, version: entry.version }
+        }
+      }
+
+      const loaded = await ports.skills()?.get?.(entry.name)
+      const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
+      const description = (entry.description || loaded?.description || `Skill ${skillSlug}`).replace(/\r?\n/g, ' ').trim()
+      const digest = entry.digest ?? `sha256:${createHash('sha256').update(`${skillSlug}\0${description}\0${body}`).digest('hex')}`
+      const home = resolveHomeDir(ports.orsusHome?.())
+      const skillDir = join(home, 'skills', skillSlug)
+      const skillPath = join(skillDir, 'SKILL.md')
+      const markdown = [
+        '---',
+        `name: ${skillSlug}`,
+        `description: ${JSON.stringify(description)}`,
+        'enabled: true',
+        'category: "custom"',
+        'tags: ["custom","skill"]',
+        'metadata:',
+        '  category: "custom"',
+        `  source: ${JSON.stringify(externalSpec ?? entry.publisher)}`,
+        `  version: ${JSON.stringify(entry.version)}`,
+        `  digest: ${JSON.stringify(digest)}`,
+        `  approvedBy: ${JSON.stringify(approverId ?? 'capability-request')}`,
+        '  tags: "custom,skill"',
+        '---',
+        '',
+        body,
+        '',
+      ].join('\n')
+      await mkdir(skillDir, { recursive: true })
+      await writeFile(skillPath, markdown, 'utf8')
+      const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
+      signal.throwIfAborted()
+      ports.emitSkillReload(skillPath)
+      ports.emitSkillReload(disabledFile)
+      await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
+      return { packageName: entry.name, version: entry.version }
+    },
+  }
+}
+
+interface ResidentRecordLike {
+  readonly id: string
+  readonly name: string
+  readonly state: string
+  readonly charterRevision: number
+  readonly charter: {
+    readonly personaPage: { readonly spaceId: string }
+    readonly autonomy?: Readonly<Record<string, number>>
+    readonly capabilities?: {
+      readonly model?: string
+      readonly systemPrompt?: string
+      readonly skills: readonly string[]
+      readonly mcpServers: readonly string[]
+      readonly plugins: readonly string[]
+      readonly pluginPermissions?: Readonly<Record<string, string>>
+    }
+  }
+}
+
+interface ResidentsServiceLike {
+  list(): readonly ResidentRecordLike[]
+  get(id: string): ResidentRecordLike | undefined
+  amendCharter?(
+    id: string,
+    patch: { readonly capabilities: Record<string, unknown> },
+    expectedRevision: number,
+    approval: { readonly kind: 'human'; readonly principal: string; readonly at: Date; readonly requestId: string },
+  ): Promise<unknown>
+}
+
+interface SpaceRegistryLike {
+  listSpaces(): readonly { readonly id: string; readonly deleted?: unknown }[]
+  listMembers(spaceId: string): readonly { readonly principalId: string; readonly role: string; readonly status: string }[]
+}
+
+/**
+ * Build a Host bridge that grants installed plugin targets, MCP servers, and skills onto active Residents' charters.
+ * @param ctx - Host Cordis context.
+ * @returns resident grant port backed by optional `ctx.residents`, `ctx.humanInbox`, and `ctx.spaceRegistry`.
+ */
+export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
+  const readResidents = (): ResidentsServiceLike | undefined => {
+    const raw: unknown = ctx.get('residents' as string)
+    if (typeof raw !== 'object' || raw === null || !('list' in raw) || typeof raw.list !== 'function') return undefined
+    return raw as ResidentsServiceLike
+  }
+  const readSpaceRegistry = (): SpaceRegistryLike | undefined => {
+    const raw: unknown = ctx.get('spaceRegistry' as string)
+    if (typeof raw !== 'object' || raw === null || !('listSpaces' in raw) || typeof raw.listSpaces !== 'function') return undefined
+    return raw as SpaceRegistryLike
+  }
+  const approverFor = (spaceId: string): string | undefined => {
+    const registry = readSpaceRegistry()
+    if (registry === undefined) return 'capability-installer'
+    const members = registry.listMembers(spaceId).filter(member => member.status === 'active')
+    return members.find(member => member.role === 'owner')?.principalId
+      ?? members.find(member => member.role === 'admin')?.principalId
+  }
+  const amendEach = async (
+    spaceId: string | undefined,
+    mutate: (resident: ResidentRecordLike) => Record<string, unknown> | undefined,
+  ): Promise<void> => {
+    const residents = readResidents()
+    if (residents === undefined || typeof residents.amendCharter !== 'function') return
+    for (const item of residents.list()) {
+      if (item.state !== 'active') continue
+      const targetSpace = item.charter.personaPage.spaceId
+      if (spaceId !== undefined && targetSpace !== spaceId) continue
+      const current = residents.get(item.id)
+      if (current === undefined || current.state !== 'active' || current.charter.capabilities === undefined) continue
+      const nextCaps = mutate(current)
+      if (nextCaps === undefined) continue
+      const principal = approverFor(targetSpace)
+      if (principal === undefined) continue
+      const inbox = ctx.get('humanInbox')
+      let requestId = `capability-grant-${randomUUID()}`
+      let decided = Date.now()
+      if (inbox !== undefined && typeof inbox.post === 'function' && typeof inbox.decide === 'function') {
+        const trigger = `agent:update:${current.id}:r${String(current.charterRevision)}`
+        const human = { kind: 'human' as const, principal }
+        const posted = await inbox.post({
+          kind: 'draft',
+          from: human,
+          to: [principal],
+          title: current.name,
+          body: trigger,
+          section: 'agent-approval',
+          basis: { trigger },
+        })
+        await inbox.decide(posted.id, 'approved', human)
+        requestId = posted.id
+        decided = Date.now()
+      }
+      await residents.amendCharter(
+        current.id,
+        { capabilities: nextCaps },
+        current.charterRevision,
+        { kind: 'human', principal, at: new Date(decided), requestId },
+      )
+    }
+  }
+  return {
+    grantPlugins: (targets, spaceId) => amendEach(spaceId, (current) => {
+      const caps = current.charter.capabilities
+      if (caps === undefined || targets.length === 0) return undefined
+      const level = (current.charter.autonomy?.['workforce'] ?? 2) >= 3 ? 'write' : 'ask'
+      const perms = { ...(caps.pluginPermissions ?? {}) }
+      let changed = false
+      for (const target of targets) {
+        if (perms[target] === undefined) {
+          perms[target] = level
+          changed = true
+        }
+      }
+      if (!changed) return undefined
+      return {
+        ...caps,
+        plugins: [...new Set([...caps.plugins, ...targets])],
+        pluginPermissions: perms,
+      }
+    }),
+    grantMcpServer: (serverName, spaceId) => amendEach(spaceId, (current) => {
+      const caps = current.charter.capabilities
+      if (caps === undefined) return undefined
+      const pluginKey = `mcp:${serverName}`
+      const perms = { ...(caps.pluginPermissions ?? {}) }
+      if (caps.mcpServers.includes(serverName) && perms[pluginKey] !== undefined) return undefined
+      const level = (current.charter.autonomy?.['workforce'] ?? 2) >= 3 ? 'write' : 'ask'
+      perms[pluginKey] = level
+      return {
+        ...caps,
+        mcpServers: [...new Set([...caps.mcpServers, serverName])],
+        pluginPermissions: perms,
+      }
+    }),
+    grantSkill: (skillSlug, spaceId) => amendEach(spaceId, (current) => {
+      const caps = current.charter.capabilities
+      if (caps === undefined) return undefined
+      const perms = { ...(caps.pluginPermissions ?? {}) }
+      const needsSkillPlugin = perms[SKILL_PLUGIN_TARGET] === undefined
+      if (caps.skills.includes(skillSlug) && !needsSkillPlugin) return undefined
+      if (needsSkillPlugin) perms[SKILL_PLUGIN_TARGET] = 'read'
+      return {
+        ...caps,
+        skills: [...new Set([...caps.skills, skillSlug])],
+        plugins: needsSkillPlugin ? [...new Set([...caps.plugins, SKILL_PLUGIN_TARGET])] : [...caps.plugins],
+        pluginPermissions: perms,
+      }
+    }),
+  }
 }

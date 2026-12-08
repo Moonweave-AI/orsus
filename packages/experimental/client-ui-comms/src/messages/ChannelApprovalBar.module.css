@@ -92,6 +92,41 @@
   white-space: nowrap;
 }
 
+.riskBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-full);
+  corner-shape: round;
+  font-size: 11px;
+  font-weight: var(--dsw-font-weight-semibold, 600);
+  line-height: 16px;
+  background: var(--dsw-info-bg, var(--dsw-state-hover));
+  color: var(--dsw-info-fg, var(--dsw-text-2));
+  white-space: nowrap;
+}
+
+.riskBadge[data-tone='warning'] {
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+}
+
+.riskBadge[data-tone='danger'] {
+  background: var(--dsw-danger-bg, color-mix(in srgb, var(--dsw-danger-fg) 14%, transparent));
+  color: var(--dsw-danger-fg);
+}
+
+.riskReason {
+  margin: 0;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+  color: var(--dsw-warn-fg, var(--dsw-text-1));
+  font-weight: var(--dsw-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
 .headerMeta {
   flex: none;
   display: inline-flex;

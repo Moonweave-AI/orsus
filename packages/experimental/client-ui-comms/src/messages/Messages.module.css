@@ -57,8 +57,22 @@
 .search { margin: 0 var(--dsw-space-3) var(--dsw-space-2); min-height: var(--dsw-control-h-sm); }
 .kbd { display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 4px; border-radius: 4px; background: var(--dsx-sunken); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); font-family: var(--dsw-font-family-code); font-size: 11px; color: var(--dsw-text-3); flex: none; }
 .handoffRow { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 4px 0; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-elevated); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); font-size: 12px; color: var(--dsw-text-2); }
-.stepsBox { margin: 4px 0; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-elevated); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); font-size: 12px; }
-.stepsToggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; color: var(--dsw-text-2); cursor: pointer; text-align: left; }
+/* execution trace bar */
+.traceBar { margin: 4px 0 6px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-elevated); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); font-size: 12px; overflow: hidden; }
+.traceToggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: var(--dsw-text-2); cursor: pointer; text-align: left; font: inherit; }
+.traceToggle:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.traceToggle[aria-expanded='true'] .chev { transform: rotate(0deg); }
+.traceToggle[aria-expanded='false'] .chev { transform: rotate(-90deg); }
+.traceList { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px; border-top: 1px solid var(--dsw-border-subtle); }
+.traceStepRow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.traceStepHead { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dsw-text-1); }
+.traceTool { font-family: var(--dsw-font-family-code); font-size: 11px; padding: 1px 6px; border-radius: var(--dsw-radius-4); background: var(--dsw-state-hover); color: var(--dsw-text-2); flex: none; }
+.traceDuration { font-size: 11px; color: var(--dsw-text-3); font-variant-numeric: tabular-nums; flex: none; }
+.traceStepSummary { color: var(--dsw-text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.traceChips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+.traceWorkSessionBtn { align-self: flex-start; margin-top: 2px; }
+.editWrap { position: relative; }
+.editMentionPop { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 25; max-height: 200px; overflow-y: auto; padding: var(--dsw-space-1); }
 .stepsList { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 4px; color: var(--dsw-text-3); }
 .fileRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .attachRow { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
@@ -471,22 +485,18 @@
 .quote { padding: 10px var(--dsw-space-3); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); box-shadow: inset 2px 0 0 var(--dsx-accent-fill); }
 .reply { display: flex; gap: 10px; }
 
-/* search */
+/* search — docked opaque flex bar directly beneath ThreadHeader */
 .searchBar {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  top: 64px;
-  z-index: 30;
-  max-width: 560px;
+  position: relative;
+  flex: none;
+  width: 100%;
+  z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: var(--dsw-radius-12);
-  border: 1px solid var(--dsw-border-default);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--dsw-border-default);
   background: var(--dsw-bg-elevated);
-  box-shadow: var(--dsw-shadow-popover, var(--dsw-elevation-panel));
   box-sizing: border-box;
 }
 .searchBarHead {
@@ -505,11 +515,12 @@
   position: static;
   margin-top: 0;
   width: 100%;
-  max-height: min(360px, 50vh);
+  max-height: min(320px, 45vh);
   overflow-y: auto;
   background: var(--dsw-bg-elevated);
+  border: 1px solid var(--dsw-border-subtle);
   box-shadow: none;
-  padding: 0;
+  padding: 4px;
   border-radius: var(--dsw-radius-8);
 }
 

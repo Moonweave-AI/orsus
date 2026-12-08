@@ -181,10 +181,11 @@ export class GoalsDomain {
   }
 
   private register(): () => void {
+    let disposed = false
     const objectivesWithChange: ObjectivesChangePort = this.ctx.objectives
     const onObjectiveChange = typeof objectivesWithChange.onChange === 'function'
       ? objectivesWithChange.onChange((change) => {
-        if (change.type !== 'updated' || sameProjects(change.before.projects, change.after.projects)) return
+        if (disposed || change.type !== 'updated' || sameProjects(change.before.projects, change.after.projects)) return
         const objective = change.after
         if (this.inFlightObjectives.has(objective.id)) return
         if (objective.spaceId === undefined) return
@@ -199,7 +200,55 @@ export class GoalsDomain {
         }])
       })
       : () => undefined
+    const onWorkspaceChange = typeof this.ctx.workspaceDomain.watch === 'function'
+      ? this.ctx.workspaceDomain.watch((change) => {
+        if (disposed) return
+        const hasTaskPatch = change.patches.some(patch => patch.kind === 'task')
+        const touchedProjectIds = new Set(
+          change.patches.filter(patch => patch.kind === 'project').map(patch => String(patch.id)),
+        )
+        if (!hasTaskPatch && touchedProjectIds.size === 0) return
+        const spaceId = change.spaceId
+        if (spaceId.trim() === '') return
+        const space = this.ctx.spaceRegistry.getSpace(spaceId)
+        if (space === undefined || space.archived) return
+        const spaceObjectives = this.ctx.objectives.objectives()
+          .filter(row => this.belongsToSpace(row, spaceId) && row.trashedAt === undefined)
+        if (spaceObjectives.length === 0) return
+        const affected = new Set<ObjectiveId>()
+        const taskRateEntries: { readonly objectiveId: ObjectiveId; readonly krId: KeyResultId }[] = []
+        for (const obj of spaceObjectives) {
+          for (const kr of this.ctx.objectives.keyResults(obj.id)) {
+            if (kr.binding.kind === 'task-rate') {
+              taskRateEntries.push({ objectiveId: obj.id, krId: kr.id })
+            }
+          }
+          if (touchedProjectIds.size > 0 && (obj.projects ?? []).some(projectId => touchedProjectIds.has(projectId))) {
+            affected.add(obj.id)
+          }
+        }
+        void Promise.allSettled(
+          taskRateEntries.map(async (entry) => {
+            const outcome = await this.ctx.objectives.refresh(entry.krId)
+            if (outcome.status === 'changed') affected.add(entry.objectiveId)
+          }),
+        ).then(() => {
+          if (disposed || affected.size === 0) return
+          const patches: { readonly kind: string; readonly id: EntityId; readonly rev: number; readonly op: 'put' }[] = []
+          for (const objId of affected) {
+            if (this.inFlightObjectives.has(objId)) continue
+            const row = this.ctx.objectives.objective(objId)
+            if (row === undefined || !this.belongsToSpace(row, spaceId)) continue
+            const projected = this.entity(row)
+            patches.push({ kind: GOAL_KIND, id: projected.id, rev: projected.rev, op: 'put' })
+          }
+          if (patches.length > 0) this.ctx.workspaceDomain.announce(spaceId, patches)
+        })
+      })
+      : () => undefined
     const disposers = [
+      () => { disposed = true },
+      onWorkspaceChange,
       onObjectiveChange,
       this.ctx.objectives.registerResolver('task-rate', {
         // oxlint-disable-next-line typescript/require-await -- async turns synchronous failures into rejections
@@ -965,6 +1014,7 @@ function keyResultOf(result: KeyResultView): GoalKeyResultEntity {
   const unit = target.kind === 'number' ? target.unit ?? '' : target.kind === 'currency' ? target.currency : isTaskRate ? '%' : ''
   return {
     id: result.id, name: result.title, unit, start: range.start, current, target: range.target,
+    weight: result.weight,
     ...result.binding.kind === 'manual' ? {} : { auto: true as const },
     updatedAt: result.lastChange.at,
     ...result.lastChange.by === 'binding' ? {} : { updatedBy: personOf(result.lastChange.by) },

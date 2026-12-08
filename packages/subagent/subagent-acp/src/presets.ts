@@ -211,10 +211,12 @@ export async function launchAcpHarnessRun(
     requestApproval: permission === 'orsus-approval'
       ? approvalReq => forwardHarnessApproval(ctx, {
         harnessId,
+        runId: request.runId,
         toolName: approvalReq.toolName,
         kind: approvalReq.kind,
         reason: approvalReq.reason,
         parent: request.parent,
+        permissionMode: request.permissionMode,
         signal: request.signal,
         unattendedFallback: 'reject',
       })
@@ -240,18 +242,14 @@ export async function launchAcpHarnessRun(
         .join('')
       return {
         output: text,
-        stopReason: res.stopReason === 'completed'
-          || res.stopReason === 'aborted'
-          || res.stopReason === 'error'
-          || res.stopReason === 'max-tokens'
-          || res.stopReason === 'refusal'
-          ? res.stopReason
-          : 'error',
+        stopReason: res.stopReason,
         ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
-        ...handle.telemetry === undefined ? {} : { telemetry: handle.telemetry() },
+        telemetry: handle.telemetry(),
       }
     }),
     steer: message => handle.steer(message),
+    pause: () => handle.pause(),
+    resume: () => handle.resume(),
     interrupt: () => { handle.interrupt() },
     dispose: () => handle.dispose(),
   }

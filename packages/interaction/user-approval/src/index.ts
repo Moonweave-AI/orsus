@@ -45,18 +45,43 @@ declare module '@moonweaveai/orsus-session/types' {
   }
 }
 
-import { ApprovalRequestId } from './types.ts'
+import { APPROVAL_DECISION_SCOPES, ApprovalRequestId } from './types.ts'
 import type {
-  ApprovalDecisionOrigin, ApprovalOutcome, ApprovalRequestEvent, PendingApprovalSnapshot,
+  ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalOutcome, ApprovalRequestEvent,
+  PendingApprovalSnapshot,
 } from './types.ts'
 
-export { ApprovalRequestId, APPROVAL_DECISION_SOURCES } from './types.ts'
+export { ApprovalRequestId, APPROVAL_DECISION_SCOPES, APPROVAL_DECISION_SOURCES } from './types.ts'
 export type {
-  ApprovalDecisionOrigin, ApprovalDecisionSource, ApprovalOutcome, ApprovalRiskLevel, PendingApprovalSnapshot,
+  ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalDecisionSource, ApprovalOutcome,
+  ApprovalRiskLevel, ApprovalRiskTier, PendingApprovalSnapshot,
 } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
 const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
+
+/** Normalize an untrusted scope string to a valid {@link ApprovalDecisionScope}, or `undefined`. */
+function normalizeScope(value: unknown): ApprovalDecisionScope | undefined {
+  return typeof value === 'string' && (APPROVAL_DECISION_SCOPES as readonly string[]).includes(value)
+    ? value as ApprovalDecisionScope
+    : undefined
+}
+
+/** Normalize an answerer return value (string outcome or structured reply) into a closed outcome and optional scope. */
+function normalizeAnswererResult(value: unknown): { readonly outcome: ApprovalOutcome; readonly scope?: ApprovalDecisionScope } {
+  if (typeof value === 'string') {
+    return { outcome: OUTCOMES.includes(value as ApprovalOutcome) ? value as ApprovalOutcome : 'unavailable' }
+  }
+  if (typeof value === 'object' && value !== null && 'outcome' in value) {
+    const rawOutcome = (value as { readonly outcome?: unknown }).outcome
+    const outcome: ApprovalOutcome = rawOutcome === 'allowed-once' || rawOutcome === 'rejected'
+      ? rawOutcome
+      : 'unavailable'
+    const scope = outcome === 'unavailable' ? undefined : (normalizeScope((value as { readonly scope?: unknown }).scope) ?? 'once')
+    return { outcome, ...(scope === undefined ? {} : { scope }) }
+  }
+  return { outcome: 'unavailable' }
+}
 
 /**
  * A session's approval policy — what happens to an {@link ApprovalService}
@@ -102,7 +127,7 @@ function presentedFields(
 ): Pick<
   ApprovalRequest,
   'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
-  | 'riskLevel' | 'riskReason' | 'impactScope'
+  | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId'
 > {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
@@ -112,9 +137,12 @@ function presentedFields(
     ...(req.pluginId === undefined ? {} : { pluginId: req.pluginId }),
     ...(req.capability === undefined ? {} : { capability: req.capability }),
     ...(req.freshApproval === undefined ? {} : { freshApproval: req.freshApproval }),
+    ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
     ...(req.riskLevel === undefined ? {} : { riskLevel: req.riskLevel }),
     ...(req.riskReason === undefined ? {} : { riskReason: req.riskReason }),
     ...(req.impactScope === undefined ? {} : { impactScope: req.impactScope }),
+    ...(req.matchedRule === undefined ? {} : { matchedRule: req.matchedRule }),
+    ...(req.agentId === undefined ? {} : { agentId: req.agentId }),
   }
 }
 
@@ -196,7 +224,7 @@ interface InFlightApproval {
   readonly originReq: ApprovalRequest
   readonly freshApproval: boolean
   readonly targetAgent: Agent
-  readonly resolve: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin) => void
+  readonly resolve: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin, scope?: ApprovalDecisionScope) => void
   readonly replayAborts: Set<AbortController>
 }
 
@@ -217,6 +245,8 @@ function isPermissionWideningEvent(event: { readonly type: string; readonly data
 export class ApprovalService extends Service {
   /** Origins that answerers reported for pending requests, read once when the request settles. */
   private readonly origins = new WeakMap<ApprovalRequestEvent, ApprovalDecisionOrigin>()
+  /** Grant scopes reported alongside interactive approval decisions, read once when the request settles. */
+  private readonly decisionScopes = new WeakMap<ApprovalRequestEvent, ApprovalDecisionScope>()
   /** Maps a routed dispatch payload back to the caller's original request for origin attribution. */
   private readonly dispatchParents = new WeakMap<ApprovalRequestEvent, ApprovalRequestEvent>()
   /** Active in-flight approval requests, keyed by service-issued request id. */
@@ -326,14 +356,22 @@ export class ApprovalService extends Service {
   /**
    * Settle one in-flight approval request by id.
    * @param requestId - identifier of the pending request.
-   * @param outcome - decision to apply.
+   * @param decision - decision outcome or structured reply with optional grant scope (`'once' | 'session' | 'always'`).
    * @param origin - optional decision origin recorded on `approval/decided`.
+   * @param scope - optional grant scope overriding the default `'once'` when `decision` is a plain outcome string.
    * @returns true when a matching in-flight request was settled; false otherwise.
    */
-  resolvePending(requestId: ApprovalRequestId, outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin): boolean {
+  resolvePending(
+    requestId: ApprovalRequestId,
+    decision: ApprovalOutcome | ApprovalDecisionReply,
+    origin?: ApprovalDecisionOrigin,
+    scope?: ApprovalDecisionScope,
+  ): boolean {
     const entry = this.pending.get(requestId)
     if (entry === undefined) return false
-    entry.resolve(outcome, origin)
+    const normalized = normalizeAnswererResult(decision)
+    const effectiveScope = normalizeScope(scope) ?? normalized.scope ?? normalizeScope(origin?.scope)
+    entry.resolve(normalized.outcome, origin, effectiveScope)
     return true
   }
 
@@ -370,10 +408,11 @@ export class ApprovalService extends Service {
           () => Promise.resolve<ApprovalOutcome>('unavailable'),
         ),
       ).then(
-        (outcome) => {
+        (rawOutcome) => {
           entry.replayAborts.delete(abort)
-          if (outcome === 'allowed-once' || outcome === 'rejected') {
-            entry.resolve(outcome, this.origins.get(replayedReq))
+          const normalized = normalizeAnswererResult(rawOutcome)
+          if (normalized.outcome === 'allowed-once' || normalized.outcome === 'rejected') {
+            entry.resolve(normalized.outcome, this.origins.get(replayedReq), normalized.scope)
           }
         },
         () => {
@@ -411,7 +450,9 @@ export class ApprovalService extends Service {
         + 'Ask from inside the turn that needs the decision.',
       )
     }
-    const id = ApprovalRequestId(randomUUID())
+    const id = req.requestId !== undefined && !this.pending.has(req.requestId)
+      ? req.requestId
+      : ApprovalRequestId(randomUUID())
     session.append('approval/asked', {
       id,
       toolName: req.toolName,
@@ -420,8 +461,36 @@ export class ApprovalService extends Service {
     })
     const outcome = await this.decide(id, req, session)
     const origin = this.origins.get(req) ?? (this.effectivePolicy(session) === 'never' ? { source: 'policy' as const } : undefined)
-    session.append('approval/decided', { id, outcome, ...originFields(origin) })
+    const scope = this.decisionScopes.get(req) ?? normalizeScope(origin?.scope)
+    session.append('approval/decided', {
+      id,
+      outcome,
+      ...originFields(origin),
+      ...(scope === undefined ? {} : { scope }),
+    })
     return outcome
+  }
+
+  /**
+   * Ask the composed answerers to decide one request and return both the closed outcome and any
+   * interactive grant scope (`'once' | 'session' | 'always'`, defaulting to `'once'`).
+   * @param req - the pending decision request.
+   * @returns the closed outcome paired with the resolved grant scope.
+   */
+  async requestWithDecision(
+    req: ApprovalRequest,
+  ): Promise<{ readonly outcome: ApprovalOutcome; readonly scope: ApprovalDecisionScope }> {
+    const outcome = await this.request(req)
+    return { outcome, scope: this.decisionScopeOf(req) ?? 'once' }
+  }
+
+  /**
+   * Read the interactive grant scope recorded when `req` settled, if any.
+   * @param req - the request object passed to {@link request} or received by an answerer.
+   * @returns `'once'`, `'session'`, or `'always'`, or `undefined` when no scope was reported.
+   */
+  decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined {
+    return this.decisionScopes.get(req) ?? normalizeScope(this.origins.get(req)?.scope)
   }
 
   /**
@@ -433,8 +502,13 @@ export class ApprovalService extends Service {
    */
   noteDecision(req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin): void {
     this.origins.set(req, origin)
+    const scope = normalizeScope(origin.scope)
+    if (scope !== undefined) this.decisionScopes.set(req, scope)
     const parent = this.dispatchParents.get(req)
-    if (parent !== undefined) this.origins.set(parent, origin)
+    if (parent !== undefined) {
+      this.origins.set(parent, origin)
+      if (scope !== undefined) this.decisionScopes.set(parent, scope)
+    }
   }
 
   /**
@@ -604,12 +678,16 @@ export class ApprovalService extends Service {
 
     const replayAborts = new Set<AbortController>()
     let settled = false
-    let finish!: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin) => void
+    let finish!: (outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin, scope?: ApprovalDecisionScope) => void
     const decision = new Promise<ApprovalOutcome>((resolve) => {
-      finish = (outcome, origin) => {
+      finish = (outcome, origin, scope) => {
         if (settled) return
         settled = true
         if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
+        const effectiveScope = normalizeScope(scope) ?? normalizeScope(origin?.scope)
+        if (effectiveScope !== undefined && !this.decisionScopes.has(req)) {
+          this.decisionScopes.set(req, effectiveScope)
+        }
         resolve(outcome)
       }
     })
@@ -639,15 +717,18 @@ export class ApprovalService extends Service {
         scopeTarget(targetAgent, targetAgent), 'approval/request', dispatchReq,
         () => Promise.resolve<ApprovalOutcome>('unavailable'),
       ),
-    ).then<ApprovalOutcome, ApprovalOutcome>(
+    ).then<
+      { readonly outcome: ApprovalOutcome; readonly scope?: ApprovalDecisionScope },
+      { readonly outcome: ApprovalOutcome; readonly scope?: ApprovalDecisionScope }
+    >(
       // Normalize a rogue (non-vocabulary) answerer return to the fail-closed
       // outcome instead of leaking it into callers' closed-union switches.
-      outcome => OUTCOMES.includes(outcome) ? outcome : 'unavailable',
+      rawOutcome => normalizeAnswererResult(rawOutcome),
       // A throwing answerer must fail the QUESTION closed, not the caller's
       // tool call open — the seam contains its callbacks.
-      () => 'unavailable',
-    ).then((outcome) => {
-      finish(outcome)
+      () => ({ outcome: 'unavailable' }),
+    ).then(({ outcome, scope }) => {
+      finish(outcome, undefined, scope)
     })
 
     try {

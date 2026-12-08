@@ -1,11 +1,15 @@
 /**
- * The `skill` kind: skills a workspace writes for its agents, stored in the people domain, with the lab's skill
- * actions. A skill that is on, not a draft, and not in the trash is also registered with the skill registry
- * (`ctx.skills`, optional) so an agent can load it by name; its assignment to agents is recorded on the row.
+ * The `skill` kind: skills a workspace writes or installs for its agents, persisted canonically at
+ * `$ORSUS_HOME/skills/<slug>/SKILL.md` with YAML frontmatter (`name`, `description`, `enabled`, `category`, `tags`)
+ * and synchronized with `$ORSUS_HOME/skills/.disabled.json`, `ctx.skills`, and the workspace people domain.
  * @module @moonweaveai/orsus-experimental-workspace-people/skills
  */
 
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-resident-profile-controller'
@@ -29,10 +33,13 @@ const PROVIDER = 'workspace-people'
 /** Maximum accepted skill body length in characters (64 KiB, matching `agent-instructions`). */
 export const SKILL_BODY_MAX = 65_536
 
-/** Durable KV record cap enforced by `schema.ts`; longer bodies are persisted to disk and served from metadata cache. */
+/** Durable KV record cap enforced by `schema.ts`; full bodies live canonically in `$ORSUS_HOME/skills/<slug>/SKILL.md`. */
 export const KV_SKILL_BODY_MAX = 20_000
 
-/** Runtime metadata tracked per skill beyond the frozen KV schema (category, tags, full body, attestation). */
+const SKILL_DESCRIPTION_MAX_LENGTH = 1024
+const DISABLED_OVERRIDES_FILENAME = '.disabled.json'
+
+/** Supplementary skill metadata read from or written to canonical `SKILL.md` frontmatter. */
 export interface SkillRuntimeMeta {
   readonly category?: ExtensionDomainCategory | undefined
   readonly tags?: readonly string[] | undefined
@@ -41,20 +48,382 @@ export interface SkillRuntimeMeta {
   readonly source?: string | undefined
   readonly version?: string | undefined
   readonly filePath?: string | undefined
+  readonly enabled?: boolean | undefined
 }
 
-/** Shared handle managing skill registry synchronization and supplementary metadata across `skills` and `extension-normalizer`. */
+/** Input fields used to render a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` document. */
+export interface CanonicalSkillFormatInput {
+  readonly slug: string
+  readonly description: string
+  readonly body: string
+  readonly enabled: boolean
+  readonly category: ExtensionDomainCategory
+  readonly tags: readonly string[]
+  readonly source?: string | undefined
+  readonly version?: string | undefined
+  readonly approvedBy?: string | undefined
+}
+
+/** Parsed representation of a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file on disk. */
+export interface CanonicalSkillDiskRecord {
+  readonly name?: string | undefined
+  readonly description?: string | undefined
+  readonly enabled?: boolean | undefined
+  readonly category?: ExtensionDomainCategory | undefined
+  readonly tags?: readonly string[] | undefined
+  readonly source?: string | undefined
+  readonly version?: string | undefined
+  readonly digest?: string | undefined
+  readonly body: string
+  readonly filePath: string
+}
+
+/** Shared handle managing skill registry synchronization and canonical disk projection across `skills` and `extension-normalizer`. */
 export interface SkillRegistrarHandle {
   /** Re-sync one stored skill into `ctx.skills`. */
   sync(spaceId: string, id: string): void
-  /** Store supplementary metadata (category, tags, full body, digest, source, version, file path) for one skill. */
+  /** Store supplementary metadata hints for one skill (disk `SKILL.md` remains authoritative when present). */
   setMeta(spaceId: string, id: string, meta: SkillRuntimeMeta): void
-  /** Read supplementary metadata stored for one skill. */
+  /** Read metadata for one skill from canonical disk `SKILL.md` first, falling back to any in-memory hint. */
   getMeta(spaceId: string, id: string): SkillRuntimeMeta | undefined
   /** Build a full `WorkspaceEntity` for one stored skill row with category, tags, and unclipped body. */
   entityOf(spaceId: string, id: string, row: SkillRecord): WorkspaceEntity
   /** Unregister every runtime skill contribution owned by this handle. */
   dispose(): void
+}
+
+/**
+ * Resolve the user's Orsus home directory matching `@moonweaveai/orsus-home-paths` precedence.
+ * @param configured - optional explicit home directory override.
+ * @returns resolved absolute home directory path.
+ */
+export function resolveOrsusHomeDir(configured?: string): string {
+  const explicit = configured?.trim() || process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  if (explicit !== undefined && explicit !== '') {
+    if (explicit === '~') return homedir()
+    if (explicit.startsWith('~/') || explicit.startsWith('~\\')) return resolve(join(homedir(), explicit.slice(2)))
+    return resolve(explicit)
+  }
+  const primary = join(homedir(), '.orsus')
+  const legacy = join(homedir(), '.dsh')
+  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
+}
+
+/**
+ * Resolve the canonical `$ORSUS_HOME/skills` directory path.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns absolute skills root directory.
+ */
+export function resolveOrsusSkillsDir(orsusHome?: string): string {
+  return join(resolveOrsusHomeDir(orsusHome), 'skills')
+}
+
+/**
+ * Resolve the canonical directory `$ORSUS_HOME/skills/<slug>` for one skill.
+ * @param skillSlug - kebab-case skill slug.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns absolute directory path for the skill bundle.
+ */
+export function canonicalSkillDir(skillSlug: string, orsusHome?: string): string {
+  return join(resolveOrsusSkillsDir(orsusHome), skillSlug)
+}
+
+/**
+ * Resolve the canonical file path `$ORSUS_HOME/skills/<slug>/SKILL.md` for one skill.
+ * @param skillSlug - kebab-case skill slug.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns absolute path to `SKILL.md`.
+ */
+export function canonicalSkillPath(skillSlug: string, orsusHome?: string): string {
+  return join(canonicalSkillDir(skillSlug, orsusHome), 'SKILL.md')
+}
+
+/**
+ * Resolve the shared disabled skills override file `$ORSUS_HOME/skills/.disabled.json`.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns absolute path to `.disabled.json`.
+ */
+export function disabledOverridesPath(orsusHome?: string): string {
+  return join(resolveOrsusSkillsDir(orsusHome), DISABLED_OVERRIDES_FILENAME)
+}
+
+function parseDisabledList(raw: string): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    const list = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)
+        ? parsed.disabled
+        : []
+    const out = new Set<string>()
+    for (const item of list) {
+      if (typeof item === 'string' && item.trim() !== '') out.add(item.trim())
+    }
+    return out
+  } catch (_error: unknown) {
+    // Malformed override file is ignored so valid skills continue loading.
+    return new Set<string>()
+  }
+}
+
+/**
+ * Read the current set of disabled skill names from `$ORSUS_HOME/skills/.disabled.json`.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns set of disabled skill names.
+ */
+export function readDisabledSkillOverrides(orsusHome?: string): Set<string> {
+  const path = disabledOverridesPath(orsusHome)
+  if (!existsSync(path)) return new Set<string>()
+  try {
+    return parseDisabledList(readFileSync(path, 'utf8'))
+  } catch (_error: unknown) {
+    // Missing or unreadable override file defaults to no overrides.
+    return new Set<string>()
+  }
+}
+
+/**
+ * Update `$ORSUS_HOME/skills/.disabled.json` to mark one skill disabled or re-enabled.
+ * @param skillSlug - skill name/slug to toggle.
+ * @param disabled - `true` to disable, `false` to re-enable.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns resolves after the override file is updated (or left untouched if no change was needed).
+ */
+export async function writeDisabledSkillOverride(
+  skillSlug: string,
+  disabled: boolean,
+  orsusHome?: string,
+): Promise<void> {
+  const path = disabledOverridesPath(orsusHome)
+  let current = new Set<string>()
+  if (existsSync(path)) {
+    try {
+      current = parseDisabledList(await readFile(path, 'utf8'))
+    } catch (_error: unknown) {
+      // Unreadable file will be replaced cleanly below.
+      current = new Set<string>()
+    }
+  }
+  const had = current.has(skillSlug)
+  if (disabled === had) return
+  if (disabled) current.add(skillSlug)
+  else current.delete(skillSlug)
+  await mkdir(resolveOrsusSkillsDir(orsusHome), { recursive: true })
+  const sorted = [...current].sort((a, b) => a.localeCompare(b))
+  await writeFile(path, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+}
+
+function yamlQuote(value: string): string {
+  const singleLine = value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim()
+  return JSON.stringify(singleLine)
+}
+
+function unquoteYamlScalar(raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const decoded: unknown = JSON.parse(trimmed)
+      return typeof decoded === 'string' ? decoded : trimmed.slice(1, -1)
+    } catch (_error: unknown) {
+      // Fall back to literal unwrapping when a quoted string contains invalid JSON escapes.
+      return trimmed.slice(1, -1)
+    }
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
+function parseTagList(raw: string | undefined): string[] | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (Array.isArray(parsed)) {
+        const list = parsed.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map(s => s.trim())
+        return list.length > 0 ? list : undefined
+      }
+    } catch (_error: unknown) {
+      // Fall back to comma parsing below for unquoted YAML flow arrays.
+      const inner = trimmed.replace(/^\[|\]$/g, '')
+      const list = inner.split(',').map(part => unquoteYamlScalar(part).trim()).filter(Boolean)
+      return list.length > 0 ? list : undefined
+    }
+  }
+  const list = trimmed.split(',').map(part => unquoteYamlScalar(part).trim()).filter(Boolean)
+  return list.length > 0 ? list : undefined
+}
+
+function parseOptionalBool(raw: string | undefined): boolean | undefined {
+  if (raw === undefined) return undefined
+  switch (raw.trim().toLowerCase()) {
+    case 'true':
+    case 'yes':
+    case 'on':
+    case '1':
+      return true
+    case 'false':
+    case 'no':
+    case 'off':
+    case '0':
+      return false
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Render canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` Markdown with YAML frontmatter carrying
+ * `name`, `description`, `enabled`, `category`, `tags`, and `metadata`, plus a content SHA-256 digest.
+ * @param input - canonical skill attributes and body.
+ * @returns formatted Markdown document and `sha256:<hex>` digest.
+ */
+export function formatCanonicalSkillMarkdown(
+  input: CanonicalSkillFormatInput,
+): { readonly markdown: string; readonly digest: string } {
+  const description = (input.description.trim() !== '' ? input.description.trim() : `Skill ${input.slug}`).slice(0, SKILL_DESCRIPTION_MAX_LENGTH)
+  const body = input.body.slice(0, SKILL_BODY_MAX)
+  const version = input.version !== undefined && input.version.trim() !== '' ? input.version.trim() : '1.0.0'
+  const source = input.source !== undefined && input.source.trim() !== '' ? input.source.trim() : 'workspace'
+  const approvedBy = input.approvedBy !== undefined && input.approvedBy.trim() !== '' ? input.approvedBy.trim() : 'workspace'
+  const cleanTags = [...new Set(input.tags.map(tag => tag.trim()).filter(Boolean))]
+  const contentHash = createHash('sha256')
+    .update(`${input.slug}\0${description}\0${body}`)
+    .digest('hex')
+  const digest = `sha256:${contentHash}`
+  const frontmatterLines = [
+    '---',
+    `name: ${input.slug}`,
+    `description: ${yamlQuote(description)}`,
+    `enabled: ${input.enabled ? 'true' : 'false'}`,
+    `category: ${yamlQuote(input.category)}`,
+    `tags: ${JSON.stringify(cleanTags)}`,
+    'metadata:',
+    `  category: ${yamlQuote(input.category)}`,
+    `  source: ${yamlQuote(source)}`,
+    `  version: ${yamlQuote(version)}`,
+    `  digest: ${yamlQuote(digest)}`,
+    `  approvedBy: ${yamlQuote(approvedBy)}`,
+    `  tags: ${yamlQuote(cleanTags.join(','))}`,
+    '---',
+  ]
+  const markdown = body === '' ? `${frontmatterLines.join('\n')}\n` : `${frontmatterLines.join('\n')}\n\n${body}\n`
+  return { markdown, digest }
+}
+
+/**
+ * Read and parse a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file from disk.
+ * @param filePath - absolute path to `SKILL.md`.
+ * @returns parsed frontmatter fields and full unclipped body, or `undefined` if absent or unreadable.
+ */
+export function parseCanonicalSkillFile(filePath: string): CanonicalSkillDiskRecord | undefined {
+  if (filePath === '' || !existsSync(filePath)) return undefined
+  let raw: string
+  try {
+    raw = readFileSync(filePath, 'utf8')
+  } catch (_error: unknown) {
+    // Missing or inaccessible disk file falls back cleanly to the caller.
+    return undefined
+  }
+  const trimmedStart = raw.replace(/^\uFEFF/, '')
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/u.exec(trimmedStart)
+  if (match === null) {
+    return { body: trimmedStart.trim(), filePath }
+  }
+  const yamlBlock = match[1] ?? ''
+  const rawBody = match[2] ?? ''
+  const body = rawBody.replace(/^\r?\n/, '').replace(/\r?\n$/, '')
+  const fields: Record<string, string> = {}
+  const metadata: Record<string, string> = {}
+  const listTags: string[] = []
+  let section: 'root' | 'metadata' | 'tags' = 'root'
+  for (const rawLine of yamlBlock.split(/\r?\n/)) {
+    const trimmed = rawLine.trim()
+    if (trimmed === '' || trimmed.startsWith('#')) continue
+    if (/^metadata\s*:\s*$/i.test(trimmed)) {
+      section = 'metadata'
+      continue
+    }
+    if (/^tags\s*:\s*$/i.test(trimmed)) {
+      section = 'tags'
+      continue
+    }
+    if (section === 'metadata' && /^\s{2,}/.test(rawLine)) {
+      const kv = /^\s+([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(rawLine)
+      if (kv !== null) {
+        const key = kv[1] as string
+        const val = unquoteYamlScalar(kv[2] ?? '')
+        if (val !== '') metadata[key] = val
+      }
+      continue
+    }
+    if (section === 'tags' && /^\s*-\s+/.test(rawLine)) {
+      const item = unquoteYamlScalar(rawLine.replace(/^\s*-\s+/, ''))
+      if (item !== '') listTags.push(item)
+      continue
+    }
+    section = 'root'
+    const kv = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(rawLine)
+    if (kv !== null) {
+      const key = kv[1] as string
+      const val = unquoteYamlScalar(kv[2] ?? '')
+      if (val !== '') fields[key] = val
+    }
+  }
+  const category = normalizeExtensionCategory(fields['category'] ?? metadata['category'])
+  const tags = listTags.length > 0
+    ? listTags
+    : parseTagList(fields['tags']) ?? parseTagList(metadata['tags'])
+  const enabled = parseOptionalBool(fields['enabled'])
+  const source = metadata['source'] ?? fields['source']
+  const version = metadata['version'] ?? fields['version']
+  const digest = metadata['digest'] ?? fields['digest']
+  return {
+    ...(fields['name'] === undefined ? {} : { name: fields['name'] }),
+    ...(fields['description'] === undefined ? {} : { description: fields['description'] }),
+    ...(enabled === undefined ? {} : { enabled }),
+    ...(category === undefined ? {} : { category }),
+    ...(tags === undefined ? {} : { tags }),
+    ...(source === undefined ? {} : { source }),
+    ...(version === undefined ? {} : { version }),
+    ...(digest === undefined ? {} : { digest }),
+    body,
+    filePath,
+  }
+}
+
+/**
+ * Write a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file to disk.
+ * @param input - canonical skill attributes and body.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns written path, digest, and rendered Markdown.
+ */
+export async function writeCanonicalSkillFile(
+  input: CanonicalSkillFormatInput,
+  orsusHome?: string,
+): Promise<{ readonly path: string; readonly digest: string; readonly markdown: string }> {
+  const { markdown, digest } = formatCanonicalSkillMarkdown(input)
+  const dir = canonicalSkillDir(input.slug, orsusHome)
+  const path = join(dir, 'SKILL.md')
+  await mkdir(dir, { recursive: true })
+  await writeFile(path, markdown, 'utf8')
+  return { path, digest, markdown }
+}
+
+/**
+ * Remove `$ORSUS_HOME/skills/<slug>/` from disk if it exists.
+ * @param skillSlug - skill directory slug to remove.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns resolves after the directory is deleted.
+ */
+export async function removeCanonicalSkillDir(skillSlug: string, orsusHome?: string): Promise<void> {
+  await rm(canonicalSkillDir(skillSlug, orsusHome), { recursive: true, force: true })
+}
+
+function emitSkillFilesystemReload(ctx: PeopleEnv['ctx'], changedPath?: string): void {
+  ;(ctx as { emit(name: string, ...args: unknown[]): void }).emit('skill-filesystem/reload', changedPath)
 }
 
 const bilingualField: SemanticField<[string, string]> = {
@@ -98,23 +467,39 @@ export const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0
 
 const bi = (value: string | readonly [string, string]): [string, string] => typeof value === 'string' ? [value, value] : [value[0], value[1]]
 
-function readFullSkillBodyFromDisk(filePath: string | undefined): string | undefined {
-  if (filePath === undefined || filePath === '') return undefined
-  try {
-    const raw = readFileSync(filePath, 'utf8')
-    if (!raw.startsWith('---')) return raw.trim()
-    const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/u.exec(raw)
-    return match === null ? raw.trim() : (match[1] ?? '').trim()
-  } catch (_err: unknown) {
-    // Disk file may have been removed or is unreadable; fall back to stored KV body.
-    return undefined
-  }
+function isBuiltinOverride(id: string, row: SkillRecord): boolean {
+  return row.scope === 'plugin' && row.by === 'system' && !existsSync(canonicalSkillPath(id))
 }
 
-function resolveFullBody(row: SkillRecord, meta: SkillRuntimeMeta | undefined): string {
+function readDiskRecordForSkill(id: string, filePath?: string): CanonicalSkillDiskRecord | undefined {
+  if (filePath !== undefined && filePath !== '') {
+    const explicit = parseCanonicalSkillFile(filePath)
+    if (explicit !== undefined) return explicit
+  }
+  return parseCanonicalSkillFile(canonicalSkillPath(id))
+}
+
+function resolveFullBody(id: string, row: SkillRecord, meta: SkillRuntimeMeta | undefined): string {
+  const disk = readDiskRecordForSkill(id, meta?.filePath)
+  if (disk !== undefined) return disk.body
   if (meta?.fullBody !== undefined) return meta.fullBody
-  const disk = readFullSkillBodyFromDisk(meta?.filePath)
-  return disk ?? row.body
+  return row.body
+}
+
+function resolveMetaWithDisk(id: string, meta: SkillRuntimeMeta | undefined): SkillRuntimeMeta | undefined {
+  const disk = readDiskRecordForSkill(id, meta?.filePath)
+  if (disk === undefined) return meta
+  return {
+    ...meta,
+    ...(disk.category === undefined ? {} : { category: disk.category }),
+    ...(disk.tags === undefined ? {} : { tags: disk.tags }),
+    ...(disk.digest === undefined ? {} : { digest: disk.digest }),
+    ...(disk.source === undefined ? {} : { source: disk.source }),
+    ...(disk.version === undefined ? {} : { version: disk.version }),
+    ...(disk.enabled === undefined ? {} : { enabled: disk.enabled }),
+    fullBody: disk.body,
+    filePath: disk.filePath,
+  }
 }
 
 function entityOf(
@@ -122,9 +507,10 @@ function entityOf(
   spaceId: string,
   id: string,
   row: SkillRecord,
-  meta?: SkillRuntimeMeta,
+  hint?: SkillRuntimeMeta,
 ): WorkspaceEntity {
-  const fullBody = resolveFullBody(row, meta)
+  const meta = resolveMetaWithDisk(id, hint)
+  const fullBody = resolveFullBody(id, row, meta)
   const category = meta?.category ?? classifyExtensionCategory({
     id,
     name: `${row.name[0]} ${row.name[1]}`,
@@ -257,18 +643,20 @@ export async function syncSkillToResidentCharter(
 }
 
 /**
- * Create the shared skill registry synchronizer and metadata cache for `workspace-people`.
+ * Create the shared skill registry synchronizer backed by canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` files.
  * @param env - Host services and storage domain.
  * @returns registrar handle used by both `skills.ts` and `extension-normalizer.ts`.
  */
 export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   const { ctx, domain } = env
   const live = new Map<string, () => void>()
-  const metaMap = new Map<string, SkillRuntimeMeta>()
-  const getMeta = (spaceId: string, id: string): SkillRuntimeMeta | undefined => metaMap.get(scopedKey(spaceId, id))
+  // Holds trashed/override hints only when no disk file exists; active skills always read canonically from disk.
+  const transientHints = new Map<string, SkillRuntimeMeta>()
+  const getMeta = (spaceId: string, id: string): SkillRuntimeMeta | undefined =>
+    resolveMetaWithDisk(id, transientHints.get(scopedKey(spaceId, id)))
   const setMeta = (spaceId: string, id: string, meta: SkillRuntimeMeta): void => {
     const key = scopedKey(spaceId, id)
-    metaMap.set(key, { ...metaMap.get(key), ...meta })
+    transientHints.set(key, { ...transientHints.get(key), ...meta })
   }
   const sync = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
@@ -277,8 +665,9 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     const row = scopedTable(domain.table('skill'), spaceId).get(id)
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
-    const meta = metaMap.get(physicalKey)
-    const fullBody = resolveFullBody(row, meta)
+    if (isBuiltinOverride(id, row)) return
+    const meta = getMeta(spaceId, id)
+    const fullBody = resolveFullBody(id, row, meta)
     const skillName = slug(row.name[1])
     const metadata: Record<string, string> = {
       ...(meta?.category === undefined ? {} : { category: meta.category }),
@@ -299,23 +688,25 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     sync,
     setMeta,
     getMeta,
-    entityOf: (spaceId, id, row) => entityOf(domain, spaceId, id, row, getMeta(spaceId, id)),
+    entityOf: (spaceId, id, row) => entityOf(domain, spaceId, id, row, transientHints.get(scopedKey(spaceId, id))),
     dispose: () => {
       for (const dispose of live.values()) dispose()
       live.clear()
+      transientHints.clear()
     },
   }
 }
 
 /** The skill fields an update changes, as they stand now, so the inverse can write them back. */
 function priorOf(
+  id: string,
   row: SkillRecord,
   meta: SkillRuntimeMeta | undefined,
   keys: readonly string[],
 ): Record<string, string | boolean | [string, string] | readonly string[]> {
   const held: Record<string, string | boolean | [string, string] | readonly string[]> = {
     desc: row.desc,
-    body: resolveFullBody(row, meta),
+    body: resolveFullBody(id, row, meta),
     scope: row.scope,
     from: row.from ?? '',
     on: row.on,
@@ -362,7 +753,36 @@ function summarizeSkill(entity: WorkspaceEntity): EntitySummary {
   }
 }
 
-function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): Array<() => void> {
+function recordFromBuiltinEntity(spaceId: string, entity: WorkspaceEntity): SkillRecord {
+  const rawName = entity['name']
+  const name: [string, string] = Array.isArray(rawName) && typeof rawName[0] === 'string' && typeof rawName[1] === 'string'
+    ? [rawName[0].slice(0, 200), rawName[1].slice(0, 200)]
+    : [String(entity.id).slice(0, 200), String(entity.id).slice(0, 200)]
+  const rawDesc = entity['desc']
+  const desc: [string, string] = Array.isArray(rawDesc) && typeof rawDesc[0] === 'string' && typeof rawDesc[1] === 'string'
+    ? [rawDesc[0].slice(0, 200), rawDesc[1].slice(0, 200)]
+    : ['', '']
+  const rawBody = typeof entity['body'] === 'string' ? entity['body'] : ''
+  const rawFrom = typeof entity['from'] === 'string' && entity['from'].trim() !== '' ? entity['from'].slice(0, 200) : undefined
+  return {
+    spaceId,
+    name,
+    desc,
+    body: rawBody.slice(0, KV_SKILL_BODY_MAX),
+    scope: 'plugin',
+    ...(rawFrom === undefined ? {} : { from: rawFrom }),
+    on: entity['on'] !== false,
+    agents: [],
+    updatedAt: typeof entity['updatedAt'] === 'number' ? entity['updatedAt'] : 0,
+    by: 'system',
+  }
+}
+
+function registerSkillActions(
+  env: PeopleEnv,
+  registrar: SkillRegistrarHandle,
+  catalog?: SkillCatalog,
+): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
   const sk = workspace.schemaKit
@@ -390,30 +810,90 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
   })
   const refInput = sk.object({ id: skillIdField })
   const target = (id: string, label: string) => ({ kind: SKILL_KIND, id: EntityId(id), label })
+
   const write = async (
     id: string,
     row: SkillRecord,
     metaPatch?: SkillRuntimeMeta,
     extraPatches: readonly EntityPatch[] = [],
+    options: { readonly builtinOverride?: boolean } = {},
   ) => {
-    const fullBody = metaPatch?.fullBody ?? (row.body.length > KV_SKILL_BODY_MAX ? row.body : undefined)
+    const priorMeta = registrar.getMeta(row.spaceId, id)
+    const fullBody = metaPatch?.fullBody ?? (row.body.length > KV_SKILL_BODY_MAX ? row.body : undefined) ?? priorMeta?.fullBody ?? row.body
     const storedRow: SkillRecord = row.body.length > KV_SKILL_BODY_MAX
       ? { ...row, body: row.body.slice(0, KV_SKILL_BODY_MAX) }
       : row
-    if (metaPatch !== undefined || fullBody !== undefined) {
+    const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
+    const skillNameSlug = slug(storedRow.name[1])
+    const overrideKey = options.builtinOverride === true ? id : skillNameSlug
+
+    if (options.builtinOverride === true) {
+      await writeDisabledSkillOverride(overrideKey, !active)
+      emitSkillFilesystemReload(ctx, disabledOverridesPath())
+    } else if (storedRow.trashed === true) {
       registrar.setMeta(row.spaceId, id, {
+        ...priorMeta,
         ...metaPatch,
-        ...(fullBody === undefined ? {} : { fullBody }),
+        fullBody,
+        enabled: false,
       })
+      await removeCanonicalSkillDir(id)
+      await writeDisabledSkillOverride(id, false)
+      if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, false)
+      emitSkillFilesystemReload(ctx, canonicalSkillDir(id))
+      emitSkillFilesystemReload(ctx, disabledOverridesPath())
     } else {
-      const priorMeta = registrar.getMeta(row.spaceId, id)
-      if (priorMeta?.fullBody !== undefined && storedRow.body.length <= KV_SKILL_BODY_MAX) {
-        registrar.setMeta(row.spaceId, id, { fullBody: storedRow.body })
-      }
+      const category = metaPatch?.category ?? priorMeta?.category ?? classifyExtensionCategory({
+        id,
+        name: `${storedRow.name[0]} ${storedRow.name[1]}`,
+        desc: `${storedRow.desc[0]} ${storedRow.desc[1]}`,
+        target: storedRow.from,
+        keywords: [storedRow.scope, ...(metaPatch?.tags ?? priorMeta?.tags ?? [])],
+      })
+      const tags = (metaPatch?.tags !== undefined && metaPatch.tags.length > 0)
+        ? [...metaPatch.tags]
+        : (priorMeta?.tags !== undefined && priorMeta.tags.length > 0)
+          ? [...priorMeta.tags]
+          : deriveExtensionTags({
+            id,
+            name: storedRow.name[1],
+            category,
+            scope: storedRow.scope,
+            from: storedRow.from,
+            keywords: ['skill'],
+          })
+      const frontmatterDesc = storedRow.desc[1].trim() || storedRow.desc[0].trim() || storedRow.name[1].trim() || id
+      const written = await writeCanonicalSkillFile({
+        slug: id,
+        description: frontmatterDesc,
+        body: fullBody,
+        enabled: active,
+        category,
+        tags,
+        source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
+        version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
+        approvedBy: storedRow.by,
+      })
+      await writeDisabledSkillOverride(id, !active)
+      if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, !active)
+      registrar.setMeta(row.spaceId, id, {
+        category,
+        tags,
+        fullBody,
+        digest: written.digest,
+        source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
+        version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
+        filePath: written.path,
+        enabled: active,
+      })
+      emitSkillFilesystemReload(ctx, written.path)
+      emitSkillFilesystemReload(ctx, disabledOverridesPath())
     }
+
     await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), storedRow.spaceId).put(id, storedRow) })
     await bump(domain, storedRow.spaceId, SKILL_KIND, id)
     registrar.sync(storedRow.spaceId, id)
+    if (catalog !== undefined) await catalog.refresh()
     return {
       value: id,
       patches: [putPatch(SKILL_KIND, registrar.entityOf(storedRow.spaceId, id, storedRow)), ...extraPatches],
@@ -442,15 +922,11 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
         const minted = { id: slug(label[1]) }
         for (let n = 2; skillsTable.get(minted.id) !== undefined; n++) minted.id = `${slug(label[1])}-${n}`
         const fullBody = input.body ?? ''
-        const metaPatch: SkillRuntimeMeta | undefined = (
-          input.category !== undefined || input.tags !== undefined || fullBody.length > KV_SKILL_BODY_MAX
-        )
-          ? {
-            ...(input.category === undefined ? {} : { category: input.category }),
-            ...(input.tags === undefined ? {} : { tags: [...input.tags] }),
-            ...(fullBody.length > KV_SKILL_BODY_MAX ? { fullBody } : {}),
-          }
-          : undefined
+        const metaPatch: SkillRuntimeMeta = {
+          ...(input.category === undefined ? {} : { category: input.category }),
+          ...(input.tags === undefined ? {} : { tags: [...input.tags] }),
+          fullBody,
+        }
         const initialAgents = [...new Set(input.agents ?? [])]
         return {
           get target() { return target(minted.id, label[1]) },
@@ -480,16 +956,23 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
     }),
     workspace.registerAction('updateSkill', {
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
-      summary: 'Update a workspace skill description, body, scope, category, or state.',
+      summary: 'Update a workspace skill description, body, scope, category, or toggle any skill on or off.',
       input: updateInput,
       plan({ id, patch }, actor) {
-        const before = need(domain, actor, id)
+        const existing = rowOf(domain, actor, id)
+        const builtinEntity = existing === undefined ? catalog?.rows().find(item => item.id === id) : undefined
+        if (existing === undefined && builtinEntity === undefined) {
+          throw invalid('skill.not-found', { id })
+        }
+        const before = existing ?? recordFromBuiltinEntity(actor.spaceId, builtinEntity as WorkspaceEntity)
+        const builtinOverride = existing === undefined || isBuiltinOverride(id, before)
         const beforeMeta = registrar.getMeta(actor.spaceId, id)
         const { from, category, tags, ...rest } = patch
         const next: Partial<SkillRecord> = { ...rest }
         const clearsFrom = from === ''
         if (from !== undefined && !clearsFrom) next.from = from
         const keys = Object.keys(patch).filter(key => patch[key as keyof typeof patch] !== undefined)
+        const priorInput = priorOf(id, before, beforeMeta, keys)
         const metaPatch: SkillRuntimeMeta | undefined = (
           category !== undefined || tags !== undefined || patch.body !== undefined
         )
@@ -505,9 +988,10 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
           apply: () => {
             const row = { ...before, ...next }
             if (clearsFrom) delete row.from
-            return write(id, { ...row, updatedAt: Date.now(), by: actor.id }, metaPatch)
+            const nextBy = builtinOverride ? 'system' : actor.id
+            return write(id, { ...row, updatedAt: Date.now(), by: nextBy }, metaPatch, [], { builtinOverride })
           },
-          inverse: () => ({ action: 'updateSkill', input: { id, ...priorOf(before, beforeMeta, keys) } }),
+          inverse: () => ({ action: 'updateSkill', input: { id, ...priorInput } }),
         }
       },
     }),
@@ -542,7 +1026,7 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
     }),
     workspace.registerAction('deleteSkill', {
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
-      summary: 'Move a workspace skill to trash.',
+      summary: 'Remove a workspace skill from disk and move its record to trash.',
       input: refInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
@@ -556,7 +1040,7 @@ function registerSkillActions(env: PeopleEnv, registrar: SkillRegistrarHandle): 
     }),
     workspace.registerAction('restoreSkill', {
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
-      summary: 'Restore a trashed workspace skill.',
+      summary: 'Restore a trashed workspace skill back to canonical disk storage and the skill registry.',
       input: refInput,
       plan(input, actor) {
         const before = need(domain, actor, input.id)
@@ -710,8 +1194,8 @@ export function registerSkills(
         return catalog?.rows().find(item => item.id === id)
       },
     }),
-    ...registerSkillActions(env, registrar),
-    registrar.dispose,
+    ...registerSkillActions(env, registrar, catalog),
+    () => { registrar.dispose() },
   ]
   return () => { for (const dispose of disposers) dispose() }
 }

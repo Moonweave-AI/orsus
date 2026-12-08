@@ -75,7 +75,9 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   ],
   // `instanceof` checks need memory's own MemoryError class and shared peer semantics.
   '@moonweaveai/orsus-experimental-memory': [
-    'FactId', 'MemoryError', 'ResidentId', 'conflictingGroups', 'defaultScopeForResident', 'describeConflict',
+    'FactId', 'MemoryError', 'ResidentId', 'compileLayeredMemory', 'conflictingGroups',
+    'defaultScopeForResident', 'describeConflict', 'detectMemoryCommunities',
+    'estimateTokens', 'resolveCanonicalMemoryScopes',
   ],
   '@moonweaveai/orsus-experimental-objectives': [
     'CheckInId', 'KeyResultBound', 'KeyResultId', 'LinkedProjectId', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE',

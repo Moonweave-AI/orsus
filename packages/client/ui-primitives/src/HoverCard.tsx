@@ -167,7 +167,9 @@ export function HoverCard({
       const h = cardRef.current?.offsetHeight ?? 0
       if (variant === 'preview') {
         const bounds = widthAnchorRef?.current?.getBoundingClientRect() ?? r
-        const width = Math.max(0, Math.min(bounds.width - PREVIEW_INSET * 2, window.innerWidth - VIEWPORT_MARGIN * 2))
+        const preferredWidth = Math.min(bounds.width - VIEWPORT_MARGIN * 2, Math.max(300, bounds.width - PREVIEW_INSET * 2))
+        const width = Math.max(0, Math.min(preferredWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+        const horizontalInset = Math.max(VIEWPORT_MARGIN, (bounds.width - width) / 2)
         const topMargin = overlayTopMargin(VIEWPORT_MARGIN)
         const belowTop = Math.max(topMargin, r.bottom + ANCHOR_GAP)
         const above = Math.max(0, r.top - ANCHOR_GAP - topMargin)
@@ -175,7 +177,7 @@ export function HoverCard({
         const onTop = above >= Math.min(PREVIEW_MAX_HEIGHT, below)
         const maxHeight = Math.min(PREVIEW_MAX_HEIGHT, onTop ? above : below)
         setPos({
-          left: Math.max(VIEWPORT_MARGIN, Math.min(bounds.left + PREVIEW_INSET, window.innerWidth - width - VIEWPORT_MARGIN)),
+          left: Math.max(VIEWPORT_MARGIN, Math.min(bounds.left + horizontalInset, window.innerWidth - width - VIEWPORT_MARGIN)),
           top: onTop ? Math.max(topMargin, r.top - Math.min(h, maxHeight) - ANCHOR_GAP) : belowTop,
           width, maxHeight,
         })

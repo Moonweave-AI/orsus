@@ -183,7 +183,11 @@ describe('P1-01: EntityRichText, streaming MarkdownText, and InlineText', () => 
     fireEvent.click(screen.getByText(/Track/))
     expect(document.querySelector('[data-rich-display]')).toBeNull()
     const editable = screen.getByRole('textbox', { name: 'Summary' })
-    expect(editable.textContent).toBe('Track [Spec](orsus://doc/D-11) here')
+    // Atomic chip-preserving editor keeps entity chip rendered while preserving canonical markdown raw attribute.
+    expect(editable.querySelector('[data-inline-raw="[Spec](orsus://doc/D-11)"]')).not.toBeNull()
+    expect(editable.textContent).not.toContain('orsus://doc/D-11')
+    fireEvent.blur(editable)
+    expect(onCommit).toHaveBeenCalledWith('Track [Spec](orsus://doc/D-11) here')
   })
 })
 
@@ -345,6 +349,10 @@ describe('P1-24: BlockEditor orsus:// chips, keyboard/mouse trigger menu, and sc
     fireEvent.mouseMove(opts[3]!, { clientX: 48, clientY: 96 })
     fireEvent.mouseMove(opts[3]!, { clientX: 52, clientY: 100 })
     expect(opts[3]?.getAttribute('data-active')).toBe('true')
+
+    // Outer scroll repositions the open slash popover instead of dismissing it.
+    fireEvent.scroll(window)
+    expect(screen.getByRole('listbox')).toBeTruthy()
 
     // Programmatic container scrollTop keeps the active row inside the scrollable popup.
     Object.defineProperty(listbox, 'clientHeight', { configurable: true, value: 80 })

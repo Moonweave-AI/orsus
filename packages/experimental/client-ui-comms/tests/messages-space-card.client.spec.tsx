@@ -95,8 +95,8 @@ describe('Polymorphic entity cards and chips in ThreadBody', () => {
     expect(linkedChip.textContent).toBe('Launch review session')
     fireEvent.click(linkedChip)
 
-    // Expand message steps and verify run.sessionId renders as EntityChip rather than raw ID.
-    fireEvent.click(screen.getByRole('button', { name: 'Steps (1)' }))
+    // Expand execution trace bar on Agent reply and verify run.sessionId renders as EntityChip rather than raw ID.
+    fireEvent.click(screen.getByRole('button', { name: en['trace.toggleAria'] }))
     expect(container.textContent).not.toContain('ses-run-4455')
     const runChip = screen.getByTestId('entity-chip-session-ses-run-4455')
     fireEvent.click(runChip)

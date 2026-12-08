@@ -13,7 +13,15 @@ import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/orsus-
 import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/orsus-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/orsus-cua/api'
-import { renderResult } from '@moonweaveai/orsus-cua'
+import {
+  renderResult,
+  ensureCuaRouter,
+  type ActionTier,
+  type L1AccessibilityAdapter,
+  type L2VisualAdapter,
+  type RouterActionKind,
+  type RouterActionRequest,
+} from '@moonweaveai/orsus-cua'
 import { NativeError } from '@moonweaveai/orsus-cua/native-client'
 import { leasedWorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
@@ -113,6 +121,8 @@ function environmentDisplayOf(ctx: Context): OwnedDisplay {
 
 function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmentPluginOptions): void {
   const clock = options.clock ?? systemClock
+  const router = ensureCuaRouter(ctx)
+  const routedActionMethods = new Set<RouterActionKind>(['click', 'setValue', 'hover', 'scroll', 'pressKey', 'typeText'])
   const warn = (message: string, error: unknown): void => { ctx.logger.warn(message, { error }) }
   const browserLookup: SupervisedBrowserAccess = {
     get: (environmentId, owner) => ctx.environments.getSupervisedBrowser(environmentId, owner),
@@ -194,16 +204,103 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       })
       try {
         return await resources.run(agent, execution.signal, async (session, signal) => {
-          const result = await session.operate(request, signal)
-          const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
           const params = request.params as Record<string, unknown>
+          const appHandle = typeof params.appHandle === 'string' ? params.appHandle : undefined
+          const targetInfo = appHandle === undefined ? {} : session.lookupActivityTarget(appHandle, params)
+          const matchedNode = targetInfo.node
+          let result: JsonValue
+          let winningTier: ActionTier = typeof params.elementIndex === 'number' || typeof params.targetId === 'string' ? 'L1' : 'L2'
+
+          if (routedActionMethods.has(request.method as RouterActionKind)) {
+            const actionKind = request.method as RouterActionKind
+            let capturedResult: JsonValue | undefined
+            let capturedError: Error | undefined
+            let dispatched = false
+            const invoke = async (): Promise<void> => {
+              dispatched = true
+              try {
+                capturedResult = await session.operate(request, signal)
+              } catch (error) {
+                const err = error instanceof Error
+                  ? error
+                  : new Error(typeof error === 'string' ? error : 'Container CUA action failed', { cause: error })
+                capturedError = err
+                throw err
+              }
+            }
+            const cachedNodes = appHandle === undefined ? [] : session.latestCompressedNodes(appHandle)
+            const fallbackCoords: readonly [number, number] | undefined =
+              typeof params.x === 'number' && typeof params.y === 'number'
+                ? [params.x, params.y]
+                : matchedNode?.bounds !== undefined
+                  ? [
+                    Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2),
+                    Math.round(matchedNode.bounds.y + matchedNode.bounds.height / 2),
+                  ]
+                  : undefined
+            const l1Adapter: L1AccessibilityAdapter | undefined =
+              typeof params.elementIndex === 'number' || typeof params.targetId === 'string' || actionKind === 'pressKey' || actionKind === 'typeText'
+                ? {
+                  getTree: () => Promise.resolve(cachedNodes),
+                  clickNode: async () => { await invoke() },
+                  setValue: async () => { await invoke() },
+                  hoverNode: async () => { await invoke() },
+                  pressKey: async () => { await invoke() },
+                  typeText: async () => { await invoke() },
+                }
+                : undefined
+            const l2Adapter: L2VisualAdapter = {
+              groundAndExecute: async () => {
+                if (dispatched && capturedError !== undefined) {
+                  return { handled: false, reason: capturedError.message }
+                }
+                await invoke()
+                return { handled: true, coords: fallbackCoords ?? [0, 0] }
+              },
+            }
+            const routerRequest: RouterActionRequest = {
+              kind: actionKind,
+              intent: `${actionKind} ${matchedNode?.name || matchedNode?.shortId || appHandle || 'container-target'}`,
+              ...(matchedNode === undefined ? {} : {
+                shortId: matchedNode.shortId,
+                semanticAnchor: { role: matchedNode.role, name: matchedNode.name, semanticPath: matchedNode.semanticPath },
+              }),
+              ...(typeof params.value === 'string' ? { value: params.value } : {}),
+              ...(typeof params.text === 'string' ? { value: params.text } : {}),
+              ...(typeof params.key === 'string' ? { key: params.key } : {}),
+              ...(typeof params.deltaLinesX === 'number' ? { deltaX: params.deltaLinesX } : {}),
+              ...(typeof params.deltaLinesY === 'number' ? { deltaY: params.deltaLinesY } : {}),
+              ...(fallbackCoords === undefined ? {} : { fallbackCoords }),
+              minTier: l1Adapter === undefined && typeof params.x === 'number' ? 'L2' : 'L0',
+              verify: false,
+            }
+            const routed = await router.executeWithAdapters(routerRequest, { l1Adapter, l2Adapter }, signal)
+            if (capturedError !== undefined) throw capturedError
+            if (!routed.ok) {
+              throw new NativeError('ACTION_FAILED', routed.error ?? `Container CUA action ${request.method} failed`)
+            }
+            winningTier = routed.tier
+            result = capturedResult ?? { dispatched: true, verified: routed.verified }
+          } else {
+            result = await session.operate(request, signal)
+          }
+
+          const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+          const cursorX = typeof params.x === 'number'
+            ? params.x
+            : targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.x + targetInfo.bounds.width / 2) : undefined
+          const cursorY = typeof params.y === 'number'
+            ? params.y
+            : targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.y + targetInfo.bounds.height / 2) : undefined
           const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
           activityEmitter.emit('cua/activity', {
             sessionId: agent.id,
             agentName: maybeOptions?.name ?? 'Orsus',
             method: request.method,
-            ...(typeof params.x === 'number' ? { x: params.x } : {}),
-            ...(typeof params.y === 'number' ? { y: params.y } : {}),
+            ...(cursorX === undefined ? {} : { x: cursorX }),
+            ...(cursorY === undefined ? {} : { y: cursorY }),
+            ...(targetInfo.bounds === undefined ? {} : { targetBounds: targetInfo.bounds }),
+            tier: winningTier,
             viewportWidth: config.width,
             viewportHeight: config.height,
             at: Date.now(),

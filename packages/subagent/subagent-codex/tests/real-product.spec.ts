@@ -26,7 +26,7 @@ import type {
 } from '@moonweaveai/orsus-subprocess'
 import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import * as codex from '../src/index.ts'
-import type { CodexPermissionMode } from '../src/run.ts'
+import { codexAppServerArgv, type CodexPermissionMode } from '../src/run.ts'
 import {
   startResponsesFixture,
   type ResponsesBehavior,
@@ -256,12 +256,9 @@ describe('real @openai/codex 0.153.4 product', () => {
     })
     await run.dispose()
 
-    expect(harness.spawnSpecs[0]?.argv).toEqual([
-      process.execPath,
-      codexEntry,
-      'app-server',
-      '--stdio',
-    ])
+    expect(harness.spawnSpecs[0]?.argv).toEqual(
+      codexAppServerArgv({ ...process.env, ...harness.env }),
+    )
 
     expect(fixture.requests).toHaveLength(1)
     const recorded = fixture.requests[0]!

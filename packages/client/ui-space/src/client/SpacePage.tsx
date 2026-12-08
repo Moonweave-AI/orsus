@@ -285,7 +285,6 @@ export function SpacePage({
     name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName ?? item.principalId,
   })) ?? []
   const snapshotPages = snapshot?.pages ?? []
-  const snapshotMeta = snapshot?.pageMeta ?? []
   const snapshotAgents = snapshot?.agents ?? []
   const parentablePageIds = snapshot?.creatableParentPageIds ?? []
   const activeMounts = snapshot?.mounts.filter(mount => mount.status === 'active') ?? []
@@ -862,8 +861,8 @@ export function SpacePage({
                       }}
                     />
                   ) : null}
-                  {screen.body?.kind === 'text' ? (
-                    screen.body.mediaType === 'text/markdown' && (page.bodyKind === 'file' || page.bodyKind === 'mount-file') ? (
+                  {screen.body?.kind === 'text' || (screen.body === null && page.kind === 'organization' && !isDatabase) ? (
+                    screen.body?.kind === 'text' && screen.body.mediaType === 'text/markdown' && (page.bodyKind === 'file' || page.bodyKind === 'mount-file') ? (
                       <MarkdownFile reference={pageSourceReference} loadContentReferences={loadContentReferences} onOpenReference={openContentReference} key={`markdown-file:${page.id}`} pageId={page.id} revisionId={page.headRevisionId} title={page.title}
                         onRewrite={(selection) => { store.requestRevision(page.id, { ...selection, unit: 'char' }) }}
                         text={screen.body.text} draft={screen.documentDrafts[page.id]} t={t} locked={page.locked}
@@ -873,7 +872,7 @@ export function SpacePage({
                         onSelect={(text) => {
                           void beginComment(text, 'char')
                         }} />
-                    ) : (isCode(screen.body.mediaType) || (
+                    ) : screen.body?.kind === 'text' && (isCode(screen.body.mediaType) || (
                       (page.bodyKind === 'file' || page.bodyKind === 'mount-file') &&
                       screen.body.mediaType !== 'text/csv' && screen.body.mediaType !== 'text/html'
                     )) ? (
@@ -881,7 +880,7 @@ export function SpacePage({
                           key={`source-editor:${page.id}`}
                           onRun={sourceRunner(page, screen.body.text)}
                         />
-                      ) : screen.body.mediaType === 'text/csv' ? (
+                      ) : screen.body?.kind === 'text' && screen.body.mediaType === 'text/csv' ? (
                         <CsvTable
                           key={`csv-table:${page.id}`}
                           text={screen.documentDrafts[page.id]?.text ?? screen.body.text}
@@ -896,7 +895,7 @@ export function SpacePage({
                           }}
                           onCommit={(text, base) => store.saveDocument(page.id, text, [], base)}
                         />
-                      ) : screen.body.mediaType === 'text/html' ? (
+                      ) : screen.body?.kind === 'text' && screen.body.mediaType === 'text/html' ? (
                         <>
                           <Button
                             size="sm"
@@ -922,7 +921,7 @@ export function SpacePage({
                           reference={pageSourceReference}
                           pageId={page.id}
                           revisionId={revision?.id ?? page.headRevisionId}
-                          text={screen.body.text}
+                          text={screen.body?.kind === 'text' ? screen.body.text : ''}
                           blocks={revision?.blocks ?? []}
                           draft={screen.documentDrafts[page.id]}
                           resources={screen.resources}
@@ -989,16 +988,6 @@ export function SpacePage({
                           )}
                         />
                       )
-                  ) : null}
-                  {page.organizationRole === 'wiki' ? (
-                    <WikiPages
-                      page={page}
-                      pages={snapshotPages}
-                      actorId={screen.actorId}
-                      meta={snapshotMeta}
-                      t={t}
-                      onOpen={openPage}
-                    />
                   ) : null}
                 </div>
               )}
@@ -2907,63 +2896,6 @@ function TriggerForm({
         </Button>
       </div>
     </section>
-  )
-}
-
-function WikiPages({
-  page,
-  pages,
-  actorId,
-  meta,
-  t,
-  onOpen,
-}: {
-  readonly page: PageRecord & { id: string }
-  readonly pages: readonly (PageRecord & { id: string })[]
-  readonly actorId: string | null
-  readonly meta: readonly { pageId: string; verified: boolean }[]
-  readonly t: SpaceTranslate
-  readonly onOpen: (id: string) => void
-}) {
-  const children = pages.filter(item => item.parentId === page.id && item.lifecycle === 'active')
-  const verified = meta.find(item => item.pageId === page.id)?.verified === true
-  return (
-    <div className={css.pageList}>
-      <p>{verified ? t('wiki.verified') : t('wiki.mine')}</p>
-      <h2>{t('wiki.home')}</h2>
-      <button
-        type="button"
-        className={css.pageButton}
-        aria-label={`${t('wiki.home')} ${page.id.slice(0, 8)}`}
-        onClick={() => {
-          onOpen(page.id)
-        }}
-      >
-        <IconDeliverDocRegular size={16} />{page.title}
-      </button>
-      <h2>{t('wiki.all')}</h2>
-      {children.map(child => (
-        <button
-          key={child.id}
-          type="button"
-          className={css.pageButton}
-          aria-label={`${t('wiki.all')} ${child.id.slice(0, 8)}`}
-          onClick={() => {
-            onOpen(child.id)
-          }}
-        >
-          <IconDeliverDocRegular size={16} />{child.title}
-        </button>
-      ))}
-      <h2>{t('wiki.mine')}</h2>
-      {children
-        .filter(child => actorId !== null && child.createdBy === actorId)
-        .map(child => (
-          <button key={child.id} className={css.pageButton} onClick={() => { onOpen(child.id) }}>
-            <IconDeliverDocRegular size={16} />{child.title}
-          </button>
-        ))}
-    </div>
   )
 }
 

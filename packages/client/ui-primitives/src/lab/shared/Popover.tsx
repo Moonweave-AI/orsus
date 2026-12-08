@@ -1,5 +1,5 @@
 /** Portal popover anchored to an element, and the Dropdown button built on it. */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../cx.ts'
 import css from '../lab.module.css'
@@ -83,6 +83,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
   }, [open, anchor, numberKeys])
   if (!open) return null
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    event.stopPropagation()
     // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     const inField = (event.target as HTMLElement | null)?.closest('input, textarea') !== null
@@ -132,7 +133,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
 /** Props the trigger render function receives from {@link Dropdown} and {@link Menu}. */
 export interface MenuTriggerProps {
   ref: RefObject<HTMLButtonElement>
-  onClick: () => void
+  onClick: (event?: ReactMouseEvent) => void
   open: boolean
   'aria-haspopup': 'menu'
   'aria-expanded': boolean
@@ -160,7 +161,7 @@ export function Dropdown({ trigger, children, align, width, label, numberKeys }:
   const close = () => { setOpen(false) }
   return (
     <>
-      {trigger({ ref: ref, onClick: () => { setOpen(o => !o) }, open, 'aria-haspopup': 'menu', 'aria-expanded': open })}
+      {trigger({ ref: ref, onClick: (event) => { event?.stopPropagation(); setOpen(o => !o) }, open, 'aria-haspopup': 'menu', 'aria-expanded': open })}
       <Popover
         anchor={ref} open={open} onClose={close} width={width ?? 220} {...(align === undefined ? {} : { align })}
         {...(label === undefined ? {} : { label })} {...(numberKeys === undefined ? {} : { numberKeys })}

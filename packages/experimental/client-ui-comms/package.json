@@ -69,6 +69,7 @@
     "@moonweaveai/orsus-client-ui-settings-general": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-entity-ref": "workspace:*",
     "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-comms": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",

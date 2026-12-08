@@ -17,7 +17,12 @@ describe('changedFields', () => {
   })
 
   it('knows every charter field', () => {
-    expect(new Set(CHARTER_FIELDS)).toEqual(new Set(Object.keys(charterDraft({ capabilities: { model: 'test/model', systemPrompt: 'Use evidence.', skills: [], mcpServers: [], plugins: [] }, environment: { mode: 'own' }, heartbeat: { checklist: ['Check the calendar'] } }))))
+    expect(new Set(CHARTER_FIELDS)).toEqual(new Set(Object.keys(charterDraft({
+      capabilities: { model: 'test/model', systemPrompt: 'Use evidence.', skills: [], mcpServers: [], plugins: [] },
+      environment: { mode: 'own' },
+      heartbeat: { checklist: ['Check the calendar'] },
+      harnessId: 'orsus',
+    }))))
   })
 })
 

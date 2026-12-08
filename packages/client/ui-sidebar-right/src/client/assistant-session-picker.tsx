@@ -14,7 +14,7 @@ const OPAQUE_TITLE_RE = new RegExp(
   + '|[0-9a-f]{32}'
   + '|(?:resident|session|ses|sess|local-owner|account)-.+'
   + '|chat:.+'
-  + '|default-workspace'
+  + '|default-workspace|default|workspace'
   + ')$',
   'iu',
 )

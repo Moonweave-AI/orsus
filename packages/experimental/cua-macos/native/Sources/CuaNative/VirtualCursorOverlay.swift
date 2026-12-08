@@ -39,7 +39,9 @@ enum VirtualCursorAction: String, Sendable, Equatable {
 /// Immutable snapshot of the synthetic cursor state, readable in both GUI and headless test modes.
 struct VirtualCursorSnapshot: Sendable, Equatable {
     var position: CGPoint
+    var agentId: String
     var agentName: String
+    var agentColor: String?
     var action: VirtualCursorAction
     var highlightRect: CGRect?
     var visible: Bool
@@ -89,6 +91,30 @@ enum VirtualCursorGeometry {
         return cursorBox.union(highlightRect.insetBy(dx: -8, dy: -8))
     }
 
+    /// Parse a `#RRGGBB` hex string into an `NSColor`, falling back to a deterministic per-agent accent color.
+    static func resolveAgentColor(_ hex: String?, agentId: String = "default") -> NSColor {
+        if let hex {
+            let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+            let digits = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+            if digits.count == 6, let rgb = UInt32(digits, radix: 16) {
+                let r = CGFloat((rgb >> 16) & 0xFF) / 255.0
+                let g = CGFloat((rgb >> 8) & 0xFF) / 255.0
+                let b = CGFloat(rgb & 0xFF) / 255.0
+                return NSColor(calibratedRed: r, green: g, blue: b, alpha: 1.0)
+            }
+        }
+        let palette: [(CGFloat, CGFloat, CGFloat)] = [
+            (0.22, 0.56, 0.98),
+            (0.55, 0.36, 0.96),
+            (0.10, 0.72, 0.54),
+            (0.95, 0.52, 0.16),
+            (0.90, 0.28, 0.48),
+        ]
+        let hash = agentId.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value }
+        let pick = palette[Int(hash) % palette.count]
+        return NSColor(calibratedRed: pick.0, green: pick.1, blue: pick.2, alpha: 1.0)
+    }
+
     /// Detect whether the current process should avoid AppKit panel creation (tests, CI, or headless sessions).
     static func isHeadlessEnvironment(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -120,7 +146,9 @@ enum VirtualCursorGeometry {
 @MainActor final class VirtualCursorView: NSView {
     var cursorLocalPoint: CGPoint = .zero
     var highlightLocalRect: CGRect?
+    var agentId: String = "default"
     var agentName: String = "Orsus"
+    var agentColorHex: String?
     var action: VirtualCursorAction = .idle
     var rippleProgress: CGFloat?
 
@@ -134,12 +162,13 @@ enum VirtualCursorGeometry {
         context.saveGState()
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
+        let accent = VirtualCursorGeometry.resolveAgentColor(agentColorHex, agentId: agentId)
 
         if let highlight = highlightLocalRect, highlight.width > 0, highlight.height > 0 {
             let path = NSBezierPath(roundedRect: highlight, xRadius: 6, yRadius: 6)
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 0.98, alpha: 0.14).setFill()
+            accent.withAlphaComponent(0.14).setFill()
             path.fill()
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 0.98, alpha: 0.85).setStroke()
+            accent.withAlphaComponent(0.85).setStroke()
             path.lineWidth = 2
             path.stroke()
         }
@@ -154,19 +183,19 @@ enum VirtualCursorGeometry {
                 height: radius * 2
             )
             let ring = NSBezierPath(ovalIn: ringRect)
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 0.98, alpha: alpha * 0.25).setFill()
+            accent.withAlphaComponent(alpha * 0.25).setFill()
             ring.fill()
-            NSColor(calibratedRed: 0.22, green: 0.56, blue: 0.98, alpha: alpha).setStroke()
+            accent.withAlphaComponent(alpha).setStroke()
             ring.lineWidth = 2.2
             ring.stroke()
         }
 
-        drawPointer(at: cursorLocalPoint)
-        drawAgentBadge(near: cursorLocalPoint)
+        drawPointer(at: cursorLocalPoint, accent: accent)
+        drawAgentBadge(near: cursorLocalPoint, accent: accent)
         context.restoreGState()
     }
 
-    private func drawPointer(at tip: CGPoint) {
+    private func drawPointer(at tip: CGPoint, accent: NSColor) {
         // AppKit coordinates have Y increasing upward, so the pointer extends down-right from `tip`.
         let pointer = NSBezierPath()
         pointer.move(to: tip)
@@ -178,7 +207,7 @@ enum VirtualCursorGeometry {
         pointer.line(to: CGPoint(x: tip.x + 14.5, y: tip.y - 12.8))
         pointer.close()
 
-        NSColor(calibratedRed: 0.14, green: 0.45, blue: 0.92, alpha: 0.96).setFill()
+        accent.withAlphaComponent(0.96).setFill()
         pointer.fill()
         NSColor.white.setStroke()
         pointer.lineWidth = 1.6
@@ -186,7 +215,7 @@ enum VirtualCursorGeometry {
         pointer.stroke()
     }
 
-    private func drawAgentBadge(near tip: CGPoint) {
+    private func drawAgentBadge(near tip: CGPoint, accent: NSColor) {
         let label = action.badgeSuffix.map { "\(agentName) · \($0)" } ?? agentName
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 11, weight: .medium),
@@ -204,7 +233,7 @@ enum VirtualCursorGeometry {
         let pill = NSBezierPath(roundedRect: pillRect, xRadius: pillHeight / 2, yRadius: pillHeight / 2)
         NSColor(calibratedRed: 0.11, green: 0.16, blue: 0.26, alpha: 0.92).setFill()
         pill.fill()
-        NSColor(calibratedRed: 0.35, green: 0.65, blue: 1.0, alpha: 0.85).setStroke()
+        accent.withAlphaComponent(0.85).setStroke()
         pill.lineWidth = 1.0
         pill.stroke()
 
@@ -235,6 +264,7 @@ enum VirtualCursorGeometry {
     private var rippleStart: Date?
 
     private(set) var snapshot: VirtualCursorSnapshot
+    private(set) var agentSnapshots: [String: VirtualCursorSnapshot] = [:]
 
     init(headless: Bool? = nil, autoHideDelay: TimeInterval = 2.5) {
         let detectedHeadless: Bool
@@ -252,7 +282,9 @@ enum VirtualCursorGeometry {
         self.autoHideDelay = autoHideDelay
         self.snapshot = VirtualCursorSnapshot(
             position: .zero,
+            agentId: "default",
             agentName: "Orsus",
+            agentColor: nil,
             action: .idle,
             highlightRect: nil,
             visible: false,
@@ -260,10 +292,10 @@ enum VirtualCursorGeometry {
         )
     }
 
-    /// Create and configure the transparent, borderless, click-through floating panel.
+    /// Create and configure the transparent, borderless, click-through screenSaver-level panel.
     static func configurePanel(_ panel: NSPanel) {
         panel.ignoresMouseEvents = true
-        panel.level = .floating
+        panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -277,19 +309,26 @@ enum VirtualCursorGeometry {
         at quartzPoint: CGPoint,
         action: VirtualCursorAction,
         agentName: String = "Orsus",
-        highlightRect: CGRect? = nil
+        highlightRect: CGRect? = nil,
+        agentId: String = "default",
+        agentColor: String? = nil
     ) {
         guard quartzPoint.x.isFinite, quartzPoint.y.isFinite else { return }
-        let previousPoint = snapshot.visible ? snapshot.position : quartzPoint
-        let nextRipple = action.triggersRipple ? snapshot.rippleSequence &+ 1 : snapshot.rippleSequence
-        snapshot = VirtualCursorSnapshot(
+        let prior = agentSnapshots[agentId] ?? snapshot
+        let previousPoint = prior.visible ? prior.position : quartzPoint
+        let nextRipple = action.triggersRipple ? prior.rippleSequence &+ 1 : prior.rippleSequence
+        let nextSnapshot = VirtualCursorSnapshot(
             position: quartzPoint,
+            agentId: agentId,
             agentName: agentName,
+            agentColor: agentColor,
             action: action,
             highlightRect: highlightRect,
             visible: true,
             rippleSequence: nextRipple
         )
+        snapshot = nextSnapshot
+        agentSnapshots[agentId] = nextSnapshot
         guard !headless else { return }
         guard let panel = ensurePanel(), let view = contentView else { return }
 
@@ -299,7 +338,9 @@ enum VirtualCursorGeometry {
         if action.triggersRipple {
             rippleStart = animationStart
         }
+        view.agentId = agentId
         view.agentName = agentName
+        view.agentColorHex = agentColor
         view.action = action
         renderFrame(at: Date(), panel: panel, view: view)
         panel.orderFrontRegardless()
@@ -414,24 +455,32 @@ enum VirtualCursorGeometry {
 }
 
 /// Thread-safe bridge letting background SLEventPostToPid and AX workers drive the MainActor overlay without blocking.
-final class VirtualCursorBridge: Sendable {
+final class VirtualCursorBridge: @unchecked Sendable {
     static let shared = VirtualCursorBridge()
 
-    private let agentName: String
+    private let lock = NSLock()
+    private var identity: AgentCursorIdentity
 
-    init(agentName: String = "Orsus") {
-        self.agentName = agentName
+    init(agentName: String = "Orsus", agentId: String = "default", agentColor: String? = nil) {
+        self.identity = AgentCursorIdentity(agentId: agentId, agentName: agentName, agentColor: agentColor)
+    }
+
+    /// Update the active Agent cursor identity transmitted from the current native IPC request.
+    func setAgentIdentity(_ next: AgentCursorIdentity) {
+        lock.withLock { identity = next }
     }
 
     /// Synchronize the click-through overlay with a background pointer or AX action at Quartz screen coordinates.
     func notify(quartzPoint: CGPoint, action: VirtualCursorAction, highlightRect: CGRect? = nil) {
-        let name = agentName
+        let current = lock.withLock { identity }
         Task { @MainActor in
             VirtualCursorOverlay.shared.present(
                 at: quartzPoint,
                 action: action,
-                agentName: name,
-                highlightRect: highlightRect
+                agentName: current.agentName,
+                highlightRect: highlightRect,
+                agentId: current.agentId,
+                agentColor: current.agentColor
             )
         }
     }

@@ -521,6 +521,9 @@ describe('Space peer authentication', () => {
       'knowledgePage/restoreMemory',
       'knowledgePage/resolveContradiction',
       'knowledgePage/consolidateMemories',
+      'knowledgePage/traceRecall',
+      'knowledgePage/pauseMemory',
+      'knowledgePage/resolveGovernance',
     ])
     expect(spacePeerUnaryEndpoints).not.toContain('knowledgePage/*')
     expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })

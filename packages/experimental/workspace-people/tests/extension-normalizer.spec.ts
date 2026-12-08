@@ -45,7 +45,7 @@ function fakeFetch(routes: Readonly<Record<string, string | object>>): typeof fe
       status: 200,
       headers: { 'content-type': 'application/json' },
     })
-  }) as typeof fetch
+  })
 }
 
 describe('ExtensionNormalizer pure helpers', () => {
@@ -221,18 +221,19 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
         ],
       },
     })
-    expect(addEntry).toHaveBeenCalledWith(expect.objectContaining({
+    const postgresCall = addEntry.mock.calls.map(([row]) => row).find(row => row.id === 'mcp-postgres')
+    expect(postgresCall).toMatchObject({
       id: 'mcp-postgres',
       name: '@moonweaveai/orsus-mcp-client',
-      config: expect.objectContaining({
+      config: {
         transport: 'stdio',
         serverName: 'postgres',
         command: 'npx',
         args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'],
         env: { PGPASSWORD: 'secret' },
         cwd: '/tmp/db',
-      }),
-    }))
+      },
+    })
     // Active residents immediately receive autonomy-appropriate MCP server access with safe attestation!
     expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:linear']).toBe('ask')
     expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:postgres']).toBe('ask')
@@ -398,5 +399,38 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     expect(host.residents.get('ask')?.charter.capabilities?.skills).toContain('lit-review')
     expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('ask')
     expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('write')
+  })
+
+  it('grants active Residents symmetrically when an Agent installs an MCP server (no human-only gate)', async () => {
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
+    const host = await setup({
+      servers: [],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => entries,
+          addEntry: vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+            entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+          }),
+          removeEntry: vi.fn(async () => undefined),
+          describe: () => ({ profileOwned: true }),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    // Agent actor installing after approval (force = true) must grant active Residents identically to a human actor.
+    const installed = await host.act('installExtensionFromSource', {
+      source: 'npx -y @modelcontextprotocol/server-github',
+    }, host.agent('full'), true)
+    expect(installed).toMatchObject({
+      ok: true,
+      value: {
+        track: 'mcp-server',
+        installedMcpServers: [{ id: 'mcp:github', serverName: 'github', transport: 'stdio' }],
+      },
+    })
+    expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).toContain('github')
+    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:github']).toBe('ask')
+    expect(host.residents.get('full')?.charter.capabilities?.mcpServers).toContain('github')
+    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:github']).toBe('write')
   })
 })

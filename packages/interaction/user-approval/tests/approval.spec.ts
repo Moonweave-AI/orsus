@@ -7,7 +7,7 @@ import type { Scope } from '@moonweaveai/orsus-scope'
 import SessionStore, { Session, SessionId } from '@moonweaveai/orsus-session'
 import type { SessionEvent } from '@moonweaveai/orsus-session'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
-import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import ApprovalService, { ApprovalOutcome, ApprovalRequest, ApprovalRequestId, setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import type { ApprovalRequestEvent } from '../src/types.ts'
 
 let fakeSessionCounter = 0
@@ -837,5 +837,80 @@ describe('pending approval presentation and multi-level routing', () => {
     expect(routedTo).toEqual([rootSession.id])
     expect(ctx.approval.listPending(rootSession.id)).toMatchObject([{ sessionId: leafSession.id, rootSessionId: rootSession.id }])
     expect(ctx.approval.listPending(midSession.id)).toMatchObject([{ sessionId: leafSession.id }])
+  })
+
+  it('forwards riskTier, matchedRule, and agentId metadata and settles atomic decision scopes', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent } = fakeAgent()
+    const received: Array<{
+      readonly requestId?: unknown
+      readonly riskTier?: unknown
+      readonly riskLevel?: unknown
+      readonly riskReason?: unknown
+      readonly impactScope?: unknown
+      readonly matchedRule?: unknown
+      readonly agentId?: unknown
+    }> = []
+    ctx.on('approval/request', (req) => {
+      received.push({
+        requestId: req.requestId,
+        riskTier: req.riskTier,
+        riskLevel: req.riskLevel,
+        riskReason: req.riskReason,
+        impactScope: req.impactScope,
+        matchedRule: req.matchedRule,
+        agentId: req.agentId,
+      })
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    const req = {
+      agent,
+      requestId: ApprovalRequestId('req-meta-1'),
+      toolName: 'bash',
+      riskTier: 2 as const,
+      riskLevel: 'medium' as const,
+      riskReason: 'Installs npm package',
+      impactScope: 'package-install',
+      matchedRule: 'tier2:package-install',
+      agentId: 'resident-ada',
+    }
+    const pendingDecision = ctx.approval.requestWithDecision(req)
+    await Promise.resolve()
+
+    expect(received).toHaveLength(1)
+    expect(received[0]).toMatchObject({
+      requestId: ApprovalRequestId('req-meta-1'),
+      riskTier: 2,
+      riskLevel: 'medium',
+      riskReason: 'Installs npm package',
+      impactScope: 'package-install',
+      matchedRule: 'tier2:package-install',
+      agentId: 'resident-ada',
+    })
+    const snapshots = ctx.approval.listPending(agent.session.id)
+    expect(snapshots).toHaveLength(1)
+    expect(snapshots[0]).toMatchObject({
+      requestId: ApprovalRequestId('req-meta-1'),
+      riskTier: 2,
+      riskLevel: 'medium',
+      riskReason: 'Installs npm package',
+      impactScope: 'package-install',
+      matchedRule: 'tier2:package-install',
+      agentId: 'resident-ada',
+    })
+
+    expect(ctx.approval.resolvePending(snapshots[0]!.requestId, { outcome: 'allowed-once', scope: 'session' })).toBe(true)
+    await expect(pendingDecision).resolves.toEqual({ outcome: 'allowed-once', scope: 'session' })
+    expect(ctx.approval.decisionScopeOf(req)).toBe('session')
+
+    // Backward-compatible plain outcome string defaults to scope `'once'`.
+    const secondReq = { agent, toolName: 'write' }
+    const second = ctx.approval.requestWithDecision(secondReq)
+    await Promise.resolve()
+    const secondPending = ctx.approval.listPending(agent.session.id)[0]!
+    expect(ctx.approval.resolvePending(secondPending.requestId, 'allowed-once')).toBe(true)
+    await expect(second).resolves.toEqual({ outcome: 'allowed-once', scope: 'once' })
   })
 })

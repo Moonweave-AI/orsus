@@ -181,11 +181,14 @@ function AgentsSection({
           <SettingCard>
             {model.allowances.map((grant) => {
               const grantAgent = model.agents.find(agent => agent.id === grant.agent) ?? model.retiredAgents.find(agent => agent.id === grant.agent)
+              const grantScope = grant.scope === 'always'
+                ? t('always')
+                : `${grant.scope === 'hour' ? t('hour') : t('thisSession')} · ${left(grant.expiresAt)}`
               return (
                 <SettingItem
                   key={grant.id}
                   label={<LeadLabel lead={<PersonAvatar id={grant.agent} kind="agent" name={name(grant.agent)} avatar={grantAgent?.avatar} size={24} />}>{capabilityLabel(t, grant.capability)}</LeadLabel>}
-                  description={`${name(grant.agent)} · ${grant.scope === 'hour' ? t('hour') : t('thisSession')} · ${left(grant.expiresAt)} · ${t('byApprover', { name: name(grant.by ?? '') })}`}
+                  description={`${name(grant.agent)} · ${grantScope} · ${t('byApprover', { name: name(grant.by ?? '') })}`}
                   control={<Button size="xs" onClick={() => { onRevoke(grant.id) }}>{t('revoke')}</Button>}
                 />
               )

@@ -58,22 +58,53 @@ struct NativeFailure: Error, Sendable {
     }
 }
 
+/// Per-Agent visual cursor identity transmitted over native IPC for multi-agent overlay rendering.
+struct AgentCursorIdentity: Sendable, Equatable {
+    let agentId: String
+    let agentName: String
+    let agentColor: String?
+
+    static let defaultAgent = AgentCursorIdentity(agentId: "default", agentName: "Orsus", agentColor: nil)
+}
+
 struct NativeRequest: Sendable {
     let id: String
     let method: String
     let params: JSONValue
+    let agentIdentity: AgentCursorIdentity
+
+    private static let requiredKeys: Set<String> = ["id", "method", "params"]
+    private static let optionalAgentKeys: Set<String> = ["agentId", "agentName", "agentColor"]
 
     init(data: Data) throws {
         let decoded = try JSONDecoder().decode(JSONValue.self, from: data)
-        guard let object = decoded.object, Set(object.keys) == ["id", "method", "params"],
-              Self.envelopeSeparatorCount(data) == 2,
+        guard let object = decoded.object else {
+            throw NativeFailure(code: "INVALID_REQUEST", message: "Expected exactly id, method and params")
+        }
+        let keys = Set(object.keys)
+        let allowed = Self.requiredKeys.union(Self.optionalAgentKeys)
+        guard Self.requiredKeys.isSubset(of: keys), keys.isSubset(of: allowed),
+              Self.envelopeSeparatorCount(data) == keys.count - 1,
               let id = object["id"]?.string, let method = object["method"]?.string,
               let params = object["params"] else {
             throw NativeFailure(code: "INVALID_REQUEST", message: "Expected exactly id, method and params")
         }
+        if let rawId = object["agentId"], rawId.string == nil {
+            throw NativeFailure(code: "INVALID_REQUEST", message: "agentId must be a string")
+        }
+        if let rawName = object["agentName"], rawName.string == nil {
+            throw NativeFailure(code: "INVALID_REQUEST", message: "agentName must be a string")
+        }
+        if let rawColor = object["agentColor"], rawColor.string == nil {
+            throw NativeFailure(code: "INVALID_REQUEST", message: "agentColor must be a string")
+        }
         self.id = id
         self.method = method
         self.params = params
+        let agentId = object["agentId"]?.string ?? "default"
+        let agentName = object["agentName"]?.string ?? "Orsus"
+        let agentColor = object["agentColor"]?.string
+        self.agentIdentity = AgentCursorIdentity(agentId: agentId, agentName: agentName, agentColor: agentColor)
     }
 
     // Foundation collapses repeated object keys. A validated three-field envelope

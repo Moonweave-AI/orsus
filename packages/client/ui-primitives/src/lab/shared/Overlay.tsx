@@ -1,7 +1,6 @@
 /** Side panel that floats over the page and docks beside it. */
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { cx } from '../cx.ts'
-import { useRemembered } from './Focus.tsx'
 import css from '../lab.module.css'
 
 /** Dock state of the surrounding {@link OverlayPanel}. */
@@ -48,9 +47,9 @@ export interface OverlayPanelProps {
  * @returns the panel, or null when closed and finished leaving.
  */
 export function OverlayPanel(
-  { open, onClose, dockKey, defaultDocked, width = 440, className, style, innerRef, label, children }: OverlayPanelProps,
+  { open, onClose, dockKey: _dockKey, defaultDocked, width = 440, className, style, innerRef, label, children }: OverlayPanelProps,
 ) {
-  const [docked, setDocked] = useRemembered<boolean>(`dock.${dockKey}`, defaultDocked ?? defaultDockedFor(dockKey))
+  const [docked, setDocked] = useState<boolean>(Boolean(defaultDocked))
   const [shown, setShown] = useState(open)
   const [out, setOut] = useState(false)
   const last = useRef<ReactNode>(children)

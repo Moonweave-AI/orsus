@@ -594,9 +594,13 @@ export class SpaceRootService {
       }
       return
     }
+    const prevRootDir = existingWatch?.rootDir ?? this.ensuredRoots.get(spaceId)?.rootDir
     const next = this.peek(spaceId)
     if (next === undefined) return
     this.ensureWatcher(spaceId, next.rootDir)
+    if (prevRootDir !== next.rootDir) {
+      this.scheduleTouch(spaceId, next.rootDir, [], 'watch')
+    }
   }
 
   private ensureWatcher(spaceId: string, rootDir: string): void {

@@ -115,6 +115,37 @@ function extractTargetPreview(argumentsJson: string | undefined, card: ApprovalC
   return undefined
 }
 
+interface ApprovalRiskMetadata {
+  readonly riskLevel?: string | undefined
+  readonly riskReason?: string | undefined
+  readonly impactScope?: string | undefined
+  readonly matchedRule?: string | undefined
+}
+
+function readApprovalRiskMetadata(current: InboxEntity): ApprovalRiskMetadata {
+  const entityMeta: InboxEntity & ApprovalRiskMetadata = current
+  const toolMeta: (NonNullable<InboxEntity['toolCall']> & ApprovalRiskMetadata) | undefined = current.toolCall
+  const pick = (a: string | undefined, b: string | undefined): string | undefined => {
+    if (typeof a === 'string' && a.trim() !== '') return a.trim()
+    if (typeof b === 'string' && b.trim() !== '') return b.trim()
+    return undefined
+  }
+  return {
+    riskLevel: pick(entityMeta.riskLevel, toolMeta?.riskLevel),
+    riskReason: pick(entityMeta.riskReason, toolMeta?.riskReason),
+    impactScope: pick(entityMeta.impactScope, toolMeta?.impactScope),
+    matchedRule: pick(entityMeta.matchedRule, toolMeta?.matchedRule),
+  }
+}
+
+function riskToneOf(level: string | undefined): 'danger' | 'warning' | 'info' | undefined {
+  if (level === undefined) return undefined
+  const lower = level.toLowerCase()
+  if (lower === 'critical' || lower === 'high' || lower === 'danger' || lower === 'severe') return 'danger'
+  if (lower === 'medium' || lower === 'moderate' || lower === 'warn' || lower === 'warning') return 'warning'
+  return 'info'
+}
+
 /**
  * Render an inline permission approval bar with allow-once, allow-session, allow-always, and reject controls.
  * @param props - Current approval item, agent name, queue count, attribute name, action runner, and localized labels.
@@ -136,6 +167,8 @@ export function InlineApprovalBar({
   const freshApproval = current.toolCall?.freshApproval === true
   const toolName = current.toolCall?.toolName ?? current.capability
   const pluginId = freshApproval ? undefined : (current.toolCall?.pluginId ?? current.plugin)
+  const risk = readApprovalRiskMetadata(current)
+  const riskTone = riskToneOf(risk.riskLevel)
   const rawSummary = current.consequence?.trim() || current.body.trim()
   const reasonText = cleanSummaryText(rawSummary)
   const rawArgs = current.toolCall?.arguments?.trim()
@@ -191,11 +224,22 @@ export function InlineApprovalBar({
     <section className={css.bar} role="region" aria-label={labels.barAria} {...rootAttr}>
       <div className={css.header}>
         <span className={css.avatar} aria-hidden="true">
-          <lab.Bot name={agentName} size={18} />
+          <lab.PersonAvatar id={current.agent} kind="agent" name={agentName} size={22} />
         </span>
         <div className={css.copy}>
           <div className={css.titleRow}>
             <span className={css.title} title={headlineText}>{headlineText}</span>
+            {risk.riskLevel !== undefined && (
+              <span className={css.riskBadge} data-tone={riskTone} data-approval-risk-level={risk.riskLevel}>
+                {risk.riskLevel}
+              </span>
+            )}
+            {risk.impactScope !== undefined && (
+              <span className={css.tag} data-approval-impact-scope="">{risk.impactScope}</span>
+            )}
+            {risk.matchedRule !== undefined && (
+              <span className={css.tag} data-approval-matched-rule="">{risk.matchedRule}</span>
+            )}
             {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolName}</span>}
             {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginId}</span>}
           </div>
@@ -216,9 +260,12 @@ export function InlineApprovalBar({
           )}
         </div>
       </div>
-      {(reasonText !== '' || targetPreview !== undefined) && (
+      {(reasonText !== '' || risk.riskReason !== undefined || targetPreview !== undefined) && (
         <div className={css.summaryBlock}>
-          {reasonText !== '' && <p className={css.reason}>{reasonText}</p>}
+          {risk.riskReason !== undefined && (
+            <p className={css.riskReason} data-approval-risk-reason="">{risk.riskReason}</p>
+          )}
+          {reasonText !== '' && reasonText !== risk.riskReason && <p className={css.reason}>{reasonText}</p>}
           {targetPreview !== undefined && (
             <code className={css.targetPreview} title={targetPreview}>{targetPreview}</code>
           )}

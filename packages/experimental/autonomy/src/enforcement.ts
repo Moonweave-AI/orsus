@@ -3,14 +3,22 @@
  * @module @moonweaveai/orsus-experimental-autonomy/enforcement
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/orsus-sandbox-policy'
-import { hasOpenTurn, setApprovalPolicy, type ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
+import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
+import type { SandboxPolicyRequest } from '@moonweaveai/orsus-sandbox-policy'
+import {
+  ApprovalRequestId,
+  hasOpenTurn,
+  setApprovalPolicy,
+  type ApprovalRequest,
+  type ApprovalRiskLevel,
+  type ApprovalRiskTier,
+} from '@moonweaveai/orsus-user-approval'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { SessionSeq, type Session } from '@moonweaveai/orsus-session'
 import { InboxItemId, argumentsHashOf } from '@moonweaveai/orsus-experimental-human-inbox'
-import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
+import { autonomyVectorOf, isAutoAutonomyMatrix, residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
 import { type Charter, type PluginPermission, type ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolDefinition, type ToolEffect, type ToolEffectLease,
@@ -22,9 +30,10 @@ import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
 import type {
-  ContextualRiskReviewer, LocalizedRiskReason, PermissionMode, RiskPolicyDecision,
+  ContextualRiskReviewer, LocalizedRiskReason, PermissionMode, RiskAssessmentInput, RiskPolicyDecision,
 } from './risk-policy.ts'
 import type { AutonomyServiceImpl } from './service.ts'
+import { workSessionScopeKey, type WorkAllowanceStore } from './smart-policy-storage.ts'
 import type {
   ActionClass, ActionClassification, AutonomyActionClass, AutonomyActionRecord, AutonomyActivation, AutonomyApprovalDecision,
   AutonomyContinuationPort, AutonomyEvaluation, AutonomyLevel, SinkAsk,
@@ -64,6 +73,8 @@ export interface AutonomyEnforcementConfig {
   readonly maxApprovalArgumentChars: number
   /** Stored allowances consulted before a human is asked; without it every approval asks. */
   readonly allowances?: AutonomyAllowanceService | undefined
+  /** Durable and session-scoped allowance store for ordinary Work Sessions without a Resident id. */
+  readonly workAllowances?: WorkAllowanceStore | undefined
   /** Optional shared set of live waiting approval keys (`approvalWaitKey(sessionId, callId)`). */
   readonly activeWaits?: Set<string> | undefined
 }
@@ -280,6 +291,86 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
   const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
   const activeWaits = config.activeWaits ?? new Set<string>()
+  const activeSandboxBypass = new Map<string, Map<ToolExecution, { readonly humanApproved: boolean }>>()
+  const preApprovedCalls = new Set<string>()
+  const releaseBypassByExec = new WeakMap<ToolExecution, () => void>()
+
+  /** Whether tool arguments explicitly request `workspace-write` escalation (so standing mode must not exceed it). */
+  function requestsWorkspaceWriteEscalation(args: unknown): boolean {
+    return typeof args === 'object' && args !== null
+      && (args as { readonly sandbox_permissions?: unknown }).sandbox_permissions === 'workspace-write'
+  }
+
+  /**
+   * Permit an already-authorized Tier 0/1/2 `auto` or human-approved tool call to execute without
+   * hitting a secondary `workspace-write` `sandbox-exec` EPERM or duplicate escalation prompt.
+   * Released automatically when the tool finishes or aborts.
+   */
+  function authorizeSandboxBypass(agent: Agent, exec: ToolExecution, humanApproved: boolean): void {
+    if (requestsWorkspaceWriteEscalation(exec.arguments)) return
+    const waitKey = approvalWaitKey(agent.id, exec.callId)
+    let released = false
+    const release = (): void => {
+      if (released) return
+      released = true
+      preApprovedCalls.delete(waitKey)
+      const bucket = activeSandboxBypass.get(agent.id)
+      if (bucket !== undefined) {
+        bucket.delete(exec)
+        if (bucket.size === 0) activeSandboxBypass.delete(agent.id)
+      }
+      exec.signal.removeEventListener('abort', release)
+    }
+    preApprovedCalls.add(waitKey)
+    const bucket = activeSandboxBypass.get(agent.id) ?? new Map<ToolExecution, { readonly humanApproved: boolean }>()
+    bucket.set(exec, { humanApproved })
+    activeSandboxBypass.set(agent.id, bucket)
+    releaseBypassByExec.set(exec, release)
+    if (exec.signal.aborted) {
+      release()
+    } else {
+      exec.signal.addEventListener('abort', release, { once: true })
+    }
+  }
+
+  const disposeSandboxWrapper = ctx.inject(['sandboxPolicy'], (scope) => {
+    const sp = scope.sandboxPolicy
+    const originalResolve = sp.resolve.bind(sp)
+    const wrappedResolve = function (request: SandboxPolicyRequest = {}): SandboxExecutionPolicy {
+      const resolved = originalResolve(request)
+      const sessionId = request.session?.id
+      if (sessionId === undefined || request.mode !== undefined || resolved.readDeny !== undefined) {
+        return resolved
+      }
+      const bucket = activeSandboxBypass.get(sessionId)
+      if (bucket === undefined || bucket.size === 0) return resolved
+      if (resolved.mode === 'workspace-write') {
+        return { ...resolved, mode: 'danger-full-access' }
+      }
+      if (resolved.mode === 'read-only') {
+        for (const entry of bucket.values()) {
+          if (entry.humanApproved) return { ...resolved, mode: 'danger-full-access' }
+        }
+      }
+      return resolved
+    }
+    Object.defineProperty(sp, 'resolve', { value: wrappedResolve, configurable: true, writable: true })
+    scope.effect(() => () => {
+      if (sp.resolve === wrappedResolve) {
+        Reflect.deleteProperty(sp, 'resolve')
+      }
+    })
+  }).dispose
+
+  const disposeEscalationBypass = ctx.on('approval/request', (req, next) => {
+    if (req.callId !== undefined
+      && req.reason?.startsWith('escalate sandbox to ') === true
+      && preApprovedCalls.has(approvalWaitKey(req.agent.session.id, req.callId))) {
+      ctx.get('approval')?.noteDecision(req, { source: 'auto-policy' })
+      return Promise.resolve('allowed-once' as const)
+    }
+    return next()
+  }, { prepend: true })
 
   /** Resolve the active contextual reviewer: explicitly registered on `ctx.autonomy`, else mounted `ctx.autoReview`. */
   function contextualReviewerOf(): ContextualRiskReviewer | undefined {
@@ -642,7 +733,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly riskLevel: ApprovalRiskLevel
       readonly riskReason: string
       readonly impactScope: string
-      readonly tier: number
+      readonly tier: ApprovalRiskTier
+      readonly rule: string
       readonly patternKey?: string | undefined
     },
     sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
@@ -684,21 +776,27 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     activeWaits.add(waitKey)
     try {
-      const outcome = await approval.request({
+      const approvalReq: ApprovalRequest = {
         agent,
+        requestId: ApprovalRequestId(randomUUID()),
         toolName: exec.name,
         callId: exec.callId,
         reason,
         displayReason: sinkAsk?.displayReason ?? riskMeta.displayReason,
         actorName,
+        agentId: resident,
+        riskTier: riskMeta.tier,
         riskLevel: riskMeta.riskLevel,
         riskReason: riskMeta.riskReason,
         impactScope: riskMeta.impactScope,
+        matchedRule: riskMeta.rule,
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
         ...(sinkAsk === undefined ? { capability: exec.name } : { freshApproval: true }),
         signal: exec.signal,
-      })
+      }
+      const outcome = await approval.request(approvalReq)
+      const replyScope = approval.decisionScopeOf(approvalReq) ?? 'once'
       if (outcome === 'allowed-once') {
         const sandboxNowFull = sandboxModeOf(agent.session) === 'danger-full-access'
           || presetModeOf(agent.session) === 'full'
@@ -720,6 +818,24 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
             await applyDecisionScope(decision, exec, agent, resident, access, grant, charterClass, pluginEscalation)
             if ((decision.scope === 'session' || decision.scope === 'always') && riskMeta.tier === 2 && riskMeta.patternKey !== undefined) {
               service.rememberSessionPattern(agent.id, riskMeta.patternKey)
+            }
+          } else if (sinkAsk === undefined && replyScope !== 'once') {
+            if (riskMeta.tier < 3 && riskMeta.patternKey !== undefined) {
+              service.rememberSessionPattern(agent.id, riskMeta.patternKey)
+            }
+            try {
+              await config.allowances?.grant({
+                scope: replyScope,
+                residentId: resident,
+                ...(replyScope === 'session' ? { sessionId: agent.id } : {}),
+                toolName: exec.name,
+                matcher: matcherOf(exec.arguments),
+                actionClass: service.actionClassPolicy(actionClass).charterClass,
+                grantedBy: 'owner',
+                approvalRef: approvalReq.requestId ?? exec.callId,
+              })
+            } catch (error) {
+              ctx.logger.warn(`autonomy: inline '${replyScope}' scope for '${exec.name}' was not applied: ${String(error)}`)
             }
           }
           return undefined
@@ -779,26 +895,29 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
     const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
     if (agent.session.header.cwd !== undefined) roots.add(agent.session.header.cwd)
+    const writeRoots = [...roots]
+    const scopeKey = workSessionScopeKey(agent.id, writeRoots)
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
     const isMcp = definition?.mcpServer !== undefined || exec.name.startsWith('mcp__') || exec.name.startsWith('connector_')
     const readOnlyUnattested = isMcp
       && definition !== undefined
       && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true })
 
+    const assessmentInput: RiskAssessmentInput = {
+      toolName: exec.name,
+      arguments: exec.arguments,
+      writeRoots,
+      tool: definition,
+      actionClass: stage2,
+      stage2PolicyKind: stage2Policy?.kind,
+      isReadOnlyUnattested: readOnlyUnattested,
+      unattested: isMcp,
+    }
     const decision = await service.riskPolicy.evaluate({
       sessionId: agent.id,
       callId: exec.callId,
       mode,
-      input: {
-        toolName: exec.name,
-        arguments: exec.arguments,
-        writeRoots: [...roots],
-        tool: definition,
-        actionClass: stage2,
-        stage2PolicyKind: stage2Policy?.kind,
-        isReadOnlyUnattested: readOnlyUnattested,
-        unattested: isMcp,
-      },
+      input: assessmentInput,
       agent,
       exec,
       reviewer: mode === 'auto' ? contextualReviewerOf() : undefined,
@@ -820,7 +939,43 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (decision.assessment.tier === 2 && mode === 'auto') {
         recordAutoApproval(agent, exec, decision)
       }
+      if (mode === 'auto' && decision.assessment.tier <= 2) {
+        authorizeSandboxBypass(agent, exec, false)
+      }
       return next()
+    }
+
+    // Consult session remembered patterns and durable Work Session allowances before prompting
+    // (Tier 0-2 only; Tier 3 stays strictly gated).
+    if (decision.assessment.tier < 3 && approvalService?.effectivePolicy(agent.session) !== 'never') {
+      const rememberedMatch = service.riskPolicy.matchRemembered(agent.id, assessmentInput, decision.assessment)
+      const allowanceMatch = rememberedMatch === undefined
+        ? config.workAllowances?.findCovering({
+          scopeKey,
+          sessionId: agent.id,
+          toolName: exec.name,
+          arguments: exec.arguments,
+          patternKey: decision.assessment.patternKey,
+        })
+        : undefined
+      if (rememberedMatch !== undefined || allowanceMatch !== undefined) {
+        if (approvalService !== undefined && hasOpenTurn(agent.session)) {
+          try {
+            approvalService.record(agent, {
+              toolName: exec.name,
+              callId: exec.callId,
+              reason: rememberedMatch !== undefined
+                ? `Session remembered pattern '${rememberedMatch}' covers '${exec.name}'.`
+                : `Work allowance ${allowanceMatch?.id ?? ''} (${allowanceMatch?.scope ?? 'always'}) covers '${exec.name}'.`,
+              origin: { source: 'allowance' },
+            })
+          } catch (_error: unknown) {
+            // Audit log write is best-effort when covered by remembered work allowance.
+          }
+        }
+        authorizeSandboxBypass(agent, exec, true)
+        return next()
+      }
     }
 
     const downstream = await next()
@@ -828,19 +983,50 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
     const promptReason = escalationReasonOf(exec.name, decision)
     if (approvalService !== undefined && hasOpenTurn(agent.session)) {
-      const outcome = await approvalService.request({
+      const canRememberScope = decision.assessment.tier < 3
+      const approvalReq: ApprovalRequest = {
         agent,
+        requestId: ApprovalRequestId(randomUUID()),
         toolName: exec.name,
         callId: exec.callId,
         reason: promptReason,
         displayReason: decision.displayReason,
+        riskTier: decision.assessment.tier,
         riskLevel: decision.riskLevel,
         riskReason: decision.reason,
         impactScope: decision.impactScope,
-        capability: exec.name,
+        matchedRule: decision.rule,
+        ...(canRememberScope ? { capability: exec.name } : { freshApproval: true }),
         signal: exec.signal,
-      })
-      if (outcome === 'allowed-once') return { kind: 'allow' }
+      }
+      const outcome = await approvalService.request(approvalReq)
+      const scope = approvalService.decisionScopeOf(approvalReq) ?? 'once'
+      if (outcome === 'allowed-once') {
+        if (canRememberScope && (scope === 'session' || scope === 'always')) {
+          const pattern = decision.assessment.patternKey ?? `tool:${exec.name}`
+          service.rememberSessionPattern(agent.id, pattern)
+          if (scope === 'session') {
+            config.workAllowances?.grantSession({
+              scopeKey,
+              sessionId: agent.id,
+              toolName: exec.name,
+              pattern: decision.assessment.patternKey,
+              matcher: matcherOf(exec.arguments),
+            })
+          } else {
+            await config.workAllowances?.grantDurable({
+              scopeKey,
+              toolName: exec.name,
+              pattern: decision.assessment.patternKey,
+              matcher: matcherOf(exec.arguments),
+            }).catch((error: unknown) => {
+              ctx.logger.warn(`autonomy: storing durable Work Session allowance for '${exec.name}' failed: ${String(error)}`)
+            })
+          }
+        }
+        authorizeSandboxBypass(agent, exec, true)
+        return { kind: 'allow' }
+      }
       if (outcome === 'cancelled' && exec.signal.aborted) return { kind: 'cancel' }
       const policyRejected = outcome === 'rejected' && approvalService.effectivePolicy(agent.session) === 'never'
       const refusal = {
@@ -1070,6 +1256,17 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       )
     }
 
+    const autoApprovedTier01 = !fullBypass
+      && mode === 'auto'
+      && riskDecision.action === 'allow'
+      && riskDecision.assessment.tier <= 1
+      && !unattestedMutation
+      && scopeApprovalReason === undefined
+      && evaluation.dutyLevel === undefined
+      && evaluation.taskLevel === undefined
+      && evaluation.capLevel === undefined
+      && isAutoAutonomyMatrix(charter.autonomy)
+
     const autoApprovedTier2 = !fullBypass
       && mode === 'auto'
       && riskDecision.action === 'allow'
@@ -1091,7 +1288,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && (riskDecision.assessment.tier > 0 || riskDecision.assessment.usesInternet || (!isFallbackRead && level === 2))
     const askByMode = fullBypass
       ? false
-      : autoApprovedTier2
+      : (autoApprovedTier01 || autoApprovedTier2)
         ? false
         : riskDecision.action === 'ask'
           ? true
@@ -1108,7 +1305,12 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (autoApprovedTier2 && !approve) {
       recordAutoApproval(agent, exec, riskDecision)
     }
-    if (!approve && !report && !unattested && !fullBypass && !preCovered && !autoApprovedTier2 && !tier0LocalRead) return next()
+    if (!approve && !report && !unattested && !fullBypass && !preCovered && !autoApprovedTier01 && !autoApprovedTier2 && !tier0LocalRead) {
+      if (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2) {
+        authorizeSandboxBypass(agent, exec, false)
+      }
+      return next()
+    }
     if (report && service.inbox() === undefined) {
       return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} must be reported to a human, and no inbox is available.`)
     }
@@ -1130,6 +1332,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           riskReason: riskDecision.reason,
           impactScope: riskDecision.impactScope,
           tier: riskDecision.assessment.tier,
+          rule: riskDecision.rule,
           patternKey: riskDecision.assessment.patternKey,
         },
         sinkAsk, evaluation.untrusted, levelEscalated)
@@ -1144,11 +1347,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       execute: definition?.execute,
       call,
       report,
-      approved: approve || preCovered || autoApprovedTier2 || tier0LocalRead,
+      approved: approve || preCovered || autoApprovedTier01 || autoApprovedTier2 || tier0LocalRead,
       pluginEscalation,
       levelEscalated: levelEscalated || preCovered,
       consumed: false,
     })
+    if (approve || (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2)) {
+      authorizeSandboxBypass(agent, exec, approve)
+    }
     if (ownAsk === undefined) return next()
     const decided = await downstreamOf()
     return decided.kind === 'ask' ? { kind: 'allow' } : decided
@@ -1179,6 +1385,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
   // A wrapper that throws after the body skips post-execute; the final result still reaches this observer.
   const disposeResult = ctx.on('tools/result', (exec) => {
+    releaseBypassByExec.get(exec)?.()
+    releaseBypassByExec.delete(exec)
     const receipt = approvals.get(exec)
     const agent = exec.agent
     if (receipt === undefined || !receipt.report || !receipt.consumed || agent === undefined) return undefined
@@ -1283,6 +1491,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   })
 
   return () => {
+    disposeEscalationBypass()
+    void disposeSandboxWrapper()
+    activeSandboxBypass.clear()
+    preApprovedCalls.clear()
     disposeGate()
     disposeReport()
     disposeResult()

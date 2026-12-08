@@ -26,7 +26,9 @@ import { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/orsus-sandbox-policy
 // Side-effect type import: declaration-merges `ctx.shell` (the capability fact
 // `sandboxMode` this service reads), without a value dependency on the seam.
 import type {} from '@moonweaveai/orsus-shell'
-import type { ApprovalPolicy, ApprovalRequestId, PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval'
+import type {
+  ApprovalDecisionScope, ApprovalPolicy, ApprovalRequestId, PendingApprovalSnapshot,
+} from '@moonweaveai/orsus-user-approval'
 import { APPROVAL_POLICIES, setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 // Type-only: resolves the required projection service and optional settings/command children.
 import type {} from '@moonweaveai/orsus-session-projection'
@@ -309,14 +311,22 @@ export class PermissionPresetService extends TypertRemoteService {
   }
 
   /**
-   * Settle one in-flight approval request from a re-attached Client UI.
+   * Settle one in-flight approval request from a Client UI, optionally carrying a remembered grant scope.
    * @param requestId - identifier of the pending approval request.
    * @param outcome - interactive decision chosen by the user.
+   * @param scope - optional remembered scope (`'once' | 'session' | 'always'`); defaults to `'once'`.
    * @returns true when the pending approval was still live and settled.
    */
   @Remote('resolvePendingApproval')
-  resolvePendingApproval(requestId: ApprovalRequestId, outcome: 'allowed-once' | 'rejected'): boolean {
-    return this.ctx.approval.resolvePending(requestId, outcome)
+  resolvePendingApproval(
+    requestId: ApprovalRequestId,
+    outcome: 'allowed-once' | 'rejected',
+    scope?: ApprovalDecisionScope,
+  ): boolean {
+    const normalizedScope: ApprovalDecisionScope = scope === 'session' || scope === 'always' || scope === 'once'
+      ? scope
+      : 'once'
+    return this.ctx.approval.resolvePending(requestId, { outcome, scope: normalizedScope })
   }
 
   /**

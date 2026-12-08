@@ -21,7 +21,9 @@ names=("$@")
 repo_prefix="packages/experimental/environment-images/images/"
 repo_context="$(mktemp -d)"
 trap 'rm -rf "$repo_context"' EXIT
-git -C "$root" archive HEAD | tar -x -C "$repo_context"
+git -C "$root" ls-files --cached --others --exclude-standard -z | while IFS= read -r -d '' rel; do
+  [ -e "$root/$rel" ] && printf '%s\0' "$rel"
+done | tar -C "$root" --null -T - -cf - | tar -xf - -C "$repo_context"
 rm -rf "${repo_context:?}/$repo_prefix"
 
 pin_ref() {

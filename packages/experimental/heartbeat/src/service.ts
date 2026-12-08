@@ -23,7 +23,7 @@ import type { Charter, DutySpec, ResidentId, TopicKey } from '@moonweaveai/orsus
 import type { ResidentService, ResidentView } from '@moonweaveai/orsus-experimental-resident'
 import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-session'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
-import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import {
   BackgroundTaskCoordinator,
   type AsyncTaskArtifact,
@@ -48,6 +48,8 @@ import {
   type DreamNote,
   type DreamStatus,
   type IcebreakerCard,
+  type IcebreakerSynthesizer,
+  type ReservoirThoughtPreview,
   type SynthesizeIcebreakerOptions,
 } from './dreamer.ts'
 import { HeartbeatError } from './errors.ts'
@@ -129,6 +131,20 @@ export interface HeartbeatServiceOptions {
   readonly dreamerNotesDir?: string | undefined
   /** Optional authorized read-only workspace roots scanned by the Dreamer during cold start. */
   readonly dreamerWorkspaceRoots?: readonly string[] | undefined
+  /** Enable automatic cold-start and periodic idle Dreamer scheduling (respects pause, idleOnly, and breaker backoff). */
+  readonly dreamerAutoEnabled?: boolean | undefined
+  /** Delay in milliseconds before the initial cold-start Dreamer sweep; defaults to 15_000. */
+  readonly dreamerInitialDelayMs?: number | undefined
+  /** Minutes between automatic idle Dreamer exploration sweeps; defaults to 30. */
+  readonly dreamerIntervalMinutes?: number | undefined
+  /** Optional LLM synthesis hook used by Parent when synthesizing icebreakers. */
+  readonly dreamerLlmSynthesizer?: IcebreakerSynthesizer | undefined
+  /** Optional Parent delivery sink invoked after InterruptGate approves an icebreaker. */
+  readonly onDeliverIcebreaker?: ((card: IcebreakerCard) => void | Promise<void>) | undefined
+  /** Optional gate checking whether Parent may deliver a synthesized icebreaker right now. */
+  readonly isOpportuneForDelivery?: (() => boolean) | undefined
+  /** Optional hook reading top eligible reservoir thoughts for automatic Parent icebreaker synthesis. */
+  readonly readEligibleThoughts?: (() => readonly ReservoirThoughtPreview[]) | undefined
 }
 
 /** Pending knowledge about one dispatched event, kept from the compose step until the turn ends. */
@@ -169,11 +185,14 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   private readonly listeners = new Set<() => void>()
   private readonly openScratchpads = new Map<string, HeartbeatCycleScratchpad>()
   private readonly lastScratchpadByResident = new Map<ResidentId, HeartbeatCycleScratchpadSnapshot>()
+  private readonly sessionTasks = new Map<SessionId, AsyncTaskId>()
   private latestScratchpad: HeartbeatCycleScratchpadSnapshot | undefined
   private scratchpadSeq = 0
   private proactivePaused = false
   private queue: Promise<void> = Promise.resolve()
   private lastPruneAt = 0
+  private dreamerTimer: TimerHandle | undefined
+  private disposed = false
 
   /** Unified multi-source proactive event queue. */
   readonly eventBus: ProactiveEventBus
@@ -207,11 +226,16 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       clock: ports.clock,
       notesDir: options.dreamerNotesDir,
       workspaceRoots: options.dreamerWorkspaceRoots,
+      llmSynthesizer: options.dreamerLlmSynthesizer,
+      onDeliverIcebreaker: options.onDeliverIcebreaker,
       onChange: notify,
     })
     this.tasks = new BackgroundTaskCoordinator(ports.clock, notify)
     for (const customClass of options.customAgendaClasses ?? []) {
       this.registerAgendaClass(customClass)
+    }
+    if (options.dreamerAutoEnabled === true) {
+      this.armDreamerTimer(options.dreamerInitialDelayMs ?? 15_000, 'cold-start')
     }
   }
 
@@ -468,6 +492,11 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   }
 
   /** @inheritDoc */
+  reportUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[] {
+    return this.interruptForUserActivity(activity)
+  }
+
+  /** @inheritDoc */
   resumeIdleTasks(): readonly AsyncTaskRecord[] {
     return this.tasks.resumeIdleTasks()
   }
@@ -545,9 +574,68 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     }
   }
 
-  /** Stop registered event sources on shutdown. */
+  /** Stop registered event sources and automatic Dreamer scheduler on shutdown. */
   dispose(): void {
+    this.disposed = true
+    if (this.dreamerTimer !== undefined) {
+      this.ports.clock.clearTimeout(this.dreamerTimer)
+      this.dreamerTimer = undefined
+    }
     this.eventBus.dispose()
+  }
+
+  private armDreamerTimer(delayMs: number, topic: string): void {
+    if (this.disposed) return
+    if (this.dreamerTimer !== undefined) this.ports.clock.clearTimeout(this.dreamerTimer)
+    const boundedDelay = Math.max(100, delayMs)
+    this.dreamerTimer = this.ports.clock.setTimeout(() => {
+      this.dreamerTimer = undefined
+      void this.runScheduledDreamerSweep(topic)
+    }, boundedDelay)
+  }
+
+  private async runScheduledDreamerSweep(topic: string): Promise<void> {
+    if (this.disposed) return
+    const intervalMs = Math.max(60_000, (this.options.dreamerIntervalMinutes ?? 30) * 60_000)
+    const nowMs = this.ports.clock.now().getTime()
+    if (this.proactivePaused) {
+      this.armDreamerTimer(intervalMs, 'idle-exploration')
+      return
+    }
+    const breaker = this.breakers.evaluate('dreamer', nowMs)
+    if (breaker.open && breaker.retryAt !== undefined) {
+      this.armDreamerTimer(Math.max(1_000, breaker.retryAt - nowMs), topic)
+      return
+    }
+    for (const probe of this.probes) {
+      if (await probe.isBusy(PERSONAL_AGENT_ID)) {
+        this.armDreamerTimer(Math.min(intervalMs, 5 * 60_000), topic)
+        return
+      }
+    }
+    try {
+      const note = await this.dreamer.runDreamCycle({ topic })
+      const finishMs = this.ports.clock.now().getTime()
+      this.breakers.recordSuccess('dreamer', finishMs)
+      const opportune = this.options.isOpportuneForDelivery?.() ?? true
+      if (opportune && (note !== undefined || this.dreamer.getDreamStatus().unconsumedNotes > 0)) {
+        const thoughts = this.options.readEligibleThoughts?.() ?? []
+        await this.dreamer.synthesizeIcebreaker({
+          thoughts,
+          isOpportuneMoment: () => this.options.isOpportuneForDelivery?.() ?? true,
+        })
+      }
+    } catch (error: unknown) {
+      const failMs = this.ports.clock.now().getTime()
+      this.breakers.recordFailure('dreamer', failMs)
+      this.ports.logger.warn('heartbeat: scheduled read-only Dreamer sweep failed; backing off.', error)
+      const after = this.breakers.evaluate('dreamer', failMs)
+      if (after.open && after.retryAt !== undefined) {
+        this.armDreamerTimer(Math.max(1_000, after.retryAt - failMs), 'idle-exploration')
+        return
+      }
+    }
+    this.armDreamerTimer(intervalMs, 'idle-exploration')
   }
 
   /**
@@ -756,8 +844,15 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     if (event.type === 'user/message') {
       const { source } = event.data
       const plan = source.kind === 'duty-trigger' && source.eventId !== undefined ? this.plans.get(source.eventId) : undefined
+      const isBackgroundSession = source.kind === 'duty-trigger'
+        || session.id.startsWith('subagent:')
+        || session.id.startsWith('bg-task:')
+        || (session as { readonly origin?: string }).origin === 'subagent'
+      if (isBackgroundSession) {
+        this.ensureSessionAsyncTask(session, event.data.content, plan?.resident)
+      }
       if (plan === undefined) {
-        if (source.kind !== 'duty-trigger') {
+        if (!isBackgroundSession) {
           this.tasks.interruptForUserActivity({ sessionId: session.id, note: 'user-activity' })
         }
         return
@@ -770,6 +865,10 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       this.watches.set(session.id, watch)
       return
     }
+    const trackedTaskId = this.sessionTasks.get(session.id)
+    if (trackedTaskId !== undefined) {
+      this.advanceSessionAsyncTask(session.id, trackedTaskId, event)
+    }
     const watch = this.watches.get(session.id)
     if (watch === undefined) return
     if (event.type === 'assistant/message') {
@@ -777,6 +876,69 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     } else if (event.type === 'turn/end') {
       this.watches.delete(session.id)
       this.resolveTurn(session, watch, event)
+    }
+  }
+
+  private ensureSessionAsyncTask(
+    session: Session,
+    content: readonly ContentBlock[] | string,
+    residentId?: ResidentId,
+  ): void {
+    if (this.sessionTasks.has(session.id)) return
+    const rawText = typeof content === 'string'
+      ? content
+      : content.flatMap(block => block.type === 'text' ? [block.text] : []).join(' ')
+    const firstLine = rawText.split('\n').map(line => line.trim()).find(Boolean) ?? 'Background task'
+    const title = firstLine.slice(0, 72)
+    try {
+      const created = this.tasks.startAsyncTask({
+        title,
+        ...(residentId === undefined ? {} : { residentId }),
+        sessionId: session.id,
+        initialCheckpoint: { summary: title },
+        autoResumeOnIdle: true,
+      })
+      this.sessionTasks.set(session.id, created.id)
+    } catch (_error: unknown) {
+      // Ignore malformed session-derived task registration without interrupting session observation.
+    }
+  }
+
+  private advanceSessionAsyncTask(sessionId: SessionId, taskId: AsyncTaskId, event: SessionEvent): void {
+    const task = this.tasks.getAsyncTask(taskId)
+    if (task === undefined || task.state === 'completed' || task.state === 'cancelled' || task.state === 'failed') {
+      this.sessionTasks.delete(sessionId)
+      return
+    }
+    if (event.type === 'assistant/message') {
+      const text = event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join(' ').trim()
+      if (text !== '' && !isSilentHeartbeatReply(text)) {
+        try {
+          this.tasks.checkpointTask(taskId, {
+            expectedRevision: task.revision,
+            summary: text.slice(0, 140),
+            cursor: `seq:${event.seq}`,
+          })
+        } catch (_error: unknown) {
+          // Concurrent state change skips stale checkpoint cleanly.
+        }
+      }
+      return
+    }
+    if (event.type === 'turn/end') {
+      this.sessionTasks.delete(sessionId)
+      const reasonKind = event.data.reason.kind
+      try {
+        if (reasonKind === 'completed') {
+          this.tasks.completeTask(taskId, task.latestCheckpoint?.summary ?? task.title)
+        } else if (reasonKind === 'aborted') {
+          this.tasks.pauseTask(taskId, 'turn-aborted')
+        } else {
+          this.tasks.cancelTask(taskId, `turn-${reasonKind}`)
+        }
+      } catch (_error: unknown) {
+        // Terminal task state transitions are idempotent.
+      }
     }
   }
 

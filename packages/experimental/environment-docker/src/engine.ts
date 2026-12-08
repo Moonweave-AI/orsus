@@ -24,6 +24,8 @@ const versionSchema = z.object({
 const infoSchema = z.object({
   Name: z.string().optional(),
   OperatingSystem: z.string().optional(),
+  Driver: z.string().optional(),
+  DriverStatus: z.array(z.array(z.string())).nullable().optional(),
   SecurityOptions: z.array(z.string()).optional(),
   Runtimes: z.record(z.string(), z.unknown()).optional(),
   Host: z.object({ Security: z.object({ Rootless: z.boolean().optional() }).optional() }).optional(),

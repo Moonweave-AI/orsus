@@ -134,7 +134,14 @@ async function boot(options: BootOptions = {}) {
       return false
     }
   }
-  return { ctx: context, dir, pnpm, asked, requests, answer, hold, preinstall, filesOf, childAlive, clock, catalog, pidFile }
+  const profileBundles = (dir: string): readonly string[] | undefined => {
+    const manifest = readProfileManifest('test', dir)
+    return (manifest.orsus ?? manifest.dsh)?.profile?.bundles
+  }
+  return {
+    ctx: context, dir, pnpm, asked, requests, answer, hold, preinstall,
+    filesOf, childAlive, clock, catalog, pidFile, profileBundles,
+  }
 }
 
 async function agent(context: Context, id: string): Promise<Agent> {
@@ -191,7 +198,7 @@ describe('find, request, approve, use', () => {
     expect(event?.data).toMatchObject({
       entry: FIXTURE.id, scope: 'agent', preset: 'standard', packageName: 'diagram-kit', installedVersion: '1.0.0', digest: `git:${COMMIT}`, approvedBy: 'alice',
     })
-    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toEqual(['core'])
+    expect(h.profileBundles(h.dir)).toEqual(['core'])
   })
 
   it('leaves the tool set and the profile unchanged after a denial', async () => {
@@ -236,7 +243,7 @@ describe('find, request, approve, use', () => {
     const result = await call(h.ctx, requester, 'capability_request', { ...REQUEST, scope: 'deployment' })
     expect(result.isError).toBe(false)
     expect(h.asked[0]).toContain('Scope: the whole deployment')
-    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toContain('diagram-kit')
+    expect(h.profileBundles(h.dir)).toContain('diagram-kit')
   })
 })
 
@@ -254,7 +261,7 @@ describe('digest pinning', () => {
     expect(h.pnpm).toHaveBeenCalled()
     expect(h.filesOf()).toMatchObject({ manifest: before.manifest, lock: before.lock })
     expect(toolNames(h.ctx, requester)).not.toContain('diagram_render')
-    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toEqual(['core'])
+    expect(h.profileBundles(h.dir)).toEqual(['core'])
     expect(requester.session.snapshotEvents().some(item => item.type === 'capability/installed')).toBe(false)
   })
 
@@ -281,7 +288,7 @@ describe('digest pinning', () => {
     expect(toolNames(swapped.ctx, victim)).not.toContain('diagram_render')
     // The package that was there before the request stays where it was, disabled.
     expect(swapped.filesOf().placed).toBe(true)
-    expect(readProfileManifest('test', swapped.dir).dsh?.profile?.bundles).toEqual(['core'])
+    expect(swapped.profileBundles(swapped.dir)).toEqual(['core'])
   })
 
   it('enables a verified package that is already in the profile for the deployment', async () => {
@@ -291,7 +298,7 @@ describe('digest pinning', () => {
     const requester = await agent(h.ctx, 'requester')
     const result = await call(h.ctx, requester, 'capability_request', { ...REQUEST, scope: 'deployment' })
     expect(result.isError).toBe(false)
-    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toContain('diagram-kit')
+    expect(h.profileBundles(h.dir)).toContain('diagram-kit')
   })
 })
 
@@ -408,7 +415,7 @@ describe('cancellation at activation', () => {
     try {
       await Promise.race([activated.promise, running.then((result) => { throw new Error(JSON.stringify(result)) })])
       if (scope === 'agent') expect(toolNames(h.ctx, requester)).toContain('diagram_render')
-      else expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toContain('diagram-kit')
+      else expect(h.profileBundles(h.dir)).toContain('diagram-kit')
       controller.abort(new Error('cancelled during activation'))
       await setImmediate()
       expect(settled).toBe(false)
@@ -418,7 +425,7 @@ describe('cancellation at activation', () => {
 
     expect((await running).isError).toBe(true)
     expect(toolNames(h.ctx, requester)).not.toContain('diagram_render')
-    expect(readProfileManifest('test', h.dir).dsh?.profile?.bundles).toEqual(['core'])
+    expect(h.profileBundles(h.dir)).toEqual(['core'])
     expect(h.filesOf().placed).toBe(scope === 'deployment')
     expectNotInstalled(requester)
   })

@@ -412,6 +412,7 @@ function mount(fixture: Awaited<ReturnType<typeof bench>>) {
       <ConversationSessionHeader
         hideChrome={false}
         {...standardProps}
+        useSpaceScope={selector => selector({})}
         SessionProvider={({ children }) => children}
         useStore={bindSnapshotSelector(conversation)}
         actions={conversation.actions}

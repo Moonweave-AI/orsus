@@ -5,6 +5,7 @@
  */
 
 import { createElement } from 'react'
+import { stripEntityRefLinksToText, truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import { formatReadableSessionTitle, isOpaqueIdentifier } from '@moonweaveai/orsus-api-session-controller/client'
 import { EntityHoverFrame, EntityRichText, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -66,13 +67,12 @@ function cleanHumanTitle(candidate: string | undefined, fallback: string): strin
 }
 
 function stripEntityMarkdownForTitle(value: string): string {
-  return value.replace(/\[([^\]]+)\]\((?:orsus|cantilune|dsh):\/\/[^)]+\)/gu, '$1')
+  return stripEntityRefLinksToText(value)
 }
 
 function truncateText(value: string, max: number): string {
   const clean = value.replace(/\s+/gu, ' ').trim()
-  if (clean.length <= max) return clean
-  return `${clean.slice(0, max - 1)}…`
+  return truncateEntitySafeText(clean, max)
 }
 
 interface CommsKindMap {

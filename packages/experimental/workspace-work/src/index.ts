@@ -15,30 +15,39 @@ import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweav
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
-import { registerProjects, syncProjectsFromObjectiveChange, type ObjectiveSyncChange, type ObjectivesSyncPort } from './projects.ts'
+import {
+  reconcileProjectGoalLinks, registerProjects, syncProjectsFromObjectiveChange,
+  type ObjectiveSyncChange, type ObjectivesSyncPort,
+} from './projects.ts'
 import {
   buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
   registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
-  type LaunchTaskSessionPort, type OnRunStartedPort, type ResolveRunTitlePort, type TaskSessionLaunchRequest,
+  type LaunchTaskSessionPort, type OnRunStartedPort, type RegisterRunsOptions, type ResolveRunTitlePort, type TaskSessionLaunchRequest,
 } from './runs.ts'
 import { workDomainMigration, workDomainSpec } from './schema.ts'
-import { registerTasks, syncTaskSubtasksFromWave } from './tasks.ts'
+import {
+  normalizeLegacyTaskActors, registerTasks, syncTaskSubtasksFromWave,
+  type CallerOriginInfo, type RegisterTasksOptions, type ResolveCallerOriginPort, type ResolvePersonIdPort,
+} from './tasks.ts'
 import { dayOf } from './ids.ts'
 
 export * from './schema.ts'
 export {
-  PROJECT_KIND, projectTaskCounts, registerProjects, syncProjectsFromObjectiveChange,
+  PROJECT_KIND, projectTaskCounts, reconcileProjectGoalLinks, registerProjects, syncProjectsFromObjectiveChange,
   type ObjectiveSyncChange, type ObjectiveSyncRecord, type ObjectivesSyncPort, type ProjectTaskCounts,
 } from './projects.ts'
 export {
-  TASK_KIND, isActiveWorkTask, mergeWaveCompletedSteps, registerTasks, syncTaskSubtasksFromWave,
+  TASK_KIND, computeTaskBlocked, isActiveWorkTask, mergeWaveCompletedSteps, normalizeLegacyTaskActors,
+  registerTasks, syncTaskSubtasksFromWave,
+  type CallerOriginInfo, type RegisterTasksOptions, type ResolveCallerOriginPort, type ResolvePersonIdPort,
   type TaskSubtask, type WorkTaskActivityFields,
 } from './tasks.ts'
 export { MILESTONE_KIND, VIEW_KIND, BLOCK_ENTITY_KIND, registerMilestones, registerViews, registerBlocks } from './planning.ts'
 export {
   RUN_KIND, buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
   registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
-  type LaunchTaskSessionPort, type OnRunStartedPort, type ResolveRunTitlePort, type TaskSessionLaunchRequest, type TaskSessionLaunchResult,
+  type LaunchTaskSessionPort, type OnRunStartedPort, type RegisterRunsOptions, type ResolveRunTitlePort,
+  type TaskSessionLaunchRequest, type TaskSessionLaunchResult,
 } from './runs.ts'
 export { SCHEDULE_KIND, AUTOMATION_KIND, registerAutomations, type AutomationsServicePort } from './automations.ts'
 export { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type Access, type ListedAccess, type WorkDomain } from './kernel.ts'
@@ -69,6 +78,7 @@ interface LiveAgentPort {
 
 interface AgentsServicePort {
   get?(sessionId: string): LiveAgentPort | undefined
+  list?(): readonly LiveAgentPort[]
   create?(options: {
     readonly sessionId: string
     readonly meta?: { readonly cwd?: string }
@@ -102,8 +112,16 @@ interface SessionsStorePort {
   get?(sessionId: string): unknown
 }
 
+interface ResidentThreadPort {
+  readonly sessionId?: string
+  readonly topicKey?: string
+  readonly updatedAt?: number
+}
+
 interface ResidentsPort {
-  get?(id: string): { readonly name?: string } | undefined
+  get?(id: string): { readonly id?: string; readonly name?: string } | undefined
+  list?(): readonly { readonly id?: string; readonly name?: string }[]
+  threads?(id: string): readonly ResidentThreadPort[]
 }
 
 interface ResidentBindingsPort {
@@ -130,7 +148,8 @@ interface WorkspaceRegistryPort {
 
 interface SpaceRegistryPort {
   getSpace?(spaceId: string): { readonly mountWorkspaceId?: string | null } | undefined
-  getPrincipal?(id: string): { readonly displayName?: string } | undefined
+  getPrincipal?(id: string): { readonly id?: string; readonly displayName?: string } | undefined
+  listMembers?(spaceId: string): readonly { readonly principalId?: string; readonly displayName?: string }[]
 }
 
 interface ResolvedSpaceWorkspace {
@@ -577,6 +596,155 @@ function extractCompletedWaveSteps(
   return []
 }
 
+const PERSON_URI_PREFIXES = ['orsus://person/', 'orsus://agent/', 'cantilune://person/', 'cantilune://agent/', 'dsh://person/', 'dsh://agent/'] as const
+
+function stripPersonPrefix(raw: string): string {
+  const trimmed = raw.trim()
+  const lower = trimmed.toLowerCase()
+  for (const prefix of PERSON_URI_PREFIXES) {
+    if (lower.startsWith(prefix)) return trimmed.slice(prefix.length).trim()
+  }
+  return trimmed
+}
+
+function createPersonIdResolver(ctx: Context): ResolvePersonIdPort {
+  return (spaceId, candidate) => {
+    const clean = stripPersonPrefix(candidate)
+    if (clean === '') return undefined
+    const entries: { readonly id: string; readonly names: readonly string[] }[] = []
+    const seenIds = new Set<string>()
+    const addEntry = (id: string | undefined, names: readonly (string | undefined)[]): void => {
+      const cleanId = id?.trim()
+      if (cleanId === undefined || cleanId === '' || seenIds.has(cleanId)) return
+      seenIds.add(cleanId)
+      const validNames = names
+        .map(n => n?.trim())
+        .filter((n): n is string => n !== undefined && n !== '')
+      entries.push({ id: cleanId, names: validNames })
+    }
+    if (typeof ctx.workspaceDomain.query === 'function') {
+      try {
+        const viewer = { kind: 'agent' as const, id: 'system', spaceId }
+        const page = ctx.workspaceDomain.query('person', { limit: 500 }, viewer)
+        for (const item of page.items) {
+          addEntry(String(item.id), [
+            typeof item['name'] === 'string' ? item['name'] : undefined,
+            typeof item['handle'] === 'string' ? item['handle'] : undefined,
+            typeof item['displayName'] === 'string' ? item['displayName'] : undefined,
+          ])
+        }
+      } catch (_error: unknown) {
+        // The `person` kind may not be mounted yet or in isolated Host tests.
+      }
+    }
+    const residents = readOptionalObject<ResidentsPort>(ctx, 'residents')
+    for (const resident of residents?.list?.() ?? []) {
+      addEntry(resident.id, [resident.name])
+    }
+    const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
+    for (const member of spaces?.listMembers?.(spaceId) ?? []) {
+      const principalName = member.principalId === undefined ? undefined : spaces?.getPrincipal?.(member.principalId)?.displayName
+      addEntry(member.principalId, [member.displayName, principalName])
+    }
+    if (seenIds.has(clean)) return clean
+    const exactCaseMatches = entries.filter(entry => entry.names.includes(clean))
+    if (exactCaseMatches.length === 1 && exactCaseMatches[0] !== undefined) {
+      return exactCaseMatches[0].id
+    }
+    const lower = clean.toLowerCase()
+    const ciMatches = entries.filter(entry => entry.names.some(n => n.toLowerCase() === lower))
+    if (ciMatches.length === 1 && ciMatches[0] !== undefined) {
+      return ciMatches[0].id
+    }
+    return undefined
+  }
+}
+
+function createCallerOriginResolver(
+  ctx: Context,
+  activeSessions: ReadonlySet<string>,
+  turnSeqBySession: ReadonlyMap<string, number>,
+): ResolveCallerOriginPort {
+  return (actor) => {
+    if (actor.kind !== 'agent') return undefined
+    const residents = readOptionalObject<ResidentsPort>(ctx, 'residents')
+    const agents = readOptionalObject<AgentsServicePort>(ctx, 'agents')
+    const bindings = readOptionalObject<ResidentBindingsPort>(ctx, 'residentBindings')
+    const comms = readOptionalObject<WorkspaceCommsPort>(ctx, 'workspaceComms')
+    const threads = [...(residents?.threads?.(actor.id) ?? [])]
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+
+    let chosenSessionId: string | undefined
+    let chosenTopicKey: string | undefined
+
+    for (const thread of threads) {
+      const sid = thread.sessionId?.trim()
+      if (sid === undefined || sid === '') continue
+      if (activeSessions.has(sid) || agents?.get?.(sid)?.status === 'running') {
+        chosenSessionId = sid
+        chosenTopicKey = thread.topicKey
+        break
+      }
+    }
+
+    if (chosenSessionId === undefined) {
+      for (const live of agents?.list?.() ?? []) {
+        if (live.status !== 'running' && !activeSessions.has(live.id)) continue
+        const bound = bindings?.boundResidentId?.(live.id) ?? comms?.boundResidentId?.(live.id)
+        if (bound === actor.id) {
+          chosenSessionId = live.id
+          const matchingThread = threads.find(t => t.sessionId === live.id)
+          chosenTopicKey = matchingThread?.topicKey
+          break
+        }
+      }
+    }
+
+    if (chosenSessionId === undefined && threads.length > 0) {
+      for (const sid of activeSessions) {
+        const matchingThread = threads.find(t => t.sessionId === sid)
+        if (matchingThread !== undefined) {
+          chosenSessionId = sid
+          chosenTopicKey = matchingThread.topicKey
+          break
+        }
+      }
+    }
+
+    if (chosenSessionId === undefined) return undefined
+
+    let originChannelId: string | undefined
+    let originMessageId: string | undefined
+    if (typeof chosenTopicKey === 'string' && chosenTopicKey.startsWith('chat:')) {
+      const channelId = chosenTopicKey.slice('chat:'.length).trim()
+      if (channelId !== '') {
+        originChannelId = channelId
+        if (typeof ctx.workspaceDomain.query === 'function') {
+          try {
+            const page = ctx.workspaceDomain.query('message', { where: { conv: channelId }, limit: 50 }, actor)
+            const latest = [...page.items]
+              .sort((a, b) => (typeof b['at'] === 'number' ? b['at'] : 0) - (typeof a['at'] === 'number' ? a['at'] : 0))[0]
+            if (latest !== undefined && String(latest.id).trim() !== '') {
+              originMessageId = String(latest.id)
+            }
+          } catch (_error: unknown) {
+            // The `message` kind may not be mounted in isolated Host configurations.
+          }
+        }
+      }
+    }
+
+    const turnSeq = turnSeqBySession.get(chosenSessionId)
+    const origin: CallerOriginInfo = {
+      sessionId: chosenSessionId,
+      ...(turnSeq === undefined ? {} : { sessionTurnSeq: turnSeq }),
+      ...(originChannelId === undefined ? {} : { originChannelId }),
+      ...(originMessageId === undefined ? {} : { originMessageId }),
+    }
+    return origin
+  }
+}
+
 /**
  * Open the work storage domain and register the work kinds and actions with the workspace domain.
  * @param ctx - Host context.
@@ -587,8 +755,17 @@ export async function apply(ctx: Context): Promise<void> {
   const now = (): number => systemClock.now().getTime()
   const resolveRunTitle = createRunTitleResolver(ctx)
   const notifyWorkNode = createCollabWorkNodeNotifier(ctx)
+  const activeSessions = new Set<string>()
+  const turnSeqBySession = new Map<string, number>()
+  const resolvePersonId = createPersonIdResolver(ctx)
+  const resolveCallerOrigin = createCallerOriginResolver(ctx, activeSessions, turnSeqBySession)
   await sweepZombieRuns(ctx.workspaceDomain, domain, sessionId => isSessionActivelyRunning(ctx, sessionId))
   await healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle)
+  await normalizeLegacyTaskActors(ctx.workspaceDomain, domain, resolvePersonId)
+  const initialObjectives = readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives')
+  if (initialObjectives !== undefined) {
+    await reconcileProjectGoalLinks(ctx.workspaceDomain, domain, initialObjectives)
+  }
   let closed = false
   let settleQueue: Promise<void> = Promise.resolve()
   const enqueueSettle = (sessionId: string, nextStatus: 'done' | 'stopped'): void => {
@@ -632,20 +809,44 @@ export async function apply(ctx: Context): Promise<void> {
       ctx.logger.warn(`workspace-work: objective project sync failed: ${String(error)}`)
     })
   }
+  const enqueueStartupReconcile = (task: () => Promise<unknown>, label: string): void => {
+    if (closed) return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      await task()
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: ${label} failed: ${String(error)}`)
+    })
+  }
   const bus = ctx as Context & WorkSessionEventBus
+  const taskOptions: RegisterTasksOptions = { resolveCallerOrigin, resolvePersonId }
+  const runOptions: RegisterRunsOptions = { resolveCallerOrigin, resolvePersonId }
   ctx.effect(function* () {
     yield () => {
       closed = true
+      activeSessions.clear()
+      turnSeqBySession.clear()
       return settleQueue.then(() => domain.close())
     }
     yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()), () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'))
-    yield registerTasks(ctx.workspaceDomain, domain, now)
+    yield registerTasks(ctx.workspaceDomain, domain, now, taskOptions)
     yield registerMilestones(ctx.workspaceDomain, domain)
     yield registerViews(ctx.workspaceDomain, domain)
     yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle)
-    yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode)
+    yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode, runOptions)
     yield registerAutomations(ctx.workspaceDomain, domain, now, () => readAutomationsService(ctx), resolveRunTitle)
     yield bus.on('session/event', (session, event) => {
+      if (event.type === 'turn/start') {
+        activeSessions.add(session.id)
+        const data = event.data as { readonly seq?: unknown; readonly turnSeq?: unknown } | undefined
+        const explicitSeq = typeof data?.turnSeq === 'number'
+          ? data.turnSeq
+          : typeof data?.seq === 'number'
+            ? data.seq
+            : undefined
+        turnSeqBySession.set(session.id, explicitSeq ?? (turnSeqBySession.get(session.id) ?? 0) + 1)
+        return
+      }
       if (event.type === 'session/title') {
         const data = event.data as { readonly title?: unknown } | undefined
         if (typeof data?.title === 'string') {
@@ -659,6 +860,7 @@ export async function apply(ctx: Context): Promise<void> {
         return
       }
       if (event.type === 'turn/end') {
+        activeSessions.delete(session.id)
         const data = event.data as { readonly reason?: { readonly kind?: string } } | undefined
         const reasonKind = data?.reason?.kind
         const stopped = reasonKind === 'error'
@@ -670,23 +872,30 @@ export async function apply(ctx: Context): Promise<void> {
         return
       }
       if (event.type === 'turn/error' || event.type === 'turn/abort' || event.type === 'session/stopped') {
+        activeSessions.delete(session.id)
         enqueueSettle(session.id, 'stopped')
       }
     })
     yield bus.on('agent/disposed', ({ agent }) => {
+      activeSessions.delete(agent.id)
       enqueueSettle(agent.id, 'stopped')
     })
     yield bus.on('session/disposed', (session) => {
+      activeSessions.delete(session.id)
       enqueueSettle(session.id, 'stopped')
     })
   }, 'workspace-work')
+  ctx.inject(['residents'], () => {
+    enqueueStartupReconcile(() => normalizeLegacyTaskActors(ctx.workspaceDomain, domain, resolvePersonId), 'legacy task actor normalization')
+  })
   ctx.inject(['objectives'], (scope) => {
     const objectives = readOptionalObject<ObjectivesSyncPort>(scope, 'objectives')
-    if (objectives === undefined || typeof objectives.onChange !== 'function') return
-    const onChange = objectives.onChange
-    scope.effect(() => onChange.call(objectives, (change) => {
+    if (objectives === undefined) return
+    enqueueStartupReconcile(() => reconcileProjectGoalLinks(ctx.workspaceDomain, domain, objectives), 'project goal link reconciliation')
+    if (typeof objectives.onChange !== 'function') return
+    scope.effect(() => objectives.onChange?.((change) => {
       enqueueObjectiveProjectSync(change, objectives)
-    }), 'workspace-work: objective-project-sync')
+    }) ?? (() => {}), 'workspace-work: objective-project-sync')
   })
   ctx.inject(['collabCoordinator'], (scope) => {
     const coordinator = readOptionalObject<Partial<CollabCoordinatorService>>(scope, 'collabCoordinator')

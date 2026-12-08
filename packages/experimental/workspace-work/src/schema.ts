@@ -113,6 +113,8 @@ export const taskSchema = z.object({
   canceledReason: z.string().max(500).optional(),
   /** Latest agent run Session associated with this task. */
   sessionId: id.optional(),
+  /** Optional turn sequence within {@link sessionId} when the task was created or run. */
+  sessionTurnSeq: z.number().int().nonnegative().optional(),
   /** Originating Comms channel id when this task was created from a Space chat message. */
   originChannelId: id.optional(),
   /** Originating Comms message id when this task was created from a Space chat message. */

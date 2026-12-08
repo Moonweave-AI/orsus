@@ -65,6 +65,7 @@ export function resolveCompile(query: CompileQuery, options: CompileOptions, now
       ...options.recordedBy === undefined ? {} : { recordedBy: options.recordedBy },
       ...query.minTrust === undefined ? {} : { minTrust: query.minTrust },
       ...query.recordUse === undefined ? {} : { recordUse: query.recordUse },
+      ...query.clientId === undefined ? {} : { clientId: query.clientId },
     }, now),
     tokenBudget: options.tokenBudget,
   }

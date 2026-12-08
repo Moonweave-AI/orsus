@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
+import { parseEntityUri, scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch,
@@ -32,8 +32,8 @@ type Page = NonNullable<ReturnType<KnowledgePorts['space']['getPage']>>
  */
 export function isDoc(page: Page): boolean {
   if (page.lifecycle === 'purged') return false
-  if (page.kind === 'content') return page.bodyKind === 'prose' && (page.organizationRole === null || page.organizationRole === 'folder')
-  return page.kind === 'organization' && (page.organizationRole === 'database' || page.organizationRole === 'folder')
+  if (page.kind === 'content') return page.bodyKind === 'prose' && (page.organizationRole === null || page.organizationRole === 'folder' || page.organizationRole === 'project' || page.organizationRole === 'wiki' || page.organizationRole === 'collection')
+  return page.kind === 'organization'
 }
 
 /**
@@ -403,13 +403,10 @@ function adapter(ports: KnowledgePorts): KindAdapter {
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const canonicalPrefix = `orsus://${DOC_KIND}/`
-        const legacyPrefix = `orsus://${DOC_KIND}/`
-        const stripped = raw.startsWith(canonicalPrefix)
-          ? raw.slice(canonicalPrefix.length)
-          : raw.startsWith(legacyPrefix)
-            ? raw.slice(legacyPrefix.length)
-            : raw
+        const parsedUri = parseEntityUri(raw)
+        const stripped = parsedUri !== undefined && (parsedUri.kind === DOC_KIND || parsedUri.kind === 'db')
+          ? parsedUri.id
+          : raw
         const direct = ports.space.getPage(stripped)
         if (direct !== undefined && direct.spaceId === actor.spaceId && isUserDoc(ports, direct) && canRead(ports, direct.id, actor)) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizePageQuick(ports, direct) }

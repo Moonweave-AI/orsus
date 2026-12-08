@@ -25,7 +25,7 @@ export type * from './types.ts'
 /** Cordis plugin name. */
 export const name = 'environment-ssh'
 
-/** Services required before the provider registers. */
+/** Services required before the provider registers (`storageDomain` synchronizes dynamically when mounted). */
 export const inject = ['environments']
 
 /** Array-form static SSH alias entry accepted in `cordis.yml`. */
@@ -250,5 +250,15 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
   ctx.effect(function* () {
     yield () => provider.dispose()
     yield ctx.environments.registerProvider(provider)
+    if (config.profilesJsonPath === undefined) {
+      yield ctx.inject(['storageDomain'], (storageCtx) => {
+        void profilesService.ensureLoaded()
+          .then(() => store.attachStorageDomain(storageCtx.storageDomain))
+          .then((profiles) => { profilesService.syncProfiles(profiles) })
+          .catch((error: unknown) => {
+            ctx.logger.warn('environment-ssh: failed to synchronize SSH profiles with SQLite storageDomain', error)
+          })
+      }).dispose
+    }
   }, 'environment-ssh.provider')
 }

@@ -6,7 +6,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { ResidentCharterAttachment } from '@moonweaveai/orsus-experimental-resident'
+import { DEFAULT_RESIDENT_CHARTER_ENVIRONMENT, type ResidentCharterAttachment } from '@moonweaveai/orsus-experimental-resident'
 import type { EnvironmentBindings, EnvironmentBindOptions } from './binding.ts'
 import type { EnvironmentBindingSection, EnvironmentDegradedReason } from './binding-types.ts'
 import type { EnvironmentVolumeSpec } from './types.ts'
@@ -18,12 +18,14 @@ export type ResidentBindingTarget = Pick<EnvironmentBindings, 'decline' | 'curre
 
 const DEFAULT_WORKSPACE_VOLUME: EnvironmentVolumeSpec = {
   name: 'workspace',
+  scope: 'owner',
   mountPath: '/workspace',
   readOnly: false,
 }
 
 const DEFAULT_CHROMIUM_PROFILE_VOLUME: EnvironmentVolumeSpec = {
   name: 'chromium-profile',
+  scope: 'owner',
   mountPath: '/workspace/.chromium-profile',
   readOnly: false,
 }
@@ -81,13 +83,13 @@ export async function bindResidentEnvironment(bindings: ResidentBindingTarget, a
   const key = (): string => JSON.stringify(attachment.charter().environment ?? null)
   let applied = key()
   const apply = async (initial: boolean): Promise<void> => {
-    const rawSection = attachment.charter().environment
+    const charterSection = attachment.charter().environment
     const baseOptions: EnvironmentBindOptions = { source: 'charter', residentId }
-    if (rawSection === undefined) {
-      if (initial) bindings.decline(agent)
-      else if (bindings.current(agent) !== undefined) await bindings.rebind(agent, undefined, baseOptions, 'charter')
+    if (charterSection === undefined && !initial) {
+      if (bindings.current(agent) !== undefined) await bindings.rebind(agent, undefined, baseOptions, 'charter')
       return
     }
+    const rawSection: EnvironmentBindingSection = charterSection ?? DEFAULT_RESIDENT_CHARTER_ENVIRONMENT
     const desiredSection = normalizeResidentEnvironmentSection(rawSection)
     let targetSection = desiredSection
     let bindOptions: EnvironmentBindOptions = baseOptions

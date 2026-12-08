@@ -270,11 +270,12 @@ describe('SwarmTimelineController & querySwarmTimeline integration', () => {
     controller.setPreset('15m')
     await Promise.resolve()
     expect(controller.store.getSnapshot().preset).toBe('15m')
-    expect(actFn).toHaveBeenCalledWith('querySwarmTimeline', expect.objectContaining({
-      fromMs: BASE_MS + 3_600_000 - 15 * 60_000,
-      toMs: BASE_MS + 3_600_000,
-      bucketMs: expect.any(Number),
-    }))
+    expect(actFn).toHaveBeenCalledTimes(1)
+    const [presetAction, presetPayload] = actFn.mock.calls[0] ?? []
+    expect(presetAction).toBe('querySwarmTimeline')
+    expect(presetPayload?.['fromMs']).toBe(BASE_MS + 3_600_000 - 15 * 60_000)
+    expect(presetPayload?.['toMs']).toBe(BASE_MS + 3_600_000)
+    expect(typeof presetPayload?.['bucketMs']).toBe('number')
 
     // Rapid setRange calls debounce to a single backend request.
     actFn.mockClear()
@@ -558,12 +559,12 @@ describe('High-volume 60fps stress & bounded virtualization (5,000+ spans)', () 
       },
     }))
 
-    const tasks = Array.from({ length: 400 }, (_, idx) => ({
+    const tasks: SwarmViewModel['tasks'] = Array.from({ length: 400 }, (_, idx) => ({
       id: `stress-task-${idx}` as TeamTaskId,
       revision: 1,
       subject: `Stress task #${idx}`,
       description: 'Virtualized queue row',
-      status: (idx % 3 === 0 ? 'completed' : idx % 3 === 1 ? 'in_progress' : 'pending') as 'completed' | 'in_progress' | 'pending',
+      status: idx % 3 === 0 ? 'completed' : idx % 3 === 1 ? 'in_progress' : 'pending',
       ownerName: idx % 2 === 0 ? 'Nova' : 'Atlas',
       blockedBy: [],
       writeScopes: [],
@@ -730,5 +731,72 @@ describe('P1-19 & P1-29 regressions in TeamPanel and SwarmPage', () => {
     expect(screen.queryByText(/resident-deadbeef1234/u)).toBeNull()
     expect(screen.getByText('Release Readiness')).toBeTruthy()
     expect(screen.getAllByText(en['page.runSessionFallback'])).toHaveLength(2)
+  })
+
+  it('renders SwarmTimelineBar on Harness Fleet tab, allows wave-pill selection in historical windows, and scrubs pre-indexed history cleanly', () => {
+    const org = makeOrg()
+    const baseModel = deriveUnifiedSwarmModel({ org, t })
+    const spans = Array.from({ length: 1200 }, (_, i) => ({
+      id: `sp-${i}`,
+      spaceId: 'space-1',
+      source: i % 10 === 0 ? 'harness' as const : 'team' as const,
+      waveId: i < 20 ? 'wave-a' : 'wave-b',
+      agentId: i % 10 === 0 ? 'codex' : 'nova',
+      agentName: i % 10 === 0 ? 'codex' : 'Nova',
+      kind: i % 10 === 0 ? 'run' as const : 'worker' as const,
+      label: `Task ${i}`,
+      startMs: BASE_MS + i * 1_000,
+      endMs: BASE_MS + i * 1_000 + 500,
+      durationMs: 500,
+      tokenIn: 10,
+      tokenOut: 5,
+      status: 'ok' as const,
+      depth: 1,
+    }))
+    const timeline: SwarmTimelineState = {
+      ...EMPTY_SWARM_TIMELINE_STATE,
+      connected: true,
+      preset: '1h',
+      earliestMs: BASE_MS,
+      latestMs: BASE_MS + 1_200_500,
+      windowFromMs: BASE_MS,
+      windowToMs: BASE_MS + 1_200_500,
+      totalSpans: spans.length,
+      totalWaves: 2,
+      waves: [
+        { id: 'wave-a', spaceId: 'space-1', source: 'team', label: 'Wave A', status: 'completed', startedAt: BASE_MS, endedAt: BASE_MS + 25_000, updatedAt: BASE_MS + 25_000 },
+        { id: 'wave-b', spaceId: 'space-1', source: 'team', label: 'Wave B', status: 'completed', startedAt: BASE_MS + 20_000, endedAt: BASE_MS + 1_200_500, updatedAt: BASE_MS + 1_200_500 },
+      ],
+      spans,
+      playheadMs: BASE_MS + 50_250,
+    }
+    const actions: SwarmTimelineActions = {
+      setPreset: vi.fn(),
+      setRange: vi.fn(),
+      setPlayhead: vi.fn(),
+      setPlaying: vi.fn(),
+      loadMore: vi.fn().mockResolvedValue(undefined),
+      refresh: vi.fn().mockResolvedValue(undefined),
+    }
+
+    // Repeated 60fps playhead scrub frames reuse pre-indexed arrays without mutating state.
+    const frame1 = mergeSwarmHistoryIntoModel(baseModel, timeline, org)
+    expect(frame1.spans).toHaveLength(51)
+    expect(frame1.spans[50]?.status).toBe('running')
+    const frame2 = mergeSwarmHistoryIntoModel(baseModel, { ...timeline, playheadMs: BASE_MS + 10_250 }, org)
+    expect(frame2.spans).toHaveLength(11)
+
+    // SwarmTimelineBar stays mounted on the Harness Fleet tab too!
+    const { container } = render(
+      <SwarmWorkbench
+        model={frame1}
+        t={t}
+        activeMode="harnessFleet"
+        timeline={timeline}
+        timelineActions={actions}
+      />,
+    )
+    expect(container.querySelector('[data-swarm-timeline-bar]')).not.toBeNull()
+    expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
   })
 })

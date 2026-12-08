@@ -99,6 +99,18 @@ export interface IcebreakerCard {
   readonly sourceThoughtIds: readonly string[]
 }
 
+/** Optional LLM synthesis hook used by Parent when a model provider is available. */
+export type IcebreakerSynthesizer = (input: {
+  readonly notes: readonly DreamNote[]
+  readonly thoughts: readonly ReservoirThoughtPreview[]
+  readonly highlights: readonly string[]
+}) => Promise<{
+  readonly title: string
+  readonly summary: string
+  readonly highlights?: readonly string[] | undefined
+  readonly suggestedActions?: readonly string[] | undefined
+} | undefined>
+
 /** Options accepted by {@link HeartbeatDreamer.synthesizeIcebreaker}. */
 export interface SynthesizeIcebreakerOptions {
   /** Top eligible reservoir thoughts to weave alongside Dreamer notes. */
@@ -109,6 +121,10 @@ export interface SynthesizeIcebreakerOptions {
   readonly force?: boolean | undefined
   /** Maximum findings/thoughts included in highlights. */
   readonly maxHighlights?: number | undefined
+  /** Optional LLM synthesis override for this call; falls back to constructor synthesizer and structured synthesis. */
+  readonly llmSynthesizer?: IcebreakerSynthesizer | undefined
+  /** Optional Parent delivery sink invoked only when synthesis succeeds. */
+  readonly deliver?: ((card: IcebreakerCard) => void | Promise<void>) | undefined
 }
 
 /** Options constructing {@link HeartbeatDreamer}. */
@@ -120,6 +136,10 @@ export interface HeartbeatDreamerOptions {
   readonly workspaceRoots?: readonly string[] | undefined
   /** Maximum checkpoint notes retained in memory and disk listing. */
   readonly maxNotes?: number | undefined
+  /** Optional LLM synthesizer invoked during Parent `synthesizeIcebreaker`; keyless deployments fall back cleanly. */
+  readonly llmSynthesizer?: IcebreakerSynthesizer | undefined
+  /** Optional Parent delivery callback invoked when an icebreaker card is synthesized. */
+  readonly onDeliverIcebreaker?: ((card: IcebreakerCard) => void | Promise<void>) | undefined
   /** Optional notification callback whenever notes or status change. */
   readonly onChange?: (() => void) | undefined
 }
@@ -467,19 +487,49 @@ export class HeartbeatDreamer {
     if (thoughts.length > 0) suggestedActions.push('Review top proactive insights and promote any urgent follow-ups')
     if (unconsumed.length > 0) suggestedActions.push(`Inspect ${unconsumed.length} cold-start workspace note${unconsumed.length === 1 ? '' : 's'}`)
     const nowMs = this.options.clock.now().getTime()
+    const synthesizer = options.llmSynthesizer ?? this.options.llmSynthesizer
+    let synthesizedTitle = unconsumed[0]?.topic ?? thoughts[0]?.topic ?? 'Proactive Check-In'
+    let synthesizedSummary = highlights.slice(0, 2).join(' · ') || 'Workspace context is ready for review.'
+    let finalHighlights = highlights
+    let finalActions = suggestedActions
+    if (synthesizer !== undefined) {
+      try {
+        const llmResult = await synthesizer({ notes: unconsumed, thoughts, highlights })
+        if (llmResult !== undefined) {
+          if (llmResult.title.trim() !== '') synthesizedTitle = llmResult.title.trim()
+          if (llmResult.summary.trim() !== '') synthesizedSummary = llmResult.summary.trim()
+          if (llmResult.highlights !== undefined && llmResult.highlights.length > 0) {
+            finalHighlights = llmResult.highlights.slice(0, maxHighlights)
+          }
+          if (llmResult.suggestedActions !== undefined && llmResult.suggestedActions.length > 0) {
+            finalActions = [...llmResult.suggestedActions]
+          }
+        }
+      } catch (_error: unknown) {
+        // LLM synthesis failure falls back cleanly to deterministic structured synthesis.
+      }
+    }
     const consumedNotes = await this.consumeDreamNotes(unconsumed.map(note => note.id))
     const card: IcebreakerCard = {
       id: `icebreaker-${nowMs}-${randomUUID().slice(0, 8)}`,
       createdAt: nowMs,
-      title: unconsumed[0]?.topic ?? thoughts[0]?.topic ?? 'Proactive Check-In',
-      summary: highlights.slice(0, 2).join(' · ') || 'Workspace context is ready for review.',
-      highlights,
-      suggestedActions,
+      title: synthesizedTitle,
+      summary: synthesizedSummary,
+      highlights: finalHighlights,
+      suggestedActions: finalActions,
       sourceNoteIds: consumedNotes.map(note => note.id),
       sourceThoughtIds: thoughts.map(thought => thought.id),
     }
     this.latestIcebreaker = card
     this.options.onChange?.()
+    const deliver = options.deliver ?? this.options.onDeliverIcebreaker
+    if (deliver !== undefined) {
+      try {
+        await deliver(card)
+      } catch (_error: unknown) {
+        // Delivery failure keeps the synthesized card available in the Home proactive feed.
+      }
+    }
     return card
   }
 

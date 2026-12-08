@@ -14,7 +14,8 @@ import type { Outcome, UniversalExtensionInstallInput } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
   EXTENSION_DOMAIN_CATEGORIES, normalizeExtensionCategory,
-  type ExtensionDomainCategory, type ExtensionInspectionPreview, type NormalizedExtensionTrack,
+  type ExtensionDomainCategory, type ExtensionInspectionPreview, type MarketplaceCatalogRegistrationInput,
+  type MarketplaceCatalogRegistrationResult, type NormalizedExtensionTrack, type PluginEntity,
 } from './types.ts'
 import css from './Customize.module.css'
 
@@ -442,6 +443,232 @@ export function AddFromInternetDialog({
             <EnvVarsEditor t={t} rows={envRows} onChange={setEnvRows} />
           </>
         )}
+      </div>
+    </Dialog>
+  )
+}
+
+function splitCommandTokens(commandLine: string): { readonly command: string; readonly args: string[] } {
+  const parts = commandLine.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
+  const cleaned = parts.map(part =>
+    (part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))
+      ? part.slice(1, -1)
+      : part,
+  )
+  return { command: cleaned[0] ?? '', args: cleaned.slice(1) }
+}
+
+/**
+ * Build a full, round-trippable `{ "mcpServers": { ... } }` JSON string from installed MCP connectors,
+ * preserving `transport`, `command`, `args`, `url`, `cwd`, `env` keys, and `headers` keys without exposing secret values.
+ * @param connectors - MCP connector entities from the Customize model.
+ * @returns formatted JSON string ready to re-import via `InternetInstallDialog` or `importMcpServersJson`.
+ */
+export function buildExportedMcpJson(connectors: readonly PluginEntity[]): string {
+  const entries: Array<[string, Record<string, unknown>]> = []
+  for (const connector of connectors) {
+    if (!connector.installed) continue
+    const serverName = connector.id.replace(/^mcp:/, '')
+    const transport = connector.transport ?? 'streamable-http'
+    if (transport === 'stdio') {
+      const parsed = connector.command !== undefined && connector.command.trim() !== ''
+        ? { command: connector.command.trim(), args: [...(connector.args ?? [])] }
+        : splitCommandTokens(connector.desc)
+      const record: Record<string, unknown> = {
+        transport: 'stdio',
+        ...(parsed.command === '' ? {} : { command: parsed.command }),
+        ...(parsed.command === '' && parsed.args.length === 0 ? {} : { args: parsed.args }),
+        ...(connector.cwd !== undefined && connector.cwd.trim() !== '' ? { cwd: connector.cwd.trim() } : {}),
+        ...(connector.envKeys !== undefined && connector.envKeys.length > 0
+          ? { env: Object.fromEntries(connector.envKeys.map(key => [key, ''])) }
+          : {}),
+      }
+      entries.push([serverName, record])
+    } else {
+      const url = connector.url?.trim() || (/^https?:\/\//i.test(connector.desc.trim()) ? connector.desc.trim() : '')
+      const record: Record<string, unknown> = {
+        transport: 'streamable-http',
+        ...(url === '' ? {} : { url }),
+        ...(connector.headerKeys !== undefined && connector.headerKeys.length > 0
+          ? { headers: Object.fromEntries(connector.headerKeys.map(key => [key, ''])) }
+          : {}),
+      }
+      entries.push([serverName, record])
+    }
+  }
+  return JSON.stringify({ mcpServers: Object.fromEntries(entries) }, null, 2)
+}
+
+const MARKETPLACE_GH_WEB_RE = new RegExp(
+  '^https?:\\/\\/(?:www\\.)?github\\.com\\/([a-z0-9_.-]+)\\/([a-z0-9_.-]+?)(?:\\.git)?'
+  + '(?:\\/(tree|blob)\\/([^/#?]+)(?:\\/([^#?]+))?)?(?:#([^?]+))?(?:\\?.*)?\\/?$',
+  'i',
+)
+const MARKETPLACE_GH_SHORT_RE = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/([^#\s]+))?(?:#([^/\s]+))?$/
+
+/** Auto-inferred GitHub repository fields parsed from a pasted marketplace catalog input. */
+export interface InferredMarketplaceParts {
+  readonly label?: string | undefined
+  readonly branch?: string | undefined
+  readonly subpath?: string | undefined
+}
+
+/**
+ * Auto-infer GitHub `owner/repo`, branch, and subpath from a pasted marketplace catalog input.
+ * @param raw - raw input typed or pasted into {@link AddMarketplaceDialog}.
+ * @returns inferred target label, branch, and subpath when recognized.
+ */
+export function inferMarketplaceUrlParts(raw: string): InferredMarketplaceParts {
+  const trimmed = raw.trim()
+  if (trimmed === '') return {}
+  const web = MARKETPLACE_GH_WEB_RE.exec(trimmed)
+  if (web !== null) {
+    const owner = web[1] as string
+    const repo = (web[2] as string).replace(/\.git$/i, '')
+    const mode = web[3]?.toLowerCase()
+    const branch = (mode !== undefined ? web[4] : web[6])?.trim()
+    const subpath = web[5]?.trim().replace(/^\/+|\/+$/g, '')
+    return {
+      label: `${owner}/${repo}`,
+      ...(branch === undefined || branch === '' ? {} : { branch }),
+      ...(subpath === undefined || subpath === '' ? {} : { subpath }),
+    }
+  }
+  if (!trimmed.startsWith('@') && !/^https?:\/\//i.test(trimmed)) {
+    const short = MARKETPLACE_GH_SHORT_RE.exec(trimmed)
+    if (short !== null) {
+      const owner = short[1] as string
+      const repo = (short[2] as string).replace(/\.git$/i, '')
+      const subpath = short[3]?.trim().replace(/^\/+|\/+$/g, '')
+      const branch = short[4]?.trim()
+      return {
+        label: `${owner}/${repo}`,
+        ...(branch === undefined || branch === '' ? {} : { branch }),
+        ...(subpath === undefined || subpath === '' ? {} : { subpath }),
+      }
+    }
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      return { label: parsed.hostname }
+    } catch (_error) {
+      // Partial URL while typing shows no preview yet.
+      return {}
+    }
+  }
+  return {}
+}
+
+/**
+ * Modal dialog for registering an external plugin/skill/MCP marketplace catalog (GitHub `owner/repo`, Git URL,
+ * optional auto-inferred branch & subpath, or direct catalog JSON URL) via `ctx.pluginMarket`.
+ * @param props - translator, close callback, and Host catalog registration callback.
+ * @returns modal dialog element.
+ */
+export function AddMarketplaceDialog({
+  t, onClose, onRegister,
+}: {
+  readonly t: CustomizeT
+  readonly onClose: () => void
+  readonly onRegister: (input: MarketplaceCatalogRegistrationInput) => Promise<MarketplaceCatalogRegistrationResult>
+}): ReactNode {
+  const [source, setSource] = useState('')
+  const [branch, setBranch] = useState('')
+  const [subpath, setSubpath] = useState('')
+  const [branchTouched, setBranchTouched] = useState(false)
+  const [subpathTouched, setSubpathTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const inferred = useMemo(() => inferMarketplaceUrlParts(source), [source])
+
+  useEffect(() => {
+    setError(null)
+    if (!branchTouched) setBranch(inferred.branch ?? '')
+    if (!subpathTouched) setSubpath(inferred.subpath ?? '')
+  }, [inferred.branch, inferred.subpath, branchTouched, subpathTouched, source])
+
+  const valid = source.trim() !== '' && !busy
+
+  const submit = (): void => {
+    if (!valid) return
+    setBusy(true)
+    setError(null)
+    const trimmedBranch = branch.trim()
+    const trimmedSubpath = subpath.trim()
+    const payload: MarketplaceCatalogRegistrationInput = {
+      source: source.trim(),
+      ...(trimmedBranch === '' ? {} : { branch: trimmedBranch }),
+      ...(trimmedSubpath === '' ? {} : { subpath: trimmedSubpath }),
+    }
+    void onRegister(payload).then((result) => {
+      setBusy(false)
+      if (result.ok) onClose()
+      else setError(result.message ?? t('marketplaceAddFailed'))
+    })
+  }
+
+  return (
+    <Dialog
+      title={t('addMarketplaceTitle')}
+      description={t('addMarketplaceDesc')}
+      size="md"
+      closeLabel={t('close')}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={(
+        <>
+          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button v="primary" kbd="⌘↵" aria-label={t('addMarketplaceSubmit')} disabled={!valid} onClick={submit}>
+            {busy ? t('addingMarketplace') : t('addMarketplaceSubmit')}
+          </Button>
+        </>
+      )}
+    >
+      <div className={css.form}>
+        {error !== null && (
+          <div className={css.banner} data-v="danger" role="alert">
+            <I icon={IconWarningTriangleOutlineRegular} size={14} />
+            <span>{error}</span>
+          </div>
+        )}
+        <lab.Field label={t('addMarketplaceInputLabel')}>
+          <lab.Input
+            aria-label={t('addMarketplaceInputLabel')}
+            value={source}
+            onChange={(event) => { setSource(event.target.value) }}
+            placeholder={t('addMarketplacePlaceholder')}
+          />
+        </lab.Field>
+        {inferred.label !== undefined && (
+          <div className={css.previewBox} role="status">
+            <div className={css.previewHead}>
+              <Badge v="accent">{t('marketplaceInferredPreview')}</Badge>
+              <Badge v="outline">{inferred.label}</Badge>
+              {inferred.branch !== undefined && <Badge v="outline">{inferred.branch}</Badge>}
+              {inferred.subpath !== undefined && <Badge v="outline">{inferred.subpath}</Badge>}
+            </div>
+          </div>
+        )}
+        <div className={css.headerFields}>
+          <lab.Field label={t('addMarketplaceBranchLabel')}>
+            <lab.Input
+              aria-label={t('addMarketplaceBranchLabel')}
+              value={branch}
+              onChange={(event) => { setBranch(event.target.value); setBranchTouched(true) }}
+              placeholder={t('addMarketplaceBranchPlaceholder')}
+            />
+          </lab.Field>
+          <lab.Field label={t('addMarketplaceSubpathLabel')}>
+            <lab.Input
+              aria-label={t('addMarketplaceSubpathLabel')}
+              value={subpath}
+              onChange={(event) => { setSubpath(event.target.value); setSubpathTouched(true) }}
+              placeholder={t('addMarketplaceSubpathPlaceholder')}
+            />
+          </lab.Field>
+        </div>
       </div>
     </Dialog>
   )

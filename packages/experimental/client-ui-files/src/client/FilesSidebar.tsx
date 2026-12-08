@@ -48,6 +48,14 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
       void ws.act('syncFiles', {})
     }
   }, [ws, space])
+  useEffect(() => {
+    if (rt.getMountedFolder === undefined) return
+    let activeReq = true
+    void rt.getMountedFolder().then((folder) => {
+      if (activeReq) setFsState({ mountedFolder: folder })
+    }).catch(() => undefined)
+    return () => { activeReq = false }
+  }, [rt, space, s.fs.length])
   if (!wide) return null
   const ro = s.role === 'viewer'
   const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
@@ -61,8 +69,12 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
     const parent = targetParent()
     setOpen(true)
     if (parent) setDirs(d => (d.includes(parent) ? d : [...d, parent]))
-    setFsState({ edit: { kind: 'new', type, parent } })
+    setFsState({ edit: null, dlg: { kind: 'create', type, parent } })
   }
+  const mountedLabel = s.mountedFolder === null
+    ? null
+    : (s.mountedFolder.title.trim() !== '' ? s.mountedFolder.title.trim() : s.mountedFolder.path)
+  const showEmptyMountCta = canMountFolder && !ro && (s.noDirectory || (s.mountedFolder === null && s.fs.length === 0))
   return (
     <section className={k('sidebarSection sec')} aria-label={t('files')}>
       <div className={k('sec-h')}>
@@ -78,7 +90,34 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
           <IconButton icon={ChevronsDownUp} size="xs" label={t('collapseAll')} onClick={() => { setDirs([]) }} />
         </span>
       </div>
-      <Collapse open={open}><div className={k('sec-b')}><FilesExplorer panelActive={panelActive} /></div></Collapse>
+      <Collapse open={open}>
+        <div className={k('sec-b')}>
+          {mountedLabel !== null && (
+            <button
+              type="button"
+              className={k('fl-mount-badge')}
+              title={s.mountedFolder?.path ?? mountedLabel}
+              aria-label={t('activeFolder', { name: mountedLabel })}
+              disabled={ro || !canMountFolder}
+              onClick={() => { if (canMountFolder && !ro) void mountFolder() }}
+            >
+              <I icon={FolderOpen} size={12} />
+              <span className={k('grow trunc')}>{mountedLabel}</span>
+            </button>
+          )}
+          {showEmptyMountCta && (
+            <button
+              type="button"
+              className={k('fl-mount-cta')}
+              onClick={() => { void mountFolder() }}
+            >
+              <I icon={FolderOpen} size={13} />
+              <span>{t('chooseLocalFolder')}</span>
+            </button>
+          )}
+          <FilesExplorer panelActive={panelActive} />
+        </div>
+      </Collapse>
     </section>
   )
 }

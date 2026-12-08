@@ -44,12 +44,31 @@ export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number]
 /** Risk severity level attached when smart auto-approval escalates an action for human confirmation. */
 export type ApprovalRiskLevel = 'low' | 'medium' | 'high' | 'critical'
 
+/** Four-tier risk ladder level attached when smart auto-approval escalates an action for human confirmation. */
+export type ApprovalRiskTier = 0 | 1 | 2 | 3
+
+/** Every {@link ApprovalDecisionScope}, for validation of untrusted scope strings. */
+export const APPROVAL_DECISION_SCOPES = ['once', 'session', 'always'] as const
+
+/** Optional remembered grant scope submitted atomically alongside an interactive approval decision. */
+export type ApprovalDecisionScope = (typeof APPROVAL_DECISION_SCOPES)[number]
+
+/** Structured interactive approval reply carrying the closed outcome and optional grant scope. */
+export interface ApprovalDecisionReply {
+  /** Interactive decision chosen by the human. */
+  readonly outcome: 'allowed-once' | 'rejected'
+  /** Optional grant scope (`'once'`, `'session'`, or `'always'`); defaults to `'once'`. */
+  readonly scope?: ApprovalDecisionScope | undefined
+}
+
 /** Who or what decided an approval; logged on `approval/decided` when the answerer reports it. */
 export interface ApprovalDecisionOrigin {
   /** Principal id of the deciding human, or of the human who granted the allowance used. */
   readonly by?: string | undefined
   /** What produced the decision. */
   readonly source: ApprovalDecisionSource
+  /** Optional grant scope chosen by the deciding human. */
+  readonly scope?: ApprovalDecisionScope | undefined
 }
 
 declare module '@moonweaveai/orsus-session/types' {
@@ -81,6 +100,7 @@ declare module '@moonweaveai/orsus-session/types' {
       outcome: ApprovalOutcome
       by?: string
       source?: ApprovalDecisionSource
+      scope?: ApprovalDecisionScope
     }
   }
 }
@@ -109,12 +129,18 @@ export interface PendingApprovalSnapshot {
   readonly capability?: string
   /** True when the call requires a fresh human decision of this exact call and cannot be unblocked by policy widening. */
   readonly freshApproval?: boolean
+  /** Four-tier risk classification explaining why smart auto-approval paused for confirmation. */
+  readonly riskTier?: ApprovalRiskTier
   /** Structured risk severity explaining why smart auto-approval paused for confirmation. */
   readonly riskLevel?: ApprovalRiskLevel
   /** Concise human-readable explanation of the detected risk factor. */
   readonly riskReason?: string
   /** Impact scope label describing the affected surface (for example `workspace`, `protected-path`, or `external-send`). */
   readonly impactScope?: string
+  /** Policy rule identifier that triggered this escalation, when supplied by the asker. */
+  readonly matchedRule?: string
+  /** Identifier of the requesting Resident or Agent, when supplied by the asker. */
+  readonly agentId?: string
 }
 
 /** Client-safe payload declared for the approval answerer waterfall. */
@@ -146,12 +172,18 @@ export interface ApprovalRequestEvent {
    * standing grant.
    */
   readonly freshApproval?: boolean
+  /** Four-tier risk classification explaining why smart auto-approval paused for confirmation; wire-ephemeral. */
+  readonly riskTier?: ApprovalRiskTier
   /** Structured risk severity explaining why smart auto-approval paused for confirmation; wire-ephemeral. */
   readonly riskLevel?: ApprovalRiskLevel
   /** Concise human-readable explanation of the detected risk factor; wire-ephemeral. */
   readonly riskReason?: string
   /** Impact scope label describing the affected surface; wire-ephemeral. */
   readonly impactScope?: string
+  /** Policy rule identifier that triggered this escalation; wire-ephemeral. */
+  readonly matchedRule?: string
+  /** Identifier of the requesting Resident or Agent; wire-ephemeral. */
+  readonly agentId?: string
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

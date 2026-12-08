@@ -97,3 +97,14 @@ export function normalizeAutonomyMode(value: string | null | undefined): Autonom
 export function autonomyVectorOf(autonomy: Readonly<Record<ActionClass, AutonomyLevel>>): AutonomyVectorName | undefined {
   return AUTONOMY_VECTOR_NAMES.find(name => ACTION_CLASSES.every(action => AUTONOMY_VECTORS[name][action] === autonomy[action]))
 }
+
+/**
+ * Whether a charter's autonomy matrix matches the canonical `auto` ("Approve for me") vector,
+ * where deterministic Tier 0/1 risk-policy allowances run directly without unnecessary `level === 2` prompts.
+ * @param autonomy - a charter's autonomy matrix.
+ * @returns `true` when the matrix equals `AUTONOMY_VECTORS.auto`.
+ */
+export function isAutoAutonomyMatrix(autonomy: Readonly<Record<ActionClass, AutonomyLevel>>): boolean {
+  const vector = autonomyVectorOf(autonomy)
+  return vector === 'auto' || vector === 'ask-for-sensitive'
+}

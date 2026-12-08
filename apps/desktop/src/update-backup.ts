@@ -27,9 +27,20 @@ export const PRE_UPDATE_BACKUP_TARGETS = [
   'memory/memory.sqlite',
   'memory/memory.sqlite-wal',
   'memory/memory.sqlite-shm',
+  '.credentials.yaml',
+  'settings.json',
+  'cordis.patch.yml',
+  'cordis.yml',
+  'auth.json',
+  'config.json',
   'profiles/desktop/package.json',
   'profiles/desktop/cordis.patch.yml',
 ] as const
+
+const BACKUP_SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'lock', 'node_modules', '.git'])
+const SKILL_SNAPSHOT_FILE_RE = /^(?:skill\.md|readme\.md|manifest\.json|package\.json|.*\.(?:md|json|ya?ml))$/iu
+const SESSION_SNAPSHOT_FILE_RE = /^(?:.*\.(?:json|sqlite|sqlite-wal|sqlite-shm)|.*(?:manifest|index).*)$/iu
+const MAX_SNAPSHOT_AUX_FILE_BYTES = 5 * 1024 * 1024
 
 /** One verified file entry recorded inside a backup snapshot's `manifest.json`. */
 export interface UpdateBackupFileEntry {
@@ -149,6 +160,86 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+async function collectMatchingFiles(
+  home: string,
+  relDir: string,
+  matcher: (name: string) => boolean,
+  remainingDepth: number,
+  maxBytes: number,
+): Promise<string[]> {
+  const collected: string[] = []
+  const dirPath = join(home, ...relDir.split('/'))
+  let entries
+  try {
+    entries = await readdir(dirPath, { withFileTypes: true })
+  } catch (_error) {
+    // Missing optional directory contributes no snapshot entries.
+    return collected
+  }
+  entries.sort((left, right) => left.name.localeCompare(right.name))
+  for (const entry of entries) {
+    if (BACKUP_SKIP_NAMES.has(entry.name) || entry.isSymbolicLink()) continue
+    const nextRel = `${relDir}/${entry.name}`
+    if (!isSafeRelativePath(nextRel)) continue
+    if (entry.isFile()) {
+      if (!matcher(entry.name)) continue
+      try {
+        const info = await stat(join(dirPath, entry.name))
+        if (info.isFile() && info.size <= maxBytes) collected.push(nextRel)
+      } catch (_error) {
+        // Skip files that disappeared or cannot be stat'd while snapshotting.
+      }
+    } else if (entry.isDirectory() && remainingDepth > 0) {
+      const nested = await collectMatchingFiles(home, nextRel, matcher, remainingDepth - 1, maxBytes)
+      collected.push(...nested)
+    }
+  }
+  return collected
+}
+
+async function collectPreUpdateBackupPaths(home: string): Promise<string[]> {
+  const seen = new Set<string>()
+  const ordered: string[] = []
+  const pushUnique = (rel: string): void => {
+    if (seen.has(rel)) return
+    seen.add(rel)
+    ordered.push(rel)
+  }
+
+  for (const rel of PRE_UPDATE_BACKUP_TARGETS) {
+    if (await fileExists(join(home, ...rel.split('/')))) pushUnique(rel)
+  }
+
+  const storageJson = await collectMatchingFiles(
+    home,
+    'storages',
+    name => name.toLowerCase().endsWith('.json'),
+    0,
+    MAX_SNAPSHOT_AUX_FILE_BYTES,
+  )
+  for (const rel of storageJson) pushUnique(rel)
+
+  const skillFiles = await collectMatchingFiles(
+    home,
+    'skills',
+    name => SKILL_SNAPSHOT_FILE_RE.test(name),
+    4,
+    MAX_SNAPSHOT_AUX_FILE_BYTES,
+  )
+  for (const rel of skillFiles) pushUnique(rel)
+
+  const sessionManifests = await collectMatchingFiles(
+    home,
+    'sessions',
+    name => SESSION_SNAPSHOT_FILE_RE.test(name),
+    2,
+    MAX_SNAPSHOT_AUX_FILE_BYTES,
+  )
+  for (const rel of sessionManifests) pushUnique(rel)
+
+  return ordered
+}
+
 function parseManifest(raw: unknown): UpdateBackupManifest {
   if (typeof raw !== 'object' || raw === null) throw new Error('update backup: invalid manifest object')
   const record = raw as Record<string, unknown>
@@ -246,9 +337,9 @@ export async function createPreUpdateBackup(options: CreatePreUpdateBackupOption
 
   try {
     const files: UpdateBackupFileEntry[] = []
-    for (const rel of PRE_UPDATE_BACKUP_TARGETS) {
+    const backupPaths = await collectPreUpdateBackupPaths(home)
+    for (const rel of backupPaths) {
       const sourcePath = join(home, ...rel.split('/'))
-      if (!await fileExists(sourcePath)) continue
       const stagedTarget = join(stagingDir, ...rel.split('/'))
       await mkdir(dirname(stagedTarget), { recursive: true, mode: 0o700 })
       await copyFile(sourcePath, stagedTarget)
@@ -336,10 +427,10 @@ export async function restorePreUpdateBackup(backupDir: string, dshHome: string)
     await copyFileAtomically(sourcePath, targetPath)
   }
 
-  for (const sqliteBase of ['storages/orsus.sqlite', 'memory/memory.sqlite']) {
-    if (!restoredSet.has(sqliteBase)) continue
+  for (const rel of restoredSet) {
+    if (!rel.endsWith('.sqlite')) continue
     for (const suffix of ['-wal', '-shm']) {
-      const sidecar = `${sqliteBase}${suffix}`
+      const sidecar = `${rel}${suffix}`
       if (!restoredSet.has(sidecar)) {
         await rm(join(home, ...sidecar.split('/')), { force: true })
       }

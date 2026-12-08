@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 5
+export const MEMORY_SQLITE_SCHEMA_VERSION = 6
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -229,6 +229,56 @@ export const MIGRATIONS: readonly Migration[] = [
         ) STRICT;
         CREATE INDEX consolidation_runs_by_resident ON consolidation_runs (resident, finished_at DESC);
         CREATE INDEX consolidation_runs_by_scope ON consolidation_runs (scope_key, finished_at DESC);
+      `)
+    },
+  },
+  {
+    version: 6,
+    up(db) {
+      const factCols = db.prepare('PRAGMA table_info(facts)').all()
+      if (!factCols.some(col => col['name'] === 'paused_at')) {
+        db.exec('ALTER TABLE facts ADD COLUMN paused_at TEXT;')
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS memory_lifecycle_events (
+          id                 TEXT PRIMARY KEY,
+          space_id           TEXT,
+          scope_layer        TEXT,
+          scope_id           TEXT,
+          fact_id            TEXT,
+          operation          TEXT NOT NULL,
+          client_id          TEXT NOT NULL,
+          previous_statement TEXT,
+          new_statement      TEXT,
+          reason             TEXT,
+          recorded_at        TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS memory_lifecycle_events_by_scope
+          ON memory_lifecycle_events (scope_layer, scope_id, recorded_at DESC);
+        CREATE INDEX IF NOT EXISTS memory_lifecycle_events_by_client
+          ON memory_lifecycle_events (client_id, recorded_at DESC);
+        CREATE INDEX IF NOT EXISTS memory_lifecycle_events_by_recorded
+          ON memory_lifecycle_events (recorded_at DESC);
+
+        CREATE TABLE IF NOT EXISTS memory_governance_proposals (
+          id                  TEXT PRIMARY KEY,
+          space_id            TEXT,
+          scope_layer         TEXT,
+          scope_id            TEXT,
+          kind                TEXT NOT NULL,
+          target_fact_id      TEXT,
+          candidate_statement TEXT,
+          entity              TEXT,
+          predicate           TEXT,
+          reason              TEXT,
+          status              TEXT NOT NULL DEFAULT 'pending',
+          created_at          TEXT NOT NULL,
+          resolved_at         TEXT
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS memory_governance_proposals_by_status
+          ON memory_governance_proposals (status, created_at DESC);
+        CREATE INDEX IF NOT EXISTS memory_governance_proposals_by_scope
+          ON memory_governance_proposals (scope_layer, scope_id, status);
       `)
     },
   },

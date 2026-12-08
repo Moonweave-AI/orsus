@@ -44,6 +44,8 @@ export interface NotifyRequest extends NotifySignal {
   readonly evidence?: readonly string[] | undefined
   /** Epoch milliseconds after which the message is worthless. */
   readonly deadline?: number | undefined
+  /** Optional deduplication key suppressing duplicate notifications within `dedupeWindowMs`. */
+  readonly dedupeKey?: string | undefined
 }
 
 /** What the policy did with a message. */
@@ -54,6 +56,9 @@ export type DecisionReason =
   | 'positive-score'
   | 'below-threshold'
   | 'budget-exhausted'
+  | 'hourly-cap'
+  | 'duplicate'
+  | 'backoff'
   | 'low-signal'
   | 'deadline-before-digest'
   | 'environment-busy'

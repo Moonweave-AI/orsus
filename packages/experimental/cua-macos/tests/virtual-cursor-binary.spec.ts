@@ -13,13 +13,15 @@ describe('macOS VirtualCursorOverlay and release binary', () => {
     const source = await readFile(resolve(packageRoot, 'native/Sources/CuaNative/VirtualCursorOverlay.swift'), 'utf8')
     expect(source).toContain('NSPanel')
     expect(source).toContain('ignoresMouseEvents = true')
-    expect(source).toContain('level = .floating')
+    expect(source).toContain('level = .screenSaver')
     expect(source).toContain('.canJoinAllSpaces')
     expect(source).toContain('.fullScreenAuxiliary')
     expect(source).toContain('isOpaque = false')
     expect(source).toContain('backgroundColor = .clear')
     expect(source).toContain('isHeadlessEnvironment')
     expect(source).not.toContain('CGWarpMouseCursorPosition')
+    const mainSource = await readFile(resolve(packageRoot, 'native/Sources/CuaNative/Main.swift'), 'utf8')
+    expect(mainSource).toContain('app.setActivationPolicy(.accessory)')
   })
 
   it.skipIf(process.platform !== 'darwin')('ships the compiled release dsh-cua-native binary for the current macOS arch', async () => {

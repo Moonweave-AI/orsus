@@ -1,22 +1,28 @@
 /**
- * Compact Proactive Activity Feed popover/drawer opened from the global Ambient Status Dot.
- * Displays live ambient status, pause toggle, presence/active-hours readiness, folded heartbeat ticks,
- * held digests with Promote/Dismiss, Inner Thoughts reservoir, Dreamer notes, and isolated async tasks/devices.
+ * User-facing Activity ("活动") top-right popover opened from the chrome activity trigger.
+ * Groups live background tasks, pending confirmations, synthesized check-ins, and active
+ * environments chronologically by day (`今天`, `昨天`, weekday) with clean status filtering
+ * and direct click-to-jump navigation.
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/ProactiveActivityPanel
  */
 
-import { useState, type ReactNode } from 'react'
-import {
-  IconBrowseOutlineRegular, IconCloseOutlineRegular, IconEnhanceOutlineRegular,
-  IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular,
-  IconThinkOutlineRegular, lab,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { useMemo, useState, type ReactNode } from 'react'
+import { EntityRichText, MenuSurface } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeKey } from '../home/locales.ts'
 import type { HomeTranslate } from '../home/model.ts'
 import type { HomeOutcome } from '../home/outcome.ts'
-import type { ProactivePresenceState, ProactiveSnapshot } from './types.ts'
+import type { ProactiveSnapshot } from './types.ts'
 import css from './ProactiveActivityPanel.module.css'
+
+/** Filter category selected in the Activity popover header. */
+export type ActivityFilter = 'all' | 'inProgress' | 'completed' | 'pending'
+
+/** Navigation target opened when the user clicks an activity card. */
+export type ActivityJumpTarget =
+  | { readonly kind: 'session'; readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }
+  | { readonly kind: 'inbox'; readonly itemId: string }
+  | { readonly kind: 'artifact'; readonly target: string }
 
 /** Props of {@link ProactiveActivityPanel}. */
 export interface ProactiveActivityPanelProps {
@@ -24,408 +30,356 @@ export interface ProactiveActivityPanelProps {
   readonly snapshot: ProactiveSnapshot
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   readonly onClose: () => void
-  /** Optional handler to open an active environment or background sub-session for human takeover. */
+  /** Optional handler to open an active environment or background sub-session. */
   readonly onTakeControl?: ((target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => void) | undefined
+  /** Optional handler jumping directly to a conversation, task, inbox item, or deliverable. */
+  readonly onOpenTarget?: ((target: ActivityJumpTarget) => void) | undefined
+  /** Optional portal positioning when anchored to top-right window chrome. */
+  readonly style?: React.CSSProperties | undefined
 }
 
-const PHASE_KEY: Readonly<Record<ProactiveSnapshot['phase'] | 'paused', HomeKey>> = {
-  idle: 'proactive.phase.idle',
-  dreaming: 'proactive.phase.dreaming',
-  heartbeating: 'proactive.phase.heartbeating',
-  acting: 'proactive.phase.acting',
-  'needs-attention': 'proactive.phase.needs-attention',
-  paused: 'proactive.phase.paused',
+interface ActivityCardItem {
+  readonly id: string
+  readonly title: string
+  readonly status: 'inProgress' | 'completed' | 'pending'
+  readonly statusLabel: string
+  readonly summary: string
+  readonly timestamp: number
+  readonly jumpTarget?: ActivityJumpTarget | undefined
+  readonly confirmAction?: { readonly action: string; readonly input: JsonValue } | undefined
+  readonly dismissAction?: { readonly action: string; readonly input: JsonValue } | undefined
 }
 
-const PRESENCE_KEY: Readonly<Record<ProactivePresenceState, HomeKey>> = {
-  active: 'proactive.presence.active',
-  idle: 'proactive.presence.idle',
-  away: 'proactive.presence.away',
-  busy: 'proactive.presence.busy',
-  unknown: 'proactive.presence.unknown',
+const WEEKDAY_KEYS: readonly HomeKey[] = [
+  'proactive.activity.day.sun',
+  'proactive.activity.day.mon',
+  'proactive.activity.day.tue',
+  'proactive.activity.day.wed',
+  'proactive.activity.day.thu',
+  'proactive.activity.day.fri',
+  'proactive.activity.day.sat',
+]
+
+const FILTER_OPTIONS: readonly { readonly id: ActivityFilter; readonly key: HomeKey }[] = [
+  { id: 'all', key: 'proactive.activity.filter.all' },
+  { id: 'inProgress', key: 'proactive.activity.filter.inProgress' },
+  { id: 'completed', key: 'proactive.activity.filter.completed' },
+  { id: 'pending', key: 'proactive.activity.filter.pending' },
+]
+
+function dayStartMs(timestamp: number): number {
+  const date = new Date(timestamp)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
-const TASK_STATE_KEY: Readonly<Record<ProactiveSnapshot['asyncTasks'][number]['state'], HomeKey>> = {
-  running: 'proactive.tasks.state.running',
-  paused: 'proactive.tasks.state.paused',
-  completed: 'proactive.tasks.state.completed',
-  cancelled: 'proactive.tasks.state.cancelled',
-  failed: 'proactive.tasks.state.failed',
+function formatDayGroupLabel(t: HomeTranslate, dayMs: number, nowMs: number): string {
+  const todayStart = dayStartMs(nowMs)
+  const diffDays = Math.round((todayStart - dayMs) / 86_400_000)
+  if (diffDays <= 0) return t('proactive.activity.day.today')
+  if (diffDays === 1) return t('proactive.activity.day.yesterday')
+  const date = new Date(dayMs)
+  if (diffDays < 7) {
+    const key = WEEKDAY_KEYS[date.getDay()] ?? 'proactive.activity.day.today'
+    return t(key)
+  }
+  return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function relativeTime(t: HomeTranslate, at: number, now: number): string {
-  const diffMin = Math.max(0, Math.floor((now - at) / 60_000))
-  if (diffMin < 1) return t('ago.now')
-  if (diffMin < 60) return t('ago.minutes', { count: diffMin })
-  const diffHours = Math.floor(diffMin / 60)
-  if (diffHours < 24) return t('ago.hours', { count: diffHours })
-  return t('ago.days', { count: Math.floor(diffHours / 24) })
+function ActivityStatusGlyph({ status }: { readonly status: ActivityCardItem['status'] }): ReactNode {
+  if (status === 'completed') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (status === 'pending') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M8 5V8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="8" cy="11" r="0.85" fill="currentColor" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" strokeDasharray="18 10" strokeLinecap="round" />
+      <circle cx="8" cy="8" r="2" fill="currentColor" />
+    </svg>
+  )
+}
+
+function FilterGlyph(): ReactNode {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.5 4.25H13.5M4.5 8H11.5M6.5 11.75H9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function buildActivityItems(snapshot: ProactiveSnapshot, t: HomeTranslate): readonly ActivityCardItem[] {
+  const items: ActivityCardItem[] = []
+  const now = snapshot.now > 0 ? snapshot.now : Date.now()
+
+  for (const env of snapshot.environments) {
+    const surfaceName = t(env.surface === 'desktop' ? 'proactive.env.desktop' : 'proactive.env.browser')
+    items.push({
+      id: `env:${env.id}`,
+      title: t('proactive.env.active', { surface: surfaceName }),
+      status: 'inProgress',
+      statusLabel: t('proactive.activity.status.inProgress'),
+      summary: t('proactive.action.takeControl'),
+      timestamp: env.startedAt,
+      jumpTarget: { kind: 'session', sessionId: env.sessionId, surface: env.surface },
+    })
+  }
+
+  for (const task of snapshot.asyncTasks) {
+    const status: ActivityCardItem['status'] = task.state === 'running'
+      ? 'inProgress'
+      : task.state === 'paused'
+        ? 'pending'
+        : 'completed'
+    const statusLabel = task.state === 'running'
+      ? t('proactive.activity.status.inProgress')
+      : task.state === 'paused'
+        ? t('proactive.activity.status.paused')
+        : t('proactive.activity.status.completed')
+    const firstArtifact = task.artifacts[0]
+    items.push({
+      id: `task:${task.id}`,
+      title: task.title,
+      status,
+      statusLabel,
+      summary: task.checkpointSummary || task.title,
+      timestamp: task.updatedAt,
+      jumpTarget: firstArtifact !== undefined && task.state === 'completed'
+        ? { kind: 'artifact', target: firstArtifact.target }
+        : { kind: 'session', sessionId: task.subSessionId },
+    })
+  }
+
+  for (const digest of snapshot.digests) {
+    items.push({
+      id: `digest:${digest.id}`,
+      title: digest.title,
+      status: 'pending',
+      statusLabel: t('proactive.activity.status.pending'),
+      summary: digest.body,
+      timestamp: digest.decidedAt,
+      jumpTarget: { kind: 'inbox', itemId: digest.id },
+      confirmAction: { action: 'promoteDigest', input: { id: digest.id } },
+      dismissAction: { action: 'dismissDigest', input: { id: digest.id } },
+    })
+  }
+
+  if (snapshot.icebreaker !== undefined) {
+    items.push({
+      id: `icebreaker:${snapshot.icebreaker.id}`,
+      title: snapshot.icebreaker.title,
+      status: 'completed',
+      statusLabel: t('proactive.activity.status.completed'),
+      summary: snapshot.icebreaker.summary,
+      timestamp: snapshot.icebreaker.createdAt,
+    })
+  }
+
+  for (const thought of snapshot.thoughts) {
+    items.push({
+      id: `thought:${thought.id}`,
+      title: thought.topic,
+      status: 'pending',
+      statusLabel: t('proactive.activity.status.pending'),
+      summary: thought.summary,
+      timestamp: thought.createdAt,
+      confirmAction: { action: 'promoteThought', input: { id: thought.id } },
+      dismissAction: { action: 'dismissThought', input: { id: thought.id } },
+    })
+  }
+
+  for (const note of snapshot.dreamNotes) {
+    items.push({
+      id: `dream:${note.id}`,
+      title: note.topic,
+      status: 'completed',
+      statusLabel: t('proactive.activity.status.completed'),
+      summary: note.summary,
+      timestamp: note.createdAt,
+    })
+  }
+
+  return items
+    .map(item => ({ ...item, timestamp: item.timestamp > 0 ? item.timestamp : now }))
+    .sort((left, right) => right.timestamp - left.timestamp)
 }
 
 /**
- * Render the compact Proactive Activity Feed dialog.
- * @param props - localized translator, live proactive snapshot, action runner, and close/takeover callbacks.
- * @returns dialog element displaying live proactive status, ticks, digests, thoughts, Dreamer notes, and tasks.
+ * Render the sleek user-facing Activity (`活动`) popover grouped chronologically by weekday.
+ * @param props - localized translator, live proactive snapshot, action runner, and navigation callbacks.
+ * @returns dialog element displaying filterable activity cards.
  */
 export function ProactiveActivityPanel({
-  t, snapshot, run, onClose, onTakeControl,
+  t, snapshot, run, onClose, onTakeControl, onOpenTarget, style,
 }: ProactiveActivityPanelProps): ReactNode {
+  const [filter, setFilter] = useState<ActivityFilter>('all')
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [feedback, setFeedback] = useState<{ readonly text: string; readonly tone: 'info' | 'danger' } | null>(null)
 
-  const invoke = async (action: string, input: JsonValue, okKey: HomeKey): Promise<void> => {
+  const allItems = useMemo(() => buildActivityItems(snapshot, t), [snapshot, t])
+  const filteredItems = useMemo(
+    () => filter === 'all' ? allItems : allItems.filter(item => item.status === filter),
+    [allItems, filter],
+  )
+
+  const nowMs = snapshot.now > 0 ? snapshot.now : Date.now()
+  const dayGroups = useMemo(() => {
+    const groups: { readonly dayMs: number; readonly label: string; readonly items: ActivityCardItem[] }[] = []
+    const byDay = new Map<number, { readonly dayMs: number; readonly label: string; readonly items: ActivityCardItem[] }>()
+    for (const item of filteredItems) {
+      const dayMs = dayStartMs(item.timestamp)
+      let group = byDay.get(dayMs)
+      if (group === undefined) {
+        group = { dayMs, label: formatDayGroupLabel(t, dayMs, nowMs), items: [] }
+        byDay.set(dayMs, group)
+        groups.push(group)
+      }
+      group.items.push(item)
+    }
+    return groups
+  }, [filteredItems, nowMs, t])
+
+  const handleCardJump = (item: ActivityCardItem): void => {
+    if (item.jumpTarget === undefined) return
+    onClose()
+    if (onOpenTarget !== undefined) {
+      onOpenTarget(item.jumpTarget)
+      return
+    }
+    if (item.jumpTarget.kind === 'session' && onTakeControl !== undefined) {
+      onTakeControl({
+        sessionId: item.jumpTarget.sessionId,
+        ...(item.jumpTarget.surface === undefined ? {} : { surface: item.jumpTarget.surface }),
+      })
+    }
+  }
+
+  const invokeAction = async (action: string, input: JsonValue): Promise<void> => {
     if (busy) return
     setBusy(true)
     try {
-      const outcome = await run(action, input)
-      if (!outcome.ok) {
-        setFeedback({ text: t(outcome.key), tone: 'danger' })
-      } else {
-        setFeedback({ text: t(okKey), tone: 'info' })
-      }
+      await run(action, input)
     } finally {
       setBusy(false)
     }
   }
 
-  const phaseLabel = t(PHASE_KEY[snapshot.paused ? 'paused' : snapshot.phase])
-  const presenceLabel = t(PRESENCE_KEY[snapshot.presence.state])
-  const gateTone = snapshot.presence.canInterrupt ? 'ready' : 'held'
-  const gateText = t(snapshot.presence.canInterrupt ? 'proactive.presence.gateReady' : 'proactive.presence.gateHeld')
-  const openBreakers = snapshot.circuitBreakers.filter(item => item.state !== 'closed')
+  const activeFilterKey: HomeKey = FILTER_OPTIONS.find(option => option.id === filter)?.key ?? 'proactive.activity.filter.all'
 
   return (
-    <section className={css.panel} role="dialog" aria-label={t('proactive.panelTitle')} data-proactive-panel="">
+    <section
+      className={css.panel}
+      role="dialog"
+      aria-label={t('proactive.activity.title')}
+      data-proactive-panel=""
+      style={style}
+    >
       <header className={css.header}>
-        <div className={css.headerMeta}>
-          <h2 className={css.title}>{t('proactive.panelTitle')}</h2>
-          <p className={css.sub}>{phaseLabel}</p>
-        </div>
-        <div className={css.headerActions}>
-          <lab.Button
-            size="xs"
-            v="ghost"
-            disabled={busy}
-            icon={snapshot.paused ? IconPlayOutlineRegular : IconPauseOutlineRegular}
-            onClick={() => {
-              void invoke(
-                'setProactivePaused',
-                { paused: !snapshot.paused },
-                snapshot.paused ? 'proactive.resumedToast' : 'proactive.pausedToast',
-              )
-            }}
+        <h2 className={css.title}>{t('proactive.activity.title')}</h2>
+        <div className={css.filterWrap}>
+          <button
+            type="button"
+            className={css.filterTrigger}
+            aria-label={t('proactive.activity.filterAria')}
+            aria-expanded={filterMenuOpen}
+            aria-haspopup="menu"
+            data-active={filter !== 'all' || filterMenuOpen ? 'true' : undefined}
+            onClick={() => { setFilterMenuOpen(prev => !prev) }}
           >
-            {t(snapshot.paused ? 'proactive.resume' : 'proactive.pause')}
-          </lab.Button>
-          <lab.Button
-            size="xs"
-            v="ghost"
-            icon={IconCloseOutlineRegular}
-            aria-label={t('proactive.close')}
-            onClick={onClose}
-          />
+            <FilterGlyph />
+            <span>{t(activeFilterKey)}</span>
+          </button>
+          {filterMenuOpen && (
+            <MenuSurface className={css.filterMenu} role="menu" aria-label={t('proactive.activity.filterAria')}>
+              {FILTER_OPTIONS.map(option => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={filter === option.id}
+                  className={css.filterOption}
+                  data-selected={filter === option.id ? 'true' : undefined}
+                  onClick={() => {
+                    setFilter(option.id)
+                    setFilterMenuOpen(false)
+                  }}
+                >
+                  {t(option.key)}
+                </button>
+              ))}
+            </MenuSurface>
+          )}
         </div>
       </header>
 
-      <div className={css.statusBar}>
-        <span className={css.pill}>{presenceLabel}</span>
-        {snapshot.presence.typing && <span className={css.pill} data-tone="held">{t('proactive.presence.typing')}</span>}
-        {!snapshot.presence.typing && snapshot.presence.idleSeconds >= 30 && (
-          <span className={css.pill}>{t('proactive.presence.idleFor', { seconds: snapshot.presence.idleSeconds })}</span>
-        )}
-        <span className={css.pill} data-tone={gateTone}>{gateText}</span>
-        {snapshot.presence.activeHoursLabel !== undefined && (
-          <span className={css.pill} data-tone={snapshot.presence.withinActiveHours ? 'info' : 'held'}>
-            {snapshot.presence.withinActiveHours
-              ? t('proactive.presence.activeHours', { window: snapshot.presence.activeHoursLabel })
-              : t('proactive.presence.outsideHours')}
-          </span>
-        )}
-        {snapshot.presence.idleOnly && <span className={css.pill}>{t('proactive.presence.idleOnly')}</span>}
-        <div className={css.quickActions}>
-          <lab.Button
-            size="xs"
-            v="ghost"
-            disabled={busy}
-            icon={IconThinkOutlineRegular}
-            onClick={() => { void invoke('runDreamCycle', {}, 'proactive.action.dreamDone') }}
-          >
-            {t('proactive.action.dream')}
-          </lab.Button>
-          <lab.Button
-            size="xs"
-            v="ghost"
-            disabled={busy}
-            icon={IconEnhanceOutlineRegular}
-            onClick={() => { void invoke('synthesizeIcebreaker', { force: true }, 'proactive.action.synthesizeDone') }}
-          >
-            {t('proactive.action.synthesize')}
-          </lab.Button>
-        </div>
-      </div>
-
       <div className={css.scroll}>
-        {openBreakers.length > 0 && (
-          <section className={css.section} aria-label={t('proactive.section.breakers')}>
-            <div className={css.sectionHeader}>
-              <h3 className={css.sectionTitle}>{t('proactive.section.breakers')}</h3>
-              <span className={css.badge}>{openBreakers.length}</span>
-            </div>
-            {openBreakers.map(breaker => (
-              <div key={breaker.key} className={`${css.card} ${css.breaker}`}>
-                <div className={css.rowTop}>
-                  <span className={css.rowTitle}>{breaker.key}</span>
-                  <span className={css.rowMeta}>{t('proactive.breaker.failures', { count: breaker.consecutiveFailures })}</span>
-                </div>
-                {breaker.reason !== undefined && <p className={css.rowBody}>{breaker.reason}</p>}
-                <div className={css.rowActions}>
-                  <lab.Button
-                    size="xs"
-                    v="ghost"
-                    disabled={busy}
-                    icon={IconRefreshOutlineRegular}
-                    onClick={() => { void invoke('resetCircuitBreaker', { key: breaker.key }, 'proactive.action.breakerReset') }}
-                  >
-                    {t('proactive.action.resetBreaker')}
-                  </lab.Button>
-                </div>
-              </div>
-            ))}
-          </section>
+        {dayGroups.length === 0 && (
+          <p className={css.empty}>{t('proactive.activity.empty')}</p>
         )}
-
-        <section className={css.section} aria-label={t('proactive.section.digests')}>
-          <div className={css.sectionHeader}>
-            <h3 className={css.sectionTitle}>{t('proactive.section.digests')}</h3>
-            {snapshot.digests.length > 0 && <span className={css.badge}>{snapshot.digests.length}</span>}
-          </div>
-          {snapshot.icebreaker !== undefined && (
-            <article className={`${css.card} ${css.icebreaker}`}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>{snapshot.icebreaker.title}</span>
-                <span className={css.rowMeta}>{relativeTime(t, snapshot.icebreaker.createdAt, snapshot.now)}</span>
-              </div>
-              <p className={css.rowBody}>{snapshot.icebreaker.summary}</p>
-              {snapshot.icebreaker.highlights.length > 0 && (
-                <ul className={css.highlights}>
-                  {snapshot.icebreaker.highlights.map((line, index) => <li key={`${snapshot.icebreaker?.id}-${index}`}>{line}</li>)}
-                </ul>
-              )}
-            </article>
-          )}
-          {snapshot.digests.length === 0 && snapshot.icebreaker === undefined && (
-            <p className={css.empty}>{t('proactive.digests.empty')}</p>
-          )}
-          {snapshot.digests.map(item => (
-            <article key={item.id} className={css.card}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>{item.title}</span>
-                <span className={css.rowMeta}>{relativeTime(t, item.decidedAt, snapshot.now)}</span>
-              </div>
-              <p className={css.rowBody}>{item.body}</p>
-              <div className={css.rowActions}>
-                <lab.Button
-                  size="xs"
-                  v="primary"
-                  disabled={busy}
-                  onClick={() => { void invoke('promoteDigest', { id: item.id }, 'proactive.action.promoted') }}
-                >
-                  {t('proactive.action.promote')}
-                </lab.Button>
-                <lab.Button
-                  size="xs"
-                  v="ghost"
-                  disabled={busy}
-                  onClick={() => { void invoke('dismissDigest', { id: item.id }, 'proactive.action.dismissed') }}
-                >
-                  {t('proactive.action.dismiss')}
-                </lab.Button>
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <section className={css.section} aria-label={t('proactive.section.tasks')}>
-          <div className={css.sectionHeader}>
-            <h3 className={css.sectionTitle}>{t('proactive.section.tasks')}</h3>
-            {snapshot.asyncTasks.length > 0 && <span className={css.badge}>{snapshot.asyncTasks.length}</span>}
-          </div>
-          {snapshot.environments.map(env => (
-            <article key={env.id} className={css.card}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>
-                  {t('proactive.env.active', {
-                    surface: t(env.surface === 'desktop' ? 'proactive.env.desktop' : 'proactive.env.browser'),
-                  })}
-                </span>
-                <span className={css.rowMeta}>{relativeTime(t, env.startedAt, snapshot.now)}</span>
-              </div>
-              {onTakeControl !== undefined && (
-                <div className={css.rowActions}>
-                  <lab.Button
-                    size="xs"
-                    v="primary"
-                    icon={IconBrowseOutlineRegular}
-                    onClick={() => { onTakeControl({ sessionId: env.sessionId, surface: env.surface }) }}
-                  >
-                    {t('proactive.action.takeControl')}
-                  </lab.Button>
-                </div>
-              )}
-            </article>
-          ))}
-          {snapshot.asyncTasks.length === 0 && snapshot.environments.length === 0 && (
-            <p className={css.empty}>{t('proactive.tasks.empty')}</p>
-          )}
-          {snapshot.asyncTasks.map(task => (
-            <article key={task.id} className={css.card}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>{task.title}</span>
-                <span className={css.rowMeta}>{t(TASK_STATE_KEY[task.state])}</span>
-              </div>
-              <p className={css.rowBody}>{task.checkpointSummary}</p>
-              <div className={css.rowMeta}>
-                <span>{t('proactive.tasks.checkpoint', { rev: task.revision })}</span>
-                {task.pauseReason !== undefined && <span>{task.pauseReason}</span>}
-              </div>
-              {task.artifacts.length > 0 && (
-                <div className={css.artifactList}>
-                  {task.artifacts.map(art => (
-                    <span key={art.id} className={css.artifactChip}>{art.label}</span>
-                  ))}
-                </div>
-              )}
-              <div className={css.rowActions}>
-                {task.state === 'running' && (
-                  <lab.Button
-                    size="xs"
-                    v="ghost"
-                    disabled={busy}
-                    icon={IconPauseOutlineRegular}
-                    onClick={() => { void invoke('pauseAsyncTask', { id: task.id }, 'proactive.action.taskPaused') }}
-                  >
-                    {t('proactive.action.pauseTask')}
-                  </lab.Button>
-                )}
-                {task.state === 'paused' && (
-                  <lab.Button
-                    size="xs"
-                    v="primary"
-                    disabled={busy}
-                    icon={IconPlayOutlineRegular}
-                    onClick={() => { void invoke('resumeAsyncTask', { id: task.id }, 'proactive.action.taskResumed') }}
-                  >
-                    {t('proactive.action.resumeTask')}
-                  </lab.Button>
-                )}
-                {(task.state === 'running' || task.state === 'paused') && (
-                  <lab.Button
-                    size="xs"
-                    v="ghost"
-                    disabled={busy}
-                    onClick={() => { void invoke('cancelAsyncTask', { id: task.id }, 'proactive.action.taskCancelled') }}
-                  >
-                    {t('proactive.action.cancelTask')}
-                  </lab.Button>
-                )}
-                {onTakeControl !== undefined && (
-                  <lab.Button
-                    size="xs"
-                    v="ghost"
-                    icon={IconBrowseOutlineRegular}
-                    onClick={() => { onTakeControl({ sessionId: task.subSessionId }) }}
-                  >
-                    {t('proactive.action.takeControl')}
-                  </lab.Button>
-                )}
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <section className={css.section} aria-label={t('proactive.section.thoughts')}>
-          <div className={css.sectionHeader}>
-            <h3 className={css.sectionTitle}>{t('proactive.section.thoughts')}</h3>
-            {snapshot.thoughts.length > 0 && <span className={css.badge}>{snapshot.thoughts.length}</span>}
-          </div>
-          {snapshot.thoughts.length === 0 && <p className={css.empty}>{t('proactive.thoughts.empty')}</p>}
-          {snapshot.thoughts.map(thought => (
-            <article key={thought.id} className={css.card}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>{thought.topic}</span>
-                <span className={css.rowMeta}>{`${Math.round(thought.effectiveScore * 100)}%`}</span>
-              </div>
-              <p className={css.rowBody}>{thought.summary}</p>
-              {thought.suppressionReason !== undefined && <span className={css.rowMeta}>{thought.suppressionReason}</span>}
-              <div className={css.rowActions}>
-                <lab.Button
-                  size="xs"
-                  v="ghost"
-                  disabled={busy}
-                  onClick={() => { void invoke('promoteThought', { id: thought.id }, 'proactive.action.promoted') }}
-                >
-                  {t('proactive.action.promote')}
-                </lab.Button>
-                <lab.Button
-                  size="xs"
-                  v="ghost"
-                  disabled={busy}
-                  onClick={() => { void invoke('dismissThought', { id: thought.id }, 'proactive.action.dismissed') }}
-                >
-                  {t('proactive.action.dismiss')}
-                </lab.Button>
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <section className={css.section} aria-label={t('proactive.section.dreamer')}>
-          <div className={css.sectionHeader}>
-            <h3 className={css.sectionTitle}>{t('proactive.section.dreamer')}</h3>
-            {snapshot.dreamNotes.length > 0 && <span className={css.badge}>{snapshot.dreamNotes.length}</span>}
-          </div>
-          {snapshot.dreamNotes.length === 0 && <p className={css.empty}>{t('proactive.dreamer.empty')}</p>}
-          {snapshot.dreamNotes.map(note => (
-            <article key={note.id} className={css.card}>
-              <div className={css.rowTop}>
-                <span className={css.rowTitle}>{note.topic}</span>
-                <span className={css.rowMeta}>
-                  {t('proactive.dreamer.revision', { rev: note.revision })}
-                  {note.consumed ? ` · ${t('proactive.dreamer.consumed')}` : ''}
-                </span>
-              </div>
-              <p className={css.rowBody}>{note.summary}</p>
-            </article>
-          ))}
-        </section>
-
-        <section className={css.section} aria-label={t('proactive.section.ticks')}>
-          <div className={css.sectionHeader}>
-            <h3 className={css.sectionTitle}>{t('proactive.section.ticks')}</h3>
-            {snapshot.foldedTicks.length > 0 && <span className={css.badge}>{snapshot.foldedTicks.length}</span>}
-          </div>
-          {snapshot.foldedTicks.length === 0 && <p className={css.empty}>{t('proactive.ticks.empty')}</p>}
-          {snapshot.foldedTicks.slice(0, 8).map(entry => (
-            entry.kind === 'silent-run'
-              ? (
-                <div key={entry.id} className={`${css.tickRow} ${css.tickSilent}`} data-folded-silent="">
-                  <span>{t('proactive.ticks.silentRun', { count: entry.count })}</span>
-                  <span>{relativeTime(t, entry.toAt, snapshot.now)}</span>
-                </div>
-              )
-              : (
-                <div key={entry.id} className={css.tickRow}>
-                  <span>{`${entry.state} · ${entry.reason}`}</span>
-                  <span>{relativeTime(t, entry.at, snapshot.now)}</span>
-                </div>
-              )
-          ))}
-        </section>
+        {dayGroups.map(group => (
+          <section key={group.dayMs} className={css.dayGroup} aria-label={group.label}>
+            <h3 className={css.dayHeading}>{group.label}</h3>
+            <div className={css.cardList}>
+              {group.items.map((item) => {
+                const { confirmAction, dismissAction } = item
+                return (
+                  <article key={item.id} className={css.card} data-activity-status={item.status}>
+                    <button
+                      type="button"
+                      className={css.cardMain}
+                      onClick={() => { handleCardJump(item) }}
+                    >
+                      <span className={css.iconBadge} data-status={item.status}>
+                        <ActivityStatusGlyph status={item.status} />
+                      </span>
+                      <span className={css.cardContent}>
+                        <span className={css.cardTitle}>{item.title}</span>
+                        <span className={css.cardSummary}>
+                          <EntityRichText text={`${item.statusLabel} · ${item.summary}`} interactive={false} />
+                        </span>
+                      </span>
+                    </button>
+                    {(confirmAction !== undefined || dismissAction !== undefined) && (
+                      <div className={css.cardActions}>
+                        {confirmAction !== undefined && (
+                          <button
+                            type="button"
+                            className={css.cardActionPrimary}
+                            disabled={busy}
+                            onClick={() => { void invokeAction(confirmAction.action, confirmAction.input) }}
+                          >
+                            {t('proactive.activity.confirm')}
+                          </button>
+                        )}
+                        {dismissAction !== undefined && (
+                          <button
+                            type="button"
+                            className={css.cardActionGhost}
+                            disabled={busy}
+                            onClick={() => { void invokeAction(dismissAction.action, dismissAction.input) }}
+                          >
+                            {t('proactive.activity.ignore')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        ))}
       </div>
-
-      {feedback !== null && (
-        <div className={css.notice} data-tone={feedback.tone} role="status">{feedback.text}</div>
-      )}
     </section>
   )
 }

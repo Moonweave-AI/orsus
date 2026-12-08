@@ -1,11 +1,11 @@
-import { Fragment, useCallback, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   EntityChip, EntityEmbedCard,
-  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  IconCloseOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconPinOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconStopFillRegular,
-  IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, fileSizeText, lab,
-  type MarkdownLabels,
+  IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, MarkdownDelegateProvider,
+  fileSizeText, lab, type MarkdownLabels,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
@@ -14,7 +14,7 @@ import type { GroupWaveStepView } from '../kinds.ts'
 import { dmPeer, hhmm, leadOf, repliesOf, type Directory } from './model.ts'
 import { ConvFace, PersonAvatar } from './Faces.tsx'
 import {
-  EditBox, ElicitationGateCard, LiveStreamBubble, MsgActions, MsgMarks, Reactions, renderTextWithMentions, Tomb,
+  EditBox, ElicitationGateCard, ExecutionTraceBar, LiveStreamBubble, MsgActions, MsgMarks, Reactions, renderTextWithMentions, Tomb,
   WaveActivityCapsule, isWaveActive, type CollabStepResponseInput,
 } from './Msgx.tsx'
 import css from './Messages.module.css'
@@ -70,6 +70,8 @@ export interface ThreadHeaderProps {
   readonly pinned: number
   readonly onPins: () => void
   readonly onSearch: () => void
+  /** True while the docked conversation search bar is open. */
+  readonly searchOpen?: boolean | undefined
   readonly onSettings: () => void
   readonly onEscalate?: () => void
   /** Opens the slide-over conversation rail on narrow viewports. */
@@ -84,7 +86,7 @@ export interface ThreadHeaderProps {
  * @returns the header.
  */
 export function ThreadHeader({
-  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, onSettings, onEscalate, onOpenRail, permissionControl,
+  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, searchOpen, onSettings, onEscalate, onOpenRail, permissionControl,
 }: ThreadHeaderProps) {
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
@@ -113,7 +115,9 @@ export function ThreadHeader({
           <IconPinOutlineRegular size={12} />{t('pinned2', { pinned })}
         </button>
       )}
-      <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} onClick={onSearch} />
+      <span data-comms-search-trigger="">
+        <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} pressed={searchOpen} onClick={onSearch} />
+      </span>
       {onEscalate !== undefined && <IconButton icon={SquareTerminalIcon} label={t('openAsWorkSession')} onClick={onEscalate} />}
       <IconButton icon={IconSlidersTwoOutlineRegular} label={t('settings')} onClick={onSettings} />
       <IconButton icon={PanelRightIcon} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
@@ -149,6 +153,14 @@ export interface ThreadBodyProps {
   readonly onStopHandoff?: (threadId: string) => void
   /** Submit a human response to an open `input-required` collaboration wave step. */
   readonly onRespondCollabStep?: ((input: CollabStepResponseInput) => Promise<ActOutcome> | void) | undefined
+  /** Jump to a linked user-visible Work Session from an Agent execution trace bar. */
+  readonly onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void) | undefined
+  /** Populate or submit a follow-up prompt triggered by an interactive Markdown action widget. */
+  readonly onActionPrompt?: ((prompt: string) => void) | undefined
+  /** Open an external HTTP(S) URL clicked inside a Comms Markdown message. */
+  readonly onOpenExternalUrl?: ((url: string) => void) | undefined
+  /** Open a local file path clicked inside a Comms Markdown message. */
+  readonly onOpenLocalFile?: ((path: string) => void) | undefined
 }
 
 /**
@@ -157,7 +169,17 @@ export interface ThreadBodyProps {
  * @returns the strip and the message list.
  */
 export function ThreadBody(props: ThreadBodyProps) {
-  const { t, dir, self, group, messages, all, needsDm, onOpenConv, onStopHandoff, onRespondCollabStep } = props
+  const {
+    t, dir, self, group, messages, all, needsDm, onOpenConv, onStopHandoff, onRespondCollabStep,
+    onOpenWorkSession, onActionPrompt, onOpenExternalUrl, onOpenLocalFile,
+  } = props
+  const handleExternalLink = useCallback((url: string): void => {
+    if (onOpenExternalUrl !== undefined) onOpenExternalUrl(url)
+    else window.open(url, '_blank', 'noopener,noreferrer')
+  }, [onOpenExternalUrl])
+  const handleOpenFile = useCallback((path: string): void => {
+    onOpenLocalFile?.(path)
+  }, [onOpenLocalFile])
   const mdLabels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
     footnotes: t('md.footnotes'),
@@ -236,50 +258,57 @@ export function ThreadBody(props: ThreadBodyProps) {
             </div>
           ))}
           <div className={css.day}>{t('today')}</div>
-          {messages.map((message) => {
-            const attachedSteps = elicitationByMessage.get(message.id)
-            return (
-              <Fragment key={message.id}>
-                <Bubble
-                  {...props}
-                  message={message}
-                  replies={repliesOf(all, message.id)}
-                  mine={message.from === self}
-                  highlighted={props.highlightedMessageId === message.id}
-                />
-                {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
-                  <ElicitationGateCard
-                    key={`${activeWave.waveId}:${step.stepId}`}
-                    t={t}
-                    dir={dir}
-                    waveId={activeWave.waveId}
-                    step={step}
-                    onRespond={onRespondCollabStep}
+          <MarkdownDelegateProvider
+            openExternalLink={handleExternalLink}
+            openFile={handleOpenFile}
+            {...(onActionPrompt === undefined ? {} : { onActionPrompt })}
+          >
+            {messages.map((message) => {
+              const attachedSteps = elicitationByMessage.get(message.id)
+              return (
+                <Fragment key={message.id}>
+                  <Bubble
+                    {...props}
+                    message={message}
+                    replies={repliesOf(all, message.id)}
+                    mine={message.from === self}
+                    highlighted={props.highlightedMessageId === message.id}
                   />
-                ))}
-              </Fragment>
-            )
-          })}
-          {activeWave !== undefined && trailingElicitationSteps.map(step => (
-            <ElicitationGateCard
-              key={`${activeWave.waveId}:${step.stepId}`}
-              t={t}
-              dir={dir}
-              waveId={activeWave.waveId}
-              step={step}
-              onRespond={onRespondCollabStep}
-            />
-          ))}
-          {visibleActivities.map(activity => (
-            <LiveStreamBubble
-              key={activity.agentId}
-              t={t}
-              dir={dir}
-              activity={activity}
-              mdLabels={mdLabels}
-              renderMentions={renderMentions}
-            />
-          ))}
+                  {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
+                    <ElicitationGateCard
+                      key={`${activeWave.waveId}:${step.stepId}`}
+                      t={t}
+                      dir={dir}
+                      waveId={activeWave.waveId}
+                      step={step}
+                      onRespond={onRespondCollabStep}
+                    />
+                  ))}
+                </Fragment>
+              )
+            })}
+            {activeWave !== undefined && trailingElicitationSteps.map(step => (
+              <ElicitationGateCard
+                key={`${activeWave.waveId}:${step.stepId}`}
+                t={t}
+                dir={dir}
+                waveId={activeWave.waveId}
+                step={step}
+                onRespond={onRespondCollabStep}
+              />
+            ))}
+            {visibleActivities.map(activity => (
+              <LiveStreamBubble
+                key={activity.agentId}
+                t={t}
+                dir={dir}
+                activity={activity}
+                mdLabels={mdLabels}
+                renderMentions={renderMentions}
+                onOpenWorkSession={onOpenWorkSession}
+              />
+            ))}
+          </MarkdownDelegateProvider>
           {remainingTyping.length > 0 && (
             <div className={css.runRow} role="status" aria-live="polite" data-testid="typing-indicator">
               {remainingTyping.slice(0, 2).map(id => (
@@ -310,37 +339,13 @@ function isUserWorkSessionId(sessionId: string): boolean {
   return trimmed !== '' && !trimmed.startsWith('resident-')
 }
 
-function MessageSteps({ t, dir, runs }: { readonly t: MessagesT; readonly dir: Directory; readonly runs: NonNullable<MessageEntity['runs']> }) {
-  const [open, setOpen] = useState(false)
-  const workSessionRuns = runs.filter(run => isUserWorkSessionId(run.sessionId))
-  if (workSessionRuns.length === 0) return null
-  return (
-    <div className={css.stepsBox}>
-      <button type="button" className={css.stepsToggle} aria-expanded={open} onClick={() => { setOpen(!open) }}>
-        <IconChevronDownOutlineRegular size={12} className={css.chev} />
-        <span>{t('stepsCount', { n: workSessionRuns.length })}</span>
-      </button>
-      {open && (
-        <div className={css.stepsList}>
-          {workSessionRuns.map(run => (
-            <div key={`${run.resident}:${run.sessionId}`} className={`${css.row} ${css.gap1}`}>
-              <PersonAvatar dir={dir} id={run.resident} size={16} />
-              <span>{dir.name(run.resident)}</span>
-              <EntityChip kind="session" id={run.sessionId} size="sm" label={t('entity.sessionFallback')} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function renderMessageContent(
   t: MessagesT,
   dir: Directory,
   message: MessageEntity,
   mdLabels: MarkdownLabels,
   renderMentions: (text: string) => ReactNode,
+  onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void)  ,
 ): ReactNode {
   const attachments = (message.attachments as MessageEntity['attachments'] | undefined) ?? []
   const files = attachments.length > 0
@@ -351,6 +356,16 @@ function renderMessageContent(
   )
   const docRefs = entityRefs.filter(ref => ref.kind === 'page' || ref.kind === 'doc')
   const inlineRefs = entityRefs.filter(ref => ref.kind !== 'page' && ref.kind !== 'doc')
+  const isAgentMessage = !dir.human(message.from)
+  const explicitTraceSteps = message.traceSteps ?? []
+  const legacyRunSteps = isAgentMessage && explicitTraceSteps.length === 0
+    ? ((message.runs) ?? [])
+      .filter(run => isUserWorkSessionId(run.sessionId))
+      .map(run => ({ tool: dir.name(run.resident), workSessionId: run.sessionId }))
+    : []
+  const traceSteps = isAgentMessage
+    ? (explicitTraceSteps.length > 0 ? explicitTraceSteps : legacyRunSteps)
+    : []
   return (
     <>
       {message.handoff !== undefined && (
@@ -361,7 +376,9 @@ function renderMessageContent(
           {message.handoff.act !== undefined && <Badge v="outline">{message.handoff.act}</Badge>}
         </div>
       )}
-      {message.runs !== undefined && message.runs.length > 0 && <MessageSteps t={t} dir={dir} runs={message.runs} />}
+      {traceSteps.length > 0 && (
+        <ExecutionTraceBar t={t} dir={dir} steps={traceSteps} onOpenWorkSession={onOpenWorkSession} />
+      )}
       <div className={css.prose}>
         <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
       </div>
@@ -404,7 +421,7 @@ function renderMessageContent(
 
 function Bubble(props: BubbleProps) {
   const { t, dir, self, message, replies, mine, highlighted, editing, onReact, onPin, onEdit, onSaveEdit } = props
-  const { onCancelEdit, onDelete, onRestore, onThread } = props
+  const { onCancelEdit, onDelete, onRestore, onThread, onOpenWorkSession } = props
   const mdLabels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
     footnotes: t('md.footnotes'),
@@ -426,7 +443,7 @@ function Bubble(props: BubbleProps) {
     return (
       <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined}>
         {editingThis
-          ? <EditBox t={t} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />
+          ? <EditBox t={t} dir={dir} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />
           : (
             <div className={css.bubble}>
               <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
@@ -445,7 +462,7 @@ function Bubble(props: BubbleProps) {
           <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(message.at)}</span>
           <MsgMarks t={t} dir={dir} message={message} />
         </div>
-        {renderMessageContent(t, dir, message, mdLabels, renderMentions)}
+        {renderMessageContent(t, dir, message, mdLabels, renderMentions, onOpenWorkSession)}
         {reactions}
         {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
       </div>
@@ -469,6 +486,8 @@ export interface ThreadComposerProps {
   readonly floorBar?: ReactNode | undefined
   /** Optional centered floating control anchored directly above the footer stack (including any open approval bar). */
   readonly floatingControl?: ReactNode | undefined
+  /** Optional external prompt injection (e.g. from an interactive Markdown widget button) to populate and focus the composer. */
+  readonly draftPrompt?: { readonly text: string; readonly nonce: number } | null | undefined
 }
 
 interface MountedMentionChip {
@@ -613,7 +632,7 @@ function isSingleSpaceTextNode(node: Node | null): node is Text {
  * @returns the composer.
  */
 export function ThreadComposer({
-  t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar, floatingControl,
+  t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar, floatingControl, draftPrompt,
 }: ThreadComposerProps) {
   const [serialized, setSerialized] = useState<SerializedComposer>({ text: '', mentionedIds: [], hasChips: false })
   const [mountedChips, setMountedChips] = useState<readonly MountedMentionChip[]>([])
@@ -794,6 +813,20 @@ export function ThreadComposer({
     setMentionDismissed(false)
     setActiveMentionIdx(0)
   }
+
+  useEffect(() => {
+    if (draftPrompt === null || draftPrompt === undefined || locked) return
+    const editor = editorRef.current
+    if (editor === null) return
+    const trimmed = draftPrompt.text.trim()
+    if (trimmed === '') return
+    editor.innerHTML = ''
+    const textNode = document.createTextNode(trimmed)
+    editor.appendChild(textNode)
+    placeCaret(editor, textNode, textNode.data.length)
+    setMountedChips([])
+    syncFromDom({ resetDismiss: true })
+  }, [draftPrompt, locked, syncFromDom])
 
   const send = (): void => {
     const editor = editorRef.current

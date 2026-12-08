@@ -235,7 +235,7 @@ describe('client-ui-people entity adapters', () => {
 
     // Agent & Person adapters render custom chip using PersonAvatar with persisted look
     const agentAdapter = registry.getAdapter('agent')!
-    expect(agentAdapter.renderChip).toBeDefined()
+    expect(typeof agentAdapter.renderChip).toBe('function')
     const chipView = render(agentAdapter.renderChip!({
       ref: { kind: 'agent', id: 'a1' },
       snapshot: scout,

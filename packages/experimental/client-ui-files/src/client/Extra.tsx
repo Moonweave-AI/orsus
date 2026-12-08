@@ -157,7 +157,7 @@ export function useMountFolder(onMounted?: () => void): () => Promise<boolean> {
       try {
         const mounted = await rt.mountLocalFolder()
         if (mounted !== null) {
-          setFsState({ noDirectory: false })
+          setFsState({ noDirectory: false, mountedFolder: mounted })
           onMounted?.()
           push({ v: 'success', title: t('folderMounted', { name: mounted.title || mounted.path }) })
           return true

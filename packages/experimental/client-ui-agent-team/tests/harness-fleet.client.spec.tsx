@@ -145,19 +145,32 @@ const SAMPLE_FANOUTS: readonly HarnessFleetFanOutGroup[] = [
   },
 ]
 
-function makeActions(): HarnessFleetActions {
+function makeActions() {
   return {
     refresh: vi.fn().mockResolvedValue(undefined),
     probeHarnesses: vi.fn().mockResolvedValue(undefined),
     registerCustomHarness: vi.fn().mockResolvedValue(true),
     removeCustomHarness: vi.fn().mockResolvedValue(true),
     dispatchRun: vi.fn().mockResolvedValue(SAMPLE_RUNS[0]),
-    fanOutRuns: vi.fn().mockResolvedValue(SAMPLE_FANOUTS[0]),
+    fanOutRuns: vi.fn<HarnessFleetActions['fanOutRuns']>().mockResolvedValue(SAMPLE_FANOUTS[0]),
     steerRun: vi.fn().mockResolvedValue(true),
     pauseRun: vi.fn().mockResolvedValue(true),
     resumeRun: vi.fn().mockResolvedValue(true),
     cancelRun: vi.fn().mockResolvedValue(true),
     loadRunDiff: vi.fn().mockResolvedValue(SAMPLE_DIFF),
+    acceptRunWorktree: vi.fn().mockResolvedValue({
+      runId: 'hrun-solo',
+      action: 'accepted',
+      mergedBranch: 'harness-codex-solo',
+      disposedWorktree: '/repo/.agents/worktrees/harness-codex-solo',
+      diff: SAMPLE_DIFF,
+    }),
+    discardRunWorktree: vi.fn().mockResolvedValue({
+      runId: 'hrun-solo',
+      action: 'discarded',
+      disposedWorktree: '/repo/.agents/worktrees/harness-codex-solo',
+    }),
+    resolveFleetApproval: vi.fn().mockResolvedValue(true),
     acceptFanOutWinner: vi.fn().mockResolvedValue({
       fanOutId: 'fanout-1',
       winnerRunId: 'hrun-1',
@@ -165,7 +178,7 @@ function makeActions(): HarnessFleetActions {
       disposedWorktrees: ['/repo/.agents/worktrees/harness-orsus-def456'],
       diff: SAMPLE_DIFF,
     }),
-  }
+  } satisfies HarnessFleetActions
 }
 
 describe('Harness Fleet Console UI & Store', () => {
@@ -177,7 +190,7 @@ describe('Harness Fleet Console UI & Store', () => {
 
   it('connects createHarnessFleetController to remote RPC envelopes and exposes all actions', async () => {
     const ctx = new Context()
-    const remote: HarnessFleetRemoteClient = {
+    const remote = {
       listHarnesses: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES }),
       probeHarnesses: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES }),
       registerCustomHarness: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES[6] }),
@@ -213,7 +226,7 @@ describe('Harness Fleet Console UI & Store', () => {
           disposedWorktrees: [],
         },
       }),
-    }
+    } satisfies HarnessFleetRemoteClient
 
     const controller = createHarnessFleetController(ctx, remote)
     await controller.refresh()
@@ -255,6 +268,10 @@ describe('Harness Fleet Console UI & Store', () => {
       diffsByRunId: { 'hrun-1': SAMPLE_DIFF },
       loadingDiffRunIds: [],
       acceptingFanOutId: null,
+      busyWorktreeRunId: null,
+      pendingApprovals: [],
+      defaultCwd: '/repo',
+      workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
     }
 
     const { container } = render(<HarnessFleetView state={state} actions={actions} t={t} />)
@@ -304,8 +321,10 @@ describe('Harness Fleet Console UI & Store', () => {
       prompt: 'Build cache layer',
       priority: 'urgent',
       isolateWorktree: true,
-      harnessIds: expect.arrayContaining(['orsus', 'claude-code']),
     }))
+    const [fanOutInput] = actions.fanOutRuns.mock.calls[0] ?? []
+    expect(fanOutInput?.harnessIds).toContain('orsus')
+    expect(fanOutInput?.harnessIds).toContain('claude-code')
 
     // 4. Steer running worker, cancel worker, open side-by-side diff, and accept winner.
     fireEvent.change(container.querySelector('[data-steer-input="hrun-2"]') as Element, {
@@ -324,6 +343,231 @@ describe('Harness Fleet Console UI & Store', () => {
 
     fireEvent.click(container.querySelector('[data-accept-winner="fanout-1:hrun-1"]') as Element)
     expect(actions.acceptFanOutWinner).toHaveBeenCalledWith('fanout-1', 'hrun-1')
+  })
+
+  it('supports workspace & permissionMode dispatch, pending approvals, single-run worktree accept/discard, and full live drawer', async () => {
+    const longOutput = `${'A'.repeat(420)} TAIL_UNTRUNCATED_MARKER`
+    const actions = makeActions()
+    const soloRun: HarnessFleetRunRecord = {
+      runId: 'hrun-solo',
+      harnessId: 'codex',
+      family: 'codex',
+      providerName: 'codex',
+      label: 'Solo refactor',
+      prompt: 'Refactor module',
+      priority: 'normal',
+      status: 'completed',
+      createdAt: 2_000,
+      startedAt: 2_010,
+      endedAt: 3_000,
+      cwd: '/repo/.agents/worktrees/harness-codex-solo',
+      worktreePath: '/repo/.agents/worktrees/harness-codex-solo',
+      worktreeBranch: 'harness-codex-solo',
+      outputPreview: longOutput.slice(0, 360),
+      output: longOutput,
+      telemetry: { inputTokens: 120, outputTokens: 80, totalTokens: 200, costUsd: 0.004 },
+      diff: SAMPLE_DIFF,
+      steeredCount: 0,
+      paused: false,
+      permissionMode: 'auto',
+      toolCalls: [
+        { toolName: 'shell', callId: 'tc-1', status: 'completed', summary: 'pnpm test', timestamp: 2_200 },
+      ],
+    }
+
+    const state: HarnessFleetState = {
+      connected: true,
+      loading: false,
+      probing: false,
+      dispatching: false,
+      error: null,
+      harnesses: SAMPLE_HARNESSES,
+      runs: [soloRun],
+      fanOuts: [],
+      budget: {
+        totalInputTokens: 120,
+        totalOutputTokens: 80,
+        totalTokens: 200,
+        totalCostUsd: 0.004,
+        byHarness: {},
+      },
+      diffsByRunId: { 'hrun-solo': SAMPLE_DIFF },
+      loadingDiffRunIds: [],
+      acceptingFanOutId: null,
+      busyWorktreeRunId: null,
+      pendingApprovals: [
+        {
+          approvalId: 'appr-1',
+          runId: 'hrun-solo',
+          harnessId: 'codex',
+          toolName: 'shell',
+          riskLevel: 'high',
+          reason: 'Run destructive migration command',
+          createdAt: 2_100,
+        },
+      ],
+      defaultCwd: '/repo',
+      workspaces: [
+        { id: 'ws-main', label: 'Main Repo', cwd: '/repo' },
+        { id: 'ws-app', label: 'App Workspace', cwd: '/workspaces/app' },
+      ],
+    }
+
+    const { container } = render(<HarnessFleetView state={state} actions={actions} t={t} />)
+
+    // Pending approval allow & deny actions
+    expect(container.querySelector('[data-fleet-approvals="true"]')).not.toBeNull()
+    fireEvent.click(container.querySelector('[data-approval-allow="appr-1"]') as Element)
+    expect(actions.resolveFleetApproval).toHaveBeenCalledWith('appr-1', 'allow')
+    fireEvent.click(container.querySelector('[data-approval-deny="appr-1"]') as Element)
+    expect(actions.resolveFleetApproval).toHaveBeenCalledWith('appr-1', 'deny')
+
+    // Select workspace cwd and permissionMode, then dispatch single run
+    fireEvent.change(container.querySelector('[data-dispatch-cwd-select="true"]') as Element, {
+      target: { value: '/workspaces/app' },
+    })
+    fireEvent.change(container.querySelector('[data-dispatch-permission="true"]') as Element, {
+      target: { value: 'ask' },
+    })
+    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
+      target: { value: 'Audit API routes' },
+    })
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
+    })
+    expect(actions.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'Audit API routes',
+      cwd: '/workspaces/app',
+      permissionMode: 'ask',
+    }))
+
+    // Open Live Drawer and confirm full output > 360 chars + tool calls + diff are shown
+    fireEvent.click(container.querySelector('[data-run-drawer-toggle="hrun-solo"]') as Element)
+    const fullOutputEl = container.querySelector('[data-run-full-output="hrun-solo"]')
+    expect(fullOutputEl?.textContent).toContain('TAIL_UNTRUNCATED_MARKER')
+    expect(container.querySelector('[data-run-tool-calls="hrun-solo"]')?.textContent).toContain('shell')
+
+    // Single-run worktree accept & discard buttons
+    fireEvent.click(container.querySelector('[data-run-accept-worktree="hrun-solo"]') as Element)
+    expect(actions.acceptRunWorktree).toHaveBeenCalledWith('hrun-solo')
+    fireEvent.click(container.querySelector('[data-run-discard-worktree="hrun-solo"]') as Element)
+    expect(actions.discardRunWorktree).toHaveBeenCalledWith('hrun-solo')
+  })
+
+  it('ingests live watchFleet stream frames into HarnessFleetController store', async () => {
+    const ctx = new Context()
+    async function* fakeStream() {
+      yield {
+        kind: 'snapshot' as const,
+        snapshot: {
+          harnesses: SAMPLE_HARNESSES,
+          runs: SAMPLE_RUNS,
+          fanOuts: SAMPLE_FANOUTS,
+          budget: {
+            totalInputTokens: 700,
+            totalOutputTokens: 350,
+            totalTokens: 1_050,
+            totalCostUsd: 0.02,
+            byHarness: {},
+          },
+          pendingApprovals: [],
+          defaultCwd: '/repo',
+          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
+        },
+      }
+      yield {
+        kind: 'run-event' as const,
+        event: {
+          kind: 'output-chunk',
+          runId: 'hrun-2',
+          harnessId: 'orsus',
+          timestamp: 1_500,
+          text: ' streamed-chunk',
+        },
+      }
+      yield {
+        kind: 'approvals' as const,
+        pendingApprovals: [
+          {
+            approvalId: 'appr-live',
+            runId: 'hrun-2',
+            harnessId: 'orsus',
+            toolName: 'fs_write',
+            riskLevel: 'medium' as const,
+            reason: 'Edit config file',
+            createdAt: 1_510,
+          },
+        ],
+      }
+    }
+
+    const remote = {
+      listHarnesses: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES }),
+      probeHarnesses: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES }),
+      registerCustomHarness: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_HARNESSES[6] }),
+      removeCustomHarness: vi.fn().mockResolvedValue({ ok: true, value: { removed: true } }),
+      listRuns: vi.fn().mockResolvedValue({
+        ok: true,
+        value: {
+          harnesses: SAMPLE_HARNESSES,
+          runs: SAMPLE_RUNS,
+          fanOuts: SAMPLE_FANOUTS,
+          budget: {
+            totalInputTokens: 700,
+            totalOutputTokens: 350,
+            totalTokens: 1_050,
+            totalCostUsd: 0.02,
+            byHarness: {},
+          },
+          pendingApprovals: [],
+          defaultCwd: '/repo',
+          workspaces: [{ id: 'ws-main', label: 'Main Repo', cwd: '/repo' }],
+        },
+      }),
+      dispatchRun: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_RUNS[0] }),
+      fanOutRuns: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_FANOUTS[0] }),
+      steerRun: vi.fn().mockResolvedValue({ ok: true, value: { accepted: true } }),
+      pauseRun: vi.fn().mockResolvedValue({ ok: true, value: { paused: true } }),
+      resumeRun: vi.fn().mockResolvedValue({ ok: true, value: { paused: false } }),
+      cancelRun: vi.fn().mockResolvedValue({ ok: true, value: { cancelled: true } }),
+      getRunDiff: vi.fn().mockResolvedValue({ ok: true, value: SAMPLE_DIFF }),
+      acceptRunWorktree: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { runId: 'hrun-1', action: 'accepted', mergedBranch: 'harness-claude-code-abc123' },
+      }),
+      discardRunWorktree: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { runId: 'hrun-1', action: 'discarded' },
+      }),
+      resolveFleetApproval: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { approvalId: 'appr-live', resolved: true, decision: 'allow' },
+      }),
+      acceptFanOutWinner: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { fanOutId: 'fanout-1', winnerRunId: 'hrun-1', mergedBranch: 'harness-claude-code-abc123', disposedWorktrees: [] },
+      }),
+      watchFleet: vi.fn().mockReturnValue(fakeStream()),
+    } satisfies HarnessFleetRemoteClient
+
+    const controller = createHarnessFleetController(ctx, remote)
+    await waitFor(() => {
+      const snap = controller.store.getSnapshot()
+      expect(snap.pendingApprovals).toHaveLength(1)
+      expect(snap.pendingApprovals[0]?.approvalId).toBe('appr-live')
+      expect(snap.runs.find(r => r.runId === 'hrun-2')?.output).toContain('streamed-chunk')
+    })
+
+    if (!controller.resolveFleetApproval || !controller.acceptRunWorktree || !controller.discardRunWorktree) {
+      throw new Error('Expected fleet controller action handlers to be defined')
+    }
+    expect(await controller.resolveFleetApproval('appr-live', 'allow')).toBe(true)
+    expect(remote.resolveFleetApproval).toHaveBeenCalledWith('appr-live', 'allow')
+    await controller.acceptRunWorktree('hrun-1')
+    expect(remote.acceptRunWorktree).toHaveBeenCalledWith('hrun-1')
+    await controller.discardRunWorktree('hrun-1')
+    expect(remote.discardRunWorktree).toHaveBeenCalledWith('hrun-1')
+    await ctx.fiber.dispose()
   })
 
   it('integrates the Harness Fleet tab inside SwarmWorkbench without disturbing the 15 Affect-UI views', () => {

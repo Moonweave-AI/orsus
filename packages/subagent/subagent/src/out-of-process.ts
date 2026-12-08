@@ -10,8 +10,9 @@
  * @module @moonweaveai/orsus-subagent/out-of-process
  */
 
+import { execFileSync } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { basename, isAbsolute } from 'node:path'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SubagentCapabilities, SubagentResult, SubagentRun, SubagentStopReason } from './types.ts'
 
@@ -213,5 +214,116 @@ export function subprocessRunHandle(parts: SubprocessRunHandleParts): SubagentRu
       disposal = parts.teardown()
       return disposal
     },
+  }
+}
+
+/** Controllable POSIX `SIGSTOP` / `SIGCONT` process suspension helper for out-of-process child handles. */
+export interface PosixPauseController {
+  /** Suspend the live child process (`SIGSTOP` on POSIX) and pause stdout flow. */
+  pause(): Promise<boolean>
+  /** Resume a suspended child process (`SIGCONT` on POSIX) and resume stdout flow. */
+  resume(): Promise<boolean>
+  /** Synchronously resume if currently suspended (call before interrupt/terminate). */
+  resumeIfPaused(): void
+}
+
+function discoverDirectChildPids(commandHint: string): number[] {
+  if (process.platform === 'win32') return []
+  const token = basename(commandHint).trim().toLowerCase()
+  if (token.length === 0) return []
+  try {
+    const out = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], {
+      encoding: 'utf8',
+      timeout: 1_500,
+    })
+    const parentPid = String(process.pid)
+    const matched: number[] = []
+    for (const line of out.split(/\r?\n/u)) {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.+)$/u.exec(line)
+      if (m === null || m[2] !== parentPid) continue
+      const cmd = (m[3] ?? '').toLowerCase()
+      if (cmd.includes(token)) {
+        const pid = Number.parseInt(m[1] ?? '', 10)
+        if (Number.isSafeInteger(pid) && pid > 0) matched.push(pid)
+      }
+    }
+    return matched
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Build a POSIX `SIGSTOP` / `SIGCONT` pause/resume controller around an out-of-process handle.
+ * Uses `child.pid` directly when exposed, otherwise locates matching direct child PIDs on POSIX
+ * and pairs process suspension with stdout stream backpressure.
+ * @param child - Live subprocess handle (with optional numeric `pid` and `stdout` stream).
+ * @param commandHint - Executable name or path hint used when `child.pid` is hidden by a wrapper.
+ * @returns Controller exposing `pause()`, `resume()`, and `resumeIfPaused()`.
+ */
+export function createPosixPauseController(
+  child: {
+    readonly pid?: number | undefined
+    readonly stdout?: { pause(): unknown; resume(): unknown } | null | undefined
+  },
+  commandHint: string,
+): PosixPauseController {
+  let paused = false
+  let suspendedPids: number[] = []
+
+  const resolvePids = (): number[] => {
+    if (typeof child.pid === 'number' && Number.isSafeInteger(child.pid) && child.pid > 0) {
+      return [child.pid]
+    }
+    return discoverDirectChildPids(commandHint)
+  }
+
+  const signalPids = (pids: readonly number[], sig: 'SIGSTOP' | 'SIGCONT'): boolean => {
+    if (process.platform === 'win32') return false
+    let signalled = false
+    for (const pid of pids) {
+      try {
+        process.kill(pid, sig)
+        signalled = true
+      } catch {
+        // Process may have exited concurrently.
+      }
+    }
+    return signalled
+  }
+
+  const resumeIfPaused = (): void => {
+    if (!paused) return
+    paused = false
+    const targets = suspendedPids.length > 0 ? suspendedPids : resolvePids()
+    suspendedPids = []
+    signalPids(targets, 'SIGCONT')
+    try {
+      child.stdout?.resume()
+    } catch {
+      // Ignore already-closed stdout.
+    }
+  }
+
+  return {
+    pause(): Promise<boolean> {
+      if (paused) return Promise.resolve(true)
+      const targets = resolvePids()
+      const signalled = signalPids(targets, 'SIGSTOP')
+      if (signalled) suspendedPids = targets
+      try {
+        child.stdout?.pause()
+      } catch {
+        // Ignore already-closed stdout.
+      }
+      paused = true
+      return Promise.resolve(signalled || process.platform !== 'win32')
+    },
+    resume(): Promise<boolean> {
+      if (!paused) return Promise.resolve(true)
+      resumeIfPaused()
+      return Promise.resolve(true)
+    },
+    resumeIfPaused,
   }
 }

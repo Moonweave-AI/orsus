@@ -12,19 +12,24 @@ import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import {
   FactId, MemoryEdgeId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, ResidentId, TRUST_LEVELS,
-  conflictingGroups, defaultScopeForResident, formatActor, isTrustAtLeast, packBundle, resolveCompile,
-  resolveRecallQuery, resolveScopeChain, scoreFact, selectEpisodes, selectProcedures, selectRecall,
+  conflictingGroups, defaultScopeForResident, estimateTokens,
+  formatActor, formatCompiledMemoryPrompt, isTrustAtLeast, packBundle, resolveCanonicalMemoryScopes,
+  resolveCompile, resolveRecallQuery, resolveScopeChain, scoreFact, selectEpisodes, selectProcedures, selectRecall,
   type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationOptions, type ConsolidationReport,
   type ConsolidationRunRecord, type ConsolidationWindow, type MaintenanceReport, type MaintenanceRequest,
-  type MemoryActor, type MemoryBundle, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
-  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
-  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryItem, type MemoryListQuery,
-  type MemoryNotes, type MemoryPage, type MemoryPageRequest, type MemoryProcedure, type MemoryScope,
-  type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery,
-  type ProcedureWrite, type RecallQuery, type RecallScoreBreakdown, type RecallSpec, type RecallWithTraceResult,
-  type RetrievalTrace, type TurnExtractionInput, type TurnExtractionResult,
+  type MemoryActor, type MemoryBundle, type MemoryClientAnalytics, type MemoryEdge, type MemoryEdgeQuery,
+  type MemoryEdgeWrite, type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
+  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryGovernanceProposal,
+  type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryItem, type MemoryLifecycleEvent,
+  type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryPage, type MemoryPageRequest,
+  type MemoryProcedure, type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer, type MemoryWrite,
+  type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite,
+  type RecallQuery, type RecallScoreBreakdown, type RecallSpec, type RecallWithTraceResult, type RetrievalTrace,
+  type TurnExtractionInput, type TurnExtractionResult,
 } from '@moonweaveai/orsus-experimental-memory'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import type {} from '@moonweaveai/orsus-system-prompt'
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
@@ -36,6 +41,7 @@ import { blendRelevance, conflictKey, entityKey, ftsQuery, recencyScore, unitVec
 import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
+export { detectMemoryCommunities, filterEdgesAsOf } from '@moonweaveai/orsus-experimental-memory'
 export type { ConsolidationSummaryConfig } from './consolidation-summary.ts'
 export { MemorySqliteError } from './errors.ts'
 export type { MemorySqliteErrorCode } from './errors.ts'
@@ -157,6 +163,12 @@ export interface Config {
   pprIterations?: number
   /** Automatically extract high-signal memories on completed session turns. Defaults to `true`. */
   autoExtractOnTurnEnd?: boolean
+  /** Automatically inject budgeted 5-layer memories into live system-prompt assembly. Defaults to `true`. */
+  injectIntoSystemPrompt?: boolean
+  /** Token budget used for live prompt-compile memory injection. Defaults to `1200`. */
+  promptMemoryTokenBudget?: number
+  /** Minimum interval in milliseconds between lightweight idle-tick consolidations. Defaults to `300000` (5m). */
+  idleConsolidationIntervalMs?: number
 }
 
 interface ResolvedConfig {
@@ -178,6 +190,9 @@ interface ResolvedConfig {
   readonly pprDamping: number
   readonly pprIterations: number
   readonly autoExtractOnTurnEnd: boolean
+  readonly injectIntoSystemPrompt: boolean
+  readonly promptMemoryTokenBudget: number
+  readonly idleConsolidationIntervalMs: number
 }
 
 function resolveConfig(config: Config): ResolvedConfig {
@@ -206,6 +221,9 @@ function resolveConfig(config: Config): ResolvedConfig {
     pprDamping: config.pprDamping ?? DEFAULT_PPR_DAMPING,
     pprIterations: config.pprIterations ?? DEFAULT_PPR_ITERATIONS,
     autoExtractOnTurnEnd: config.autoExtractOnTurnEnd ?? true,
+    injectIntoSystemPrompt: config.injectIntoSystemPrompt ?? true,
+    promptMemoryTokenBudget: config.promptMemoryTokenBudget ?? 1200,
+    idleConsolidationIntervalMs: config.idleConsolidationIntervalMs ?? 300_000,
   }
 }
 
@@ -270,6 +288,9 @@ export class SqliteMemory extends MemoryService {
     pprDamping: z.number().min(0.05).max(0.99).default(DEFAULT_PPR_DAMPING),
     pprIterations: z.number().step(1).min(1).max(100).default(DEFAULT_PPR_ITERATIONS),
     autoExtractOnTurnEnd: z.boolean().default(true),
+    injectIntoSystemPrompt: z.boolean().default(true),
+    promptMemoryTokenBudget: z.number().step(1).min(64).default(1200),
+    idleConsolidationIntervalMs: z.number().step(1).min(1000).default(300_000),
   })
 
   /** Validated and defaulted configuration. */
@@ -283,6 +304,7 @@ export class SqliteMemory extends MemoryService {
   private readonly pending = new Set<Promise<unknown>>()
   private readonly maintenanceTails = new Map<ResidentId, Promise<void>>()
   private readonly schedule: ConsolidationSchedule
+  private lastIdleConsolidationMs = 0
 
   /**
    * @param ctx - plugin context; `ctx.memory` is registered on it.
@@ -333,6 +355,30 @@ export class SqliteMemory extends MemoryService {
     if (this.config.autoExtractOnTurnEnd) {
       ctx.on('session/event', (session, event) => { this.onSessionEvent(session, event) })
     }
+    if (this.config.injectIntoSystemPrompt) {
+      ctx.on('system-prompt/assemble', async (assembly, request, next) => {
+        if (!this.abort.signal.aborted && !assembly.contexts.some(entry => entry.name === 'memory:layered')) {
+          try {
+            const memoryText = await this.compilePromptMemoryForAssembly(request)
+            if (memoryText !== '') {
+              assembly.contexts.push({
+                name: 'memory:layered',
+                text: memoryText,
+                interpolate: false,
+              })
+            }
+          } catch (error: unknown) {
+            this.ctx.logger.warn(`memory-sqlite: live prompt memory compilation failed: ${String(error)}`)
+          }
+        }
+        return next()
+      })
+    }
+    if (this.config.mode === 'nightly') {
+      (ctx as { on(event: string, listener: () => void): () => void }).on('heartbeat/tick', () => {
+        this.maybeTriggerIdleConsolidation()
+      })
+    }
     ctx.effect(() => async () => {
       this.abort.abort()
       await this.schedule.stop()
@@ -371,6 +417,79 @@ export class SqliteMemory extends MemoryService {
   }
 
   /** @inheritDoc */
+  override async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome> {
+    assertDate(write.validFrom, 'validFrom')
+    return this.track((async () => {
+      const vector = write.retract === true ? undefined : await this.embed(write.statement)
+      return this.store.reconcileFact(FactId(randomUUID()), write, this.clock.now().getTime(), vector)
+    })())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async pauseFact(
+    resident: ResidentId,
+    fact: FactId,
+    paused: boolean,
+    clientId?: string,
+  ): Promise<void> {
+    this.store.pauseFact(resident, fact, paused, clientId, this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: lifecycle event limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listLifecycleEvents(query)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async getClientAccessAnalytics(
+    query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>,
+  ): Promise<readonly MemoryClientAnalytics[]> {
+    return this.store.getClientAccessAnalytics(query)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]> {
+    if (!Number.isSafeInteger(query.limit) || query.limit < 1) {
+      throw new MemoryError(`memory: governance proposal limit must be a positive safe integer, got ${query.limit}`, 'MEMORY_INVALID_REQUEST')
+    }
+    return this.store.listGovernanceProposals(query)
+  }
+
+  /** @inheritDoc */
+  override async resolveGovernanceProposal(
+    resident: ResidentId,
+    proposalId: string,
+    action: MemoryGovernanceResolutionAction,
+    actor: MemoryActor,
+    at: Date,
+  ): Promise<FactId | undefined> {
+    assertDate(at, 'governance resolution instant')
+    return this.track((async () => {
+      const proposal = this.store.getGovernanceProposal(proposalId)
+      const vector = action === 'approve' && proposal?.candidateStatement !== undefined && proposal.kind !== 'deletion-request'
+        ? await this.embed(proposal.candidateStatement)
+        : undefined
+      return this.store.resolveGovernanceProposal(
+        resident,
+        proposalId,
+        action,
+        actor,
+        at.getTime(),
+        this.clock.now().getTime(),
+        FactId(randomUUID()),
+        vector,
+      )
+    })())
+  }
+
+  /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
     assertDate(at, 'invalidation instant')
@@ -388,7 +507,7 @@ export class SqliteMemory extends MemoryService {
   async consolidate(
     resident: ResidentId,
     window: ConsolidationWindow,
-    options?: ConsolidationOptions | undefined,
+    options?: ConsolidationOptions,
   ): Promise<ConsolidationReport> {
     return await this.track(this.consolidateResident(resident, window, this.abort.signal, options))
   }
@@ -397,7 +516,7 @@ export class SqliteMemory extends MemoryService {
     resident: ResidentId,
     window: ConsolidationWindow,
     signal: AbortSignal,
-    options?: ConsolidationOptions | undefined,
+    options?: ConsolidationOptions,
   ): Promise<ConsolidationReport> {
     signal.throwIfAborted()
     const from = window.from.getTime()
@@ -539,7 +658,7 @@ export class SqliteMemory extends MemoryService {
   override async listConsolidationRuns(
     resident: ResidentId,
     limit: number,
-    scope?: MemoryScope | undefined,
+    scope?: MemoryScope,
   ): Promise<readonly ConsolidationRunRecord[]> {
     if (!Number.isSafeInteger(limit) || limit < 1) {
       throw new MemoryError(`memory: consolidation run limit must be a positive safe integer, got ${limit}`, 'MEMORY_INVALID_REQUEST')
@@ -555,25 +674,42 @@ export class SqliteMemory extends MemoryService {
   private async runTurnExtraction(input: TurnExtractionInput): Promise<TurnExtractionResult> {
     const signals = extractTurnSignals(input.userText, input.assistantText)
     const now = input.at ?? this.clock.now()
-    const baseScope = input.scope ?? defaultScopeForResident(input.resident)
+    const canonical = resolveCanonicalMemoryScopes({
+      principalId: input.principalId,
+      spaceId: input.spaceId ?? (input.scope?.layer === 'space' ? input.scope.id : undefined),
+      projectId: input.projectId ?? (input.scope?.layer === 'project' ? input.scope.id : undefined),
+      residentId: input.scope?.layer === 'agent'
+        ? input.scope.id
+        : (String(input.resident).startsWith('session:') ? undefined : input.resident),
+      sessionId: String(input.session),
+      cwd: input.cwd,
+    })
+    const baseScope = input.scope ?? canonical.defaultWriteScope
     const trust = input.trust ?? 'internal'
     const source = { session: input.session, seq: input.seq }
     const factIds: FactId[] = []
     const edgeIds: MemoryEdgeId[] = []
     const procedureIds: ProcedureId[] = []
+    const operations: MemoryReconciliationOutcome[] = []
+    const governanceProposalIds: string[] = []
     let skippedDuplicates = 0
 
     for (const candidate of signals.facts) {
-      const targetScope: MemoryScope = candidate.suggestedLayer === 'global'
-        ? { layer: 'global', id: baseScope.layer === 'global' ? baseScope.id : input.resident }
-        : baseScope
-      if (this.store.hasSimilarFactInScope(targetScope, candidate.statement, this.localEmbedder)) {
-        skippedDuplicates += 1
-        continue
-      }
-      const id = FactId(randomUUID())
-      const vector = await this.embed(candidate.statement)
-      this.store.insertFact(id, {
+      const targetScope: MemoryScope = candidate.suggestedLayer === undefined
+        ? baseScope
+        : candidate.suggestedLayer === 'global'
+          ? { layer: 'global', id: baseScope.layer === 'global' ? baseScope.id : canonical.globalId }
+          : candidate.suggestedLayer === 'space'
+            ? (canonical.spaceId !== undefined ? canonical.writeScopes.space : baseScope)
+            : candidate.suggestedLayer === 'project'
+              ? (canonical.projectId !== undefined ? canonical.writeScopes.project : baseScope)
+              : candidate.suggestedLayer === 'agent'
+                ? (canonical.residentId !== undefined ? canonical.writeScopes.agent : baseScope)
+                : canonical.writeScopes.session
+
+      // Near-duplicate check only when not updating an explicit (entity, predicate) pair or retracting.
+      const hasStructuredSlot = candidate.entity !== undefined && candidate.predicate !== undefined
+      const writePayload: MemoryWrite = {
         resident: input.resident,
         scope: targetScope,
         kind: candidate.kind,
@@ -585,16 +721,51 @@ export class SqliteMemory extends MemoryService {
         source,
         trust,
         relations: candidate.relations,
-      }, now.getTime(), vector)
-      factIds.push(id)
-      if (candidate.relations.length > 0) {
-        const recentEdges = this.store.listEdges(input.resident, {
-          scope: targetScope,
-          includeInvalidated: false,
-          limit: candidate.relations.length + 4,
-        })
-        for (const edge of recentEdges) {
-          if (edge.factId === id) edgeIds.push(edge.id)
+        ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
+        ...(canonical.spaceId === undefined ? {} : { spaceId: canonical.spaceId }),
+        ...(candidate.retract === true ? { retract: true } : {}),
+      }
+      const isNearDuplicate = !hasStructuredSlot
+        && candidate.retract !== true
+        && this.store.hasSimilarFactInScope(targetScope, candidate.statement, this.localEmbedder)
+      if (isNearDuplicate) {
+        const outcome = this.store.reconcileFact(FactId(randomUUID()), writePayload, now.getTime(), undefined)
+        operations.push(outcome)
+        if (outcome.operation === 'NOOP') {
+          skippedDuplicates += 1
+          continue
+        }
+        if (outcome.factId !== undefined && (outcome.operation === 'ADD' || outcome.operation === 'UPDATE')) {
+          factIds.push(outcome.factId)
+        }
+        continue
+      }
+
+      const id = FactId(randomUUID())
+      const vector = candidate.retract === true ? undefined : await this.embed(candidate.statement)
+      const outcome = this.store.reconcileFact(id, writePayload, now.getTime(), vector)
+      operations.push(outcome)
+      if (outcome.governanceProposalId !== undefined) {
+        governanceProposalIds.push(outcome.governanceProposalId)
+      }
+      if (outcome.operation === 'NOOP') {
+        skippedDuplicates += 1
+        continue
+      }
+      if (outcome.operation === 'DELETE') {
+        continue
+      }
+      if (outcome.factId !== undefined) {
+        factIds.push(outcome.factId)
+        if (candidate.relations.length > 0) {
+          const recentEdges = this.store.listEdges(input.resident, {
+            scope: targetScope,
+            includeInvalidated: false,
+            limit: candidate.relations.length + 4,
+          })
+          for (const edge of recentEdges) {
+            if (edge.factId === outcome.factId) edgeIds.push(edge.id)
+          }
         }
       }
     }
@@ -633,13 +804,109 @@ export class SqliteMemory extends MemoryService {
       episodeRecorded = true
     }
 
-    return { factIds, edgeIds, procedureIds, episodeRecorded, skippedDuplicates }
+    return {
+      factIds,
+      edgeIds,
+      procedureIds,
+      episodeRecorded,
+      skippedDuplicates,
+      operations,
+      ...(governanceProposalIds.length > 0 ? { governanceProposalIds } : {}),
+    }
+  }
+
+  private resolveSessionSpaceId(session: Session): string | undefined {
+    const registry = readSpaceRegistryService(this.ctx)
+    const bound = registry?.sessionBindingForSession?.(String(session.id))?.spaceId
+    if (typeof bound === 'string' && bound.trim().length > 0) return bound.trim()
+    const meta = (session as { readonly meta?: { readonly cwd?: string; readonly spaceId?: string } }).meta
+    if (typeof meta?.spaceId === 'string' && meta.spaceId.trim().length > 0) return meta.spaceId.trim()
+    return undefined
+  }
+
+  private sessionCwd(session: Session): string | undefined {
+    const meta = (session as { readonly meta?: { readonly cwd?: string } }).meta
+    return typeof meta?.cwd === 'string' ? meta.cwd : undefined
+  }
+
+  private latestTurnQueryForSession(session: Session, agent: Agent | undefined): {
+    readonly query: string
+    readonly principalId?: string | undefined
+    readonly isConsolidation: boolean
+  } {
+    if (agent !== undefined) {
+      for (let i = agent.inbox.nextTurn.length - 1; i >= 0; i -= 1) {
+        const msg = agent.inbox.nextTurn[i]
+        if (msg === undefined) continue
+        const source = msg.source as { readonly kind?: string; readonly principal?: string } | undefined
+        if (source?.kind === 'resident-consolidation') {
+          return { query: '', isConsolidation: true }
+        }
+        const text = messagePlainText(msg.content)
+        if (text !== '') {
+          return {
+            query: text,
+            ...(typeof source?.principal === 'string' ? { principalId: source.principal } : {}),
+            isConsolidation: false,
+          }
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/no-deprecated -- synchronous turn-query inspection during prompt assembly
+    const events = session.snapshotEvents()
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i]
+      if (event === undefined || event.type !== 'user/message') continue
+      const source = event.data.source as { readonly kind?: string; readonly principal?: string }
+      if (source.kind === 'runtime-context') continue
+      if (source.kind === 'resident-consolidation' || source.kind === 'resident-extraction') {
+        return { query: '', isConsolidation: true }
+      }
+      const text = messagePlainText(event.data.content)
+      if (text !== '') {
+        return {
+          query: text,
+          ...(typeof source.principal === 'string' ? { principalId: source.principal } : {}),
+          isConsolidation: false,
+        }
+      }
+    }
+    return { query: '', isConsolidation: false }
+  }
+
+  private async compilePromptMemoryForAssembly(request: {
+    readonly agent?: Agent | undefined
+    readonly session?: Session | undefined
+  }): Promise<string> {
+    const agent = request.agent
+    const session = request.session ?? agent?.session
+    if (session === undefined) return ''
+    const turnInfo = this.latestTurnQueryForSession(session, agent)
+    if (turnInfo.isConsolidation || turnInfo.query === '') return ''
+    const link = this.ctx.get('residentMemory') as { residentOf(sessionId: Session['id']): Promise<ResidentId | undefined> } | undefined
+    const residentId = link === undefined ? undefined : await link.residentOf(session.id)
+    const spaceId = this.resolveSessionSpaceId(session)
+    const cwd = this.sessionCwd(session)
+    const bundle = await this.compileLayered({
+      principalId: turnInfo.principalId,
+      spaceId,
+      residentId,
+      sessionId: String(session.id),
+      cwd,
+      query: turnInfo.query,
+      limit: 12,
+      tokenBudget: this.config.promptMemoryTokenBudget,
+      recordUse: false,
+      includeProcedures: true,
+    })
+    return formatCompiledMemoryPrompt(bundle)
   }
 
   private onSessionEvent(session: Session, event: SessionEvent): void {
     if (event.type !== 'turn/end' || event.data.reason.kind !== 'completed') return
     if (this.abort.signal.aborted) return
     const turn = event.data.turn
+    // oxlint-disable-next-line typescript/no-deprecated -- synchronous turn-end extraction reads committed turn events
     const events = session.snapshotEvents()
     let userEvent: SessionEvent<'user/message'> | undefined
     let assistantEvent: SessionEvent<'assistant/message'> | undefined
@@ -649,34 +916,50 @@ export class SqliteMemory extends MemoryService {
       if (assistantEvent === undefined && item.type === 'assistant/message' && item.data.turn === turn) {
         assistantEvent = item
       } else if (userEvent === undefined && item.type === 'user/message') {
+        if (item.data.source.kind === 'runtime-context') continue
         userEvent = item
         if (assistantEvent !== undefined) break
       }
     }
     if (userEvent === undefined || assistantEvent === undefined || assistantEvent.data.interrupted) return
-    // Never recursively extract from self-summary maintenance turns.
-    if (userEvent.data.source.kind === 'resident-consolidation') return
+    // Never recursively extract from resident maintenance turns.
+    if (
+      userEvent.data.source.kind === 'resident-consolidation'
+      || userEvent.data.source.kind === 'resident-extraction'
+    ) return
     const userText = messagePlainText(userEvent.data.content)
     const assistantText = messagePlainText(assistantEvent.data.message.content)
     if (userText === '' && assistantText === '') return
+
+    const userSource = userEvent.data.source as { readonly principal?: string }
+    const principalId = typeof userSource.principal === 'string' ? userSource.principal : undefined
+    const spaceId = this.resolveSessionSpaceId(session)
+    const cwd = this.sessionCwd(session)
 
     const task = (async () => {
       const link = this.ctx.get('residentMemory') as { residentOf(session: Session['id']): Promise<ResidentId | undefined> } | undefined
       const residentId = link === undefined ? undefined : await link.residentOf(session.id)
       if (this.abort.signal.aborted) return
-      const resident = residentId ?? ResidentId(`session:${session.id}`)
-      const scope: MemoryScope = residentId !== undefined
-        ? { layer: 'agent', id: residentId }
-        : { layer: 'session', id: session.id }
+      const canonical = resolveCanonicalMemoryScopes({
+        principalId,
+        spaceId,
+        residentId,
+        sessionId: String(session.id),
+        cwd,
+      })
       await this.runTurnExtraction({
-        resident,
-        scope,
+        resident: canonical.ownerId,
+        scope: canonical.defaultWriteScope,
         session: session.id,
         seq: Number(event.seq),
         userText,
         assistantText,
         trust: 'internal',
         at: this.clock.now(),
+        principalId,
+        spaceId: canonical.spaceId,
+        projectId: canonical.projectId,
+        cwd,
       })
     })().catch((error: unknown) => {
       this.ctx.logger.warn(`memory-sqlite: automatic turn extraction failed: ${String(error)}`)
@@ -775,17 +1058,25 @@ export class SqliteMemory extends MemoryService {
     return this.track(this.queueMaintenance(request, this.abort.signal))
   }
 
-  private queueMaintenance(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
+  private queueMaintenance(
+    request: MaintenanceRequest,
+    signal: AbortSignal,
+    options?: ConsolidationOptions,
+  ): Promise<MaintenanceReport> {
     const { resident } = request
     const previous = this.maintenanceTails.get(resident) ?? Promise.resolve()
-    const run = previous.then(() => this.maintainResident(request, signal))
+    const run = previous.then(() => this.maintainResident(request, signal, options))
     const tail = run.then(() => undefined, () => undefined)
     this.maintenanceTails.set(resident, tail)
     void tail.then(() => { if (this.maintenanceTails.get(resident) === tail) this.maintenanceTails.delete(resident) })
     return run
   }
 
-  private async maintainResident(request: MaintenanceRequest, signal: AbortSignal): Promise<MaintenanceReport> {
+  private async maintainResident(
+    request: MaintenanceRequest,
+    signal: AbortSignal,
+    options?: ConsolidationOptions,
+  ): Promise<MaintenanceReport> {
     signal.throwIfAborted()
     const { resident, at } = request
     assertDate(at, 'maintenance instant')
@@ -796,8 +1087,8 @@ export class SqliteMemory extends MemoryService {
     const notes = request.notes === undefined ? undefined : await this.writeNotes({ resident, takenAt: at, ...request.notes })
     const window = { from: new Date(previous), to: at }
     const consolidation = this.config.summary === undefined
-      ? await this.consolidate(resident, window)
-      : await this.consolidateResident(resident, window, signal)
+      ? await this.consolidate(resident, window, options)
+      : await this.consolidateResident(resident, window, signal, options)
     this.store.setMaintenanceCursor(resident, at.getTime())
     return { resident, consolidation, ...notes === undefined ? {} : { notes } }
   }
@@ -845,9 +1136,10 @@ export class SqliteMemory extends MemoryService {
       pprDamping: this.config.pprDamping,
       pprIterations: this.config.pprIterations,
     }
-    const { candidates, seedEntities, pprHops } = this.store.candidates(plan)
+    const { candidates, seedEntities, pprHops, pprPaths } = this.store.candidates(plan)
     // MIN_VALUE keeps the divisor nonzero when no candidate has a positive rank, so such scores are 0.
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
+    const fallbackScope = defaultScopeForResident(spec.resident)
     const breakdownById = new Map<FactId, RecallScoreBreakdown>()
     const items = candidates.map((candidate) => {
       const recency = recencyScore(candidate.fact.validFrom.getTime(), plan.asOf, this.config.recencyHalfLifeDays)
@@ -862,7 +1154,6 @@ export class SqliteMemory extends MemoryService {
         recallWeight: candidate.recallWeight,
       })
       const scored = scoreFact(candidate.fact, relevance, this.config.untrustedRecallWeight)
-      const fallbackScope = defaultScopeForResident(spec.resident)
       breakdownById.set(scored.id, {
         factId: scored.id,
         statement: scored.statement,
@@ -880,21 +1171,35 @@ export class SqliteMemory extends MemoryService {
       return scored
     })
     const selected = selectRecall(items, spec)
-    if (recordUse) this.store.markUsed(selected.map(item => item.id), this.clock.now().getTime())
+    const nowMs = this.clock.now().getTime()
+    if (recordUse) this.store.markUsed(selected.map(item => item.id), nowMs)
+    if (recordUse || spec.clientId !== undefined) {
+      this.store.logRecallEvent(scopes, selected.map(item => item.id), spec.text, spec.clientId, nowMs)
+    }
     const scoreBreakdown: RecallScoreBreakdown[] = selected.flatMap((item) => {
       const entry = breakdownById.get(item.id)
       return entry === undefined ? [] : [entry]
     })
+    const layerTokenUsage: Partial<Record<MemoryScopeLayer, number>> = {}
+    let tokenBudgetUsed = 0
+    for (const fact of selected) {
+      const layer = fact.scope?.layer ?? fallbackScope.layer
+      const tokens = estimateTokens(fact.statement, this.config.charsPerToken)
+      layerTokenUsage[layer] = (layerTokenUsage[layer] ?? 0) + tokens
+      tokenBudgetUsed += tokens
+    }
     const trace: RetrievalTrace = {
       query: spec.text,
       scopesSearched: scopes,
       seedEntities,
       pprHops,
+      ...(pprPaths.length > 0 ? { pprPaths } : {}),
       candidatesEvaluated: candidates.length,
       scoreBreakdown,
       contradictionsDetected: 0,
-      tokenBudgetUsed: 0,
+      tokenBudgetUsed,
       tokenBudgetMax,
+      layerTokenUsage,
       durationMs: roundTrace(Math.max(0, performance.now() - startedMs)),
     }
     return { items: selected, trace }
@@ -906,7 +1211,11 @@ export class SqliteMemory extends MemoryService {
     const recordedBy = query.recordedBy.getTime()
     const trusts = TRUST_LEVELS.filter(level => isTrustAtLeast(level, query.minTrust))
     const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
-    const { items: facts, trace: recallTrace } = await this.searchWithTrace(query, false, tokenBudget)
+    const { items: facts, trace: recallTrace } = await this.searchWithTrace(
+      { ...query, clientId: undefined },
+      false,
+      tokenBudget,
+    )
     const candidates = this.store.episodeCandidates(scopes, recordedBy, trusts, ftsQuery(query.text), this.config.candidateLimit)
     const maxRank = Math.max(Number.MIN_VALUE, ...candidates.map(candidate => candidate.rank))
     const scored: MemoryEpisodeItem[] = candidates.map(({ rank, ...episode }) => ({
@@ -929,32 +1238,115 @@ export class SqliteMemory extends MemoryService {
       charsPerToken: this.config.charsPerToken,
       untrustedWeight: this.config.untrustedRecallWeight,
     })
-    if (query.recordUse) this.store.markUsed(bundle.facts.map(item => item.id), this.clock.now().getTime())
+    const compileNowMs = this.clock.now().getTime()
+    if (query.recordUse) this.store.markUsed(bundle.facts.map(item => item.id), compileNowMs)
+    if (query.recordUse || query.clientId !== undefined) {
+      this.store.logRecallEvent(scopes, bundle.facts.map(item => item.id), query.text, query.clientId, compileNowMs)
+    }
     const includedIds = new Set(bundle.facts.map(item => item.id))
+    const layerTokenUsage: Partial<Record<MemoryScopeLayer, number>> = {}
+    for (const fact of bundle.facts) {
+      const layer = fact.scope?.layer ?? defaultScopeForResident(query.resident).layer
+      layerTokenUsage[layer] = (layerTokenUsage[layer] ?? 0) + estimateTokens(fact.statement, this.config.charsPerToken)
+    }
     const trace: RetrievalTrace = {
       ...recallTrace,
       scoreBreakdown: recallTrace.scoreBreakdown.filter(entry => includedIds.has(entry.factId)),
       contradictionsDetected: bundle.contradictions.length,
       tokenBudgetUsed: bundle.tokens,
       tokenBudgetMax: tokenBudget,
+      layerTokenUsage,
       durationMs: roundTrace(Math.max(0, performance.now() - startedMs)),
     }
     return { ...bundle, trace }
   }
 
+  private promotionTargetForOwner(owner: ResidentId): ConsolidationOptions | undefined {
+    const raw = String(owner)
+    if (raw.startsWith('session:')) {
+      const sessionId = raw.slice('session:'.length)
+      const registry = readSpaceRegistryService(this.ctx)
+      const boundSpace = registry?.sessionBindingForSession?.(sessionId)?.spaceId
+      const target: MemoryScope = typeof boundSpace === 'string' && boundSpace.trim().length > 0
+        ? { layer: 'project', id: boundSpace.trim() }
+        : { layer: 'global', id: 'default' }
+      return {
+        scope: { layer: 'session', id: sessionId },
+        promoteToScope: target,
+        minAccessCountForPromotion: 2,
+      }
+    }
+    if (raw.startsWith('project:')) {
+      const projectId = raw.slice('project:'.length)
+      return {
+        scope: { layer: 'project', id: projectId },
+        promoteToScope: { layer: 'space', id: projectId },
+        minAccessCountForPromotion: 3,
+      }
+    }
+    const residentRegistry = this.ctx.get('residents')
+    const view = residentRegistry?.list().find(item => item.id === owner && item.state !== 'archived')
+    const spaceId = view?.charter.personaPage.spaceId
+    if (spaceId !== undefined && spaceId.trim().length > 0) {
+      return {
+        scope: { layer: 'agent', id: owner },
+        promoteToScope: { layer: 'space', id: spaceId.trim() },
+        minAccessCountForPromotion: 3,
+      }
+    }
+    return undefined
+  }
+
+  private maybeTriggerIdleConsolidation(): void {
+    if (this.abort.signal.aborted) return
+    const nowMs = this.clock.now().getTime()
+    if (nowMs - this.lastIdleConsolidationMs < this.config.idleConsolidationIntervalMs) return
+    this.lastIdleConsolidationMs = nowMs
+    void this.track(this.consolidateAll(new Date(nowMs)).catch((error: unknown) => {
+      this.ctx.logger.warn(`memory-sqlite: idle consolidation failed: ${String(error)}`)
+    }))
+  }
+
+  /**
+   * Run sleep-time consolidation across the union of all active registered residents and all stored scope owners
+   * (`session:*`, `space:*`, `project:*`, `global:*`, and agent scopes), with automatic cross-layer promotion.
+   * @param at - pass end timestamp; defaults to the provider clock.
+   */
+  async consolidateAllScopes(at: Date = this.clock.now()): Promise<void> {
+    await this.consolidateAll(at)
+  }
+
   private async consolidateAll(at: Date): Promise<void> {
+    this.lastIdleConsolidationMs = Math.max(this.lastIdleConsolidationMs, at.getTime())
     const registry = this.ctx.get('residents')
-    const residents = registry === undefined ? this.store.residents()
+    const registered = registry === undefined
+      ? []
       : registry.list().filter(resident => resident.state !== 'archived').map(resident => resident.id)
-    for (const resident of residents) {
+    const archived = new Set(
+      registry === undefined
+        ? []
+        : registry.list().filter(resident => resident.state === 'archived').map(resident => resident.id),
+    )
+    const stored = this.store.residents().filter(id => !archived.has(id))
+    const allOwners = [...new Set<ResidentId>([...registered, ...stored])]
+    for (const resident of allOwners) {
+      const promotionOptions = this.promotionTargetForOwner(resident)
       try {
         await consolidationJob(this.ctx, resident, this.abort.signal, async signal =>
-          (await this.track(this.queueMaintenance({ resident, at }, signal))).consolidation)
+          (await this.track(this.queueMaintenance({ resident, at }, signal, promotionOptions))).consolidation)
       } catch (error: unknown) {
         this.ctx.logger.warn(`memory-sqlite: consolidating resident "${resident}" failed: ${String(error)}`)
       }
     }
   }
+}
+
+interface OptionalSpaceRegistry {
+  sessionBindingForSession?(sessionId: string): { readonly spaceId?: string } | undefined
+}
+
+function readSpaceRegistryService(ctx: Context): OptionalSpaceRegistry | undefined {
+  return (ctx as { get(name: string): OptionalSpaceRegistry | undefined }).get('spaceRegistry')
 }
 
 function roundTrace(value: number): number {

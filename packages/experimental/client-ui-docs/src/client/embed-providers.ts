@@ -19,6 +19,12 @@ export type EmbedProviderId =
   | 'figma'
   | 'miro'
   | 'excalidraw'
+  | 'whimsical'
+  | 'canva'
+  | 'jira'
+  | 'trello'
+  | 'spotify'
+  | 'soundcloud'
   | 'github-gist'
   | 'github-repo'
   | 'codepen'
@@ -46,6 +52,8 @@ export interface NormalizedEmbed {
     readonly repo?: string
     readonly detail?: string
     readonly gistId?: string
+    readonly kind?: 'repo' | 'pr' | 'issue' | 'gist'
+    readonly number?: string
   }
 }
 
@@ -182,6 +190,55 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
     return { provider: 'excalidraw', embedUrl: originalUrl, originalUrl, aspectRatio: '16 / 10', renderMode: 'iframe' }
   }
 
+  // Whimsical
+  if (host === 'whimsical.com' || host.endsWith('.whimsical.com')) {
+    const embedUrl = path.startsWith('/embed/')
+      ? originalUrl
+      : `https://whimsical.com/embed/${path.replace(/^\//, '')}`
+    return { provider: 'whimsical', embedUrl, originalUrl, aspectRatio: '16 / 10', renderMode: 'iframe' }
+  }
+
+  // Canva
+  if (host === 'canva.com' || host.endsWith('.canva.com')) {
+    const canvaUrl = new URL(originalUrl)
+    if (!canvaUrl.searchParams.has('embed')) canvaUrl.searchParams.set('embed', '')
+    return { provider: 'canva', embedUrl: canvaUrl.toString(), originalUrl, aspectRatio: '16 / 9', renderMode: 'iframe' }
+  }
+
+  // Jira
+  if (host.endsWith('.atlassian.net') && path.includes('/browse/')) {
+    return { provider: 'jira', embedUrl: originalUrl, originalUrl, aspectRatio: '16 / 10', renderMode: 'iframe' }
+  }
+
+  // Trello
+  if (host === 'trello.com' && (path.startsWith('/b/') || path.startsWith('/c/'))) {
+    const cleanPath = path.replace(/\/$/, '')
+    const embedUrl = cleanPath.endsWith('.html') ? originalUrl : `https://trello.com${cleanPath}.html`
+    return { provider: 'trello', embedUrl, originalUrl, aspectRatio: '16 / 10', renderMode: 'iframe' }
+  }
+
+  // Spotify
+  if (host === 'open.spotify.com' || host === 'spotify.com') {
+    const spotifyMatch = /\/(track|album|playlist|episode|show)\/([A-Za-z0-9]+)/.exec(path)
+    if (spotifyMatch?.[1] && spotifyMatch[2]) {
+      return {
+        provider: 'spotify',
+        embedUrl: `https://open.spotify.com/embed/${spotifyMatch[1]}/${spotifyMatch[2]}?utm_source=generator`,
+        originalUrl,
+        aspectRatio: spotifyMatch[1] === 'track' ? '16 / 4' : '16 / 9',
+        renderMode: 'iframe',
+      }
+    }
+  }
+
+  // SoundCloud
+  if (host === 'soundcloud.com' || host === 'm.soundcloud.com' || host === 'w.soundcloud.com') {
+    const embedUrl = host === 'w.soundcloud.com'
+      ? originalUrl
+      : `https://w.soundcloud.com/player/?url=${encodeURIComponent(originalUrl)}&color=%23ff5500&auto_play=false&show_teaser=true`
+    return { provider: 'soundcloud', embedUrl, originalUrl, aspectRatio: '16 / 5', renderMode: 'iframe' }
+  }
+
   // Google Drive / Docs / Sheets / Slides / Forms
   if (host === 'drive.google.com') {
     const fileMatch = /\/file\/d\/([^/?#]+)/.exec(path)
@@ -302,7 +359,7 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
       originalUrl,
       aspectRatio: '16 / 10',
       renderMode: 'github-card',
-      githubMeta: { owner, ...(gistId === undefined ? {} : { gistId }) },
+      githubMeta: { owner, kind: 'gist', ...(gistId === undefined ? {} : { gistId }) },
     }
   }
 
@@ -312,6 +369,8 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
     const owner = parts[0] ?? 'github'
     const repo = parts[1]
     const detail = parts.length > 2 ? parts.slice(2).join('/') : undefined
+    const kind: 'repo' | 'pr' | 'issue' = parts[2] === 'pull' ? 'pr' : parts[2] === 'issues' ? 'issue' : 'repo'
+    const number = (kind === 'pr' || kind === 'issue') && parts[3] && /^\d+$/.test(parts[3]) ? parts[3] : undefined
     return {
       provider: 'github-repo',
       embedUrl: originalUrl,
@@ -320,8 +379,10 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
       renderMode: 'github-card',
       githubMeta: {
         owner,
+        kind,
         ...(repo === undefined ? {} : { repo }),
         ...(detail === undefined ? {} : { detail }),
+        ...(number === undefined ? {} : { number }),
       },
     }
   }

@@ -1,0 +1,180 @@
+/** Zero-dependency Mnemosyne-OS Memory MCP Bridge unit tests. */
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import {
+  FactId,
+  MemoryService,
+  defaultScopeForResident,
+  type CompileOptions,
+  type CompileQuery,
+  type ConsolidationOptions,
+  type ConsolidationReport,
+  type ConsolidationWindow,
+  type MemoryBundle,
+  type MemoryEpisode,
+  type MemoryFact,
+  type MemoryItem,
+  type MemoryListQuery,
+  type MemoryPage,
+  type MemoryReconciliationOutcome,
+  type MemoryWrite,
+  type RecallQuery,
+  type ResidentId,
+} from '@moonweaveai/orsus-experimental-memory'
+import { createMemoryMcpServer } from '../src/index.ts'
+
+class MockMcpMemory extends MemoryService {
+  readonly facts = new Map<FactId, MemoryFact>()
+  readonly clientIds: string[] = []
+  private seq = 0
+
+  override async recall(query: RecallQuery): Promise<readonly MemoryItem[]> {
+    this.clientIds.push(query.clientId ?? 'orsus')
+    const needle = query.text.toLowerCase()
+    return [...this.facts.values()]
+      .filter(f => f.paused !== true && f.statement.toLowerCase().includes(needle))
+      .slice(0, query.limit)
+      .map(f => ({ ...f, score: 0.9, untrustedMarker: f.trust === 'untrusted' }))
+  }
+
+  override async compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
+    const items = await this.recall({ ...query, limit: query.limit })
+    return {
+      facts: items,
+      episodes: [],
+      procedures: [],
+      contradictions: [],
+      trustFloor: 'internal',
+      tokens: items.length * 10,
+      omitted: 0,
+      trace: {
+        query: query.text,
+        scopesSearched: query.scopes ?? [defaultScopeForResident(query.resident)],
+        seedEntities: [],
+        pprHops: 0,
+        candidatesEvaluated: items.length,
+        scoreBreakdown: [],
+        contradictionsDetected: 0,
+        tokenBudgetUsed: items.length * 10,
+        tokenBudgetMax: options.tokenBudget,
+        durationMs: 1,
+      },
+    }
+  }
+
+  override async remember(write: MemoryWrite): Promise<FactId> {
+    const id = FactId(`mcp-fact-${++this.seq}`)
+    this.facts.set(id, {
+      id,
+      statement: write.statement,
+      entities: [...write.entities],
+      scope: write.scope ?? defaultScopeForResident(write.resident),
+      kind: write.kind ?? 'fact',
+      pinned: write.pinned === true,
+      paused: false,
+      accessCount: 0,
+      validFrom: write.validFrom,
+      source: write.source,
+      trust: write.trust,
+    })
+    return id
+  }
+
+  override async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome> {
+    this.clientIds.push(write.clientId ?? 'orsus')
+    const id = await this.remember(write)
+    return { operation: 'ADD', factId: id }
+  }
+
+  override async pauseFact(_resident: ResidentId, fact: FactId, paused: boolean, clientId?: string): Promise<void> {
+    this.clientIds.push(clientId ?? 'orsus')
+    const existing = this.facts.get(fact)
+    if (existing !== undefined) {
+      this.facts.set(fact, { ...existing, paused })
+    }
+  }
+
+  override async listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>> {
+    const items = [...this.facts.values()].filter(f => query.includePaused !== false || f.paused !== true)
+    return { items: items.slice(0, query.limit) }
+  }
+
+  override async invalidate(): Promise<void> {}
+  override async correctFact(): Promise<void> {}
+  override async consolidate(
+    resident: ResidentId,
+    window: ConsolidationWindow,
+    _options?: ConsolidationOptions,
+  ): Promise<ConsolidationReport> {
+    return { resident, window, merged: 0, invalidated: [], decayed: 0 }
+  }
+  override async listCurrent(): Promise<MemoryPage<MemoryFact>> { return { items: [] } }
+  override async recordEpisode(_episode: MemoryEpisode): Promise<void> {}
+}
+
+describe('createMemoryMcpServer', () => {
+  it('exposes all five MCP tools and threads clientId=mcp across add, search, list, pause, and trace', async () => {
+    const ctx = new Context()
+    const memory = new MockMcpMemory(ctx)
+    const server = createMemoryMcpServer({
+      memory,
+      defaultScope: { spaceId: 'space-mcp', principalId: 'user-1' },
+      now: () => new Date('2026-12-01T00:00:00.000Z'),
+    })
+
+    expect(server.listTools().map(tool => tool.name)).toEqual([
+      'search_memory',
+      'add_memory',
+      'list_memories',
+      'pause_memory',
+      'trace_memory',
+    ])
+
+    const init = await server.handleJsonRpc({ jsonrpc: '2.0', id: 1, method: 'initialize' })
+    expect(init.error).toBeUndefined()
+    expect(init.result).toMatchObject({ serverInfo: { name: 'orsus-memory-mcp' } })
+
+    const listRpc = await server.handleJsonRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    expect((listRpc.result as { tools: unknown[] }).tools).toHaveLength(5)
+
+    const added = await server.handleJsonRpc({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'add_memory',
+        arguments: {
+          statement: 'MCP bridge persists PostgreSQL failover runbook.',
+          layer: 'project',
+          entities: ['PostgreSQL'],
+        },
+      },
+    })
+    const addPayload = (added.result as { structuredContent: { factId: string; operation: string; clientId: string } }).structuredContent
+    expect(addPayload.operation).toBe('ADD')
+    expect(addPayload.clientId).toBe('mcp')
+
+    const searched = await server.callTool('search_memory', { query: 'PostgreSQL' })
+    expect(searched.isError).toBeUndefined()
+    expect(searched.structuredContent).toMatchObject({ count: 1, clientId: 'mcp' })
+
+    const paused = await server.callTool('pause_memory', { factId: addPayload.factId, paused: true })
+    expect(paused.structuredContent).toMatchObject({ ok: true, paused: true, clientId: 'mcp' })
+
+    const afterPauseSearch = await server.callTool('search_memory', { query: 'PostgreSQL' })
+    expect(afterPauseSearch.structuredContent).toMatchObject({ count: 0 })
+
+    const listed = await server.callTool('list_memories', { includePaused: true })
+    expect(listed.structuredContent).toMatchObject({ count: 1 })
+
+    await server.callTool('pause_memory', { factId: addPayload.factId, paused: false })
+    const traced = await server.callTool('trace_memory', { query: 'PostgreSQL', tokenBudget: 800 })
+    expect(traced.structuredContent).toMatchObject({ compiledFactsCount: 1, clientId: 'mcp' })
+
+    expect(memory.clientIds.every(id => id === 'mcp')).toBe(true)
+    expect(memory.clientIds.length).toBeGreaterThanOrEqual(5)
+
+    vi.restoreAllMocks()
+    await ctx.fiber.dispose()
+  })
+})

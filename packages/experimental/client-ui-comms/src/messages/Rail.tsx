@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { stripEntityRefLinksToText } from '@moonweaveai/orsus-entity-ref/types'
 import {
   IconChevronDownOutlineRegular, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, IconPinOutlineRegular,
   IconSearchOutlineRegular,
@@ -24,7 +25,7 @@ function preview(t: MessagesT, group: GroupEntity, dir: Directory, self: string,
   if (group.needs && group.attn !== undefined) return t('needsYou2', { p1: dir.name(group.attn) })
   if (last !== undefined && !last.deleted) {
     const prefix = last.from === self ? t('you') : group.kind === 'group' ? `${dir.name(last.from)}: ` : ''
-    return `${prefix}${last.text}`
+    return `${prefix}${stripEntityRefLinksToText(last.text)}`
   }
   return group.readOnly ? t('readOnlyHistory') : t('noMessagesYet')
 }

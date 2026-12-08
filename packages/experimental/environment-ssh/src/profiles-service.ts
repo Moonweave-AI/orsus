@@ -5,14 +5,23 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { credentialRef, isCredentialRefName } from '@moonweaveai/orsus-credentials'
 import type {} from '@moonweaveai/orsus-credentials'
 import type {} from '@moonweaveai/orsus-experimental-environment'
 import {
+  buildSshArgs,
+  createAskpassSession,
+  execSshCommand,
   probeHost,
+  quotePosixShellArg,
+  sshBinaryForPlatform,
+  validateSshConnectionOptions,
+  type SshAskpassSession,
   type SshCommandExecutor,
+  type SshConnectionOptions,
   type SshHostProbeResult,
   type SshHostProbeTarget,
   type SshSecretResolver,
@@ -24,12 +33,15 @@ import { SshProfileStore, sshProfileSchema } from './profile-store.ts'
 import type { SshEnvironmentProvider } from './provider.ts'
 import { importLocalSshConfig } from './ssh-config-parser.ts'
 import type {
+  SshBrowseDirectoriesInput,
+  SshBrowseDirectoriesResult,
   SshConfigImportOptions,
   SshConfigImportResult,
   SshProfile,
   SshProfileHealth,
   SshProfileUpsertInput,
   SshProfileView,
+  SshRemoteDirectoryEntry,
   SshSessionBindingResult,
   SshSessionUnbindResult,
   SshTestConnectionInput,
@@ -61,6 +73,23 @@ export interface SshProfilesServiceOptions {
 }
 
 const MANAGED_REF_PREFIX = 'ORSUS_SSH_SECRET_'
+const BROWSE_START_MARKER = 'ORSUS_BROWSE_START'
+const BROWSE_LIST_MARKER = 'ORSUS_BROWSE_LIST'
+const DEFAULT_BROWSE_TIMEOUT_MS = 10_000
+
+function buildBrowseDirectoriesCommand(targetPath?: string): string {
+  const trimmed = targetPath?.trim()
+  let targetExpr: string
+  if (trimmed === undefined || trimmed.length === 0 || trimmed === '~') {
+    targetExpr = '"$HOME"'
+  } else if (trimmed.startsWith('~/')) {
+    targetExpr = `"$HOME"/${quotePosixShellArg(trimmed.slice(2))}`
+  } else {
+    targetExpr = quotePosixShellArg(trimmed)
+  }
+  const inner = `cd ${targetExpr} && printf '${BROWSE_START_MARKER}\\n' && pwd && printf '${BROWSE_LIST_MARKER}\\n' && { for d in */; do [ -d "$d" ] && printf '%s\\n' "\${d%/}"; done; true; }`
+  return `sh -c ${quotePosixShellArg(inner)}`
+}
 
 function managedCredentialRefFor(profileId: string): string {
   const normalized = profileId.replace(/[^A-Za-z0-9]/gu, '_').toUpperCase().slice(0, 48)
@@ -100,6 +129,7 @@ export class SshProfilesService extends TypertRemoteService {
   private readonly defaultSshConfigPath: string | undefined
   private readonly homeDir: string | undefined
   private readonly probeFn: (target: SshHostProbeTarget, signal?: AbortSignal) => Promise<SshHostProbeResult>
+  private readonly executor: SshCommandExecutor
   private readonly platform: NodeJS.Platform | undefined
   private opening: Promise<void> | undefined
 
@@ -114,7 +144,8 @@ export class SshProfilesService extends TypertRemoteService {
     this.defaultSshConfigPath = options.defaultSshConfigPath
     this.homeDir = options.homeDir
     this.platform = options.platform
-    this.probeFn = options.probe ?? ((target, signal) => probeHost(target, signal, options.executor))
+    this.executor = options.executor ?? execSshCommand
+    this.probeFn = options.probe ?? ((target, signal) => probeHost(target, signal, this.executor))
     ctx.effect(() => () => this.store.close(), 'environment-ssh.profiles-store')
   }
 
@@ -125,11 +156,19 @@ export class SshProfilesService extends TypertRemoteService {
   ensureLoaded(): Promise<void> {
     this.opening ??= (async () => {
       await this.store.open()
-      for (const profile of this.store.list()) {
-        this.syncProfileToProvider(profile)
-      }
+      this.syncProfiles(this.store.list())
     })()
     return this.opening
+  }
+
+  /**
+   * Register a batch of hydrated profiles with {@link SshEnvironmentProvider}.
+   * @param profiles - profiles hydrated from durable storage.
+   */
+  syncProfiles(profiles: readonly SshProfile[]): void {
+    for (const profile of profiles) {
+      this.syncProfileToProvider(profile)
+    }
   }
 
   /**
@@ -438,6 +477,132 @@ export class SshProfilesService extends TypertRemoteService {
       await this.store.updateHealth(savedProfile.id, health)
     }
     return health
+  }
+
+  /**
+   * List direct child subdirectories of a remote path over SSH for remote working-directory browsing.
+   * Resolves a stored profile and its vault secret when `profileId` is given, or uses ad-hoc host fields.
+   * Runs a read-only POSIX shell command over OpenSSH with optional `SSH_ASKPASS` support.
+   * @param input - saved `profileId` (or alias) or ad-hoc connection fields, plus optional target `path`.
+   * @param signal - optional cancellation signal.
+   * @returns canonical remote directory path, optional parent path, and sorted child directory entries.
+   */
+  @Remote
+  async listRemoteDirectories(
+    input: SshBrowseDirectoriesInput,
+    signal?: AbortSignal,
+  ): Promise<SshBrowseDirectoriesResult> {
+    signal?.throwIfAborted()
+    await this.ensureLoaded()
+    if (input.path !== undefined && /[\r\n\0]/u.test(input.path)) {
+      throw new RemoteError(
+        'ssh-profiles/invalid-input',
+        'Remote path must not contain control characters.',
+        { field: 'path', message: 'Remote path must not contain control characters' },
+      )
+    }
+
+    let connection: SshConnectionOptions
+    if (input.profileId !== undefined && input.profileId.length > 0) {
+      const savedProfile = this.store.find(input.profileId)
+      if (savedProfile === undefined) {
+        throw new RemoteError(
+          'ssh-profiles/not-found',
+          `SSH profile "${input.profileId}" was not found.`,
+          { profileId: input.profileId },
+        )
+      }
+      connection = {
+        host: savedProfile.host,
+        port: savedProfile.port,
+        username: savedProfile.username.length > 0 ? savedProfile.username : undefined,
+        identityFile: savedProfile.identityFile,
+        proxyJump: savedProfile.proxyJump,
+        strictHostKeyChecking: savedProfile.strictHostKeyChecking,
+        forwardAgent: savedProfile.forwardAgent,
+        keepaliveSeconds: savedProfile.keepaliveSeconds,
+        resolveSecret: this.secretResolverFor(savedProfile.credentialRef),
+        platform: this.platform,
+      }
+    } else if (input.host !== undefined && input.host.trim().length > 0) {
+      connection = {
+        host: input.host.trim(),
+        port: input.port ?? 22,
+        username: input.username !== undefined && input.username.length > 0 ? input.username : undefined,
+        identityFile: input.identityFile,
+        proxyJump: input.proxyJump,
+        strictHostKeyChecking: input.strictHostKeyChecking ?? 'accept-new',
+        forwardAgent: input.forwardAgent,
+        resolveSecret: this.secretResolverFor(input.credentialRef),
+        platform: this.platform,
+      }
+    } else {
+      throw new RemoteError(
+        'ssh-profiles/invalid-input',
+        'listRemoteDirectories requires either profileId or host.',
+        { field: 'host', message: 'profileId or host is required' },
+      )
+    }
+
+    try {
+      validateSshConnectionOptions(connection)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new RemoteError('ssh-profiles/invalid-input', message, { message })
+    }
+
+    const timeoutMs = input.timeoutMs ?? DEFAULT_BROWSE_TIMEOUT_MS
+    const platform = connection.platform ?? process.platform
+    const binary = sshBinaryForPlatform(platform, connection.sshBinary)
+    let askpass: SshAskpassSession | undefined
+    try {
+      if (connection.resolveSecret !== undefined) {
+        askpass = await createAskpassSession(connection.resolveSecret, { platform })
+      }
+      const connectTimeoutSeconds = Math.max(1, Math.ceil(timeoutMs / 1000))
+      const args = buildSshArgs({
+        ...connection,
+        platform,
+        useAskpass: askpass !== undefined,
+        connectTimeoutSeconds,
+        remoteCommand: buildBrowseDirectoriesCommand(input.path),
+      })
+      const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
+      const output = await this.executor(binary, args, { timeoutMs, signal, env })
+      const lines = output.stdout.split(/\r?\n/u)
+      const startIndex = lines.indexOf(BROWSE_START_MARKER)
+      const listIndex = startIndex === -1 ? -1 : lines.indexOf(BROWSE_LIST_MARKER, startIndex + 1)
+      if (output.exitCode !== 0 || startIndex === -1 || listIndex === -1) {
+        const detail = output.stderr.trim() || `SSH exited with code ${String(output.exitCode)}`
+        throw new RemoteError('ssh-profiles/browse-failed', detail, { message: detail })
+      }
+      const resolvedPath = (lines[startIndex + 1] ?? '').trim()
+      if (!resolvedPath.startsWith('/')) {
+        const detail = `Unexpected remote directory path: "${resolvedPath}"`
+        throw new RemoteError('ssh-profiles/browse-failed', detail, { message: detail })
+      }
+      const normalizedPath = posix.normalize(resolvedPath)
+      const parentPath = normalizedPath === '/' ? undefined : posix.dirname(normalizedPath)
+      const names = lines
+        .slice(listIndex + 1)
+        .map(line => line.trim())
+        .filter(name => name.length > 0 && name !== '.' && name !== '..' && !name.includes('/'))
+        .sort((a, b) => a.localeCompare(b))
+      const uniqueNames = [...new Set(names)]
+      const entries: SshRemoteDirectoryEntry[] = uniqueNames.map(name => ({
+        name,
+        path: posix.join(normalizedPath, name),
+      }))
+      return {
+        path: normalizedPath,
+        ...(parentPath === undefined ? {} : { parentPath }),
+        entries,
+      }
+    } finally {
+      await askpass?.close().catch((_closeError: unknown) => {
+        // Temporary askpass files may already be cleaned up when the SSH command exits.
+      })
+    }
   }
 
   /**

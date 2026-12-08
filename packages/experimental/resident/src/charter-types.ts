@@ -18,14 +18,14 @@ export type ProtectedField = (typeof PROTECTED_FIELDS)[number]
 /** Every field of a charter draft, in declaration order. */
 export const CHARTER_FIELDS = [
   'role', 'purpose', 'domains', 'accountabilities', 'duties', 'autonomy', 'budget', 'scopes', 'escalation',
-  'quietHours', 'presetId', 'personaPage', 'kpis', 'capabilities', 'environment', 'heartbeat',
+  'quietHours', 'presetId', 'personaPage', 'kpis', 'capabilities', 'environment', 'heartbeat', 'harnessId',
 ] as const satisfies readonly (keyof CharterDraft)[]
 
 /** Compile-time assertion that {@link CHARTER_FIELDS} covers every property of {@link CharterDraft}. */
 const _EXHAUSTIVE_CHARTER_FIELDS: Record<keyof CharterDraft, true> = {
   role: true, purpose: true, domains: true, accountabilities: true, duties: true,
   autonomy: true, budget: true, scopes: true, escalation: true, quietHours: true,
-  presetId: true, personaPage: true, kpis: true, capabilities: true, environment: true, heartbeat: true,
+  presetId: true, personaPage: true, kpis: true, capabilities: true, environment: true, heartbeat: true, harnessId: true,
 }
 void _EXHAUSTIVE_CHARTER_FIELDS
 

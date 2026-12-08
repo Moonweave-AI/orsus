@@ -19,7 +19,7 @@ import {
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import { AssistantOutputFold, settleRunResult, subprocessRunHandle } from '@moonweaveai/orsus-subagent'
+import { AssistantOutputFold, createPosixPauseController, settleRunResult, subprocessRunHandle } from '@moonweaveai/orsus-subagent'
 import type {
   HarnessApprovalForwardResult,
   HarnessDiffSummary,
@@ -45,10 +45,14 @@ export interface AcpApprovalPrompt {
   readonly reason: string
 }
 
-/** Extended ACP subagent run handle supporting mid-run steer, interrupt, and telemetry reads. */
+/** Extended ACP subagent run handle supporting mid-run steer, POSIX pause/resume, interrupt, and telemetry reads. */
 export interface AcpSubagentRun extends SubagentRun {
   /** Deliver a mid-run steering message onto the live ACP session. */
   steer(message: string): Promise<boolean>
+  /** Suspend the ACP child process (`SIGSTOP` on POSIX). */
+  pause(): Promise<boolean>
+  /** Resume a suspended ACP child process (`SIGCONT` on POSIX). */
+  resume(): Promise<boolean>
   /** Issue immediate cancellation to the live ACP session. */
   interrupt(): void
   /** Read latest accumulated token/cost telemetry observed on this run. */
@@ -525,9 +529,16 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     }
   }
 
+  const pauseController = createPosixPauseController(
+    child,
+    spec.command,
+  )
   // Startup rollback and the published handle share one process teardown.
   let processDisposal: Promise<void> | undefined
-  const disposeProcess = (): Promise<void> => (processDisposal ??= disposeAcpChild(child, spec.disposeEofGraceMs))
+  const disposeProcess = (): Promise<void> => {
+    pauseController.resumeIfPaused()
+    return (processDisposal ??= disposeAcpChild(child, spec.disposeEofGraceMs))
+  }
 
   // ACP exposes no complete assistant messages, so the shared fold selects its
   // accumulated assistant text.
@@ -897,7 +908,14 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         return false
       }
     },
+    pause(): Promise<boolean> {
+      return pauseController.pause()
+    },
+    resume(): Promise<boolean> {
+      return pauseController.resume()
+    },
     interrupt(): void {
+      pauseController.resumeIfPaused()
       requestCancel()
     },
     telemetry(): HarnessTelemetry {

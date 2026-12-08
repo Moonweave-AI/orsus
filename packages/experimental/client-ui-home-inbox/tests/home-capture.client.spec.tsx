@@ -76,7 +76,7 @@ describe('Capture', () => {
     const { onCapture, input } = mount()
     fireEvent.change(input, { target: { value: 'Plan' } })
     fireEvent.click(screen.getByRole('button', { name: en['capture.assignee'] }))
-    fireEvent.click(await screen.findByRole('option', { name: en['capture.me'] }))
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(en['capture.me']) }))
     fireEvent.click(screen.getByRole('button', { name: en['capture.due'] }))
     fireEvent.click(await screen.findByRole('option', { name: en['due.monday'] }))
     submit()

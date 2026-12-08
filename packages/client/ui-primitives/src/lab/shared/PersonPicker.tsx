@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-client-ui-primitives/lab/shared/PersonPicker
  */
 
-import { Fragment, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Search, User, UserX } from 'lucide-react'
 import { MenuSurface } from '../../MenuSurface.tsx'
 import { AvatarStack, PersonAvatar } from '../Avatar.tsx'
@@ -41,7 +41,7 @@ export interface PersonPickerTriggerProps {
   /** Ref attached to the trigger button to anchor the popover. */
   readonly ref: RefObject<HTMLButtonElement>
   /** Toggle the popover open or closed. */
-  readonly onClick: () => void
+  readonly onClick: (event?: ReactMouseEvent) => void
   /** Whether the popover is currently open. */
   readonly open: boolean
   /** Currently selected person entries in selection order. */
@@ -168,7 +168,8 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
     setQuery('')
   }
 
-  const toggleOpen = (): void => {
+  const toggleOpen = (event?: ReactMouseEvent): void => {
+    event?.stopPropagation()
     if (disabled) return
     if (open) close()
     else setOpen(true)

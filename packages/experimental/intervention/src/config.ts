@@ -13,6 +13,14 @@ import type { HeartbeatWindow } from './types.ts'
 export interface Config {
   /** Most immediate messages one human receives per local day. */
   dailyInterruptions: number
+  /** Optional rolling 60-minute cap on immediate messages per human; absent falls back to `dailyInterruptions`. */
+  hourlyInterruptions?: number | undefined
+  /** Deduplication window in milliseconds for notifications carrying identical `dedupeKey` values. */
+  dedupeWindowMs: number
+  /** Initial exponential backoff in milliseconds after consecutive dismissals or `not-useful` ratings (0 disables). */
+  backoffBaseMs: number
+  /** Maximum exponential backoff duration in milliseconds. */
+  backoffMaxMs: number
   /** Local `HH:MM` times at which pending messages are posted as one brief per resident. */
   digestTimes: string[]
   /** IANA zone in which quiet hours, digest times and the daily budget are read. */
@@ -94,6 +102,10 @@ const windowSchema: z<HeartbeatWindow> = z.object({
 /** Loader config validator; {@link resolveInterventionSpec} checks the relations between fields. */
 export const Config: z<ConfigInput, Config> = z.object({
   dailyInterruptions: z.number().step(1).min(0).default(6),
+  hourlyInterruptions: z.union([z.number().step(1).min(0), z.const(undefined)]),
+  dedupeWindowMs: z.number().step(1).min(0).default(300_000),
+  backoffBaseMs: z.number().step(1).min(0).default(0),
+  backoffMaxMs: z.number().step(1).min(1000).default(3_600_000),
   digestTimes: z.array(z.string().pattern(clockTime)).default(['08:00', '18:00']),
   timeZone: z.string().min(1).default('UTC'),
   quietHours: z.array(windowSchema).default([{ start: '22:00', end: '07:00' }]),

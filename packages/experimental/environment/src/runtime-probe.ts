@@ -246,8 +246,21 @@ export async function probeDynamicRuntimeAvailability(
   const hostAvailable = hostCandidate?.available === true
   const isolatedAvailable = preferredIsolated !== undefined
 
+  let imageReady = inputs.defaultImage !== undefined
+  if (isolatedAvailable && imageReady && inputs.defaultImage !== undefined) {
+    const provider = inputs.providers.get(preferredIsolated.kind)
+    if (provider !== undefined && typeof provider.hasImage === 'function') {
+      try {
+        imageReady = await provider.hasImage(inputs.defaultImage, signal)
+      } catch (_error: unknown) {
+        if (signal?.aborted) throw abortErrorOf(signal)
+        imageReady = false
+      }
+    }
+  }
+
   const runtimeStatus: EnvironmentRuntimeStatus = isolatedAvailable
-    ? (inputs.defaultImage !== undefined ? 'ready' : 'image-missing')
+    ? (imageReady ? 'ready' : 'image-missing')
     : hostAvailable
       ? 'degraded-host'
       : 'runtime-unavailable'

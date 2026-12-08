@@ -28,6 +28,8 @@ export interface PresenceTelemetry {
   readonly windowFocused?: boolean | undefined
   /** True while the user is mid-keystroke in a composer or input field. */
   readonly typing?: boolean | undefined
+  /** True while the OS foreground application is fullscreen (for example presentation, video, or IDE fullscreen). */
+  readonly fullscreen?: boolean | undefined
   /** Optional foreground application or window title reported by Desktop/OS telemetry. */
   readonly activeApp?: string | undefined
   /** Telemetry source; defaults to `browser`. */
@@ -45,6 +47,8 @@ export interface PresenceSnapshot {
   readonly windowVisible: boolean
   readonly windowFocused: boolean
   readonly typing: boolean
+  /** True while the OS foreground application is fullscreen and telemetry is fresh. */
+  readonly fullscreen: boolean
   readonly activeApp?: string | undefined
   readonly source: PresenceSourceKind
   readonly updatedAt: number
@@ -176,7 +180,7 @@ export class PresenceManager {
       throw new InterventionError('presence telemetry requires a non-empty human principal', 'INTERVENTION_INVALID_PRESENCE')
     }
     if (!VALID_STATES.has(telemetry.state)) {
-      throw new InterventionError(`invalid presence state '${String(telemetry.state)}'`, 'INTERVENTION_INVALID_PRESENCE')
+      throw new InterventionError(`invalid presence state '${telemetry.state}'`, 'INTERVENTION_INVALID_PRESENCE')
     }
     if (telemetry.idleSeconds !== undefined && (!Number.isFinite(telemetry.idleSeconds) || telemetry.idleSeconds < 0)) {
       throw new InterventionError('presence idleSeconds must be a nonnegative finite number', 'INTERVENTION_INVALID_PRESENCE')
@@ -219,6 +223,7 @@ export class PresenceManager {
         windowVisible: true,
         windowFocused: false,
         typing: false,
+        fullscreen: false,
         source: 'inferred',
         updatedAt: 0,
         stale: true,
@@ -243,6 +248,7 @@ export class PresenceManager {
       windowVisible: sample.windowVisible ?? state !== 'away',
       windowFocused: sample.windowFocused ?? state === 'active',
       typing: sample.typing === true && !stale,
+      fullscreen: sample.fullscreen === true && !stale,
       ...(sample.activeApp === undefined ? {} : { activeApp: sample.activeApp }),
       source: sample.source ?? 'browser',
       updatedAt,
@@ -373,8 +379,15 @@ export class PresenceManager {
     if (presence.state === 'dnd' && !override) {
       return { allowed: false, reason: 'do-not-disturb', presence, withinActiveHours, busy: false, busyReasons: [] }
     }
-    if (presence.state === 'focus' && !override) {
-      return { allowed: false, reason: 'focus-window', presence, withinActiveHours, busy: false, busyReasons: [] }
+    if ((presence.state === 'focus' || presence.fullscreen) && !override) {
+      return {
+        allowed: false,
+        reason: presence.fullscreen ? 'fullscreen-window' : 'focus-window',
+        presence,
+        withinActiveHours,
+        busy: false,
+        busyReasons: [],
+      }
     }
     if (!withinActiveHours && !override) {
       return { allowed: false, reason: 'outside-active-hours', presence, withinActiveHours, busy: false, busyReasons: [] }

@@ -12,6 +12,8 @@ import EntityRefRegistry, {
   parseEntityUri,
   replaceEntityRefs,
   scanEntityRefs,
+  stripEntityRefLinksToText,
+  truncateEntitySafeText,
 } from '../src/index.ts'
 
 const disposers: (() => Promise<void>)[] = []
@@ -56,6 +58,36 @@ describe('orsus-entity-ref URI codec', () => {
     expect(parseEntityUri('orsus://123bad/id')).toBeUndefined()
     expect(parseEntityUri('dsh://doc/')).toBeUndefined()
     expect(parseEntityUri('dsh://123bad/id')).toBeUndefined()
+  })
+
+  it('parses two-segment workspace/<kind>/<id> URIs and kind aliases across schemes', () => {
+    expect(parseEntityUri('cantilune://workspace/doc/550e8400-e29b-41d4-a716-446655440000')).toEqual({
+      kind: 'doc',
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      raw: 'cantilune://workspace/doc/550e8400-e29b-41d4-a716-446655440000',
+    })
+    expect(parseEntityUri('orsus://workspace/task/CAN-42?space=sp-9#details')).toEqual({
+      kind: 'task',
+      id: 'CAN-42',
+      spaceId: 'sp-9',
+      anchor: 'details',
+      raw: 'orsus://workspace/task/CAN-42?space=sp-9#details',
+    })
+    expect(parseEntityUri('dsh://workspace/page/doc-9')).toEqual({
+      kind: 'doc',
+      id: 'doc-9',
+      raw: 'dsh://workspace/page/doc-9',
+    })
+    expect(parseEntityUri('orsus://page/p-1')?.kind).toBe('doc')
+    expect(parseEntityUri('orsus://document/p-2')?.kind).toBe('doc')
+    expect(parseEntityUri('orsus://objective/g-1')?.kind).toBe('goal')
+    expect(parseEntityUri('orsus://member/u-1')?.kind).toBe('person')
+    expect(parseEntityUri('cantilune://workspace/document/d-3')?.kind).toBe('doc')
+    expect(parseEntityUri('orsus://workspace/objective/g-2')?.kind).toBe('goal')
+    expect(parseEntityUri('orsus://workspace/member/u-2')?.kind).toBe('person')
+    expect(parseEntityUri('orsus://workspace/doc')).toBeUndefined()
+    expect(parseEntityUri('orsus://workspace/')).toBeUndefined()
+    expect(parseEntityUri('orsus://workspace/doc/')).toBeUndefined()
   })
 
   it('formats Markdown links and wikilinks cleanly', () => {
@@ -103,6 +135,38 @@ describe('orsus-entity-ref lossless scanner', () => {
   it('deduplicates extracted references across canonical orsus:// and legacy orsus:// while preserving first-seen order', () => {
     const refs = extractEntityRefs('CAN-7 relates to orsus://task/CAN-7 and orsus://task/CAN-7 and [[doc:d-1]] and CAN-7.')
     expect(refs.map(r => `${r.kind}:${r.id}`)).toEqual(['task:CAN-7', 'doc:d-1'])
+  })
+
+  it('scans two-segment workspace URIs and kind aliases inside markdown links and bare URIs', () => {
+    const text = 'Read [Roadmap](cantilune://workspace/doc/uuid-1) with [Alice](orsus://member/u-1) and orsus://workspace/objective/g-9.'
+    const matches = scanEntityRefs(text)
+    expect(matches.map(m => ({ kind: m.ref.kind, id: m.ref.id, label: m.ref.label, syntax: m.syntax }))).toEqual([
+      { kind: 'doc', id: 'uuid-1', label: 'Roadmap', syntax: 'markdown-link' },
+      { kind: 'person', id: 'u-1', label: 'Alice', syntax: 'markdown-link' },
+      { kind: 'goal', id: 'g-9', label: undefined, syntax: 'uri' },
+    ])
+  })
+
+  it('truncates text safely without slicing inside entity links or URIs', () => {
+    expect(truncateEntitySafeText('', 20)).toBe('')
+    expect(truncateEntitySafeText('Hello world', 0)).toBe('')
+    expect(truncateEntitySafeText('Short text', 20)).toBe('Short text')
+    expect(truncateEntitySafeText('A very long plain sentence here', 12)).toBe('A very long…')
+
+    const withLink = 'Review [Architecture Spec](cantilune://workspace/doc/550e8400-e29b-41d4-a716-446655440000) before Friday'
+    // Budget counts visible label length ("Review " = 7, "Architecture Spec" = 17 => 24) rather than raw UUID length.
+    expect(truncateEntitySafeText(withLink, 30)).toBe('Review [Architecture Spec](cantilune://workspace/doc/550e8400-e29b-41d4-a716-446655440000) befo…')
+    // When the link itself would exceed remaining budget after leading plain text, stop cleanly before the link.
+    expect(truncateEntitySafeText(withLink, 15)).toBe('Review…')
+    // When the link starts at offset 0 and exceeds budget, keep the whole link intact rather than slicing inside it.
+    expect(truncateEntitySafeText('[Architecture Spec](orsus://doc/d-1) tail', 10)).toBe('[Architecture Spec](orsus://doc/d-1)…')
+    // Exact fit without truncation.
+    expect(truncateEntitySafeText('See [Spec](orsus://doc/d-1)', 8)).toBe('See [Spec](orsus://doc/d-1)')
+  })
+
+  it('strips entity reference links and URIs to human-readable labels', () => {
+    const input = 'Owner [Alice](orsus://member/u-1) updated [Q4 Plan](cantilune://workspace/doc/uuid-9) and [[goal:g-2|Ship]] plus orsus://workspace/task/CAN-7 and `orsus://doc/code`.'
+    expect(stripEntityRefLinksToText(input)).toBe('Owner Alice updated Q4 Plan and Ship plus CAN-7 and `orsus://doc/code`.')
   })
 })
 

@@ -68,7 +68,7 @@ import { en, zh, type WorkspaceKey } from './locales.ts'
 
 export type { SessionHierarchyContribution, SessionHierarchyGroup, SessionHierarchyState } from './session-hierarchy.ts'
 export { UNSCOPED_WORKSPACE_SPACE_SCOPE, WorkspaceSpaceScopeRegistry, type WorkspaceSpaceScope } from './space-scope.ts'
-export type { SessionNavigationOptions, StartSessionOptions, UiWorkspace } from './navigation.ts'
+export type { SessionDeepLinkAnchor, SessionNavigationOptions, StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,

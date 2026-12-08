@@ -11,7 +11,7 @@ import type { Agent, AgentStatus, AssistantStreamFrame } from '@moonweaveai/orsu
 import { HumanInboxProvider, wakeAfterApproval } from '@moonweaveai/orsus-experimental-human-inbox'
 import type { InboxChange } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import { ChannelId, SpaceChat, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
+import { ChannelId, SpaceChat, type ChatRef, type ChatTraceStep } from '@moonweaveai/orsus-experimental-space-chat'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { lookupCollabCoordinator } from './collab-coordinator.ts'
@@ -35,6 +35,15 @@ const TRANSIENT_ERROR_NOTICE = new RegExp(
 const PEER_MENTION_AT = /(?:^|[^\p{L}\p{N}_.-])@/gu
 const PEER_TRAILING_PUNCT = /[.,!?;:，。！？；：、)\]）】》」』'"`]+$/u
 
+const ORSUS_URI_RE = /\borsus:\/\/[a-z0-9._-]+(?:\/[^\s)\]`"'<>，。！？；：]+)+/giu
+const MAX_TRACE_STEPS_PER_MESSAGE = 40
+
+interface InFlightToolCall {
+  readonly tool: string
+  readonly startedAt: number
+  readonly entityUris: readonly string[]
+}
+
 interface ActiveTurnState {
   postedText: boolean
   presentedSummary: string | undefined
@@ -43,6 +52,65 @@ interface ActiveTurnState {
   readonly successfulTools: string[]
   readonly bufferedTexts: string[]
   readonly toolNamesByCallId: Map<string, string>
+  readonly inFlightCalls: Map<string, InFlightToolCall>
+  readonly traceSteps: ChatTraceStep[]
+  readonly collaboratingResidents: Set<string>
+}
+
+function extractOrsusUris(value: unknown, into: Set<string> = new Set(), depth = 0): readonly string[] {
+  if (depth > 4 || into.size >= 12 || value === null || value === undefined) return [...into]
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(ORSUS_URI_RE)) {
+      if (into.size >= 12) break
+      const uri = match[0].replace(/[.,;:!?)\]}]+$/u, '')
+      if (uri !== '') into.add(uri)
+    }
+    return [...into]
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (into.size >= 12) break
+      extractOrsusUris(item, into, depth + 1)
+    }
+    return [...into]
+  }
+  if (typeof value === 'object') {
+    for (const entry of Object.values(value as Record<string, unknown>)) {
+      if (into.size >= 12) break
+      extractOrsusUris(entry, into, depth + 1)
+    }
+  }
+  return [...into]
+}
+
+function extractWorkSessionRef(value: unknown): { readonly workSessionId: string; readonly turnSeq?: number } | undefined {
+  if (value === null || typeof value !== 'object') return undefined
+  const rec = value as {
+    readonly workSessionId?: unknown
+    readonly sessionId?: unknown
+    readonly childSessionId?: unknown
+    readonly turnSeq?: unknown
+    readonly seq?: unknown
+    readonly meta?: unknown
+  }
+  const candidates = [rec.workSessionId, rec.childSessionId, rec.sessionId]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim() !== '' && !candidate.startsWith('resident-')) {
+      const turnSeq = typeof rec.turnSeq === 'number' && Number.isInteger(rec.turnSeq) && rec.turnSeq >= 0
+        ? rec.turnSeq
+        : typeof rec.seq === 'number' && Number.isInteger(rec.seq) && rec.seq >= 0
+          ? rec.seq
+          : undefined
+      return {
+        workSessionId: candidate.trim(),
+        ...(turnSeq === undefined ? {} : { turnSeq }),
+      }
+    }
+  }
+  if (rec.meta !== undefined && typeof rec.meta === 'object' && rec.meta !== null) {
+    return extractWorkSessionRef(rec.meta)
+  }
+  return undefined
 }
 
 /** Route mapping one live Resident session back to its Resident id and chat channel. */
@@ -220,10 +288,39 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         successfulTools: [],
         bufferedTexts: [],
         toolNamesByCallId: new Map(),
+        inFlightCalls: new Map(),
+        traceSteps: [],
+        collaboratingResidents: new Set(),
       }
       turnStates.set(sessionId, state)
     }
     return state
+  }
+
+  const syncLiveTraceSteps = (channelId: ChannelId, resident: ResidentId, state: ActiveTurnState, patch?: Partial<Pick<GroupLiveActivity, 'phase' | 'currentToolLabel'>>): void => {
+    const liveSteps: ChatTraceStep[] = [...state.traceSteps]
+    for (const active of state.inFlightCalls.values()) {
+      if (liveSteps.length >= MAX_TRACE_STEPS_PER_MESSAGE) break
+      liveSteps.push({
+        tool: active.tool,
+        ...(active.entityUris.length === 0 ? {} : { entityUris: active.entityUris }),
+      })
+    }
+    const existing = activitiesByChannel.get(channelId)?.get(resident)
+    const phase = patch?.phase ?? existing?.phase ?? 'thinking'
+    const currentToolLabel = patch && 'currentToolLabel' in patch
+      ? patch.currentToolLabel
+      : existing?.currentToolLabel
+    setLiveActivity(
+      channelId,
+      resident,
+      {
+        phase,
+        ...(currentToolLabel === undefined ? {} : { currentToolLabel }),
+        ...(liveSteps.length === 0 ? {} : { traceSteps: liveSteps }),
+      },
+      'immediate',
+    )
   }
 
   const rememberKey = (key: string): boolean => {
@@ -315,12 +412,14 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       readonly partialText?: string
       readonly waveId?: string
       readonly stepTitle?: string
+      readonly traceSteps?: readonly ChatTraceStep[]
     },
     mode: 'immediate' | 'debounced',
   ): void => {
     const byResident = activitiesByChannel.get(channelId) ?? new Map<string, GroupLiveActivity>()
     const existing = byResident.get(resident)
     const now = c.now()
+    const traceSteps = patch.traceSteps ?? existing?.traceSteps
     const next: GroupLiveActivity = {
       agentId: resident,
       agentName: nameOf(c, resident),
@@ -329,6 +428,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       ...(patch.partialText === undefined ? {} : { partialText: patch.partialText }),
       ...(patch.waveId === undefined ? {} : { waveId: patch.waveId }),
       ...(patch.stepTitle === undefined ? {} : { stepTitle: patch.stepTitle }),
+      ...(traceSteps === undefined || traceSteps.length === 0 ? {} : { traceSteps }),
       startedAt: existing?.startedAt ?? now,
       updatedAt: now,
     }
@@ -426,6 +526,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     channelId: ChannelId,
     content: string,
     refs: readonly ChatRef[] = [],
+    traceSteps?: readonly ChatTraceStep[],
   ): Promise<void> => {
     if (disposed || (content.trim() === '' && refs.length === 0)) return
     try {
@@ -454,17 +555,20 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         }
       }
 
+      const validTraceSteps = traceSteps !== undefined && traceSteps.length > 0 ? traceSteps : undefined
       const posted = c.chat instanceof SpaceChat
         ? await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
           ...(refs.length === 0 ? {} : { refs }),
+          ...(validTraceSteps === undefined ? {} : { traceSteps: validTraceSteps }),
           ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : { deliver: false }),
         })
         : await c.chat.postMessage({ kind: 'agent', resident }, {
           channelId,
           content,
           ...(refs.length === 0 ? {} : { refs }),
+          ...(validTraceSteps === undefined ? {} : { traceSteps: validTraceSteps }),
           ...(legacyHandoffTargets.length > 0 ? { route: legacyHandoffTargets } : {}),
         })
 
@@ -513,6 +617,9 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         successfulTools: [],
         bufferedTexts: [],
         toolNamesByCallId: new Map(),
+        inFlightCalls: new Map(),
+        traceSteps: [],
+        collaboratingResidents: new Set(),
       })
       updateTyping(route.channelId, route.resident, true)
       setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
@@ -529,7 +636,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       const state = ensureTurnState(session.id)
       // Keep the live activity mounted in 'thinking' phase (clearing only partialText) until turn/end
       // so intermediate tool calls never blink out the Agent Cluster.
-      setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
+      syncLiveTraceSteps(route.channelId, route.resident, state, { phase: 'thinking' })
       if (isPassReply(text)) {
         state.postedText = true
         return
@@ -544,29 +651,54 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if (c.floorController !== undefined && !c.floorController.canPostReply(route.channelId, route.resident, text)) {
         return
       }
-      trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, text))
+      const attachedTraceSteps = state.traceSteps.length > 0 ? state.traceSteps.splice(0, state.traceSteps.length) : undefined
+      trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, text, [], attachedTraceSteps))
       return
     }
     if (eventType === 'tool/start' || eventType === 'tool/call') {
-      const data = event.data as { readonly callId?: unknown; readonly name?: unknown; readonly toolName?: unknown } | undefined
+      const data = event.data as
+        | {
+          readonly callId?: unknown
+          readonly name?: unknown
+          readonly toolName?: unknown
+          readonly arguments?: unknown
+        }
+        | undefined
       const toolName = extractToolName(data)
       const state = ensureTurnState(session.id)
       state.toolCallsCount += 1
-      if (typeof data?.callId === 'string' && toolName !== undefined) {
-        state.toolNamesByCallId.set(data.callId, toolName)
+      const callId = typeof data?.callId === 'string' ? data.callId : `call-${state.toolCallsCount}`
+      if (toolName !== undefined) {
+        state.toolNamesByCallId.set(callId, toolName)
+        state.inFlightCalls.set(callId, {
+          tool: toolName,
+          startedAt: typeof event.time === 'number' && event.time > 0 ? event.time : Date.now(),
+          entityUris: extractOrsusUris(data?.arguments ?? data),
+        })
       }
       updateTyping(route.channelId, route.resident, true)
-      setLiveActivity(
+      syncLiveTraceSteps(
         route.channelId,
         route.resident,
+        state,
         { phase: 'tool', ...(toolName === undefined ? {} : { currentToolLabel: toolName }) },
-        'immediate',
       )
       return
     }
     if (eventType === 'deliverables/presented') {
       const summary = summarizeDeliverablesEvent(event.data)
-      if (summary !== undefined) ensureTurnState(session.id).presentedSummary = summary
+      const state = ensureTurnState(session.id)
+      if (summary !== undefined) state.presentedSummary = summary
+      if (state.traceSteps.length < MAX_TRACE_STEPS_PER_MESSAGE) {
+        const uris = extractOrsusUris(event.data)
+        state.traceSteps.push({
+          tool: 'present',
+          ...(summary === undefined ? {} : { summary }),
+          ...(uris.length === 0 ? {} : { entityUris: uris }),
+          status: 'done',
+        })
+        syncLiveTraceSteps(route.channelId, route.resident, state)
+      }
       return
     }
     if (eventType === 'tool/result' || eventType === 'tool/end') {
@@ -576,22 +708,45 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           readonly meta?: unknown
           readonly message?: { readonly toolCallId?: unknown; readonly content?: unknown; readonly isError?: unknown }
         } | undefined
-        if (data?.message?.isError !== true) {
-          const state = ensureTurnState(session.id)
-          const callId = typeof data?.message?.toolCallId === 'string' ? data.message.toolCallId : undefined
-          const toolName = typeof data?.name === 'string'
-            ? data.name
-            : callId === undefined ? undefined : state.toolNamesByCallId.get(callId)
+        const state = ensureTurnState(session.id)
+        const callId = typeof data?.message?.toolCallId === 'string' ? data.message.toolCallId : undefined
+        const inFlight = callId === undefined ? undefined : state.inFlightCalls.get(callId)
+        if (callId !== undefined) state.inFlightCalls.delete(callId)
+        const toolName = typeof data?.name === 'string'
+          ? data.name
+          : inFlight?.tool ?? (callId === undefined ? undefined : state.toolNamesByCallId.get(callId))
+        const isError = data?.message?.isError === true
+        const summary = summarizeToolResult(toolName, data)
+        if (!isError) {
           if (toolName !== undefined) {
             state.successfulTools.push(toolName)
             c.missionScheduler?.observeToolResult(session.id, route.channelId, route.resident, toolName, data)
           }
-          const summary = summarizeToolResult(toolName, data)
           if (summary !== undefined) {
             if (toolName === 'present') state.presentedSummary = summary
             else state.lastToolSummary = summary
           }
         }
+        if (toolName !== undefined && state.traceSteps.length < MAX_TRACE_STEPS_PER_MESSAGE) {
+          const nowMs = typeof event.time === 'number' && event.time > 0 ? event.time : Date.now()
+          const durationMs = inFlight !== undefined && nowMs >= inFlight.startedAt ? nowMs - inFlight.startedAt : undefined
+          const uriSet = new Set<string>(inFlight?.entityUris ?? [])
+          extractOrsusUris(data?.meta, uriSet)
+          extractOrsusUris(data?.message?.content, uriSet)
+          const workRef = extractWorkSessionRef(data?.meta) ?? extractWorkSessionRef(data)
+          const collaborators = [...state.collaboratingResidents]
+          state.traceSteps.push({
+            tool: toolName,
+            ...(summary === undefined ? {} : { summary }),
+            ...(uriSet.size === 0 ? {} : { entityUris: [...uriSet] }),
+            ...(durationMs === undefined ? {} : { durationMs }),
+            ...(collaborators.length === 0 ? {} : { collaboratingResidents: collaborators }),
+            ...(workRef === undefined ? {} : workRef),
+            status: isError ? 'error' : 'done',
+          })
+        }
+        syncLiveTraceSteps(route.channelId, route.resident, state, { phase: 'thinking' })
+        return
       }
       setLiveActivity(route.channelId, route.resident, { phase: 'thinking' }, 'immediate')
       return
@@ -648,7 +803,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           },
         ).then(async (settlement) => {
           if (settlement.action === 'publish') {
-            await postAgentReply(route.resident, route.channelId, settlement.text, settlement.refs)
+            const attached = state !== undefined && state.traceSteps.length > 0 ? [...state.traceSteps] : undefined
+            await postAgentReply(route.resident, route.channelId, settlement.text, settlement.refs, attached)
             await c.missionScheduler?.advanceAfterPublish(route.channelId)
           }
         })
@@ -658,7 +814,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if ((kind === 'completed' || kind === 'complete') && state !== undefined && !state.postedText) {
         const fallback = state.presentedSummary ?? state.lastToolSummary
         if (fallback !== undefined && rememberKey(`${session.id}:summary:${data?.turn ?? event.seq}`)) {
-          trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, fallback))
+          const attached = state.traceSteps.length > 0 ? [...state.traceSteps] : undefined
+          trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, fallback, [], attached))
         }
       }
       if ((kind === 'completed' || kind === 'complete')

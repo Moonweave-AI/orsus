@@ -21,6 +21,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   delete document.documentElement.dataset.dsThemeSource
+  delete document.body.dataset.layoutFullWidth
   document.body.removeAttribute(DARK_ATTRIBUTE)
   for (const name of ['--dsh-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size', '--dsh-font-scale']) document.body.style.removeProperty(name)
   document.documentElement.style.removeProperty('--dsh-font-scale')
@@ -101,5 +102,31 @@ describe('theme bootstrap row', () => {
     expect(document.body.style.getPropertyValue('--dsh-font-family-text')).toBe('"Inter"')
     expect(document.body.style.getPropertyValue('--dsh-font-family-code')).toBe('')
     expect(document.body.style.getPropertyValue('--dsh-font-family-terminal')).toBe('"MesloLGS NF/script", monospace')
+  })
+
+  it('sets data-layout-full-width at boot from server flag or localStorage fallback', () => {
+    mockSystemDark(false)
+    const [, bodyTrue] = bootThemeInjections('light', undefined, undefined, undefined, undefined, true)
+    if (bodyTrue?.kind !== 'script') throw new Error('theme body bootstrap row is not a script')
+    runInNewContext(bodyTrue.text, { document, matchMedia: globalThis.matchMedia })
+    expect(document.body.dataset.layoutFullWidth).toBe('true')
+
+    const store = new Map<string, string>([['lab.pagelayout.v1', JSON.stringify({ defaultFull: true })]])
+    const [, bodyStored] = bootThemeInjections('light', undefined, undefined, undefined, undefined, false)
+    if (bodyStored?.kind !== 'script') throw new Error('theme body bootstrap row is not a script')
+    runInNewContext(bodyStored.text, {
+      document,
+      matchMedia: globalThis.matchMedia,
+      localStorage: { getItem: (key: string) => store.get(key) ?? null },
+    })
+    expect(document.body.dataset.layoutFullWidth).toBe('true')
+
+    store.set('lab.pagelayout.v1', JSON.stringify({ defaultFull: false }))
+    runInNewContext(bodyStored.text, {
+      document,
+      matchMedia: globalThis.matchMedia,
+      localStorage: { getItem: (key: string) => store.get(key) ?? null },
+    })
+    expect(document.body.dataset.layoutFullWidth).toBe('false')
   })
 })

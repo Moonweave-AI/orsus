@@ -173,11 +173,15 @@ describe('Notion v7 editor, slash menu, inline formatting, and avatar chips', ()
     expect(katexBlock?.textContent).toContain('β')
     expect(katexBlock?.textContent).toContain('γ')
 
-    // Synced blocks update both textareas in lockstep
-    const syncedInputs = screen.getAllByLabelText(en['block.synced.label']) as HTMLTextAreaElement[]
-    expect(syncedInputs).toHaveLength(2)
-    fireEvent.change(syncedInputs[0]!, { target: { value: 'Live updated sync!' } })
-    expect(syncedInputs[1]!.value).toBe('Live updated sync!')
+    // Synced blocks update both nested block editors in lockstep
+    const syncedContainers = screen.getAllByLabelText(en['block.synced.label'])
+    expect(syncedContainers).toHaveLength(2)
+    const firstEditable = syncedContainers[0]!.querySelector<HTMLElement>('[data-be-text]')!
+    firstEditable.textContent = 'Live updated sync!'
+    fireEvent.input(firstEditable)
+    await waitFor(() => {
+      expect(syncedContainers[1]!.textContent).toContain('Live updated sync!')
+    })
     controller.dispose()
   })
 })

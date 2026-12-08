@@ -2,7 +2,7 @@
 
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { Clock } from '@moonweaveai/orsus-util-time'
-import { CuaCoordinates } from '@moonweaveai/orsus-cua'
+import { CuaCoordinates, type CompressedUiNode, type UiBounds } from '@moonweaveai/orsus-cua'
 import { Request, StateResult, WindowsResult } from '@moonweaveai/orsus-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/orsus-cua/api'
 import type { Context } from '@moonweaveai/cordis'
@@ -113,6 +113,28 @@ export class AgentDesktopSession {
   reset(): void {
     this.operations.reset()
     this.coordinates = new CuaCoordinates()
+  }
+
+  /**
+   * Look up the observed compressed UI node and screen bounds for an element target.
+   * @param appHandle - selected application handle.
+   * @param params - raw operation parameters.
+   * @returns matched compressed node and screen bounds when available.
+   */
+  lookupActivityTarget(
+    appHandle: string,
+    params: Readonly<Record<string, unknown>>,
+  ): { readonly node?: CompressedUiNode | undefined; readonly bounds?: UiBounds | undefined } {
+    return this.operations.lookupActivityTarget(appHandle, params)
+  }
+
+  /**
+   * Read the latest compressed accessibility nodes observed for `appHandle`.
+   * @param appHandle - selected application handle.
+   * @returns cached compressed UI nodes.
+   */
+  latestCompressedNodes(appHandle: string): readonly CompressedUiNode[] {
+    return this.operations.latestCompressedNodes(appHandle)
   }
 }
 

@@ -140,7 +140,7 @@ export function Reading({
           </>
         )}
       </div>
-      <h2 className={css.title}>{item.title}</h2>
+      <h2 className={css.title}><EntityRichText text={item.title} /></h2>
       {item.consequence !== undefined && <p className={css.consequence}><EntityRichText text={item.consequence} /></p>}
       {item.body !== '' && <p className={css.text}><EntityRichText text={item.body} /></p>}
       {item.status === 'withdrawn' && (

@@ -34,8 +34,71 @@ export type HarnessFleetCapabilityKey =
 /** Queue scheduling priority. */
 export type HarnessFleetPriority = 'urgent' | 'high' | 'normal' | 'low'
 
+/** Permission mode governing tool approvals for Fleet runs. */
+export type HarnessFleetPermissionMode = 'ask' | 'auto' | 'full'
+
+/** Operator decision resolving one pending interactive Fleet approval. */
+export type HarnessFleetApprovalDecision = 'allow' | 'deny'
+
 /** Lifecycle state of a scheduled harness run. */
 export type HarnessFleetRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+
+/** Pending interactive Fleet approval prompt surfaced in the Console UI. */
+export interface HarnessFleetPendingApproval {
+  readonly approvalId: string
+  readonly runId: string
+  readonly harnessId: string
+  readonly toolName: string
+  readonly kind?: string | undefined
+  readonly riskLevel: 'low' | 'medium' | 'high'
+  readonly reason: string
+  readonly createdAt: number
+}
+
+/** Recorded tool call telemetry item attached to one harness run. */
+export interface HarnessFleetToolCall {
+  readonly toolName: string
+  readonly callId?: string | undefined
+  readonly status: 'started' | 'completed' | 'denied' | 'failed'
+  readonly summary?: string | undefined
+  readonly timestamp: number
+}
+
+/** Selectable workspace/repository directory surfaced in the Fleet Console. */
+export interface HarnessFleetWorkspaceOption {
+  readonly id: string
+  readonly label: string
+  readonly cwd: string
+}
+
+/** Worktree accept/discard result for a single isolated-worktree run. */
+export interface HarnessFleetWorktreeActionResult {
+  readonly runId: string
+  readonly action: 'accepted' | 'discarded'
+  readonly mergedBranch?: string | undefined
+  readonly disposedWorktree?: string | undefined
+  readonly diff?: HarnessFleetDiffSummary | undefined
+}
+
+/** Live stream frame delivered over `harnessFleet/watchFleet`. */
+export type HarnessFleetStreamEvent =
+  | { readonly kind: 'snapshot'; readonly snapshot: HarnessFleetWireSnapshot }
+  | {
+    readonly kind: 'run-event'
+    readonly event: {
+      readonly kind: string
+      readonly runId: string
+      readonly harnessId: string
+      readonly timestamp: number
+      readonly text?: string | undefined
+      readonly toolName?: string | undefined
+      readonly callId?: string | undefined
+      readonly status?: string | undefined
+      readonly summary?: string | undefined
+      readonly diff?: HarnessFleetDiffSummary | undefined
+    }
+  }
+  | { readonly kind: 'approvals'; readonly pendingApprovals: readonly HarnessFleetPendingApproval[] }
 
 /** Capability matrix attached to a harness descriptor. */
 export interface HarnessFleetCapabilities {
@@ -146,6 +209,9 @@ export interface HarnessFleetRunRecord {
   readonly failoverFrom?: string | undefined
   readonly steeredCount: number
   readonly paused: boolean
+  readonly permissionMode?: HarnessFleetPermissionMode | undefined
+  readonly toolCalls?: readonly HarnessFleetToolCall[] | undefined
+  readonly worktreeResolution?: 'accepted' | 'discarded' | undefined
 }
 
 /** Multi-harness fan-out comparison group snapshot. */
@@ -176,6 +242,9 @@ export interface HarnessFleetWireSnapshot {
   readonly runs: readonly HarnessFleetRunRecord[]
   readonly fanOuts: readonly HarnessFleetFanOutGroup[]
   readonly budget: HarnessFleetBudgetSummary
+  readonly pendingApprovals?: readonly HarnessFleetPendingApproval[] | undefined
+  readonly defaultCwd?: string | undefined
+  readonly workspaces?: readonly HarnessFleetWorkspaceOption[] | undefined
 }
 
 /** Single-run dispatch parameters. */
@@ -185,6 +254,8 @@ export interface HarnessFleetDispatchInput {
   readonly preferredHarness?: string | undefined
   readonly priority?: HarnessFleetPriority | undefined
   readonly isolateWorktree?: boolean | undefined
+  readonly cwd?: string | undefined
+  readonly permissionMode?: HarnessFleetPermissionMode | undefined
 }
 
 /** Multi-harness fan-out dispatch parameters. */
@@ -194,6 +265,8 @@ export interface HarnessFleetFanOutInput {
   readonly harnessIds: readonly string[]
   readonly priority?: HarnessFleetPriority | undefined
   readonly isolateWorktree?: boolean | undefined
+  readonly cwd?: string | undefined
+  readonly permissionMode?: HarnessFleetPermissionMode | undefined
 }
 
 /** Winner merge receipt returned by `harnessFleet/acceptFanOutWinner`. */
@@ -260,6 +333,23 @@ export interface HarnessFleetRemoteClient {
     runId: string,
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<HarnessFleetAcceptWinnerResult>>
+  acceptRunWorktree?(
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<HarnessFleetWorktreeActionResult>>
+  discardRunWorktree?(
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<HarnessFleetWorktreeActionResult>>
+  listPendingApprovals?(
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<readonly HarnessFleetPendingApproval[]>>
+  resolveFleetApproval?(
+    approvalId: string,
+    decision: HarnessFleetApprovalDecision,
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<{ readonly resolved: boolean }>>
+  watchFleet?(signal?: AbortSignal): AsyncIterable<HarnessFleetStreamEvent | { readonly ok: true; readonly value: HarnessFleetStreamEvent }>
 }
 
 /** Reactive client state consumed by {@link HarnessFleetView}. */
@@ -276,6 +366,10 @@ export interface HarnessFleetState {
   readonly diffsByRunId: Readonly<Record<string, HarnessFleetDiffSummary>>
   readonly loadingDiffRunIds: readonly string[]
   readonly acceptingFanOutId: string | null
+  readonly pendingApprovals: readonly HarnessFleetPendingApproval[]
+  readonly defaultCwd: string
+  readonly workspaces: readonly HarnessFleetWorkspaceOption[]
+  readonly busyWorktreeRunId: string | null
 }
 
 /** Interactive actions bound to the Harness Fleet Console UI. */
@@ -292,6 +386,9 @@ export interface HarnessFleetActions {
   readonly cancelRun: (runId: string) => Promise<boolean>
   readonly loadRunDiff: (runId: string) => Promise<HarnessFleetDiffSummary | undefined>
   readonly acceptFanOutWinner: (fanOutId: string, runId: string) => Promise<HarnessFleetAcceptWinnerResult | undefined>
+  readonly acceptRunWorktree?: (runId: string) => Promise<HarnessFleetWorktreeActionResult | undefined>
+  readonly discardRunWorktree?: (runId: string) => Promise<HarnessFleetWorktreeActionResult | undefined>
+  readonly resolveFleetApproval?: (approvalId: string, decision: HarnessFleetApprovalDecision) => Promise<boolean>
 }
 
 /** Reactive store + interactive actions returned by {@link createHarnessFleetController}. */
@@ -467,20 +564,24 @@ export const EMPTY_HARNESS_FLEET_STATE: HarnessFleetState = Object.freeze({
   diffsByRunId: {},
   loadingDiffRunIds: [],
   acceptingFanOutId: null,
+  pendingApprovals: [],
+  defaultCwd: '',
+  workspaces: [],
+  busyWorktreeRunId: null,
 })
 
 const LIVE_POLL_INTERVAL_MS = 2_500
 
 function unwrapRemote<T>(raw: RemoteEnvelope<T>): T {
   if (typeof raw === 'object' && raw !== null && 'ok' in raw) {
-    if (raw.ok === true && 'value' in raw) {
+    if (raw.ok && 'value' in raw) {
       return raw.value
     }
-    if (raw.ok === false && 'error' in raw) {
+    if ('error' in raw) {
       throw new Error(raw.error.message ?? 'Harness Fleet RPC failed')
     }
   }
-  return raw as T
+  return raw
 }
 
 function errorMessage(error: unknown): string {
@@ -509,6 +610,8 @@ export function createHarnessFleetController(
   )
   let activeClient: HarnessFleetRemoteClient | null = explicitClient ?? null
   let pollTimer: ReturnType<typeof setInterval> | undefined
+  let streamAbort: AbortController | undefined
+  let streamActive = false
 
   const stopPolling = (): void => {
     if (pollTimer !== undefined) {
@@ -517,9 +620,111 @@ export function createHarnessFleetController(
     }
   }
 
+  const stopStream = (): void => {
+    if (streamAbort !== undefined) {
+      streamAbort.abort()
+      streamAbort = undefined
+    }
+    streamActive = false
+  }
+
+  const applySnapshot = (snapshot: HarnessFleetWireSnapshot): void => {
+    const prev = store.getSnapshot()
+    const diffsByRunId = { ...prev.diffsByRunId }
+    for (const run of snapshot.runs) {
+      if (run.diff !== undefined) diffsByRunId[run.runId] = run.diff
+    }
+    store.set({
+      ...prev,
+      connected: true,
+      loading: false,
+      error: null,
+      harnesses: snapshot.harnesses,
+      runs: snapshot.runs,
+      fanOuts: snapshot.fanOuts,
+      budget: snapshot.budget,
+      diffsByRunId,
+      pendingApprovals: snapshot.pendingApprovals ?? prev.pendingApprovals,
+      defaultCwd: snapshot.defaultCwd ?? prev.defaultCwd,
+      workspaces: snapshot.workspaces ?? prev.workspaces,
+    })
+    if (!streamActive) syncPolling(snapshot.runs)
+  }
+
+  const startStream = (client: HarnessFleetRemoteClient): void => {
+    stopStream()
+    if (typeof client.watchFleet !== 'function') return
+    const controller = new AbortController()
+    streamAbort = controller
+    streamActive = true
+    stopPolling()
+    void (async () => {
+      try {
+        const iterable = client.watchFleet?.(controller.signal)
+        if (iterable === undefined) {
+          streamActive = false
+          return
+        }
+        for await (const rawFrame of iterable) {
+          if (controller.signal.aborted) break
+          const frame: HarnessFleetStreamEvent = 'ok' in rawFrame ? rawFrame.value : rawFrame
+          if (frame.kind === 'snapshot') {
+            applySnapshot(frame.snapshot)
+          } else if (frame.kind === 'approvals') {
+            store.set({ ...store.getSnapshot(), pendingApprovals: frame.pendingApprovals })
+          } else {
+            const ev = frame.event
+            const prev = store.getSnapshot()
+            const runs = prev.runs.map((run) => {
+              if (run.runId !== ev.runId) return run
+              if (ev.kind === 'output-chunk' && typeof ev.text === 'string') {
+                const nextOut = run.output + ev.text
+                return {
+                  ...run,
+                  output: nextOut,
+                  outputPreview: nextOut.length > 360 ? `…${nextOut.slice(nextOut.length - 360)}` : nextOut,
+                }
+              }
+              if (ev.kind === 'tool-call' && typeof ev.toolName === 'string') {
+                const status: HarnessFleetToolCall['status'] = ev.status === 'completed' || ev.status === 'denied' || ev.status === 'failed'
+                  ? ev.status
+                  : 'started'
+                return {
+                  ...run,
+                  toolCalls: [
+                    ...(run.toolCalls ?? []),
+                    {
+                      toolName: ev.toolName,
+                      ...(ev.callId === undefined ? {} : { callId: ev.callId }),
+                      status,
+                      ...(ev.summary === undefined ? {} : { summary: ev.summary }),
+                      timestamp: ev.timestamp,
+                    },
+                  ],
+                }
+              }
+              return run
+            })
+            const diffsByRunId = ev.kind === 'diff' && ev.diff !== undefined
+              ? { ...prev.diffsByRunId, [ev.runId]: ev.diff }
+              : prev.diffsByRunId
+            store.set({ ...prev, runs, diffsByRunId })
+          }
+        }
+      } catch {
+        // Fall back to polling if live stream ends unexpectedly.
+      } finally {
+        if (streamAbort === controller) {
+          streamActive = false
+          syncPolling(store.getSnapshot().runs)
+        }
+      }
+    })()
+  }
+
   const syncPolling = (runs: readonly HarnessFleetRunRecord[]): void => {
     const hasActive = runs.some(run => run.status === 'queued' || run.status === 'running')
-    if (hasActive && activeClient !== null) {
+    if (hasActive && activeClient !== null && !streamActive) {
       if (pollTimer === undefined) {
         pollTimer = setInterval(() => {
           void refresh()
@@ -536,23 +741,7 @@ export function createHarnessFleetController(
     store.set({ ...store.getSnapshot(), connected: true, loading: true, error: null })
     try {
       const snapshot = unwrapRemote(await client.listRuns())
-      const prev = store.getSnapshot()
-      const diffsByRunId = { ...prev.diffsByRunId }
-      for (const run of snapshot.runs) {
-        if (run.diff !== undefined) diffsByRunId[run.runId] = run.diff
-      }
-      store.set({
-        ...prev,
-        connected: true,
-        loading: false,
-        error: null,
-        harnesses: snapshot.harnesses,
-        runs: snapshot.runs,
-        fanOuts: snapshot.fanOuts,
-        budget: snapshot.budget,
-        diffsByRunId,
-      })
-      syncPolling(snapshot.runs)
+      applySnapshot(snapshot)
     } catch (error: unknown) {
       store.set({
         ...store.getSnapshot(),
@@ -760,6 +949,71 @@ export function createHarnessFleetController(
     }
   }
 
+  const acceptRunWorktree = async (
+    runId: string,
+  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
+    const client = activeClient
+    if (client === null || client.acceptRunWorktree === undefined) return undefined
+    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
+    try {
+      const result = unwrapRemote(await client.acceptRunWorktree(runId))
+      store.set({ ...store.getSnapshot(), busyWorktreeRunId: null })
+      await refresh()
+      return result
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        error: errorMessage(error),
+      })
+      return undefined
+    }
+  }
+
+  const discardRunWorktree = async (
+    runId: string,
+  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
+    const client = activeClient
+    if (client === null || client.discardRunWorktree === undefined) return undefined
+    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
+    try {
+      const result = unwrapRemote(await client.discardRunWorktree(runId))
+      store.set({ ...store.getSnapshot(), busyWorktreeRunId: null })
+      await refresh()
+      return result
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        error: errorMessage(error),
+      })
+      return undefined
+    }
+  }
+
+  const resolveFleetApproval = async (
+    approvalId: string,
+    decision: HarnessFleetApprovalDecision,
+  ): Promise<boolean> => {
+    const client = activeClient
+    if (client === null || client.resolveFleetApproval === undefined) return false
+    try {
+      const res = unwrapRemote(await client.resolveFleetApproval(approvalId, decision))
+      if (res.resolved) {
+        const prev = store.getSnapshot()
+        store.set({
+          ...prev,
+          pendingApprovals: prev.pendingApprovals.filter(item => item.approvalId !== approvalId),
+        })
+      }
+      await refresh()
+      return res.resolved
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
   if (explicitClient === undefined) {
     ctx.inject(['remote.harnessFleet' as never], (scope) => {
       const remoteContainer = (scope as { get?: (name: string) => DuckRemoteContainer | undefined }).get?.('remote')
@@ -768,8 +1022,13 @@ export function createHarnessFleetController(
       scope.effect(() => {
         activeClient = client
         store.set({ ...store.getSnapshot(), connected: true })
-        void refresh()
+        if (typeof client.watchFleet === 'function') {
+          startStream(client)
+        } else {
+          void refresh()
+        }
         return () => {
+          stopStream()
           stopPolling()
           activeClient = null
           store.set(EMPTY_HARNESS_FLEET_STATE)
@@ -778,8 +1037,15 @@ export function createHarnessFleetController(
     })
   } else {
     ctx.effect(() => {
-      void refresh()
-      return () => { stopPolling() }
+      if (typeof explicitClient.watchFleet === 'function') {
+        startStream(explicitClient)
+      } else {
+        void refresh()
+      }
+      return () => {
+        stopStream()
+        stopPolling()
+      }
     }, 'client-ui-agent-team: explicit harness fleet bridge')
   }
 
@@ -797,5 +1063,8 @@ export function createHarnessFleetController(
     cancelRun,
     loadRunDiff,
     acceptFanOutWinner,
+    acceptRunWorktree,
+    discardRunWorktree,
+    resolveFleetApproval,
   }
 }

@@ -113,4 +113,15 @@ describe('MemberAppearanceService', () => {
     service.changed(2)
     expect(p.get).toHaveBeenCalledTimes(2)
   })
+
+  it('resets fullWidthByDefault cleanly when resetting appearance', async () => {
+    const p = port({
+      get: vi.fn<MemberPort['get']>(async () => ok(view(1, { appearance: { ...DEFAULT_APPEARANCE, fullWidthByDefault: true } }))),
+    })
+    const service = new MemberAppearanceService(p)
+    await service.load()
+    expect(service.getSnapshot().view?.appearance.fullWidthByDefault).toBe(true)
+    await service.reset()
+    expect(service.getSnapshot().view?.appearance.fullWidthByDefault).toBe(false)
+  })
 })

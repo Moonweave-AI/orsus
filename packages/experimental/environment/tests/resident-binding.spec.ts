@@ -52,10 +52,30 @@ describe('bindResidentEnvironment', () => {
     expect(calls).toEqual(['bind:own'])
   })
 
-  it('declines the default binding without a section', async () => {
-    const { calls, start } = setup(undefined)
-    await start()
-    expect(calls).toEqual(['decline'])
+  it('binds using DEFAULT_RESIDENT_CHARTER_ENVIRONMENT with owner-scoped volumes when charter.environment is undefined', async () => {
+    const boundSections: EnvironmentBindingSection[] = []
+    const ctx = new Context()
+    const bindings: ResidentBindingTarget = {
+      decline: vi.fn(),
+      current: () => undefined,
+      bind: (_agent, next) => { boundSections.push(next); return Promise.resolve() },
+      rebind: () => Promise.resolve('applied'),
+    }
+    const charter = (): Charter => ({ residentId, revision: 1, environment: undefined } as Charter)
+    const resident = (): ResidentView => ({ id: residentId, name: 'Ada', state: 'active', charterRevision: 1, charter: charter(), createdAt: 0 })
+    const attachment: ResidentCharterAttachment = {
+      ctx, agent, residentId, charter, resident, attached: () => true, claim: () => undefined,
+      onDispose: () => {},
+    }
+    await bindResidentEnvironment(bindings, attachment)
+    expect(bindings.decline).not.toHaveBeenCalled()
+    expect(boundSections).toHaveLength(1)
+    expect(boundSections[0]?.mode).toBe('own')
+    expect(boundSections[0]?.autoFallbackToHost).toBe(true)
+    expect(boundSections[0]?.request?.volumes).toEqual([
+      { name: 'workspace', scope: 'owner', mountPath: '/workspace', readOnly: false },
+      { name: 'chromium-profile', scope: 'owner', mountPath: '/workspace/.chromium-profile', readOnly: false },
+    ])
   })
 
   it('rebinds, releases, and ignores unrelated or archived changes', async () => {
@@ -76,11 +96,12 @@ describe('bindResidentEnvironment', () => {
     stop()
   })
 
-  it('does nothing for a removed section when the Agent was never bound', async () => {
+  it('rebinds on explicit amendment after initial default binding and releases when section is removed later', async () => {
     const { calls, start, amend } = setup(undefined)
     await start()
-    amend({ mode: 'own' })
-    await vi.waitFor(() => { expect(calls).toContain('bind:own') })
+    expect(calls).toEqual(['bind:own'])
+    amend({ mode: 'project' })
+    await vi.waitFor(() => { expect(calls).toContain('rebind:project:charter') })
     amend(undefined)
     await vi.waitFor(() => { expect(calls.at(-1)).toBe('rebind:none:charter') })
   })

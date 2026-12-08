@@ -21,6 +21,7 @@ export type DbRowRisk = 'low' | 'medium' | 'high'
 export type DbPropertyType =
   | 'text' | 'number' | 'select' | 'multi' | 'multi_select' | 'status'
   | 'date' | 'person' | 'checkbox' | 'url' | 'relation'
+  | 'files' | 'rollup' | 'formula' | 'created_time' | 'last_edited_time'
 
 /** Supported database view filter operators matching `workspace-knowledge/schema`. */
 export type DbFilterOp =
@@ -66,10 +67,13 @@ export interface DbViewEntity {
   readonly name: string
   readonly kind: DbViewKind
   readonly filters?: readonly DbViewFilterEntity[]
+  readonly filterLogic?: 'and' | 'or'
   readonly sorts?: readonly DbViewSortEntity[]
   readonly groupBy?: string | null
   readonly hiddenProperties?: readonly string[]
   readonly chartConfig?: DbChartConfigEntity
+  readonly colWidths?: Readonly<Record<string, number>>
+  readonly colCalcs?: Readonly<Record<string, 'count' | 'sum' | 'avg' | 'percent_checked'>>
 }
 
 /** One column definition of a database doc. */
@@ -180,6 +184,16 @@ export interface SyncedBlockEntity extends EntityBase {
   readonly updatedAt: number
 }
 
+/** Structured inline preview extracted from Office, CSV, Markdown, JSON, or plain-text document assets. */
+export interface DocumentAssetPreview {
+  readonly format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'markdown' | 'json' | 'text' | 'unsupported'
+  readonly html?: string
+  readonly text?: string
+  readonly sheets?: readonly { readonly name: string; readonly rows: readonly (readonly string[])[] }[]
+  readonly slides?: readonly { readonly index: number; readonly lines: readonly string[] }[]
+  readonly truncated?: boolean
+}
+
 /** Uploaded binary media asset metadata returned by `uploadDocAsset` / `getDocAsset`. */
 export interface DocAssetPayload {
   readonly id: string
@@ -193,6 +207,7 @@ export interface DocAssetPayload {
   readonly docId?: string
   readonly dataBase64?: string
   readonly dataUrl?: string
+  readonly preview?: DocumentAssetPreview
 }
 
 /** Open Graph / HTML preview metadata returned by `unfurlUrl`. */

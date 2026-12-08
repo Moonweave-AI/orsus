@@ -152,8 +152,50 @@ export interface CustomHarnessSpec {
 /** Priority levels for queued harness execution slots. */
 export type HarnessRunPriority = 'urgent' | 'high' | 'normal' | 'low'
 
+/** Permission mode governing tool approvals for UI-dispatched and delegated harness runs. */
+export type HarnessPermissionMode = 'ask' | 'auto' | 'full'
+
+/** Operator decision resolving one pending interactive Fleet approval prompt. */
+export type HarnessApprovalDecision = 'allow' | 'deny'
+
 /** Lifecycle state of a scheduled harness run. */
 export type HarnessRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+
+/** Pending human-in-the-loop approval prompt raised by a UI-dispatched Fleet run. */
+export interface HarnessPendingApproval {
+  /** Unique pending approval identifier. */
+  readonly approvalId: string
+  /** Run that raised the permission prompt. */
+  readonly runId: string
+  /** Harness requesting permission. */
+  readonly harnessId: string
+  /** Requested tool or command name. */
+  readonly toolName: string
+  /** Normalized action kind (`read`, `edit`, `execute`, `delete`, etc.). */
+  readonly kind?: string | undefined
+  /** Classified risk tier. */
+  readonly riskLevel: 'low' | 'medium' | 'high'
+  /** Safe concise explanation shown to the operator. */
+  readonly reason: string
+  /** Epoch timestamp (ms) when the prompt entered the queue. */
+  readonly createdAt: number
+}
+
+/** Recorded tool call telemetry item attached to one harness run for drawer inspection. */
+export interface HarnessRunToolCallRecord {
+  readonly toolName: string
+  readonly callId?: string | undefined
+  readonly status: 'started' | 'completed' | 'denied' | 'failed'
+  readonly summary?: string | undefined
+  readonly timestamp: number
+}
+
+/** Selectable workspace/repository directory surfaced in the Harness Fleet Console. */
+export interface HarnessWorkspaceOption {
+  readonly id: string
+  readonly label: string
+  readonly cwd: string
+}
 
 /** Normalized token and cost telemetry accumulated for a run or harness. */
 export interface HarnessTelemetry {
@@ -311,6 +353,12 @@ export interface HarnessRunRecord {
   readonly steeredCount: number
   /** Whether the run is currently paused. */
   readonly paused: boolean
+  /** Permission mode governing approvals for this run (`ask`, `auto`, or `full`). */
+  readonly permissionMode?: HarnessPermissionMode | undefined
+  /** Recorded tool call timeline emitted during this run. */
+  readonly toolCalls?: readonly HarnessRunToolCallRecord[] | undefined
+  /** Worktree lifecycle resolution once accepted or discarded on single runs. */
+  readonly worktreeResolution?: 'accepted' | 'discarded' | undefined
 }
 
 /** Side-by-side multi-harness fan-out comparison group. */
@@ -355,6 +403,8 @@ export interface HarnessDispatchRequest {
   readonly allowFailover?: boolean | undefined
   /** Optional USD budget cap for this run. */
   readonly budgetUsd?: number | undefined
+  /** Permission mode governing approvals (`ask`, `auto`, `full`; defaults to `auto`). */
+  readonly permissionMode?: HarnessPermissionMode | undefined
 }
 
 /** Request payload to fan out one prompt across multiple harnesses in parallel. */
@@ -373,6 +423,8 @@ export interface HarnessFanOutRequest {
   readonly cwd?: string | undefined
   /** Optional USD budget cap applied per spawned run. */
   readonly budgetUsd?: number | undefined
+  /** Permission mode governing approvals across all fan-out branches (defaults to `auto`). */
+  readonly permissionMode?: HarnessPermissionMode | undefined
 }
 
 /** Result returned after accepting and merging a winning fan-out run. */
@@ -413,6 +465,32 @@ export interface HarnessFleetSnapshot {
   readonly fanOuts: readonly HarnessFanOutGroup[]
   /** Cross-harness token and USD budget totals. */
   readonly budget: HarnessBudgetSummary
+  /** Pending interactive Fleet approvals awaiting operator decision. */
+  readonly pendingApprovals?: readonly HarnessPendingApproval[] | undefined
+  /** Default workspace/repository directory for new dispatches. */
+  readonly defaultCwd?: string | undefined
+  /** Discovered workspace/repository targets selectable in the Fleet Console. */
+  readonly workspaces?: readonly HarnessWorkspaceOption[] | undefined
+}
+
+/** Live stream frame emitted by `harnessFleet/watchFleet`. */
+export type HarnessFleetStreamEvent =
+  | { readonly kind: 'snapshot'; readonly snapshot: HarnessFleetSnapshot }
+  | { readonly kind: 'run-event'; readonly event: HarnessRunEvent }
+  | { readonly kind: 'approvals'; readonly pendingApprovals: readonly HarnessPendingApproval[] }
+
+/** Result returned after accepting or discarding a single isolated-worktree run. */
+export interface HarnessRunWorktreeActionResult {
+  readonly runId: string
+  readonly action: 'accepted' | 'discarded'
+  readonly mergedBranch?: string | undefined
+  readonly disposedWorktree?: string | undefined
+  readonly diff?: HarnessDiffSummary | undefined
+}
+
+/** Remote response payload for resolving a pending interactive Fleet approval. */
+export interface HarnessResolveApprovalResult {
+  readonly resolved: boolean
 }
 
 /** Remote request payload for probing one or all harnesses. */

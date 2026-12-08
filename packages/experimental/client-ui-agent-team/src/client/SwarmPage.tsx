@@ -32,7 +32,6 @@ import {
   type HarnessFleetActions,
   type HarnessFleetState,
 } from './harness-fleet-store.ts'
-import { HarnessFleetView } from './views/HarnessFleetView.tsx'
 import { SwarmWorkbench } from './SwarmWorkbench.tsx'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import css from './SwarmWorkbench.module.css'
@@ -525,49 +524,41 @@ export function SwarmPage({
         )}
       </div>
 
-      {activeMode === 'harnessFleet' && !hasAnyLiveData
+      {activeMode === 'harnessFleet' || hasAnyLiveData
         ? (
-          <HarnessFleetView
-            state={harnessFleet}
-            actions={harnessFleetActions}
+          <SwarmWorkbench
+            model={displayedModel}
             t={t}
+            activeView={ui.activeView ?? (swarmRuns.length === 0 && !hasHistory && !previewEnabled ? 'org' : 'lanes')}
+            onViewChange={updateActiveView}
+            activeMode={activeMode}
+            onModeChange={updateActiveMode}
+            harnessFleet={harnessFleet}
+            {...harnessFleetActions === undefined ? {} : { harnessFleetActions }}
+            {...ui.activeEntryId === null ? {} : { activeEntryId: ui.activeEntryId }}
+            onSelectEntry={(entryId) => { updateActiveEntryId(entryId) }}
+            onExitPreview={() => { setPreviewEnabled(false) }}
+            {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
+            {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
+            {...decideApproval === undefined ? {} : { onDecideApproval: decideApproval }}
+            onOpenAgent={(agent) => {
+              if (activeRunId !== null && agent.sessionId !== undefined) {
+                openSession(activeRunId, agent.sessionId)
+              } else if (agent.residentId !== undefined) {
+                void createSwarmSession({ agentIds: [agent.residentId] })
+              }
+            }}
           />
         )
-        : hasAnyLiveData
-          ? (
-            <SwarmWorkbench
-              model={displayedModel}
-              t={t}
-              activeView={ui.activeView ?? (swarmRuns.length === 0 && !hasHistory && !previewEnabled ? 'org' : 'lanes')}
-              onViewChange={updateActiveView}
-              activeMode={activeMode}
-              onModeChange={updateActiveMode}
-              harnessFleet={harnessFleet}
-              {...harnessFleetActions === undefined ? {} : { harnessFleetActions }}
-              {...ui.activeEntryId === null ? {} : { activeEntryId: ui.activeEntryId }}
-              onSelectEntry={(entryId) => { updateActiveEntryId(entryId) }}
-              onExitPreview={() => { setPreviewEnabled(false) }}
-              {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
-              {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
-              {...decideApproval === undefined ? {} : { onDecideApproval: decideApproval }}
-              onOpenAgent={(agent) => {
-                if (activeRunId !== null && agent.sessionId !== undefined) {
-                  openSession(activeRunId, agent.sessionId)
-                } else if (agent.residentId !== undefined) {
-                  void createSwarmSession({ agentIds: [agent.residentId] })
-                }
-              }}
-            />
-          )
-          : (
-            <div className={css.auiTray}>
-              <div className={css.auiCard}>
-                <div className={css.emptyNotice}>
-                  <span>{t('page.noRuns')}</span>
-                </div>
+        : (
+          <div className={css.auiTray}>
+            <div className={css.auiCard}>
+              <div className={css.emptyNotice}>
+                <span>{t('page.noRuns')}</span>
               </div>
             </div>
-          )}
+          </div>
+        )}
     </div>
   )
 }

@@ -19,6 +19,8 @@ describe('readable-names SSOT', () => {
     expect(isOpaqueIdentifier('default-workspace')).toBe(true)
     expect(isOpaqueIdentifier('DEFAULT-WORKSPACE')).toBe(true)
 
+    expect(isOpaqueIdentifier('default')).toBe(true)
+    expect(isOpaqueIdentifier('workspace')).toBe(true)
     expect(isOpaqueIdentifier('')).toBe(false)
     expect(isOpaqueIdentifier('   ')).toBe(false)
     expect(isOpaqueIdentifier('Release checklist')).toBe(false)
@@ -32,9 +34,12 @@ describe('readable-names SSOT', () => {
     expect(formatReadableSessionTitle('resident-550e8400-e29b-41d4-a716-446655440000')).toBe('')
     expect(formatReadableSessionTitle('550e8400-e29b-41d4-a716-446655440000', 'Untitled')).toBe('Untitled')
     expect(formatReadableSessionTitle('default-workspace', 'New chat')).toBe('New chat')
+    expect(formatReadableSessionTitle('default', 'New chat')).toBe('New chat')
   })
 
-  it('formats workspace paths and maps default-workspace or Space UUIDs to Space title or fallback', () => {
+  it('formats workspace paths and maps default-workspace, default, or Space UUIDs to Space title or fallback', () => {
+    expect(formatReadableWorkspaceName('/Users/dev/.orsus/workspaces/default', { spaceTitle: '本地空间', fallback: '默认工作区' })).toBe('本地空间')
+    expect(formatReadableWorkspaceName('default', { fallback: '默认工作区' })).toBe('默认工作区')
     expect(formatReadableWorkspaceName('default-workspace', { fallback: '默认工作区' })).toBe('默认工作区')
     expect(formatReadableWorkspaceName('default-workspace', { spaceTitle: '个人空间', fallback: '默认工作区' })).toBe('个人空间')
     expect(formatReadableWorkspaceName('/Users/dev/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000', {

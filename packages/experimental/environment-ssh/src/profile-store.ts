@@ -90,7 +90,7 @@ export interface SshProfileStoreOptions {
 export class SshProfileStore {
   private readonly records = new Map<string, SshProfile>()
   private readonly jsonPath: string
-  private readonly storageDomain: DomainFacility | undefined
+  private storageDomain: DomainFacility | undefined
   private domain: SshProfilesDomain | undefined
   private writeQueue: Promise<unknown> = Promise.resolve()
   private opened = false
@@ -102,6 +102,41 @@ export class SshProfileStore {
   constructor(options: SshProfileStoreOptions = {}) {
     this.storageDomain = options.storageDomain
     this.jsonPath = options.jsonPath ?? join(resolveOrsusHome(), 'ssh-profiles.json')
+  }
+
+  private isClosed(): boolean {
+    return this.closed
+  }
+
+  /**
+   * Attach a late-mounted `ctx.storageDomain` facility, hydrating stored SQLite rows and syncing
+   * any already-loaded profiles into the domain so subsequent mutations persist in SQLite.
+   * @param storageDomain - mounted storage domain facility.
+   * @returns current merged list of stored SSH profiles.
+   */
+  async attachStorageDomain(storageDomain: DomainFacility): Promise<readonly SshProfile[]> {
+    if (this.closed) return this.list()
+    if (this.domain !== undefined && this.storageDomain === storageDomain) return this.list()
+    this.storageDomain = storageDomain
+    const openedDomain = await storageDomain.open(sshProfilesDomainSpec)
+    if (this.isClosed()) {
+      await openedDomain.close()
+      return this.list()
+    }
+    this.domain = openedDomain
+    const table = openedDomain.table('profiles')
+    for (const [, profile] of table.entries()) {
+      if (!this.records.has(profile.id)) {
+        this.records.set(profile.id, profile)
+      }
+    }
+    for (const profile of this.records.values()) {
+      if (table.get(profile.id) === undefined) {
+        await table.put(profile.id, profile)
+      }
+    }
+    this.opened = true
+    return this.list()
   }
 
   /**

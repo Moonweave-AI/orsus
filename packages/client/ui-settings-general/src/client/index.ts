@@ -51,7 +51,8 @@ import {
 } from './WeekStartRow.tsx'
 import { InboxNotificationsRow } from './InboxNotificationsRow.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
-import { CurrentVersionRow } from './CurrentVersionRow.tsx'
+import type { SidebarKey } from '@moonweaveai/orsus-client-ui-sidebar/client'
+import { CurrentVersionRow, type CurrentVersionUpdatePresentation, type SettingsUpdateView } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
@@ -135,13 +136,158 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
   const carrier = (
-    globalThis as typeof globalThis & { orsusDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }
+    globalThis as typeof globalThis & {
+      orsusDesktop?: {
+        protocolVersion: number
+        updates?: DesktopUpdateBridge & {
+          check?(): Promise<CurrentVersionUpdatePresentation>
+          updateAndRestart?(): Promise<CurrentVersionUpdatePresentation>
+        }
+      }
+    }
   ).orsusDesktop
-  const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
+  const desktopBridge = carrier?.protocolVersion === 1 ? carrier.updates : undefined
+  const desktopUpdate = new DesktopUpdateSource(desktopBridge)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
+  const hostUpdateStore = createSnapshotStore<SettingsUpdateView>({
+    canOneClickUpdate: desktopBridge !== undefined,
+    failed: false,
+    busy: false,
+  })
+  ctx.effect(() => desktopUpdate.store.subscribe(() => {
+    const snap = desktopUpdate.store.getSnapshot()
+    hostUpdateStore.set({
+      ...hostUpdateStore.getSnapshot(),
+      ...(snap.presentation === undefined ? {} : { presentation: snap.presentation }),
+      failed: snap.failed,
+      busy: snap.opening || (snap.presentation !== undefined
+        && ['checking', 'downloading', 'verifying', 'installing'].includes(snap.presentation.phase)),
+    })
+  }), 'ui-settings-general: desktop update mirror')
+  let hostUpdateLive = true
+  const isHostUpdateLive = (): boolean => hostUpdateLive
+  let hostUpdateController: AbortController | undefined
+  const parseHostStatus = (raw: unknown): {
+    readonly presentation: CurrentVersionUpdatePresentation
+    readonly currentVersion?: string
+  } | undefined => {
+    if (typeof raw !== 'object' || raw === null) return undefined
+    const record = raw as Record<string, unknown>
+    if (record.phase !== 'idle' && record.phase !== 'available' && record.phase !== 'error') return undefined
+    const notes = Array.isArray(record.notes)
+      ? record.notes.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+      : undefined
+    return {
+      presentation: {
+        phase: record.phase,
+        ...(typeof record.version === 'string' && record.version !== '' ? { version: record.version } : {}),
+        ...(notes !== undefined && notes.length > 0 ? { notes } : {}),
+        ...(typeof record.publishedAt === 'string' && record.publishedAt !== '' ? { publishedAt: record.publishedAt } : {}),
+        ...(typeof record.releaseUrl === 'string' && record.releaseUrl !== '' ? { releaseUrl: record.releaseUrl } : {}),
+        ...(record.phase === 'error' ? { failure: 'check' as const } : {}),
+      },
+      ...(typeof record.currentVersion === 'string' && record.currentVersion !== ''
+        ? { currentVersion: record.currentVersion }
+        : {}),
+    }
+  }
+  const pollHostUpdate = async (endpoint: string, method: 'GET' | 'POST', showBusy: boolean): Promise<void> => {
+    if (!isHostUpdateLive() || typeof globalThis.fetch !== 'function') return
+    hostUpdateController?.abort()
+    const controller = new AbortController()
+    hostUpdateController = controller
+    if (showBusy) {
+      hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), busy: true, failed: false })
+    }
+    try {
+      const response = await globalThis.fetch(endpoint, { method, signal: controller.signal })
+      if (!isHostUpdateLive() || !response.ok) return
+      const parsed = parseHostStatus(await response.json())
+      if (!isHostUpdateLive() || parsed === undefined) return
+      hostUpdateStore.set({
+        ...hostUpdateStore.getSnapshot(),
+        ...(desktopBridge === undefined ? { presentation: parsed.presentation } : {}),
+        ...(parsed.currentVersion === undefined ? {} : { currentVersion: parsed.currentVersion }),
+        failed: false,
+        busy: false,
+      })
+    } catch (_error) {
+      // Optional /api/updates/status endpoint degrades silently when unavailable or offline.
+    } finally {
+      if (hostUpdateController === controller) hostUpdateController = undefined
+      if (isHostUpdateLive() && hostUpdateStore.getSnapshot().busy) {
+        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), busy: false })
+      }
+    }
+  }
+  if (desktopBridge === undefined || process.env.ORSUS_CLIENT_VERSION === undefined || process.env.ORSUS_CLIENT_VERSION === '') {
+    void pollHostUpdate('/api/updates/status', 'GET', false)
+  }
+  ctx.effect(() => () => {
+    hostUpdateLive = false
+    hostUpdateController?.abort()
+    hostUpdateController = undefined
+  }, 'ui-settings-general: host update status')
+  const checkUpdate = (): void => {
+    if (!hostUpdateLive || hostUpdateStore.getSnapshot().busy) return
+    if (desktopBridge !== undefined) {
+      if (desktopBridge.check === undefined) {
+        desktopUpdate.open()
+        return
+      }
+      hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), busy: true, failed: false })
+      void desktopBridge.check().then((presentation) => {
+        if (!hostUpdateLive) return
+        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), presentation, failed: false, busy: false })
+      }, () => {
+        if (!hostUpdateLive) return
+        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), failed: true, busy: false })
+      })
+      return
+    }
+    void pollHostUpdate('/api/updates/check', 'POST', true)
+  }
+  const updateAndRestart = (): void => {
+    if (!hostUpdateLive || hostUpdateStore.getSnapshot().busy) return
+    if (desktopBridge !== undefined) {
+      if (desktopBridge.updateAndRestart === undefined) {
+        desktopUpdate.open()
+        return
+      }
+      hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), busy: true, failed: false })
+      void desktopBridge.updateAndRestart().then((presentation) => {
+        if (!hostUpdateLive) return
+        const busy = ['checking', 'downloading', 'verifying', 'installing'].includes(presentation.phase)
+        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), presentation, failed: false, busy })
+      }, () => {
+        if (!hostUpdateLive) return
+        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), failed: true, busy: false })
+      })
+      return
+    }
+    const releaseUrl = hostUpdateStore.getSnapshot().presentation?.releaseUrl
+    if (releaseUrl !== undefined && typeof window !== 'undefined') {
+      try {
+        const parsed = new URL(releaseUrl)
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          window.open(releaseUrl, '_blank', 'noopener,noreferrer')
+        }
+      } catch (_error) {
+        // Reject malformed release URLs before opening external navigation.
+      }
+    }
+  }
+  const boundSidebarTranslate = ctx.locale.bind('sidebar')
+  const translateUpdate = (key: SidebarKey, params?: Record<string, string | number>): string => boundSidebarTranslate(key, params)
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,
-    inject: () => ({ hooks: { currentUpdate: desktopUpdate.store }, openUpdate: () => { desktopUpdate.open() } }),
+    inject: () => ({
+      hooks: { currentUpdate: desktopUpdate.store, hostUpdate: hostUpdateStore },
+      openUpdate: () => { desktopUpdate.open() },
+      checkUpdate,
+      updateAndRestart,
+      translateUpdate,
+    }),
   }, CurrentVersionRow))
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
     name: 'sidebar.toggle.badge', locale: NS,

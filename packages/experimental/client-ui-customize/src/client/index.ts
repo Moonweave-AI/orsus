@@ -22,6 +22,7 @@ import {
   resolveExtensionCategory,
   type ConfigSlotsSnapshot, type CustomizeNavTarget, type CustomizeTab, type LocalizedPair,
   type MarketClient, type MarketEntryMetadata, type MarketExtensionKind, type MarketSearchEntry,
+  type MarketplaceCatalogRegistrationInput, type MarketplaceCatalogRegistrationResult,
   type ModelOption,
 } from './types.ts'
 
@@ -70,6 +71,26 @@ interface RemotePluginMarketLike {
         readonly versions?: readonly { readonly version: string; readonly install?: { readonly spec: string }; readonly trust?: string }[]
       }[]
     }
+  }>
+  registerMarketplaceCatalog?(input: MarketplaceCatalogRegistrationInput): Promise<{
+    readonly ok: boolean
+    readonly value?: {
+      readonly url: string
+      readonly title?: string | { readonly en: string; readonly zh?: string }
+      readonly entriesCount?: number
+      readonly alreadyRegistered?: boolean
+    }
+    readonly error?: { readonly message?: string }
+  }>
+  addSource?(input: MarketplaceCatalogRegistrationInput): Promise<{
+    readonly ok: boolean
+    readonly value?: {
+      readonly url: string
+      readonly title?: string | { readonly en: string; readonly zh?: string }
+      readonly entriesCount?: number
+      readonly alreadyRegistered?: boolean
+    }
+    readonly error?: { readonly message?: string }
   }>
 }
 
@@ -200,6 +221,33 @@ function createMarketClient(ctx: Context): MarketClient {
         }
       }
       return out
+    },
+    async registerCatalog(input: MarketplaceCatalogRegistrationInput): Promise<MarketplaceCatalogRegistrationResult> {
+      const raw: unknown = lab.optionalService(ctx, 'remote.pluginMarket')
+      if (typeof raw !== 'object' || raw === null) return { ok: false }
+      const remote = raw as RemotePluginMarketLike
+      const fn = typeof remote.registerMarketplaceCatalog === 'function'
+        ? remote.registerMarketplaceCatalog.bind(remote)
+        : typeof remote.addSource === 'function'
+          ? remote.addSource.bind(remote)
+          : undefined
+      if (fn === undefined) return { ok: false }
+      try {
+        const res = await fn(input)
+        if (!res.ok || res.value === undefined) {
+          return { ok: false, ...(res.error?.message === undefined ? {} : { message: res.error.message }) }
+        }
+        const title = textOf(res.value.title, res.value.url)
+        return {
+          ok: true,
+          url: res.value.url,
+          title,
+          ...(res.value.entriesCount === undefined ? {} : { entriesCount: res.value.entriesCount }),
+          ...(res.value.alreadyRegistered === undefined ? {} : { alreadyRegistered: res.value.alreadyRegistered }),
+        }
+      } catch (error: unknown) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
     },
   }
 }

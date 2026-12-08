@@ -170,10 +170,10 @@ export async function createAskpassSession(
 
     await writeFile(clientPath, ASKPASS_CLIENT_SOURCE, { encoding: 'utf8', mode: 0o600 })
     if (platform === 'win32') {
-      const cmdContent = `@echo off\r\n"${nodeExecutable}" "${clientPath}"\r\n`
+      const cmdContent = `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${nodeExecutable}" "${clientPath}"\r\n`
       await writeFile(scriptPath, cmdContent, { encoding: 'utf8' })
     } else {
-      const shContent = `#!/bin/sh\nexec ${quoteShellPath(nodeExecutable)} ${quoteShellPath(clientPath)}\n`
+      const shContent = `#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec ${quoteShellPath(nodeExecutable)} ${quoteShellPath(clientPath)}\n`
       await writeFile(scriptPath, shContent, { encoding: 'utf8', mode: 0o700 })
       await chmod(scriptPath, 0o700)
     }

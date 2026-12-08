@@ -219,7 +219,7 @@ describe('rich body', () => {
     expect(screen.getByText('Careful')).toBeTruthy()
     expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['A', 'B'])
     expect(screen.getAllByRole('cell').map(cell => cell.textContent)).toEqual(['1', '2'])
-    fireEvent.click(screen.getByText('notes'))
+    fireEvent.click(document.querySelector<HTMLElement>('[data-inline-chip][data-inline-target="notes"]')!)
     expect(s.controller.ui.getSnapshot().docId).toBe('notes')
   })
 

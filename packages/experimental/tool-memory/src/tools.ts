@@ -3,10 +3,10 @@
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { AutonomyService, InboxItemId, MemoryConfirmationRequest } from '@moonweaveai/orsus-experimental-autonomy'
 import {
-  FactId, ResidentId, defaultScopeForResident, leastTrusted,
-  type ConsolidationOptions, type MemoryBundle, type MemoryEpisodeItem, type MemoryItem, type MemoryKind,
-  type MemoryProcedureItem, type MemoryRelationLink, type MemoryScope, type MemoryScopeLayer,
-  type MemoryService, type MemorySource, type RetrievalTrace, type Trust,
+  FactId, ResidentId, leastTrusted, resolveCanonicalMemoryScopes,
+  type CanonicalMemoryScopes, type ConsolidationOptions, type MemoryBundle, type MemoryEpisodeItem,
+  type MemoryItem, type MemoryKind, type MemoryProcedureItem, type MemoryRelationLink, type MemoryScope,
+  type MemoryScopeLayer, type MemoryService, type MemorySource, type RetrievalTrace, type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import type { TaintService } from '@moonweaveai/orsus-experimental-taint'
 import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
@@ -89,65 +89,57 @@ interface CallerContext {
   readonly resident: ResidentId
   readonly isResident: boolean
   readonly sessionId: string
+  readonly cwd?: string | undefined
+  readonly canonical: CanonicalMemoryScopes
   readonly defaultWriteScope: MemoryScope
 }
 
 async function resolveCaller(deps: MemoryToolDeps, agent: Agent): Promise<CallerContext> {
   const sessionId = String(agent.session.id)
+  const meta = (agent.session as { readonly meta?: { readonly cwd?: string; readonly spaceId?: string } }).meta
+  const cwd = typeof meta?.cwd === 'string' ? meta.cwd : undefined
+  const spaceId = typeof meta?.spaceId === 'string' ? meta.spaceId : undefined
   const link = deps.services.residentMemory
   const resident = link === undefined ? undefined : await link.residentOf(agent.session.id)
-  if (resident !== undefined) {
-    return {
-      resident,
-      isResident: true,
-      sessionId,
-      defaultWriteScope: defaultScopeForResident(resident),
-    }
-  }
-  const sessionOwner = ResidentId(`session:${sessionId}`)
-  return {
-    resident: sessionOwner,
-    isResident: false,
+  const canonical = resolveCanonicalMemoryScopes({
+    spaceId,
+    residentId: resident,
     sessionId,
-    defaultWriteScope: { layer: 'session', id: sessionId },
+    cwd,
+  })
+  return {
+    resident: resident ?? canonical.ownerId,
+    isResident: resident !== undefined,
+    sessionId,
+    ...(cwd === undefined ? {} : { cwd }),
+    canonical,
+    defaultWriteScope: canonical.defaultWriteScope,
   }
 }
 
 function buildRecallScopes(
   caller: CallerContext,
-  projectId?: string | undefined,
-  spaceId?: string | undefined,
+  projectId?: string,
+  spaceId?: string,
 ): readonly MemoryScope[] {
-  const scopes: MemoryScope[] = [
-    { layer: 'session', id: caller.sessionId },
-    { layer: 'agent', id: caller.resident },
-  ]
-  if (projectId !== undefined && projectId.trim() !== '') {
-    scopes.push({ layer: 'project', id: projectId.trim() })
-  }
-  if (spaceId !== undefined && spaceId.trim() !== '') {
-    scopes.push({ layer: 'space', id: spaceId.trim() })
-  }
-  scopes.push({ layer: 'global', id: caller.resident })
-  scopes.push({ layer: 'global', id: 'default' })
-  return scopes
+  return resolveCanonicalMemoryScopes({
+    spaceId: spaceId ?? caller.canonical.spaceId,
+    projectId: projectId ?? caller.canonical.projectId,
+    residentId: caller.isResident ? caller.resident : undefined,
+    sessionId: caller.sessionId,
+    cwd: caller.cwd,
+  }).readScopes
 }
 
 function resolveWriteScope(
   caller: CallerContext,
-  layer?: MemoryScopeLayer | undefined,
-  scopeId?: string | undefined,
+  layer?: MemoryScopeLayer,
+  scopeId?: string,
 ): MemoryScope {
   if (layer === undefined) return caller.defaultWriteScope
   const trimmed = scopeId?.trim()
   if (trimmed !== undefined && trimmed !== '') return { layer, id: trimmed }
-  switch (layer) {
-    case 'session': return { layer: 'session', id: caller.sessionId }
-    case 'agent': return { layer: 'agent', id: caller.resident }
-    case 'project': return { layer: 'project', id: 'default' }
-    case 'space': return { layer: 'space', id: 'default' }
-    case 'global': return { layer: 'global', id: 'default' }
-  }
+  return caller.canonical.writeScopes[layer]
 }
 
 /**

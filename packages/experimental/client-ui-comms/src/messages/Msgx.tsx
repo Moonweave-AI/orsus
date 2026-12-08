@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { formatEntityMarkdownLink, parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
-  ConfirmDialog, IntelligentMarkdown, Menu, type MarkdownLabels,
+  ConfirmDialog, EntityChip, IntelligentMarkdown, Menu, MenuSurface, type MarkdownLabels,
   IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
   IconLikeOutlineRegular, IconMessagesOutlineRegular, IconPinOutlineRegular, IconRefreshOutlineRegular,
   IconTrashOutlineRegular,
@@ -8,7 +9,7 @@ import {
 import { Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { MessageEntity, PersonEntity } from './entities.ts'
-import type { GroupActiveWave, GroupLiveActivity, GroupWaveStatus, GroupWaveStepView } from '../kinds.ts'
+import type { GroupActiveWave, GroupLiveActivity, GroupWaveStatus, GroupWaveStepView, MessageTraceStep } from '../kinds.ts'
 import { EMOJI, hhmm, reactionsOf, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
 import css from './Messages.module.css'
@@ -231,26 +232,125 @@ export function Tomb({ t, onRestore }: TombProps) {
 export interface EditBoxProps {
   readonly t: MessagesT
   readonly initial: string
+  /** Optional person directory enabling `@` mention completion inserting canonical `orsus://` links. */
+  readonly dir?: Directory | undefined
   readonly onSave: (text: string) => void
   readonly onCancel: () => void
 }
 
+const EDIT_MENTION_RE = /(?:^|[\s(（【「『,，.。!！?？:：;；])@([^@\s]*)$/u
+
 /**
- * Inline editor of the viewer's own message.
- * @param props - starting text and callbacks.
+ * Inline editor of the viewer's own message with `@` mention completion inserting canonical `orsus://` links.
+ * @param props - starting text, optional person directory, and callbacks.
  * @returns the editor.
  */
-export function EditBox({ t, initial, onSave, onCancel }: EditBoxProps) {
+export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
   const [value, setValue] = useState(initial)
+  const [caret, setCaret] = useState(initial.length)
+  const [mentionIdx, setMentionIdx] = useState(0)
+  const [mentionDismissed, setMentionDismissed] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const empty = value.trim() === ''
   const save = (): void => { if (!empty) onSave(value.trim()) }
+
+  const mentionMatch = useMemo(() => {
+    if (dir === undefined || mentionDismissed) return null
+    const before = value.slice(0, caret)
+    const match = EDIT_MENTION_RE.exec(before)
+    if (match === null) return null
+    const atIndex = match.index + match[0].lastIndexOf('@')
+    return { atIndex, endIndex: caret, query: (match[1] ?? '').toLowerCase() }
+  }, [dir, mentionDismissed, value, caret])
+
+  const mentionCandidates = useMemo(() => {
+    if (dir === undefined || mentionMatch === null) return []
+    return dir.all.filter(person =>
+      person.status === 'active'
+      && (mentionMatch.query === '' || person.name.toLowerCase().includes(mentionMatch.query)))
+  }, [dir, mentionMatch])
+
+  const mentionOpen = mentionMatch !== null && mentionCandidates.length > 0
+  const clampedIdx = mentionCandidates.length === 0 ? 0 : Math.min(mentionIdx, mentionCandidates.length - 1)
+
+  const insertMention = (person: PersonEntity): void => {
+    if (mentionMatch === null) return
+    const link = formatEntityMarkdownLink({
+      kind: person.kind === 'agent' ? 'agent' : 'person',
+      id: person.id,
+      label: person.name,
+    })
+    const before = value.slice(0, mentionMatch.atIndex)
+    const after = value.slice(mentionMatch.endIndex)
+    const spacer = after.startsWith(' ') ? '' : ' '
+    const nextValue = `${before}${link}${spacer}${after}`
+    const nextCaret = before.length + link.length + spacer.length
+    setValue(nextValue)
+    setCaret(nextCaret)
+    setMentionDismissed(false)
+    setMentionIdx(0)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (el !== null) {
+        el.focus()
+        el.setSelectionRange(nextCaret, nextCaret)
+      }
+    })
+  }
+
   return (
-    <div className={css.edit}>
-      <textarea autoFocus rows={2} value={value} aria-label={t('editMessage')} onChange={(event) => { setValue(event.target.value) }}
+    <div className={`${css.edit} ${css.editWrap}`}>
+      {mentionOpen && dir !== undefined && (
+        <MenuSurface className={css.editMentionPop} role="listbox" aria-label={t('mention')}>
+          {mentionCandidates.map((person, index) => (
+            <button
+              key={person.id}
+              type="button"
+              className={css.popItem}
+              role="option"
+              aria-selected={index === clampedIdx}
+              data-active={index === clampedIdx || undefined}
+              onMouseEnter={() => { setMentionIdx(index) }}
+              onMouseDown={(event) => { event.preventDefault() }}
+              onClick={() => { insertMention(person) }}
+            >
+              <PersonAvatar dir={dir} id={person.id} size={20} live={false} />
+              <span className={css.grow}>{person.name}</span>
+            </button>
+          ))}
+        </MenuSurface>
+      )}
+      <textarea
+        ref={textareaRef}
+        autoFocus
+        rows={2}
+        value={value}
+        aria-label={t('editMessage')}
+        onChange={(event) => {
+          setValue(event.target.value)
+          setCaret(event.target.selectionStart)
+          setMentionDismissed(false)
+          setMentionIdx(0)
+        }}
+        onSelect={(event) => {
+          setCaret(event.currentTarget.selectionStart)
+        }}
         onKeyDown={(event) => {
+          if (mentionOpen) {
+            if (event.key === 'ArrowDown') { event.preventDefault(); setMentionIdx(i => (i + 1) % mentionCandidates.length); return }
+            if (event.key === 'ArrowUp') { event.preventDefault(); setMentionIdx(i => (i - 1 + mentionCandidates.length) % mentionCandidates.length); return }
+            if (event.key === 'Enter' || event.key === 'Tab') {
+              event.preventDefault()
+              const picked = mentionCandidates[clampedIdx]
+              if (picked !== undefined) insertMention(picked)
+              return
+            }
+            if (event.key === 'Escape') { event.preventDefault(); setMentionDismissed(true); return }
+          }
           if (event.key === 'Escape') onCancel()
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) save()
-        }} />
+        }}
+      />
       <div className={css.row} style={{ gap: 'var(--dsw-space-2)' }}>
         <span className={`${css.caption} ${css.c3} ${css.grow}`} role={empty ? 'alert' : undefined}>
           {empty
@@ -546,6 +646,132 @@ export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivitie
   )
 }
 
+function isVisibleWorkSessionId(sessionId: string | undefined): sessionId is string {
+  if (sessionId === undefined) return false
+  const trimmed = sessionId.trim()
+  return trimmed !== '' && !trimmed.startsWith('resident-')
+}
+
+function formatTraceDuration(ms: number | undefined): string | undefined {
+  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return undefined
+  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`
+}
+
+/** Props of {@link ExecutionTraceBar}. */
+export interface ExecutionTraceBarProps {
+  readonly t: MessagesT
+  readonly dir: Directory
+  readonly steps: readonly MessageTraceStep[]
+  /** True while the agent is still actively streaming this turn. */
+  readonly live?: boolean | undefined
+  /** Jump to a real user-visible Work Session at an optional turn sequence. */
+  readonly onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void) | undefined
+}
+
+/**
+ * Collapsible execution trace bar rendered on an Agent's live or persisted reply.
+ * Expands inline to show exact tool steps, referenced `orsus://` entity chips, and a jump
+ * button when a real user-visible Work Session exists.
+ * @param props - translator, directory, trace steps, live flag, and optional work session opener.
+ * @returns the collapsible trace bar, or `null` when there are no steps.
+ */
+export function ExecutionTraceBar({ t, dir, steps, live, onOpenWorkSession }: ExecutionTraceBarProps) {
+  const [open, setOpen] = useState(false)
+  if (steps.length === 0) return null
+  const lastSummary = [...steps].reverse().find(step => step.summary !== undefined && step.summary.trim() !== '')?.summary?.trim()
+  const headline = live === true
+    ? t('trace.running', { n: steps.length })
+    : lastSummary !== undefined && lastSummary !== ''
+      ? t('trace.summary', { n: steps.length, summary: lastSummary })
+      : t('trace.stepsOnly', { n: steps.length })
+  const linkedWorkStep = steps.find(step => isVisibleWorkSessionId(step.workSessionId))
+
+  return (
+    <div className={css.traceBar} data-comms-trace-bar="">
+      <button
+        type="button"
+        className={css.traceToggle}
+        aria-expanded={open}
+        aria-label={t('trace.toggleAria')}
+        onClick={() => { setOpen(prev => !prev) }}
+      >
+        <IconChevronDownOutlineRegular size={12} className={css.chev} />
+        <span className={`${css.grow} ${css.trunc}`}>{headline}</span>
+      </button>
+      {open && (
+        <div className={css.traceList} data-comms-trace-steps="">
+          {steps.map((step, index) => {
+            const dur = formatTraceDuration(step.durationMs)
+            const parsedRefs = (step.entityUris ?? [])
+              .map(uri => parseEntityUri(uri))
+              .filter((ref): ref is NonNullable<ReturnType<typeof parseEntityUri>> => ref !== undefined)
+            const collaborators = step.collaboratingResidents ?? []
+            return (
+              <div key={`${step.tool}:${index}`} className={css.traceStepRow} data-trace-step={step.tool}>
+                <div className={css.traceStepHead}>
+                  <span className={css.traceTool}>{step.tool}</span>
+                  {dur !== undefined && <span className={css.traceDuration}>{dur}</span>}
+                  {collaborators.length > 0 && (
+                    <span className={`${css.caption} ${css.c3}`}>
+                      {collaborators.map(id => dir.name(id)).join(t('copy'))}
+                    </span>
+                  )}
+                </div>
+                {step.summary !== undefined && step.summary.trim() !== '' && (
+                  <div className={css.traceStepSummary}>{step.summary}</div>
+                )}
+                {parsedRefs.length > 0 && (
+                  <div className={css.traceChips}>
+                    {parsedRefs.map(ref => (
+                      <EntityChip
+                        key={`${ref.kind}:${ref.id}`}
+                        kind={ref.kind}
+                        id={ref.id}
+                        size="sm"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {linkedWorkStep !== undefined && isVisibleWorkSessionId(linkedWorkStep.workSessionId) && (() => {
+            const workSessionId = linkedWorkStep.workSessionId
+            const turnSeq = linkedWorkStep.turnSeq
+            return (
+              <div className={css.traceWorkSessionBtn}>
+                {onOpenWorkSession !== undefined
+                  ? (
+                    <Button
+                      size="xs"
+                      v="secondary"
+                      onClick={() => {
+                        onOpenWorkSession(
+                          workSessionId,
+                          turnSeq === undefined ? undefined : { turnSeq },
+                        )
+                      }}
+                    >
+                      {t('trace.openWorkSession')}
+                    </Button>
+                  )
+                  : (
+                    <EntityChip
+                      kind="session"
+                      id={workSessionId}
+                      label={t('entity.sessionFallback')}
+                      size="sm"
+                    />
+                  )}
+              </div>
+            )
+          })()}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Props of {@link LiveStreamBubble}. */
 export interface LiveStreamBubbleProps {
   readonly t: MessagesT
@@ -553,6 +779,7 @@ export interface LiveStreamBubbleProps {
   readonly activity: GroupLiveActivity
   readonly mdLabels: MarkdownLabels
   readonly renderMentions: (text: string) => ReactNode
+  readonly onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void) | undefined
 }
 
 /**
@@ -560,7 +787,7 @@ export interface LiveStreamBubbleProps {
  * @param props - translator, directory, live activity telemetry, markdown labels, and mention renderer.
  * @returns the live streaming bubble.
  */
-export function LiveStreamBubble({ t, dir, activity, mdLabels, renderMentions }: LiveStreamBubbleProps) {
+export function LiveStreamBubble({ t, dir, activity, mdLabels, renderMentions, onOpenWorkSession }: LiveStreamBubbleProps) {
   const displayName = activity.agentName ?? dir.name(activity.agentId)
   const avatarState = activity.phase === 'tool'
     ? 'working'
@@ -568,6 +795,7 @@ export function LiveStreamBubble({ t, dir, activity, mdLabels, renderMentions }:
       ? 'waiting'
       : 'thinking'
   const dotTone = activity.phase === 'waiting-approval' ? 'warning' : 'info'
+  const liveSteps = activity.traceSteps ?? []
   return (
     <div
       className={`${css.msg} ${css.streamMsg}`}
@@ -585,6 +813,9 @@ export function LiveStreamBubble({ t, dir, activity, mdLabels, renderMentions }:
             <span>{activityPhaseShort(t, activity)}</span>
           </span>
         </div>
+        {liveSteps.length > 0 && (
+          <ExecutionTraceBar t={t} dir={dir} steps={liveSteps} live onOpenWorkSession={onOpenWorkSession} />
+        )}
         {activity.partialText !== undefined && activity.partialText !== '' && (
           <div className={css.prose}>
             <IntelligentMarkdown text={activity.partialText} streaming labels={mdLabels} renderInlineText={renderMentions} />

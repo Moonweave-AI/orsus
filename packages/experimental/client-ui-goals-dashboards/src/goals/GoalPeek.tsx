@@ -3,8 +3,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   ConfirmDialog, EntityRichText, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
   IconLinkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  QuietArea, QuietField, lab,
+  MenuSurface, QuietArea, QuietField, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
 import { IconCircleDot } from './icons.tsx'
 import {
@@ -162,7 +163,7 @@ function ActorLine({
 }
 
 function KRCard({
-  t, kr, index, count, now, readOnly, nameOf, ops,
+  t, kr, index, count, now, readOnly, personOf, nameOf, ops,
 }: {
   readonly t: GoalsTranslate
   readonly kr: GoalKeyResultEntity
@@ -170,6 +171,7 @@ function KRCard({
   readonly count: number
   readonly now: number
   readonly readOnly: boolean
+  readonly personOf: (id: string | null | undefined) => GoalPersonOption | undefined
   readonly nameOf: (id: string) => string
   readonly ops: GoalPeekOps
 }): ReactNode {
@@ -191,9 +193,9 @@ function KRCard({
     }
     setRev(r => r + 1)
   }
-  const updatedLine = kr.updatedBy === undefined
-    ? agoText(t, kr.updatedAt, now)
-    : `${nameOf(kr.updatedBy)} · ${agoText(t, kr.updatedAt, now)}`
+  const updater = kr.updatedBy === undefined ? undefined : personOf(kr.updatedBy)
+  const updaterName = kr.updatedBy === undefined ? undefined : (updater?.name ?? nameOf(kr.updatedBy))
+  const ago = agoText(t, kr.updatedAt, now)
   return (
     <div className={css.krCard}>
       <div className={`${css.row} ${css.gap2}`}>
@@ -229,7 +231,22 @@ function KRCard({
           ariaLabel={t('result.current')} className={`${css.krEditNum} ${css.ui} ${css.c1}`} readOnly={locked} />
         {display.unit !== '' && <span>{display.unit}</span>}
       </div>
-      <div className={`${css.caption} ${css.c3}`}>{updatedLine}</div>
+      <div className={`${css.row} ${css.gap2} ${css.caption} ${css.c3}`}>
+        {kr.updatedBy !== undefined && updaterName !== undefined && (
+          <>
+            <lab.PersonAvatar
+              id={kr.updatedBy}
+              kind={updater?.kind ?? 'human'}
+              name={updaterName}
+              avatar={updater?.avatar}
+              online={updater?.online}
+              size={16}
+            />
+            <span>{updaterName} ·</span>
+          </>
+        )}
+        <span>{ago}</span>
+      </div>
       {asking && (
         <ConfirmDialog danger title={t('result.deleteTitle', { name: kr.name })}
           confirmLabel={t('checkIn.delete')} cancelLabel={t('cancel')} closeLabel={t('close')}
@@ -251,6 +268,8 @@ export function GoalPeek({
 }: GoalPeekProps): ReactNode {
   const [health, setHealth] = useState<GoalHealth>('on')
   const [text, setText] = useState('')
+  const [pickerIdx, setPickerIdx] = useState(0)
+  const [pickerDismissed, setPickerDismissed] = useState(false)
   const [ciAll, setCiAll] = lab.useRemembered<boolean>('goals.checkins', false)
   const [logAll, setLogAll] = useState(false)
   const [addingKr, setAddingKr] = useState(false)
@@ -309,6 +328,63 @@ export function GoalPeek({
   const freeProjects = activeProjects.filter(project => !goal.projects.includes(project.id) && (needle === '' || project.name.toLowerCase().includes(needle)))
   const exactProject = activeProjects.some(project => project.name.toLowerCase() === needle)
   const projectMap = new Map(projects.map(project => [project.id, project]))
+
+  const wikiMatch = pickerDismissed ? null : /\[\[([^\[\]\n]*)$/u.exec(text)
+  const mentionMatch = pickerDismissed || wikiMatch !== null ? null : /(?:^|\s)@([^\s@]*)$/u.exec(text)
+  const pickerMode: 'wiki' | 'mention' | null = wikiMatch !== null ? 'wiki' : mentionMatch !== null ? 'mention' : null
+  const pickerQuery = (wikiMatch?.[1] ?? mentionMatch?.[1] ?? '').trim().toLowerCase()
+  type PickerItem = {
+    readonly kind: string
+    readonly id: string
+    readonly title: string
+    readonly subtitle?: string | undefined
+    readonly person?: GoalPersonOption | undefined
+  }
+  const pickerItems: readonly PickerItem[] = (() => {
+    if (pickerMode === null) return []
+    if (pickerMode === 'mention') {
+      return people
+        .filter(person => pickerQuery === '' || person.name.toLowerCase().includes(pickerQuery) || person.id.toLowerCase().includes(pickerQuery))
+        .slice(0, 8)
+        .map(person => ({
+          kind: 'person',
+          id: person.id,
+          title: person.name,
+          subtitle: person.kind === 'agent' ? t('agent') : undefined,
+          person,
+        }))
+    }
+    const seen = new Set<string>()
+    const out: PickerItem[] = []
+    for (const project of projects) {
+      if (out.length >= 8) break
+      if (pickerQuery !== '' && !project.name.toLowerCase().includes(pickerQuery) && !project.id.toLowerCase().includes(pickerQuery)) continue
+      const key = `project:${project.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ kind: 'project', id: project.id, title: project.name })
+    }
+    for (const person of people) {
+      if (out.length >= 8) break
+      if (pickerQuery !== '' && !person.name.toLowerCase().includes(pickerQuery) && !person.id.toLowerCase().includes(pickerQuery)) continue
+      const key = `person:${person.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ kind: 'person', id: person.id, title: person.name, subtitle: person.kind === 'agent' ? t('agent') : undefined, person })
+    }
+    return out
+  })()
+  const activePickerIdx = pickerItems.length === 0 ? 0 : Math.min(pickerIdx, pickerItems.length - 1)
+  const applyPickerItem = (item: { readonly kind: string; readonly id: string; readonly title: string }): void => {
+    const token = wikiMatch !== null ? `[[${wikiMatch[1] ?? ''}` : mentionMatch !== null ? `@${mentionMatch[1] ?? ''}` : ''
+    if (token === '') return
+    const idx = text.lastIndexOf(token)
+    if (idx < 0) return
+    const link = `${formatEntityMarkdownLink({ kind: item.kind, id: item.id, label: item.title })} `
+    setText(`${text.slice(0, idx)}${link}`)
+    setPickerIdx(0)
+    setPickerDismissed(false)
+  }
 
   const renderCheckIn = (item: GoalCheckInEntity): ReactNode => {
     const author = personOf(item.who)
@@ -565,7 +641,7 @@ export function GoalPeek({
           {goal.krs.map((kr, index) => (
             <KRCard
               key={kr.id} t={t} kr={kr} index={index} count={goal.krs.length}
-              now={now} readOnly={readOnly} nameOf={nameOf} ops={ops}
+              now={now} readOnly={readOnly} personOf={personOf} nameOf={nameOf} ops={ops}
             />
           ))}
         </div>
@@ -649,8 +725,72 @@ export function GoalPeek({
           <div className={css.ciComposer}>
             <lab.Segmented<GoalHealth> variant="light" aria-label={t('checkIn.health')} value={health} onChange={setHealth}
               items={(['on', 'risk', 'off'] as const).map(value => ({ id: value, label: t(`health.${value}`) }))} />
-            <QuietArea value={text} onChange={setText} rows={3} maxRows={8} maxLength={1000}
-              placeholder={t('checkIn.text')} label={t('checkIn.write')} />
+            <div
+              onKeyDown={(event) => {
+                if (pickerItems.length === 0) return
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  setPickerIdx((activePickerIdx + 1) % pickerItems.length)
+                  return
+                }
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setPickerIdx((activePickerIdx - 1 + pickerItems.length) % pickerItems.length)
+                  return
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                  const chosen = pickerItems[activePickerIdx]
+                  if (chosen !== undefined) {
+                    event.preventDefault()
+                    applyPickerItem(chosen)
+                    return
+                  }
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setPickerDismissed(true)
+                }
+              }}
+            >
+              <QuietArea
+                value={text}
+                onChange={(value) => { setText(value); setPickerDismissed(false); setPickerIdx(0) }}
+                rows={3}
+                maxRows={8}
+                maxLength={1000}
+                placeholder={t('checkIn.text')}
+                label={t('checkIn.write')}
+              />
+            </div>
+            {pickerItems.length > 0 && (
+              <MenuSurface className={css.ciPicker} role="listbox" aria-label={t('checkIn.write')}>
+                {pickerItems.map((item, idx) => (
+                  <button
+                    key={`${item.kind}:${item.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={idx === activePickerIdx}
+                    data-active={idx === activePickerIdx || undefined}
+                    className={css.ciPickerItem}
+                    onMouseDown={(event) => { event.preventDefault(); applyPickerItem(item) }}
+                  >
+                    {item.person !== undefined && (
+                      <lab.PersonAvatar
+                        id={item.person.id}
+                        kind={item.person.kind}
+                        name={item.person.name}
+                        avatar={item.person.avatar}
+                        online={item.person.online}
+                        size={16}
+                      />
+                    )}
+                    <span className={`${css.grow} ${css.trunc}`}>{item.title}</span>
+                    {item.subtitle !== undefined && <span className={`${css.caption} ${css.c3}`}>{item.subtitle}</span>}
+                  </button>
+                ))}
+              </MenuSurface>
+            )}
             <div className={`${css.row} ${css.gap2}`}>
               <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{text.length}/1000</span>
               <span className={css.grow} />

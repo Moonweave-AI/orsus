@@ -13,6 +13,16 @@ export interface Duty {
   readonly on: boolean
 }
 
+/** Execution environment section projected from an agent's charter. */
+export interface AgentEnvironment {
+  readonly mode: 'own' | 'project' | 'host' | 'ephemeral'
+  readonly profile?: 'gui' | 'core'
+  readonly request?: {
+    readonly provider?: string
+    readonly image?: string
+  }
+}
+
 /** A Space member or an agent. */
 export interface PersonEntity extends EntityBase {
   readonly kind: 'human' | 'agent'
@@ -24,8 +34,11 @@ export interface PersonEntity extends EntityBase {
   /** Optional persisted bot silhouette & color specification (`"<shape>:<color>"`). */
   readonly avatar?: string
   readonly roleId?: string
+  readonly reportsTo?: string
   readonly model?: string
   readonly prompt?: string
+  readonly skills?: readonly string[]
+  readonly environment?: AgentEnvironment
   readonly by?: string
   readonly createdBy?: string
   readonly state?: 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'

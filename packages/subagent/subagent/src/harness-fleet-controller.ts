@@ -12,6 +12,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typ
 import type {
   CustomHarnessSpec,
   HarnessAcceptWinnerResult,
+  HarnessApprovalDecision,
   HarnessCancelResult,
   HarnessDescriptor,
   HarnessDiffSummary,
@@ -19,10 +20,14 @@ import type {
   HarnessFanOutGroup,
   HarnessFanOutRequest,
   HarnessFleetSnapshot,
+  HarnessFleetStreamEvent,
   HarnessPauseResult,
+  HarnessPendingApproval,
   HarnessProbeRequest,
   HarnessRemoveResult,
+  HarnessResolveApprovalResult,
   HarnessRunRecord,
+  HarnessRunWorktreeActionResult,
   HarnessSteerResult,
 } from './harness-types.ts'
 import type { HarnessRegistry } from './harness-registry.ts'
@@ -51,6 +56,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'harnessFleet/cancel-failed': Record<string, never>
     'harnessFleet/diff-failed': Record<string, never>
     'harnessFleet/accept-winner-failed': Record<string, never>
+    'harnessFleet/worktree-failed': Record<string, never>
+    'harnessFleet/approval-failed': Record<string, never>
   }
 }
 
@@ -66,20 +73,22 @@ type HarnessFleetErrorCode =
   | 'harnessFleet/cancel-failed'
   | 'harnessFleet/diff-failed'
   | 'harnessFleet/accept-winner-failed'
+  | 'harnessFleet/worktree-failed'
+  | 'harnessFleet/approval-failed'
 
-function classifyRemoteError(error: unknown, fallbackCode: HarnessFleetErrorCode): RemoteError {
-  if (error instanceof RemoteError) return error
+function rethrowAsRemoteError(error: unknown, fallbackCode: HarnessFleetErrorCode): never {
+  if (error instanceof RemoteError) throw error
   const message = error instanceof Error ? error.message : String(error)
   if (/unknown\s+(harness|run|fan-out)/iu.test(message)) {
-    return new RemoteError('harnessFleet/not-found', message, {}, { cause: error })
+    throw new RemoteError('harnessFleet/not-found', message, {}, { cause: error })
   }
   if (
     /must\s+(not\s+be\s+empty|match|be\s+a\s+positive)|cannot\s+(register|be\s+unregistered)|requires\s+at\s+least/iu
       .test(message)
   ) {
-    return new RemoteError('harnessFleet/bad-request', message, {}, { cause: error })
+    throw new RemoteError('harnessFleet/bad-request', message, {}, { cause: error })
   }
-  return new RemoteError(fallbackCode, message, {}, { cause: error })
+  throw new RemoteError(fallbackCode, message, {}, { cause: error })
 }
 
 /**
@@ -129,7 +138,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return await registry.probeAll(signal)
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/probe-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/probe-failed')
     }
   }
 
@@ -149,7 +158,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return await this.requireRegistry().registerCustomHarness(spec, signal)
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/register-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/register-failed')
     }
   }
 
@@ -170,7 +179,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return { removed }
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/remove-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/remove-failed')
     }
   }
 
@@ -202,7 +211,7 @@ export class HarnessFleetController extends TypertRemoteService {
     try {
       return Promise.resolve(this.requireScheduler().dispatch(request))
     } catch (error: unknown) {
-      throw classifyRemoteError(error, 'harnessFleet/dispatch-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/dispatch-failed')
     }
   }
 
@@ -222,7 +231,7 @@ export class HarnessFleetController extends TypertRemoteService {
     try {
       return Promise.resolve(this.requireScheduler().fanOut(request))
     } catch (error: unknown) {
-      throw classifyRemoteError(error, 'harnessFleet/fanout-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/fanout-failed')
     }
   }
 
@@ -245,7 +254,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return { accepted }
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/steer-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/steer-failed')
     }
   }
 
@@ -266,7 +275,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return { paused }
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/pause-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/pause-failed')
     }
   }
 
@@ -287,7 +296,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return { paused: !resumed }
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/resume-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/resume-failed')
     }
   }
 
@@ -308,7 +317,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return { cancelled }
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/cancel-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/cancel-failed')
     }
   }
 
@@ -328,7 +337,7 @@ export class HarnessFleetController extends TypertRemoteService {
       return await this.requireScheduler().getRunDiff(runId, signal)
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/diff-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/diff-failed')
     }
   }
 
@@ -351,7 +360,145 @@ export class HarnessFleetController extends TypertRemoteService {
       return await this.requireScheduler().acceptWinner(fanOutId, runId, signal)
     } catch (error: unknown) {
       signal.throwIfAborted()
-      throw classifyRemoteError(error, 'harnessFleet/accept-winner-failed')
+      rethrowAsRemoteError(error, 'harnessFleet/accept-winner-failed')
+    }
+  }
+
+  /**
+   * Accept and merge the isolated Git worktree branch of a single run back into
+   * the source checkout, then clean up the worktree.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Worktree merge and cleanup summary.
+   */
+  @Remote
+  async acceptRunWorktree(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessRunWorktreeActionResult> {
+    signal.throwIfAborted()
+    try {
+      return await this.requireScheduler().acceptRunWorktree(runId, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      rethrowAsRemoteError(error, 'harnessFleet/worktree-failed')
+    }
+  }
+
+  /**
+   * Discard the isolated Git worktree checkout and branch of a single run without merging.
+   * @param runId - Target run identifier.
+   * @param signal - Request cancellation signal.
+   * @returns Worktree disposal receipt.
+   */
+  @Remote
+  async discardRunWorktree(
+    runId: string,
+    signal: AbortSignal,
+  ): Promise<HarnessRunWorktreeActionResult> {
+    signal.throwIfAborted()
+    try {
+      return await this.requireScheduler().discardRunWorktree(runId, signal)
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      rethrowAsRemoteError(error, 'harnessFleet/worktree-failed')
+    }
+  }
+
+  /**
+   * List all pending interactive Fleet approval prompts raised by UI-dispatched runs.
+   * @param signal - Request cancellation signal.
+   * @returns Pending approval prompts ordered oldest-first.
+   */
+  @Remote
+  listPendingApprovals(signal: AbortSignal): Promise<readonly HarnessPendingApproval[]> {
+    signal.throwIfAborted()
+    return Promise.resolve(this.requireScheduler().listPendingApprovals())
+  }
+
+  /**
+   * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+   * @param approvalId - Pending approval identifier.
+   * @param decision - Operator verdict (`allow` or `deny`).
+   * @param signal - Request cancellation signal.
+   * @returns Whether the pending approval was found and resolved.
+   */
+  @Remote
+  resolveFleetApproval(
+    approvalId: string,
+    decision: HarnessApprovalDecision,
+    signal: AbortSignal,
+  ): Promise<HarnessResolveApprovalResult> {
+    signal.throwIfAborted()
+    try {
+      const resolved = this.requireScheduler().resolveFleetApproval(approvalId, decision)
+      return Promise.resolve({ resolved })
+    } catch (error: unknown) {
+      rethrowAsRemoteError(error, 'harnessFleet/approval-failed')
+    }
+  }
+
+  /**
+   * Stream live Fleet Console snapshots, normalized run events (output chunks, tool calls,
+   * telemetry, diff captures, status changes), and pending interactive approvals until aborted.
+   * @param signal - Stream cancellation signal.
+   * @returns Async stream of {@link HarnessFleetStreamEvent} frames.
+   */
+  @Remote({ mode: 'stream' })
+  watchFleet(signal: AbortSignal): AsyncIterable<HarnessFleetStreamEvent> {
+    return this.streamFleet(signal)
+  }
+
+  private async *streamFleet(signal: AbortSignal): AsyncGenerator<HarnessFleetStreamEvent> {
+    signal.throwIfAborted()
+    const scheduler = this.requireScheduler()
+    const queue: HarnessFleetStreamEvent[] = []
+    let wake: (() => void) | undefined
+
+    const push = (frame: HarnessFleetStreamEvent): void => {
+      queue.push(frame)
+      if (wake !== undefined) {
+        const resolve = wake
+        wake = undefined
+        resolve()
+      }
+    }
+
+    const stopEvents = scheduler.onEvent((event) => {
+      push({ kind: 'run-event', event })
+      if (event.kind === 'status' || event.kind === 'diff' || event.kind === 'telemetry') {
+        push({ kind: 'snapshot', snapshot: scheduler.getSnapshot() })
+      }
+    })
+    const stopApprovals = scheduler.onApprovalsChanged((pendingApprovals) => {
+      push({ kind: 'approvals', pendingApprovals })
+    })
+    const onAbort = (): void => {
+      if (wake !== undefined) {
+        const resolve = wake
+        wake = undefined
+        resolve()
+      }
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+
+    try {
+      const isAborted = (): boolean => signal.aborted
+      yield { kind: 'snapshot', snapshot: scheduler.getSnapshot() }
+      while (!isAborted()) {
+        while (queue.length > 0 && !isAborted()) {
+          const next = queue.shift()
+          if (next !== undefined) yield next
+        }
+        if (isAborted()) break
+        await new Promise<void>((resolve) => {
+          wake = resolve
+        })
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      stopEvents()
+      stopApprovals()
     }
   }
 

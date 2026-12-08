@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  CAPABILITY_OVERLAY_LAYER, capabilityEntryId, CapabilityError, createPluginInstaller, type InstallRequest,
+  CAPABILITY_OVERLAY_LAYER, Config, capabilityEntryId, CapabilityError, createCapabilityCatalogPlugin,
+  createMcpInstaller, createPluginInstaller, createSkillInstaller, type CapabilityEntry, type InstallRequest,
   type PluginManagerPort, type PresetPort,
 } from '../src/index.ts'
 import { COMMIT, ENTRY, fakeAgent } from './install-support.ts'
@@ -310,6 +316,143 @@ describe('plugin installer install', () => {
         during: () => { controller.abort(new Error('closed')); return Promise.resolve() },
       })
       await expect(installer.install(requestOf(), controller.signal)).rejects.toThrow('closed')
+    })
+  })
+
+  describe('canonical isomorphism across all 4 capability kinds (plugin, pack, mcp-server, skill)', () => {
+    it('registers default installers for plugin, pack, mcp-server, and skill on ctx.capabilityInstalls', async () => {
+      const ctx = new Context()
+      const clock = createFakeClock(new Date('2026-12-08T00:00:00Z'))
+      const { agent } = fakeAgent(ctx)
+      await ctx.plugin(createCapabilityCatalogPlugin({
+        clock,
+        transport: () => Promise.reject(new Error('unused')),
+      }), Config({}))
+      const mcpEntry: CapabilityEntry = {
+        ...ENTRY,
+        id: capabilityEntryId('mcp-server', '@acme/mcp-linear', '1.0.0'),
+        kind: 'mcp-server',
+        name: '@acme/mcp-linear',
+        version: '1.0.0',
+        digest: undefined,
+        installTarget: { spec: 'https://mcp.linear.app/mcp' },
+      }
+      const skillEntry: CapabilityEntry = {
+        ...ENTRY,
+        id: capabilityEntryId('skill', 'release-checklist', '1.0.0'),
+        kind: 'skill',
+        name: 'release-checklist',
+        description: 'Check releases carefully',
+        digest: undefined,
+      }
+      ctx.capabilities.registerSource({
+        name: 'canonical-test',
+        read: () => Promise.resolve({ entries: [mcpEntry, skillEntry], rejected: [] }),
+      })
+      await ctx.capabilities.refresh()
+      expect(ctx.capabilityInstalls.plan({ entry: mcpEntry.id, scope: 'agent', agent, reason: 'need linear' }).changes.length).toBeGreaterThan(0)
+      expect(ctx.capabilityInstalls.plan({ entry: skillEntry.id, scope: 'agent', agent, reason: 'need checklist' }).changes.length).toBeGreaterThan(0)
+      await ctx.fiber.dispose()
+    })
+
+    it('installs mcp-server canonically via workspaceDomain delegation and falls back to configEditor + Resident grants', async () => {
+      const act = vi.fn(async () => ({ ok: true }))
+      const delegated = createMcpInstaller({
+        workspaceDomain: () => ({ act }),
+        configEditor: () => undefined,
+        skills: () => undefined,
+        emitSkillReload: vi.fn(),
+        defaultSpaceId: () => 'space-1',
+        defaultApproverId: () => 'owner-1',
+      })
+      const mcpEntry: CapabilityEntry = {
+        ...ENTRY,
+        id: capabilityEntryId('mcp-server', '@acme/mcp-linear', '1.0.0'),
+        kind: 'mcp-server',
+        name: '@acme/mcp-linear',
+        version: '1.0.0',
+        digest: undefined,
+        installTarget: { spec: 'https://mcp.linear.app/mcp' },
+      }
+      const res = await delegated.install(requestOf('agent', mcpEntry), new AbortController().signal)
+      expect(res).toEqual({ packageName: '@acme/mcp-linear', version: '1.0.0' })
+      expect(act).toHaveBeenCalledWith(
+        'installExtensionFromSource',
+        { source: 'https://mcp.linear.app/mcp', name: 'linear', grantAgents: true },
+        { kind: 'human', id: 'owner-1', spaceId: 'space-1' },
+        { force: true },
+      )
+
+      const added: Array<{ id: string; name: string; config?: Record<string, unknown> }> = []
+      const grantMcpServer = vi.fn(async () => undefined)
+      const standalone = createMcpInstaller({
+        workspaceDomain: () => undefined,
+        configEditor: () => ({
+          entries: () => [],
+          addEntry: async (row) => { added.push(row) },
+          removeEntry: async () => undefined,
+        }),
+        skills: () => undefined,
+        emitSkillReload: vi.fn(),
+        defaultSpaceId: () => 'space-1',
+        defaultApproverId: () => 'owner-1',
+        residentGrants: () => ({
+          grantPlugins: async () => undefined,
+          grantMcpServer,
+          grantSkill: async () => undefined,
+        }),
+      })
+      await standalone.install(requestOf('agent', mcpEntry), new AbortController().signal)
+      expect(added).toEqual([{
+        id: 'mcp-linear',
+        name: '@moonweaveai/orsus-mcp-client',
+        config: { transport: 'streamable-http', serverName: 'linear', url: 'https://mcp.linear.app/mcp', failOnStartupError: false },
+      }])
+      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1')
+    })
+
+    it('installs skill canonically into $ORSUS_HOME/skills/<slug>/SKILL.md, reloads ctx.skills, and grants Residents', async () => {
+      const tempHome = await mkdtemp(join(tmpdir(), 'cap-skill-install-'))
+      try {
+        const reloaded: Array<string | undefined> = []
+        const grantSkill = vi.fn(async () => undefined)
+        const installer = createSkillInstaller({
+          workspaceDomain: () => undefined,
+          configEditor: () => undefined,
+          skills: () => ({
+            get: async () => ({ content: '# Checklist\nRun tests.', description: 'Release checklist' }),
+          }),
+          emitSkillReload: (p) => { reloaded.push(p) },
+          defaultSpaceId: () => 'space-1',
+          defaultApproverId: () => 'owner-1',
+          residentGrants: () => ({
+            grantPlugins: async () => undefined,
+            grantMcpServer: async () => undefined,
+            grantSkill,
+          }),
+          orsusHome: () => tempHome,
+        })
+        const skillEntry: CapabilityEntry = {
+          ...ENTRY,
+          id: capabilityEntryId('skill', 'release-checklist', '1.0.0'),
+          kind: 'skill',
+          name: 'release-checklist',
+          version: '1.0.0',
+          description: 'Release checklist',
+          digest: undefined,
+        }
+        const installed = await installer.install(requestOf('agent', skillEntry), new AbortController().signal)
+        expect(installed).toEqual({ packageName: 'release-checklist', version: '1.0.0' })
+        const diskPath = join(tempHome, 'skills', 'release-checklist', 'SKILL.md')
+        const diskContent = await readFile(diskPath, 'utf8')
+        expect(diskContent).toContain('name: release-checklist')
+        expect(diskContent).toContain('enabled: true')
+        expect(diskContent).toContain('# Checklist\nRun tests.')
+        expect(reloaded).toContain(diskPath)
+        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1')
+      } finally {
+        await rm(tempHome, { recursive: true, force: true })
+      }
     })
   })
 })

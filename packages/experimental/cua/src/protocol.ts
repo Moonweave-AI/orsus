@@ -13,6 +13,11 @@ const pointer = { mouseButton: z.enum(['left', 'right', 'middle']).optional(),
   modifiers: z.array(z.enum(['command', 'control', 'option', 'shift', 'fn'])).optional() }
 const window = { ...app, windowId: id }
 const snapshot = { ...app, snapshotId: z.string().min(1), elementIndex: z.number().int().nonnegative() }
+const shortTarget = {
+  ...app,
+  snapshotId: z.string().min(1).optional(),
+  targetId: z.string().min(1).describe('Stable short ID from a compressed accessibility tree, such as "btn_a1b2".'),
+}
 const coordinate = { ...window, snapshotId: z.string().min(1).optional(), x: point, y: point }
 const absoluteCoordinate = { ...coordinate, relative: z.literal(false).optional().describe('Omitted or false uses pixels in the latest screenshot returned by this tool.') }
 const relativeCoordinate = { ...coordinate, relative: z.literal(true).describe('Use integer thousandths of the window width and height, from 0 to 1000.'), x: relativePoint, y: relativePoint }
@@ -39,19 +44,34 @@ export const Request = z.discriminatedUnion('method', [
   operation('getState', { ...app, windowId: id.optional(),
     includeMenus: z.boolean().optional().describe('Expand menu contents; omitted or false shows menu-bar entries only.'),
     details: z.boolean().optional().describe('Include identifiers, global-point bounds and complete action names.'),
+    compressed: z.boolean().optional().describe('Return the token-compressed short-ID accessibility tree as `tree`.'),
   }),
   z.object({ method: z.literal('hover'), params: z.union([
-    z.object(snapshot).strict(), z.object(absoluteCoordinate).strict(), z.object(relativeCoordinate).strict(),
+    z.object(snapshot).strict(),
+    z.object(shortTarget).strict(),
+    z.object(absoluteCoordinate).strict(),
+    z.object(relativeCoordinate).strict(),
   ]) }).strict(),
   z.object({ method: z.literal('click'), params: z.union([
     z.object({ ...snapshot, ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
+    z.object({ ...shortTarget, ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
     z.object({ ...absoluteCoordinate, ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
     z.object({ ...relativeCoordinate, ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
   ]) }).strict(),
-  operation('setValue', { ...snapshot, value: z.string() }),
-  operation('selectText', { ...snapshot, text: z.string().min(1), prefix: z.string().optional(), suffix: z.string().optional(),
-    selectionType: z.enum(['text', 'cursor_before', 'cursor_after']).optional() }),
-  operation('performSecondaryAction', { ...snapshot, action: z.string().min(1) }),
+  z.object({ method: z.literal('setValue'), params: z.union([
+    z.object({ ...snapshot, value: z.string() }).strict(),
+    z.object({ ...shortTarget, value: z.string() }).strict(),
+  ]) }).strict(),
+  z.object({ method: z.literal('selectText'), params: z.union([
+    z.object({ ...snapshot, text: z.string().min(1), prefix: z.string().optional(), suffix: z.string().optional(),
+      selectionType: z.enum(['text', 'cursor_before', 'cursor_after']).optional() }).strict(),
+    z.object({ ...shortTarget, text: z.string().min(1), prefix: z.string().optional(), suffix: z.string().optional(),
+      selectionType: z.enum(['text', 'cursor_before', 'cursor_after']).optional() }).strict(),
+  ]) }).strict(),
+  z.object({ method: z.literal('performSecondaryAction'), params: z.union([
+    z.object({ ...snapshot, action: z.string().min(1) }).strict(),
+    z.object({ ...shortTarget, action: z.string().min(1) }).strict(),
+  ]) }).strict(),
   operation('typeText', { ...app, text: z.string() }),
   operation('paste', { ...app, text: z.string(), format: z.enum(['text', 'html']).optional() }),
   operation('pressKey', { ...app, key: z.string().min(1), modifiers: z.array(z.enum(['command', 'control', 'option', 'shift', 'fn'])).optional() }),
@@ -103,6 +123,8 @@ export const StateResult = z.object({
   focusedWindowId: id.nullable().optional(),
   snapshotId: z.string().min(1).transform(value => value as CuaSnapshotId),
   tree: z.string(), windows: WindowsResult, truncated: z.boolean(),
+  compressedTree: z.string().optional(),
+  stateHash: z.string().min(1).optional(),
 })
 /** Original native PNG and window-point geometry before Host image preparation. */
 export const NativeScreenshotResult = z.object({

@@ -506,6 +506,7 @@ function makeHarness(
     actions: chat.actions,
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming)),
     useMessageNavigation: bindSnapshotSelector(messageNavigation),
+    useDeepLinkAnchor: selector => selector(null),
     acknowledgeNavigation: (destination) => {
       if (messageNavigation.getSnapshot() === destination) messageNavigation.set(null)
     },

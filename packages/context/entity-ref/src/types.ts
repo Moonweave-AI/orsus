@@ -140,8 +140,20 @@ export function formatEntityUri(ref: Pick<EntityRef, 'kind' | 'id' | 'spaceId' |
   return uri
 }
 
+const ENTITY_KIND_ALIASES: Readonly<Record<string, string>> = {
+  page: 'doc',
+  document: 'doc',
+  objective: 'goal',
+  member: 'person',
+}
+
+function normalizeEntityKind(rawKind: string): string {
+  const lower = rawKind.toLowerCase()
+  return ENTITY_KIND_ALIASES[lower] ?? lower
+}
+
 /**
- * Parse a `orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]` (or legacy `orsus://`) URI.
+ * Parse an `orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]` (or legacy `cantilune://` / `dsh://` or two-segment `workspace/<kind>/<id>`) URI.
  * @param raw - candidate URI string.
  * @returns parsed components, or undefined when malformed.
  */
@@ -185,8 +197,15 @@ export function parseEntityUri(raw: string): ParsedEntityUri | undefined {
 
   const slashIdx = main.indexOf('/')
   if (slashIdx <= 0) return undefined
-  const kind = main.slice(0, slashIdx).toLowerCase()
-  const rawId = main.slice(slashIdx + 1)
+  let kindSegment = main.slice(0, slashIdx).toLowerCase()
+  let rawId = main.slice(slashIdx + 1)
+  if (kindSegment === 'workspace') {
+    const nestedSlash = rawId.indexOf('/')
+    if (nestedSlash <= 0) return undefined
+    kindSegment = rawId.slice(0, nestedSlash).toLowerCase()
+    rawId = rawId.slice(nestedSlash + 1)
+  }
+  const kind = normalizeEntityKind(kindSegment)
   if (!KIND_RE.test(kind) || rawId === '') return undefined
   const id = safeDecode(rawId)
   if (id === undefined || id.trim() === '') return undefined
@@ -582,4 +601,93 @@ export function replaceEntityRefs(
   }
   if (cursor < text.length) parts.push(text.slice(cursor))
   return parts.join('')
+}
+
+/**
+ * Truncate prose containing `orsus://` (and legacy `cantilune://` / `dsh://`) references by visible
+ * character budget without ever slicing inside a Markdown link, wikilink, or entity URI token.
+ * @param text - source Markdown or plain prose.
+ * @param maxVisibleChars - maximum visible character length before appending an ellipsis.
+ * @param options - scanner options passed to {@link scanEntityRefs}.
+ * @returns entity-safe truncated string preserving intact reference syntax.
+ */
+export function truncateEntitySafeText(
+  text: string,
+  maxVisibleChars: number,
+  options: ScanEntityRefsOptions = {},
+): string {
+  const normalized = text.replace(/\s+/gu, ' ').trim()
+  if (normalized === '' || maxVisibleChars <= 0) return ''
+  const matches = scanEntityRefs(normalized, options)
+  if (matches.length === 0) {
+    return normalized.length <= maxVisibleChars ? normalized : `${normalized.slice(0, Math.max(1, maxVisibleChars - 1)).trimEnd()}…`
+  }
+
+  const parts: string[] = []
+  let cursor = 0
+  let visibleCount = 0
+  let truncated = false
+
+  const appendPlain = (segment: string): boolean => {
+    if (segment === '') return false
+    const remaining = maxVisibleChars - visibleCount
+    if (remaining <= 0) {
+      truncated = true
+      return true
+    }
+    if (segment.length <= remaining) {
+      parts.push(segment)
+      visibleCount += segment.length
+      return false
+    }
+    const sliceLen = Math.max(0, remaining - 1)
+    if (sliceLen > 0) parts.push(segment.slice(0, sliceLen).trimEnd())
+    visibleCount = maxVisibleChars
+    truncated = true
+    return true
+  }
+
+  for (const match of matches) {
+    if (match.start > cursor) {
+      if (appendPlain(normalized.slice(cursor, match.start))) break
+    }
+    const visibleLabel = match.ref.label?.trim() || match.ref.id
+    const visibleLen = Math.max(1, visibleLabel.length)
+    if (visibleCount > 0 && visibleCount + visibleLen > maxVisibleChars) {
+      truncated = true
+      break
+    }
+    parts.push(match.raw)
+    visibleCount += visibleLen
+    cursor = match.end
+    if (visibleCount >= maxVisibleChars) {
+      if (cursor < normalized.length) truncated = true
+      break
+    }
+  }
+
+  if (!truncated && cursor < normalized.length) {
+    appendPlain(normalized.slice(cursor))
+  }
+
+  const out = parts.join('').trimEnd()
+  return truncated ? `${out}…` : out
+}
+
+/**
+ * Strip `orsus://` (and legacy `cantilune://` / `dsh://`) reference markup to plain human-readable labels
+ * for single-line sidebar previews and accessibility labels.
+ * @param text - source Markdown or prose containing entity references.
+ * @param options - scanner options passed to {@link scanEntityRefs}.
+ * @returns readable plain text with entity markup replaced by labels.
+ */
+export function stripEntityRefLinksToText(
+  text: string,
+  options: ScanEntityRefsOptions = {},
+): string {
+  return replaceEntityRefs(
+    text,
+    match => match.ref.label?.trim() || match.ref.id,
+    options,
+  )
 }

@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +37,7 @@ import {
   isPathInsideDirectory,
   legacyCantiluneHome,
   legacyDshHome,
+  mergeLegacyHomeIntoOrsusHome,
   resolveAgentsHome,
   resolveOrsusHome,
   resolveDshHome,
@@ -217,9 +219,9 @@ describe('orsus / dsh path helpers', () => {
     expect(isPathInsideDirectory('/opt/orsus/resources/dsh/data', '/opt/orsus/resources/dsh')).toBe(true)
     expect(isPathInsideDirectory('/opt/orsus/resources/dsh', '/opt/orsus/resources/dsh')).toBe(true)
     expect(isPathInsideDirectory('/Users/alice/.orsus', '/opt/orsus/resources/dsh')).toBe(false)
-    expect(() => assertUserDataDecoupledFromRuntime('/opt/orsus/resources/dsh/user-data', '/opt/orsus/resources/dsh'))
+    expect(() =>{  assertUserDataDecoupledFromRuntime('/opt/orsus/resources/dsh/user-data', '/opt/orsus/resources/dsh') })
       .toThrow(/must stay outside immutable runtime/u)
-    expect(() => assertUserDataDecoupledFromRuntime('/Users/alice/.orsus', '/opt/orsus/resources/dsh')).not.toThrow()
+    expect(() =>{  assertUserDataDecoupledFromRuntime('/Users/alice/.orsus', '/opt/orsus/resources/dsh') }).not.toThrow()
   })
 
   it('owns the shared default agents home directory name', () => {
@@ -291,6 +293,108 @@ describe('orsus / dsh path helpers', () => {
       await expect(canonicalizeWatchPath(join(file, 'child'))).rejects.toMatchObject({ code: 'ENOTDIR' })
     } finally {
       await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('merges missing legacy home data into a partial-stub ~/.orsus idempotently without overwriting or deleting legacy files', async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'orsus-legacy-merge-'))
+    try {
+      const orsusDir = join(tempRoot, '.orsus')
+      const legacyDir = join(tempRoot, '.dsh')
+
+      // Partial-stub ~/.orsus with spaces/workspaces and one existing settings.json.
+      await mkdir(join(orsusDir, 'spaces'), { recursive: true })
+      await mkdir(join(orsusDir, 'workspaces'), { recursive: true })
+      await writeFile(join(orsusDir, 'spaces', 'local.json'), '{"stub":true}\n')
+      await writeFile(join(orsusDir, 'settings.json'), '{"theme":"orsus-current"}\n')
+
+      // Populated legacy ~/.dsh with credentials, storages, memory, sessions, profiles, skills, and cache.
+      await mkdir(join(legacyDir, 'storages'), { recursive: true })
+      await mkdir(join(legacyDir, 'memory'), { recursive: true })
+      await mkdir(join(legacyDir, 'sessions', 'abc'), { recursive: true })
+      await mkdir(join(legacyDir, 'profiles', 'desktop'), { recursive: true })
+      await mkdir(join(legacyDir, 'skills', 'writer'), { recursive: true })
+      await mkdir(join(legacyDir, 'cache'), { recursive: true })
+      await writeFile(join(legacyDir, '.credentials.yaml'), 'openai: sk-legacy\n')
+      await writeFile(join(legacyDir, 'settings.json'), '{"theme":"legacy-old"}\n')
+      await writeFile(join(legacyDir, 'cordis.patch.yml'), '- id: custom\n')
+      await writeFile(join(legacyDir, 'storages', 'orsus.sqlite'), 'legacy-sqlite')
+      await writeFile(join(legacyDir, 'storages', 'orsus.sqlite-wal'), 'legacy-wal')
+      await writeFile(join(legacyDir, 'memory', 'memory.sqlite'), 'legacy-memory')
+      await writeFile(join(legacyDir, 'sessions', 'abc', 'manifest.json'), '{"id":"abc"}\n')
+      await writeFile(join(legacyDir, 'profiles', 'desktop', 'cordis.patch.yml'), '- id: desk\n')
+      await writeFile(join(legacyDir, 'profiles', 'desktop', 'lock'), '999')
+      await writeFile(join(legacyDir, 'skills', 'writer', 'SKILL.md'), '# Writer\n')
+      await writeFile(join(legacyDir, 'cache', 'discard.bin'), 'ephemeral-cache')
+
+      const first = await mergeLegacyHomeIntoOrsusHome(orsusDir, legacyDir)
+      expect(first.merged).toBe(true)
+      expect(first.copiedFiles).toEqual(expect.arrayContaining([
+        '.credentials.yaml',
+        'cordis.patch.yml',
+        'storages/orsus.sqlite',
+        'storages/orsus.sqlite-wal',
+        'memory/memory.sqlite',
+        'sessions/abc/manifest.json',
+        'profiles/desktop/cordis.patch.yml',
+        'skills/writer/SKILL.md',
+      ]))
+      expect(first.copiedFiles).not.toContain('settings.json')
+      expect(first.copiedFiles).not.toContain('profiles/desktop/lock')
+      expect(first.copiedFiles).not.toContain('cache/discard.bin')
+      expect(first.skippedFiles).toContain('settings.json')
+
+      // Existing ~/.orsus files are untouched and legacy files remain intact.
+      expect(await readFile(join(orsusDir, 'settings.json'), 'utf8')).toBe('{"theme":"orsus-current"}\n')
+      expect(await readFile(join(orsusDir, '.credentials.yaml'), 'utf8')).toBe('openai: sk-legacy\n')
+      expect(await readFile(join(orsusDir, 'storages', 'orsus.sqlite'), 'utf8')).toBe('legacy-sqlite')
+      expect(await readFile(join(orsusDir, 'skills', 'writer', 'SKILL.md'), 'utf8')).toBe('# Writer\n')
+      expect(existsSync(join(orsusDir, 'cache', 'discard.bin'))).toBe(false)
+      expect(existsSync(join(orsusDir, 'profiles', 'desktop', 'lock'))).toBe(false)
+      expect(await readFile(join(legacyDir, '.credentials.yaml'), 'utf8')).toBe('openai: sk-legacy\n')
+
+      // Idempotent second run copies nothing.
+      const second = await mergeLegacyHomeIntoOrsusHome(orsusDir, legacyDir)
+      expect(second.merged).toBe(false)
+      expect(second.copiedFiles).toEqual([])
+      expect(second.skippedFiles.length).toBeGreaterThanOrEqual(first.copiedFiles.length)
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('skips legacy SQLite WAL/SHM sidecars when the target SQLite file already exists and handles no-op roots', async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'orsus-legacy-wal-'))
+    try {
+      const orsusDir = join(tempRoot, '.orsus')
+      const legacyDir = join(tempRoot, '.cantilune')
+      await mkdir(join(orsusDir, 'storages'), { recursive: true })
+      await mkdir(join(legacyDir, 'storages'), { recursive: true })
+      await writeFile(join(orsusDir, 'storages', 'orsus.sqlite'), 'fresh-orsus-db')
+      await writeFile(join(legacyDir, 'storages', 'orsus.sqlite'), 'old-cantilune-db')
+      await writeFile(join(legacyDir, 'storages', 'orsus.sqlite-wal'), 'old-cantilune-wal')
+      await writeFile(join(legacyDir, 'storages', 'orsus.sqlite-shm'), 'old-cantilune-shm')
+
+      const result = await mergeLegacyHomeIntoOrsusHome(orsusDir, legacyDir)
+      expect(result.merged).toBe(false)
+      expect(result.copiedFiles).toEqual([])
+      expect(result.skippedFiles).toEqual([
+        'storages/orsus.sqlite',
+        'storages/orsus.sqlite-shm',
+        'storages/orsus.sqlite-wal',
+      ])
+      expect(existsSync(join(orsusDir, 'storages', 'orsus.sqlite-wal'))).toBe(false)
+      expect(existsSync(join(orsusDir, 'storages', 'orsus.sqlite-shm'))).toBe(false)
+
+      // Same path and missing source are clean no-ops.
+      expect(await mergeLegacyHomeIntoOrsusHome(orsusDir, orsusDir)).toEqual({
+        merged: false, copiedFiles: [], skippedFiles: [],
+      })
+      expect(await mergeLegacyHomeIntoOrsusHome(orsusDir, join(tempRoot, 'missing'))).toEqual({
+        merged: false, copiedFiles: [], skippedFiles: [],
+      })
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
     }
   })
 })

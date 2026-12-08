@@ -1,6 +1,6 @@
 /** Topology & Crew Affect-UI views: Agent Crew, Agent Fleet, Agent Graph, Agent Org Chart, and Agent Tree. */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
@@ -19,7 +19,7 @@ interface AgentGovernanceProps {
 
 function ActorAvatar({ agent, size }: { readonly agent: SwarmAgentNode; readonly size: number }) {
   if (agent.actorKind === 'human') {
-    return <lab.Avatar kind="human" name={agent.displayName} size={size} state="online" />
+    return <lab.PersonAvatar id={agent.residentId ?? agent.id} kind="human" name={agent.displayName} size={size} />
   }
   return <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={size} live={agent.status === 'running'} presence={false} />
 }
@@ -170,9 +170,20 @@ function statusDotClass(agent: SwarmAgentNode): string {
  * @param props - unified model, translator, and optional agent opener.
  * @returns Affect-UI top-down crew tree.
  */
-export function AgentCrewView({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
+function AgentCrewViewInner({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
   const lead = model.agents.find(a => a.role === 'lead') ?? model.agents[0]
-  const teammates = lead === undefined ? [] : model.agents.filter(a => a.id !== lead.id)
+  const teammates = useMemo(
+    () => (lead === undefined ? [] : model.agents.filter(a => a.id !== lead.id)),
+    [lead, model.agents],
+  )
+  const crewVirtual = useVirtualWindow({
+    count: teammates.length,
+    itemHeight: 176,
+    overscan: 6,
+    maxViewportHeight: 640,
+    threshold: 40,
+  })
+  const visibleTeammates = teammates.slice(crewVirtual.startIndex, crewVirtual.endIndex)
   const lastHandoffByName = useMemo(() => {
     const map = new Map<string, string>()
     for (const ho of model.handoffs) {
@@ -313,8 +324,9 @@ export function AgentCrewView({ model, t, onOpenAgent, onConfigureAgent, onAdopt
                 strokeWidth="1.25"
               />
             )}
-            {teammates.map((member, idx) => {
-              const cx = ((idx + 0.5) / pipeCount) * 600
+            {teammates.slice(0, 12).map((member, idx) => {
+              const effectiveCount = Math.min(pipeCount, 12)
+              const cx = ((idx + 0.5) / effectiveCount) * 600
               return (
                 <g key={member.id}>
                   <line
@@ -334,8 +346,16 @@ export function AgentCrewView({ model, t, onOpenAgent, onConfigureAgent, onAdopt
             })}
           </svg>
 
-          <div className={css.crewGrid}>
-            {teammates.map(member => renderCrewCard(member))}
+          <div
+            ref={crewVirtual.containerRef}
+            onScroll={crewVirtual.onScroll}
+            style={crewVirtual.containerStyle}
+          >
+            {crewVirtual.topSpacerHeight > 0 && <div style={{ height: crewVirtual.topSpacerHeight }} aria-hidden="true" />}
+            <div className={css.crewGrid}>
+              {visibleTeammates.map(member => renderCrewCard(member))}
+            </div>
+            {crewVirtual.bottomSpacerHeight > 0 && <div style={{ height: crewVirtual.bottomSpacerHeight }} aria-hidden="true" />}
           </div>
         </>
       )}
@@ -344,16 +364,34 @@ export function AgentCrewView({ model, t, onOpenAgent, onConfigureAgent, onAdopt
 }
 
 /**
+ * View 3: Agent Crew — memoized top-down live card tree with virtualized teammate lanes for 60fps scrubbing.
+ * @param props - unified model, translator, and optional agent opener.
+ * @returns Affect-UI top-down crew tree.
+ */
+export const AgentCrewView = memo(AgentCrewViewInner)
+
+/**
  * View 5: Agent Fleet — side-by-side Affect-UI tray cards for each Org Lead/Agent summarizing
  * tasks, tools, tokens, and status; clicking a card opens its step & task tree panel on the right.
  * @param props - unified model, translator, and optional agent opener.
  * @returns Affect-UI split fleet console.
  */
-export function AgentFleetView({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
+function AgentFleetViewInner({ model, t, onOpenAgent, onConfigureAgent, onAdoptAgent, onConfirmHumanGate }: SwarmViewProps) {
   const [selectedId, setSelectedId] = useState<string>(model.agents[0]?.id ?? '')
   const [focusActive, setFocusActive] = useState(false)
-  const visible = focusActive ? model.agents.filter(a => a.status === 'running') : model.agents
+  const visible = useMemo(
+    () => (focusActive ? model.agents.filter(a => a.status === 'running') : model.agents),
+    [focusActive, model.agents],
+  )
   const selected = model.agents.find(a => a.id === selectedId) ?? visible[0] ?? model.agents[0]
+  const cardsVirtual = useVirtualWindow({
+    count: visible.length,
+    itemHeight: 112,
+    overscan: 8,
+    maxViewportHeight: 560,
+    threshold: 40,
+  })
+  const visibleCards = visible.slice(cardsVirtual.startIndex, cardsVirtual.endIndex)
 
   const selectedSpans = useMemo(
     () => selected === undefined
@@ -388,59 +426,67 @@ export function AgentFleetView({ model, t, onOpenAgent, onConfigureAgent, onAdop
       </div>
 
       <div className={css.fleetSplit}>
-        <div className={css.fleetCards}>
-          {visible.length === 0 && (
-            <div className={css.auiTray} style={{ gridColumn: '1 / -1' }}>
-              <div className={css.auiCard}>
-                <div className={css.emptyNotice}>{t('fleet.noActiveAgents')}</div>
-              </div>
-            </div>
-          )}
-          {visible.map((agent) => {
-            const isSelected = selected?.id === agent.id
-            const statusLabel = agent.status === 'inactive' && agent.machineState === 'done'
-              ? t('state.done')
-              : t(memberStatusKey(agent.status))
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                className={css.fleetCardBtn}
-                onClick={() => { setSelectedId(agent.id) }}
-              >
-                <div className={css.auiTray}>
-                  <div className={isSelected ? `${css.auiCard} ${css.crewCardBody} ${css.fleetSelected}` : `${css.auiCard} ${css.crewCardBody}`}>
-                    <div className={css.crewHead}>
-                      <ActorAvatar agent={agent} size={28} />
-                      <div className={css.crewIdentity}>
-                        <div className={css.laneAgentNameRow}>
-                          <span className={`${css.crewName} ${css.trunc}`}>{agent.displayName}</span>
-                          <ActorKindBadge agent={agent} t={t} />
-                        </div>
-                        <span className={`${css.mono} ${css.muted} ${css.trunc}`}>
-                          {agent.model ?? agent.roleTitle ?? (agent.actorKind === 'human' ? t('actor.humanRole') : t('role.teammate'))}
-                        </span>
-                      </div>
-                      <span className={statusDotClass(agent)} />
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {agent.waitingHumanGate !== undefined && (
-                        <span className={css.gateStatusPill} data-human-gate-pill="true">
-                          {t('gate.awaitingHuman')}
-                        </span>
-                      )}
-                      <span className={css.pill}>{t('fleet.subAgents', { count: String(agent.assignedTasks.length) })}</span>
-                      <span className={css.pill}>{t('fleet.toolsCount', { count: String(agent.tools.length) })}</span>
-                    </div>
-                  </div>
-                  <div className={css.auiFoot}>
-                    <span>{statusLabel}</span>
-                    <span className={css.mono}>{t('common.tokCompact', { value: String(agent.tokenIn + agent.tokenOut) })}</span>
-                  </div>
+        <div
+          ref={cardsVirtual.containerRef}
+          onScroll={cardsVirtual.onScroll}
+          style={cardsVirtual.containerStyle}
+        >
+          {cardsVirtual.topSpacerHeight > 0 && <div style={{ height: cardsVirtual.topSpacerHeight }} aria-hidden="true" />}
+          <div className={css.fleetCards}>
+            {visible.length === 0 && (
+              <div className={css.auiTray} style={{ gridColumn: '1 / -1' }}>
+                <div className={css.auiCard}>
+                  <div className={css.emptyNotice}>{t('fleet.noActiveAgents')}</div>
                 </div>
-              </button>
-            )
-          })}
+              </div>
+            )}
+            {visibleCards.map((agent) => {
+              const isSelected = selected?.id === agent.id
+              const statusLabel = agent.status === 'inactive' && agent.machineState === 'done'
+                ? t('state.done')
+                : t(memberStatusKey(agent.status))
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={css.fleetCardBtn}
+                  onClick={() => { setSelectedId(agent.id) }}
+                >
+                  <div className={css.auiTray}>
+                    <div className={isSelected ? `${css.auiCard} ${css.crewCardBody} ${css.fleetSelected}` : `${css.auiCard} ${css.crewCardBody}`}>
+                      <div className={css.crewHead}>
+                        <ActorAvatar agent={agent} size={28} />
+                        <div className={css.crewIdentity}>
+                          <div className={css.laneAgentNameRow}>
+                            <span className={`${css.crewName} ${css.trunc}`}>{agent.displayName}</span>
+                            <ActorKindBadge agent={agent} t={t} />
+                          </div>
+                          <span className={`${css.mono} ${css.muted} ${css.trunc}`}>
+                            {agent.model ?? agent.roleTitle ?? (agent.actorKind === 'human' ? t('actor.humanRole') : t('role.teammate'))}
+                          </span>
+                        </div>
+                        <span className={statusDotClass(agent)} />
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {agent.waitingHumanGate !== undefined && (
+                          <span className={css.gateStatusPill} data-human-gate-pill="true">
+                            {t('gate.awaitingHuman')}
+                          </span>
+                        )}
+                        <span className={css.pill}>{t('fleet.subAgents', { count: String(agent.assignedTasks.length) })}</span>
+                        <span className={css.pill}>{t('fleet.toolsCount', { count: String(agent.tools.length) })}</span>
+                      </div>
+                    </div>
+                    <div className={css.auiFoot}>
+                      <span>{statusLabel}</span>
+                      <span className={css.mono}>{t('common.tokCompact', { value: String(agent.tokenIn + agent.tokenOut) })}</span>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          {cardsVirtual.bottomSpacerHeight > 0 && <div style={{ height: cardsVirtual.bottomSpacerHeight }} aria-hidden="true" />}
         </div>
 
         {selected !== undefined && (
@@ -525,6 +571,13 @@ export function AgentFleetView({ model, t, onOpenAgent, onConfigureAgent, onAdop
     </div>
   )
 }
+
+/**
+ * View 4: Agent Fleet — memoized split fleet console with virtualized cards and span list.
+ * @param props - unified model, translator, and optional agent opener.
+ * @returns Affect-UI split fleet console.
+ */
+export const AgentFleetView = memo(AgentFleetViewInner)
 
 interface MeasuredGraphEdge {
   readonly key: string
@@ -805,7 +858,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
             <div className={css.orbitRow}>
               {model.owners.map(owner => (
                 <div key={owner.id} ref={bindNodeRef(`owner:${owner.id}`)} data-graph-node={`owner:${owner.id}`} className={css.graphPillNode}>
-                  <lab.Avatar kind="human" name={owner.name} size={22} state="online" />
+                  <lab.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={22} />
                   <span>{owner.name}</span>
                   {owner.title !== undefined && <span className={css.muted}>· {owner.title}</span>}
                 </div>
@@ -980,7 +1033,7 @@ export function AgentOrgChartView({ model, t, onOpenAgent, onConfigureAgent, onA
               {model.owners.map(owner => (
                 <div key={owner.id} className={css.auiTray}>
                   <div className={css.auiCard} style={{ padding: '8px 12px', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <lab.Avatar kind="human" name={owner.name} size={28} state="online" />
+                    <lab.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={28} />
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                       <strong style={{ fontSize: 13 }}>{owner.name}</strong>
                       <span className={css.muted}>{owner.teamsOwned.join(' · ') || owner.title || ''}</span>

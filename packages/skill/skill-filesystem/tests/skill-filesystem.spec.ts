@@ -961,4 +961,39 @@ describe('FileSystemSkillProvider', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('skips skills with enabled: false frontmatter, inside .disabled/, or listed in .disabled.json and reacts immediately to reload', async () => {
+    const home = await tempDir('disabled-skills')
+    const dshHome = join(home, '.orsus')
+    const bundled = await tempDir('disabled-bundled')
+    const skillsRoot = join(dshHome, 'skills')
+    await mkdir(join(skillsRoot, 'enabled-skill'), { recursive: true })
+    await writeFile(join(skillsRoot, 'enabled-skill', 'SKILL.md'), '---\nname: enabled-skill\ndescription: Enabled skill\nenabled: true\n---\n\nReady.\n')
+    await mkdir(join(skillsRoot, 'frontmatter-off'), { recursive: true })
+    await writeFile(join(skillsRoot, 'frontmatter-off', 'SKILL.md'), '---\nname: frontmatter-off\ndescription: Disabled in frontmatter\nenabled: false\n---\n\nHidden.\n')
+    await mkdir(join(skillsRoot, '.disabled', 'archived-skill'), { recursive: true })
+    await writeFile(join(skillsRoot, '.disabled', 'archived-skill', 'SKILL.md'), '---\nname: archived-skill\ndescription: Under disabled dir\n---\n\nHidden.\n')
+    await writeSkill(bundled, 'builtin-skill', 'Bundled built-in skill')
+
+    const ctx = await setupLocal(home, { dshHome, bundledSkillDir: bundled, watch: false })
+    try {
+      expect((await ctx.skills.list()).map(item => item.name)).toEqual(['builtin-skill', 'enabled-skill'])
+      expect(await ctx.skills.get('frontmatter-off')).toBeUndefined()
+      expect(await ctx.skills.get('archived-skill')).toBeUndefined()
+
+      // Toggle built-in skill OFF via .disabled.json + reload -> immediately disappears from running sessions.
+      const disabledFile = join(skillsRoot, '.disabled.json')
+      await writeFile(disabledFile, JSON.stringify(['builtin-skill']), 'utf8')
+      ctx.emit('skill-filesystem/reload', disabledFile)
+      expect((await ctx.skills.list()).map(item => item.name)).toEqual(['enabled-skill'])
+      expect(await ctx.skills.get('builtin-skill')).toBeUndefined()
+
+      // Toggle built-in skill back ON via .disabled.json + reload -> immediately reappears.
+      await writeFile(disabledFile, JSON.stringify([]), 'utf8')
+      ctx.emit('skill-filesystem/reload', disabledFile)
+      expect((await ctx.skills.list()).map(item => item.name)).toEqual(['builtin-skill', 'enabled-skill'])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

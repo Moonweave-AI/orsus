@@ -44,9 +44,9 @@ export function scopeKey(scope: MemoryScope): string {
  */
 export function resolveScopeChain(
   resident: ResidentId,
-  scope?: MemoryScope | undefined,
-  scopes?: readonly MemoryScope[] | undefined,
-  layers?: readonly MemoryScopeLayer[] | undefined,
+  scope?: MemoryScope,
+  scopes?: readonly MemoryScope[],
+  layers?: readonly MemoryScopeLayer[],
 ): readonly MemoryScope[] {
   const base: readonly MemoryScope[] = scopes !== undefined && scopes.length > 0
     ? scopes
@@ -126,6 +126,7 @@ export function resolveRecallQuery(query: RecallQuery, now: Date): RecallSpec {
     limit: query.limit,
     minTrust: query.minTrust ?? 'untrusted',
     recordUse: query.recordUse ?? true,
+    ...(query.clientId === undefined ? {} : { clientId: query.clientId }),
   }
 }
 
@@ -147,6 +148,8 @@ export function scoreFact(fact: MemoryFact, relevance: number, untrustedWeight: 
     ...(fact.scope === undefined ? {} : { scope: fact.scope }),
     ...(fact.kind === undefined ? {} : { kind: fact.kind }),
     ...(fact.pinned === undefined ? {} : { pinned: fact.pinned }),
+    ...(fact.paused === undefined ? {} : { paused: fact.paused }),
+    ...(fact.pausedAt === undefined ? {} : { pausedAt: fact.pausedAt }),
     ...(fact.accessCount === undefined ? {} : { accessCount: fact.accessCount }),
     validFrom: fact.validFrom,
     ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt }),
@@ -197,7 +200,7 @@ function compareValidFromThenId(a: MemoryFact, b: MemoryFact): number {
  */
 export function selectRecall(candidates: readonly MemoryItem[], spec: RecallSpec): readonly MemoryItem[] {
   return candidates
-    .filter(item => isCurrentAt(item, spec.asOf) && isTrustAtLeast(item.trust, spec.minTrust))
+    .filter(item => item.paused !== true && isCurrentAt(item, spec.asOf) && isTrustAtLeast(item.trust, spec.minTrust))
     .sort(compareRecallItems)
     .slice(0, spec.limit)
 }

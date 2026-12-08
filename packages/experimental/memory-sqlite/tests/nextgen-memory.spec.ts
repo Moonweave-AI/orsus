@@ -1,6 +1,7 @@
 /** Next-gen memory: 5-layer scopes, local semantic vectors, HippoRAG PPR, turn extraction, and consolidation. */
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { LOCAL_SEMANTIC_MODEL } from '../src/index.ts'
 import { alice, day, inspect, mount, owner, source, tempHome, write } from './support.ts'
@@ -232,5 +233,139 @@ describe('automatic turn-end extraction and sleep-time consolidation', () => {
     const afterResolve = await memory.listFacts({ resident: alice, scope: projectScope, limit: 20 })
     expect(afterResolve.items.map(item => item.id)).toContain(winner)
     expect(afterResolve.items.map(item => item.id)).not.toContain(loser)
+  })
+})
+
+describe('live 5-layer prompt injection, multilingual extraction, PPR paths, and all-scope consolidation', () => {
+  it('injects budgeted 5-layer memories into system-prompt/assemble for Work Sessions', async () => {
+    const { ctx, memory } = await mount()
+    await memory.remember(write('User prefers concise TypeScript answers', {
+      scope: { layer: 'global', id: 'default' },
+      kind: 'preference',
+    }))
+    await memory.remember(write('Space Engineering requires strict ESM imports', {
+      scope: { layer: 'space', id: 'space-eng' },
+    }))
+    await memory.remember(write('Project Engine deploys on PostgreSQL 16', {
+      scope: { layer: 'project', id: 'space-eng' },
+      entity: 'Engine',
+      predicate: 'database',
+    }))
+
+    const fakeSession = {
+      id: SessionId('ses-live-work'),
+      meta: { cwd: '/srv/workspaces/space-eng/repo' },
+      snapshotEvents: () => [
+        {
+          type: 'user/message',
+          seq: 1,
+          data: {
+            source: { kind: 'user', principal: 'user-1' },
+            content: [{ type: 'text', text: 'Check our PostgreSQL 16 database and ESM imports rules' }],
+          },
+        },
+      ],
+    }
+
+    const assembly: {
+      sections: Record<string, never>[]
+      contexts: { name: string; text: string; interpolate?: boolean }[]
+      tools: Record<string, never>[]
+      variables: Record<string, never>
+    } = {
+      sections: [],
+      contexts: [],
+      tools: [],
+      variables: {},
+    }
+    const promptCtx = ctx as {
+      waterfall(
+        event: string,
+        target: typeof assembly,
+        req: { readonly session: typeof fakeSession },
+        fallback: () => Promise<typeof assembly>,
+      ): Promise<typeof assembly>
+    }
+    await promptCtx.waterfall('system-prompt/assemble', assembly, { session: fakeSession }, () => Promise.resolve(assembly))
+
+    const injected = assembly.contexts.find(entry => entry.name === 'memory:layered')
+    expect(injected).toBeDefined()
+    expect(injected?.text).toContain('PostgreSQL 16')
+    expect(injected?.text).toContain('strict ESM imports')
+  })
+
+  it('extracts Chinese & English multi-layer facts, orsus:// links, triples, and procedures into canonical scopes', async () => {
+    const { memory } = await mount()
+    const result = await memory.extractFromTurn({
+      resident: alice,
+      session: SessionId('ses-zh-1'),
+      seq: 7,
+      principalId: 'principal-zh',
+      spaceId: 'space-zh',
+      projectId: 'proj-zh',
+      userText: [
+        '我偏好简洁的中文回复并且使用 pnpm 管理依赖。',
+        '团队约定所有代码提交前必须运行单元测试。',
+        '项目决定使用 SQLite WAL 作为本地知识存储引擎。',
+        '你的职责是负责核心架构评审与发布检查。',
+        '本次任务仅修改记忆模块不改动网络层。',
+        '请关联 orsus://space/space-zh/page/arch 和 orsus://space/space-zh/page/memory 。',
+        'OrderService 依赖 PostgresCluster。',
+        '发布检查流程：1. 运行全量单测 2. 检查类型错误 3. 推送分支并创建 PR',
+      ].join('\n'),
+      assistantText: '好的，已经记录上述团队规范、项目架构决策和发布检查流程。',
+      at: day(5),
+    })
+
+    expect(result.factIds.length).toBeGreaterThanOrEqual(5)
+    expect(result.procedureIds.length).toBeGreaterThanOrEqual(1)
+    expect(result.episodeRecorded).toBe(true)
+
+    const globalFacts = await memory.listFacts({ resident: alice, scope: { layer: 'global', id: 'principal-zh' }, limit: 20 })
+    const spaceFacts = await memory.listFacts({ resident: alice, scope: { layer: 'space', id: 'space-zh' }, limit: 20 })
+    const projectFacts = await memory.listFacts({ resident: alice, scope: { layer: 'project', id: 'proj-zh' }, limit: 20 })
+    expect(globalFacts.items.some(f => f.statement.includes('我偏好'))).toBe(true)
+    expect(spaceFacts.items.some(f => f.statement.includes('团队约定') || f.entities.includes('orsus://space/space-zh/page/arch'))).toBe(true)
+    expect(projectFacts.items.some(f => f.statement.includes('SQLite WAL'))).toBe(true)
+  })
+
+  it('records multi-hop HippoRAG pprPaths and layerTokenUsage in RetrievalTrace and consolidates all stored scope owners', async () => {
+    const { memory } = await mount()
+    const sessionOwner = ResidentId('session:ses-unbound-42')
+    const sessionScope = { layer: 'session' as const, id: 'ses-unbound-42' }
+    await memory.remember(write('Apollo calls Hermes', {
+      resident: sessionOwner,
+      scope: sessionScope,
+      entities: ['Apollo', 'Hermes'],
+      relations: [{ sourceEntity: 'Apollo', relation: 'calls', targetEntity: 'Hermes', weight: 1 }],
+    }))
+    await memory.remember(write('Hermes stores data in TitanDB', {
+      resident: sessionOwner,
+      scope: sessionScope,
+      entities: ['Hermes', 'TitanDB'],
+      relations: [{ sourceEntity: 'Hermes', relation: 'uses', targetEntity: 'TitanDB', weight: 1 }],
+    }))
+
+    // Recall twice so session fact crosses promotion access threshold
+    const traceResult = await memory.recallWithTrace({
+      resident: sessionOwner,
+      scopes: [sessionScope, { layer: 'global', id: 'default' }],
+      text: 'Apollo architecture',
+      limit: 5,
+    })
+    await memory.recallWithTrace({
+      resident: sessionOwner,
+      scopes: [sessionScope, { layer: 'global', id: 'default' }],
+      text: 'Apollo architecture',
+      limit: 5,
+    })
+
+    expect(traceResult.trace.pprPaths?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(traceResult.trace.layerTokenUsage?.session).toBeGreaterThan(0)
+
+    // consolidateAllScopes covers unbound session:* owners even with no ResidentRegistry entries
+    await memory.consolidateAllScopes(day(12))
+    const runs = await memory.listConsolidationRuns(sessionOwner, 5)
+    expect(runs.length).toBeGreaterThanOrEqual(1)
   })
 })

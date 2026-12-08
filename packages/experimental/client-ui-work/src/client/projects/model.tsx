@@ -47,6 +47,7 @@ export interface Task {
   rev?: number
   canceledReason?: string
   sessionId?: Id
+  sessionTurnSeq?: number
   originChannelId?: Id
   originMessageId?: Id
 }
@@ -105,6 +106,7 @@ export interface OpenTaskSessionRequest {
   readonly runId?: Id | undefined
   readonly blockId?: Id | undefined
   readonly sessionId?: Id | undefined
+  readonly turnSeq?: number | undefined
   readonly originChannelId?: Id | undefined
   readonly originMessageId?: Id | undefined
   /** True only for explicit "Start run" actions that may mint a new session when none exists. */
@@ -128,6 +130,10 @@ export interface WorkModel {
   readonly approvals: readonly InboxApproval[]
   readonly docs: readonly DocShare[]
   readonly actor: Id
+  /** All principal IDs marked `self: true` in the Space (including `actor`) to suppress false self-edit notices. */
+  readonly selfActors?: ReadonlySet<Id>
+  /** Task IDs explicitly referenced by loaded Comms messages. */
+  readonly commsTaskRefs?: ReadonlySet<Id>
   /** True when the workspace calendar week starts on Sunday instead of Monday. */
   readonly weekStartsOnSunday?: boolean
   /** Read one page of the activity log. */
@@ -291,6 +297,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const rawPeople = kindsRecord['person']?.items ?? []
   const peopleById = new Map<Id, Person>()
   let selfActor: Id | undefined
+  const selfActors = new Set<Id>()
   for (const row of rawPeople) {
     const { id, kind, name, status, self, model, autonomy, avatar, online } = row
     if (typeof id !== 'string' || typeof name !== 'string') continue
@@ -306,7 +313,10 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       ...(online === true ? { online: true } : {}),
       ...(self === true ? { self: true } : {}),
     })
-    if (self === true) selfActor = id
+    if (self === true) {
+      selfActors.add(id)
+      if (selfActor === undefined) selfActor = id
+    }
   }
   const sessionTitlesById = new Map<string, string>()
   for (const row of kindsRecord['session']?.items ?? []) {
@@ -416,11 +426,27 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   }
   for (const project of projects) { if (project.lead !== null) ids.add(project.lead); project.members.forEach(member => ids.add(member)) }
   for (const id of ids) if (!peopleById.has(id)) peopleById.set(id, personFromId(id))
+  const commsTaskRefs = new Set<Id>()
+  const taskRefRe = /(?:(?:orsus|cantilune|dsh):\/\/task\/([A-Za-z0-9._-]+)|\b(CAN-\d+)\b)/gu
+  for (const row of kindsRecord['message']?.items ?? []) {
+    const body = typeof row['text'] === 'string'
+      ? row['text']
+      : typeof row['body'] === 'string'
+        ? row['body']
+        : ''
+    if (body === '') continue
+    taskRefRe.lastIndex = 0
+    for (let match = taskRefRe.exec(body); match !== null; match = taskRefRe.exec(body)) {
+      const refId = match[1] ?? match[2]
+      if (refId !== undefined && refId !== '') commsTaskRefs.add(refId)
+    }
+  }
   const people = [...peopleById.values()]
   const actor = selfActor ?? people.find(person => person.kind === 'human')?.id ?? 'you'
+  selfActors.add(actor)
   return {
     today, tasks, projects, goals, labels, milestones, views, blocks, people,
-    comments, attachments, runs, approvals, docs, actor, run, t, locale,
+    comments, attachments, runs, approvals, docs, actor, selfActors, commsTaskRefs, run, t, locale,
     ...ledger,
   }
 }

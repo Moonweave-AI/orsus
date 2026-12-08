@@ -53,7 +53,7 @@ export function controller(overrides: Partial<Record<keyof OrgController, unknow
   const read: ActivityRead = { ok: true, items: [], nextCursor: null }
   const fake = {
     assign: vi.fn(async () => applied), createAgent: vi.fn(async () => applied), retire: vi.fn(async () => applied), restore: vi.fn(async () => applied),
-    purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied), renameAgent: vi.fn(async () => applied),
+    purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied), renameAgent: vi.fn(async () => applied), saveAgentProfile: vi.fn(async () => applied), setAgentEnvironment: vi.fn(async () => applied),
     revokeAllowance: vi.fn(async () => applied), createRole: vi.fn(async () => applied), updateRole: vi.fn(async () => applied), deleteRole: vi.fn(async () => applied),
     createTeam: vi.fn(async () => applied), renameTeam: vi.fn(async () => applied), setTeamOwner: vi.fn(async () => applied), deleteTeam: vi.fn(async () => applied),
     invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(),

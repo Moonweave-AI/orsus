@@ -52,6 +52,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
   readonly #clock: Clock
   readonly #host: InstallHost
   readonly #installers = new Map<CapabilityKind, CapabilityInstaller>()
+  readonly #defaults = new Map<CapabilityKind, CapabilityInstaller>()
   readonly #lifetime = new AbortController()
   readonly #running = new Set<Promise<unknown>>()
   readonly #audits = new Set<Promise<void>>()
@@ -85,6 +86,20 @@ export class CapabilityInstallations implements CapabilityInstallService {
     return () => { if (this.#installers.get(installer.kind) === installer) this.#installers.delete(installer.kind) }
   }
 
+  /**
+   * Register a built-in default installer for one kind; explicit callers of {@link registerInstaller} take precedence.
+   * @param installer - default installer to register.
+   * @returns disposer that removes this default installer if still active.
+   */
+  registerDefaultInstaller(installer: CapabilityInstaller): () => void {
+    this.#defaults.set(installer.kind, installer)
+    return () => { if (this.#defaults.get(installer.kind) === installer) this.#defaults.delete(installer.kind) }
+  }
+
+  #installerFor(kind: CapabilityKind): CapabilityInstaller | undefined {
+    return this.#installers.get(kind) ?? this.#defaults.get(kind)
+  }
+
   plan(request: PlanRequest): InstallPlan {
     const entry = this.#catalog.get(CapabilityEntryId(request.entry))
     if (entry === undefined) {
@@ -99,7 +114,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: '不允许部署范围。请使用范围“agent”，或请所有者设置 install.allowDeploymentScope。',
       })
     }
-    const installer = this.#installers.get(entry.kind)
+    const installer = this.#installerFor(entry.kind)
     if (installer === undefined) {
       throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
         en: `Capabilities of kind "${entry.kind}" cannot be installed here. Tell the user what you need so they can set it up.`,
@@ -151,7 +166,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
       })
     }
     // An installer removed after `plan()` fails the same way as one that never existed.
-    const installer = this.#installers.get(current.kind)
+    const installer = this.#installerFor(current.kind)
     if (installer === undefined) {
       throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
         en: `The installer for kind "${current.kind}" is no longer available; nothing was installed.`,

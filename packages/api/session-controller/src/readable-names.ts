@@ -8,7 +8,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const COMPACT_UUID_PATTERN = /^[0-9a-f]{32}$/iu
 const OPAQUE_PREFIX_PATTERN = /^(?:resident|session|ses|sess|local-owner|account)-.+$/iu
 const OPAQUE_CHANNEL_PATTERN = /^chat:.+$/iu
-const DEFAULT_WORKSPACE_NAME = 'default-workspace'
+const OPAQUE_EXACT_NAMES = new Set(['default-workspace', 'default', 'workspace'])
 
 /** Options for formatting a human-readable workspace label. */
 export interface ReadableWorkspaceNameOptions {
@@ -27,7 +27,7 @@ export interface ReadableWorkspaceNameOptions {
 export function isOpaqueIdentifier(value: string): boolean {
   const trimmed = value.trim()
   if (trimmed === '') return false
-  if (trimmed.toLowerCase() === DEFAULT_WORKSPACE_NAME) return true
+  if (OPAQUE_EXACT_NAMES.has(trimmed.toLowerCase())) return true
   if (UUID_PATTERN.test(trimmed) || COMPACT_UUID_PATTERN.test(trimmed)) return true
   if (OPAQUE_PREFIX_PATTERN.test(trimmed) || OPAQUE_CHANNEL_PATTERN.test(trimmed)) return true
   return false

@@ -1,7 +1,7 @@
 /** Home: the greeting, quick capture, what waits for the member, and today's timeline, read from the `home` kind. */
 import { useRef, useState, type ReactNode } from 'react'
 import {
-  BrandMark, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  BrandMark, EntityRichText, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular, IconRightOutlineRegular,
   IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -297,7 +297,7 @@ export function Home({
             <div className={css.proactiveRow}>
               <div className={`${css.col} ${css.grow}`}>
                 <span className={`${css.ui} ${css.c1}`}>{proactive.icebreaker.title}</span>
-                <p className={`${css.uiReg} ${css.c2}`}>{proactive.icebreaker.summary}</p>
+                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={proactive.icebreaker.summary} interactive={false} /></p>
               </div>
             </div>
           )}
@@ -305,7 +305,7 @@ export function Home({
             <div key={item.id} className={css.proactiveRow}>
               <div className={`${css.col} ${css.grow}`}>
                 <span className={`${css.ui} ${css.c1}`}>{item.title}</span>
-                <p className={`${css.uiReg} ${css.c2}`}>{item.body}</p>
+                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={item.body} interactive={false} /></p>
               </div>
               <div className={css.proactiveActions}>
                 <lab.Button
@@ -329,7 +329,7 @@ export function Home({
             <div key={thought.id} className={css.proactiveRow}>
               <div className={`${css.col} ${css.grow}`}>
                 <span className={`${css.ui} ${css.c1}`}>{thought.topic}</span>
-                <p className={`${css.uiReg} ${css.c2}`}>{thought.summary}</p>
+                <p className={`${css.uiReg} ${css.c2}`}><EntityRichText text={thought.summary} interactive={false} /></p>
               </div>
               <div className={css.proactiveActions}>
                 <lab.Button

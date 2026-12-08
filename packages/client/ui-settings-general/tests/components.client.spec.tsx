@@ -31,7 +31,7 @@ function derivedDocumentStore(remote: object) {
   return new SettingsDocumentStore(ctx, new SettingsDescribeMirror(ctx))
 }
 import { en, zh } from '../src/client/locales.ts'
-import { CurrentVersionRow } from '../src/client/CurrentVersionRow.tsx'
+import { CurrentVersionRow, type SettingsUpdateView } from '../src/client/CurrentVersionRow.tsx'
 import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
 import type { DesktopUpdateView } from '../src/types.ts'
@@ -320,10 +320,67 @@ describe('current version', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('omits the row when a partial build has no version metadata', () => {
+  it('never returns null when ORSUS_CLIENT_VERSION is unset and falls back to Host update status with inline notes and progress', () => {
     vi.stubEnv('ORSUS_CLIENT_VERSION', undefined)
-    const view = render(<CurrentVersionRow {...kit} t={t} />)
-    expect(view.container.textContent).toBe('')
+    const checkUpdate = vi.fn()
+    const updateAndRestart = vi.fn()
+    const hostStore = createSnapshotStore<SettingsUpdateView>({
+      currentVersion: '0.1.0-beta.1',
+      canOneClickUpdate: true,
+      failed: false,
+      busy: false,
+      presentation: {
+        phase: 'available',
+        version: '0.2.0',
+        publishedAt: '2026-12-08T00:00:00Z',
+        releaseUrl: 'https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0',
+        notes: ['Lossless migration', 'Smooth one-click restart'],
+      },
+    })
+    const view = render(
+      <CurrentVersionRow
+        {...kit}
+        t={t}
+        fullPage
+        useHostUpdate={bindSnapshotSelector(hostStore)}
+        checkUpdate={checkUpdate}
+        updateAndRestart={updateAndRestart}
+      />,
+    )
+    expect(view.container.querySelector('[data-update-status-card]')).toBeTruthy()
+    expect(screen.getByText('0.1.0-beta.1')).toBeTruthy()
+    expect(screen.getByText('Lossless migration')).toBeTruthy()
+    expect(screen.getByText('Smooth one-click restart')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    expect(checkUpdate).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Install and Restart' }))
+    expect(updateAndRestart).toHaveBeenCalledOnce()
+
+    hostStore.set({
+      currentVersion: '0.1.0-beta.1',
+      canOneClickUpdate: true,
+      failed: false,
+      busy: true,
+      presentation: {
+        phase: 'downloading',
+        version: '0.2.0',
+        percent: 64,
+        bytesPerSecond: 3_145_728,
+      },
+    })
+    view.rerender(
+      <CurrentVersionRow
+        {...kit}
+        t={t}
+        fullPage
+        useHostUpdate={bindSnapshotSelector(hostStore)}
+        checkUpdate={checkUpdate}
+        updateAndRestart={updateAndRestart}
+      />,
+    )
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('64')
+    expect(screen.getByText('64%')).toBeTruthy()
+    expect(screen.getByText('3.0 MB/s')).toBeTruthy()
   })
 })
 

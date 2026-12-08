@@ -80,18 +80,20 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
     return live.find(doc => doc.id === ui.pendingDocId || doc.title.trim().toLowerCase() === needle)
   }, [live, ui.pendingDocId])
   const open = live.find(doc => doc.id === ui.docId)
-  const node = pendingResolved ?? open ?? first
+  const missingPending = ui.pendingDocId !== null && pendingResolved === undefined && model.status === 'ready'
+  const node = missingPending ? undefined : (pendingResolved ?? open ?? first)
   const language = lang()
   useEffect(() => {
     if (pendingResolved !== undefined) {
       commands.select(pendingResolved.id)
       return
     }
+    if (missingPending) return
     if (node !== undefined && ui.docId !== node.id) {
       if (ui.docId !== null) setNotice({ text: t('notice.deleted') })
       commands.select(node.id)
     }
-  }, [commands, node, pendingResolved, ui.docId, t])
+  }, [commands, missingPending, node, pendingResolved, ui.docId, t])
   useEffect(() => { if (node !== undefined) commands.sync(node.id, node.rev) }, [commands, node])
   const report = (outcome: Outcome, done?: string): void => {
     if (!outcome.ok) setNotice({ text: t(outcome.key), tone: 'danger' })
@@ -106,7 +108,18 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   let body: ReactNode
   if (model.status === 'loading') body = <PageSkeleton label={t('loading')} />
   else if (model.status === 'error') body = <div className={css.state}><ErrorState title={t('error.title')} desc={t('error.desc')} onRetry={() => { commands.reload() }} retryLabel={t('retry')} /></div>
-  else if (node === undefined) {
+  else if (missingPending) {
+    body = (
+      <div className={css.state} data-doc-not-found={ui.pendingDocId}>
+        <EmptyState
+          icon={IconWarningTriangleOutlineRegular}
+          title={t('error.notFound.title')}
+          desc={t('error.notFound.desc')}
+          action={<Button v="primary" onClick={() => { commands.select(first?.id ?? null) }}>{t('error.notFound.back')}</Button>}
+        />
+      </div>
+    )
+  } else if (node === undefined) {
     body = <div className={css.state}><EmptyState icon={IconListPenOutlineRegular} title={t('empty.title')} desc={t('empty.desc')}
       action={<Button v="primary" onClick={() => { commands.openDialog('templates') }}>{t('empty.action')}</Button>} /></div>
   } else if (node.kind === 'db') {

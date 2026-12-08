@@ -16,7 +16,16 @@ export const NEXT_STATUS: Record<Status, Status[]> = { backlog: ['todo'], todo: 
 /** Whether a task may move from one status to another. */
 export const canMove = (from: Status, to: Status): boolean => from === to || NEXT_STATUS[from].includes(to)
 
-const DUE_OFFSETS = [['d0', 0], ['d1', 1], ['d5', 5], ['d7', 7], ['d14', 14], ['none', null]] as const
+const nextMondayOffset = (): number => (8 - new Date().getDay()) % 7 || 7
+
+const dueOffsets = (): readonly (readonly ['d0' | 'd1' | 'd5' | 'd7' | 'd14' | 'none', number | null])[] => [
+  ['d0', 0],
+  ['d1', 1],
+  ['d5', nextMondayOffset()],
+  ['d7', 7],
+  ['d14', 14],
+  ['none', null],
+]
 
 /** Status name. */
 export const statusLabel = (t: Translate, status: Status): string => t(`status.${status}`)
@@ -65,11 +74,12 @@ export function fieldSpec(
   if (kind === 'project') {
     return { options: projects.map(p => ({ id: p.id, label: p.name[0] })), value: task ? [task.project] : [], set: (id) => { onPatch({ project: id }) }, searchable: true, placeholder: t('moveToProject') }
   }
-  const label: Record<(typeof DUE_OFFSETS)[number][0], string> = { d0: t('today'), d1: t('tomorrow'), d5: t('nextMonday'), d7: t('inAWeek'), d14: t('inTwoWeeks'), none: t('noDueDate') }
+  const offsets = dueOffsets()
+  const label: Record<'d0' | 'd1' | 'd5' | 'd7' | 'd14' | 'none', string> = { d0: t('today'), d1: t('tomorrow'), d5: t('nextMonday'), d7: t('inAWeek'), d14: t('inTwoWeeks'), none: t('noDueDate') }
   return {
-    options: DUE_OFFSETS.map(([id, offset]) => ({ id, label: label[id], icon: offset === null ? CalendarX : CalendarDays, ...(offset === null ? {} : { hint: fmt(offset, { month: 'short', day: 'numeric', weekday: 'short' }) }) })),
-    value: task ? [task.due === null ? 'none' : DUE_OFFSETS.find(entry => entry[1] === task.due)?.[0] ?? ''] : [],
-    set: (id) => { onPatch({ due: DUE_OFFSETS.find(entry => entry[0] === id)?.[1] ?? null }) }, searchable: false,
+    options: offsets.map(([id, offset]) => ({ id, label: label[id], icon: offset === null ? CalendarX : CalendarDays, ...(offset === null ? {} : { hint: fmt(offset, { month: 'short', day: 'numeric', weekday: 'short' }) }) })),
+    value: task ? [task.due === null ? 'none' : offsets.find(entry => entry[1] === task.due)?.[0] ?? ''] : [],
+    set: (id) => { onPatch({ due: offsets.find(entry => entry[0] === id)?.[1] ?? null }) }, searchable: false,
   }
 }
 

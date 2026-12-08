@@ -1,14 +1,32 @@
 /** The skill kind: stored skills, their assignment to agents, trash and restore, and the skill registry. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import SkillRegistry from '@moonweaveai/orsus-skill'
+import * as SkillFileSystem from '@moonweaveai/orsus-skill-filesystem'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
+const tempDirs: string[] = []
+const originalOrsusHome = process.env.ORSUS_HOME
+
+beforeEach(async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-skills-spec-'))
+  tempDirs.push(dir)
+  process.env.ORSUS_HOME = dir
+})
+
 afterEach(async () => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+  if (originalOrsusHome === undefined) delete process.env.ORSUS_HOME
+  else process.env.ORSUS_HOME = originalOrsusHome
   for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
+  for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 async function fixture(skills = true) {
   const host = await setup({ skills })
@@ -170,5 +188,84 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
       body: 'x'.repeat(65_537),
     }, admin)
     expect(tooLarge).toMatchObject({ ok: false, status: 'invalid' })
+  })
+
+  it('persists canonical $ORSUS_HOME/skills/<slug>/SKILL.md, toggles built-in plugin skills OFF/ON immediately, and removes disk dir on deleteSkill', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const bundledDir = await mkdtemp(join(tmpdir(), 'orsus-bundled-skills-'))
+    tempDirs.push(bundledDir)
+    await mkdir(join(bundledDir, 'builtin-helper'), { recursive: true })
+    await writeFile(
+      join(bundledDir, 'builtin-helper', 'SKILL.md'),
+      '---\nname: builtin-helper\ndescription: Built-in bundled skill\n---\n\nAlways help.\n',
+      'utf8',
+    )
+
+    const host = await setup({
+      skills: false,
+      beforePlugin: async (ctx) => {
+        await ctx.plugin(SkillRegistry)
+        await ctx.plugin(SkillFileSystem, {
+          dshHome: tempHome,
+          agentsHome: join(tempHome, 'agents'),
+          bundledSkillDir: bundledDir,
+          watch: false,
+        })
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+
+    // 1. User-created skill writes canonical $ORSUS_HOME/skills/<slug>/SKILL.md with full frontmatter and >20KB body.
+    const bigBody = `# Audit Guide\n${'Check every edge case thoroughly.\n'.repeat(800)}`
+    expect(bigBody.length).toBeGreaterThan(20_000)
+    const created = await host.act('createSkill', {
+      name: 'audit-guide',
+      desc: ['审计指南', 'Audit guide'],
+      body: bigBody,
+      category: 'development',
+      tags: ['audit', 'security'],
+    }, admin)
+    expect(created).toMatchObject({ ok: true, value: 'audit-guide' })
+    const skillPath = join(tempHome, 'skills', 'audit-guide', 'SKILL.md')
+    expect(existsSync(skillPath)).toBe(true)
+    const diskText = await readFile(skillPath, 'utf8')
+    expect(diskText).toContain('name: audit-guide')
+    expect(diskText).toContain('enabled: true')
+    expect(diskText).toContain('category: "development"')
+    expect(diskText).toContain('"audit"')
+    expect(diskText).toContain(bigBody.trim())
+    expect((await host.ctx.skills.list()).map(item => item.name)).toContain('audit-guide')
+
+    // 2. Toggle user skill OFF -> disk frontmatter updates to enabled: false & skill disappears immediately from ctx.skills.
+    const toggledUserOff = await host.act('updateSkill', { id: 'audit-guide', on: false }, admin)
+    expect(toggledUserOff).toMatchObject({ ok: true })
+    expect(await readFile(skillPath, 'utf8')).toContain('enabled: false')
+    expect((await host.ctx.skills.list()).map(item => item.name)).not.toContain('audit-guide')
+
+    // 3. Toggle user skill back ON -> immediately reappears.
+    const toggledUserOn = await host.act('updateSkill', { id: 'audit-guide', on: true }, admin)
+    expect(toggledUserOn).toMatchObject({ ok: true })
+    expect(await readFile(skillPath, 'utf8')).toContain('enabled: true')
+    expect((await host.ctx.skills.list()).map(item => item.name)).toContain('audit-guide')
+
+    // 4. Toggle built-in scope: 'plugin' skill OFF without throwing skill.not-found -> immediately disappears from ctx.skills!
+    expect((await host.ctx.skills.list()).map(item => item.name)).toContain('builtin-helper')
+    const toggledBuiltinOff = await host.act('updateSkill', { id: 'builtin-helper', on: false }, admin)
+    expect(toggledBuiltinOff).toMatchObject({ ok: true })
+    expect(host.domain.get('skill', EntityId('builtin-helper'), admin)).toMatchObject({ scope: 'plugin', on: false })
+    expect((await host.ctx.skills.list()).map(item => item.name)).not.toContain('builtin-helper')
+
+    // 5. Toggle built-in skill back ON -> immediately reappears in ctx.skills!
+    const toggledBuiltinOn = await host.act('updateSkill', { id: 'builtin-helper', on: true }, admin)
+    expect(toggledBuiltinOn).toMatchObject({ ok: true })
+    expect(host.domain.get('skill', EntityId('builtin-helper'), admin)).toMatchObject({ scope: 'plugin', on: true })
+    expect((await host.ctx.skills.list()).map(item => item.name)).toContain('builtin-helper')
+
+    // 6. deleteSkill removes $ORSUS_HOME/skills/<slug>/ from disk AND unregisters from ctx.skills cleanly!
+    const deleted = await host.act('deleteSkill', { id: 'audit-guide' }, admin)
+    expect(deleted).toMatchObject({ ok: true })
+    expect(existsSync(join(tempHome, 'skills', 'audit-guide'))).toBe(false)
+    expect((await host.ctx.skills.list()).map(item => item.name)).not.toContain('audit-guide')
   })
 })

@@ -250,8 +250,12 @@ export interface PluginEntity extends EntityBase {
   readonly tags?: readonly string[]
   readonly slotKey?: string
   readonly transport?: 'stdio' | 'streamable-http'
+  readonly command?: string
+  readonly args?: readonly string[]
+  readonly url?: string
   readonly cwd?: string
   readonly envKeys?: readonly string[]
+  readonly headerKeys?: readonly string[]
   readonly name: string
   readonly desc: string
   readonly titleLocalized?: LocalizedPair
@@ -364,6 +368,27 @@ export interface MarketSearchEntry {
   readonly metadata?: MarketEntryMetadata
 }
 
+/** Input passed when registering an external plugin/skill/MCP marketplace catalog. */
+export interface MarketplaceCatalogRegistrationInput {
+  readonly source: string
+  readonly branch?: string | undefined
+  readonly subpath?: string | undefined
+}
+
+/** Result returned after attempting to register an external marketplace catalog. */
+export type MarketplaceCatalogRegistrationResult =
+  | {
+    readonly ok: true
+    readonly url: string
+    readonly title?: string | undefined
+    readonly entriesCount?: number | undefined
+    readonly alreadyRegistered?: boolean | undefined
+  }
+  | {
+    readonly ok: false
+    readonly message?: string | undefined
+  }
+
 /** Optional marketplace reader backed by `ctx.get('remote.pluginMarket')`. */
 export interface MarketClient {
   /**
@@ -372,6 +397,12 @@ export interface MarketClient {
    * @returns matching marketplace entries across configured indexes.
    */
   search(query: string): Promise<readonly MarketSearchEntry[]>
+  /**
+   * Register an external marketplace catalog (GitHub `owner/repo`, Git URL, optional branch/subpath, or catalog JSON URL).
+   * @param input - marketplace repository or catalog JSON parameters.
+   * @returns registration receipt or failure detail.
+   */
+  registerCatalog?(input: MarketplaceCatalogRegistrationInput): Promise<MarketplaceCatalogRegistrationResult>
 }
 
 /** How an agent obtains its environment; mirrors the charter `environment` section modes. */

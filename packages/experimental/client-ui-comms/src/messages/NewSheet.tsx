@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow } from '@moonweaveai/orsus-client-ui-primitives'
+import { useMemo, useState } from 'react'
+import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity } from './entities.ts'
@@ -21,20 +21,25 @@ export interface NewSheetProps {
 
 /**
  * New-message dialog: pick one person for a direct message or two to six for a group with a name and a goal.
+ * Uses the canonical unified {@link lab.PersonPicker} for person/agent selection.
  * @param props - directory, existing groups and callbacks.
  * @returns the dialog.
  */
 export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetProps) {
   const [to, setTo] = useState<readonly string[]>([])
-  const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
   const [typed, setTyped] = useState<string | null>(null)
   const [outcome, setOutcome] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  const suggestions = dir.all.filter(person => person.status === 'active' && person.id !== self && !to.includes(person.id)
-    && person.name.toLowerCase().includes(query.toLowerCase()))
-  useEffect(() => { input.current?.focus() }, [])
-  useEffect(() => { setActive(0) }, [query])
+  const pickerPeople = useMemo<readonly lab.PersonPickerItem[]>(
+    () => dir.all
+      .filter(person => person.status === 'active' && person.id !== self)
+      .map(person => ({
+        id: person.id,
+        name: person.name,
+        kind: person.kind,
+        subtitle: person.kind === 'agent' ? t('agent') : t('member'),
+      })),
+    [dir.all, self, t],
+  )
   const group = to.length > 1
   const generated = to.slice(0, 3).map(id => dir.name(id)).join(t('copy')) + (to.length > 3 ? t('copy3') : '')
   const name = typed ?? generated
@@ -44,21 +49,7 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
     ? t('aNameIsRequired')
     : taken ? t('aGroupWithThisName2') : ''
   const ready = to.length === 1 || (group && outcome.trim() !== '' && nameError === '')
-  const add = (id: string): void => {
-    if (!to.includes(id) && to.length < MAX_MEMBERS) setTo([...to, id])
-    setQuery('')
-    input.current?.focus()
-  }
   const create = (): void => { if (ready) onCreate(to, name.trim(), outcome.trim()) }
-  const key = (event: KeyboardEvent<HTMLInputElement>): void => {
-    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
-    const pick = suggestions[active]
-    if (event.key === 'ArrowDown') { event.preventDefault(); setActive(Math.min(active + 1, suggestions.length - 1)) }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(Math.max(active - 1, 0)) }
-    else if (event.key === 'Enter' && !(event.metaKey || event.ctrlKey) && pick !== undefined) { event.preventDefault(); add(pick.id) }
-    else if (event.key === 'Backspace' && query === '' && to.length > 0) setTo(to.slice(0, -1))
-  }
   const first = to[0]
   return (
     <Dialog title={t('newMessage')} size="md" onClose={onClose} onSubmit={create} closeLabel={t('close')}
@@ -71,35 +62,31 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
         </>
       )}>
       <div className={css.col} style={{ gap: 12 }}>
-        <div className={css.toField} onClick={() => { input.current?.focus() }}>
-          <span className={css.lab}>{t('to')}</span>
-          {to.map(id => (
-            <span className={css.tok} key={id}>
-              <PersonAvatar dir={dir} id={id} size={20} />{dir.name(id)}
-              <button type="button" aria-label={t('remove2', { p1: dir.name(id) })}
-                onClick={(event) => { event.stopPropagation(); setTo(to.filter(other => other !== id)) }}>
-                <IconCloseOutlineRegular size={10} />
-              </button>
-            </span>
-          ))}
-          <input ref={input} data-autofocus value={query} aria-label={t('to2')} onChange={(event) => { setQuery(event.target.value) }}
-            onKeyDown={key}
-            placeholder={to.length > 0 ? '' : t('pickAgentsOrPeopleFor')} />
-        </div>
-        <div className={css.sug} role="listbox" aria-label={t('suggestions')}>
-          {suggestions.map((person, index) => (
-            <button key={person.id} type="button" className={css.sugRow} role="option" aria-selected={false} data-active={index === active}
-              onMouseEnter={() => { setActive(index) }} onClick={() => { add(person.id) }}>
-              <PersonAvatar dir={dir} id={person.id} size={28} />
-              <span className={`${css.grow} ${css.col}`}>
-                <span className={`${css.ui} ${css.c1}`}>{person.name}</span>
-                <span className={`${css.caption} ${css.c3}`}>{person.kind === 'agent' ? t('agent') : t('member')}</span>
-              </span>
-            </button>
-          ))}
-          {suggestions.length === 0 && (
-            <div className={`${css.uiReg} ${css.c3}`} style={{ padding: 16, textAlign: 'center' }}>
-              {query.trim() === '' ? t('noMatchingAgents') : t('noAgentNamed', { p1: query.trim() })}
+        <div className={css.col} style={{ gap: 8 }}>
+          <lab.PersonPicker
+            multiple
+            matchWidth
+            people={pickerPeople}
+            value={to}
+            ariaLabel={t('to2')}
+            placeholder={t('pickAgentsOrPeopleFor')}
+            searchPlaceholder={t('searchAgentsOrPeople')}
+            emptyLabel={t('noMatchingAgents')}
+            agentBadgeLabel={t('agent')}
+            onChange={(ids) => { setTo(ids.slice(0, MAX_MEMBERS)) }}
+          />
+          {to.length > 0 && (
+            <div className={css.toField}>
+              <span className={css.lab}>{t('to')}</span>
+              {to.map(id => (
+                <span className={css.tok} key={id}>
+                  <PersonAvatar dir={dir} id={id} size={20} />{dir.name(id)}
+                  <button type="button" aria-label={t('remove2', { p1: dir.name(id) })}
+                    onClick={() => { setTo(to.filter(other => other !== id)) }}>
+                    <IconCloseOutlineRegular size={10} />
+                  </button>
+                </span>
+              ))}
             </div>
           )}
         </div>

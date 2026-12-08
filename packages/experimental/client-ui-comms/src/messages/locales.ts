@@ -248,6 +248,11 @@ export const zh = {
   'entity.messageAuthor': '{author} · {channel}',
   'entity.groupMembers': '{count} 位成员',
   'scrollToLatest': '回到底部',
+  'trace.summary': '已执行 {n} 步 · {summary}',
+  'trace.stepsOnly': '已执行 {n} 步',
+  'trace.running': '执行中（{n} 步）…',
+  'trace.openWorkSession': '打开关联工作会话',
+  'trace.toggleAria': '展开或折叠执行步骤',
 } satisfies Record<string, string>
 
 /** Keys of the `comms-messages` namespace. */
@@ -498,4 +503,9 @@ export const en = {
   'entity.messageAuthor': '{author} · {channel}',
   'entity.groupMembers': '{count} members',
   'scrollToLatest': 'Scroll to latest',
+  'trace.summary': 'Ran {n} steps · {summary}',
+  'trace.stepsOnly': 'Ran {n} steps',
+  'trace.running': 'Running ({n} steps)…',
+  'trace.openWorkSession': 'Open linked work session',
+  'trace.toggleAria': 'Toggle execution steps',
 } satisfies Record<CommsMessagesKey, string>

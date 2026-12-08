@@ -2,10 +2,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog, IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { Activity } from './Activity.tsx'
-import { PurgeDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
+import {
+  PurgeDialog,
+  RestoreDialog,
+  RetireDialog,
+  encodeHarnessDirective,
+  harnessSelectOptions,
+  readAgentHarnessId,
+  stripHarnessDirective,
+} from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
-import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
 const {
@@ -13,8 +21,11 @@ const {
   SettingCard, SettingItem, SettingRow, Switch, TextField,
 } = lab
 
-type Tab = 'overview' | 'permissions' | 'duties' | 'activity'
+/** Section tabs available in {@link AgentProfile}. */
+export type AgentProfileTab = 'overview' | 'permissions' | 'duties' | 'activity'
+type Tab = AgentProfileTab
 type AutonomyMode = 'ask' | 'auto' | 'full'
+type EnvPreset = 'container' | 'host' | 'ssh'
 const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'duties', 'activity']
 const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
 
@@ -24,9 +35,40 @@ interface AgentDraft {
   readonly about: string
   readonly prompt: string
   readonly model: string
+  readonly harnessId: string
   readonly roleId: string
   readonly autonomy: AutonomyMode | null
+  readonly environment: AgentEnvironment | null
   readonly duties: readonly Duty[]
+}
+
+function envEqual(left: AgentEnvironment | null, right: AgentEnvironment | null): boolean {
+  if (left === right) return true
+  if (left === null || right === null) return false
+  return left.mode === right.mode
+    && (left.profile ?? undefined) === (right.profile ?? undefined)
+    && (left.request?.provider ?? undefined) === (right.request?.provider ?? undefined)
+    && (left.request?.image ?? undefined) === (right.request?.image ?? undefined)
+}
+
+function envPresetOf(env: AgentEnvironment | null): EnvPreset | null {
+  if (env === null) return null
+  if (env.mode === 'host') return 'host'
+  if (env.request?.provider === 'ssh') return 'ssh'
+  return 'container'
+}
+
+function envForPreset(preset: EnvPreset): AgentEnvironment {
+  if (preset === 'host') return { mode: 'host' }
+  if (preset === 'ssh') return { mode: 'own', request: { provider: 'ssh' } }
+  return { mode: 'own', profile: 'gui' }
+}
+
+function allowanceScopeLabel(t: PeopleT, scope: string): string {
+  if (scope === 'always') return t('allowance.scope.always')
+  if (scope === 'hour') return t('allowance.scope.hour')
+  if (scope === 'session') return t('allowance.scope.session')
+  return scope
 }
 
 function cloneDuties(duties: readonly Duty[] | undefined): readonly Duty[] {
@@ -45,14 +87,17 @@ function dutiesEqual(left: readonly Duty[], right: readonly Duty[]): boolean {
 }
 
 function snapshotFromAgent(agent: PersonEntity): AgentDraft {
+  const harnessHost = agent as PersonEntity & { readonly harnessId?: string | undefined }
   return {
     name: agent.name,
     avatar: agent.avatar ?? '',
     about: agent.about ?? '',
-    prompt: agent.prompt ?? '',
+    prompt: stripHarnessDirective(agent.prompt),
     model: agent.model ?? '',
+    harnessId: readAgentHarnessId(harnessHost),
     roleId: agent.roleId ?? '',
     autonomy: agent.autonomy ?? null,
+    environment: agent.environment ?? null,
     duties: cloneDuties(agent.duties),
   }
 }
@@ -92,6 +137,8 @@ export interface AgentProfileProps {
   readonly onRestore?: (() => void) | undefined
   /** Optional parent handler for opening the Delete dialog; falls back to an inline PurgeDialog. */
   readonly onPurge?: (() => void) | undefined
+  /** Optional initial section tab to activate when opening the dialog. */
+  readonly initialTab?: AgentProfileTab | undefined
   readonly onClose: () => void
   /** Reports each saved change; the page shows it as a toast with Undo. */
   readonly onDone: (outcome: Outcome, done: string) => void
@@ -104,10 +151,11 @@ export interface AgentProfileProps {
  * @returns the dialog.
  */
 export function AgentProfile({
-  t, agent, people, roles = [], teams = [], commands, modelOptions = [], defaultModel, defaultAutonomy,
-  locale, openInbox, onRetire, onRestore, onPurge, onClose, onDone,
+  t, agent, people, allowances, roles = [], teams = [], commands, modelOptions = [], defaultModel, defaultAutonomy,
+  locale, openInbox, onRetire, onRestore, onPurge, initialTab, onClose, onDone,
 }: AgentProfileProps): ReactNode {
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'overview')
+  const [revokingId, setRevokingId] = useState<string | null>(null)
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'restore' | 'purge' | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [baseline, setBaseline] = useState<AgentDraft>(() => snapshotFromAgent(agent))
@@ -118,6 +166,10 @@ export function AgentProfile({
     id: agent.id,
     snapshot: snapshotFromAgent(agent),
   })
+
+  useEffect(() => {
+    if (initialTab !== undefined) setTab(initialTab)
+  }, [initialTab])
 
   // Refresh live Host model options whenever the dialog opens so newly configured models appear immediately.
   useEffect(() => {
@@ -144,13 +196,15 @@ export function AgentProfile({
     const aboutChangedExternally = prevSnap.about !== next.about
     const promptChangedExternally = prevSnap.prompt !== next.prompt
     const modelChangedExternally = prevSnap.model !== next.model
+    const harnessChangedExternally = prevSnap.harnessId !== next.harnessId
     const roleChangedExternally = prevSnap.roleId !== next.roleId
     const autonomyChangedExternally = prevSnap.autonomy !== next.autonomy
+    const envChangedExternally = !envEqual(prevSnap.environment, next.environment)
     const dutiesChangedExternally = !dutiesEqual(prevSnap.duties, next.duties)
     if (
       nameChangedExternally || avatarChangedExternally || aboutChangedExternally
-      || promptChangedExternally || modelChangedExternally || roleChangedExternally
-      || autonomyChangedExternally || dutiesChangedExternally
+      || promptChangedExternally || modelChangedExternally || harnessChangedExternally || roleChangedExternally
+      || autonomyChangedExternally || envChangedExternally || dutiesChangedExternally
     ) {
       setBaseline(current => ({
         name: nameChangedExternally ? next.name : current.name,
@@ -158,8 +212,10 @@ export function AgentProfile({
         about: aboutChangedExternally ? next.about : current.about,
         prompt: promptChangedExternally ? next.prompt : current.prompt,
         model: modelChangedExternally ? next.model : current.model,
+        harnessId: harnessChangedExternally ? next.harnessId : current.harnessId,
         roleId: roleChangedExternally ? next.roleId : current.roleId,
         autonomy: autonomyChangedExternally ? next.autonomy : current.autonomy,
+        environment: envChangedExternally ? next.environment : current.environment,
         duties: dutiesChangedExternally ? next.duties : current.duties,
       }))
       setDraft(current => ({
@@ -168,8 +224,10 @@ export function AgentProfile({
         about: aboutChangedExternally && current.about === prevSnap.about ? next.about : current.about,
         prompt: promptChangedExternally && current.prompt === prevSnap.prompt ? next.prompt : current.prompt,
         model: modelChangedExternally && current.model === prevSnap.model ? next.model : current.model,
+        harnessId: harnessChangedExternally && current.harnessId === prevSnap.harnessId ? next.harnessId : current.harnessId,
         roleId: roleChangedExternally && current.roleId === prevSnap.roleId ? next.roleId : current.roleId,
         autonomy: autonomyChangedExternally && current.autonomy === prevSnap.autonomy ? next.autonomy : current.autonomy,
+        environment: envChangedExternally && envEqual(current.environment, prevSnap.environment) ? next.environment : current.environment,
         duties: dutiesChangedExternally && dutiesEqual(current.duties, prevSnap.duties) ? next.duties : current.duties,
       }))
       prevServerRef.current = { id: agent.id, snapshot: next }
@@ -182,11 +240,13 @@ export function AgentProfile({
   const aboutChanged = draft.about !== baseline.about
   const promptChanged = draft.prompt !== baseline.prompt
   const modelChanged = draft.model !== baseline.model
+  const harnessChanged = draft.harnessId !== baseline.harnessId
   const roleChanged = draft.roleId !== baseline.roleId
   const autonomyChanged = draft.autonomy !== baseline.autonomy
+  const envChanged = !envEqual(draft.environment, baseline.environment)
   const dutiesChanged = !dutiesEqual(draft.duties, baseline.duties)
   const isDirty = nameChanged || avatarChanged || aboutChanged || promptChanged
-    || modelChanged || roleChanged || autonomyChanged || dutiesChanged
+    || modelChanged || harnessChanged || roleChanged || autonomyChanged || envChanged || dutiesChanged
 
   const finishOutcome = (outcome: Outcome, doneLabel: string): void => {
     if (outcome.ok) setErrorText(null)
@@ -203,68 +263,40 @@ export function AgentProfile({
     }
     setSaving(true)
     setErrorText(null)
-    let committed: AgentDraft = baseline
-    let lastOutcome: Outcome | undefined
     try {
-      if (nameChanged) {
-        const outcome = await commands.renameAgent(agent.id, trimmedName)
-        if (!outcome.ok) {
-          finishOutcome(outcome, t('profile.saved'))
-          return false
-        }
-        committed = { ...committed, name: trimmedName }
-        lastOutcome = outcome
+      const outcome = await commands.saveAgentProfile({
+        id: agent.id,
+        ...(nameChanged ? { name: trimmedName } : {}),
+        ...(avatarChanged ? { avatar: draft.avatar } : {}),
+        ...(aboutChanged ? { about: draft.about } : {}),
+        ...(promptChanged || harnessChanged ? { prompt: encodeHarnessDirective(draft.prompt, draft.harnessId) } : {}),
+        ...(modelChanged ? { model: draft.model } : {}),
+        ...(roleChanged ? { roleId: draft.roleId === '' ? null : draft.roleId } : {}),
+        ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
+        ...(autonomyChanged ? { autonomy: draft.autonomy } : {}),
+        ...(envChanged ? { environment: draft.environment } : {}),
+      })
+      if (!outcome.ok) {
+        finishOutcome(outcome, t('profile.saved'))
+        return false
       }
-
-      const patch: {
-        avatar?: string
-        about?: string
-        prompt?: string
-        model?: string
-        roleId?: string | null
-        duties?: readonly Duty[]
-      } = {}
-      if (avatarChanged) patch.avatar = draft.avatar
-      if (aboutChanged) patch.about = draft.about
-      if (promptChanged) patch.prompt = draft.prompt
-      if (modelChanged) patch.model = draft.model
-      if (roleChanged) patch.roleId = draft.roleId === '' ? null : draft.roleId
-      if (dutiesChanged) patch.duties = cloneDuties(draft.duties)
-
-      if (Object.keys(patch).length > 0) {
-        const outcome = await commands.updateAgent(agent.id, patch)
-        if (!outcome.ok) {
-          setBaseline(committed)
-          finishOutcome(outcome, t('profile.saved'))
-          return false
-        }
-        if (avatarChanged) lab.setAgentLook(agent.id, draft.avatar)
-        committed = {
-          ...committed,
-          ...(avatarChanged ? { avatar: draft.avatar } : {}),
-          ...(aboutChanged ? { about: draft.about } : {}),
-          ...(promptChanged ? { prompt: draft.prompt } : {}),
-          ...(modelChanged ? { model: draft.model } : {}),
-          ...(roleChanged ? { roleId: draft.roleId } : {}),
-          ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
-        }
-        lastOutcome = outcome
+      if (avatarChanged) lab.setAgentLook(agent.id, draft.avatar)
+      const committed: AgentDraft = {
+        ...baseline,
+        ...(nameChanged ? { name: trimmedName } : {}),
+        ...(avatarChanged ? { avatar: draft.avatar } : {}),
+        ...(aboutChanged ? { about: draft.about } : {}),
+        ...(promptChanged ? { prompt: draft.prompt } : {}),
+        ...(modelChanged ? { model: draft.model } : {}),
+        ...(harnessChanged ? { harnessId: draft.harnessId } : {}),
+        ...(roleChanged ? { roleId: draft.roleId } : {}),
+        ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
+        ...(autonomyChanged ? { autonomy: draft.autonomy } : {}),
+        ...(envChanged ? { environment: draft.environment } : {}),
       }
-
-      if (autonomyChanged) {
-        const outcome = await commands.setAutonomy(agent.id, draft.autonomy)
-        if (!outcome.ok) {
-          setBaseline(committed)
-          finishOutcome(outcome, t('autonomy.saved'))
-          return false
-        }
-        committed = { ...committed, autonomy: draft.autonomy }
-        lastOutcome = outcome
-      }
-
       setBaseline(committed)
       setDraft(current => ({ ...current, name: trimmedName }))
-      if (lastOutcome !== undefined) finishOutcome(lastOutcome, t('profile.saved'))
+      finishOutcome(outcome, t('profile.saved'))
       return true
     } finally {
       setSaving(false)
@@ -361,6 +393,17 @@ export function AgentProfile({
               />
             )}
           />
+          <SettingItem
+            label={t('peek.harness')}
+            control={(
+              <SelectMenu<string>
+                value={draft.harnessId}
+                ariaLabel={t('peek.harness')}
+                options={[...harnessSelectOptions(t, draft.harnessId)]}
+                onChange={(harnessId) => { setDraft(prev => ({ ...prev, harnessId })); setErrorText(null) }}
+              />
+            )}
+          />
           {roles.length > 0 && (
             <SettingItem
               label={t('peek.role')}
@@ -403,6 +446,8 @@ export function AgentProfile({
   } else if (tab === 'permissions') {
     const inheritedAutonomy: AutonomyMode = defaultAutonomy ?? 'auto'
     const activeAutonomy: AutonomyMode = draft.autonomy ?? inheritedAutonomy
+    const activeEnvPreset = envPresetOf(draft.environment)
+    const activeAllowances = allowances.filter(item => item.agent === agent.id && item.status === 'active')
     body = (
       <div className={css.form}>
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
@@ -432,6 +477,64 @@ export function AgentProfile({
             </Button>
           )}
         </div>
+        <section className={css.psec} aria-label={t('profile.env.title')}>
+          <h4 className={css.pheading}>{t('profile.env.title')}</h4>
+          <p className={css.caption}>{t('profile.env.hint')}</p>
+          <SettingCard>
+            {([
+              ['container', t('profile.env.container'), t('profile.env.container.hint')],
+              ['host', t('profile.env.host'), t('profile.env.host.hint')],
+              ['ssh', t('profile.env.ssh'), t('profile.env.ssh.hint')],
+            ] as const).map(([preset, label, hint]) => (
+              <SettingRow
+                key={preset}
+                label={label}
+                desc={hint}
+                selected={activeEnvPreset === preset}
+                onClick={() => { setDraft(prev => ({ ...prev, environment: envForPreset(preset) })); setErrorText(null) }}
+              />
+            ))}
+          </SettingCard>
+          {draft.environment !== null && (
+            <div className={css.line}>
+              <Button size="xs" v="ghost" onClick={() => { setDraft(prev => ({ ...prev, environment: null })); setErrorText(null) }}>
+                {t('profile.env.default')}
+              </Button>
+            </div>
+          )}
+        </section>
+        <section className={css.psec} aria-label={t('profile.allowances.title')}>
+          <h4 className={css.pheading}>{t('profile.allowances.title')}</h4>
+          {activeAllowances.length === 0 ? (
+            <p className={css.note}>{t('allowances.none')}</p>
+          ) : (
+            <SettingCard>
+              {activeAllowances.map(item => (
+                <SettingItem
+                  key={item.id}
+                  label={item.capability}
+                  description={`${allowanceScopeLabel(t, item.scope)} · ${t('allowance.uses', { uses: item.uses })}`}
+                  control={(
+                    <Button
+                      size="xs"
+                      v="ghost"
+                      disabled={revokingId === item.id}
+                      onClick={() => {
+                        setRevokingId(item.id)
+                        void commands.revokeAllowance(item.id).then((outcome) => {
+                          setRevokingId(null)
+                          finishOutcome(outcome, t('allowance.revoked'))
+                        })
+                      }}
+                    >
+                      {t('allowance.revoke')}
+                    </Button>
+                  )}
+                />
+              ))}
+            </SettingCard>
+          )}
+        </section>
         <p className={css.note}>{t('permissions.customizeHint')}</p>
       </div>
     )

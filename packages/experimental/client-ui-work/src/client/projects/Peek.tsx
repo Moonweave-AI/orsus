@@ -1,8 +1,9 @@
 /** Task detail peek: title, properties, description, sub-tasks, and relations, with the task actions menu. */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ShieldAlert } from 'lucide-react'
-import { EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, SidePeekContext, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { ActorName } from './Activity.tsx'
 import { dueTone, fieldSpec, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
@@ -47,6 +48,37 @@ export function Peek({
   const t = useT(); const work = useWork(); const fmt = useFmtDate()
   const dueText = useDueText(); const name = useName(); const personOf = usePersonOf()
   const push = lab.useLabToast()
+  const isSelf = useCallback((id: string | undefined): boolean => (
+    id !== undefined && (id === work.actor || work.selfActors?.has(id) === true)
+  ), [work.actor, work.selfActors])
+  const peekEnv = useContext(SidePeekContext)
+  const [headerHost, setHeaderHost] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!embedded || peekEnv === undefined) { setHeaderHost(null); return }
+    const explicit = 'headerActions' in peekEnv
+      ? (peekEnv as { readonly headerActions?: HTMLElement | null }).headerActions ?? null
+      : null
+    if (explicit !== null) { setHeaderHost(explicit); return }
+    const header = peekEnv.body?.parentElement?.previousElementSibling
+    if (!(header instanceof HTMLElement)) { setHeaderHost(null); return }
+    const closeBtn = header.querySelector('button:last-of-type')
+    const slot = document.createElement('div')
+    slot.setAttribute('data-peek-header-actions', 'true')
+    slot.style.display = 'inline-flex'
+    slot.style.alignItems = 'center'
+    slot.style.gap = '4px'
+    slot.style.flexShrink = '0'
+    if (closeBtn !== null && closeBtn.parentElement === header) {
+      header.insertBefore(slot, closeBtn)
+    } else {
+      header.appendChild(slot)
+    }
+    setHeaderHost(slot)
+    return () => {
+      slot.remove()
+      setHeaderHost(null)
+    }
+  }, [embedded, peekEnv])
   const rev = x.rev ?? 0
   const [seen, setSeen] = useState(rev)
   const ownPendingRef = useRef(0)
@@ -55,10 +87,10 @@ export function Peek({
     setSeen(x.rev ?? 0)
   }, [x.id])
   useEffect(() => {
-    if (rev > seen && (x.lastBy === work.actor || ownPendingRef.current > 0)) {
+    if (rev > seen && (isSelf(x.lastBy) || ownPendingRef.current > 0)) {
       setSeen(rev)
     }
-  }, [rev, seen, x.lastBy, work.actor])
+  }, [rev, seen, x.lastBy, isSelf])
   const handlePatch = useCallback((patch: Partial<Task>) => {
     const result = onPatch(patch)
     if (result !== undefined && typeof result.then === 'function') {
@@ -92,24 +124,27 @@ export function Peek({
   const menuNode = menu === undefined
     ? undefined
     : <lab.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} />} items={menu} />
+  const embeddedActions = embedded ? (
+    <span className={cx(css['row'], css['gap1'])}>
+      <lab.IconButton icon={G.up} size="xs" label={t('previous')} onClick={() => { onNav(-1) }} />
+      <lab.IconButton icon={G.down} size="xs" label={t('next')} onClick={() => { onNav(1) }} />
+      <lab.IconButton icon={G.copy} size="xs" label={t('copyLink')} onClick={copyLink} />
+      {menuNode}
+    </span>
+  ) : null
+  const isBlockedVisible = x.blocked === true && x.status !== 'done' && x.status !== 'canceled'
   const body = (
     <div className={css['pj-peekbody']}>
+      {embedded && headerHost !== null && createPortal(embeddedActions, headerHost)}
       <ChangeNotice task={x} seen={seen} onSeen={() => { setSeen(x.rev ?? 0) }} />
       <div className={cx(css['col'])} style={{ gap: 0 }}>
         <div className={cx(css['row'], css['gap2'])}>
           <span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
-          {x.blocked === true && <lab.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</lab.Badge>}
+          {isBlockedVisible && <lab.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</lab.Badge>}
           {x.status === 'canceled' && <lab.Badge>{t('canceled')}</lab.Badge>}
           <span className={css['grow']} />
           {x.by !== undefined && <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>{t('createdBy2')} <ActorName id={x.by} /></span>}
-          {embedded && (
-            <span className={cx(css['row'], css['gap1'])}>
-              <lab.IconButton icon={G.up} size="xs" label={t('previous')} onClick={() => { onNav(-1) }} />
-              <lab.IconButton icon={G.down} size="xs" label={t('next')} onClick={() => { onNav(1) }} />
-              <lab.IconButton icon={G.copy} size="xs" label={t('copyLink')} onClick={copyLink} />
-              {menuNode}
-            </span>
-          )}
+          {embedded && headerHost === null && embeddedActions}
         </div>
         {x.canceledReason !== undefined && x.canceledReason !== '' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('canceledBecause')}<EntityRichText text={x.canceledReason} /></p>}
         <lab.InlineText as="h2" className={cx(css['t-title'], css['pj-ptitle'])} value={x.title[0]} placeholder={t('taskTitle')} ariaLabel={t('taskTitle')}
@@ -160,7 +195,7 @@ export function Peek({
         <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>{t('description')}</h3>
         <lab.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
           onCommit={(v) => { if (v !== (x.desc?.[0] ?? '')) handlePatch({ desc: [v, v] }) }} />
-        <Subtasks task={x} />
+        <Subtasks task={x} onPatch={handlePatch} />
         <RelationsEditor task={x} all={all} onPatch={handlePatch} onOpen={onOpen} />
         <TaskAttachments task={x} />
         <TaskComments task={x} />

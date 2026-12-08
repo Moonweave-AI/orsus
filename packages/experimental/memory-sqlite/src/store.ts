@@ -12,11 +12,14 @@ import {
   ConsolidationRunId, EpisodeId, FactId, MemoryEdgeId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId,
   conflictPart, defaultScopeForResident, formatActor, isTrustAtLeast, resolveScopeChain, scopeKey,
   type ConsolidationOptions, type ConsolidationRunRecord, type ExtractionId, type MemoryActor,
-  type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite, type MemoryEpisode,
-  type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction, type MemoryExtractionReceipt,
-  type MemoryFact, type MemoryFactUpdate, type MemoryKind, type MemoryListQuery, type MemoryNotes,
-  type MemoryProcedure, type MemoryProcedureItem, type MemoryScope, type MemoryScopeLayer, type MemoryWrite,
-  type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type Trust,
+  type MemoryClientAnalytics, type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
+  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
+  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate, type MemoryGovernanceProposal,
+  type MemoryGovernanceProposalKind, type MemoryGovernanceProposalStatus, type MemoryGovernanceQuery,
+  type MemoryGovernanceResolutionAction, type MemoryKind, type MemoryLifecycleEvent, type MemoryLifecycleOperation,
+  type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryProcedure, type MemoryProcedureItem,
+  type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer, type MemoryWrite, type NotesReceipt,
+  type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RetrievalPprPath, type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { collectUnresolvedContradictions, consolidateEdges, consolidateFacts } from './consolidation.ts'
@@ -86,6 +89,7 @@ export interface CandidateCollection {
   readonly candidates: readonly Candidate[]
   readonly seedEntities: readonly string[]
   readonly pprHops: number
+  readonly pprPaths: readonly RetrievalPprPath[]
 }
 
 /** An episode the text index surfaced, with the raw rank that orders it. */
@@ -122,18 +126,33 @@ export interface StoreConsolidationResult {
 }
 
 const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq,
-  f.trust, f.recall_weight, f.invalidation_recorded_at, f.scope_layer, f.scope_id, f.kind, f.pinned, f.access_count, f.archived_at,
+  f.trust, f.recall_weight, f.invalidation_recorded_at, f.scope_layer, f.scope_id, f.kind, f.pinned, f.paused_at, f.access_count, f.archived_at,
   (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
 
 /**
- * A fact is visible when it belongs to one of the requested scopes, was valid at the instant, was recorded by the
- * knowledge cutoff, and no invalidation ending it by then was recorded by the cutoff.
+ * A fact is visible when it belongs to one of the requested scopes, is not paused, was valid at the instant, was
+ * recorded by the knowledge cutoff, and no invalidation ending it by then was recorded by the cutoff.
  * Parameters: scopesJson, asOf, recordedBy, asOf, recordedBy, trustsJson.
  */
 const HOLDS_AT_SCOPES = `json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
+  AND f.paused_at IS NULL
   AND f.valid_from <= ? AND f.created_at <= ?
   AND (f.invalid_at IS NULL OR f.invalid_at > ? OR f.invalidation_recorded_at > ?)
   AND f.trust IN (SELECT value FROM json_each(?))`
+
+const DEFAULT_CLIENT_ID = 'orsus'
+
+function normalizeClientId(clientId: string | undefined): string {
+  const trimmed = clientId?.trim()
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : DEFAULT_CLIENT_ID
+}
+
+function deriveSpaceId(scope: MemoryScope | undefined, explicitSpaceId?: string): string | null {
+  const trimmed = explicitSpaceId?.trim()
+  if (trimmed !== undefined && trimmed.length > 0) return trimmed
+  if (scope !== undefined && (scope.layer === 'space' || scope.layer === 'project')) return scope.id
+  return null
+}
 
 function encodeScopesJson(scopes: readonly MemoryScope[]): string {
   return JSON.stringify(scopes.map(scope => JSON.stringify([scope.layer, scope.id])))
@@ -147,6 +166,8 @@ function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
   const scopeId = String(row['scope_id'] ?? '')
   const kind = (row['kind'] ?? 'fact') as MemoryKind
   const pinned = Number(row['pinned'] ?? 0) === 1
+  const pausedAtRaw = row['paused_at']
+  const pausedAt = typeof pausedAtRaw === 'string' && pausedAtRaw.length > 0 ? new Date(pausedAtRaw) : undefined
   const accessCount = Number(row['access_count'] ?? 0)
   const archivedAt = row['archived_at']
   return {
@@ -157,6 +178,8 @@ function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
     ...(scopeId === '' ? {} : { scope: { layer: scopeLayer, id: scopeId } }),
     kind,
     pinned,
+    paused: pausedAt !== undefined,
+    ...(pausedAt === undefined ? {} : { pausedAt }),
     accessCount,
     entities: JSON.parse(String(row['entities_json'])) as string[],
     validFrom: new Date(Number(row['valid_from'])),
@@ -207,10 +230,255 @@ export class MemoryStore {
    * and at least one of them names an entity; nothing is stored or invalidated.
    */
   insertFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
-    runInTransaction(this.db, () => { this.writeFact(id, write, createdAt, vector) })
+    runInTransaction(this.db, () => {
+      this.writeFact(id, write, createdAt, vector)
+      const scope = write.scope ?? defaultScopeForResident(write.resident)
+      this.logLifecycleEvent({
+        spaceId: deriveSpaceId(scope, write.spaceId),
+        scopeLayer: scope.layer,
+        scopeId: scope.id,
+        factId: id,
+        operation: 'ADD',
+        clientId: normalizeClientId(write.clientId),
+        newStatement: write.statement,
+        recordedAt: createdAt,
+      })
+    })
   }
 
-  private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): void {
+  /**
+   * Persist a candidate fact through deterministic Mem0 / OpenMemory `ADD | UPDATE | DELETE | NOOP` reconciliation
+   * with Mnemosyne Protected (`pinned`) governance proposal protection.
+   * @param id - id to assign if a new fact row is inserted.
+   * @param write - candidate fact write.
+   * @param createdAt - recording time in epoch milliseconds.
+   * @param vector - optional statement embedding.
+   * @returns reconciliation decision naming affected fact or queued governance proposal ids.
+   */
+  reconcileFact(
+    id: FactId,
+    write: MemoryWrite,
+    createdAt: number,
+    vector: StoredVector | undefined,
+  ): MemoryReconciliationOutcome {
+    return runInTransaction(this.db, () => {
+      const scope = write.scope ?? defaultScopeForResident(write.resident)
+      const clientId = normalizeClientId(write.clientId)
+      const spaceId = deriveSpaceId(scope, write.spaceId)
+
+      // 1. Explicit retraction / negation -> DELETE (or governance queue when protected)
+      if (write.retract === true) {
+        const key = write.entity !== undefined && write.predicate !== undefined
+          ? conflictKey(write.entity, write.predicate)
+          : undefined
+        const candidates = key !== undefined
+          ? this.db.prepare(`SELECT id, statement, pinned, valid_from FROM facts
+              WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ? AND invalid_at IS NULL`)
+            .all(scope.layer, scope.id, key)
+          : this.db.prepare(`SELECT id, statement, pinned, valid_from FROM facts
+              WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL
+              ORDER BY valid_from DESC, id ASC`)
+            .all(scope.layer, scope.id)
+        const targetEntities = new Set(write.entities.map(entityKey))
+        const targetTerms = write.statement.normalize('NFC').toLowerCase()
+          .split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 3)
+        const match = candidates.find((row) => {
+          if (key !== undefined) return true
+          const stmt = String(row['statement']).toLowerCase()
+          for (const ent of targetEntities) {
+            if (ent.length >= 2 && stmt.includes(ent)) return true
+          }
+          const overlap = targetTerms.filter(term => stmt.includes(term)).length
+          return overlap >= 2
+        })
+        if (match === undefined) {
+          this.logLifecycleEvent({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            operation: 'NOOP',
+            clientId,
+            newStatement: write.statement,
+            reason: 'No matching active fact to retract',
+            recordedAt: createdAt,
+          })
+          return { operation: 'NOOP', reason: 'retraction-target-not-found' }
+        }
+        const matchedId = FactId(String(match['id']))
+        const matchedStatement = String(match['statement'])
+        if (Number(match['pinned'] ?? 0) === 1) {
+          const proposalId = this.insertGovernanceProposal({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            kind: 'deletion-request',
+            targetFactId: matchedId,
+            candidateStatement: write.statement,
+            entity: write.entity,
+            predicate: write.predicate,
+            reason: 'Retraction targets a protected (pinned) fact',
+            createdAt,
+          })
+          this.logLifecycleEvent({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            factId: matchedId,
+            operation: 'NOOP',
+            clientId,
+            previousStatement: matchedStatement,
+            newStatement: write.statement,
+            reason: `Protected fact deletion queued (${proposalId})`,
+            recordedAt: createdAt,
+          })
+          return {
+            operation: 'NOOP',
+            factId: matchedId,
+            governanceProposalId: proposalId,
+            reason: 'protected-deletion-queued',
+          }
+        }
+        const effectiveAt = Math.max(write.validFrom.getTime(), Number(match['valid_from']))
+        const actor = formatActor({ kind: 'system', job: 'supersession' })
+        this.db.prepare(`UPDATE facts
+          SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
+          WHERE id = ?`)
+          .run(effectiveAt, actor, `retracted: ${write.statement}`, createdAt, createdAt, matchedId)
+        this.db.prepare('UPDATE memory_edges SET invalidated_at = ? WHERE fact_id = ? AND invalidated_at IS NULL')
+          .run(effectiveAt, matchedId)
+        this.logLifecycleEvent({
+          spaceId,
+          scopeLayer: scope.layer,
+          scopeId: scope.id,
+          factId: matchedId,
+          operation: 'DELETE',
+          clientId,
+          previousStatement: matchedStatement,
+          reason: write.statement,
+          recordedAt: createdAt,
+        })
+        return { operation: 'DELETE', factId: matchedId, reason: 'retracted' }
+      }
+
+      // 2. Exact / case-normalized duplicate in same scope -> NOOP (reinforce access_count, 0 duplicate rows)
+      const normalizedTarget = conflictPart(write.statement)
+      const activeInScope = this.db.prepare(`SELECT id, statement FROM facts
+        WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL`)
+        .all(scope.layer, scope.id)
+      const exactMatch = activeInScope.find(row => conflictPart(String(row['statement'])) === normalizedTarget)
+      if (exactMatch !== undefined) {
+        const existingId = FactId(String(exactMatch['id']))
+        const existingStatement = String(exactMatch['statement'])
+        this.db.prepare('UPDATE facts SET access_count = access_count + 1, last_used_at = ? WHERE id = ?')
+          .run(createdAt, existingId)
+        this.logLifecycleEvent({
+          spaceId,
+          scopeLayer: scope.layer,
+          scopeId: scope.id,
+          factId: existingId,
+          operation: 'NOOP',
+          clientId,
+          previousStatement: existingStatement,
+          newStatement: write.statement,
+          reason: 'Exact duplicate reinforced',
+          recordedAt: createdAt,
+        })
+        return { operation: 'NOOP', factId: existingId, reason: 'duplicate' }
+      }
+
+      // 3. Conflicting value for same (entity, predicate) -> Protected governance proposal OR bi-temporal UPDATE
+      const key = write.entity !== undefined && write.predicate !== undefined
+        ? conflictKey(write.entity, write.predicate)
+        : undefined
+      if (key !== undefined) {
+        const conflicting = this.db.prepare(`SELECT id, statement, trust, valid_from, pinned FROM facts
+          WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ? AND invalid_at IS NULL
+          ORDER BY valid_from DESC, id ASC`)
+          .all(scope.layer, scope.id, key)
+          .filter(row => conflictPart(String(row['statement'])) !== normalizedTarget)
+
+        const pinnedRow = conflicting.find(row => Number(row['pinned'] ?? 0) === 1)
+        if (pinnedRow !== undefined) {
+          const pinnedId = FactId(String(pinnedRow['id']))
+          const pinnedStatement = String(pinnedRow['statement'])
+          const proposalId = this.insertGovernanceProposal({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            kind: 'protected-update',
+            targetFactId: pinnedId,
+            candidateStatement: write.statement,
+            entity: write.entity,
+            predicate: write.predicate,
+            reason: 'Candidate update conflicts with protected (pinned) fact',
+            createdAt,
+          })
+          this.logLifecycleEvent({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            factId: pinnedId,
+            operation: 'NOOP',
+            clientId,
+            previousStatement: pinnedStatement,
+            newStatement: write.statement,
+            reason: `Protected update queued (${proposalId})`,
+            recordedAt: createdAt,
+          })
+          return {
+            operation: 'NOOP',
+            factId: pinnedId,
+            governanceProposalId: proposalId,
+            reason: 'protected-update-queued',
+          }
+        }
+
+        const writeFrom = write.validFrom.getTime()
+        const replaceable = conflicting.find(
+          row => Number(row['valid_from']) <= writeFrom && isTrustAtLeast(write.trust, row['trust'] as Trust),
+        )
+        if (replaceable !== undefined) {
+          const supersededId = FactId(String(replaceable['id']))
+          const previousStatement = String(replaceable['statement'])
+          const createdEdgeIds = this.writeFact(id, write, createdAt, vector)
+          const replacementEdgeId = createdEdgeIds[0] ?? null
+          this.db.prepare(`UPDATE memory_edges
+            SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?)
+            WHERE fact_id = ? AND invalidated_at IS NULL`)
+            .run(writeFrom, replacementEdgeId, supersededId)
+          this.logLifecycleEvent({
+            spaceId,
+            scopeLayer: scope.layer,
+            scopeId: scope.id,
+            factId: id,
+            operation: 'UPDATE',
+            clientId,
+            previousStatement,
+            newStatement: write.statement,
+            reason: `Superseded fact ${supersededId}`,
+            recordedAt: createdAt,
+          })
+          return { operation: 'UPDATE', factId: id, supersededFactId: supersededId }
+        }
+      }
+
+      // 4. Novel fact -> ADD
+      this.writeFact(id, write, createdAt, vector)
+      this.logLifecycleEvent({
+        spaceId,
+        scopeLayer: scope.layer,
+        scopeId: scope.id,
+        factId: id,
+        operation: 'ADD',
+        clientId,
+        newStatement: write.statement,
+        recordedAt: createdAt,
+      })
+      return { operation: 'ADD', factId: id }
+    })
+  }
+
+  private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): MemoryEdgeId[] {
     if (write.supersedes !== undefined) {
       const actor = formatActor({ kind: 'system', job: 'supersession' })
       this.assertSupersessionTrust(write, write.supersedes)
@@ -257,9 +525,11 @@ export class MemoryStore {
       this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
         .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
     }
+    const createdEdgeIds: MemoryEdgeId[] = []
     if (write.relations !== undefined) {
       for (const rel of write.relations) {
-        this.writeEdge(MemoryEdgeId(randomUUID()), {
+        const edgeId = MemoryEdgeId(randomUUID())
+        this.writeEdge(edgeId, {
           resident: write.resident,
           scope,
           sourceEntity: rel.sourceEntity,
@@ -269,8 +539,10 @@ export class MemoryStore {
           weight: rel.weight ?? 1,
           validFrom: write.validFrom,
         }, createdAt)
+        createdEdgeIds.push(edgeId)
       }
     }
+    return createdEdgeIds
   }
 
   /**
@@ -321,6 +593,22 @@ export class MemoryStore {
     if (scopes.length === 0) return []
     const scopesJson = encodeScopesJson(scopes)
     const entityFilter = query.entity === undefined || query.entity.trim() === '' ? null : entityKey(query.entity)
+    if (query.asOf !== undefined) {
+      const asOfMs = query.asOf instanceof Date ? query.asOf.getTime() : Date.parse(query.asOf)
+      if (Number.isNaN(asOfMs)) {
+        throw new MemoryError('memory: edge asOf is an invalid date', 'MEMORY_INVALID_REQUEST')
+      }
+      const rows = this.db.prepare(`SELECT * FROM memory_edges
+        WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+          AND valid_from <= ?
+          AND (valid_to IS NULL OR valid_to > ?)
+          AND (invalidated_at IS NULL OR invalidated_at > ?)
+          AND (? IS NULL OR source_entity_key = ? OR target_entity_key = ?)
+        ORDER BY valid_from DESC, recorded_at DESC, id ASC
+        LIMIT ?`)
+        .all(scopesJson, asOfMs, asOfMs, asOfMs, entityFilter, entityFilter, entityFilter, query.limit)
+      return rows.map(toEdge)
+    }
     const includeInvalidated = query.includeInvalidated ?? true
     const rows = this.db.prepare(`SELECT * FROM memory_edges
       WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
@@ -373,7 +661,23 @@ export class MemoryStore {
    */
   invalidate(id: FactId, at: number, reason: string, actor: MemoryActor, recordedAt: number): void {
     runInTransaction(this.db, () => {
+      const prior = this.db.prepare('SELECT statement, scope_layer, scope_id FROM facts WHERE id = ?').get(id)
       this.invalidateRow(id, at, reason, formatActor(actor), actor.kind === 'agent' ? actor.resident : undefined, recordedAt)
+      if (prior !== undefined) {
+        const scopeLayer = (prior['scope_layer'] ?? 'agent') as MemoryScopeLayer
+        const scopeId = String(prior['scope_id'] ?? '')
+        this.logLifecycleEvent({
+          spaceId: deriveSpaceId({ layer: scopeLayer, id: scopeId }),
+          scopeLayer,
+          scopeId,
+          factId: id,
+          operation: 'DELETE',
+          clientId: DEFAULT_CLIENT_ID,
+          previousStatement: String(prior['statement']),
+          reason,
+          recordedAt,
+        })
+      }
     })
   }
 
@@ -387,17 +691,35 @@ export class MemoryStore {
    * @param recordedAt - recording time of the withdrawal in epoch milliseconds.
    */
   correctFact(resident: ResidentId, fact: FactId, at: number, reason: string, actor: string, recordedAt: number): void {
-    const result = this.db.prepare(
-      `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
-       WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`,
-    ).run(at, actor, reason, recordedAt, recordedAt, fact, resident, at, at)
-    if (result.changes === 0) {
-      throw new MemoryError(
-        `memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`,
-        'MEMORY_FACT_NOT_FOUND',
-        { fact },
-      )
-    }
+    runInTransaction(this.db, () => {
+      const prior = this.db.prepare('SELECT statement, scope_layer, scope_id FROM facts WHERE id = ? AND resident = ?').get(fact, resident)
+      const result = this.db.prepare(
+        `UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
+         WHERE id = ? AND resident = ? AND valid_from <= ? AND (invalid_at IS NULL OR invalid_at > ?)`,
+      ).run(at, actor, reason, recordedAt, recordedAt, fact, resident, at, at)
+      if (result.changes === 0) {
+        throw new MemoryError(
+          `memory: fact ${fact} for resident "${resident}" is missing, belongs to another resident, or is inactive`,
+          'MEMORY_FACT_NOT_FOUND',
+          { fact },
+        )
+      }
+      if (prior !== undefined) {
+        const scopeLayer = (prior['scope_layer'] ?? 'agent') as MemoryScopeLayer
+        const scopeId = String(prior['scope_id'] ?? '')
+        this.logLifecycleEvent({
+          spaceId: deriveSpaceId({ layer: scopeLayer, id: scopeId }),
+          scopeLayer,
+          scopeId,
+          factId: fact,
+          operation: 'DELETE',
+          clientId: DEFAULT_CLIENT_ID,
+          previousStatement: String(prior['statement']),
+          reason,
+          recordedAt,
+        })
+      }
+    })
   }
 
   /**
@@ -449,8 +771,426 @@ export class MemoryStore {
         pinned: prior.pinned,
       }
       this.writeFact(newId, nextWrite, createdAt, vector)
+      const scope = nextWrite.scope ?? defaultScopeForResident(resident)
+      this.logLifecycleEvent({
+        spaceId: deriveSpaceId(scope),
+        scopeLayer: scope.layer,
+        scopeId: scope.id,
+        factId: newId,
+        operation: 'UPDATE',
+        clientId: DEFAULT_CLIENT_ID,
+        previousStatement: prior.statement,
+        newStatement: update.statement,
+        reason: `Edited fact ${fact}`,
+        recordedAt: createdAt,
+      })
       return newId
     })
+  }
+
+  /**
+   * Toggle OpenMemory `Paused` state on one resident-owned fact and log a `PAUSE` or `RESUME` lifecycle event.
+   * @param resident - owner resident.
+   * @param fact - fact id to pause or resume.
+   * @param paused - true to pause injection and recall, false to resume.
+   * @param clientId - client attribution id.
+   * @param recordedAt - recording timestamp in epoch milliseconds.
+   */
+  pauseFact(resident: ResidentId, fact: FactId, paused: boolean, clientId: string | undefined, recordedAt: number): void {
+    runInTransaction(this.db, () => {
+      const row = this.db.prepare('SELECT statement, scope_layer, scope_id FROM facts WHERE id = ? AND resident = ?').get(fact, resident)
+      if (row === undefined) {
+        throw new MemoryError(`memory: fact ${fact} for resident "${resident}" is missing or belongs to another resident`, 'MEMORY_FACT_NOT_FOUND', { fact })
+      }
+      const pausedAt = paused ? new Date(recordedAt).toISOString() : null
+      this.db.prepare('UPDATE facts SET paused_at = ? WHERE id = ? AND resident = ?').run(pausedAt, fact, resident)
+      const scopeLayer = (row['scope_layer'] ?? 'agent') as MemoryScopeLayer
+      const scopeId = String(row['scope_id'] ?? '')
+      this.logLifecycleEvent({
+        spaceId: deriveSpaceId({ layer: scopeLayer, id: scopeId }),
+        scopeLayer,
+        scopeId,
+        factId: fact,
+        operation: paused ? 'PAUSE' : 'RESUME',
+        clientId: normalizeClientId(clientId),
+        previousStatement: String(row['statement']),
+        newStatement: String(row['statement']),
+        reason: paused ? 'Paused from recall and prompt injection' : 'Resumed into active recall and prompt injection',
+        recordedAt,
+      })
+    })
+  }
+
+  /**
+   * Record a `RECALL` lifecycle event for per-client analytics without modifying fact rows.
+   * @param scopes - searched scope chain.
+   * @param factIds - recalled fact ids.
+   * @param queryText - recall query text.
+   * @param clientId - client attribution id.
+   * @param recordedAt - recording timestamp in epoch milliseconds.
+   */
+  logRecallEvent(
+    scopes: readonly MemoryScope[],
+    factIds: readonly FactId[],
+    queryText: string,
+    clientId: string | undefined,
+    recordedAt: number,
+  ): void {
+    const primary = scopes.find(s => s.layer === 'space' || s.layer === 'project') ?? scopes[0]
+    this.logLifecycleEvent({
+      spaceId: deriveSpaceId(primary),
+      scopeLayer: primary?.layer,
+      scopeId: primary?.id,
+      factId: factIds[0],
+      operation: 'RECALL',
+      clientId: normalizeClientId(clientId),
+      newStatement: queryText.slice(0, 240),
+      reason: `Recalled ${factIds.length} facts`,
+      recordedAt,
+    })
+  }
+
+  /**
+   * List persisted lifecycle audit events newest first.
+   * @param query - optional scope, space, client, operation filters and limit.
+   * @returns matching lifecycle events.
+   */
+  listLifecycleEvents(query: MemoryLifecycleQuery): MemoryLifecycleEvent[] {
+    const scopesJson = query.scopes !== undefined && query.scopes.length > 0 ? encodeScopesJson(query.scopes) : null
+    const spaceId = query.spaceId?.trim() || null
+    const clientId = query.clientId?.trim() || null
+    const operation = query.operation ?? null
+    const rows = this.db.prepare(`SELECT id, space_id, scope_layer, scope_id, fact_id, operation, client_id,
+        previous_statement, new_statement, reason, recorded_at
+      FROM memory_lifecycle_events
+      WHERE (? IS NULL OR json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?)) OR (? IS NOT NULL AND space_id = ?))
+        AND (? IS NULL OR client_id = ?)
+        AND (? IS NULL OR operation = ?)
+      ORDER BY recorded_at DESC, rowid DESC
+      LIMIT ?`)
+      .all(scopesJson, scopesJson, spaceId, spaceId, clientId, clientId, operation, operation, query.limit)
+    return rows.map((row): MemoryLifecycleEvent => ({
+      id: String(row['id']),
+      ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
+      ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
+      ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
+      ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
+      operation: row['operation'] as MemoryLifecycleOperation,
+      clientId: String(row['client_id']),
+      ...(row['previous_statement'] === null ? {} : { previousStatement: String(row['previous_statement']) }),
+      ...(row['new_statement'] === null ? {} : { newStatement: String(row['new_statement']) }),
+      ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
+      recordedAt: String(row['recorded_at']),
+    }))
+  }
+
+  /**
+   * Aggregate per-client / harness operation counts from `memory_lifecycle_events`.
+   * @param query - optional scope, space, and client filters.
+   * @returns per-client analytics ordered by total events descending.
+   */
+  getClientAccessAnalytics(
+    query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>,
+  ): MemoryClientAnalytics[] {
+    const scopesJson = query?.scopes !== undefined && query.scopes.length > 0 ? encodeScopesJson(query.scopes) : null
+    const spaceId = query?.spaceId?.trim() || null
+    const clientId = query?.clientId?.trim() || null
+    const rows = this.db.prepare(`SELECT
+        client_id,
+        COUNT(*) AS total_events,
+        SUM(CASE WHEN operation = 'ADD' THEN 1 ELSE 0 END) AS adds,
+        SUM(CASE WHEN operation = 'UPDATE' THEN 1 ELSE 0 END) AS updates,
+        SUM(CASE WHEN operation = 'DELETE' THEN 1 ELSE 0 END) AS deletes,
+        SUM(CASE WHEN operation = 'NOOP' THEN 1 ELSE 0 END) AS noops,
+        SUM(CASE WHEN operation IN ('PAUSE', 'RESUME') THEN 1 ELSE 0 END) AS pauses,
+        SUM(CASE WHEN operation = 'RECALL' THEN 1 ELSE 0 END) AS recalls,
+        MAX(recorded_at) AS last_activity_at
+      FROM memory_lifecycle_events
+      WHERE (? IS NULL OR json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?)) OR (? IS NOT NULL AND space_id = ?))
+        AND (? IS NULL OR client_id = ?)
+      GROUP BY client_id
+      ORDER BY total_events DESC, client_id ASC`)
+      .all(scopesJson, scopesJson, spaceId, spaceId, clientId, clientId)
+    return rows.map((row): MemoryClientAnalytics => ({
+      clientId: String(row['client_id']),
+      totalEvents: Number(row['total_events']),
+      adds: Number(row['adds']),
+      updates: Number(row['updates']),
+      deletes: Number(row['deletes']),
+      noops: Number(row['noops']),
+      pauses: Number(row['pauses']),
+      recalls: Number(row['recalls']),
+      lastActivityAt: String(row['last_activity_at']),
+    }))
+  }
+
+  /**
+   * List persisted Mnemosyne governance proposals newest first.
+   * @param query - optional scope, space, status filter, and limit.
+   * @returns matching governance proposals.
+   */
+  listGovernanceProposals(query: MemoryGovernanceQuery): MemoryGovernanceProposal[] {
+    const scopesJson = query.scopes !== undefined && query.scopes.length > 0 ? encodeScopesJson(query.scopes) : null
+    const spaceId = query.spaceId?.trim() || null
+    const status = query.status === undefined || query.status === 'all' ? null : query.status
+    const rows = this.db.prepare(`SELECT id, space_id, scope_layer, scope_id, kind, target_fact_id,
+        candidate_statement, entity, predicate, reason, status, created_at, resolved_at
+      FROM memory_governance_proposals
+      WHERE (? IS NULL OR json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?)) OR (? IS NOT NULL AND space_id = ?))
+        AND (? IS NULL OR status = ?)
+      ORDER BY created_at DESC, rowid DESC
+      LIMIT ?`)
+      .all(scopesJson, scopesJson, spaceId, spaceId, status, status, query.limit)
+    return rows.map((row): MemoryGovernanceProposal => ({
+      id: String(row['id']),
+      ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
+      ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
+      ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
+      kind: row['kind'] as MemoryGovernanceProposalKind,
+      ...(row['target_fact_id'] === null ? {} : { targetFactId: FactId(String(row['target_fact_id'])) }),
+      ...(row['candidate_statement'] === null ? {} : { candidateStatement: String(row['candidate_statement']) }),
+      ...(row['entity'] === null ? {} : { entity: String(row['entity']) }),
+      ...(row['predicate'] === null ? {} : { predicate: String(row['predicate']) }),
+      ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
+      status: row['status'] as MemoryGovernanceProposalStatus,
+      createdAt: String(row['created_at']),
+      ...(row['resolved_at'] === null ? {} : { resolvedAt: String(row['resolved_at']) }),
+    }))
+  }
+
+  /**
+   * Look up a single governance proposal by id.
+   * @param proposalId - governance proposal id.
+   * @returns the proposal if present, otherwise `undefined`.
+   */
+  getGovernanceProposal(proposalId: string): MemoryGovernanceProposal | undefined {
+    const row = this.db.prepare(`SELECT id, space_id, scope_layer, scope_id, kind, target_fact_id,
+        candidate_statement, entity, predicate, reason, status, created_at, resolved_at
+      FROM memory_governance_proposals WHERE id = ?`).get(proposalId)
+    if (row === undefined) return undefined
+    return {
+      id: String(row['id']),
+      ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
+      ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
+      ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
+      kind: row['kind'] as MemoryGovernanceProposalKind,
+      ...(row['target_fact_id'] === null ? {} : { targetFactId: FactId(String(row['target_fact_id'])) }),
+      ...(row['candidate_statement'] === null ? {} : { candidateStatement: String(row['candidate_statement']) }),
+      ...(row['entity'] === null ? {} : { entity: String(row['entity']) }),
+      ...(row['predicate'] === null ? {} : { predicate: String(row['predicate']) }),
+      ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
+      status: row['status'] as MemoryGovernanceProposalStatus,
+      createdAt: String(row['created_at']),
+      ...(row['resolved_at'] === null ? {} : { resolvedAt: String(row['resolved_at']) }),
+    }
+  }
+
+  /**
+   * Resolve a pending Mnemosyne governance proposal (`approve`, `keep-existing`, or `reject`).
+   * @param resident - owner resident.
+   * @param proposalId - proposal id.
+   * @param action - human governance decision.
+   * @param actor - actor applying the decision.
+   * @param at - effective timestamp in epoch milliseconds.
+   * @param recordedAt - recording timestamp in epoch milliseconds.
+   * @param newFactId - fact id to assign when approving a protected update.
+   * @param vector - embedding for the candidate statement when approving a protected update.
+   * @returns new active fact id when a protected update was approved, otherwise `undefined`.
+   */
+  resolveGovernanceProposal(
+    resident: ResidentId,
+    proposalId: string,
+    action: MemoryGovernanceResolutionAction,
+    actor: MemoryActor,
+    at: number,
+    recordedAt: number,
+    newFactId: FactId,
+    vector: StoredVector | undefined,
+  ): FactId | undefined {
+    return runInTransaction(this.db, () => {
+      const proposal = this.getGovernanceProposal(proposalId)
+      if (proposal === undefined) {
+        throw new MemoryError(`memory: governance proposal "${proposalId}" not found`, 'MEMORY_FACT_NOT_FOUND')
+      }
+      if (proposal.status !== 'pending') {
+        throw new MemoryError(`memory: governance proposal "${proposalId}" is already ${proposal.status}`, 'MEMORY_INVALID_REQUEST')
+      }
+      const resolvedIso = new Date(recordedAt).toISOString()
+      const actorStr = formatActor(actor)
+
+      if (action === 'keep-existing' || action === 'reject') {
+        const nextStatus: MemoryGovernanceProposalStatus = action === 'keep-existing' ? 'kept-existing' : 'rejected'
+        this.db.prepare('UPDATE memory_governance_proposals SET status = ?, resolved_at = ? WHERE id = ?')
+          .run(nextStatus, resolvedIso, proposalId)
+        this.logLifecycleEvent({
+          spaceId: proposal.spaceId ?? null,
+          scopeLayer: proposal.scopeLayer,
+          scopeId: proposal.scopeId,
+          factId: proposal.targetFactId,
+          operation: 'NOOP',
+          clientId: DEFAULT_CLIENT_ID,
+          newStatement: proposal.candidateStatement,
+          reason: `Governance ${nextStatus} (${proposalId}) by ${actorStr}`,
+          recordedAt,
+        })
+        return undefined
+      }
+
+      // action === 'approve'
+      if (proposal.kind === 'deletion-request' && proposal.targetFactId !== undefined) {
+        const row = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE f.id = ? AND f.resident = ?`)
+          .get(proposal.targetFactId, resident)
+        if (row === undefined) {
+          throw new MemoryError(`memory: target fact ${proposal.targetFactId} for resident "${resident}" not found`, 'MEMORY_FACT_NOT_FOUND', { fact: proposal.targetFactId })
+        }
+        const prior = toFact(row)
+        const effectiveAt = Math.max(at, prior.validFrom.getTime())
+        if (prior.invalidAt === undefined) {
+          this.db.prepare(`UPDATE facts
+            SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
+            WHERE id = ?`)
+            .run(effectiveAt, actorStr, `governance approved deletion ${proposalId}`, recordedAt, recordedAt, prior.id)
+          this.db.prepare('UPDATE memory_edges SET invalidated_at = ? WHERE fact_id = ? AND invalidated_at IS NULL')
+            .run(effectiveAt, prior.id)
+        }
+        this.db.prepare("UPDATE memory_governance_proposals SET status = 'approved', resolved_at = ? WHERE id = ?")
+          .run(resolvedIso, proposalId)
+        this.logLifecycleEvent({
+          spaceId: proposal.spaceId ?? null,
+          scopeLayer: prior.scope?.layer ?? proposal.scopeLayer,
+          scopeId: prior.scope?.id ?? proposal.scopeId,
+          factId: prior.id,
+          operation: 'DELETE',
+          clientId: DEFAULT_CLIENT_ID,
+          previousStatement: prior.statement,
+          reason: `Governance approved deletion (${proposalId}) by ${actorStr}`,
+          recordedAt,
+        })
+        return undefined
+      }
+
+      if (proposal.targetFactId === undefined || proposal.candidateStatement === undefined) {
+        this.db.prepare("UPDATE memory_governance_proposals SET status = 'approved', resolved_at = ? WHERE id = ?")
+          .run(resolvedIso, proposalId)
+        return undefined
+      }
+
+      const row = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE f.id = ? AND f.resident = ?`)
+        .get(proposal.targetFactId, resident)
+      if (row === undefined) {
+        throw new MemoryError(`memory: target fact ${proposal.targetFactId} for resident "${resident}" not found`, 'MEMORY_FACT_NOT_FOUND', { fact: proposal.targetFactId })
+      }
+      const prior = toFact(row)
+      const effectiveAt = Math.max(at, prior.validFrom.getTime())
+      if (prior.invalidAt === undefined) {
+        this.invalidateRow(prior.id, effectiveAt, `governance approved update ${newFactId}`, actorStr, resident, recordedAt)
+      }
+      const nextScope = prior.scope ?? (
+        proposal.scopeLayer !== undefined && proposal.scopeId !== undefined
+          ? { layer: proposal.scopeLayer, id: proposal.scopeId }
+          : defaultScopeForResident(resident)
+      )
+      const createdEdges = this.writeFact(newFactId, {
+        resident,
+        scope: nextScope,
+        kind: prior.kind ?? 'fact',
+        statement: proposal.candidateStatement,
+        entities: prior.entities,
+        ...(proposal.entity !== undefined
+          ? { entity: proposal.entity }
+          : prior.entity === undefined ? {} : { entity: prior.entity }),
+        ...(proposal.predicate !== undefined
+          ? { predicate: proposal.predicate }
+          : prior.predicate === undefined ? {} : { predicate: prior.predicate }),
+        validFrom: new Date(effectiveAt),
+        source: prior.source,
+        trust: 'verified',
+        pinned: prior.pinned,
+      }, recordedAt, vector)
+      this.db.prepare(`UPDATE memory_edges
+        SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?)
+        WHERE fact_id = ? AND invalidated_at IS NULL`)
+        .run(effectiveAt, createdEdges[0] ?? null, prior.id)
+      this.db.prepare("UPDATE memory_governance_proposals SET status = 'approved', resolved_at = ? WHERE id = ?")
+        .run(resolvedIso, proposalId)
+      this.logLifecycleEvent({
+        spaceId: proposal.spaceId ?? deriveSpaceId(nextScope),
+        scopeLayer: nextScope.layer,
+        scopeId: nextScope.id,
+        factId: newFactId,
+        operation: 'UPDATE',
+        clientId: DEFAULT_CLIENT_ID,
+        previousStatement: prior.statement,
+        newStatement: proposal.candidateStatement,
+        reason: `Governance approved protected update (${proposalId}) by ${actorStr}`,
+        recordedAt,
+      })
+      return newFactId
+    })
+  }
+
+  private logLifecycleEvent(event: {
+    readonly spaceId?: string | null | undefined
+    readonly scopeLayer?: MemoryScopeLayer | undefined
+    readonly scopeId?: string | undefined
+    readonly factId?: FactId | undefined
+    readonly operation: MemoryLifecycleOperation
+    readonly clientId: string
+    readonly previousStatement?: string | undefined
+    readonly newStatement?: string | undefined
+    readonly reason?: string | undefined
+    readonly recordedAt: number
+  }): void {
+    this.db.prepare(`INSERT INTO memory_lifecycle_events (
+        id, space_id, scope_layer, scope_id, fact_id, operation, client_id,
+        previous_statement, new_statement, reason, recorded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        randomUUID(),
+        event.spaceId ?? null,
+        event.scopeLayer ?? null,
+        event.scopeId ?? null,
+        event.factId ?? null,
+        event.operation,
+        event.clientId,
+        event.previousStatement ?? null,
+        event.newStatement ?? null,
+        event.reason ?? null,
+        new Date(event.recordedAt).toISOString(),
+      )
+  }
+
+  private insertGovernanceProposal(proposal: {
+    readonly spaceId?: string | null | undefined
+    readonly scopeLayer?: MemoryScopeLayer | undefined
+    readonly scopeId?: string | undefined
+    readonly kind: MemoryGovernanceProposalKind
+    readonly targetFactId?: FactId | undefined
+    readonly candidateStatement?: string | undefined
+    readonly entity?: string | undefined
+    readonly predicate?: string | undefined
+    readonly reason?: string | undefined
+    readonly createdAt: number
+  }): string {
+    const id = `gov-${randomUUID()}`
+    this.db.prepare(`INSERT INTO memory_governance_proposals (
+        id, space_id, scope_layer, scope_id, kind, target_fact_id,
+        candidate_statement, entity, predicate, reason, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(
+        id,
+        proposal.spaceId ?? null,
+        proposal.scopeLayer ?? null,
+        proposal.scopeId ?? null,
+        proposal.kind,
+        proposal.targetFactId ?? null,
+        proposal.candidateStatement ?? null,
+        proposal.entity ?? null,
+        proposal.predicate ?? null,
+        proposal.reason ?? null,
+        new Date(proposal.createdAt).toISOString(),
+      )
+    return id
   }
 
   /**
@@ -620,17 +1360,19 @@ export class MemoryStore {
     if (scopes.length === 0) return { facts: [], next: undefined }
     const scopesJson = encodeScopesJson(scopes)
     const includeArchived = query.includeArchived === true
+    const includePaused = query.includePaused !== false
     const kindsJson = query.kinds === undefined || query.kinds.length === 0 ? null : JSON.stringify(query.kinds)
     const needle = query.search === undefined || query.search.trim() === '' ? null : `%${query.search.trim().toLowerCase()}%`
     const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
       WHERE json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
         AND (? = 1 OR (f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)))
+        AND (? = 1 OR f.paused_at IS NULL)
         AND (? IS NULL OR f.kind IN (SELECT value FROM json_each(?)))
         AND (? IS NULL OR lower(f.statement) LIKE ? OR lower(COALESCE(f.entity, '')) LIKE ?)
       ORDER BY f.pinned DESC, f.valid_from DESC, f.id ASC
       LIMIT ?`)
       .all(
-        scopesJson, includeArchived ? 1 : 0, now, now, kindsJson, kindsJson,
+        scopesJson, includeArchived ? 1 : 0, now, now, includePaused ? 1 : 0, kindsJson, kindsJson,
         needle, needle, needle, query.limit + 1,
       )
     const facts = rows.slice(0, query.limit).map(row => toFact(row))
@@ -657,7 +1399,7 @@ export class MemoryStore {
    * @returns merged candidates with all signal components plus PPR diagnostics.
    */
   candidates(plan: RecallPlan): CandidateCollection {
-    if (plan.scopes.length === 0) return { candidates: [], seedEntities: [], pprHops: 0 }
+    if (plan.scopes.length === 0) return { candidates: [], seedEntities: [], pprHops: 0, pprPaths: [] }
     const scopesJson = encodeScopesJson(plan.scopes)
     const kindsJson = plan.kinds === undefined || plan.kinds.length === 0 ? null : JSON.stringify(plan.kinds)
     const found = new Map<string, Candidate>()
@@ -740,6 +1482,7 @@ export class MemoryStore {
     }
 
     let pprHops = 0
+    let pprPaths: readonly RetrievalPprPath[] = []
     const seedEntities = [...seedSet]
     if (seedEntities.length > 0 && entityEdges.length > 0) {
       const linkRows = this.db.prepare(`SELECT fe.fact_id, fe.entity_key FROM fact_entities fe
@@ -755,6 +1498,7 @@ export class MemoryStore {
         { damping: plan.pprDamping, iterations: plan.pprIterations },
       )
       pprHops = pprResult.maxHopReached
+      pprPaths = pprResult.activatedPaths
       if (pprResult.factScores.size > 0) {
         const rankedPpr = [...pprResult.factScores.entries()]
           .sort((a, b) => b[1] - a[1])
@@ -779,7 +1523,7 @@ export class MemoryStore {
       }
     }
 
-    return { candidates: [...found.values()], seedEntities, pprHops }
+    return { candidates: [...found.values()], seedEntities, pprHops, pprPaths }
   }
 
   /**
@@ -1252,11 +1996,15 @@ export class MemoryStore {
   }
 
   /**
-   * List the residents that have stored facts.
-   * @returns each resident that owns at least one fact, in id order.
+   * List all distinct resident/scope owners across facts, episodes, and procedures.
+   * Covers agent residents as well as `session:*`, `space:*`, `project:*`, and `global:*` owners.
+   * @returns each owner id that has stored memory records, in sorted order.
    */
   residents(): ResidentId[] {
-    return this.db.prepare('SELECT DISTINCT resident FROM facts ORDER BY resident').all().map(row => ResidentId(String(row['resident'])))
+    return this.db.prepare(`SELECT DISTINCT resident FROM facts
+      UNION SELECT DISTINCT resident FROM episodes
+      UNION SELECT DISTINCT resident FROM procedures
+      ORDER BY resident`).all().map(row => ResidentId(String(row['resident'])))
   }
 
   /**
@@ -1266,7 +2014,7 @@ export class MemoryStore {
    * @param scope - optional scope filter.
    * @returns audit records from `consolidation_runs`.
    */
-  listConsolidationRuns(resident: ResidentId, limit: number, scope?: MemoryScope | undefined): ConsolidationRunRecord[] {
+  listConsolidationRuns(resident: ResidentId, limit: number, scope?: MemoryScope): ConsolidationRunRecord[] {
     const filterKey = scope === undefined ? null : scopeKey(scope)
     const rows = this.db.prepare(`SELECT id, scope_key, started_at, finished_at, promoted_count, merged_count,
         invalidated_count, contradictions_json, summary
@@ -1307,8 +2055,8 @@ export class MemoryStore {
     decay: DecayPolicy,
     aliasSimilarity: number,
     recordedAt: number,
-    options?: ConsolidationOptions | undefined,
-    localEmbedder?: LocalSemanticEmbedder | undefined,
+    options?: ConsolidationOptions,
+    localEmbedder?: LocalSemanticEmbedder,
   ): StoreConsolidationResult {
     return runInTransaction(this.db, () => {
       const startedAt = recordedAt
@@ -1382,6 +2130,46 @@ export class MemoryStore {
             trust: prior.trust,
             pinned: prior.pinned,
           }, recordedAt, storedVector)
+          promoted += 1
+        }
+
+        // Also promote verified or proven procedures (successes >= 1, failures === 0) into the target layer.
+        const procRows = this.db.prepare(`SELECT name, skill, description, source_session, source_seq, trust, successes, failures, scope_layer, scope_id
+          FROM procedures
+          WHERE resident = ? AND trust != 'untrusted' AND (trust = 'verified' OR (successes >= 1 AND failures = 0))`)
+          .all(resident)
+        for (const proc of procRows) {
+          const layer = String(proc['scope_layer']) as MemoryScopeLayer
+          const scopeId = String(proc['scope_id'])
+          if (layer === promoteTarget.layer && scopeId === promoteTarget.id) continue
+          if (sourceScope !== undefined && (layer !== sourceScope.layer || scopeId !== sourceScope.id)) continue
+          const procName = String(proc['name'])
+          const existsInTarget = this.db.prepare(
+            'SELECT 1 FROM procedures WHERE scope_layer = ? AND scope_id = ? AND lower(name) = lower(?)',
+          ).get(promoteTarget.layer, promoteTarget.id, procName)
+          if (existsInTarget !== undefined) continue
+          const promotedName = `${procName} (${promoteTarget.layer})`
+          const existsForResident = this.db.prepare(
+            'SELECT 1 FROM procedures WHERE resident = ? AND name = ?',
+          ).get(resident, promotedName)
+          if (existsForResident !== undefined) continue
+          this.db.prepare(`INSERT INTO procedures (id, resident, name, skill, description, source_session, source_seq, trust, successes, failures, created_at, scope_layer, scope_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(
+              ProcedureId(randomUUID()),
+              resident,
+              promotedName,
+              String(proc['skill']),
+              String(proc['description']),
+              String(proc['source_session']),
+              Number(proc['source_seq']),
+              String(proc['trust']),
+              Number(proc['successes']),
+              Number(proc['failures']),
+              recordedAt,
+              promoteTarget.layer,
+              promoteTarget.id,
+            )
           promoted += 1
         }
       }

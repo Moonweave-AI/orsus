@@ -18,10 +18,18 @@ export {
   AmbientStatusDot, AmbientStatusSvg, type AmbientStatusDotInjected, type AmbientStatusDotProps,
   type AmbientVisualPhase,
 } from '../proactive/AmbientStatusDot.tsx'
-export { ProactiveActivityPanel, type ProactiveActivityPanelProps } from '../proactive/ProactiveActivityPanel.tsx'
+export {
+  ProactiveActivityPanel, type ActivityFilter, type ActivityJumpTarget, type ProactiveActivityPanelProps,
+} from '../proactive/ProactiveActivityPanel.tsx'
+export {
+  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresenceGlyph, AgentPresencePanel, AgentPresenceTrigger,
+  type AgentPresenceBridgeParams, type AgentPresenceBridgeRenderer, type AgentPresencePanelProps,
+  type AgentPresenceTriggerInjected, type AgentPresenceTriggerProps,
+} from '../proactive/AgentPresencePanel.tsx'
 export { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
 export {
-  startPresenceReporter, type DesktopIdleBridge, type PresenceReporterHandle, type PresenceReporterOptions,
+  startPresenceReporter, type DesktopIdleBridge, type ForegroundWindowState,
+  type PresenceReporterHandle, type PresenceReporterOptions,
 } from '../proactive/presence-reporter.ts'
 export * from '../proactive/types.ts'
 

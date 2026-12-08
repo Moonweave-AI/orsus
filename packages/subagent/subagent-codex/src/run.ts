@@ -15,6 +15,8 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
+  createPosixPauseController,
+  resolveExecutableOnPath,
   settleRunResult,
   subprocessRunHandle,
   type HarnessApprovalForwardResult,
@@ -38,12 +40,16 @@ import {
 
 export type { CodexApprovalPrompt } from './wire.ts'
 
-/** Extended Codex run handle exposing live interrupt, steer, and token/cost telemetry. */
+/** Extended Codex run handle exposing live interrupt, steer, POSIX pause/resume, and token/cost telemetry. */
 export interface CodexSubagentRun extends SubagentRun {
   /** Issue best-effort remote turn/interrupt and local cancellation. */
   interrupt(): void
   /** Deliver a mid-run steering prompt to the active Codex app-server turn. */
   steer(message: string): Promise<boolean>
+  /** Suspend the Codex child process (`SIGSTOP` on POSIX). */
+  pause(): Promise<boolean>
+  /** Resume a suspended Codex child process (`SIGCONT` on POSIX). */
+  resume(): Promise<boolean>
   /** Read latest accumulated token/cost telemetry observed from app-server events. */
   telemetry(): HarnessTelemetry
 }
@@ -145,10 +151,18 @@ export function codexStartupFailure(cause: unknown): Error {
 }
 
 /**
- * Fixed package-local app-server command, independent of the host `PATH`.
- * @returns Node, the official wrapper, and the fixed app-server arguments.
+ * Resolve the Codex app-server launch command, preferring the discovered `PATH`
+ * `codex` executable before falling back to the bundled `@openai/codex` wrapper.
+ * @param env - Environment map supplying `PATH` (defaults to `process.env`).
+ * @returns Executable and fixed `app-server --stdio` arguments.
  */
-export function codexAppServerArgv(): string[] {
+export function codexAppServerArgv(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string[] {
+  const discovered = resolveExecutableOnPath('codex', env)
+  if (discovered !== undefined) {
+    return [discovered, 'app-server', '--stdio']
+  }
   return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
 }
 
@@ -258,7 +272,7 @@ export async function startCodexRun(
   let child: SubprocessHandle
   try {
     child = spec.spawn({
-      argv: codexAppServerArgv(),
+      argv: codexAppServerArgv({ ...process.env, ...spec.env }),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
@@ -300,8 +314,13 @@ export async function startCodexRun(
   }
   child.stderr?.on('data', onStderr)
   child.stderr?.on('error', onStderrError)
+  const pauseController = createPosixPauseController(
+    child,
+    'codex',
+  )
   const disposeProcess = async (): Promise<void> => {
     try {
+      pauseController.resumeIfPaused()
       await disposeCodexChild(wire, child)
       // Let stderr already queued by the process close reach the Host before
       // its forwarding listeners are detached.
@@ -337,6 +356,7 @@ export async function startCodexRun(
   const runAbort = new AbortController()
   const requestCancel = (): void => {
     if (runAbort.signal.aborted) return
+    pauseController.resumeIfPaused()
     runAbort.abort(new Error('subagent-codex: run cancelled locally'))
     wire.interrupt()
   }
@@ -474,6 +494,12 @@ export async function startCodexRun(
     },
     steer(message: string): Promise<boolean> {
       return wire.steer(message, runAbort.signal)
+    },
+    pause(): Promise<boolean> {
+      return pauseController.pause()
+    },
+    resume(): Promise<boolean> {
+      return pauseController.resume()
     },
     telemetry(): HarnessTelemetry {
       return wire.collectTelemetry()

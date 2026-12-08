@@ -122,6 +122,9 @@ export class AutonomyServiceImpl implements AutonomyService {
     private readonly getSession: (id: SessionId) => Session | undefined = () => undefined,
     riskPolicyOptions?: {
       readonly rules?: readonly RiskRule[] | undefined
+      readonly maxGlobalAuditEntries?: number | undefined
+      readonly initialAuditEntries?: readonly RiskAuditEntry[] | undefined
+      readonly retainAuditsOnDispose?: boolean | undefined
       readonly now?: (() => number) | undefined
       readonly onAudit?: ((entry: RiskAuditEntry) => void) | undefined
     },
@@ -298,6 +301,15 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   riskAuditLog(sessionId: SessionId): readonly RiskAuditEntry[] {
     return this.riskPolicy.auditLog(sessionId)
+  }
+
+  /** @inheritdoc */
+  allRiskAuditLog(filter?: {
+    readonly sessionId?: SessionId | undefined
+    readonly residentId?: ResidentId | undefined
+    readonly limit?: number | undefined
+  }): readonly RiskAuditEntry[] {
+    return this.riskPolicy.allAuditLog(filter)
   }
 
   /**

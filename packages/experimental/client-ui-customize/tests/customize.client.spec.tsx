@@ -456,7 +456,7 @@ describe('Automations page', () => {
     fireEvent.change(within(editor).getByLabelText(en.name), { target: { value: ' Weekly sync ' } })
     fireEvent.change(within(editor).getByLabelText(en.cadence), { target: { value: ' Mondays 10:00 ' } })
     fireEvent.click(within(editor).getByRole('button', { name: en.owner }))
-    fireEvent.click(screen.getByRole('option', { name: 'Quill' }))
+    fireEvent.click(screen.getByRole('option', { name: /Quill/ }))
     fireEvent.click(within(editor).getByRole('button', { name: en.project }))
     fireEvent.click(screen.getByRole('option', { name: 'Launch' }))
     fireEvent.click(within(editor).getByRole('button', { name: en.queueIt }))
@@ -591,6 +591,9 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const commands = {
       reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
       testConnector: vi.fn(async () => ({ ok: true, value: { ok: true, tools: [] } })),
+      inspectExtensionSource: vi.fn(async () => ok),
+      installExtensionFromSource: vi.fn(async () => ok),
+      importMcpServersJson: vi.fn(async () => ok),
       setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
       setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
       testAutomation: vi.fn(async () => ok),
@@ -634,14 +637,14 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(await screen.findByText('Market Plugin')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en.install }).at(-1)!)
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('@org/market-plugin', { spec: '@org/market-plugin@1.2.0' }) })
-    // Install from source via + Add dropdown menu.
+    // Legacy SourceDialog is retired; + Add routes external Git URLs through AddFromInternetDialog -> installExtensionFromSource.
     fireEvent.click(screen.getByRole('button', { name: en.addAction }))
-    fireEvent.click(screen.getByRole('menuitem', { name: en.installPluginAction }))
-    const srcDlg = screen.getByRole('dialog')
-    fireEvent.change(within(srcDlg).getByLabelText(en.sourceUrlLabel), { target: { value: 'https://github.com/org/ext.git' } })
-    fireEvent.click(within(srcDlg).getByRole('checkbox'))
-    fireEvent.click(within(srcDlg).getByRole('button', { name: en.install }))
-    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('https://github.com/org/ext.git', { spec: 'https://github.com/org/ext.git' }) })
+    expect(screen.queryByRole('menuitem', { name: en.installPluginAction })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: en.addFromInternetAction }))
+    const internetDlg = screen.getByRole('dialog')
+    fireEvent.change(within(internetDlg).getByLabelText(en.addFromInternetInputLabel), { target: { value: 'https://github.com/org/ext.git' } })
+    fireEvent.click(within(internetDlg).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => { expect(commands.installExtensionFromSource).toHaveBeenCalledWith({ source: 'https://github.com/org/ext.git' }) })
   })
 })
 
@@ -902,6 +905,100 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
         env: { SLACK_BOT_TOKEN: 'xoxb-live' },
         cwd: '/tmp/slack',
       })
+    })
+  })
+
+  it('registers external marketplace catalogs via AddMarketplaceDialog with auto-inferred branch/subpath and refreshes Marketplace', async () => {
+    let added = false
+    const registerCatalog = vi.fn(async () => {
+      added = true
+      return { ok: true as const, url: 'https://raw.githubusercontent.com/openai/plugins/main/catalog/marketplace.json', title: 'OpenAI Plugins', entriesCount: 1 }
+    })
+    const market: MarketClient = {
+      search: vi.fn(async () => added
+        ? [{ id: 'codex-helper', name: 'Codex Helper', desc: 'External catalog plugin', installed: false, official: false, indexTitle: 'OpenAI Plugins', kind: 'plugin' as const }]
+        : []),
+      registerCatalog,
+    }
+    const commands = {
+      reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
+      inspectExtensionSource: vi.fn(async () => ok), installExtensionFromSource: vi.fn(async () => ok), importMcpServersJson: vi.fn(async () => ok),
+      testConnector: vi.fn(async () => ok), setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok),
+      restoreSkill: vi.fn(async () => ok), setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok),
+      deleteAutomationItem: vi.fn(async () => ok), testAutomation: vi.fn(async () => ok),
+    }
+    render(<Customize t={t} useModel={select => select(model())} commands={commands as never} market={market} />)
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.addMarketplaceAction }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addMarketplaceInputLabel), {
+      target: { value: 'https://github.com/openai/plugins/tree/main/catalog' },
+    })
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.addMarketplaceBranchLabel).value).toBe('main')
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.addMarketplaceSubpathLabel).value).toBe('catalog')
+    fireEvent.click(within(dialog).getByRole('button', { name: en.addMarketplaceSubmit }))
+    await waitFor(() => {
+      expect(registerCatalog).toHaveBeenCalledWith({
+        source: 'https://github.com/openai/plugins/tree/main/catalog',
+        branch: 'main',
+        subpath: 'catalog',
+      })
+    })
+    expect(await screen.findByText('Codex Helper')).toBeTruthy()
+  })
+
+  it('exports full round-trippable mcp.json preserving command, args, url, transport, env keys, and headers keys', async () => {
+    const richConnectors = model({
+      connectors: [
+        plugin({
+          id: 'mcp:postgres',
+          kind: 'connector',
+          name: 'Postgres',
+          transport: 'stdio',
+          command: 'npx',
+          args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'],
+          cwd: '/tmp/db',
+          envKeys: ['PGPASSWORD'],
+          conn: 'ok',
+        }),
+        plugin({
+          id: 'mcp:linear',
+          kind: 'connector',
+          name: 'Linear',
+          transport: 'streamable-http',
+          url: 'https://mcp.linear.app/mcp',
+          headerKeys: ['Authorization'],
+          conn: 'ok',
+        }),
+      ],
+    })
+    const commands = mount(richConnectors)
+    fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.exportMcpJson }))
+    const exportDialog = screen.getByRole('dialog')
+    const exportedJson = within(exportDialog).getByLabelText<HTMLTextAreaElement>(en.importJsonLabel).value
+    const parsed = JSON.parse(exportedJson) as { mcpServers: Record<string, Record<string, unknown>> }
+    expect(parsed.mcpServers['postgres']).toEqual({
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-postgres', 'postgresql://localhost/db'],
+      cwd: '/tmp/db',
+      env: { PGPASSWORD: '' },
+    })
+    expect(parsed.mcpServers['linear']).toEqual({
+      transport: 'streamable-http',
+      url: 'https://mcp.linear.app/mcp',
+      headers: { Authorization: '' },
+    })
+    // Round-trip directly back into AddFromInternetDialog!
+    fireEvent.click(within(exportDialog).getAllByRole('button', { name: en.close })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const internetDlg = screen.getByRole('dialog')
+    fireEvent.change(within(internetDlg).getByLabelText(en.addFromInternetInputLabel), { target: { value: exportedJson } })
+    expect(within(internetDlg).getByRole('status').textContent).toContain(en['detectedTrack.mcp-server'])
+    fireEvent.click(within(internetDlg).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(commands.installExtensionFromSource).toHaveBeenCalledWith({ source: exportedJson })
     })
   })
 })

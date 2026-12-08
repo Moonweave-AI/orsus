@@ -87,11 +87,18 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class OrsusWin32 {
+  public const int GWL_EXSTYLE = -20;
+  public const int WS_EX_LAYERED = 0x80000;
+  public const int WS_EX_TRANSPARENT = 0x20;
+  public const int WS_EX_TOOLWINDOW = 0x80;
+  public const int WS_EX_NOACTIVATE = 0x08000000;
   [StructLayout(LayoutKind.Sequential)]
   public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -103,13 +110,94 @@ public static class OrsusWin32 {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+  [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  public static List<IntPtr> ListPidWindows(uint targetPid) {
+    var list = new List<IntPtr>();
+    EnumWindows((hWnd, _) => {
+      if (!IsWindowVisible(hWnd)) return true;
+      uint pid;
+      GetWindowThreadProcessId(hWnd, out pid);
+      if (pid == targetPid) list.Add(hWnd);
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+}
+public class OrsusOverlayForm : System.Windows.Forms.Form {
+  protected override System.Windows.Forms.CreateParams CreateParams {
+    get {
+      var cp = base.CreateParams;
+      cp.ExStyle |= OrsusWin32.WS_EX_LAYERED | OrsusWin32.WS_EX_TRANSPARENT | OrsusWin32.WS_EX_TOOLWINDOW | OrsusWin32.WS_EX_NOACTIVATE;
+      return cp;
+    }
+  }
+  protected override bool ShowWithoutActivation { get { return true; } }
 }
 "@
+$apps = @{}
 $snapshots = @{}
 $seq = 0
 function Send-Reply($obj) {
   [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 12))
   [Console]::Out.Flush()
+}
+function Get-WindowsForPid([int]$targetPid, [string]$appName) {
+  $list = [OrsusWin32]::ListPidWindows([uint32]$targetPid)
+  $out = @()
+  foreach ($hwnd in $list) {
+    $rect = New-Object OrsusWin32+RECT
+    if (-not [OrsusWin32]::GetWindowRect($hwnd, [ref]$rect)) { continue }
+    $w = $rect.Right - $rect.Left
+    $h = $rect.Bottom - $rect.Top
+    if ($w -le 0 -or $h -le 0) { continue }
+    $sb = New-Object System.Text.StringBuilder 512
+    [void][OrsusWin32]::GetWindowTextW($hwnd, $sb, 512)
+    $out += @{
+      windowId = $hwnd.ToInt64()
+      pid = $targetPid
+      appName = $appName
+      title = $sb.ToString()
+      bounds = @{ x = $rect.Left; y = $rect.Top; width = $w; height = $h }
+      isOnScreen = $true
+      onCurrentSpace = $true
+    }
+  }
+  return ,$out
+}
+function Walk-UiaTree($root, [int]$maxElements, [int]$maxDepth) {
+  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+  $elements = New-Object System.Collections.ArrayList
+  $lines = New-Object System.Collections.ArrayList
+  $truncated = $false
+  $stack = New-Object System.Collections.Stack
+  $stack.Push(@($root, 0))
+  while ($stack.Count -gt 0) {
+    $pair = $stack.Pop()
+    $node = $pair[0]
+    $depth = [int]$pair[1]
+    if ($elements.Count -ge $maxElements) { $truncated = $true; break }
+    $idx = $elements.Add($node)
+    $ct = $node.Current.ControlType.ProgrammaticName
+    $name = $node.Current.Name
+    $rect = $node.Current.BoundingRectangle
+    $val = $null
+    $vp = $null
+    if ($node.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $val = $vp.Current.Value }
+    $indent = '  ' * $depth
+    $b = if ([double]::IsFinite($rect.X) -and $rect.Width -gt 0 -and $rect.Height -gt 0) { " ($(([int]$rect.X)),$(([int]$rect.Y)),$(([int]$rect.Width))x$(([int]$rect.Height)))" } else { '' }
+    $q = [char]34
+    $vText = if ($null -ne $val -and $val -ne '') { " = $q$val$q" } else { '' }
+    [void]$lines.Add("$indent[$idx] $ct $q$name$q$vText$b")
+    if ($depth -lt $maxDepth) {
+      $children = New-Object System.Collections.ArrayList
+      $child = $walker.GetFirstChild($node)
+      while ($null -ne $child) { [void]$children.Add($child); $child = $walker.GetNextSibling($child) }
+      for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push(@($children[$i], $depth + 1)) }
+    }
+  }
+  return @{ elements = $elements; tree = ($lines -join [char]10); truncated = $truncated }
 }
 function Capture-WindowPng([IntPtr]$hwnd) {
   $rect = New-Object OrsusWin32+RECT
@@ -151,14 +239,60 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
           platform = 'windows'
           permissions = @{ accessibility = $true; screenRecording = $true }
           sessionLocked = $false
-          methods = @('getCapabilities','listApps','findApps','getApp','listWindows','getState','click','setValue','performSecondaryAction','scroll','typeText','pressKey','screenshot','show','activate')
+          methods = @('getCapabilities','listApps','findApps','getApp','listWindows','getState','hover','click','setValue','performSecondaryAction','scroll','typeText','pressKey','screenshot','show','activate')
           coordinateSpace = 'window-points'
           browser = $false
         }}
       }
       'listApps' {
-        $apps = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { @{ pid = $_.Id; name = $_.ProcessName } }
-        Send-Reply @{ id = $req.id; result = @($apps) }
+        $found = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { @{ pid = $_.Id; name = $_.ProcessName } }
+        Send-Reply @{ id = $req.id; result = @($found) }
+      }
+      'findApps' {
+        $q = ([string]$p.query).ToLowerInvariant()
+        $limit = if ($null -ne $p.maxAppMatches) { [int]$p.maxAppMatches } else { 20 }
+        $matches = Get-Process | Where-Object { $_.ProcessName.ToLowerInvariant().Contains($q) -or $_.MainWindowTitle.ToLowerInvariant().Contains($q) } | Select-Object -First $limit | ForEach-Object {
+          $path = try { $_.MainModule.FileName } catch { $_.ProcessName }
+          @{ id = "win-$($_.Id)"; displayName = $_.ProcessName; path = $path; isRunning = $true; pid = $_.Id }
+        }
+        Send-Reply @{ id = $req.id; result = @($matches) }
+      }
+      'getApp' {
+        $sel = [string]$p.selector
+        $proc = $null
+        if ($sel -match '^\d+$') { $proc = Get-Process -Id ([int]$sel) -ErrorAction SilentlyContinue }
+        if ($null -eq $proc) {
+          $proc = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.ProcessName -ieq $sel -or $_.MainWindowTitle -like "*$sel*") } | Select-Object -First 1
+        }
+        if ($null -eq $proc) { throw "APP_UNAVAILABLE: No running Windows application matched '$sel'" }
+        $seq++
+        $handle = "win-app-$seq"
+        $path = try { $proc.MainModule.FileName } catch { $proc.ProcessName }
+        $apps[$handle] = @{ pid = $proc.Id; name = $proc.ProcessName; hwnd = $proc.MainWindowHandle }
+        Send-Reply @{ id = $req.id; result = @{
+          appHandle = $handle; pid = $proc.Id; name = $proc.ProcessName
+          authorization = @{ kind = 'approved'; id = "win-$($proc.Id)"; name = $proc.ProcessName; executablePath = $path }
+        }}
+      }
+      'listWindows' {
+        $app = $apps[$p.appHandle]
+        if ($null -eq $app) { throw 'STALE_APP' }
+        Send-Reply @{ id = $req.id; result = (Get-WindowsForPid $app.pid $app.name) }
+      }
+      'getState' {
+        $app = $apps[$p.appHandle]
+        if ($null -eq $app) { throw 'STALE_APP' }
+        $wins = Get-WindowsForPid $app.pid $app.name
+        $winId = if ($null -ne $p.windowId) { [int64]$p.windowId } elseif ($wins.Count -gt 0) { [int64]$wins[0].windowId } else { [int64]$app.hwnd }
+        $rootEl = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$winId)
+        $walk = Walk-UiaTree $rootEl (if ($null -ne $p.maxElements) { [int]$p.maxElements } else { 2000 }) (if ($null -ne $p.maxDepth) { [int]$p.maxDepth } else { 25 })
+        $seq++
+        $snapId = "win-snap-$seq"
+        $snapshots[$snapId] = $walk.elements
+        Send-Reply @{ id = $req.id; result = @{
+          appHandle = $p.appHandle; pid = $app.pid; windowId = $winId; snapshotId = $snapId
+          tree = $walk.tree; windows = $wins; truncated = $walk.truncated
+        }}
       }
       'screenshot' {
         $res = Capture-WindowPng ([IntPtr][int64]$p.windowId)
@@ -172,13 +306,19 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             $pat.Invoke()
           } elseif ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) {
             $pat.Toggle()
+          } elseif ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) {
+            $pat.Select()
           }
         } elseif ($null -ne $p.windowId) {
           $hwnd = [IntPtr][int64]$p.windowId
           $lp = [IntPtr]((([int]$p.y -band 0xffff) -shl 16) -bor ([int]$p.x -band 0xffff))
+          $isRight = $p.mouseButton -eq 'right'
+          $dn = if ($isRight) { 0x0204 } else { 0x0201 }
+          $up = if ($isRight) { 0x0205 } else { 0x0202 }
+          $wp = if ($isRight) { [IntPtr]2 } else { [IntPtr]1 }
           [void][OrsusWin32]::PostMessageW($hwnd, 0x0200, [IntPtr]::Zero, $lp)
-          [void][OrsusWin32]::PostMessageW($hwnd, 0x0201, [IntPtr]1, $lp)
-          [void][OrsusWin32]::PostMessageW($hwnd, 0x0202, [IntPtr]::Zero, $lp)
+          [void][OrsusWin32]::PostMessageW($hwnd, $dn, $wp, $lp)
+          [void][OrsusWin32]::PostMessageW($hwnd, $up, [IntPtr]::Zero, $lp)
         }
         Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
       }
@@ -188,6 +328,52 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) {
           $pat.SetValue([string]$p.value)
         }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      'scroll' {
+        if ($null -ne $p.windowId) {
+          $hwnd = [IntPtr][int64]$p.windowId
+          $lp = [IntPtr]((([int]$p.y -band 0xffff) -shl 16) -bor ([int]$p.x -band 0xffff))
+          if ([int]$p.deltaLinesY -ne 0) {
+            $delta = ([int]$p.deltaLinesY * 120) -band 0xffff
+            [void][OrsusWin32]::PostMessageW($hwnd, 0x020a, [IntPtr]($delta -shl 16), $lp)
+          }
+          if ([int]$p.deltaLinesX -ne 0) {
+            $deltaX = ([int]$p.deltaLinesX * 120) -band 0xffff
+            [void][OrsusWin32]::PostMessageW($hwnd, 0x020e, [IntPtr]($deltaX -shl 16), $lp)
+          }
+        }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      'typeText' {
+        $app = $apps[$p.appHandle]
+        if ($null -ne $app) {
+          $hwnd = [IntPtr][int64]$app.hwnd
+          foreach ($ch in ([string]$p.text).ToCharArray()) {
+            [void][OrsusWin32]::PostMessageW($hwnd, 0x0102, [IntPtr][int]$ch, [IntPtr]::Zero)
+          }
+        }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      'pressKey' {
+        $app = $apps[$p.appHandle]
+        if ($null -ne $app) {
+          $hwnd = [IntPtr][int64]$app.hwnd
+          $vk = switch (([string]$p.key).ToLowerInvariant()) { 'enter' { 0x0d } 'return' { 0x0d } 'tab' { 0x09 } 'escape' { 0x1b } 'backspace' { 0x08 } default { 0x20 } }
+          [void][OrsusWin32]::PostMessageW($hwnd, 0x0100, [IntPtr]$vk, [IntPtr]::Zero)
+          [void][OrsusWin32]::PostMessageW($hwnd, 0x0101, [IntPtr]$vk, [IntPtr]::Zero)
+        }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+      }
+      'show' {
+        $app = $apps[$p.appHandle]
+        $hwnd = if ($null -ne $p.windowId) { [IntPtr][int64]$p.windowId } elseif ($null -ne $app) { [IntPtr][int64]$app.hwnd } else { [IntPtr]::Zero }
+        if ($hwnd -ne [IntPtr]::Zero) { [void][OrsusWin32]::ShowWindowAsync($hwnd, 4) }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false; windowId = $hwnd.ToInt64(); foregroundChanged = $false } }
+      }
+      'activate' {
+        $app = $apps[$p.appHandle]
+        if ($null -ne $app) { [void][OrsusWin32]::SetForegroundWindow([IntPtr][int64]$app.hwnd) }
         Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
       }
       default {

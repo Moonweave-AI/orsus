@@ -405,8 +405,49 @@ describe('Workspace Space Isolation (#16a)', () => {
     expect(isSessionAdmittedInSpace(sid('resident-11111111-1111-4111-8111-111111111111'), sessions, [wsPrimary], primaryScope)).toBe(false)
 
     expect(formatWorkspaceDisplayLabel('default-workspace', '默认工作区')).toBe('默认工作区')
+    expect(formatWorkspaceDisplayLabel('default', '默认工作区', '本地空间')).toBe('本地空间')
     expect(formatWorkspaceDisplayLabel('550e8400-e29b-41d4-a716-446655440000', '默认工作区', '个人空间')).toBe('个人空间')
     expect(workspaceLabel('/Users/me/.orsus/workspaces/default-workspace')).toBe('')
     expect(workspaceLabel('/Users/me/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000')).toBe('')
+  })
+
+  it('suppresses zero-turn blank stubs across admitted and legacy scopes and classifies deleted-space UUID paths as foreign', () => {
+    const wsActive = ws('ws-active', '/home/.orsus/workspaces/space-active', ['sess-active-real', 'sess-active-blank', 'sess-active-open-blank'], 'Active')
+    const sessions: SessionListState = {
+      ids: [
+        sid('sess-active-real'),
+        sid('sess-active-blank'),
+        sid('sess-active-open-blank'),
+        sid('sess-deleted-space'),
+      ],
+      byId: {
+        [sid('sess-active-real')]: summary('sess-active-real', 500, { displayTitle: 'Real work', cwd: wsActive.path, blank: false }),
+        [sid('sess-active-blank')]: summary('sess-active-blank', 400, { displayTitle: '', cwd: wsActive.path, blank: true }),
+        [sid('sess-active-open-blank')]: summary('sess-active-open-blank', 300, {
+          displayTitle: '', cwd: wsActive.path, blank: true, retainedBy: { mainView: 1 },
+        }),
+        [sid('sess-deleted-space')]: summary('sess-deleted-space', 200, {
+          displayTitle: 'Deleted Space Chat',
+          cwd: '/home/.orsus/workspaces/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          blank: false,
+        }),
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    }
+    const scope: WorkspaceSpaceScope = {
+      activeSpaceId: 'space-active',
+      activeSpaceTitle: 'Active Space',
+      primarySpaceId: 'space-active',
+      allowedWorkspaceIds: new Set([wid('ws-active')]),
+      foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set([sid('sess-active-real'), sid('sess-active-blank'), sid('sess-active-open-blank')]),
+      foreignSessionIds: new Set(),
+      defaultWorkspaceId: wid('ws-active'),
+    }
+
+    const filtered = filterSessionsForSpace(sessions, [wsActive], scope)
+    expect(filtered.ids).toEqual([sid('sess-active-real'), sid('sess-active-open-blank')])
+    expect(isSessionAdmittedInSpace(sid('sess-deleted-space'), sessions, [wsActive], scope)).toBe(false)
   })
 })

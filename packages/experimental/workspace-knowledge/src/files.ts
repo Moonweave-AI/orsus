@@ -11,6 +11,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch,
@@ -195,13 +196,10 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const canonicalPrefix = `orsus://${FILE_KIND}/`
-        const legacyPrefix = `orsus://${FILE_KIND}/`
-        const stripped = raw.startsWith(canonicalPrefix)
-          ? raw.slice(canonicalPrefix.length)
-          : raw.startsWith(legacyPrefix)
-            ? raw.slice(legacyPrefix.length)
-            : raw
+        const parsedUri = parseEntityUri(raw)
+        const stripped = parsedUri !== undefined && parsedUri.kind === FILE_KIND
+          ? parsedUri.id
+          : raw
         const direct = files().get(stripped)
         if (direct !== undefined && direct.spaceId === actor.spaceId) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizeFileRow(direct) }

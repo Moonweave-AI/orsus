@@ -53,7 +53,7 @@ def list_windows_x11(pid, _xdotool='xdotool'):
     return {'windows': [], 'activeWindowId': 1, 'cached': False}
 `
   return String.raw`
-import hashlib, json, os, subprocess, sys, time
+import base64, hashlib, http.server, json, os, subprocess, sys, threading, time, urllib.request
 
 try:
     import gi
@@ -66,15 +66,145 @@ except Exception:
 
 DISPLAY_MODE = ${JSON.stringify(display)}
 WINDOW_CACHE_TTL = 0.5
+CONTROL_PORT = int(os.environ.get('ORSUS_CONTROL_PORT', '0') or '0')
+CDP_PORT = int(os.environ.get('CHROMIUM_CDP_PORT', '9222') or '9222')
 
-# Live caches persisted across JSON-RPC calls for 10x faster round-trips.
+# Live caches persisted across JSON-RPC and HTTP/MCP calls for 10x faster round-trips.
 node_cache = {}
 window_cache = {}
 prev_trees = {}
+atspi_signals = []
+shell_lock = threading.Lock()
+shell_state = {'cwd': os.environ.get('WORKSPACE', os.getcwd())}
+control_server_info = {'host': '127.0.0.1', 'port': 0, 'endpoints': ['/screen/capture', '/a11y/tree', '/input/mouse', '/input/keyboard', '/browser/cdp', '/shell/exec', '/mcp']}
 
 def emit(obj):
     sys.stdout.write(json.dumps(obj, separators=(',', ':')) + '\n')
     sys.stdout.flush()
+
+def capture_screen(params):
+    window_id = params.get('windowId')
+    if DISPLAY_MODE == 'wayland':
+        cmd = ['grim', '-t', 'png', '-']
+    else:
+        target = str(window_id) if window_id is not None else 'root'
+        cmd = [params.get('importCommand', 'import'), '-window', target, 'png:-']
+    proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode('utf-8', 'replace').strip() or 'screen capture failed')
+    return {
+        'mimeType': 'image/png',
+        'data': base64.b64encode(proc.stdout).decode('ascii'),
+        'bytes': len(proc.stdout),
+        'display': DISPLAY_MODE,
+    }
+
+def dispatch_mouse(params):
+    action = str(params.get('action', 'click'))
+    x = int(round(float(params.get('x', 0))))
+    y = int(round(float(params.get('y', 0))))
+    button = str(params.get('button', '1'))
+    window_id = params.get('windowId')
+    if DISPLAY_MODE == 'wayland':
+        cmds = [['wlrctl', 'pointer', 'move', str(x), str(y)]]
+        if action == 'click':
+            cmds.append(['wlrctl', 'pointer', 'click', button])
+    else:
+        xdotool = params.get('xdotoolCommand', 'xdotool')
+        win_args = ['--window', str(window_id)] if window_id is not None else []
+        cmds = [[xdotool, 'mousemove', *win_args, str(x), str(y)]]
+        if action == 'click':
+            cmds.append([xdotool, 'click', *win_args, '--repeat', str(int(params.get('count', 1))), button])
+        elif action == 'scroll':
+            dy = int(params.get('deltaY', 0))
+            if dy != 0:
+                cmds.append([xdotool, 'click', *win_args, '--repeat', str(abs(dy)), '4' if dy > 0 else '5'])
+    for cmd in cmds:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or f'mouse command failed: {cmd[0]}')
+    return {'ok': True, 'action': action, 'x': x, 'y': y}
+
+def dispatch_keyboard(params):
+    action = str(params.get('action', 'type'))
+    text = str(params.get('text', ''))
+    key = str(params.get('key', ''))
+    window_id = params.get('windowId')
+    if DISPLAY_MODE == 'wayland':
+        cmd = ['wtype', '--', text] if action == 'type' else ['wtype', '-k', key]
+    else:
+        xdotool = params.get('xdotoolCommand', 'xdotool')
+        win_args = ['--window', str(window_id)] if window_id is not None else []
+        cmd = [xdotool, 'type', '--clearmodifiers', *win_args, '--', text] if action == 'type' else [xdotool, 'key', '--clearmodifiers', *win_args, key]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or f'keyboard command failed: {cmd[0]}')
+    return {'ok': True, 'action': action}
+
+def query_browser_cdp(params):
+    port = int(params.get('port', CDP_PORT))
+    path = str(params.get('path', '/json/version'))
+    if not path.startswith('/'):
+        path = '/' + path
+    url = f'http://127.0.0.1:{port}{path}'
+    with urllib.request.urlopen(url, timeout=float(params.get('timeoutSec', 3.0))) as resp:
+        raw = resp.read().decode('utf-8', 'replace')
+        return {'ok': True, 'port': port, 'path': path, 'data': json.loads(raw)}
+
+def exec_shell(params):
+    command = str(params.get('command', ''))
+    if not command:
+        raise RuntimeError('shell.exec requires a non-empty command')
+    with shell_lock:
+        cwd = str(params.get('cwd') or shell_state['cwd'])
+        timeout = float(params.get('timeoutSec', 30.0))
+        marker = '__ORSUS_PWD_MARKER__'
+        wrapped = f'{command}\n__rc=$?\nprintf "\\n{marker}%s\\n" "$PWD"\nexit $__rc'
+        proc = subprocess.run(['/bin/bash', '-c', wrapped], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        stdout = proc.stdout
+        if marker in stdout:
+            before, after = stdout.rsplit(marker, 1)
+            new_cwd = after.strip().splitlines()[0] if after.strip() else cwd
+            if os.path.isdir(new_cwd):
+                shell_state['cwd'] = new_cwd
+            stdout = before.rstrip('\n')
+        return {'exitCode': proc.returncode, 'stdout': stdout, 'stderr': proc.stderr, 'cwd': shell_state['cwd']}
+
+MCP_TOOLS = [
+    {'name': 'screen_capture', 'description': 'Capture container display or window PNG', 'inputSchema': {'type': 'object', 'properties': {'windowId': {'type': 'integer'}}}},
+    {'name': 'a11y_tree', 'description': 'Inspect AT-SPI2 accessibility tree with incremental diff', 'inputSchema': {'type': 'object', 'properties': {'pid': {'type': 'integer'}}, 'required': ['pid']}},
+    {'name': 'input_mouse', 'description': 'Dispatch container mouse move, click, or scroll', 'inputSchema': {'type': 'object', 'properties': {'action': {'type': 'string'}, 'x': {'type': 'number'}, 'y': {'type': 'number'}}}},
+    {'name': 'input_keyboard', 'description': 'Dispatch container keyboard text or key chord', 'inputSchema': {'type': 'object', 'properties': {'action': {'type': 'string'}, 'text': {'type': 'string'}, 'key': {'type': 'string'}}}},
+    {'name': 'browser_cdp', 'description': 'Query loopback Chromium DevTools Protocol endpoint', 'inputSchema': {'type': 'object', 'properties': {'path': {'type': 'string'}, 'port': {'type': 'integer'}}}},
+    {'name': 'shell_exec', 'description': 'Execute a command in the persistent container bash session', 'inputSchema': {'type': 'object', 'properties': {'command': {'type': 'string'}, 'cwd': {'type': 'string'}}, 'required': ['command']}},
+]
+
+def handle_mcp(req):
+    m = req.get('method', '')
+    p = req.get('params') or {}
+    if m == 'initialize':
+        return {'protocolVersion': '2024-11-05', 'serverInfo': {'name': 'orsus-container-daemon', 'version': '2.0.0'}, 'capabilities': {'tools': {}}}
+    if m == 'tools/list':
+        return {'tools': MCP_TOOLS}
+    if m == 'tools/call':
+        name = p.get('name', '')
+        args = p.get('arguments') or {}
+        if name == 'screen_capture':
+            out = capture_screen(args)
+        elif name == 'a11y_tree':
+            out = handle('tree', args)
+        elif name == 'input_mouse':
+            out = dispatch_mouse(args)
+        elif name == 'input_keyboard':
+            out = dispatch_keyboard(args)
+        elif name == 'browser_cdp':
+            out = query_browser_cdp(args)
+        elif name == 'shell_exec':
+            out = exec_shell(args)
+        else:
+            raise RuntimeError(f'Unknown MCP tool: {name}')
+        return {'content': [{'type': 'text', 'text': json.dumps(out)}], 'structuredContent': out}
+    raise RuntimeError(f'Unknown MCP method: {m}')
 
 def safe(fn, default=None):
     try:
@@ -174,7 +304,25 @@ def compute_tree_diff(scope_key, elements):
 ` + x11Block + String.raw`
 def handle(method, params):
     if method == 'ping':
-        return {'ok': True, 'atspi': HAS_ATSPI, 'display': DISPLAY_MODE}
+        return {'ok': True, 'atspi': HAS_ATSPI, 'display': DISPLAY_MODE, 'controlServer': control_server_info}
+    if method == 'server.info':
+        return control_server_info
+    if method == 'screen.capture':
+        return capture_screen(params)
+    if method == 'input.mouse':
+        return dispatch_mouse(params)
+    if method == 'input.keyboard':
+        return dispatch_keyboard(params)
+    if method == 'browser.cdp':
+        return query_browser_cdp(params)
+    if method == 'shell.exec':
+        return exec_shell(params)
+    if method == 'mcp.call':
+        return handle_mcp(params)
+    if method == 'a11y.signals':
+        drained = list(atspi_signals)
+        atspi_signals.clear()
+        return {'signals': drained}
     if method == 'invalidate':
         node_cache.clear()
         window_cache.clear()
@@ -225,7 +373,66 @@ def handle(method, params):
     window_cache.pop(pid, None)
     return {'status': 'action', 'ok': bool(ok)}
 
-emit({'jsonrpc': '2.0', 'event': 'ready', 'atspi': HAS_ATSPI, 'display': DISPLAY_MODE})
+class ControlHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, _format, *_args):
+        return
+    def _send(self, code, payload):
+        body = json.dumps(payload, separators=(',', ':')).encode('utf-8')
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def _read_json(self):
+        length = int(self.headers.get('Content-Length', '0') or '0')
+        if length <= 0:
+            return {}
+        return json.loads(self.rfile.read(length).decode('utf-8'))
+    def do_GET(self):
+        try:
+            if self.path.startswith('/screen/capture'):
+                self._send(200, capture_screen({}))
+            elif self.path.startswith('/browser/cdp'):
+                self._send(200, query_browser_cdp({}))
+            elif self.path.startswith('/a11y/tree'):
+                self._send(200, {'apps': list_apps(), 'signals': list(atspi_signals)})
+            else:
+                self._send(404, {'error': 'not found'})
+        except Exception as exc:
+            self._send(500, {'error': str(exc)})
+    def do_POST(self):
+        try:
+            body = self._read_json()
+            if self.path == '/screen/capture':
+                self._send(200, capture_screen(body))
+            elif self.path == '/a11y/tree':
+                self._send(200, handle('tree', body))
+            elif self.path == '/input/mouse':
+                self._send(200, dispatch_mouse(body))
+            elif self.path == '/input/keyboard':
+                self._send(200, dispatch_keyboard(body))
+            elif self.path == '/browser/cdp':
+                self._send(200, query_browser_cdp(body))
+            elif self.path == '/shell/exec':
+                self._send(200, exec_shell(body))
+            elif self.path == '/mcp':
+                res = handle_mcp(body)
+                self._send(200, {'jsonrpc': '2.0', 'id': body.get('id'), 'result': res})
+            else:
+                self._send(404, {'error': 'not found'})
+        except Exception as exc:
+            self._send(500, {'jsonrpc': '2.0', 'error': {'code': -32000, 'message': str(exc)}})
+
+if CONTROL_PORT > 0:
+    try:
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', CONTROL_PORT), ControlHandler)
+        control_server_info['port'] = httpd.server_address[1]
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+    except Exception:
+        control_server_info['port'] = 0
+
+emit({'jsonrpc': '2.0', 'event': 'ready', 'atspi': HAS_ATSPI, 'display': DISPLAY_MODE, 'controlPort': control_server_info['port']})
 
 for raw in sys.stdin:
     line = raw.strip()
@@ -444,6 +651,69 @@ export class ContainerDaemonClient {
         reject(new ComputerEnvironmentError('Writing to container desktop daemon failed.', 'COMPUTER_ENV_COMMAND', { cause: error }))
       }
     })
+  }
+
+  /**
+   * Capture a PNG screenshot of the container display or window via the unified control daemon.
+   * @param windowId - optional X11 window id; omit to capture the full display.
+   * @param signal - optional cancellation signal.
+   * @returns capture payload with base64 PNG data.
+   */
+  captureScreen(windowId?: number, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('screen.capture', windowId === undefined ? {} : { windowId }, signal)
+  }
+
+  /**
+   * Dispatch a mouse move, click, or scroll event through the unified control daemon.
+   * @param params - action (`click`, `move`, `scroll`), coordinates, button, and optional windowId.
+   * @param signal - optional cancellation signal.
+   * @returns acknowledgement payload.
+   */
+  dispatchMouse(params: Record<string, JsonValue>, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('input.mouse', params, signal)
+  }
+
+  /**
+   * Dispatch keyboard text or key chords through the unified control daemon.
+   * @param params - action (`type` or `key`), text/key, and optional windowId.
+   * @param signal - optional cancellation signal.
+   * @returns acknowledgement payload.
+   */
+  dispatchKeyboard(params: Record<string, JsonValue>, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('input.keyboard', params, signal)
+  }
+
+  /**
+   * Query the container loopback Chromium CDP endpoint through the unified control daemon.
+   * @param path - CDP HTTP path (defaults to `'/json/version'`).
+   * @param port - optional CDP port override (defaults to `9222`).
+   * @param signal - optional cancellation signal.
+   * @returns parsed CDP JSON response.
+   */
+  queryBrowserCdp(path = '/json/version', port?: number, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('browser.cdp', { path, ...(port === undefined ? {} : { port }) }, signal)
+  }
+
+  /**
+   * Run a command inside the daemon's persistent bash session (preserving working directory across calls).
+   * @param command - bash command line to execute.
+   * @param cwd - optional working directory override.
+   * @param signal - optional cancellation signal.
+   * @returns exit code, stdout, stderr, and resulting cwd.
+   */
+  execShell(command: string, cwd?: string, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('shell.exec', { command, ...(cwd === undefined ? {} : { cwd }) }, signal)
+  }
+
+  /**
+   * Invoke a standard MCP JSON-RPC method (`initialize`, `tools/list`, `tools/call`) on the container daemon.
+   * @param method - MCP JSON-RPC method name.
+   * @param params - MCP method parameters.
+   * @param signal - optional cancellation signal.
+   * @returns MCP result payload.
+   */
+  callMcp(method: string, params: Record<string, JsonValue> = {}, signal?: AbortSignal): Promise<JsonValue> {
+    return this.call('mcp.call', { method, params }, signal)
   }
 
   /**

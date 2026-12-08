@@ -16,8 +16,10 @@ import { en as sessionEn } from '../src/session/locales.ts'
 import { createDirectory } from '../src/messages/model.ts'
 import { buildGrantAllowanceInput, ChannelPermissionsMenu } from '../src/messages/ChannelPermissionsMenu.tsx'
 import { SearchBar } from '../src/messages/Flows.tsx'
+import { EditBox } from '../src/messages/Msgx.tsx'
 import { ThreadBody } from '../src/messages/Thread.tsx'
 import { MessagesPage } from '../src/messages/MessagesPage.tsx'
+import { InlineApprovalBar } from '../src/shared/InlineApprovalBar.tsx'
 import { SessionChrome, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
 import type { ActFn, ActOutcome, UseKindView } from '../src/messages/types.ts'
 
@@ -40,7 +42,7 @@ const person = (
   status: 'active',
   self: id === 'me',
   ...extra,
-} as PersonEntity)
+})
 
 const group = (id: string, patch: Record<string, unknown> = {}): GroupEntity => ({
   id: EntityId(id),
@@ -216,7 +218,7 @@ describe('MessageSteps resident-* filtering (P1-02)', () => {
         onRestore={vi.fn()}
       />,
     )
-    const stepsBtn = screen.getByRole('button', { name: /Steps \(1\)/ })
+    const stepsBtn = screen.getByRole('button', { name: en['trace.toggleAria'] })
     fireEvent.click(stepsBtn)
     expect(screen.getByText(en['entity.sessionFallback'])).toBeTruthy()
   })
@@ -322,10 +324,10 @@ describe('SessionChrome readable branch titles (P1-29)', () => {
     const bResident = 'ses-b2' as SessionId
     const bDefault = 'ses-b3' as SessionId
     const byId: Readonly<Record<SessionId, SessionSummary>> = {
-      [rootId]: { id: rootId, displayTitle: 'Main Session', running: false, retainedBy: {}, blank: false, updatedAt: 1000 } as SessionSummary,
-      [bUuid]: { id: bUuid, parentId: rootId, displayTitle: '550e8400-e29b-41d4-a716-446655440000', running: false, retainedBy: {}, blank: false, updatedAt: 2000 } as SessionSummary,
-      [bResident]: { id: bResident, parentId: rootId, displayTitle: 'resident-agent-1', running: false, retainedBy: {}, blank: false, updatedAt: 3000 } as SessionSummary,
-      [bDefault]: { id: bDefault, parentId: rootId, displayTitle: 'default-workspace', running: false, retainedBy: {}, blank: false, updatedAt: 4000 } as SessionSummary,
+      [rootId]: { id: rootId, displayTitle: 'Main Session', running: false, retainedBy: {}, blank: false, updatedAt: 1000 },
+      [bUuid]: { id: bUuid, parentId: rootId, displayTitle: '550e8400-e29b-41d4-a716-446655440000', running: false, retainedBy: {}, blank: false, updatedAt: 2000 },
+      [bResident]: { id: bResident, parentId: rootId, displayTitle: 'resident-agent-1', running: false, retainedBy: {}, blank: false, updatedAt: 3000 },
+      [bDefault]: { id: bDefault, parentId: rootId, displayTitle: 'default-workspace', running: false, retainedBy: {}, blank: false, updatedAt: 4000 },
     }
     const props = {
       sessionId: rootId,
@@ -351,5 +353,149 @@ describe('SessionChrome readable branch titles (P1-29)', () => {
     expect(screen.queryByText(/550e8400/)).toBeNull()
     expect(screen.queryByText(/resident-agent-1/)).toBeNull()
     expect(screen.queryByText(/default-workspace/)).toBeNull()
+  })
+})
+
+describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, permissions deep-link, and approval risk badges', () => {
+  it('renders ExecutionTraceBar on Agent replies (never human triggers) and opens work session at exact turnSeq', () => {
+    const people = [person('me', 'Chika', 'human'), person('agent-a', 'Atlas', 'agent')]
+    const dir = createDirectory(people)
+    const onOpenWorkSession = vi.fn()
+    const humanPrompt = msg('m-h', 'g1', {
+      from: 'me',
+      text: 'Inspect the roadmap',
+      traceSteps: [{ tool: 'read_file', summary: 'Should not appear on human message' }],
+    })
+    const agentReply = msg('m-a', 'g1', {
+      from: 'agent-a',
+      text: 'Checked the roadmap.',
+      traceSteps: [{
+        tool: 'read_file',
+        summary: 'Read roadmap doc',
+        entityUris: ['orsus://page/p-1'],
+        durationMs: 120,
+        workSessionId: 'ses-work-99',
+        turnSeq: 7,
+      }],
+    })
+    render(
+      <ThreadBody
+        t={t}
+        dir={dir}
+        self="me"
+        group={group('g1')}
+        messages={[humanPrompt, agentReply]}
+        all={[humanPrompt, agentReply]}
+        needsDm={undefined}
+        editing={undefined}
+        onOpenConv={vi.fn()}
+        onOpenWorkSession={onOpenWorkSession}
+        onSaveEdit={vi.fn()}
+        onCancelEdit={vi.fn()}
+        onReact={vi.fn()}
+        onThread={vi.fn()}
+        onPin={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRestore={vi.fn()}
+      />,
+    )
+    const toggles = screen.getAllByRole('button', { name: en['trace.toggleAria'] })
+    expect(toggles).toHaveLength(1)
+    fireEvent.click(toggles[0]!)
+    expect(screen.getByText('read_file')).toBeTruthy()
+    expect(screen.getByText('Read roadmap doc')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['trace.openWorkSession'] }))
+    expect(onOpenWorkSession).toHaveBeenCalledWith('ses-work-99', { turnSeq: 7 })
+  })
+
+  it('hides empty SearchBar popover, ignores clicks on [data-comms-search-trigger], and inserts canonical @mention links in EditBox', () => {
+    const people = [person('me', 'Chika', 'human'), person('agent-a', 'Atlas', 'agent')]
+    const dir = createDirectory(people)
+    const onClose = vi.fn()
+    const { container } = render(
+      <div>
+        <button type="button" data-comms-search-trigger="">Trigger</button>
+        <SearchBar t={t} dir={dir} messages={[msg('m1', 'g1', { text: 'Alpha' })]} onClose={onClose} />
+      </div>,
+    )
+    expect(container.querySelector('[data-comms-search-bar]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Alpha/ })).toBeNull()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Trigger' }))
+    expect(onClose).not.toHaveBeenCalled()
+
+    cleanup()
+    const onSave = vi.fn()
+    render(<EditBox t={t} dir={dir} initial="Ping " onSave={onSave} onCancel={vi.fn()} />)
+    const box = screen.getByRole('textbox', { name: en.editMessage })
+    fireEvent.change(box, { target: { value: 'Ping @At', selectionStart: 8 } })
+    fireEvent.click(screen.getByRole('option', { name: /Atlas/ }))
+    fireEvent.click(screen.getByRole('button', { name: en.save }))
+    expect(onSave).toHaveBeenCalledWith('Ping [Atlas](orsus://agent/agent-a)')
+  })
+
+  it('passes targetAgent.id into onOpenAgentPermissions and renders PersonAvatar + risk badges in InlineApprovalBar', () => {
+    const agents = [person('agent-a', 'Atlas', 'agent', { autonomy: 'auto' })]
+    const onOpenAgentPermissions = vi.fn()
+    render(
+      <ChannelPermissionsMenu
+        agents={agents}
+        allowances={[]}
+        plugins={[]}
+        t={t}
+        sessionT={sessionT}
+        act={vi.fn<ActFn>(async () => ({ ok: true, value: null }))}
+        onOpenAgentPermissions={onOpenAgentPermissions}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: en['perm.buttonAria'] }))
+    fireEvent.click(screen.getByRole('button', { name: /Open Atlas permissions/ }))
+    expect(onOpenAgentPermissions).toHaveBeenCalledWith('agent-a')
+
+    cleanup()
+    const approvalItem = {
+      id: EntityId('apr-1'),
+      rev: 1,
+      kind: 'approval' as const,
+      title: 'Run deploy script',
+      agent: 'agent-a',
+      at: NOW,
+      unread: true,
+      later: false,
+      repeatable: true,
+      status: 'open' as const,
+      dismissed: false,
+      questions: [],
+      actions: 0,
+      body: 'Deploy to staging',
+      riskLevel: 'high',
+      riskReason: 'Mutates production deployment',
+      impactScope: 'cluster:prod',
+      matchedRule: 'shell.deploy',
+    }
+    const { container } = render(
+      <InlineApprovalBar
+        current={approvalItem}
+        agentName="Atlas"
+        pendingCount={1}
+        dataAttr="data-channel-approval"
+        act={vi.fn<ActFn>(async () => ({ ok: true, value: null }))}
+        labels={{
+          barAria: 'Approval',
+          needsPermission: 'Atlas needs permission',
+          allowOnce: 'Allow once',
+          allowSession: 'Allow session',
+          allowAlways: 'Allow always',
+          reject: 'Deny',
+          failed: 'Failed',
+          details: 'Details',
+          hideDetails: 'Hide',
+        }}
+      />,
+    )
+    expect(container.textContent).toContain('high')
+    expect(container.textContent).toContain('Mutates production deployment')
+    expect(container.textContent).toContain('cluster:prod')
+    expect(container.textContent).toContain('shell.deploy')
   })
 })

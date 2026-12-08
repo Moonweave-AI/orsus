@@ -1,9 +1,9 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Org & agents page: the chart, role table, and roster over the person, team, and role kinds. */
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Layers, Pencil, Plus } from 'lucide-react'
+import { Layers, MessageSquare, Pencil, Plus } from 'lucide-react'
 import {
-  IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
+  ConfirmDialog, IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
   IconListPenOutlineRegular, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -14,17 +14,30 @@ import { InviteDialog, NewAgentDialog, PurgeDialog, QuickDialog, RestoreDialog, 
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
 import { PeopleOutcomeToast, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
+import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, Skeleton } = lab
+const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow, Skeleton } = lab
 const PencilIcon: lab.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
 const TeamsIcon: lab.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
+const MessageIcon: lab.LabIcon = ({ size = 14 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
 
 /** Event source that triggers opening the Invite dialog from another surface (such as SpaceSwitcher). */
 export interface InviteTrigger {
   subscribe(listener: () => void): () => void
+}
+
+/** External deep-link payload requesting a specific agent profile dialog and tab. */
+export interface ProfileOpenRequest {
+  readonly agentId: string
+  readonly tab?: AgentProfileTab | undefined
+}
+
+/** Event source that triggers opening {@link AgentProfile} directly on a requested tab. */
+export interface ProfileOpenTrigger {
+  subscribe(listener: (request: ProfileOpenRequest) => void): () => void
 }
 
 /** Services the registration injects. */
@@ -36,10 +49,14 @@ export interface OrgInjected {
   readonly locale?: string | undefined
   /** Opens Settings -> Models when no model provider is configured. */
   readonly openModelSettings?: (() => void) | undefined
+  /** Navigate to the Messages panel, opening or creating a DM with `personId` when supplied. */
+  readonly openMessages?: ((personId?: string) => void) | undefined
   /** Navigate to the Inbox panel. */
   readonly openInbox?: (() => void) | undefined
   /** Subscribes to external requests to open the Invite dialog. */
   readonly inviteTrigger?: InviteTrigger | undefined
+  /** Subscribes to external requests to open an agent's Profile dialog on a specific tab. */
+  readonly profileTrigger?: ProfileOpenTrigger | undefined
   /** Optional handler to launch Swarm collaboration for a team or agent selection. */
   readonly launchSwarm?: ((detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }) => void) | undefined
 }
@@ -127,7 +144,9 @@ interface ListProps {
   readonly onAddRole: (teamId: string) => void
   readonly onCreateTeam: () => void
   readonly onEditTeam: (team: TeamEntity) => void
+  readonly onDeleteTeam: (team: TeamEntity) => void
   readonly onEditRole: (role: RoleEntity) => void
+  readonly onMessage?: ((personId: string) => void) | undefined
   readonly onPauseAgents: (ids: readonly string[]) => void
   readonly onRetireAgent: (agent: PersonEntity) => void
   readonly onRestoreAgent: (agent: PersonEntity) => void
@@ -169,9 +188,15 @@ function AssignPersonPicker({ t, candidates, onPick }: { readonly t: PeopleT; re
 
 const matches = (query: string, ...texts: readonly string[]): boolean => query === '' || texts.some(text => text.toLowerCase().includes(query))
 
-function Chart({ t, people, teams, roles, filters, escalations, approvals, onAssign, onOpen, onAddRole }: ListProps): ReactNode {
+function findDefaultTeam(teams: readonly TeamEntity[]): TeamEntity | undefined {
+  return teams.find(team => team.isDefault === true)
+    ?? teams.find(team => team.name === '默认' || team.name.toLowerCase() === 'default')
+}
+
+function Chart({ t, people, teams, roles, filters, escalations, approvals, onAssign, onOpen, onAddRole, onMessage }: ListProps): ReactNode {
   const query = filters.q.trim().toLowerCase()
   const person = (id?: string): PersonEntity | undefined => people.find(item => item.id === id)
+  const defaultTeam = findDefaultTeam(teams)
   const shown = teams.filter(team => filters.team === 'all' || team.id === filters.team)
   const vacant = roles.filter(role => role.holder === undefined)
   const free = people.filter(item => item.status !== 'retired' && item.roleId === undefined && item.title === undefined && (filters.kind === 'all' || item.kind === filters.kind) && matches(query, item.name))
@@ -252,6 +277,8 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
             if (filters.kind !== 'all' && holder !== undefined && holder.kind !== filters.kind) return false
             return matches(query, role.name, holder?.name ?? '', team.name)
           })
+          const foldedFree = defaultTeam !== undefined && team.id === defaultTeam.id ? free : []
+          const totalCount = rows.length + foldedFree.length
           return (
             <section key={team.id} className={css.colTeam} aria-label={team.name}>
               <header className={css.colHead}>
@@ -260,7 +287,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                   <h3 className={`${css.name} ${css.trunc}`}>{team.name}</h3>
                 </button>
                 {team.isDefault === true && <Badge v="outline">{t('team.default.badge')}</Badge>}
-                <span className={`${css.caption} ${css.tnum}`}>{rows.length}</span>
+                <span className={`${css.caption} ${css.tnum}`}>{totalCount}</span>
               </header>
               {owner !== undefined && <div className={`${css.caption} ${css.coord}`}><PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} size={16} />{t('coordinator')} · {owner.name}</div>}
               {rows.map((role) => {
@@ -296,15 +323,52 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                         <span className={`${css.caption} ${css.trunc} ${css.st}`}>{holder.kind === 'agent' ? stateLabel(t, holderState, holder) : ''}</span>
                       </span>
                     </button>
+                    {holder.kind === 'agent' && holder.status !== 'retired' && onMessage !== undefined && (
+                      <span className={css.ocardAct}>
+                        <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(holder.id) }} />
+                      </span>
+                    )}
                   </div>
                 )
               })}
-              {rows.length === 0 && <div className={css.caption} style={{ padding: '4px 2px' }}>{t('roles.none')}</div>}
+              {foldedFree.map((item) => {
+                const itemState = presence(item)
+                return (
+                  <div key={item.id} className={css.ocard} data-un>
+                    <button type="button" className={css.ocardMain} data-nav="1" aria-label={item.name} onClick={() => { onOpen(item.id) }}>
+                      <span className={`${css.caption} ${css.trunc}`}>{item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')}</span>
+                      <span className={css.line}>
+                        <PersonAvatar
+                          id={item.id}
+                          kind={item.kind}
+                          name={item.name}
+                          avatar={item.avatar}
+                          online={item.kind === 'human' && itemState === 'online'}
+                          activity={item.kind === 'agent' ? agentActivityOf(itemState, item) : undefined}
+                          live={item.kind === 'agent'}
+                          size={28}
+                        />
+                        <span className={`${css.name} ${css.grow} ${css.trunc}`}>{item.name}</span>
+                        <span className={css.caption}>{item.kind === 'agent' ? stateLabel(t, itemState, item) : ''}</span>
+                      </span>
+                    </button>
+                    {(vacant.length > 0 || (item.kind === 'agent' && onMessage !== undefined)) && (
+                      <span className={css.ocardAct}>
+                        {item.kind === 'agent' && onMessage !== undefined && (
+                          <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(item.id) }} />
+                        )}
+                        {vacant.length > 0 && <AssignRoleMenu t={t} options={vacant.map(role => ({ id: role.id, text: `${role.name} · ${teams.find(tm => tm.id === role.team)?.name ?? ''}` }))} onPick={(roleId) => { onAssign(roleId, item.id) }} />}
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+              {totalCount === 0 && <div className={css.caption} style={{ padding: '4px 2px' }}>{t('roles.none')}</div>}
               <button type="button" className={css.addRoleBtn} onClick={() => { onAddRole(team.id) }}><Plus size={12} />{t('add.role')}</button>
             </section>
           )
         })}
-        {filters.team === 'all' && (() => {
+        {filters.team === 'all' && defaultTeam === undefined && (teams.length === 0 || free.length > 0) && (() => {
           const fallbackAsDefault = teams.length === 0
           const fallbackHeading = fallbackAsDefault ? t('team.default') : t('unassigned')
           const fallbackHint = fallbackAsDefault ? t('team.default.hint') : t('unassigned.hint')
@@ -333,7 +397,14 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                         <span className={css.caption}>{item.kind === 'agent' ? stateLabel(t, itemState, item) : ''}</span>
                       </span>
                     </button>
-                    {vacant.length > 0 && <span className={css.ocardAct}><AssignRoleMenu t={t} options={vacant.map(role => ({ id: role.id, text: `${role.name} · ${teams.find(team => team.id === role.team)?.name ?? ''}` }))} onPick={(roleId) => { onAssign(roleId, item.id) }} /></span>}
+                    {(vacant.length > 0 || (item.kind === 'agent' && onMessage !== undefined)) && (
+                      <span className={css.ocardAct}>
+                        {item.kind === 'agent' && onMessage !== undefined && (
+                          <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(item.id) }} />
+                        )}
+                        {vacant.length > 0 && <AssignRoleMenu t={t} options={vacant.map(role => ({ id: role.id, text: `${role.name} · ${teams.find(team => team.id === role.team)?.name ?? ''}` }))} onPick={(roleId) => { onAssign(roleId, item.id) }} />}
+                      </span>
+                    )}
                   </div>
                 )
               })}
@@ -348,7 +419,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
 }
 
 function TeamsView({
-  t, people, teams, roles, filters, selectedId, onOpen, onAddRole, onCreateTeam, onEditTeam,
+  t, people, teams, roles, filters, selectedId, onOpen, onAddRole, onCreateTeam, onEditTeam, onDeleteTeam,
 }: ListProps): ReactNode {
   const query = filters.q.trim().toLowerCase()
   const rows = teams
@@ -457,7 +528,7 @@ function TeamsView({
                   <span className={css.rowAct}>
                     <IconButton icon={IconPlusOutlineRegular} size="xs" label={t('add.role')} onClick={() => { onAddRole(team.id) }} />
                     <IconButton icon={PencilIcon} size="xs" label={t('teams.edit')} onClick={() => { onEditTeam(team) }} />
-                    <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('teams.delete')} onClick={() => { onEditTeam(team) }} />
+                    <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('teams.delete')} onClick={() => { onDeleteTeam(team) }} />
                   </span>
                 </td>
               </tr>
@@ -470,7 +541,7 @@ function TeamsView({
   )
 }
 
-function Roles({ t, people, teams, roles, filters, selectedId, onAssign, onOpen, onEditRole }: ListProps): ReactNode {
+function Roles({ t, people, teams, roles, filters, selectedId, onAssign, onOpen, onEditRole, onMessage }: ListProps): ReactNode {
   const query = filters.q.trim().toLowerCase()
   const rows = roles.filter(role => filters.team === 'all' || role.team === filters.team)
     .map(role => ({ role, holder: people.find(item => item.id === role.holder), team: teams.find(item => item.id === role.team) }))
@@ -495,6 +566,9 @@ function Roles({ t, people, teams, roles, filters, selectedId, onAssign, onOpen,
                 <td style={{ textAlign: 'right' }} onClick={(e) => { e.stopPropagation() }}>
                   <span className={css.rowAct}>
                     {holder === undefined && <AssignPersonPicker t={t} candidates={people.filter(item => item.status !== 'retired' && item.roleId === undefined && item.title === undefined)} onPick={(id) => { onAssign(role.id, id) }} />}
+                    {holder !== undefined && holder.kind === 'agent' && holder.status !== 'retired' && onMessage !== undefined && (
+                      <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(holder.id) }} />
+                    )}
                     <IconButton icon={PencilIcon} size="xs" label={t('role.edit')} onClick={() => { onEditRole(role) }} />
                   </span>
                 </td>
@@ -508,7 +582,7 @@ function Roles({ t, people, teams, roles, filters, selectedId, onAssign, onOpen,
   )
 }
 
-function Roster({ t, people, teams, roles, filters, onOpen, onPauseAgents, onRetireAgent, onRestoreAgent, onPurgeAgent }: ListProps): ReactNode {
+function Roster({ t, people, teams, roles, filters, onOpen, onMessage, onPauseAgents, onRetireAgent, onRestoreAgent, onPurgeAgent }: ListProps): ReactNode {
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const query = filters.q.trim().toLowerCase()
   const list = people.filter(item => item.status !== 'retired' && (filters.kind === 'all' || item.kind === filters.kind) && matches(query, item.name))
@@ -558,6 +632,9 @@ function Roster({ t, people, teams, roles, filters, onOpen, onPauseAgents, onRet
                     {item.kind === 'agent' && item.model !== undefined && <Badge v="outline">{item.model}</Badge>}
                     <span className={`${css.caption} ${css.stCol}`}>{stateLabel(t, itemState, item)}</span>
                   </button>
+                  {item.kind === 'agent' && onMessage !== undefined && (
+                    <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(item.id) }} />
+                  )}
                 </div>
               )
             })}
@@ -600,13 +677,16 @@ function Roster({ t, people, teams, roles, filters, onOpen, onPauseAgents, onRet
  * @param props - copy, the model hook, and the commands.
  * @returns the page.
  */
-export function Org({ t, useModel, commands, openPeek, locale, openModelSettings, openInbox, inviteTrigger, launchSwarm }: OrgProps): ReactNode {
+export function Org({ t, useModel, commands, openPeek, locale, openModelSettings, openMessages, openInbox, inviteTrigger, profileTrigger, launchSwarm }: OrgProps): ReactNode {
   const model = useModel(state => state)
   const [view, setView] = useState<View>('chart')
   const [filters, setFilters] = useState<Filters>({ team: 'all', kind: 'all', q: '' })
   const [creating, setCreating] = useState<'agent' | 'role' | 'team' | 'invite' | null>(null)
   const [roleDefaultTeam, setRoleDefaultTeam] = useState<string | undefined>()
   const [editTeam, setEditTeam] = useState<TeamEntity | null>(null)
+  const [deleteTeamTarget, setDeleteTeamTarget] = useState<TeamEntity | null>(null)
+  const [deleteMergeInto, setDeleteMergeInto] = useState<string>('')
+  const [profileTarget, setProfileTarget] = useState<ProfileOpenRequest | null>(null)
   const [editRole, setEditRole] = useState<RoleEntity | null>(null)
   const [retireTarget, setRetireTarget] = useState<PersonEntity | null>(null)
   const [restoreTarget, setRestoreTarget] = useState<PersonEntity | null>(null)
@@ -614,7 +694,9 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   const [peekId, setPeekId] = useState<string | undefined>()
   const [notice, setNotice] = useState<{ readonly text: string; readonly tone: 'success' | 'danger'; readonly undo?: (() => Promise<Outcome>) | undefined } | null>(null)
   useEffect(() => inviteTrigger?.subscribe(() => { setCreating('invite') }), [inviteTrigger])
+  useEffect(() => profileTrigger?.subscribe((req) => { setProfileTarget(req) }), [profileTrigger])
   const { people, teams, roles } = model
+  const defaultTeam = useMemo(() => findDefaultTeam(teams), [teams])
   const filtered = filters.team !== 'all' || filters.kind !== 'all' || filters.q !== ''
   const active = useMemo(() => people.filter(item => item.status !== 'retired'), [people])
   const counts = { agents: active.filter(item => item.kind === 'agent').length, people: active.filter(item => item.kind === 'human').length, vacant: roles.filter(role => role.holder === undefined).length, free: active.filter(item => item.roleId === undefined && item.title === undefined).length }
@@ -653,7 +735,13 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
     onAddRole: (teamId) => { setRoleDefaultTeam(teamId); setCreating('role') },
     onCreateTeam: () => { setCreating('team') },
     onEditTeam: setEditTeam,
+    onDeleteTeam: (team) => {
+      const siblings = teams.filter(item => item.id !== team.id)
+      setDeleteMergeInto(siblings.find(item => item.isDefault === true)?.id ?? siblings[0]?.id ?? '')
+      setDeleteTeamTarget(team)
+    },
     onEditRole: setEditRole,
+    onMessage: openMessages,
     onPauseAgents: pauseAgents,
     onRetireAgent: setRetireTarget,
     onRestoreAgent: setRestoreTarget,
@@ -717,7 +805,11 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
       <div className={css.page}>
         <PageHeader
           title={t('title')}
-          desc={empty ? t('subtitle.empty') : t('subtitle', { teams: teams.length, agents: counts.agents, people: counts.people, vacant: counts.vacant, free: counts.free })}
+          desc={empty
+            ? t('subtitle.empty')
+            : defaultTeam !== undefined
+              ? t('subtitle.folded', { teams: teams.length, agents: counts.agents, people: counts.people, vacant: counts.vacant })
+              : t('subtitle', { teams: teams.length, agents: counts.agents, people: counts.people, vacant: counts.vacant, free: counts.free })}
           actions={newMenu}
         />
         {!model.online && <div className={css.banner} role="status">{t('offline')}</div>}
@@ -765,6 +857,77 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
       {creating === 'invite' && <InviteDialog t={t} known={new Set(people.flatMap(item => item.email === undefined ? [] : [item.email.toLowerCase()]))} commands={commands} onClose={() => { setCreating(null) }}
         onDone={(outcome) => { report(outcome, t('invite.created')) }} />}
       {editTeam !== null && <TeamEditDialog t={t} team={editTeam} teams={teams} roles={roles} people={active} commands={commands} onClose={() => { setEditTeam(null) }} onDone={report} />}
+      {deleteTeamTarget !== null && (() => {
+        const targetTeamRoles = roles.filter(role => role.team === deleteTeamTarget.id)
+        const siblingTeams = teams.filter(item => item.id !== deleteTeamTarget.id)
+        const blocked = targetTeamRoles.length > 0 && siblingTeams.length === 0
+        const effectiveMerge = deleteMergeInto !== '' ? deleteMergeInto : (siblingTeams.find(item => item.isDefault === true)?.id ?? siblingTeams[0]?.id ?? '')
+        return (
+          <ConfirmDialog
+            danger
+            title={t('teams.delete.title', { name: deleteTeamTarget.name })}
+            confirmLabel={t('teams.delete')}
+            cancelLabel={t('cancel')}
+            closeLabel={t('close')}
+            onClose={() => { setDeleteTeamTarget(null) }}
+            onConfirm={() => {
+              if (blocked) return
+              const targetMerge = targetTeamRoles.length > 0 && effectiveMerge !== '' ? effectiveMerge : undefined
+              void commands.deleteTeam(deleteTeamTarget.id, targetMerge).then((outcome) => {
+                report(outcome, t('team.deleted', { name: deleteTeamTarget.name }))
+                setDeleteTeamTarget(null)
+              })
+            }}
+          >
+            <p>{t('teams.delete.body')}</p>
+            {targetTeamRoles.length > 0 && siblingTeams.length > 0 && (
+              <SettingRow
+                layout="stacked"
+                label={t('teams.delete.merge', { count: targetTeamRoles.length })}
+                control={(
+                  <SelectMenu<string>
+                    value={effectiveMerge}
+                    ariaLabel={t('teams.delete.merge', { count: targetTeamRoles.length })}
+                    options={siblingTeams.map(item => ({ id: item.id, label: item.name }))}
+                    onChange={setDeleteMergeInto}
+                  />
+                )}
+              />
+            )}
+            {blocked && (
+              <p className={css.err} role="alert">{t('teams.delete.hasRolesBlocked', { count: targetTeamRoles.length })}</p>
+            )}
+          </ConfirmDialog>
+        )
+      })()}
+      {profileTarget !== null && (() => {
+        const targetAgent = people.find(item => item.id === profileTarget.agentId && item.kind === 'agent')
+        if (targetAgent === undefined) return null
+        return (
+          <AgentProfile
+            key={targetAgent.id}
+            t={t}
+            agent={targetAgent}
+            people={people}
+            allowances={model.allowances}
+            roles={roles}
+            teams={teams}
+            commands={commands}
+            modelOptions={model.modelOptions ?? []}
+            defaultModel={model.defaultModel}
+            defaultAutonomy={model.defaultAutonomy}
+            plugins={model.plugins ?? []}
+            locale={locale}
+            openInbox={openInbox}
+            initialTab={profileTarget.tab}
+            onRetire={() => { setProfileTarget(null); setRetireTarget(targetAgent) }}
+            onRestore={() => { setProfileTarget(null); setRestoreTarget(targetAgent) }}
+            onPurge={() => { setProfileTarget(null); setPurgeTarget(targetAgent) }}
+            onClose={() => { setProfileTarget(null) }}
+            onDone={report}
+          />
+        )
+      })()}
       {editRole !== null && <RoleDialog t={t} role={editRole} teams={teams} roles={roles} commands={commands} onClose={() => { setEditRole(null) }} onDone={report} />}
       {retireTarget !== null && <RetireDialog t={t} agent={retireTarget} receivers={people.filter(row => row.status === 'active' && row.id !== retireTarget.id)} commands={commands} onClose={() => { setRetireTarget(null) }} onDone={(outcome, name) => { report(outcome, t('retired.done', { name })) }} />}
       {restoreTarget !== null && <RestoreDialog t={t} agent={restoreTarget} defaultAutonomy={model.defaultAutonomy} commands={commands} onClose={() => { setRestoreTarget(null) }} onDone={(outcome, name) => { report(outcome, t('restored.done', { name })) }} />}

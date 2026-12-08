@@ -6,14 +6,22 @@ import {
   FactId,
   MemoryError,
   ResidentId,
+  compileLayeredMemory,
   conflictingGroups,
   defaultScopeForResident,
   describeConflict,
+  detectMemoryCommunities,
+  estimateTokens,
+  resolveCanonicalMemoryScopes,
   type ConsolidationOptions,
+  type MemoryClientAnalytics,
   type MemoryEdge,
   type MemoryEpisodeItem,
   type MemoryFact,
+  type MemoryGovernanceProposal,
+  type MemoryGovernanceResolutionAction,
   type MemoryItem,
+  type MemoryLifecycleEvent,
   type MemoryProcedure,
   type MemoryRelationLink,
   type MemoryScope,
@@ -42,6 +50,8 @@ import type {
   KnowledgeTaskRequest,
   KnowledgeThreadRequest,
   KnowledgeWriteResult,
+  MemoryExplorerClientAnalytics,
+  MemoryExplorerCommunity,
   MemoryExplorerConsolidateRequest,
   MemoryExplorerConsolidateResult,
   MemoryExplorerConsolidationRun,
@@ -52,16 +62,23 @@ import type {
   MemoryExplorerFact,
   MemoryExplorerFactRequest,
   MemoryExplorerForgetRequest,
+  MemoryExplorerGovernanceItem,
   MemoryExplorerKind,
   MemoryExplorerLayer,
   MemoryExplorerLayerFilter,
+  MemoryExplorerLifecycleEvent,
   MemoryExplorerListRequest,
   MemoryExplorerMutationResult,
+  MemoryExplorerPauseRequest,
   MemoryExplorerPinRequest,
   MemoryExplorerProcedure,
   MemoryExplorerResolveConflictRequest,
+  MemoryExplorerResolveGovernanceRequest,
   MemoryExplorerSnapshot,
+  MemoryExplorerTraceRequest,
+  MemoryExplorerTraceResult,
   MemoryExplorerUpdateRequest,
+  MemoryExplorerVault,
 } from './types.ts'
 import { publicationTitles, type KnowledgePublicationLanguage } from './publication-locales.ts'
 
@@ -205,8 +222,9 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const parsed = parseListRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
-    const owners = this.candidateOwners(asker, owner)
-    const scopes = this.explorerScopes(asker, owners, parsed.layer)
+    const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
+    const owners = this.candidateOwners(asker, owner, unboundSessions)
+    const scopes = this.explorerScopes(asker, owners, parsed.layer, unboundSessions)
     const layers = parsed.layer === 'all' ? undefined : [parsed.layer]
     try {
       const factPage = await this.ctx.memory.listFacts({
@@ -310,6 +328,91 @@ export class KnowledgeController extends TypertRemoteService {
         .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
         .slice(0, parsed.limit)
 
+      // Compute 5 Sovereign Vault summaries across all layers for the Space member.
+      const allLayerScopes = parsed.layer === 'all'
+        ? scopes
+        : this.explorerScopes(asker, owners, 'all', unboundSessions)
+      const vaultSourceFacts = parsed.layer === 'all' && parsed.search === undefined && !parsed.includeArchived
+        ? factPage.items
+        : (await optionalMemoryRead(
+          () => this.ctx.memory.listFacts({
+            resident: owner,
+            scopes: allLayerScopes,
+            includeArchived: false,
+            includePaused: true,
+            limit: 500,
+          }),
+          { items: factPage.items },
+        )).items
+      signal.throwIfAborted()
+
+      const vaults = computeSovereignVaults(vaultSourceFacts, owner)
+      const communities: readonly MemoryExplorerCommunity[] = detectMemoryCommunities(edges, facts)
+
+      const proposalsRaw = await optionalMemoryRead<readonly MemoryGovernanceProposal[]>(
+        () => this.ctx.memory.listGovernanceProposals({
+          scopes: allLayerScopes,
+          spaceId: asker.spaceId,
+          status: 'pending',
+          limit: parsed.limit,
+        }),
+        [],
+      )
+      signal.throwIfAborted()
+
+      const factLookup = new Map<string, MemoryExplorerFact>()
+      for (const item of facts) factLookup.set(item.id, item)
+      for (const item of vaultSourceFacts) {
+        if (!factLookup.has(item.id)) factLookup.set(item.id, serializeFact(item, owner))
+      }
+
+      const governanceQueue = buildGovernanceQueue(contradictions, proposalsRaw, factLookup)
+
+      const lifecycleRaw = await optionalMemoryRead<readonly MemoryLifecycleEvent[]>(
+        () => this.ctx.memory.listLifecycleEvents({
+          scopes: allLayerScopes,
+          spaceId: asker.spaceId,
+          limit: parsed.limit,
+        }),
+        [],
+      )
+      signal.throwIfAborted()
+
+      const analyticsRaw = await optionalMemoryRead<readonly MemoryClientAnalytics[]>(
+        () => this.ctx.memory.getClientAccessAnalytics({
+          scopes: allLayerScopes,
+          spaceId: asker.spaceId,
+        }),
+        [],
+      )
+      signal.throwIfAborted()
+
+      const lifecycleEvents: readonly MemoryExplorerLifecycleEvent[] = lifecycleRaw.map(event => ({
+        id: event.id,
+        ...(event.spaceId === undefined ? {} : { spaceId: event.spaceId }),
+        ...(event.scopeLayer === undefined ? {} : { scopeLayer: event.scopeLayer }),
+        ...(event.scopeId === undefined ? {} : { scopeId: event.scopeId }),
+        ...(event.factId === undefined ? {} : { factId: event.factId }),
+        operation: event.operation,
+        clientId: event.clientId,
+        ...(event.previousStatement === undefined ? {} : { previousStatement: event.previousStatement }),
+        ...(event.newStatement === undefined ? {} : { newStatement: event.newStatement }),
+        ...(event.reason === undefined ? {} : { reason: event.reason }),
+        recordedAt: event.recordedAt,
+      }))
+
+      const clientAnalytics: readonly MemoryExplorerClientAnalytics[] = analyticsRaw.map(entry => ({
+        clientId: entry.clientId,
+        totalEvents: entry.totalEvents,
+        adds: entry.adds,
+        updates: entry.updates,
+        deletes: entry.deletes,
+        noops: entry.noops,
+        pauses: entry.pauses,
+        recalls: entry.recalls,
+        lastActivityAt: entry.lastActivityAt,
+      }))
+
       return {
         spaceId: asker.spaceId,
         facts,
@@ -318,9 +421,14 @@ export class KnowledgeController extends TypertRemoteService {
         edges,
         contradictions,
         consolidationRuns,
+        vaults,
+        communities,
+        governanceQueue,
+        lifecycleEvents,
+        clientAnalytics,
       }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'memory-search')
+      this.mapMemoryError(error, signal, 'memory-search')
     }
   }
 
@@ -421,7 +529,7 @@ export class KnowledgeController extends TypertRemoteService {
 
       return { ok: true, factId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -450,7 +558,7 @@ export class KnowledgeController extends TypertRemoteService {
         }))
       return { ok: true, factId: nextId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -472,7 +580,7 @@ export class KnowledgeController extends TypertRemoteService {
         this.ctx.memory.confirmFact(candidate, FactId(factId), new Date()))
       return { ok: true, factId: verifiedId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -494,7 +602,89 @@ export class KnowledgeController extends TypertRemoteService {
         this.ctx.memory.setFactPinned(candidate, FactId(parsed.factId), parsed.pinned))
       return { ok: true, factId: parsed.factId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
+    }
+  }
+
+  /**
+   * Toggle OpenMemory `Paused` state on one stored fact so it remains in the Vault while being excluded from recall
+   * and prompt injection.
+   * @param request - fact id and desired paused boolean.
+   * @param signal - cancellation for this call.
+   * @returns mutation receipt naming the updated fact id.
+   * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+   */
+  @Remote
+  async pauseMemory(request: MemoryExplorerPauseRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult> {
+    signal.throwIfAborted()
+    const asker = this.authenticate()
+    const parsed = parsePauseRequest(request)
+    const owner = this.memoryOwner(asker.spaceId)
+    try {
+      await this.forAuthorizedOwner(asker, owner, candidate =>
+        this.ctx.memory.pauseFact(candidate, FactId(parsed.factId), parsed.paused, 'orsus'))
+      return { ok: true, factId: parsed.factId }
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'publication')
+    }
+  }
+
+  /**
+   * Resolve one Governance Queue item (`approve`, `keep-existing`, or `reject`) covering both protected-fact proposals
+   * and live contradictions.
+   * @param request - governance item id and human decision action.
+   * @param signal - cancellation for this call.
+   * @returns mutation receipt naming the resulting active fact id when applicable.
+   * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+   */
+  @Remote
+  async resolveGovernance(
+    request: MemoryExplorerResolveGovernanceRequest,
+    signal: AbortSignal,
+  ): Promise<MemoryExplorerMutationResult> {
+    signal.throwIfAborted()
+    const asker = this.authenticate()
+    const parsed = parseResolveGovernanceRequest(request)
+    const owner = this.memoryOwner(asker.spaceId)
+    const actor = { kind: 'human' as const, principal: asker.principalId }
+    try {
+      if (parsed.itemId.startsWith('contradiction:')) {
+        const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
+        const owners = this.candidateOwners(asker, owner, unboundSessions)
+        const scopes = this.explorerScopes(asker, owners, 'all', unboundSessions)
+        const factPage = await this.ctx.memory.listFacts({
+          resident: owner,
+          scopes,
+          includeArchived: false,
+          includePaused: true,
+          limit: 500,
+        })
+        const active = factPage.items.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
+        let matched: { readonly preferred: FactId; readonly facts: readonly FactId[] } | undefined
+        for (const group of conflictingGroups(active)) {
+          const described = describeConflict(group)
+          if (described === undefined) continue
+          const key = `contradiction:${described.entity}:${described.predicate}:${described.preferred}`
+          if (key === parsed.itemId) {
+            matched = described
+            break
+          }
+        }
+        if (matched === undefined) throw notFound()
+        const winner = parsed.action === 'approve'
+          ? (matched.facts.find(id => id !== matched.preferred) ?? matched.preferred)
+          : matched.preferred
+        const losers = matched.facts.filter(id => id !== winner)
+        await this.forAuthorizedOwner(asker, owner, candidate =>
+          this.ctx.memory.resolveContradiction(candidate, winner, losers, new Date(), actor))
+        return { ok: true, factId: winner }
+      }
+
+      const nextId = await this.forAuthorizedOwner(asker, owner, candidate =>
+        this.ctx.memory.resolveGovernanceProposal(candidate, parsed.itemId, parsed.action, actor, new Date()))
+      return { ok: true, ...(nextId === undefined ? {} : { factId: nextId }) }
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -523,7 +713,7 @@ export class KnowledgeController extends TypertRemoteService {
         ))
       return { ok: true, factId: parsed.factId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -545,7 +735,7 @@ export class KnowledgeController extends TypertRemoteService {
         this.ctx.memory.restoreFact(candidate, FactId(factId), new Date()))
       return { ok: true, factId: restoredId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -576,7 +766,7 @@ export class KnowledgeController extends TypertRemoteService {
         ))
       return { ok: true, factId: parsed.winnerFactId }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
     }
   }
 
@@ -620,7 +810,135 @@ export class KnowledgeController extends TypertRemoteService {
           ?? `Merged ${report.merged}, invalidated ${report.invalidated.length}, decayed ${report.decayed}.`,
       }
     } catch (error) {
-      throw this.mapMemoryError(error, signal, 'publication')
+      this.mapMemoryError(error, signal, 'publication')
+    }
+  }
+
+  /**
+   * Run a transparent Retrieval & Scoring Trace sandbox query combining `recallWithTrace` and `compileLayeredMemory`
+   * across all five memory layers (including unbound local Work Sessions) and return full per-stage score breakdowns,
+   * HippoRAG multi-hop PPR activation paths, layer token packing, and recent consolidation diffs.
+   * @param request - query text, optional layer filter, entity hints, token budget, and candidate limit.
+   * @param signal - cancellation for this call.
+   * @returns complete diagnostic retrieval and scoring trace.
+   * @throws RemoteError when unsigned, invalid, or recall fails.
+   */
+  @Remote
+  async traceRecall(
+    request: MemoryExplorerTraceRequest,
+    signal: AbortSignal,
+  ): Promise<MemoryExplorerTraceResult> {
+    signal.throwIfAborted()
+    const asker = this.authenticate()
+    const parsed = parseTraceRequest(request)
+    const owner = this.memoryOwner(asker.spaceId)
+    const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
+    const owners = this.candidateOwners(asker, owner, unboundSessions)
+    const scopes = this.explorerScopes(asker, owners, parsed.layer, unboundSessions)
+    const layers = parsed.layer === 'all' ? undefined : [parsed.layer]
+    try {
+      const recallResult = await this.ctx.memory.recallWithTrace({
+        resident: owner,
+        scopes,
+        ...(layers === undefined ? {} : { layers }),
+        text: parsed.query,
+        ...(parsed.entities === undefined ? {} : { entities: parsed.entities }),
+        limit: parsed.limit,
+        recordUse: false,
+      })
+      signal.throwIfAborted()
+
+      const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
+      const allSessionIds = [...new Set([...boundSessions, ...unboundSessions, `space:${asker.spaceId}`])]
+      const bundle = await compileLayeredMemory(this.ctx.memory, {
+        principalId: asker.principalId,
+        spaceId: asker.spaceId,
+        projectId: asker.spaceId,
+        residentId: owner,
+        extraResidentIds: owners,
+        extraSessionIds: allSessionIds,
+        ...(layers === undefined ? {} : { layers }),
+        query: parsed.query,
+        ...(parsed.entities === undefined ? {} : { entities: parsed.entities }),
+        limit: parsed.limit,
+        tokenBudget: parsed.tokenBudget,
+        recordUse: false,
+        includeProcedures: true,
+      })
+      signal.throwIfAborted()
+
+      const runsById = new Map<string, MemoryExplorerConsolidationRun>()
+      for (const candidate of owners) {
+        const rows = await optionalMemoryRead(
+          () => this.ctx.memory.listConsolidationRuns(candidate, 10),
+          [],
+        )
+        for (const row of rows) {
+          runsById.set(row.id, {
+            id: row.id,
+            scopeKey: row.scopeKey,
+            startedAt: row.startedAt.toISOString(),
+            finishedAt: row.finishedAt.toISOString(),
+            promotedCount: row.promotedCount,
+            mergedCount: row.mergedCount,
+            invalidatedCount: row.invalidatedCount,
+            contradictions: row.contradictions.map(serializeContradiction),
+            summary: row.summary,
+          })
+        }
+      }
+
+      const packedIds = new Set(bundle.facts.map(fact => fact.id))
+      const rawTrace = recallResult.trace
+      const compileTrace = bundle.trace
+      const pprPaths = (compileTrace?.pprPaths ?? rawTrace.pprPaths ?? []).map(path => ({
+        entities: [...path.entities],
+        hops: path.hops,
+        score: path.score,
+      }))
+      const layerTokenUsage: Partial<Record<MemoryExplorerLayer, number>> = {
+        ...(compileTrace?.layerTokenUsage ?? {}),
+      }
+
+      return {
+        query: parsed.query,
+        scopesSearched: (compileTrace?.scopesSearched ?? rawTrace.scopesSearched).map(scope => ({
+          layer: scope.layer,
+          id: scope.id,
+        })),
+        seedEntities: [...(compileTrace?.seedEntities ?? rawTrace.seedEntities)],
+        pprHops: Math.max(rawTrace.pprHops, compileTrace?.pprHops ?? 0),
+        pprPaths,
+        candidatesEvaluated: Math.max(rawTrace.candidatesEvaluated, compileTrace?.candidatesEvaluated ?? 0),
+        scoreBreakdown: rawTrace.scoreBreakdown.map(entry => ({
+          factId: entry.factId,
+          statement: entry.statement,
+          scopeLayer: entry.scopeLayer,
+          scopeId: entry.scopeId,
+          trust: entry.trust,
+          ppr: entry.ppr,
+          fts: entry.fts,
+          vector: entry.vector,
+          recency: entry.recency,
+          entityBonus: entry.entityBonus,
+          trustWeight: entry.trustWeight,
+          total: entry.total,
+          packed: packedIds.has(entry.factId),
+        })),
+        contradictions: bundle.contradictions.map(serializeContradiction),
+        tokenBudgetUsed: bundle.tokens,
+        tokenBudgetMax: parsed.tokenBudget,
+        layerTokenUsage,
+        durationMs: Math.max(rawTrace.durationMs, compileTrace?.durationMs ?? 0),
+        compiledFactsCount: bundle.facts.length,
+        compiledEpisodesCount: bundle.episodes.length,
+        compiledProceduresCount: bundle.procedures?.length ?? 0,
+        recentConsolidations: [...runsById.values()]
+          .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
+          .slice(0, 6),
+      }
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'memory-search')
     }
   }
 
@@ -660,7 +978,65 @@ export class KnowledgeController extends TypertRemoteService {
     return ResidentId(`space:${spaceId}`)
   }
 
-  private candidateOwners(asker: Asker, primary: ResidentId): readonly ResidentId[] {
+  private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
+    const space = this.ctx.spaceRegistry as {
+      sessionBindings(actorId: string): readonly { readonly sessionId: string; readonly spaceId: string }[]
+      sessionBindingIndex?(actorId: string): {
+        readonly bindings: readonly { readonly sessionId: string; readonly spaceId: string }[]
+        readonly managedSessionIds: readonly string[]
+      }
+    }
+    const managed = new Set<string>()
+    const boundElsewhere = new Set<string>()
+    try {
+      const index = typeof space.sessionBindingIndex === 'function'
+        ? space.sessionBindingIndex(asker.principalId)
+        : undefined
+      if (index !== undefined) {
+        for (const id of index.managedSessionIds) managed.add(id)
+        for (const binding of index.bindings) {
+          if (binding.spaceId !== asker.spaceId) boundElsewhere.add(binding.sessionId)
+        }
+      } else {
+        for (const binding of space.sessionBindings(asker.principalId)) {
+          if (binding.spaceId !== asker.spaceId) boundElsewhere.add(binding.sessionId)
+        }
+      }
+    } catch {
+      // Space binding lookup is best-effort for unbound work session discovery.
+    }
+
+    const candidates = new Set<string>()
+    const liveSessions = readLiveSessionsService(this.ctx)
+    if (typeof liveSessions?.list === 'function') {
+      try {
+        for (const session of liveSessions.list()) {
+          if (typeof session.id === 'string' && session.id.length > 0) candidates.add(session.id)
+        }
+      } catch {
+        // Ignore unavailable live session registry.
+      }
+    }
+    if (typeof this.ctx.sessionQuery.listSessions === 'function') {
+      try {
+        const records = await this.ctx.sessionQuery.listSessions(signal)
+        for (const item of records.slice(0, 50)) {
+          if (typeof item.header.id === 'string' && item.header.id.length > 0) candidates.add(item.header.id)
+        }
+      } catch (error) {
+        if (signal.aborted || isAbort(error)) throw error
+        // Session listing is optional when only search is wired.
+      }
+    }
+
+    return [...candidates].filter(id => !managed.has(id) && !boundElsewhere.has(id))
+  }
+
+  private candidateOwners(
+    asker: Asker,
+    primary: ResidentId,
+    unboundSessions: readonly string[] = [],
+  ): readonly ResidentId[] {
     const seen = new Set<string>([primary])
     const owners: ResidentId[] = [primary]
     const add = (candidate: ResidentId): void => {
@@ -676,6 +1052,9 @@ export class KnowledgeController extends TypertRemoteService {
     for (const sessionId of allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)) {
       add(ResidentId(`session:${sessionId}`))
     }
+    for (const sessionId of unboundSessions) {
+      add(ResidentId(`session:${sessionId}`))
+    }
     add(ResidentId(`space:${asker.spaceId}`))
     return owners
   }
@@ -684,43 +1063,30 @@ export class KnowledgeController extends TypertRemoteService {
     asker: Asker,
     owners: readonly ResidentId[],
     layer: MemoryExplorerLayerFilter,
+    unboundSessions: readonly string[] = [],
   ): readonly MemoryScope[] {
-    const scopes: MemoryScope[] = []
-    const seen = new Set<string>()
-    const push = (scope: MemoryScope): void => {
-      if (layer !== 'all' && scope.layer !== layer) return
-      const key = `${scope.layer}:${scope.id}`
-      if (seen.has(key)) return
-      seen.add(key)
-      scopes.push(scope)
-    }
-    for (const sessionId of allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)) {
-      push({ layer: 'session', id: sessionId })
-    }
-    push({ layer: 'session', id: `space:${asker.spaceId}` })
-    for (const candidate of owners) push({ layer: 'agent', id: candidate })
-    push({ layer: 'project', id: asker.spaceId })
-    push({ layer: 'space', id: asker.spaceId })
-    push({ layer: 'global', id: 'default' })
-    push({ layer: 'global', id: asker.principalId })
-    return scopes
+    const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
+    const canonical = resolveCanonicalMemoryScopes({
+      principalId: asker.principalId,
+      spaceId: asker.spaceId,
+      projectId: asker.spaceId,
+      extraSessionIds: [...boundSessions, ...unboundSessions, `space:${asker.spaceId}`],
+      extraResidentIds: owners,
+      ...(layer === 'all' ? {} : { layers: [layer] }),
+    })
+    return canonical.readScopes
   }
 
   private writeScopeForLayer(asker: Asker, owner: ResidentId, layer: MemoryExplorerLayer): MemoryScope {
-    switch (layer) {
-      case 'global':
-        return { layer: 'global', id: 'default' }
-      case 'space':
-        return { layer: 'space', id: asker.spaceId }
-      case 'project':
-        return { layer: 'project', id: asker.spaceId }
-      case 'agent':
-        return { layer: 'agent', id: owner }
-      case 'session': {
-        const firstSession = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)][0]
-        return { layer: 'session', id: firstSession ?? `space:${asker.spaceId}` }
-      }
-    }
+    const firstSession = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)][0]
+    const canonical = resolveCanonicalMemoryScopes({
+      principalId: asker.principalId,
+      spaceId: asker.spaceId,
+      projectId: asker.spaceId,
+      residentId: owner,
+      sessionId: firstSession ?? `space:${asker.spaceId}`,
+    })
+    return canonical.writeScopes[layer]
   }
 
   private explorerSourceSession(asker: Asker): SessionId {
@@ -745,7 +1111,8 @@ export class KnowledgeController extends TypertRemoteService {
         throw error
       }
     }
-    throw lastNotFound ?? notFound()
+    if (lastNotFound instanceof Error) throw lastNotFound
+    throw notFound()
   }
 
   private mapMemoryError(
@@ -921,6 +1288,14 @@ export class KnowledgeController extends TypertRemoteService {
       }
     })
   }
+}
+
+interface OptionalSessionsService {
+  list?(): readonly { readonly id: string }[]
+}
+
+function readLiveSessionsService(ctx: Context): OptionalSessionsService | undefined {
+  return (ctx as { get(name: string): OptionalSessionsService | undefined }).get('sessions')
 }
 
 function safeAssistant(resident: ResidentView, spaceId: string): boolean {
@@ -1191,6 +1566,22 @@ function parsePinRequest(value: unknown): { readonly factId: string; readonly pi
   return { factId: requiredString(value.factId, 160), pinned: value.pinned }
 }
 
+function parsePauseRequest(value: unknown): { readonly factId: string; readonly paused: boolean } {
+  if (!plain(value) || !exactKeys(value, ['factId', 'paused'])) throw badRequest()
+  if (typeof value.paused !== 'boolean') throw badRequest()
+  return { factId: requiredString(value.factId, 160), paused: value.paused }
+}
+
+function parseResolveGovernanceRequest(value: unknown): {
+  readonly itemId: string
+  readonly action: MemoryGovernanceResolutionAction
+} {
+  if (!plain(value) || !exactKeys(value, ['itemId', 'action'])) throw badRequest()
+  const action = value.action
+  if (action !== 'approve' && action !== 'keep-existing' && action !== 'reject') throw badRequest()
+  return { itemId: requiredString(value.itemId, 240), action }
+}
+
 function parseForgetRequest(value: unknown): { readonly factId: string; readonly reason?: string | undefined } {
   if (!plain(value)) throw badRequest()
   assertAllowedKeys(value, new Set(['factId', 'reason']))
@@ -1228,6 +1619,45 @@ function parseConsolidateRequest(value: unknown): {
   }
 }
 
+function parseTraceRequest(value: unknown): {
+  readonly query: string
+  readonly layer: MemoryExplorerLayerFilter
+  readonly entities?: readonly string[] | undefined
+  readonly tokenBudget: number
+  readonly limit: number
+} {
+  if (!plain(value)) throw badRequest()
+  assertAllowedKeys(value, new Set(['query', 'layer', 'entities', 'tokenBudget', 'limit']))
+  const query = requiredString(value.query, 500)
+  let layer: MemoryExplorerLayerFilter = 'all'
+  if (value.layer !== undefined) {
+    if (value.layer === 'all' || isLayer(value.layer)) layer = value.layer
+    else throw badRequest()
+  }
+  const entities = value.entities === undefined ? undefined : parseEntities(value.entities)
+  let tokenBudget = 1200
+  if (value.tokenBudget !== undefined) {
+    if (typeof value.tokenBudget !== 'number' || !Number.isSafeInteger(value.tokenBudget) || value.tokenBudget < 64 || value.tokenBudget > 32_000) {
+      throw badRequest()
+    }
+    tokenBudget = value.tokenBudget
+  }
+  let limit = 20
+  if (value.limit !== undefined) {
+    if (typeof value.limit !== 'number' || !Number.isSafeInteger(value.limit) || value.limit < 1 || value.limit > 100) {
+      throw badRequest()
+    }
+    limit = value.limit
+  }
+  return {
+    query,
+    layer,
+    ...(entities === undefined ? {} : { entities }),
+    tokenBudget,
+    limit,
+  }
+}
+
 async function optionalMemoryRead<T>(read: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await read()
@@ -1250,6 +1680,8 @@ function serializeFact(fact: MemoryFact, fallbackOwner: ResidentId): MemoryExplo
     kind: fact.kind ?? 'fact',
     trust: fact.trust,
     pinned: fact.pinned === true,
+    paused: fact.paused === true,
+    ...(fact.pausedAt === undefined ? {} : { pausedAt: fact.pausedAt.toISOString() }),
     accessCount: fact.accessCount ?? 0,
     validFrom: fact.validFrom.toISOString(),
     ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt.toISOString() }),
@@ -1318,4 +1750,92 @@ function serializeContradiction(item: {
     preferred: item.preferred,
     facts: [...item.facts],
   }
+}
+
+const SOVEREIGN_VAULT_ORDER: readonly MemoryExplorerLayer[] = ['global', 'space', 'project', 'agent', 'session']
+const VAULT_BUDGET_TOKENS: Readonly<Record<MemoryExplorerLayer, number>> = {
+  global: 400,
+  space: 600,
+  project: 800,
+  agent: 600,
+  session: 600,
+}
+
+function computeSovereignVaults(
+  facts: readonly MemoryFact[],
+  fallbackOwner: ResidentId,
+): readonly MemoryExplorerVault[] {
+  const buckets = new Map<MemoryExplorerLayer, { activeCount: number; pausedCount: number; protectedCount: number; usedTokens: number }>()
+  for (const layer of SOVEREIGN_VAULT_ORDER) {
+    buckets.set(layer, { activeCount: 0, pausedCount: 0, protectedCount: 0, usedTokens: 0 })
+  }
+  for (const fact of facts) {
+    if (fact.invalidAt !== undefined || fact.archivedAt !== undefined) continue
+    const layer = (fact.scope ?? defaultScopeForResident(fallbackOwner)).layer
+    const bucket = buckets.get(layer)
+    if (bucket === undefined) continue
+    if (fact.pinned === true) bucket.protectedCount += 1
+    if (fact.paused === true) {
+      bucket.pausedCount += 1
+    } else {
+      bucket.activeCount += 1
+      bucket.usedTokens += estimateTokens(fact.statement, 4)
+    }
+  }
+  return SOVEREIGN_VAULT_ORDER.map((layer): MemoryExplorerVault => {
+    const stats = buckets.get(layer) ?? { activeCount: 0, pausedCount: 0, protectedCount: 0, usedTokens: 0 }
+    return {
+      layer,
+      activeCount: stats.activeCount,
+      pausedCount: stats.pausedCount,
+      protectedCount: stats.protectedCount,
+      usedTokens: stats.usedTokens,
+      budgetTokens: VAULT_BUDGET_TOKENS[layer],
+      isolationMode: layer === 'global' ? 'inheritable' : 'strict-space',
+    }
+  })
+}
+
+function buildGovernanceQueue(
+  contradictions: readonly MemoryExplorerContradiction[],
+  proposals: readonly MemoryGovernanceProposal[],
+  factLookup: ReadonlyMap<string, MemoryExplorerFact>,
+): readonly MemoryExplorerGovernanceItem[] {
+  const items: MemoryExplorerGovernanceItem[] = []
+  for (const proposal of proposals) {
+    const target = proposal.targetFactId === undefined ? undefined : factLookup.get(proposal.targetFactId)
+    items.push({
+      id: proposal.id,
+      kind: proposal.kind === 'deletion-request' ? 'deletion-request' : 'protected-update',
+      status: proposal.status,
+      ...(proposal.scopeLayer === undefined ? {} : { scopeLayer: proposal.scopeLayer }),
+      ...(proposal.scopeId === undefined ? {} : { scopeId: proposal.scopeId }),
+      ...(proposal.entity === undefined ? {} : { entity: proposal.entity }),
+      ...(proposal.predicate === undefined ? {} : { predicate: proposal.predicate }),
+      ...(proposal.targetFactId === undefined ? {} : { targetFactId: proposal.targetFactId }),
+      ...(target === undefined ? {} : { existingStatement: target.statement }),
+      ...(proposal.candidateStatement === undefined ? {} : { candidateStatement: proposal.candidateStatement }),
+      ...(proposal.reason === undefined ? {} : { reason: proposal.reason }),
+      createdAt: proposal.createdAt,
+    })
+  }
+  for (const conflict of contradictions) {
+    const preferred = factLookup.get(conflict.preferred)
+    const challengerId = conflict.facts.find(id => id !== conflict.preferred)
+    const challenger = challengerId === undefined ? undefined : factLookup.get(challengerId)
+    items.push({
+      id: `contradiction:${conflict.entity}:${conflict.predicate}:${conflict.preferred}`,
+      kind: 'contradiction',
+      status: 'pending',
+      ...(preferred === undefined ? {} : { scopeLayer: preferred.scopeLayer, scopeId: preferred.scopeId }),
+      entity: conflict.entity,
+      predicate: conflict.predicate,
+      preferredFactId: conflict.preferred,
+      factIds: [...conflict.facts],
+      ...(preferred === undefined ? {} : { existingStatement: preferred.statement }),
+      ...(challenger === undefined ? {} : { candidateStatement: challenger.statement }),
+      createdAt: challenger?.validFrom ?? preferred?.validFrom ?? new Date().toISOString(),
+    })
+  }
+  return items
 }

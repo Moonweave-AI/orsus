@@ -83,6 +83,6 @@
     "@moonweaveai/cordis-plugin-timer": "workspace:~"
   },
   "scripts": {
-    "build:native": "swift build --package-path native --configuration release"
+    "build:native": "swift build --package-path native --configuration release && node -e \"const fs=require('node:fs'),p=require('node:path');const dst=p.join('native','bin','darwin-'+process.arch,'dsh-cua-native');fs.mkdirSync(p.dirname(dst),{recursive:true});fs.copyFileSync(p.join('native','.build','release','dsh-cua-native'),dst);fs.chmodSync(dst,0o755);\""
   }
 }

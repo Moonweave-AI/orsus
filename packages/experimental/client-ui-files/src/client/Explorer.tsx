@@ -6,9 +6,9 @@ import { runtime, useT, useToasts } from './runtime.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Columns2, Copy, CopyPlus, ExternalLink, FilePlus2, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutList, Pencil, Trash2 } from 'lucide-react'
 import { ancestors, kids, pathStr, type FNode } from './data.ts'
-import { FilesTrash, useMountFolder, useProblemText } from './Extra.tsx'
+import { CreateNodeDialog, FilesTrash, useMountFolder, useProblemText } from './Extra.tsx'
 import { FIcon, copyText } from './parts.tsx'
-import { type DeleteBindings, createNode, deleteNode, duplicateNode, nameProblem, undoDelete, isDirty, moveNode, openFileOp, openRight, openTab, renameNode, setFsState, tabOf, useFs, useOpenDirs, useWb } from './store.ts'
+import { type DeleteBindings, deleteNode, duplicateNode, nameProblem, undoDelete, isDirty, moveNode, openFileOp, openRight, openTab, renameNode, setFsState, tabOf, useFs, useOpenDirs, useWb } from './store.ts'
 
 /** Id of the file shown in the focused group (file or live-preview tab), or null. */
 export function useActiveFile(): string | null {
@@ -77,7 +77,10 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
     go()
   }
   const folderView = (id: string) => { setWb(w => openTab(w, tabOf('dir', id))); go() }
-  const startNew = (type: 'file' | 'folder', parent: string | null) => { if (parent && !open.has(parent)) setDirs(d => [...d, parent]); setFsState({ edit: { kind: 'new', type, parent } }) }
+  const startNew = (type: 'file' | 'folder', parent: string | null) => {
+    if (parent && !open.has(parent)) setDirs(d => [...d, parent])
+    setFsState({ edit: null, dlg: { kind: 'create', type, parent } })
+  }
   const copyPath = async (id: string) => { const p = pathStr(s.fs, id); say((await copyText(p)) ? t('pathCopied') : t('clipboardBlocked') + p) }
 
   const revealInSystem = async (id: string) => {
@@ -128,12 +131,6 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { const p = check?.(e.currentTarget.value); if (p) setErr(p); else onDone(e.currentTarget.value, true) } else if (e.key === 'Escape') onDone(null, true) }}
       onBlur={(e) => { const keep = e.relatedTarget === null || !!box.current?.contains(e.relatedTarget); const p = check?.(e.currentTarget.value); if (p && e.currentTarget.value.trim()) { push({ v: 'warning', title: p }); onDone(null, keep) } else onDone(e.currentTarget.value, keep) }} />
   ) }
-  const commitNew = async (v: string | null, type: 'file' | 'folder', parent: string | null) => {
-    setFsState({ edit: null })
-    const name = v?.trim(); if (!name) return
-    const id = await createNode(type, name, parent)
-    if (id && type === 'file') { setWb(w => openFileOp(w, id, true)); go() }
-  }
   const commitRename = (v: string | null, id: string, restore: boolean) => {
     if (restore) restoreFocus.current = id
     setFsState({ edit: null })
@@ -148,13 +145,9 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
     el.focus()
   }
 
-  const newRow = (parent: string | null, depth: number, type: 'file' | 'folder') => (
-    <div className={k('tree-row fl-tr')} style={{ paddingLeft: 8 + depth * 14 }}><span className={k('tree-chev')} /><FIcon {...(type === 'folder' ? { folder: true } : {})} size={14} />{input('', (v) => { void commitNew(v, type, parent) }, type === 'file' ? t('fileName') : t('folderName'), (v) => { const p = v.trim() ? nameProblem(s.fs, parent, v) : null; return p ? ptext(p) : null })}</div>
-  )
   const errRow = (depth: number) => err ? <div className={k('fl-tr-err')} role="alert" style={{ paddingLeft: 28 + depth * 14 }}>{err}</div> : null
   const render = (parent: string | null, depth: number): ReactNode => (
     <>
-      {s.edit?.kind === 'new' && s.edit.parent === parent && <>{newRow(parent, depth, s.edit.type)}{errRow(depth)}</>}
       {sorted(s.fs, parent).map((n) => {
         const folder = n.kind === 'folder'; const isOpen = open.has(n.id); const editing = s.edit?.kind === 'rename' && s.edit.id === n.id
         const isActive = panelActive && active === n.id
@@ -214,11 +207,31 @@ export function FilesExplorer({ panelActive = true }: { panelActive?: boolean } 
 /** Delete confirmation (permanent, no trash) and move picker, shared by the explorer, tab menus and the folder view. */
 export function FilesDialogs() {
   const t = useT(); const s = useFs(); const { push } = useToasts()
-  const d = s.dlg; const n = d ? s.fs.find(f => f.id === d.id) : undefined
+  const [, setWb] = useWb(); const [, setDirs] = useOpenDirs()
   const [clash, setClash] = useState<string | null | undefined>(undefined)
   const [held, setHeld] = useState<DeleteBindings | null>(null)
+  const d = s.dlg
   const close = () => setFsState({ dlg: null })
   if (d?.kind === 'trash') return <FilesTrash onClose={close} />
+  if (d?.kind === 'create') {
+    return (
+      <CreateNodeDialog
+        s={s}
+        type={d.type}
+        dir={d.parent}
+        onClose={close}
+        onCreated={(id, kind) => {
+          if (kind === 'file') {
+            setWb(w => openFileOp(w, id, true))
+            runtime().openFilesPage()
+          } else {
+            setDirs(prev => (prev.includes(id) ? prev : [...prev, id]))
+          }
+        }}
+      />
+    )
+  }
+  const n = d ? s.fs.find(f => f.id === d.id) : undefined
   if (!d || !n) return null
   const count = s.fs.filter(f => f.id !== n.id && within(s.fs, f.id, n.id)).length
   const subIds: string[] = s.fs.filter(f => within(s.fs, f.id, n.id)).map(f => f.id); const dirty = subIds.filter(id => isDirty(s, id)).length

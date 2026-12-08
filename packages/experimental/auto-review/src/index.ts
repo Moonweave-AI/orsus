@@ -238,10 +238,22 @@ function isAborted(signal: AbortSignal): boolean {
   return signal.aborted
 }
 
-/** Whether this visible message is a durable shipped-Web human instruction. */
+/**
+ * Whether this visible message is a genuine human instruction: either a shipped-Web RPC user prompt
+ * or a verified human Comms chat message (`kind: 'chat'`, `trust: 'verified'`, `author: 'human:*'`).
+ */
 function isHumanInstruction(source: MessageSource): boolean {
-  return source.kind === 'user'
-    && typeof (source as { readonly rpcId?: unknown }).rpcId === 'string'
+  if (source.kind === 'user') {
+    return typeof (source as { readonly rpcId?: unknown }).rpcId === 'string'
+  }
+  const kind: string = source.kind
+  if (kind === 'chat') {
+    const chat = source as { readonly trust?: unknown; readonly author?: unknown }
+    return chat.trust === 'verified'
+      && typeof chat.author === 'string'
+      && chat.author.startsWith('human:')
+  }
+  return false
 }
 
 /** Whether this visible context is the current project-instruction source. */

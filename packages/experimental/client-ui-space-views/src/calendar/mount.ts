@@ -54,8 +54,8 @@ export function registerCalendarView(ctx: ClientContext): void {
     const preference = (scope as { get?(name: string): DuckWeekStartPreference | undefined }).get?.('weekStartPreference')
     if (
       preference === undefined
-      || typeof preference.value?.getSnapshot !== 'function'
-      || typeof preference.value?.subscribe !== 'function'
+      || typeof preference.value.getSnapshot !== 'function'
+      || typeof preference.value.subscribe !== 'function'
     ) {
       return
     }

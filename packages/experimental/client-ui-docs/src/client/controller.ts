@@ -7,6 +7,7 @@
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import type { EntityBase, EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -15,7 +16,7 @@ import type { DocsKey } from './locales.ts'
 import { parseBlocks, serializeBlocks, type Block } from './markdown.ts'
 import type {
   CommentAnchor, CommentEntity, DbViewEntity, DocAssetPayload, DocEntity, DocRefFile, DocRefTask,
-  DocsDialog, Person, SyncedBlockEntity, UnfurlMetadata,
+  DocsDialog, DocumentAssetPreview, Person, SyncedBlockEntity, UnfurlMetadata,
 } from './types.ts'
 
 /** The loaded body of the open doc. `epoch` changes whenever the text came from the Host, so the editor restarts from it. */
@@ -110,14 +111,16 @@ export function serializeDbView(view: DbViewEntity): JsonValue {
     kind: view.kind,
   }
   if (view.filters !== undefined) {
+    const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value)
     out['filters'] = view.filters.map((filter): JsonValue => {
       const f: Record<string, JsonValue> = { property: filter.property, op: filter.op }
       if (filter.value !== undefined) {
-        f['value'] = Array.isArray(filter.value) ? [...filter.value] : (filter.value as string | number | boolean | null)
+        f['value'] = isStringList(filter.value) ? [...filter.value] : filter.value
       }
       return f
     })
   }
+  if (view.filterLogic !== undefined) out['filterLogic'] = view.filterLogic
   if (view.sorts !== undefined) {
     out['sorts'] = view.sorts.map((sort): JsonValue => ({ property: sort.property, dir: sort.dir }))
   }
@@ -134,20 +137,25 @@ export function serializeDbView(view: DbViewEntity): JsonValue {
     if (view.chartConfig.showValues !== undefined) cfg['showValues'] = view.chartConfig.showValues
     if (Object.keys(cfg).length > 0) out['chartConfig'] = cfg
   }
+  if (view.colWidths !== undefined && Object.keys(view.colWidths).length > 0) {
+    out['colWidths'] = { ...view.colWidths }
+  }
+  if (view.colCalcs !== undefined && Object.keys(view.colCalcs).length > 0) {
+    out['colCalcs'] = { ...view.colCalcs }
+  }
   return out
 }
 
 /**
- * Extract the bare asset id from an asset id or `orsus://doc_asset/<id>` URI.
- * @param idOrUri - asset id or canonical URI.
+ * Extract the bare asset id from an asset id or `orsus://doc_asset/<id>` / `cantilune://workspace/doc_asset/<id>` URI.
+ * @param idOrUri - asset id or canonical/legacy URI.
  * @returns bare asset id, or empty string when invalid.
  */
 export function extractDocAssetId(idOrUri: string): string {
   const trimmed = idOrUri.trim()
   if (trimmed === '') return ''
-  for (const prefix of ['orsus://doc_asset/', 'cantilune://doc_asset/', 'dsh://doc_asset/']) {
-    if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length).split(/[?#]/)[0] ?? '')
-  }
+  const parsed = parseEntityUri(trimmed)
+  if (parsed !== undefined && parsed.kind === 'doc_asset') return parsed.id
   return trimmed
 }
 
@@ -164,7 +172,46 @@ function optionalView<T>(store: WorkspaceStore, kind: string): KindView<T & Enti
 
 function asRecord(value: JsonValue): Record<string, JsonValue> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as Record<string, JsonValue>
+  return value
+}
+
+const VALID_PREVIEW_FORMATS = new Set(['docx', 'xlsx', 'pptx', 'csv', 'markdown', 'json', 'text', 'unsupported'])
+
+function parseDocumentAssetPreview(raw: JsonValue | undefined): DocumentAssetPreview | undefined {
+  if (raw === undefined) return undefined
+  const rec = asRecord(raw)
+  if (rec === null || typeof rec['format'] !== 'string' || !VALID_PREVIEW_FORMATS.has(rec['format'])) return undefined
+  const sheets = Array.isArray(rec['sheets'])
+    ? rec['sheets'].flatMap((entry) => {
+      const sheet = asRecord(entry)
+      if (sheet === null || typeof sheet['name'] !== 'string' || !Array.isArray(sheet['rows'])) return []
+      const rows = sheet['rows']
+        .filter((row): row is JsonValue[] => Array.isArray(row))
+        .map(row => row.map((cell) => {
+          if (typeof cell === 'string') return cell
+          if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell)
+          if (cell === null) return ''
+          return JSON.stringify(cell)
+        }))
+      return [{ name: sheet['name'], rows }]
+    })
+    : undefined
+  const slides = Array.isArray(rec['slides'])
+    ? rec['slides'].flatMap((entry) => {
+      const slide = asRecord(entry)
+      if (slide === null || typeof slide['index'] !== 'number' || !Array.isArray(slide['lines'])) return []
+      const lines = slide['lines'].filter((line): line is string => typeof line === 'string')
+      return [{ index: slide['index'], lines }]
+    })
+    : undefined
+  return {
+    format: rec['format'] as DocumentAssetPreview['format'],
+    ...(typeof rec['html'] === 'string' ? { html: rec['html'] } : {}),
+    ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
+    ...(sheets === undefined || sheets.length === 0 ? {} : { sheets }),
+    ...(slides === undefined || slides.length === 0 ? {} : { slides }),
+    ...(rec['truncated'] === true ? { truncated: true } : {}),
+  }
 }
 
 /** Commands and state of the Docs page over one workspace store. */
@@ -548,17 +595,31 @@ export class DocsController {
    * @param includeData - whether to fetch binary payload / `dataUrl` (defaults to `true`).
    * @returns resolved asset payload, or null when missing/unavailable.
    */
-  async getDocAsset(idOrUri: string, includeData = true): Promise<DocAssetPayload | null> {
+  /**
+   * Load a stored binary media asset from the Host via `getDocAsset` with deduplication and caching.
+   * @param idOrUri - asset id or `orsus://doc_asset/<id>` URI.
+   * @param includeData - whether to fetch binary payload / `dataUrl` (defaults to `true`).
+   * @param includePreview - whether to request extracted Office/CSV/text preview alongside metadata.
+   * @returns resolved asset payload, or null when missing/unavailable.
+   */
+  async getDocAsset(idOrUri: string, includeData = true, includePreview = false): Promise<DocAssetPayload | null> {
     const id = extractDocAssetId(idOrUri)
     if (id === '') return null
     const cached = this.assetCache.get(id)
-    if (cached !== undefined && (!includeData || cached.dataUrl !== undefined)) return cached
-    const inflight = this.assetInflight.get(id)
+    if (
+      cached !== undefined
+      && (!includeData || cached.dataUrl !== undefined)
+      && (!includePreview || cached.preview !== undefined)
+    ) {
+      return cached
+    }
+    const cacheKey = `${id}:${includeData ? '1' : '0'}:${includePreview ? '1' : '0'}`
+    const inflight = this.assetInflight.get(cacheKey)
     if (inflight !== undefined) return inflight
 
     const req = (async (): Promise<DocAssetPayload | null> => {
       try {
-        const outcome = await this.run('getDocAsset', { id, includeData })
+        const outcome = await this.run('getDocAsset', { id, includeData, ...(includePreview ? { includePreview: true } : {}) })
         if (!outcome.ok) return null
         const rec = asRecord(outcome.value)
         if (rec === null || typeof rec['id'] !== 'string') return null
@@ -569,6 +630,7 @@ export class DocsController {
           : dataBase64 !== undefined
             ? `data:${mediaType};base64,${dataBase64}`
             : undefined
+        const preview = parseDocumentAssetPreview(rec['preview'])
         const asset: DocAssetPayload = {
           id: rec['id'],
           name: typeof rec['name'] === 'string' ? rec['name'] : id,
@@ -581,16 +643,38 @@ export class DocsController {
           ...(typeof rec['docId'] === 'string' ? { docId: rec['docId'] } : {}),
           ...(dataBase64 === undefined ? {} : { dataBase64 }),
           ...(dataUrl === undefined ? {} : { dataUrl }),
+          ...(preview === undefined ? {} : { preview }),
         }
-        this.assetCache.set(asset.id, asset)
+        this.assetCache.set(asset.id, { ...cached, ...asset })
         return asset
       } finally {
-        this.assetInflight.delete(id)
+        this.assetInflight.delete(cacheKey)
       }
     })()
 
-    this.assetInflight.set(id, req)
+    this.assetInflight.set(cacheKey, req)
     return req
+  }
+
+  /**
+   * Extract readable inline preview for a stored Office/CSV/Markdown/JSON/text asset via `previewDocAsset`.
+   * @param idOrUri - asset id or `orsus://doc_asset/<id>` URI.
+   * @returns structured preview payload, or null when unavailable.
+   */
+  async previewDocAsset(idOrUri: string): Promise<DocumentAssetPreview | null> {
+    const id = extractDocAssetId(idOrUri)
+    if (id === '') return null
+    const cached = this.assetCache.get(id)
+    if (cached?.preview !== undefined) return cached.preview
+    const outcome = await this.run('previewDocAsset', { id })
+    if (!outcome.ok) return null
+    const rec = asRecord(outcome.value)
+    if (rec === null) return null
+    const preview = parseDocumentAssetPreview(rec['preview'])
+    if (preview !== undefined && cached !== undefined) {
+      this.assetCache.set(id, { ...cached, preview })
+    }
+    return preview ?? null
   }
 
   /**

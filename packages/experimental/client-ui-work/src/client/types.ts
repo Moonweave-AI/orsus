@@ -51,6 +51,7 @@ export interface TaskEntity extends EntityBase {
   readonly lastBy?: string
   readonly canceledReason?: string
   readonly sessionId?: string
+  readonly sessionTurnSeq?: number
   readonly originChannelId?: string
   readonly originMessageId?: string
 }

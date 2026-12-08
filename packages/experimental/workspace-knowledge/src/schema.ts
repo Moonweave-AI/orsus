@@ -118,6 +118,7 @@ export const DB_ROW_RISKS = ['low', 'medium', 'high'] as const
 /** Supported database property column types. */
 export const DB_PROP_TYPES = [
   'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
+  'files', 'rollup', 'formula', 'created_time', 'last_edited_time',
 ] as const
 
 /** Supported database view filter operators. */
@@ -177,9 +178,12 @@ export const dbViewSchema = z.object({
   name: z.string().min(1),
   kind: z.enum(DB_VIEW_KINDS),
   filters: z.array(dbViewFilterSchema).optional(),
+  filterLogic: z.enum(['and', 'or']).optional(),
   sorts: z.array(dbViewSortSchema).optional(),
   groupBy: z.string().min(1).nullable().optional(),
   hiddenProperties: z.array(z.string().min(1)).optional(),
+  colWidths: z.record(z.string().min(1), z.number().positive()).optional(),
+  colCalcs: z.record(z.string().min(1), z.string().min(1)).optional(),
   chartConfig: dbChartConfigSchema.optional(),
 })
 

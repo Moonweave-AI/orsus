@@ -586,4 +586,14 @@ export interface AutonomyService {
    * @returns chronological audit entries.
    */
   riskAuditLog?(sessionId: SessionId): readonly RiskAuditEntry[]
+  /**
+   * Read the bounded global risk audit log across sessions (including persisted entries loaded across restarts).
+   * @param filter - optional Session, Resident, or tail limit filter.
+   * @returns chronological matching audit entries.
+   */
+  allRiskAuditLog?(filter?: {
+    readonly sessionId?: SessionId | undefined
+    readonly residentId?: ResidentId | undefined
+    readonly limit?: number | undefined
+  }): readonly RiskAuditEntry[]
 }

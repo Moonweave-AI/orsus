@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import { scopedKey } from '@moonweaveai/orsus-storage-domain'
 import {
   EntityId, WorkspaceActionInvalid,
@@ -218,13 +219,10 @@ function attachmentAdapter(ports: KnowledgePorts): KindAdapter {
       resolveRef(query: string, actor: WorkspaceActor): EntityRefResolution {
         const raw = query.trim()
         if (raw === '') return { status: 'none' }
-        const canonicalPrefix = `orsus://${ATTACHMENT_KIND}/`
-        const legacyPrefix = `orsus://${ATTACHMENT_KIND}/`
-        const stripped = raw.startsWith(canonicalPrefix)
-          ? raw.slice(canonicalPrefix.length)
-          : raw.startsWith(legacyPrefix)
-            ? raw.slice(legacyPrefix.length)
-            : raw
+        const parsedUri = parseEntityUri(raw)
+        const stripped = parsedUri !== undefined && parsedUri.kind === ATTACHMENT_KIND
+          ? parsedUri.id
+          : raw
         const direct = getAttachment(ports, actor.spaceId, stripped)
         if (direct !== undefined && visible(direct, actor)) {
           return { status: 'exact', id: EntityId(direct.id), summary: summarizeAttachment(attachmentEntity(direct)) }

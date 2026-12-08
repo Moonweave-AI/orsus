@@ -7,34 +7,16 @@ import { disposeFixtures, fixture, patched, t } from './space-page-fixture.tsx'
 
 afterEach(async () => { cleanup(); await disposeFixtures() })
 
-it('opens the wiki home, every child and the pages the viewer created, and shows verification', async () => {
+it('routes organization wiki pages to the editable page view instead of the non-editable wiki index', async () => {
   const f = await fixture()
-  const wiki = await f.host.space.createPage({ spaceId: f.spaceId, title: 'Wiki', kind: 'organization', organizationRole: 'wiki', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
-  const mine = await f.host.space.createPage({ spaceId: f.spaceId, title: 'Mine', kind: 'content', parentId: wiki.page.id, authorId: 'owner' } as never)
-  const theirs = await f.host.space.createPage({ spaceId: f.spaceId, title: 'Theirs', kind: 'content', parentId: wiki.page.id, authorId: 'someone' } as never)
+  const wiki = await f.host.space.createPage({ spaceId: f.spaceId, title: 'Wiki', kind: 'organization', organizationRole: 'wiki', bodyKind: 'prose', mediaType: 'text/plain', text: 'Initial wiki notes' })
   await f.store.refresh()
   await act(async () => { await f.store.selectPage(wiki.page.id); f.store.show('page') })
-  let verified = false
-  const props = patched(f.props, screen => screen.snapshot === null ? screen : ({ ...screen, actorId: 'owner', snapshot: { ...screen.snapshot,
-    pages: screen.snapshot.pages.map(page => page.id === mine.page.id ? { ...page, createdBy: 'owner' } : page.id === theirs.page.id ? { ...page, createdBy: 'someone' } : page),
-    pageMeta: verified ? [{ pageId: wiki.page.id, verified: true }] as never : [] } }))
-  const view = render(<SpacePage {...props} />)
-  expect((await screen.findAllByText(t('wiki.mine'))).length).toBeGreaterThan(0)
-  const visit = async (name: RegExp | string, index: number, expected: string) => {
-    fireEvent.click(screen.getAllByRole('button', { name })[index]!)
-    await waitFor(() => { expect(f.store.getSnapshot().pageId).toBe(expected) })
-    await act(async () => { await f.store.selectPage(wiki.page.id) })
-  }
-  await visit(new RegExp(`^${t('wiki.home')} `, 'u'), 0, wiki.page.id)
-  const all = new RegExp(`^${t('wiki.all')} `, 'u')
-  expect(screen.getAllByRole('button', { name: all })).toHaveLength(2)
-  const first = f.store.getSnapshot().snapshot!.pages.filter(page => page.parentId === wiki.page.id).map(page => page.id)
-  await visit(all, 0, first[0]!)
-  await visit(all, 1, first[1]!)
-  await visit('Mine', 0, mine.page.id)
-  verified = true
-  view.rerender(<SpacePage {...props} />)
-  expect(await screen.findByText(t('wiki.verified'))).toBeTruthy()
+  const props = patched(f.props, screen => screen.snapshot === null ? screen : ({ ...screen, actorId: 'owner' }))
+  render(<SpacePage {...props} />)
+  expect(await screen.findByRole('textbox', { name: t('title.placeholder') })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: t('wiki.home') })).toBeNull()
+  expect(screen.queryByRole('heading', { name: t('wiki.all') })).toBeNull()
 })
 
 it('adds a database trigger only when a column and an agent are chosen', async () => {

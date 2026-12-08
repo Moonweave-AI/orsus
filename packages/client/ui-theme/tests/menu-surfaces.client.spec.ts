@@ -92,7 +92,6 @@ describe('shared menu material', () => {
       'client/ui-primitives/src/lab/shared/SelectMenu.tsx: listbox',
       'client/ui-schedule/src/client/ClockPicker.tsx: listbox',
       'client/ui-schedule/src/client/TaskMenu.tsx: menu',
-      'experimental/client-ui-comms/src/messages/NewSheet.tsx: listbox',
       'experimental/client-ui-comms/src/messages/Thread.tsx: listbox',
       'experimental/client-ui-comms/src/session/SessionAgentSeat.tsx: menu',
       'experimental/client-ui-docs/src/client/Comments.tsx: listbox',

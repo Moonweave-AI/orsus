@@ -278,19 +278,27 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
     // P1-19: redundant Open-in mode switcher is gone from the toolbar
     expect(screen.queryByText(en['db.openIn'])).toBeNull()
 
+    interface SavedDbViewsPayload {
+      readonly docId: string
+      readonly views: readonly {
+        readonly id: string
+        readonly filters?: readonly { readonly property: string; readonly op: string }[]
+        readonly chartConfig?: { readonly type?: string }
+      }[]
+    }
+    const lastSavedDbViews = (): SavedDbViewsPayload | undefined => {
+      const matches = fake.store.act.mock.calls.filter(([action]) => action === 'saveDbViews')
+      return matches.at(-1)?.[1] as SavedDbViewsPayload | undefined
+    }
+
     // Open Filter Builder, add a filter rule, and verify saveDbViews persists filters
     fireEvent.click(screen.getByRole('button', { name: en['db.filter'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['db.addFilter'] }))
     await waitFor(() => {
-      expect(fake.store.act).toHaveBeenCalledWith('saveDbViews', expect.objectContaining({
-        docId: 'db-persisted',
-        views: expect.arrayContaining([
-          expect.objectContaining({
-            id: 'v-table',
-            filters: expect.arrayContaining([expect.objectContaining({ property: 'status', op: 'eq' })]),
-          }),
-        ]),
-      }), {})
+      const payload = lastSavedDbViews()
+      expect(payload?.docId).toBe('db-persisted')
+      const tableView = payload?.views.find(view => view.id === 'v-table')
+      expect(tableView?.filters).toContainEqual(expect.objectContaining({ property: 'status', op: 'eq' }))
     })
 
     // Switch to Chart view, change chart type to Pie, verify chartConfig persisted via saveDbViews
@@ -298,15 +306,10 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
     const typeSelect = await screen.findByLabelText(en['db.chart.type'])
     fireEvent.change(typeSelect, { target: { value: 'pie' } })
     await waitFor(() => {
-      expect(fake.store.act).toHaveBeenCalledWith('saveDbViews', expect.objectContaining({
-        docId: 'db-persisted',
-        views: expect.arrayContaining([
-          expect.objectContaining({
-            id: 'v-chart',
-            chartConfig: expect.objectContaining({ type: 'pie' }),
-          }),
-        ]),
-      }), {})
+      const payload = lastSavedDbViews()
+      expect(payload?.docId).toBe('db-persisted')
+      const chartView = payload?.views.find(view => view.id === 'v-chart')
+      expect(chartView?.chartConfig?.type).toBe('pie')
     })
     controller.dispose()
   })
@@ -474,8 +477,8 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
         onInsertAfter={vi.fn()}
       />,
     )
-    const ta = screen.getByLabelText(en['block.synced.label']) as HTMLTextAreaElement
-    expect(ta.value).toBe('From Host Store')
+    const syncedContainer = screen.getByLabelText(en['block.synced.label'])
+    expect(syncedContainer.textContent).toContain('From Host Store')
     fireEvent.click(screen.getByRole('button', { name: en['block.synced.copyAndSync'] }))
     expect(upsertSyncedBlock).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-host-1', content: 'From Host Store' }))
 

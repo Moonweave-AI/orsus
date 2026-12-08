@@ -20,9 +20,13 @@ import { workspaceKnowledgeSpec } from './schema.ts'
 
 export * from './schema.ts'
 export {
-  DOC_ASSET_KIND, SYNCED_BLOCK_KIND, isPublicIpAddress, registerDocBlocks, unfurlWebUrl,
-  type UnfurlDnsLookup, type UnfurlOptions, type UnfurlResult,
+  DOC_ASSET_KIND, SYNCED_BLOCK_KIND, flattenNestedBlocksText, isPublicIpAddress, normalizeNestedBlocks, registerDocBlocks, unfurlWebUrl,
+  type NestedDocBlock, type NestedDocTab, type UnfurlDnsLookup, type UnfurlOptions, type UnfurlResult,
 } from './blocks.ts'
+export {
+  extractDocumentPreview, extractZipTextEntries,
+  type DocumentAssetPreview, type PreviewSheet, type PreviewSlide,
+} from './office-preview.ts'
 export { DOC_KIND, docRev, fileReferencesOf, isDoc, isResidentPersonaPage, registerDocs, taskReferencesOf } from './docs.ts'
 export { DEFAULT_DB_SCHEMA, DEFAULT_DB_VIEWS, readDocDb, reconcileSpaceDatabasesFromLedger, registerDb, type DocDbPayload } from './db.ts'
 export { ATTACHMENT_KIND, COMMENT_KIND, commentRev, registerComments, resolveAnchors } from './comments.ts'

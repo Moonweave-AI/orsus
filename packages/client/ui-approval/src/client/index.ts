@@ -13,7 +13,12 @@ import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/clie
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
 import { ResolvedApprovals } from './resolved-approvals.ts'
-import { PendingApproval, type ApprovalDecision, type ApprovalPresentationRequest } from './contract/slots.ts'
+import {
+  PendingApproval,
+  type ApprovalDecision,
+  type ApprovalGrantScope,
+  type ApprovalPresentationRequest,
+} from './contract/slots.ts'
 import { en, zh } from './locales.ts'
 
 export type {
@@ -23,6 +28,7 @@ export type {
   ApprovalGrantScope,
   ApprovalPresentationRequest,
   PendingApproval,
+  SettledApprovalDecision,
 } from './contract/slots.ts'
 export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
 export { ApprovalCardView } from './ApprovalCardView.tsx'
@@ -31,8 +37,8 @@ export { approvalCardOf } from './approval-card.ts'
 export type {
   ApprovalCard, ApprovalCardKind, ApprovalCardLabel, ApprovalCardLine, ApprovalCardRow,
 } from './approval-card.ts'
-export { classifyApproval } from './risk.ts'
-export type { ApprovalAction, ApprovalRisk } from './risk.ts'
+export { classifyApproval, resolveApprovalRisk } from './risk.ts'
+export type { ApprovalAction, ApprovalRisk, ApprovalRiskTier } from './risk.ts'
 
 /** Native decision card made available to authorized conversation presenters. */
 export interface ApprovalDecisionPresenter {
@@ -103,7 +109,7 @@ async function persistApprovalScopeGrant(
       : pending.actorName === undefined
         ? undefined
         : store.all('person').find(item => item.kind === 'agent' && item.name === pending.actorName)
-    const agentId = workSession?.agent ?? namedAgent?.id
+    const agentId = pending.agentId ?? workSession?.agent ?? namedAgent?.id
     if (agentId === undefined) return
     await store.act('grantAllowance', {
       agent: agentId,
@@ -130,6 +136,7 @@ interface PendingApprovalRemoteFace {
   resolvePendingApproval?(
     requestId: string,
     outcome: ApprovalDecision,
+    scope?: ApprovalGrantScope,
   ): Promise<{ readonly ok: true; readonly value: boolean } | { readonly ok: false }>
   replayPendingApprovals?(sessionId: SessionId): Promise<{ readonly ok: true; readonly value: number } | { readonly ok: false }>
 }
@@ -177,6 +184,7 @@ async function answerApproval(
     activeCards.delete(identity)
   }
   const pending = new PendingApproval(sessionId, {
+    ...(request.requestId === undefined ? {} : { requestId: request.requestId }),
     toolName: request.toolName,
     ...(request.callId === undefined
       ? {}
@@ -184,9 +192,15 @@ async function answerApproval(
     ...(request.reason === undefined ? {} : { reason: request.reason }),
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
     ...(request.actorName === undefined ? {} : { actorName: request.actorName }),
+    ...(request.agentId === undefined ? {} : { agentId: request.agentId }),
     ...(request.pluginId === undefined ? {} : { pluginId: request.pluginId }),
     ...(request.capability === undefined ? {} : { capability: request.capability }),
     ...(request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval }),
+    ...(request.riskTier === undefined ? {} : { riskTier: request.riskTier }),
+    ...(request.riskLevel === undefined ? {} : { riskLevel: request.riskLevel }),
+    ...(request.riskReason === undefined ? {} : { riskReason: request.riskReason }),
+    ...(request.impactScope === undefined ? {} : { impactScope: request.impactScope }),
+    ...(request.matchedRule === undefined ? {} : { matchedRule: request.matchedRule }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -199,6 +213,13 @@ async function answerApproval(
   try {
     try {
       const outcome = await pending.result
+      const scope = pending.scope
+      if (scope !== 'once' && pending.requestId !== undefined) {
+        const remote = pendingApprovalRemoteOf(ctx.remote)
+        if (remote?.resolvePendingApproval !== undefined) {
+          await remote.resolvePendingApproval(pending.requestId, outcome, scope).catch(() => undefined)
+        }
+      }
       resolved.record(sessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now() })
       return outcome
     } catch (error) {
@@ -256,14 +277,21 @@ function syncPendingApprovals(
         liveIds.add(identity)
         if (activeCards.has(identity)) continue
         const pending = new PendingApproval(displaySessionId, {
+          requestId: item.requestId,
           toolName: item.toolName,
           ...(item.callId === undefined ? {} : { callId: item.callId }),
           ...(item.reason === undefined ? {} : { reason: item.reason }),
           ...(item.displayReason === undefined ? {} : { displayReason: item.displayReason }),
           ...(item.actorName === undefined ? {} : { actorName: item.actorName }),
+          ...(item.agentId === undefined ? {} : { agentId: item.agentId }),
           ...(item.pluginId === undefined ? {} : { pluginId: item.pluginId }),
           ...(item.capability === undefined ? {} : { capability: item.capability }),
           ...(item.freshApproval === undefined ? {} : { freshApproval: item.freshApproval }),
+          ...(item.riskTier === undefined ? {} : { riskTier: item.riskTier }),
+          ...(item.riskLevel === undefined ? {} : { riskLevel: item.riskLevel }),
+          ...(item.riskReason === undefined ? {} : { riskReason: item.riskReason }),
+          ...(item.impactScope === undefined ? {} : { impactScope: item.impactScope }),
+          ...(item.matchedRule === undefined ? {} : { matchedRule: item.matchedRule }),
         })
         const remove = registerPendingInteraction(pending, async () => {
           pending.abort(new Error('pending approval unloaded'))
@@ -272,9 +300,14 @@ function syncPendingApprovals(
         const card: ActiveCard = { pending, remove, source: 'recovered' }
         activeCards.set(identity, card)
         void pending.result.then(async (outcome) => {
+          const scope = pending.scope
           resolved.record(displaySessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now() })
           if (remote.resolvePendingApproval !== undefined) {
-            await remote.resolvePendingApproval(item.requestId, outcome)
+            if (scope === 'once') {
+              await remote.resolvePendingApproval(item.requestId, outcome)
+            } else {
+              await remote.resolvePendingApproval(item.requestId, outcome, scope)
+            }
           }
         }, () => undefined).finally(() => {
           if (activeCards.get(identity) === card) activeCards.delete(identity)

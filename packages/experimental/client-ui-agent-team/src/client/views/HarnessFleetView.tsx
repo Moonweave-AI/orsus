@@ -11,9 +11,11 @@
  * @module @moonweaveai/orsus-experimental-client-ui-agent-team/client/views/HarnessFleetView
  */
 
-import { useState, type FormEvent } from 'react'
+import { memo, useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
+import type { SwarmTimelineState } from '../swarm-timeline-store.ts'
+import { useVirtualWindow } from '../virtual-window.ts'
 import type {
   HarnessFleetActions,
   HarnessFleetCapabilityKey,
@@ -21,6 +23,7 @@ import type {
   HarnessFleetDiffSummary,
   HarnessFleetFanOutGroup,
   HarnessFleetHealth,
+  HarnessFleetPermissionMode,
   HarnessFleetPriority,
   HarnessFleetRunRecord,
   HarnessFleetRunStatus,
@@ -34,6 +37,8 @@ export interface HarnessFleetViewProps {
   readonly state: HarnessFleetState
   /** Interactive RPC action suite for probing, dispatching, steering, diffing, and merging. */
   readonly actions?: HarnessFleetActions | undefined
+  /** Optional global Swarm timeline state used to filter/surface historical harness runs when scrubbing. */
+  readonly timeline?: SwarmTimelineState | undefined
   /** Localized translator bound to `agent-team`. */
   readonly t: TranslateNS<typeof NS>
 }
@@ -48,6 +53,15 @@ const CAPABILITY_KEYS: readonly HarnessFleetCapabilityKey[] = [
 ]
 
 const PRIORITIES: readonly HarnessFleetPriority[] = ['urgent', 'high', 'normal', 'low']
+const PERMISSION_MODES: readonly HarnessFleetPermissionMode[] = ['ask', 'auto', 'full']
+
+function permissionModeLabelKey(mode: HarnessFleetPermissionMode): TeamKey {
+  switch (mode) {
+    case 'ask': return 'harness.dispatch.permission.ask'
+    case 'auto': return 'harness.dispatch.permission.auto'
+    case 'full': return 'harness.dispatch.permission.full'
+  }
+}
 
 function healthLabelKey(health: HarnessFleetHealth): TeamKey {
   switch (health) {
@@ -199,6 +213,7 @@ function RunWorkerCard({
   canAcceptWinner,
   acceptingWinner,
   onAcceptWinner,
+  busyWorktree,
 }: {
   readonly run: HarnessFleetRunRecord
   readonly diff: HarnessFleetDiffSummary | undefined
@@ -211,10 +226,16 @@ function RunWorkerCard({
   readonly canAcceptWinner?: boolean | undefined
   readonly acceptingWinner?: boolean | undefined
   readonly onAcceptWinner?: (() => void) | undefined
+  readonly busyWorktree?: boolean | undefined
 }) {
   const [steerText, setSteerText] = useState('')
   const [steering, setSteering] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const isActive = run.status === 'queued' || run.status === 'running' || run.status === 'paused'
+  const canManageSingleWorktree = run.fanOutId === undefined
+    && run.worktreePath !== undefined
+    && run.worktreeResolution === undefined
+    && actions !== undefined
 
   const submitSteer = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
@@ -246,6 +267,21 @@ function RunWorkerCard({
             {run.failoverFrom !== undefined && (
               <span className={css.pill}>
                 {t('harness.runs.failoverBadge', { from: run.failoverFrom })}
+              </span>
+            )}
+            {run.permissionMode !== undefined && (
+              <span className={css.pill}>
+                {t(permissionModeLabelKey(run.permissionMode))}
+              </span>
+            )}
+            {run.worktreeResolution === 'accepted' && (
+              <span className={`${css.pill} ${css.hfWinnerPill}`}>
+                {t('harness.runs.worktreeAccepted')}
+              </span>
+            )}
+            {run.worktreeResolution === 'discarded' && (
+              <span className={css.pill}>
+                {t('harness.runs.worktreeDiscarded')}
               </span>
             )}
           </div>
@@ -332,6 +368,20 @@ function RunWorkerCard({
             <button
               type="button"
               className={css.btnQuiet}
+              data-run-drawer-toggle={run.runId}
+              onClick={() => {
+                const next = !drawerOpen
+                setDrawerOpen(next)
+                if (next && diff === undefined) {
+                  void actions?.loadRunDiff(run.runId)
+                }
+              }}
+            >
+              {drawerOpen ? t('harness.runs.closeDrawer') : t('harness.runs.openDrawer')}
+            </button>
+            <button
+              type="button"
+              className={css.btnQuiet}
               data-run-diff-toggle={run.runId}
               onClick={onToggleDiff}
             >
@@ -341,6 +391,28 @@ function RunWorkerCard({
                   ? t('harness.runs.hideDiff')
                   : t('harness.runs.inspectDiff')}
             </button>
+            {canManageSingleWorktree && actions.acceptRunWorktree !== undefined && (
+              <button
+                type="button"
+                className={`${css.btn} ${css.btnPrimary}`}
+                disabled={busyWorktree === true}
+                data-run-accept-worktree={run.runId}
+                onClick={() => { void actions.acceptRunWorktree?.(run.runId) }}
+              >
+                {t('harness.runs.acceptWorktree')}
+              </button>
+            )}
+            {canManageSingleWorktree && actions.discardRunWorktree !== undefined && (
+              <button
+                type="button"
+                className={css.btnQuiet}
+                disabled={busyWorktree === true}
+                data-run-discard-worktree={run.runId}
+                onClick={() => { void actions.discardRunWorktree?.(run.runId) }}
+              >
+                {t('harness.runs.discardWorktree')}
+              </button>
+            )}
             {canAcceptWinner === true && onAcceptWinner !== undefined && (
               <button
                 type="button"
@@ -357,7 +429,43 @@ function RunWorkerCard({
           </div>
         </div>
 
-        {expandedDiff && diff !== undefined && (
+        {drawerOpen && (
+          <div className={css.hfDiffBox} data-run-live-drawer={run.runId}>
+            <div className={css.hfDiffHeader}>
+              <strong>{t('harness.runs.drawerOutput')}</strong>
+              <span className={`${css.mono} ${css.muted}`}>{run.runId}</span>
+            </div>
+            <pre className={css.hfDiffCode} data-run-full-output={run.runId}>
+              {run.output.length > 0 ? run.output : t('harness.runs.outputWaiting')}
+            </pre>
+
+            <div className={css.hfDiffHeader}>
+              <strong>{t('harness.runs.drawerToolCalls', { count: String(run.toolCalls?.length ?? 0) })}</strong>
+            </div>
+            {(run.toolCalls?.length ?? 0) === 0 ? (
+              <div className={css.hfDiffEmpty}>{t('harness.runs.drawerNoTools')}</div>
+            ) : (
+              <div className={css.hfDiffFiles} data-run-tool-calls={run.runId}>
+                {(run.toolCalls ?? []).map((call, idx) => (
+                  <span key={`${call.callId ?? call.toolName}-${String(idx)}`} className={`${css.pill} ${css.mono}`}>
+                    {`${call.toolName} · ${call.status}${call.summary ? ` (${call.summary})` : ''}`}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {diff !== undefined && (
+              <>
+                <div className={css.hfDiffHeader}>
+                  <strong>{t('harness.runs.drawerDiff')}</strong>
+                </div>
+                <UnifiedPatchPreview diff={diff} t={t} />
+              </>
+            )}
+          </div>
+        )}
+
+        {expandedDiff && !drawerOpen && diff !== undefined && (
           <UnifiedPatchPreview diff={diff} t={t} />
         )}
       </div>
@@ -377,7 +485,17 @@ function RunWorkerCard({
  * @param props - Reactive fleet state, RPC action callbacks, and bilingual translator.
  * @returns Complete Harness Fleet Console view.
  */
-export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
+function mapSpanStatusToHarnessStatus(status: 'running' | 'ok' | 'error' | 'waiting' | 'stopped'): HarnessFleetRunStatus {
+  switch (status) {
+    case 'running': return 'running'
+    case 'ok': return 'completed'
+    case 'error': return 'failed'
+    case 'waiting': return 'paused'
+    case 'stopped': return 'cancelled'
+  }
+}
+
+function HarnessFleetViewInner({ state, actions, timeline, t }: HarnessFleetViewProps) {
   const [selectedHarnesses, setSelectedHarnesses] = useState<readonly string[]>(() => {
     const ready = state.harnesses.filter(h => h.health === 'ready').map(h => h.id)
     return ready.length > 0 ? [ready[0] ?? 'orsus'] : ['orsus']
@@ -386,6 +504,18 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
   const [label, setLabel] = useState('')
   const [isolateWorktree, setIsolateWorktree] = useState(true)
   const [priority, setPriority] = useState<HarnessFleetPriority>('normal')
+  const [permissionMode, setPermissionMode] = useState<HarnessFleetPermissionMode>('auto')
+  const [cwd, setCwd] = useState<string>(() => {
+    const initial = state.defaultCwd || state.workspaces[0]?.cwd || ''
+    return initial === '/' ? '' : initial
+  })
+
+  useEffect(() => {
+    if (cwd.trim().length === 0) {
+      const candidate = state.defaultCwd || state.workspaces[0]?.cwd || ''
+      if (candidate.length > 0 && candidate !== '/') setCwd(candidate)
+    }
+  }, [state.defaultCwd, state.workspaces, cwd])
 
   const [showCustomModal, setShowCustomModal] = useState(false)
   const [customId, setCustomId] = useState('')
@@ -401,8 +531,73 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
   const [expandedFanOutDiffs, setExpandedFanOutDiffs] = useState<Readonly<Record<string, boolean>>>({})
 
   const readyCount = state.harnesses.filter(entry => entry.health === 'ready').length
-  const runById = new Map(state.runs.map(run => [run.runId, run]))
-  const standaloneRuns = state.runs.filter(run => run.fanOutId === undefined)
+  const combinedRuns = useMemo(() => {
+    const isHistorical = timeline !== undefined && (timeline.preset !== 'live' || timeline.playheadMs !== null)
+    const fromMs = isHistorical ? timeline.windowFromMs : null
+    const cutoffMs = timeline?.playheadMs ?? (isHistorical ? timeline.windowToMs : null)
+    const byId = new Map<string, HarnessFleetRunRecord>()
+    for (const run of state.runs) {
+      if (isHistorical) {
+        const start = run.startedAt ?? run.createdAt
+        const end = run.endedAt ?? start
+        if (fromMs !== null && end < fromMs) continue
+        if (cutoffMs !== null && start > cutoffMs) continue
+      }
+      byId.set(run.runId, run)
+    }
+    if (timeline !== undefined) {
+      for (const span of timeline.spans) {
+        if (span.source !== 'harness') continue
+        const runId = span.id.startsWith('harness:') ? span.id.slice('harness:'.length) : span.id
+        if (byId.has(runId)) continue
+        const spanEnd = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
+        if (fromMs !== null && spanEnd < fromMs) continue
+        if (cutoffMs !== null && span.startMs > cutoffMs) continue
+        byId.set(runId, {
+          runId,
+          ...span.waveId?.startsWith('harness-fanout:') ? { fanOutId: span.waveId.slice('harness-fanout:'.length) } : {},
+          harnessId: span.agentId,
+          family: 'orsus',
+          providerName: span.agentId,
+          label: span.label,
+          prompt: span.label,
+          priority: 'normal',
+          status: timeline.playheadMs !== null
+            && span.startMs <= timeline.playheadMs
+            && (span.endMs === undefined || span.endMs > timeline.playheadMs)
+            ? 'running'
+            : mapSpanStatusToHarnessStatus(span.status),
+          createdAt: span.startMs,
+          startedAt: span.startMs,
+          ...span.endMs === undefined ? {} : { endedAt: span.endMs },
+          cwd: '',
+          output: '',
+          outputPreview: '',
+          telemetry: {
+            inputTokens: span.tokenIn,
+            outputTokens: span.tokenOut,
+            totalTokens: span.tokenIn + span.tokenOut,
+            costUsd: 0,
+            ...span.durationMs === undefined ? {} : { durationMs: span.durationMs },
+          },
+          steeredCount: 0,
+          paused: span.status === 'waiting',
+        })
+      }
+    }
+    return [...byId.values()]
+  }, [state.runs, timeline])
+
+  const runById = useMemo(() => new Map(combinedRuns.map(run => [run.runId, run])), [combinedRuns])
+  const standaloneRuns = useMemo(() => combinedRuns.filter(run => run.fanOutId === undefined), [combinedRuns])
+  const runsVirtual = useVirtualWindow({
+    count: standaloneRuns.length,
+    itemHeight: 164,
+    overscan: 6,
+    maxViewportHeight: 640,
+    threshold: 40,
+  })
+  const visibleStandaloneRuns = standaloneRuns.slice(runsVirtual.startIndex, runsVirtual.endIndex)
 
   const toggleHarnessSelection = (id: string): void => {
     setSelectedHarnesses(prev =>
@@ -417,6 +612,8 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
     const trimmedPrompt = prompt.trim()
     if (trimmedPrompt.length === 0 || selectedHarnesses.length === 0 || actions === undefined) return
     const trimmedLabel = label.trim()
+    const trimmedCwd = cwd.trim()
+    const safeCwd = trimmedCwd.length > 0 && trimmedCwd !== '/' ? trimmedCwd : undefined
     if (selectedHarnesses.length === 1) {
       const created = await actions.dispatchRun({
         prompt: trimmedPrompt,
@@ -424,6 +621,8 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
         preferredHarness: selectedHarnesses[0],
         priority,
         isolateWorktree,
+        permissionMode,
+        ...safeCwd === undefined ? {} : { cwd: safeCwd },
       })
       if (created !== undefined) {
         setPrompt('')
@@ -437,6 +636,8 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
       harnessIds: selectedHarnesses,
       priority,
       isolateWorktree,
+      permissionMode,
+      ...safeCwd === undefined ? {} : { cwd: safeCwd },
     })
     if (createdGroup !== undefined) {
       setPrompt('')
@@ -551,6 +752,50 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
         <div className={css.hfErrorBanner} role="alert" data-harness-error="true">
           {state.error}
         </div>
+      )}
+
+      {state.pendingApprovals.length > 0 && (
+        <section className={css.hfSection} aria-label={t('harness.approvals.title', { count: String(state.pendingApprovals.length) })} data-fleet-approvals="true">
+          <h3 className={css.hfSubTitle}>
+            {t('harness.approvals.title', { count: String(state.pendingApprovals.length) })}
+          </h3>
+          <div className={css.hfRunsList}>
+            {state.pendingApprovals.map(approval => (
+              <div key={approval.approvalId} className={css.auiTray} data-fleet-approval={approval.approvalId}>
+                <div className={`${css.auiCard} ${css.hfRunCard}`}>
+                  <div className={css.hfRunHead}>
+                    <div className={css.hfRunIdentity}>
+                      <span className={`${css.pill} ${css.mono}`}>{approval.harnessId}</span>
+                      <strong>{approval.toolName}</strong>
+                      <span className={css.pill}>{t('harness.approvals.risk', { level: approval.riskLevel })}</span>
+                    </div>
+                    <div className={css.hfActionGroup}>
+                      <button
+                        type="button"
+                        className={`${css.btn} ${css.btnPrimary}`}
+                        disabled={actions?.resolveFleetApproval === undefined}
+                        data-approval-allow={approval.approvalId}
+                        onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'allow') }}
+                      >
+                        {t('harness.approvals.allow')}
+                      </button>
+                      <button
+                        type="button"
+                        className={css.btnQuiet}
+                        disabled={actions?.resolveFleetApproval === undefined}
+                        data-approval-deny={approval.approvalId}
+                        onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'deny') }}
+                      >
+                        {t('harness.approvals.deny')}
+                      </button>
+                    </div>
+                  </div>
+                  <div className={css.hfDiagnostic}>{approval.reason}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {showCustomModal && (
@@ -824,6 +1069,50 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
 
             <div className={css.hfDispatchFooter}>
               <div className={css.hfDispatchOptions}>
+                <label className={css.hfPriorityControl}>
+                  <span className={css.muted}>{t('harness.dispatch.cwdLabel')}</span>
+                  {state.workspaces.length > 0 ? (
+                    <select
+                      className={css.hfSelect}
+                      value={cwd}
+                      data-dispatch-cwd-select="true"
+                      onChange={(e) => { setCwd(e.target.value) }}
+                    >
+                      {state.workspaces.map(ws => (
+                        <option key={ws.id} value={ws.cwd}>
+                          {`${ws.label} (${ws.cwd})`}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      className={css.hfInput}
+                      value={cwd}
+                      placeholder={t('harness.dispatch.cwdPlaceholder')}
+                      aria-label={t('harness.dispatch.cwdLabel')}
+                      data-dispatch-cwd-input="true"
+                      onChange={(e) => { setCwd(e.target.value) }}
+                    />
+                  )}
+                </label>
+
+                <label className={css.hfPriorityControl}>
+                  <span className={css.muted}>{t('harness.dispatch.permissionLabel')}</span>
+                  <select
+                    className={css.hfSelect}
+                    value={permissionMode}
+                    data-dispatch-permission="true"
+                    onChange={(e) => { setPermissionMode(e.target.value as HarnessFleetPermissionMode) }}
+                  >
+                    {PERMISSION_MODES.map(mode => (
+                      <option key={mode} value={mode}>
+                        {t(permissionModeLabelKey(mode))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
                 <label className={css.hfToggle}>
                   <input
                     type="checkbox"
@@ -942,8 +1231,15 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
             </div>
           )
           : (
-            <div className={css.hfRunsList} data-harness-runs-list="true">
-              {standaloneRuns.map(run => (
+            <div
+              className={css.hfRunsList}
+              data-harness-runs-list="true"
+              ref={runsVirtual.containerRef}
+              onScroll={runsVirtual.onScroll}
+              style={runsVirtual.containerStyle}
+            >
+              {runsVirtual.topSpacerHeight > 0 && <div style={{ height: runsVirtual.topSpacerHeight }} aria-hidden="true" />}
+              {visibleStandaloneRuns.map(run => (
                 <RunWorkerCard
                   key={run.runId}
                   run={run}
@@ -953,11 +1249,21 @@ export function HarnessFleetView({ state, actions, t }: HarnessFleetViewProps) {
                   onToggleDiff={() => { toggleRunDiff(run.runId) }}
                   actions={actions}
                   t={t}
+                  busyWorktree={state.busyWorktreeRunId === run.runId}
                 />
               ))}
+              {runsVirtual.bottomSpacerHeight > 0 && <div style={{ height: runsVirtual.bottomSpacerHeight }} aria-hidden="true" />}
             </div>
           )}
       </section>
     </div>
   )
 }
+
+/**
+ * Orca-style Multi-Harness Fleet & Worktree Console UI rendered inside Swarm Workbench.
+ * Memoized and virtualized for smooth 60fps timeline scrubbing.
+ * @param props - Reactive fleet state, optional timeline state, RPC action callbacks, and bilingual translator.
+ * @returns Complete Harness Fleet Console view.
+ */
+export const HarnessFleetView = memo(HarnessFleetViewInner)

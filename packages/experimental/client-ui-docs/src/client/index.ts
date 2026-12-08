@@ -169,14 +169,20 @@ export function apply(ctx: Context): void {
     const unregister = ctx.breadcrumbs.register(PANEL_ID, path.source)
     return () => { unregister(); path.dispose() }
   }, 'client-ui-docs: breadcrumbs')
-  const openFullDoc = (pageId: string): void => {
-    commands.openOrQueue(pageId)
+  const openFullDoc = (pageId: string): boolean => {
+    const trimmed = pageId.trim()
+    if (trimmed === '') return false
+    const found = commands.resolveDoc(trimmed)
+    if (found !== undefined) {
+      commands.select(found.id)
+      ctx.layout.selectPanel(PANEL_ID)
+      return true
+    }
+    commands.openOrQueue(trimmed)
     ctx.layout.selectPanel(PANEL_ID)
-  }
-  ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => {
-    openFullDoc(pageId)
     return true
-  }), 'client-ui-docs: page opener')
+  }
+  ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => openFullDoc(pageId)), 'client-ui-docs: page opener')
 
   let sidePeekAvailable = false
   ctx.inject(['sidePeek'], (peekScope) => {

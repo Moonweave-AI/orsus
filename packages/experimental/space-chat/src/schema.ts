@@ -11,7 +11,7 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   CHANNEL_SCOPE_KINDS, CHAT_REF_KINDS, CHAT_REPLY_MODES, ChannelId, ChatAttachmentId, ChatMessageId,
 } from './types.ts'
-import type { ChatChannel, ChatMessage, ChatPreference, ChatRef, ChatSessionLink } from './types.ts'
+import type { ChatChannel, ChatMessage, ChatPreference, ChatRef, ChatSessionLink, ChatTraceStep } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const channelId = z.string().min(1).transform(value => ChannelId(value))
@@ -23,6 +23,17 @@ const residentId = z.string().min(1).transform(value => ResidentId(value))
 const chatRefSchema: z.ZodType<ChatRef> = z.object({
   kind: z.enum(CHAT_REF_KINDS),
   id: z.string().min(1),
+})
+
+const chatTraceStepSchema: z.ZodType<ChatTraceStep> = z.object({
+  tool: z.string().min(1),
+  summary: z.string().optional(),
+  entityUris: z.array(z.string().min(1)).optional(),
+  durationMs: z.number().nonnegative().optional(),
+  collaboratingResidents: z.array(z.string().min(1)).optional(),
+  workSessionId: z.string().min(1).optional(),
+  turnSeq: z.number().int().nonnegative().optional(),
+  status: z.enum(['done', 'error']).optional(),
 })
 
 const tombstone = z.object({ by: memberRefSchema, at: epochMs })
@@ -63,6 +74,7 @@ export const chatMessageSchema: z.ZodType<ChatMessage> = z.object({
     fileName: z.string().min(1), mediaType: z.string().min(1), data: z.string(),
   })).optional(),
   runs: z.array(z.object({ resident: residentId, sessionId: z.string().min(1), via: z.enum(['direct', 'duty']) })).optional(),
+  traceSteps: z.array(chatTraceStepSchema).optional(),
   envelopeId: envelopeId.optional(),
   createdAt: epochMs,
   editedAt: epochMs.optional(),

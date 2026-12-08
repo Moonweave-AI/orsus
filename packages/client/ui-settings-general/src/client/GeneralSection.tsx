@@ -14,16 +14,9 @@ export type GeneralSectionComponentProps =
  */
 export function GeneralSection({ renderSlot, generalItemIds, fullPage, t }: GeneralSectionComponentProps) {
   if (fullPage && generalItemIds?.includes('current-version')) {
-    const showWeekStart = generalItemIds.includes('week-start')
     const showSettingsFile = generalItemIds.includes('settings-file')
-    const advanced = generalItemIds.filter(id => id !== 'week-start' && id !== 'current-version' && id !== 'settings-file')
+    const advanced = generalItemIds.filter(id => id !== 'current-version' && id !== 'settings-file')
     return <div className={css.sections}>
-      {showWeekStart && <section className={css.section}>
-        <h3>{t('general.work')}</h3>
-        <div className={css.card}>
-          {renderSlot('settings.general.item', { fullPage }, { only: 'week-start' })}
-        </div>
-      </section>}
       <section className={css.section}>
         <h3>{t('general.about')}</h3>
         <div className={css.card}>

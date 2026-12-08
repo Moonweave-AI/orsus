@@ -27,6 +27,12 @@ import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
 import type { RiskAuditEntry, RiskRule } from './risk-policy.ts'
 import { AutonomyServiceImpl } from './service.ts'
+import {
+  DEFAULT_DURABLE_RISK_AUDIT_MAX,
+  DurableRiskAuditStore,
+  WorkAllowanceStore,
+  smartPolicyDomainSpec,
+} from './smart-policy-storage.ts'
 import { MEMORY_CONFIRMATION_SECTION, type AutonomyService } from './types.ts'
 
 export * from './action-classes.ts'
@@ -46,6 +52,7 @@ export * from './inbox.ts'
 export * from './input-trust.ts'
 export * from './risk-policy.ts'
 export * from './service.ts'
+export * from './smart-policy-storage.ts'
 export * from './types.ts'
 
 /** Cordis plugin name. */
@@ -199,6 +206,14 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     await domain.close()
     return
   }
+  const smartPolicyDomain = await ctx.storageDomain.open(smartPolicyDomainSpec)
+  if (ctx.get('residentToolPolicy') !== seat) {
+    await smartPolicyDomain.close()
+    await domain.close()
+    return
+  }
+  const riskAuditStore = new DurableRiskAuditStore(smartPolicyDomain, DEFAULT_DURABLE_RISK_AUDIT_MAX)
+  const workAllowances = new WorkAllowanceStore(smartPolicyDomain, () => options.clock.now().getTime())
   const caps = new AutonomyCaps({
     domain,
     clock: options.clock,
@@ -227,14 +242,23 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     id => ctx.sessions.get(id),
     {
       rules: config.riskRules,
+      maxGlobalAuditEntries: DEFAULT_DURABLE_RISK_AUDIT_MAX,
+      initialAuditEntries: riskAuditStore.entries(),
+      retainAuditsOnDispose: true,
       now: () => options.clock.now().getTime(),
-      onAudit: (entry) => { ctx.emit('autonomy/risk-audited', entry) },
+      onAudit: (entry) => {
+        riskAuditStore.record(entry)
+        ctx.emit('autonomy/risk-audited', entry)
+      },
     },
   )
   // Waits for the Space services; hosts without them serve no Remote.
   ctx.plugin(AllowanceController)
   ctx.effect(function* () {
     yield () => domain.close()
+    yield () => smartPolicyDomain.close()
+    yield () => riskAuditStore.dispose()
+    yield () => workAllowances.dispose()
     yield () => caps.dispose()
     yield () => allowances.dispose()
     const sweep = options.clock.setInterval(() => allowances.sweep().then(() => undefined, (error: unknown) => {
@@ -402,7 +426,12 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         await Promise.allSettled([...pendingConfirmations])
       })
     }).dispose
-    yield registerAutonomyEnforcement(ctx, service, { maxApprovalArgumentChars: config.maxApprovalArgumentChars, allowances, activeWaits })
+    yield registerAutonomyEnforcement(ctx, service, {
+      maxApprovalArgumentChars: config.maxApprovalArgumentChars,
+      allowances,
+      workAllowances,
+      activeWaits,
+    })
     yield ctx.on('tools/result', (exec) => {
       const agent = exec.agent
       if (agent === undefined) return
@@ -423,7 +452,10 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     // Recorded whether or not prompts verify, so turning verification on does not reject earlier owner prompts.
     yield ctx.on('api-session/records-owner-prompt', (sessionId, next) => ctx.residentBindings.boundResidentId(sessionId) !== undefined || next())
     yield ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
-    yield ctx.on('session/disposed', (session) => { service.disposeSession(session) })
+    yield ctx.on('session/disposed', (session) => {
+      workAllowances.disposeSession(session.id)
+      service.disposeSession(session)
+    })
     yield ctx.provide('autonomy', service)
     yield ctx.provide('autonomyCaps', caps)
     yield ctx.provide('autonomyAllowances', allowances)

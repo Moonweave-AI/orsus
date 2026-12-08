@@ -581,3 +581,63 @@ it('preserves metadata.category, keywords, and inferred kind (plugin | mcp | ski
   expect(inferMarketExtensionKind({ name: 'server-mcp', metadata: { labels: ['connector'] } })).toBe('mcp')
   expect(inferMarketExtensionKind({ name: 'guide', metadata: { keywords: ['skill'] } })).toBe('skill')
 })
+
+it('registers external GitHub marketplace catalogs via registerMarketplaceCatalog / addSource and adapts marketplace.json', async () => {
+  const saved: object[] = []
+  const { market, config } = await mount({ indexes: [] }, {
+    settings: async (_ns, patch) => {
+      saved.push(patch)
+      const next = (patch as { indexes?: string[] }).indexes
+      if (next !== undefined) updateVolatile(config.indexes, (PluginMarket.Config({ indexes: next }) as Config).indexes)
+    },
+  })
+  const marketplaceDoc = {
+    name: 'OpenAI Plugins',
+    description: 'External plugin, MCP, and skill catalog',
+    plugins: [
+      {
+        name: 'codex-helper',
+        description: 'Coding assistant plugin',
+        source: './plugins/codex-helper',
+        version: '1.2.0',
+        category: 'development',
+        keywords: ['coding'],
+      },
+      {
+        name: 'linear-mcp',
+        description: 'Linear MCP connector',
+        source: './plugins/linear-mcp',
+        kind: 'mcp',
+        category: 'development',
+      },
+    ],
+  }
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === 'https://raw.githubusercontent.com/openai/plugins/main/.claude-plugin/marketplace.json') {
+      return json(marketplaceDoc)
+    }
+    return new Response('Not found', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  const registered = await market.registerMarketplaceCatalog({ source: 'openai/plugins' })
+  expect(registered).toMatchObject({
+    url: 'https://raw.githubusercontent.com/openai/plugins/main/.claude-plugin/marketplace.json',
+    title: 'OpenAI Plugins',
+    entriesCount: 2,
+    alreadyRegistered: false,
+  })
+  expect(saved).toEqual([{ indexes: ['https://raw.githubusercontent.com/openai/plugins/main/.claude-plugin/marketplace.json'] }])
+
+  // Immediately searchable via market.search with normalized kind and GitHub tree install spec!
+  const page = await read(market, registered.url)
+  expect(page.entries.map(item => ({ name: item.name, kind: item.kind, spec: item.versions[0]?.install.spec }))).toEqual([
+    { name: 'codex-helper', kind: 'plugin', spec: 'https://github.com/openai/plugins/tree/main/plugins/codex-helper' },
+    { name: 'linear-mcp', kind: 'mcp', spec: 'https://github.com/openai/plugins/tree/main/plugins/linear-mcp' },
+  ])
+
+  // Idempotent re-registration via addSource alias returns alreadyRegistered: true without duplicating indexes.
+  const duplicate = await market.addSource({ source: 'https://github.com/openai/plugins/tree/main' })
+  expect(duplicate.alreadyRegistered).toBe(true)
+  expect(saved).toHaveLength(1)
+})

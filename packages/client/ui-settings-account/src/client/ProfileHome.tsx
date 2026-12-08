@@ -204,6 +204,28 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 interface HeatCell { time: number; value: number; tokens: number; label: string }
 interface HeatColumn { time: number; month: string; cells: HeatCell[] }
+type WeekStartDay = 'monday' | 'sunday'
+
+const HEAT_LEVELS = [0, 1, 2, 3, 4, 5] as const
+
+function readDocumentWeekStart(): WeekStartDay {
+  if (typeof document === 'undefined') return 'monday'
+  return document.documentElement.dataset.weekStart === 'sunday' ? 'sunday' : 'monday'
+}
+
+function useDocumentWeekStart(): WeekStartDay {
+  const [weekStart, setWeekStart] = useState<WeekStartDay>(readDocumentWeekStart)
+  useEffect(() => {
+    setWeekStart(readDocumentWeekStart())
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
+    const observer = new MutationObserver(() => {
+      setWeekStart(readDocumentWeekStart())
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-week-start'] })
+    return () => { observer.disconnect() }
+  }, [])
+  return weekStart
+}
 
 function Heatmap({ days, tip, setTip, t, now }: {
   days: readonly { time: number; tokens: number }[]
@@ -212,10 +234,11 @@ function Heatmap({ days, tip, setTip, t, now }: {
   t: (key: AccountKey) => string
   now: number
 }) {
-  const columns = heatColumns(days, now, t)
+  const weekStartsOn = useDocumentWeekStart()
+  const columns = heatColumns(days, now, t, weekStartsOn)
   const max = Math.max(1, ...columns.flatMap(column => column.cells.map(cell => cell.value)))
   const show = (cell: HeatCell) => { setTip({ label: cell.label, tokens: `${compact(cell.tokens, t)}${t('usageHeatTokens')}` }) }
-  return <div className={css.heat}>
+  return <div className={css.heat} data-week-start={weekStartsOn}>
     {tip !== null && <div className={css.tip} role="status">{tip.label}<br />{tip.tokens}</div>}
     <div className={css.plot} onMouseLeave={() => { setTip(null) }}>
       <div className={css.grid}>
@@ -229,15 +252,28 @@ function Heatmap({ days, tip, setTip, t, now }: {
       <div className={css.months}>
         {columns.map(column => <div key={column.time} className={css.month}>{column.month !== '' && <span>{column.month}</span>}</div>)}
       </div>
+      <div className={css.heatLegend} aria-label={`${t('usageHeatLess')} - ${t('usageHeatMore')}`}>
+        <span>{t('usageHeatLess')}</span>
+        <span className={css.heatSwatches} aria-hidden="true">
+          {HEAT_LEVELS.map(lvl => <i key={lvl} className={css.heatSwatch} data-level={lvl} />)}
+        </span>
+        <span>{t('usageHeatMore')}</span>
+      </div>
     </div>
   </div>
 }
 
-function heatColumns(days: readonly { time: number; tokens: number }[], now: number, t: (key: AccountKey) => string): HeatColumn[] {
+function heatColumns(
+  days: readonly { time: number; tokens: number }[],
+  now: number,
+  t: (key: AccountKey) => string,
+  weekStartsOn: WeekStartDay = 'monday',
+): HeatColumn[] {
   const byDay = new Map(days.map(day => [new Date(day.time).toDateString(), day.tokens]))
   const end = new Date(now)
   end.setHours(0, 0, 0, 0)
-  end.setDate(end.getDate() - (end.getDay() + 6) % 7)
+  const offsetFromWeekStart = weekStartsOn === 'sunday' ? end.getDay() : (end.getDay() + 6) % 7
+  end.setDate(end.getDate() - offsetFromWeekStart)
   let previousMonth = ''
   return Array.from({ length: WEEKS }, (_, index) => {
     const start = new Date(end)

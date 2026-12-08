@@ -388,6 +388,13 @@ export interface HeartbeatService {
   interruptForUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[]
 
   /**
+   * Report interactive user activity to pause or steer conflicting background tasks immediately.
+   * @param activity - interactive session, scope, or resident signal.
+   * @returns affected background tasks.
+   */
+  reportUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[]
+
+  /**
    * Resume background tasks automatically paused for interactive user activity once the user becomes idle again.
    * @returns resumed tasks.
    */

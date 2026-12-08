@@ -16,7 +16,7 @@ import { fakeOf, FakeRemote, SESSION, sid } from './support/client-fakes.client.
 
 const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-client-ui-environment-view', descriptors: [] }
 
-async function fixture(mounted: boolean, autoMount = true) {
+async function fixture(mounted: boolean, autoMount = true, extraRootChildren: Record<string, unknown> = {}) {
   const ctx = new Context()
   const unmount = vi.fn(async () => {})
   class TestRemote extends Service {
@@ -38,7 +38,10 @@ async function fixture(mounted: boolean, autoMount = true) {
   const openSession = vi.fn()
   ctx.provide('uiWorkspace', fakeOf<Context['uiWorkspace']>({ openSession }))
   await ctx.plugin(SlotRegistry)
-  ctx.slots.register({ name: 'root', children: { 'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' } } } as never, () => null)
+  ctx.slots.register({
+    name: 'root',
+    children: { 'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' }, ...extraRootChildren },
+  } as never, () => null)
   const dispose = autoMount ? await mountEnvironmentView(ctx, contribution) : async () => {}
   return { ctx, dispose, unmount, remote, definitions, unregister, sidebar, openSession }
 }
@@ -127,5 +130,30 @@ describe('mountEnvironmentView', () => {
     expect(b.definitions).toHaveLength(1)
     await dispose()
     expect(b.unmount).toHaveBeenCalledTimes(2)
+  })
+
+  it('registers EnvironmentTargetPill on conversation.session.header.actions and command palette items when mounted', async () => {
+    const b = await fixture(true, false, {
+      'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+    })
+    const providers: Array<() => readonly { readonly id: string; readonly onSelect: () => void }[]> = []
+    const disposeProvider = vi.fn()
+    b.ctx.provide('commandPalette' as never, {
+      registerProvider: (provider: (typeof providers)[number]) => {
+        providers.push(provider)
+        return disposeProvider
+      },
+    } as never)
+
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    expect(b.ctx.slots.entries('conversation.session.header.actions')).toHaveLength(1)
+    expect(providers).toHaveLength(1)
+    const items = providers[0]?.() ?? []
+    expect(items.map(item => item.id)).toEqual(['command:connect-ssh', 'command:open-workstation'])
+    items.find(item => item.id === 'command:open-workstation')?.onSelect()
+    await vi.waitFor(() => { expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND) })
+
+    await dispose()
+    expect(disposeProvider).toHaveBeenCalledOnce()
   })
 })

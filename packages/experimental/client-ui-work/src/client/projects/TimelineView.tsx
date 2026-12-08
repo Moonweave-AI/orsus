@@ -128,7 +128,7 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
               const outside = w < 120
               return (
                 <div key={r.key} className={css['pj-tl-row']} style={{ top: r.y, height: ROW }} onMouseEnter={() => { setHover(x.id) }} onMouseLeave={() => { setHover(null) }}>
-                  <button type="button" className={css['pj-tl-bar']} data-st={x.status} data-peek={peekId === x.id} data-blocked={x.blocked} style={{ left: x0(x.start), width: w }} aria-label={`${x.title[0]}, ${fmt(x.start)} - ${fmt(x.due)}`} onClick={() => { ops.open(x.id) }}>
+                  <button type="button" className={css['pj-tl-bar']} data-st={x.status} data-peek={peekId === x.id} data-blocked={x.blocked === true && x.status !== 'done' && x.status !== 'canceled'} style={{ left: x0(x.start), width: w }} aria-label={`${x.title[0]}, ${fmt(x.start)} - ${fmt(x.due)}`} onClick={() => { ops.open(x.id) }}>
                     <span className={css['pj-tl-fill']} style={{ width: `${kids * 100}%` }} />
                     <i className={css['pj-tl-grip']} data-side="l" /><i className={css['pj-tl-grip']} data-side="r" />
                     {!outside && <><Who id={x.assignee} size={16} /><span className={cx(css['t-caption-m'], css['trunc'])}>{x.title[0]}</span></>}

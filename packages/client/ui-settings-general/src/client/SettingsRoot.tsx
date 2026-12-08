@@ -119,13 +119,24 @@ type PanelProps = {
   onClose: () => void
 }
 
+function resolveGroups(
+  sections: readonly SettingsSectionRow[],
+  generalIds: readonly string[],
+  groupLabels: Record<PreferenceGroup, string>,
+): Array<{ readonly id: PreferenceGroup; readonly order: number; readonly label: string; readonly items: readonly string[] }> {
+  return (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
+    id,
+    order: 0,
+    label: groupLabels[id],
+    items: preferenceGroups[id].filter(item => generalIds.includes(item)),
+  })).filter(group => group.items.length > 0 && !sections.some(section => section.id === group.id))
+}
+
 function SettingsPanel({
   target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, sectionsLabel, subtitleOf,
   renderSlot, activeId, onSelect, onClose,
 }: PanelProps) {
-  const groups = target ? (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
-    id, order: 0, label: groupLabels[id], items: preferenceGroups[id].filter(item => generalIds.includes(item)),
-  })).filter(group => group.items.length && !sections.some(section => section.id === group.id)) : []
+  const groups = resolveGroups(sections, generalIds, groupLabels)
   const hasPrivacy = sections.some(row => row.id === 'privacy')
   const groupAnchor = hasPrivacy ? 'privacy' : 'general'
   const projected = groups.length ? sections.flatMap(row => row.id === groupAnchor ? [...groups, row] : [row]) : sections
@@ -139,7 +150,10 @@ function SettingsPanel({
   const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
   if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
   if (hasPrivacy) groupedItems.add('session-log-orsus')
-  const generalItemIds = group?.items ?? ((target || hasPrivacy) && active === 'general' ? generalIds.filter(id => !groupedItems.has(id)) : undefined)
+  const generalItemIds = group?.items
+    ?? ((target || hasPrivacy || groupedItems.size > 0) && active === 'general'
+      ? generalIds.filter(id => !groupedItems.has(id))
+      : undefined)
   const titleId = useId()
 
   const panel = useRef<HTMLDivElement>(null)

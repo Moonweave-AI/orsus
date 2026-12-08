@@ -135,12 +135,16 @@ export function goalProgress(
     }
     return { fraction: 0, source: 'none', krCount: 0, doneTasks: 0, totalTasks: 0 }
   }
-  const krSum = goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr), 0)
+  const weightOf = (kr: GoalKeyResultEntity): number => (
+    typeof kr.weight === 'number' && Number.isFinite(kr.weight) && kr.weight > 0 ? kr.weight : 1
+  )
+  const krWeightedSum = goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr) * weightOf(kr), 0)
+  const krWeightTotal = goal.krs.reduce((sum, kr) => sum + weightOf(kr), 0)
   const hasAutoKr = goal.krs.some(kr => kr.auto === true)
   if (totalTasks > 0 && !hasAutoKr) {
     const projectFraction = Math.min(1, Math.max(0, doneTasks / totalTasks))
     return {
-      fraction: (krSum + projectFraction) / (krCount + 1),
+      fraction: (krWeightedSum + projectFraction) / (krWeightTotal + 1),
       source: 'combined',
       krCount,
       doneTasks,
@@ -148,7 +152,7 @@ export function goalProgress(
     }
   }
   return {
-    fraction: krSum / krCount,
+    fraction: krWeightTotal > 0 ? krWeightedSum / krWeightTotal : 0,
     source: 'krs',
     krCount,
     doneTasks,

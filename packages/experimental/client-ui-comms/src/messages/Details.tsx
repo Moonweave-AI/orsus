@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-  IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular, IconPinOutlineRegular, IconPlusOutlineRegular,
-  IconRightUpOutlineRegular, IconShieldOutlineRegular, Menu,
+  EntityRichText, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
+  IconPinOutlineRegular, IconPlusOutlineRegular, IconRightUpOutlineRegular, IconShieldOutlineRegular, Menu,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
@@ -9,6 +9,27 @@ import type { GroupEntity, MessageEntity } from './entities.ts'
 import { MAX_MEMBERS, dmPeer, leadOf, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
 import css from './Messages.module.css'
+
+const AGENT_PRESENCE_BRIDGE = Symbol.for('orsus.agentPresencePanel')
+
+type AgentPresenceBridgeRenderer = (params: {
+  readonly agentId: string
+  readonly agentName: string
+  readonly dmChannelId?: string | undefined
+  readonly onClose?: (() => void) | undefined
+}) => ReactNode
+
+function renderAgentPresenceBridge(params: {
+  readonly agentId: string
+  readonly agentName: string
+  readonly dmChannelId: string
+  readonly onClose: () => void
+}): ReactNode | undefined {
+  const host = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
+  const renderPanel = host[AGENT_PRESENCE_BRIDGE]
+  if (typeof renderPanel !== 'function') return undefined
+  return renderPanel(params)
+}
 
 /** Props of {@link Details}. */
 export interface DetailsProps {
@@ -56,21 +77,42 @@ export function Details(props: DetailsProps) {
             </h3>
             <p className={`${css.uiReg} ${css.c1}`} style={{ lineHeight: '20px', margin: 0 }}>
               {group.outcome !== undefined && group.outcome !== ''
-                ? group.outcome
+                ? <EntityRichText text={group.outcome} />
                 : <span className={css.c3}>{t('noOutcomeYetUseThe')}</span>}
             </p>
           </section>
         )
-        : (
-          <section>
-            <h3>{person?.kind === 'agent' ? t('agent') : t('member')}</h3>
-            <div className={css.props}>
-              <span className={css.c3}>{t('name')}</span><span>{peer === undefined ? '' : dir.name(peer)}</span>
-              <span className={css.c3}>{t('type')}</span>
-              <span>{person?.kind === 'agent' ? t('agent') : t('member')}</span>
-            </div>
-          </section>
-        )}
+        : person?.kind === 'agent' && peer !== undefined
+          ? (
+            renderAgentPresenceBridge({
+              agentId: peer,
+              agentName: dir.name(peer),
+              dmChannelId: group.id,
+              onClose,
+            }) ?? (
+              <section data-agent-presence-fallback={peer}>
+                <div className={css.mrow}>
+                  <PersonAvatar dir={dir} id={peer} size={44} />
+                  <span className={`${css.grow} ${css.col}`}>
+                    <span className={`${css.nm} ${css.row} ${css.gap1}`}>
+                      {dir.name(peer)}
+                      <Badge v="accent">{t('agent')}</Badge>
+                    </span>
+                  </span>
+                </div>
+              </section>
+            )
+          )
+          : (
+            <section>
+              <h3>{t('member')}</h3>
+              <div className={css.props}>
+                <span className={css.c3}>{t('name')}</span><span>{peer === undefined ? '' : dir.name(peer)}</span>
+                <span className={css.c3}>{t('type')}</span>
+                <span>{t('member')}</span>
+              </div>
+            </section>
+          )}
       {isGroup && (
         <section>
           <h3>
@@ -117,7 +159,9 @@ export function Details(props: DetailsProps) {
           {pins.map(pin => (
             <div className={css.mrow} key={pin.id} style={{ height: 36 }}>
               <IconPinOutlineRegular size={13} />
-              <span className={`${css.grow} ${css.caption} ${css.c1} ${css.trunc}`}>{dir.name(pin.from)}: {pin.text}</span>
+              <span className={`${css.grow} ${css.caption} ${css.c1} ${css.trunc}`}>
+                {dir.name(pin.from)}: <EntityRichText text={pin.text} />
+              </span>
               <span className={css.macts}>
                 <IconButton icon={IconCloseOutlineRegular} label={t('unpin')} size="xs" onClick={() => { onUnpin(pin) }} />
               </span>

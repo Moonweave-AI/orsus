@@ -55,7 +55,7 @@ const CASES: readonly [string, Plugin, object, readonly string[], Record<string,
   ['@moonweaveai/orsus-tool-todo', ToolTodo, ToolTodo.Config({ allowParallelInProgress: false }), ['sessionProjections'], { todo_write: [[{}, 'write']] }],
   ['@moonweaveai/orsus-tool-skill', ToolSkill, ToolSkill.Config({}), ['agents', 'skills', 'workingDirectory'], { skill: [[{}, 'read']] }],
   ['@moonweaveai/orsus-experimental-tool-memory', ToolMemory, ToolMemory.Config({}), ['memory', 'residentMemory'], {
-    memory_recall: [[{}, 'read']], memory_remember: [[{}, 'write']], memory_request_forget: [[{}, 'write']],
+    memory_consolidate: [[{}, 'write']], memory_recall: [[{}, 'read']], memory_remember: [[{}, 'write']], memory_request_forget: [[{}, 'write']],
   }],
 ]
 

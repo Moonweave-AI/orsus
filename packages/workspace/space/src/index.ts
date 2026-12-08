@@ -7966,9 +7966,9 @@ export default class SpaceRegistry extends Service {
         `workspace '${directoryWorkspaceId}' is already mounted`)
       const mount = await this.putMount(spaceId, directoryWorkspaceId, label, beforeMountId, writerHost)
       const space = this.requireSpace(spaceId)
-      if (space.mountWorkspaceId === null) {
+      if (space.mountWorkspaceId !== directoryWorkspaceId) {
         await this.requireSpaces().update(spaceId, current => ({ ...current,
-          mountWorkspaceId: current.mountWorkspaceId ?? directoryWorkspaceId,
+          mountWorkspaceId: directoryWorkspaceId,
           revision: current.revision + 1, updatedAt: new Date().toISOString() }))
       }
       this.changed(spaceId, 'mount-attached')

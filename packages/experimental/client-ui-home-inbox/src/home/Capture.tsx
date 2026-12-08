@@ -112,10 +112,18 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture, onCrea
       if (created !== undefined) setProject(created)
     })
   }
-  const people: lab.Opt<string>[] = [
-    { id: ME, label: t('capture.unassigned'), sub: t('capture.unassignedHint') },
-    ...choices.people.map(row => ({ id: `person:${row.id}`, label: row.id === viewer ? t('capture.me') : row.name })),
-    ...choices.agents.map(row => ({ id: `agent:${row.id}`, label: row.name, ...row.role === undefined ? {} : { sub: row.role } })),
+  const people: readonly lab.PersonPickerItem[] = [
+    ...choices.people.map(row => ({
+      id: `person:${row.id}`,
+      name: row.id === viewer ? t('capture.me') : row.name,
+      kind: 'human' as const,
+    })),
+    ...choices.agents.map(row => ({
+      id: `agent:${row.id}`,
+      name: row.name,
+      kind: 'agent' as const,
+      ...row.role === undefined ? {} : { subtitle: row.role },
+    })),
   ]
   const dueLabel: Record<DueChoice, string> = {
     none: t('due.none'), today: t('due.today'), tomorrow: t('due.tomorrow'), monday: t('due.monday'),
@@ -141,7 +149,15 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture, onCrea
           emptyLabel={t('capture.noMatches')} value={[project]} onChange={onProjectChange} options={projects}
           {...onCreateProject === undefined ? {} : { loadOptions: loadProjects }}
           summary={selected => (selected[0] as { label: string } | undefined)?.label ?? t('capture.projectNone')} />
-        <lab.SelectMenu ariaLabel={t('capture.assignee')} size="sm" matchWidth={false} width={200} numberKeys value={who} onChange={setWho} options={people} />
+        <lab.PersonPicker
+          ariaLabel={t('capture.assignee')}
+          size="sm"
+          people={people}
+          value={who === ME ? null : who}
+          allowUnassigned
+          unassignedLabel={t('capture.unassigned')}
+          onChange={(picked) => { setWho(picked ?? ME) }}
+        />
         <lab.SelectMenu ariaLabel={t('capture.due')} size="sm" matchWidth={false} width={180} numberKeys value={due}
           onChange={(next) => { setDue(next) }} options={DUE_CHOICES.map(choice => ({ id: choice, label: dueLabel[choice] }))} />
       </div>

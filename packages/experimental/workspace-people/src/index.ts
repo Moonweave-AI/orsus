@@ -44,7 +44,7 @@ import {
 } from './extension-normalizer.ts'
 import { registerSpaces } from './spaces.ts'
 import {
-  bump, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND,
+  bump, HARNESS_ID_PATTERN, normalizeHarnessId, PERSON_KIND, putPatch, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND,
   PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
 import { ensureDefaultTeam, registerTeams } from './teams.ts'
@@ -52,6 +52,7 @@ import { registerThemes } from './themes.ts'
 
 export * from './schema.ts'
 export { DEFAULT_TEAM_NAME, ensureDefaultTeam }
+export { HARNESS_ID_PATTERN, normalizeHarnessId }
 export { PERSON_KIND, ROLE_KIND, SPACE_KIND, TEAM_KIND, THEME_KIND, PLUGIN_KIND, SKILL_KIND, CREDENTIAL_KIND }
 export {
   EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES, SKILL_BODY_MAX,
@@ -189,12 +190,24 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerExtensionNormalizer(env, plugins, skillRegistrar, skills)
     yield registerPurge(env)
     yield registerCredentials(env, plugins)
+    const inboxItemAgentId = (
+      item: { readonly from: { readonly kind: string; readonly resident?: string }; readonly agentId?: unknown },
+    ): string | undefined => {
+      if (item.from.kind === 'agent' && typeof item.from.resident === 'string' && item.from.resident !== '') {
+        return item.from.resident
+      }
+      if (typeof item.agentId === 'string' && item.agentId.trim() !== '') {
+        return item.agentId.trim()
+      }
+      return undefined
+    }
     if (typeof ctx.humanInbox.onChange === 'function') {
       yield ctx.humanInbox.onChange((change) => {
         if (closed) return
-        if (!INBOX_SYNC_TYPES.has(String(change.type))) return
-        if (change.item.from.kind === 'agent') {
-          scheduleResidentWaitingRefresh(change.item.from.resident)
+        if (!INBOX_SYNC_TYPES.has(change.type)) return
+        const targetAgent = inboxItemAgentId(change.item)
+        if (targetAgent !== undefined) {
+          scheduleResidentWaitingRefresh(targetAgent)
         }
       })
     }
@@ -204,8 +217,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         for (const patch of change.patches) {
           if (patch.kind !== 'inbox') continue
           const item = ctx.humanInbox.get(InboxItemId(patch.id))
-          if (item !== undefined && item.from.kind === 'agent') {
-            scheduleResidentWaitingRefresh(item.from.resident)
+          if (item !== undefined) {
+            const targetAgent = inboxItemAgentId(item)
+            if (targetAgent !== undefined) scheduleResidentWaitingRefresh(targetAgent)
           }
         }
       })

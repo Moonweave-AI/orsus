@@ -244,7 +244,9 @@ describe('work polymorphic entity adapters and WORK_TASK_PEEK', () => {
     expect(screen.queryByRole('button', { name: /Pin|Full screen/i })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
-    expect(labels.some(text => text.includes('Copy link'))).toBe(true)
+    expect(labels.some(text => text.includes('Duplicate'))).toBe(true)
+    expect(labels.some(text => text.includes('Copy link'))).toBe(false)
+    expect(labels.some(text => text.includes('Start agent run'))).toBe(false)
     expect(labels.some(text => text.includes('Open details'))).toBe(false)
     expect(labels.some(text => text.includes('Status'))).toBe(false)
 

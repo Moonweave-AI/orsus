@@ -273,6 +273,31 @@ export function orderedPageOf(rows: readonly WorkspaceEntity[], filter: EntityFi
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 const OPAQUE_PREFIX_RE = /^(?:res|usr|spc|tm|rl|skl|crd|plg|thm|ses|msg)[_-][0-9a-z_-]{6,}$/iu
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+const HARNESS_DIRECTIVE_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]\s*/iu
+
+/** Valid canonical execution harness identifier pattern (`orsus`, `codex`, `claude-code`, etc.). */
+export const HARNESS_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/u
+
+/**
+ * Normalize a raw execution harness identifier to canonical lowercase form.
+ * @param raw - raw harness identifier string.
+ * @returns canonical lowercase harness id, or `undefined` when invalid.
+ */
+export function normalizeHarnessId(raw: string): string | undefined {
+  const normalized = raw.trim().toLowerCase()
+  return HARNESS_ID_PATTERN.test(normalized) ? normalized : undefined
+}
+
+/**
+ * Extract a normalized harness identifier from a leading `[orsus:harness=<id>]` prompt directive when present.
+ * @param prompt - optional agent persona prompt text.
+ * @returns canonical lowercase harness id, or `undefined` when absent or invalid.
+ */
+export function extractHarnessDirective(prompt: string | undefined): string | undefined {
+  if (prompt === undefined) return undefined
+  const match = HARNESS_DIRECTIVE_RE.exec(prompt.trimStart())
+  return match?.[1] === undefined ? undefined : normalizeHarnessId(match[1])
+}
 
 /**
  * Format a canonical `orsus://<kind>/<id>` entity URI without extra runtime package imports.
@@ -413,6 +438,36 @@ export function emailField(opts: { readonly allowEmpty?: boolean; readonly alias
       if (opts.allowEmpty === true && raw === '') return { ok: true, value: '' }
       if (!EMAIL_RE.test(raw)) return { ok: false, message: `Field '${fieldName}' must be a valid email address.` }
       return { ok: true, value: raw }
+    },
+  }
+}
+
+/**
+ * Semantic field validating an execution harness identifier (for example `orsus`, `codex`,
+ * `claude-code`, `antigravity`, `gemini-cli`, or `opencode`), normalized to lowercase.
+ * @param opts - optional empty-string allowance and field aliases.
+ * @returns semantic harness id field.
+ */
+export function harnessIdField(
+  opts: { readonly allowEmpty?: boolean; readonly aliases?: readonly string[] } = {},
+): SemanticField<string> {
+  return {
+    meta: {
+      type: 'string',
+      required: true,
+      aliases: opts.aliases,
+      description: 'Agent execution harness identifier (orsus, codex, claude-code, antigravity, gemini-cli, opencode).',
+      example: 'orsus',
+    },
+    parse(raw, fieldName) {
+      if (typeof raw !== 'string') return { ok: false, message: `Field '${fieldName}' must be a harness identifier string.` }
+      const trimmed = raw.trim()
+      if (opts.allowEmpty === true && trimmed === '') return { ok: true, value: '' }
+      const normalized = normalizeHarnessId(trimmed)
+      if (normalized === undefined) {
+        return { ok: false, message: `Field '${fieldName}' must match ${HARNESS_ID_PATTERN.source}.` }
+      }
+      return { ok: true, value: normalized }
     },
   }
 }

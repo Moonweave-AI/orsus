@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react'
-import { CalendarDays, Diamond, Pencil, Target } from 'lucide-react'
+import { CalendarDays, Diamond, Target } from 'lucide-react'
 import { ConfirmDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import { isActiveWorkTask } from '../model.ts'
 import { isoOf, offsetOf } from './Dialogs.tsx'
@@ -57,7 +57,7 @@ export function ProjectPeek({
   onNav,
   onViewTasks,
   onOpenTask,
-  onEdit,
+  onEdit: _onEdit,
   onMilestones,
   ro = false,
 }: ProjectPeekProps) {
@@ -109,10 +109,7 @@ export function ProjectPeek({
   }
 
   const menuItems: lab.MenuEntry[] = [
-    { id: 'link', label: t('copyLink'), icon: G.link, onSelect: copyLink },
-    { id: 'tasks', label: t('viewProjectTasks'), icon: G.external, onSelect: () => { onViewTasks(project) } },
     { id: 'ms', label: t('milestones'), icon: Diamond, onSelect: () => { onMilestones(project) } },
-    { id: 'edit', label: t('editProject'), icon: Pencil, disabled: ro, onSelect: () => { onEdit(project) } },
     { type: 'sep' },
     {
       id: 'archive',

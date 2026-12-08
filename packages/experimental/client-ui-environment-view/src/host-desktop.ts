@@ -106,8 +106,50 @@ async function listForegroundApps(): Promise<readonly string[]> {
   }
 }
 
+interface ActiveWindowInfo {
+  readonly appName: string
+  readonly windowTitle?: string | undefined
+}
+
+async function getFrontmostAppWindow(): Promise<ActiveWindowInfo | undefined> {
+  if (process.platform !== 'darwin') return undefined
+  try {
+    const { stdout } = await execFileAsync(
+      '/usr/bin/osascript',
+      [
+        '-e',
+        'tell application "System Events" to set p to first application process whose frontmost is true',
+        '-e',
+        'set appName to name of p',
+        '-e',
+        'try',
+        '-e',
+        'set winName to name of front window of p',
+        '-e',
+        'on error',
+        '-e',
+        'set winName to ""',
+        '-e',
+        'end try',
+        '-e',
+        'return appName & "\t" & winName',
+      ],
+      { timeout: 1500 },
+    )
+    const [appRaw = '', winRaw = ''] = stdout.trim().split('\t')
+    const appName = appRaw.trim()
+    if (appName === '') return undefined
+    const windowTitle = winRaw.trim()
+    return { appName, ...(windowTitle === '' ? {} : { windowTitle }) }
+  } catch (_frontmostUnavailable) {
+    // System Events automation permission may be restricted; omit frontmost window detail.
+    return undefined
+  }
+}
+
 function buildHudSvgFrame(
   apps: readonly string[],
+  activeWindow: ActiveWindowInfo | undefined,
   lastActivity: { readonly method: string; readonly at: number } | undefined,
 ): string {
   const chips = apps.slice(0, 8).map((app, index) => {
@@ -121,9 +163,14 @@ function buildHudSvgFrame(
       `<text x="${x + 38}" y="${y + 31}" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">${escapeXml(app.slice(0, 22))}</text>`,
     ].join('')
   }).join('')
+  const activeLine = activeWindow === undefined
+    ? ''
+    : activeWindow.windowTitle !== undefined
+      ? `当前聚焦窗口：${activeWindow.appName} — ${activeWindow.windowTitle.slice(0, 48)}`
+      : `当前聚焦应用：${activeWindow.appName}`
   const activityLine = lastActivity === undefined
-    ? '原生 CUA 通道就绪 · 等待智能体执行桌面操作或截屏'
-    : `最近 CUA 动作：${lastActivity.method}（${new Date(lastActivity.at).toLocaleTimeString()}）`
+    ? (activeLine || '原生 CUA 通道就绪 · 等待智能体执行桌面操作或截屏')
+    : `最近 CUA 动作：${lastActivity.method}（${new Date(lastActivity.at).toLocaleTimeString()}）${activeLine === '' ? '' : ` · ${activeLine}`}`
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">',
     '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">',
@@ -205,11 +252,11 @@ export async function connectHostDesktop(
         mailbox.push({ type: 'frame', data: captured.data, width: captured.width, height: captured.height })
         return
       }
-      const apps = await listForegroundApps()
+      const [apps, activeWindow] = await Promise.all([listForegroundApps(), getFrontmostAppWindow()])
       if (isAborted()) return
       mailbox.push({
         type: 'frame',
-        data: buildHudSvgFrame(apps, lastActivity),
+        data: buildHudSvgFrame(apps, activeWindow, lastActivity),
         width: DEFAULT_WIDTH,
         height: DEFAULT_HEIGHT,
       })

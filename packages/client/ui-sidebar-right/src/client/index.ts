@@ -123,6 +123,32 @@ function spaceKeyOf(spaceId: string | null): string {
   return spaceId ?? UNSCOPED_SPACE_KEY
 }
 
+type SessionsListSnapshot = ReturnType<ClientContext['sessions']['list']['getSnapshot']>
+type WorkspacesListSnapshot = ReturnType<ClientContext['workspaces']['list']['getSnapshot']>
+
+function readSessionsList(ctx: ClientContext): SessionsListSnapshot | undefined {
+  const list = (ctx.sessions as { readonly list?: { getSnapshot(): SessionsListSnapshot | undefined } }).list
+  return list?.getSnapshot()
+}
+
+function readSessionsById(list: SessionsListSnapshot): SessionsListSnapshot['byId'] | undefined {
+  return (list as { readonly byId?: SessionsListSnapshot['byId'] }).byId
+}
+
+function readWorkspacesSnapshot(ctx: ClientContext): {
+  readonly items: WorkspacesListSnapshot['items']
+  readonly archivedSessionIds: WorkspacesListSnapshot['archivedSessionIds']
+} {
+  const list = (ctx.workspaces as {
+    readonly list?: { getSnapshot(): Partial<WorkspacesListSnapshot> | undefined }
+  }).list
+  const snapshot = list?.getSnapshot()
+  return {
+    items: snapshot?.items ?? [],
+    archivedSessionIds: snapshot?.archivedSessionIds ?? [],
+  }
+}
+
 function getSpaceScopeRegistry(ctx: ClientContext): WorkspaceSpaceScopeRegistry | undefined {
   return (ctx.uiWorkspace as { readonly spaceScope?: WorkspaceSpaceScopeRegistry }).spaceScope
 }
@@ -134,12 +160,12 @@ function isSessionAdmittedInActiveSpace(
 ): boolean {
   if (sessionId.startsWith('resident-')) return false
   if (spaceScope === undefined) return true
-  const list = ctx.sessions.list?.getSnapshot()
+  const list = readSessionsList(ctx)
   if (list === undefined) return true
   return spaceScope.isSessionAdmitted(
     sessionId,
     list,
-    ctx.workspaces.list?.getSnapshot()?.items ?? [],
+    readWorkspacesSnapshot(ctx).items,
   )
 }
 
@@ -148,7 +174,7 @@ function resolveScopedTargetWorkspaceId(
   spaceScope: WorkspaceSpaceScopeRegistry | undefined,
   preferredWorkspaceId?: WorkspaceId,
 ): WorkspaceId | undefined {
-  const allWorkspaces = ctx.workspaces.list?.getSnapshot()?.items ?? []
+  const allWorkspaces = readWorkspacesSnapshot(ctx).items
   const scope = spaceScope?.getSnapshot() ?? EMPTY_SPACE_SCOPE
   const allowed = spaceScope === undefined ? allWorkspaces : spaceScope.filterWorkspaces(allWorkspaces)
   if (preferredWorkspaceId !== undefined) {
@@ -167,29 +193,35 @@ function findReusableBlankSession(
   spaceScope: WorkspaceSpaceScopeRegistry | undefined,
   workspaceId: WorkspaceId | undefined,
 ): SessionId | undefined {
-  const rawList = ctx.sessions.list?.getSnapshot()
-  if (rawList === undefined || rawList.byId === undefined) return undefined
-  const workspaceSnapshot = ctx.workspaces.list?.getSnapshot()
-  const allWorkspaces = workspaceSnapshot?.items ?? []
-  const archived = new Set(workspaceSnapshot?.archivedSessionIds ?? [])
+  const rawList = readSessionsList(ctx)
+  const byId = rawList === undefined ? undefined : readSessionsById(rawList)
+  if (rawList === undefined || byId === undefined) return undefined
+  const workspaceSnapshot = readWorkspacesSnapshot(ctx)
+  const allWorkspaces = workspaceSnapshot.items
+  const archived = new Set(workspaceSnapshot.archivedSessionIds)
+  const scope = spaceScope?.getSnapshot() ?? EMPTY_SPACE_SCOPE
   const scopedWorkspaces = spaceScope === undefined
     ? allWorkspaces
     : spaceScope.filterWorkspaces(allWorkspaces)
   const targetWorkspace = workspaceId === undefined
     ? undefined
     : scopedWorkspaces.find(item => item.workspaceId === workspaceId)
-  const scopedList = spaceScope === undefined
-    ? rawList
-    : spaceScope.filterSessions(rawList, allWorkspaces)
-  for (const id of scopedList.ids) {
-    if (id.startsWith('resident-') || archived.has(id)) continue
-    const summary = scopedList.byId?.[id]
+  if (scope.activeSpaceId !== null && targetWorkspace === undefined && scopedWorkspaces.length === 0) {
+    return undefined
+  }
+  const allowedWorkspaceIds = new Set(scopedWorkspaces.map(item => item.workspaceId))
+  for (const id of rawList.ids) {
+    if (id.startsWith('resident-') || archived.has(id) || scope.foreignSessionIds.has(id)) continue
+    const summary = byId[id]
     if (summary === undefined || !summary.blank || summary.origin === 'subagent' || summary.running) continue
-    if (targetWorkspace === undefined
-      || targetWorkspace.sessionIds.includes(id)
-      || summary.cwd === targetWorkspace.path) {
-      return id
+    if (targetWorkspace !== undefined) {
+      if (targetWorkspace.sessionIds.includes(id) || summary.cwd === targetWorkspace.path) return id
+      continue
     }
+    if (scope.activeSpaceId === null) return id
+    if (scope.boundSessionIds.has(id)) return id
+    const ownerWs = allWorkspaces.find(ws => ws.sessionIds.includes(id) || (summary.cwd !== undefined && summary.cwd === ws.path))
+    if (ownerWs !== undefined && allowedWorkspaceIds.has(ownerWs.workspaceId)) return id
   }
   return undefined
 }
@@ -273,6 +305,7 @@ export function apply(ctx: ClientContext): void {
         if (previousState.open) onSpaceChangeReveal?.(admittedRemembered)
       } else {
         assistant.set({ open: false })
+        views.select(undefined)
       }
       sync()
     }
@@ -621,31 +654,37 @@ export function apply(ctx: ClientContext): void {
  * @param spaceScope - optional Space scope registry from `uiWorkspace`.
  * @returns The resolved, reused, or newly created session id.
  */
-function resolveOrCreateSidebarSession(
+async function resolveOrCreateSidebarSession(
   ctx: Context,
   spaceScope: WorkspaceSpaceScopeRegistry | undefined,
 ): Promise<SessionId> {
   const currentId = ctx.uiSession.adapter.current.getSnapshot().key as SessionId | undefined
   if (currentId !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, currentId)) {
-    return Promise.resolve(currentId)
+    return currentId
   }
-  const workspaceSnapshot = ctx.workspaces.list?.getSnapshot()
-  const allWorkspaces = workspaceSnapshot?.items ?? []
-  const archived = new Set(workspaceSnapshot?.archivedSessionIds ?? [])
-  const rawList = ctx.sessions.list?.getSnapshot()
+  const workspaceSnapshot = readWorkspacesSnapshot(ctx)
+  const allWorkspaces = workspaceSnapshot.items
+  const archived = new Set(workspaceSnapshot.archivedSessionIds)
+  const rawList = readSessionsList(ctx)
   const scopedList = rawList === undefined
     ? undefined
     : spaceScope === undefined
       ? rawList
       : spaceScope.filterSessions(rawList, allWorkspaces)
+  const scopedById = scopedList === undefined ? undefined : readSessionsById(scopedList)
   const firstAdmitted = scopedList?.ids.find((id) => {
     if (id.startsWith('resident-') || archived.has(id)) return false
-    const summary = scopedList.byId?.[id]
+    const summary = scopedById?.[id]
     return summary === undefined || summary.origin !== 'subagent'
   })
-  if (firstAdmitted !== undefined) return Promise.resolve(firstAdmitted)
+  if (firstAdmitted !== undefined) return firstAdmitted
   const workspaceId = resolveScopedTargetWorkspaceId(ctx, spaceScope)
   const reusable = findReusableBlankSession(ctx, spaceScope, workspaceId)
-  if (reusable !== undefined) return Promise.resolve(reusable)
-  return ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+  if (reusable !== undefined) {
+    await ctx.serial('sidebar-right/assistant-selecting', reusable)
+    return reusable
+  }
+  const created = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+  await ctx.serial('sidebar-right/assistant-selecting', created)
+  return created
 }

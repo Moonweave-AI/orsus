@@ -1,5 +1,6 @@
 /** Source-safe Home page browser registration: the main panel, its sidebar entry, and the Getting started pill. */
 
+import { createElement, useSyncExternalStore } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -22,14 +23,25 @@ import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
 import { shouldAutoOpenTour, type TourSpaceStatus, type TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
 import { AmbientStatusDot } from '../proactive/AmbientStatusDot.tsx'
+import {
+  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel, AgentPresenceTrigger,
+  type AgentPresenceBridgeParams, type AgentPresenceBridgeRenderer,
+} from '../proactive/AgentPresencePanel.tsx'
+import type { ActivityJumpTarget } from '../proactive/ProactiveActivityPanel.tsx'
 import { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
 import { startPresenceReporter } from '../proactive/presence-reporter.ts'
-import { PROACTIVE_KIND } from '../proactive/types.ts'
+import {
+  PROACTIVE_KIND, type ProactiveAgentPresence, type ProactiveDeliverableEntry, type ProactiveSnapshot,
+} from '../proactive/types.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Home page copy. */
     'home': HomeKey
+  }
+  interface SlotMap {
+    /** Persistent top-right chrome controls rendered before the right-sidebar toggle. */
+    'sidebar.right.chrome.leading': { kind: 'list'; scope: 'root' }
   }
 }
 
@@ -306,6 +318,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
           ...(sample.windowVisible === undefined ? {} : { windowVisible: sample.windowVisible }),
           ...(sample.windowFocused === undefined ? {} : { windowFocused: sample.windowFocused }),
           ...(sample.typing === undefined ? {} : { typing: sample.typing }),
+          ...(sample.fullscreen === undefined ? {} : { fullscreen: sample.fullscreen }),
           ...(sample.activeApp === undefined ? {} : { activeApp: sample.activeApp }),
           ...(sample.source === undefined ? {} : { source: sample.source }),
         })
@@ -483,28 +496,196 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       }
     },
   }, OnboardingPill))
-  ctx.slots.inject('shell.ambient', () => ctx.slots.register({
-    name: 'shell.ambient',
-    id: 'home.proactive-ambient',
+  const openEnvironmentTarget = (target: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' | undefined }): void => {
+    const envOpener = optionalService(ctx, 'environmentViewTab') as {
+      readonly open?: (options?: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' }) => Promise<void>
+    } | undefined
+    if (envOpener?.open !== undefined) {
+      void envOpener.open({
+        ...(target.sessionId === undefined ? {} : { sessionId: target.sessionId }),
+        ...(target.surface === undefined ? {} : { surface: target.surface }),
+      })
+      return
+    }
+    if (target.sessionId !== undefined) openSessionDirect(target.sessionId)
+  }
+
+  const openDeliverableTarget = (deliverable: ProactiveDeliverableEntry): void => {
+    const docId = hrefTargetOf(deliverable.target, 'orsus://doc/')
+    if (docId !== undefined) {
+      const openDocsPage = optionalService(ctx, 'uiSpaceDocsOpener') as ((pageId: string) => boolean) | undefined
+      if (openDocsPage !== undefined) {
+        openDocsPage(docId)
+        return
+      }
+      const shell = layout()
+      if (shell !== undefined && hasPanel('docs')) {
+        shell.selectPanel('docs' as MainPanelId)
+        return
+      }
+    }
+    const openLocal = optionalService(ctx, 'uiOpenLocalFile') as ((path: string) => void) | undefined
+    if (openLocal !== undefined) {
+      openLocal(deliverable.target)
+      return
+    }
+    const shell = layout()
+    if (shell !== undefined && hasPanel('docs')) shell.selectPanel('docs' as MainPanelId)
+  }
+
+  const openActivityTarget = (target: ActivityJumpTarget): void => {
+    if (target.kind === 'session') {
+      if (target.surface !== undefined) {
+        openEnvironmentTarget({ sessionId: target.sessionId, surface: target.surface })
+      } else {
+        openSessionDirect(target.sessionId)
+      }
+      return
+    }
+    if (target.kind === 'inbox') {
+      openItem(target.itemId)
+      return
+    }
+    openDeliverableTarget({
+      id: target.target,
+      title: target.target,
+      kind: 'file',
+      target: target.target,
+      updatedAt: Date.now(),
+    })
+  }
+
+  const openAgentDm = (agent: ProactiveAgentPresence): void => {
+    const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((channelId: string) => void) | undefined
+    if (agent.dmChannelId !== undefined && openChannel !== undefined) {
+      openChannel(agent.dmChannelId)
+      return
+    }
+    void store.act('createDM', { with: agent.id }).then((outcome) => {
+      if (outcome.ok && typeof outcome.value === 'string' && openChannel !== undefined) {
+        openChannel(outcome.value)
+        return
+      }
+      const shell = layout()
+      if (shell !== undefined && hasPanel('comms-messages')) shell.selectPanel('comms-messages' as MainPanelId)
+    })
+  }
+
+  const startAgentCollab = (agent: ProactiveAgentPresence): void => {
+    const shell = layout()
+    if (agent.activeSessionId !== undefined) {
+      openSessionDirect(agent.activeSessionId)
+      return
+    }
+    if (shell !== undefined && hasPanel('comms-messages')) {
+      shell.selectPanel('comms-messages' as MainPanelId)
+      return
+    }
+    openAgentDm(agent)
+  }
+
+  const openAgentBrowser = (agent: ProactiveAgentPresence): void => {
+    openEnvironmentTarget({
+      ...(agent.browserSessionId !== undefined
+        ? { sessionId: agent.browserSessionId }
+        : agent.activeSessionId !== undefined
+          ? { sessionId: agent.activeSessionId }
+          : {}),
+      surface: 'browser',
+    })
+  }
+
+  const EMPTY_PROACTIVE_SNAPSHOT: ProactiveSnapshot = {
+    now: 0,
+    phase: 'idle',
+    paused: false,
+    presence: {
+      state: 'unknown',
+      idleSeconds: 0,
+      windowVisible: true,
+      windowFocused: true,
+      typing: false,
+      withinActiveHours: true,
+      environmentBusy: false,
+      busyReasons: [],
+      canInterrupt: true,
+      gateReason: 'ready',
+      idleOnly: false,
+    },
+    silentTickCount: 0,
+    foldedTicks: [],
+    digests: [],
+    thoughts: [],
+    dreamStatus: { dreaming: false, totalCycles: 0, unconsumedNotes: 0 },
+    dreamNotes: [],
+    asyncTasks: [],
+    environments: [],
+    circuitBreakers: [],
+    agents: [],
+    devices: [],
+    deliverables: [],
+  }
+
+  function EmbeddedAgentPresence(params: AgentPresenceBridgeParams) {
+    const current = useSyncExternalStore(
+      listener => proactiveView.subscribe(listener),
+      () => proactiveView.getSnapshot(),
+      () => proactiveView.getSnapshot(),
+    )
+    const snap = current.status === 'ready' ? current.snapshot : EMPTY_PROACTIVE_SNAPSHOT
+    return createElement(AgentPresencePanel, {
+      t,
+      snapshot: snap,
+      agentId: params.agentId,
+      agentName: params.agentName,
+      ...(params.dmChannelId === undefined ? {} : { dmChannelId: params.dmChannelId }),
+      run: runProactiveAction,
+      embedded: true,
+      onOpenDm: openAgentDm,
+      onStartCollab: startAgentCollab,
+      onOpenBrowser: openAgentBrowser,
+      onOpenDeliverable: openDeliverableTarget,
+    })
+  }
+
+  ctx.effect(() => {
+    const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
+    const renderer: AgentPresenceBridgeRenderer = params => createElement(EmbeddedAgentPresence, params)
+    bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL] = renderer
+    return () => {
+      if (bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL] === renderer) {
+        Reflect.deleteProperty(bridgeHost, AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL)
+      }
+    }
+  }, 'client-ui-home-inbox: agent presence bridge')
+
+  ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
+    name: 'sidebar.right.chrome.leading',
+    id: 'home.proactive-activity',
+    order: 20,
     locale: NS,
     inject: () => ({
       hooks: { proactive: proactiveView },
       run: runProactiveAction,
-      onTakeControl: (target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => {
-        const envOpener = optionalService(ctx, 'environmentViewTab') as {
-          readonly open?: (options?: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' }) => Promise<void>
-        } | undefined
-        if (envOpener?.open !== undefined) {
-          void envOpener.open({
-            sessionId: target.sessionId,
-            ...(target.surface === undefined ? {} : { surface: target.surface }),
-          })
-          return
-        }
-        openSessionDirect(target.sessionId)
-      },
+      onTakeControl: openEnvironmentTarget,
+      onOpenTarget: openActivityTarget,
     }),
   }, AmbientStatusDot))
+
+  ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
+    name: 'sidebar.right.chrome.leading',
+    id: 'home.agent-presence',
+    order: 25,
+    locale: NS,
+    inject: () => ({
+      hooks: { proactive: proactiveView },
+      run: runProactiveAction,
+      onOpenDm: openAgentDm,
+      onStartCollab: startAgentCollab,
+      onOpenBrowser: openAgentBrowser,
+      onOpenDeliverable: openDeliverableTarget,
+    }),
+  }, AgentPresenceTrigger))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
     id: 'home.guided-tour',

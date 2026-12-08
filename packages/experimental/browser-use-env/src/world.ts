@@ -88,6 +88,19 @@ export function leasedWorldOpener(ctx: Context, label = 'browser', options: Leas
       await close()
       throw new BrowserEnvironmentError('The remote-helper subprocess runtime did not mount.', 'BROWSER_ENV_UNSUPPORTED')
     }
-    return { subprocess, workspace, close }
+    let display: string | undefined
+    let attachExisting = false
+    const gui = typeof ctx.environments.guiStatus === 'function' ? ctx.environments.guiStatus(environmentId) : undefined
+    if (gui !== undefined && (gui.running || gui.services.includes('browser'))) {
+      display = ':99'
+      attachExisting = true
+    }
+    return {
+      subprocess,
+      workspace,
+      ...(display === undefined ? {} : { display }),
+      ...(attachExisting ? { attachExisting: true } : {}),
+      close,
+    }
   }
 }

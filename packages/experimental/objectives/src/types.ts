@@ -433,6 +433,24 @@ export interface ObjectivesService {
    */
   updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective>
   /**
+   * Link a project to an objective atomically and emit an objective change notification.
+   * @param id - objective id.
+   * @param projectId - project id to add to the objective's linked projects.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @returns the stored objective.
+   * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesClosed.
+   */
+  linkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>
+  /**
+   * Unlink a project from an objective atomically and emit an objective change notification.
+   * @param id - objective id.
+   * @param projectId - project id to remove from the objective's linked projects.
+   * @param authorize - optional authorization against the current objective inside the transaction.
+   * @returns the stored objective.
+   * @throws ObjectiveNotFound, ObjectivesClosed.
+   */
+  unlinkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>
+  /**
    * Delete an objective that has no child objective and no key result.
    * @param id - objective id.
    * @param authorize - optional authorization against the current objective inside the transaction.

@@ -233,7 +233,8 @@ describe('Org', () => {
       people: model.people.filter(p => p.id === 'yuki' || p.id === 'ming').map(({ model: _m, ...p }) => p),
     }
     page(noFree, commands)
-    expect(screen.getByText('Everyone has a role')).toBeTruthy()
+    expect(screen.queryByText('Everyone has a role')).toBeNull()
+    expect(screen.queryByLabelText('Unassigned')).toBeNull()
     assignVacant()
     expect(await screen.findByText('Nothing to assign')).toBeTruthy()
     // Open New -> Agent with no model on any person

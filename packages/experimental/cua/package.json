@@ -48,6 +48,10 @@
       "types": "./lib/types/skill-compiler.d.ts",
       "default": "./lib/skill-compiler.js"
     },
+    "./mcp-server": {
+      "types": "./lib/types/mcp-server.d.ts",
+      "default": "./lib/mcp-server.js"
+    },
     "./drivers/windows-driver": {
       "types": "./lib/types/drivers/windows-driver.d.ts",
       "default": "./lib/drivers/windows-driver.js"
@@ -66,6 +70,7 @@
     "lib/tree-diff.js",
     "lib/router.js",
     "lib/skill-compiler.js",
+    "lib/mcp-server.js",
     "lib/drivers/windows-driver.js",
     "lib/drivers/linux-driver.js",
     "lib/types/**/*.d.ts"

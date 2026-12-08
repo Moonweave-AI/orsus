@@ -1,34 +1,41 @@
 /**
- * Morphing Animated SVG Ambient Status Dot rendered into the `shell.ambient` chrome slot.
- * Reflects `idle`, `dreaming`, `heartbeating`, `acting`, `needs-attention`, and `paused`, and toggles
- * {@link ProactiveActivityPanel} on click.
+ * Top-right chrome Activity trigger (`[🕒]` with morphing vector status indicator) mounted into
+ * `sidebar.right.chrome.leading`. Opens the portalled {@link ProactiveActivityPanel} ("活动") popover.
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/AmbientStatusDot
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeKey } from '../home/locales.ts'
 import type { HomeTranslate } from '../home/model.ts'
 import type { HomeOutcome } from '../home/outcome.ts'
 import type { ProactiveView } from './outcome.ts'
-import { ProactiveActivityPanel } from './ProactiveActivityPanel.tsx'
+import { ProactiveActivityPanel, type ActivityJumpTarget } from './ProactiveActivityPanel.tsx'
 import type { AmbientPhase, ProactiveSnapshot } from './types.ts'
 import css from './AmbientStatusDot.module.css'
 
 /** Visual state rendered by the morphing SVG dot. */
 export type AmbientVisualPhase = AmbientPhase | 'paused'
 
-/** Services injected into the `shell.ambient` slot entry. */
+/** Services injected into the `sidebar.right.chrome.leading` activity slot entry. */
 export interface AmbientStatusDotInjected {
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   readonly onTakeControl?: ((target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => void) | undefined
+  readonly onOpenTarget?: ((target: ActivityJumpTarget) => void) | undefined
 }
 
 /** Props of {@link AmbientStatusDot}. */
 export interface AmbientStatusDotProps extends AmbientStatusDotInjected {
   readonly t: HomeTranslate
   readonly useProactive: SnapshotSelectorHook<ProactiveView>
+}
+
+interface PopoverAnchor {
+  readonly top: number
+  readonly right: number
+  readonly maxHeight: number
 }
 
 const PHASE_KEY: Readonly<Record<AmbientVisualPhase, HomeKey>> = {
@@ -68,25 +75,41 @@ const FALLBACK_SNAPSHOT: ProactiveSnapshot = {
   circuitBreakers: [],
 }
 
+function measurePopoverAnchor(trigger: HTMLElement | null): PopoverAnchor {
+  const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
+  const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
+  if (trigger === null) {
+    return { top: 48, right: 12, maxHeight: Math.max(240, viewportHeight - 64) }
+  }
+  const rect = trigger.getBoundingClientRect()
+  const top = Math.min(Math.max(12, Math.round(rect.bottom + 8)), Math.max(12, viewportHeight - 180))
+  const right = Math.max(12, Math.round(viewportWidth - rect.right))
+  return {
+    top,
+    right,
+    maxHeight: Math.max(220, viewportHeight - top - 16),
+  }
+}
+
 /**
- * Pure morphing geometric SVG indicator reflecting the current proactive phase.
+ * Pure morphing geometric SVG indicator reflecting the current proactive phase as a sleek `[🕒]` activity glyph.
  * @param props - visual phase to depict.
- * @returns crisp 20x20 inline SVG element with geometric ring and core morphing.
+ * @returns crisp 16x16 inline SVG element with geometric ring, clock hands, and subtle status indicator.
  */
 export function AmbientStatusSvg({ phase }: { readonly phase: AmbientVisualPhase }): ReactNode {
   const ringDash = phase === 'dreaming'
-    ? '3 3'
+    ? '3 2.5'
     : phase === 'acting'
-      ? '14 8 6 8'
+      ? '18 7'
       : phase === 'paused'
-        ? '2 3'
+        ? '2 2.5'
         : undefined
   return (
     <svg
       className={css.glyph}
       viewBox="0 0 20 20"
-      width="20"
-      height="20"
+      width="16"
+      height="16"
       fill="none"
       aria-hidden="true"
       data-ambient-svg={phase}
@@ -95,66 +118,71 @@ export function AmbientStatusSvg({ phase }: { readonly phase: AmbientVisualPhase
         className={css.ring}
         cx="10"
         cy="10"
-        r="7.5"
+        r="7.2"
         stroke="currentColor"
-        strokeWidth={phase === 'needs-attention' ? 1.8 : 1.4}
+        strokeWidth="1.45"
         strokeLinecap="round"
         strokeDasharray={ringDash}
-        opacity={phase === 'idle' ? 0.55 : 0.9}
+        opacity={phase === 'idle' ? 0.78 : 0.95}
       />
-      {phase === 'paused' && (
-        <g className={css.core} fill="currentColor">
-          <rect x="7.4" y="6.8" width="1.8" height="6.4" rx="0.9" />
-          <rect x="10.8" y="6.8" width="1.8" height="6.4" rx="0.9" />
-        </g>
-      )}
-      {phase === 'idle' && (
-        <circle className={css.core} cx="10" cy="10" r="3.4" fill="currentColor" />
-      )}
-      {phase === 'dreaming' && (
-        <path
-          className={css.core}
-          d="M11.6 6.7A3.6 3.6 0 1 0 13.3 12.2A2.9 2.9 0 1 1 11.6 6.7Z"
-          fill="currentColor"
-        />
-      )}
-      {phase === 'heartbeating' && (
-        <circle className={css.core} cx="10" cy="10" r="3.8" fill="currentColor" />
-      )}
-      {phase === 'acting' && (
-        <rect className={css.core} x="6.7" y="6.7" width="6.6" height="6.6" rx="1.8" fill="currentColor" />
-      )}
-      {phase === 'needs-attention' && (
-        <path
-          className={css.core}
-          d="M10 5.6L14.2 10L10 14.4L5.8 10Z"
-          fill="currentColor"
-        />
+      {phase === 'paused'
+        ? (
+          <g className={css.core} fill="currentColor">
+            <rect x="7.6" y="6.8" width="1.7" height="6.4" rx="0.85" />
+            <rect x="10.7" y="6.8" width="1.7" height="6.4" rx="0.85" />
+          </g>
+        )
+        : (
+          <path
+            className={css.core}
+            d="M10 6.2V10.1L12.7 11.7"
+            stroke="currentColor"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      {phase !== 'idle' && phase !== 'paused' && (
+        <circle className={css.statusDot} cx="15.4" cy="4.6" r="2.3" fill="currentColor" />
       )}
     </svg>
   )
 }
 
 /**
- * Render the global Ambient Status Dot and its expandable Proactive Activity Feed panel.
- * @param props - translator, live proactive store hook, action runner, and optional Take Control callback.
- * @returns ambient status trigger and popover dialog.
+ * Render the top-right chrome Activity trigger (`[🕒]`) and its portalled `活动` popover.
+ * @param props - translator, live proactive store hook, action runner, and navigation callbacks.
+ * @returns chrome icon trigger and portalled Activity dialog.
  */
-export function AmbientStatusDot({ t, useProactive, run, onTakeControl }: AmbientStatusDotProps): ReactNode {
+export function AmbientStatusDot({ t, useProactive, run, onTakeControl, onOpenTarget }: AmbientStatusDotProps): ReactNode {
   const view = useProactive(current => current)
   const [open, setOpen] = useState(false)
-  const anchorRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const popoverHostRef = useRef<HTMLDivElement | null>(null)
+  const [anchor, setAnchor] = useState<PopoverAnchor>(() => measurePopoverAnchor(null))
+
+  useLayoutEffect(() => {
+    if (!open) return undefined
+    const update = (): void => { setAnchor(measurePopoverAnchor(triggerRef.current)) }
+    update()
+    window.addEventListener('resize', update)
+    return () => { window.removeEventListener('resize', update) }
+  }, [open])
 
   useEffect(() => {
     if (!open) return undefined
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     const onPointerDown = (event: PointerEvent): void => {
-      const root = anchorRef.current
-      if (root !== null && event.target instanceof Node && !root.contains(event.target)) {
-        setOpen(false)
-      }
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (triggerRef.current?.contains(target) === true) return
+      if (popoverHostRef.current?.contains(target) === true) return
+      setOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('pointerdown', onPointerDown)
@@ -164,41 +192,52 @@ export function AmbientStatusDot({ t, useProactive, run, onTakeControl }: Ambien
     }
   }, [open])
 
-  if (view.status !== 'ready' && !open) return null
   const snapshot = view.status === 'ready' ? view.snapshot : FALLBACK_SNAPSHOT
   const visualPhase: AmbientVisualPhase = snapshot.paused ? 'paused' : snapshot.phase
   const phaseText = t(PHASE_KEY[visualPhase])
-  const attentionCount = snapshot.digests.length
-    + snapshot.circuitBreakers.filter(item => item.state === 'open').length
-  const showCompactLabel = visualPhase !== 'idle' || open
+  const attentionCount = snapshot.digests.length + snapshot.thoughts.length
 
-  return (
-    <div ref={anchorRef} className={css.anchor}>
-      {open && (
+  const popover = open && typeof document !== 'undefined'
+    ? createPortal(
+      <div ref={popoverHostRef}>
         <ProactiveActivityPanel
           t={t}
           snapshot={snapshot}
           run={run}
+          style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
           onClose={() => { setOpen(false) }}
           onTakeControl={onTakeControl === undefined ? undefined : (target) => {
             setOpen(false)
             onTakeControl(target)
           }}
+          onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
+            setOpen(false)
+            onOpenTarget(target)
+          }}
         />
-      )}
+      </div>,
+      document.body,
+    )
+    : null
+
+  return (
+    <div className={css.anchor}>
       <button
+        ref={triggerRef}
         type="button"
         className={css.trigger}
         data-phase={visualPhase}
+        data-active={open ? 'true' : undefined}
+        data-proactive-activity-trigger=""
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t('proactive.buttonAria', { phase: phaseText })}
         onClick={() => { setOpen(prev => !prev) }}
       >
         <AmbientStatusSvg phase={visualPhase} />
-        {showCompactLabel && <span className={css.label}>{phaseText}</span>}
-        {attentionCount > 0 && <span className={css.badge}>{attentionCount}</span>}
+        {attentionCount > 0 && <span className={css.dotBadge} aria-hidden="true" />}
       </button>
+      {popover}
     </div>
   )
 }

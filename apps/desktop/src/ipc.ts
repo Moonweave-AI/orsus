@@ -41,7 +41,15 @@ export const DESKTOP_IPC = {
   windowFullscreen: 'orsus-desktop:window-fullscreen',
   windowsAppearance: 'orsus-desktop:windows-appearance',
   windowsMenu: 'orsus-desktop:windows-menu',
+  systemIdleTime: 'orsus-desktop:system-idle-time',
+  foregroundWindowState: 'orsus-desktop:foreground-window-state',
 } as const
+
+/** Foreground application fullscreen presence reported to the Interrupt Gate. */
+export interface ForegroundWindowState {
+  readonly fullscreen: boolean
+  readonly appName?: string
+}
 
 /** Desktop release update state rendered by desktop-owned UI. */
 export type DesktopUpdatePreparationFailureKind = 'stop-failed' | 'tasks-changed' | 'tasks-unavailable'
@@ -113,6 +121,16 @@ export interface DshDesktopProductApi {
    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.
    */
   deviceInfo(): Promise<string>
+  /**
+   * OS user idle duration in non-negative whole seconds.
+   * @returns Idle time in seconds since the last user input event.
+   */
+  getSystemIdleTime(): Promise<number>
+  /**
+   * Detect whether the active foreground window (Orsus or another app) is currently fullscreen.
+   * @returns Fullscreen flag and optional foreground application name.
+   */
+  getForegroundWindowState(): Promise<ForegroundWindowState>
   readonly updates: {
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>

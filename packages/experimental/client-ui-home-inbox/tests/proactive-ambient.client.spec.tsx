@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 /**
- * Client tests for Global Ambient Status Dot (`AmbientStatusDot`), Proactive Activity Feed
- * (`ProactiveActivityPanel`), Browser/Electron presence telemetry (`startPresenceReporter`),
- * `shell.ambient` slot registration, and Home integrated proactive insights.
+ * Client tests for Capability 4 Img 43 & Img 44 UI and OS Presence Sensing:
+ * - Top-right `sidebar.right.chrome.leading` `[🕒]` Activity trigger (`AmbientStatusDot`) & portalled `活动` popover
+ * - Filter switching (`All` / `In progress` / `Completed` / `Needs review`), chronological weekday grouping,
+ *   absence of raw developer debug telemetry, and direct click-to-jump navigation
+ * - Top-right `sidebar.right.chrome.leading` `[⊶]` Agent Presence drawer (`AgentPresenceTrigger` / `AgentPresencePanel`)
+ *   with `lab.PersonAvatar`, browser launcher, `Devices` access matrix toggle, `Outputs` deliverables, and Comms DM bridge
+ * - Real OS presence telemetry (`window.orsusDesktop.getSystemIdleTime` & `getForegroundWindowState`)
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { SlotTestRuntime, bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
@@ -17,6 +21,10 @@ import { pagesInject as inject, registerPages as apply } from '../src/client/pag
 import { Home } from '../src/home/Home.tsx'
 import { en } from '../src/home/locales.ts'
 import { AmbientStatusDot, AmbientStatusSvg, type AmbientVisualPhase } from '../src/proactive/AmbientStatusDot.tsx'
+import {
+  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel,
+  type AgentPresenceBridgeRenderer,
+} from '../src/proactive/AgentPresencePanel.tsx'
 import type { ProactiveView } from '../src/proactive/outcome.ts'
 import { startPresenceReporter } from '../src/proactive/presence-reporter.ts'
 import type { ProactiveSnapshot } from '../src/proactive/types.ts'
@@ -31,7 +39,8 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-const NOW = 1_730_000_000_000
+const NOW = Date.parse('2026-12-08T10:00:00.000Z')
+const DAY_MS = 86_400_000
 
 function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnapshot {
   return {
@@ -44,6 +53,7 @@ function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnaps
       windowVisible: true,
       windowFocused: true,
       typing: false,
+      fullscreen: false,
       withinActiveHours: true,
       environmentBusy: false,
       busyReasons: [],
@@ -82,15 +92,15 @@ function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnaps
         createdAt: NOW - 45_000,
       },
     ],
-    dreamStatus: { dreaming: false, totalCycles: 2, unconsumedNotes: 1, lastRunAt: NOW - 90_000 },
+    dreamStatus: { dreaming: false, totalCycles: 2, unconsumedNotes: 1, lastRunAt: NOW - DAY_MS },
     dreamNotes: [
       {
         id: 'dn-1',
         revision: 2,
-        topic: 'cold-start',
+        topic: 'Workspace Briefing',
         summary: 'Indexed workspace metadata cleanly.',
         findings: ['package.json verified'],
-        createdAt: NOW - 90_000,
+        createdAt: NOW - DAY_MS,
         consumed: false,
       },
     ],
@@ -106,12 +116,23 @@ function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnaps
         id: 'task-1',
         residentId: 'scout',
         subSessionId: 'sub-ses-1',
-        title: 'Background doc sync',
+        title: 'GPT Conversation Design',
         state: 'running',
         revision: 3,
         checkpointSummary: 'Synced 6 of 10 pages',
-        artifacts: [{ id: 'a-1', label: 'sync-report.md', kind: 'file', target: '/tmp/sync-report.md' }],
+        artifacts: [{ id: 'a-1', label: 'design-spec.md', kind: 'file', target: '/tmp/design-spec.md' }],
         updatedAt: NOW - 10_000,
+      },
+      {
+        id: 'task-2',
+        residentId: 'scout',
+        subSessionId: 'sub-ses-2',
+        title: 'Release Checklist Export',
+        state: 'completed',
+        revision: 4,
+        checkpointSummary: 'Exported release report',
+        artifacts: [{ id: 'a-2', label: 'release-report.pdf', kind: 'file', target: '/tmp/release-report.pdf' }],
+        updatedAt: NOW - 3 * DAY_MS,
       },
     ],
     environments: [
@@ -120,11 +141,37 @@ function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnaps
     circuitBreakers: [
       { key: 'scout:check', state: 'open', consecutiveFailures: 3, burstCount: 0, backoffMs: 4000, nextAllowedAt: NOW + 4000, reason: 'timeout' },
     ],
+    agents: [
+      {
+        id: 'scout',
+        name: 'Nova',
+        role: 'Research Assistant',
+        running: false,
+        lastActiveAt: NOW - 10 * 60_000,
+        activeSessionId: 'sub-ses-1',
+        dmChannelId: 'dm-scout',
+        browserSessionId: 'env-ses-1',
+        channels: [{ id: 'telegram', label: 'Telegram', connected: true }],
+      },
+    ],
+    devices: [
+      { id: 'local-host', name: 'MacBook-Pro', kind: 'host', online: true, defaultAllowed: true, allowedByAgent: { scout: true } },
+      { id: 'virtual-desktop', name: 'Virtual Desktop', kind: 'container', online: true, defaultAllowed: true, allowedByAgent: { scout: true } },
+      { id: 'ssh:prod', name: 'prod-box', kind: 'ssh', detail: '10.0.0.12', online: true, defaultAllowed: false, allowedByAgent: { scout: false } },
+      { id: 'ssh:gpu', name: 'gpu-node', kind: 'ssh', detail: '10.0.0.99', online: false, defaultAllowed: false, allowedByAgent: { scout: false } },
+    ],
+    deliverables: [
+      { id: 'del-1', agentId: 'scout', title: 'design-spec.md', kind: 'md', target: '/tmp/design-spec.md', updatedAt: NOW - 10_000 },
+      { id: 'del-2', agentId: 'scout', title: 'release-report.pdf', kind: 'pdf', target: '/tmp/release-report.pdf', updatedAt: NOW - 20_000 },
+      { id: 'del-3', agentId: 'scout', title: 'preview.html', kind: 'html', target: '/tmp/preview.html', updatedAt: NOW - 30_000 },
+      { id: 'del-4', agentId: 'scout', title: 'archive.zip', kind: 'zip', target: '/tmp/archive.zip', updatedAt: NOW - 40_000 },
+      { id: 'del-5', agentId: 'scout', title: 'Architecture Doc', kind: 'page', target: 'orsus://doc/arch-1', updatedAt: NOW - 50_000 },
+    ],
     ...patch,
   }
 }
 
-describe('morphing SVG ambient status dot and proactive activity panel', () => {
+describe('Img 43: top-right Activity trigger and chronological Activity popover', () => {
   it.each<AmbientVisualPhase>(['idle', 'dreaming', 'heartbeating', 'acting', 'needs-attention', 'paused'])(
     'renders crisp geometric morphing SVG for phase %s',
     (phase) => {
@@ -135,69 +182,195 @@ describe('morphing SVG ambient status dot and proactive activity panel', () => {
     },
   )
 
-  it('opens the proactive activity panel on click, wires every control, and closes on Escape', async () => {
+  it('opens the Activity popover, groups by Today/Yesterday/weekday, filters cleanly, omits debug telemetry, and jumps on click', async () => {
     const store = createSnapshotStore<ProactiveView>({
       status: 'ready',
       snapshot: { id: 'me', rev: 1, ...snapshotFixture() } as never,
     })
     const run = vi.fn(async () => ({ ok: true as const, value: {} }))
-    const onTakeControl = vi.fn()
-    const view = render(
+    const onOpenTarget = vi.fn()
+    render(
       <AmbientStatusDot
         t={translate}
         useProactive={bindSnapshotSelector(store)}
         run={run}
-        onTakeControl={onTakeControl}
+        onOpenTarget={onOpenTarget}
       />,
     )
 
-    const trigger = view.getByRole('button', { name: /Needs attention/ })
+    const trigger = screen.getByRole('button', { name: /Needs attention/ })
     expect(trigger.getAttribute('data-phase')).toBe('needs-attention')
     fireEvent.click(trigger)
 
-    const dialog = view.getByRole('dialog', { name: en['proactive.panelTitle'] })
+    const dialog = screen.getByRole('dialog', { name: en['proactive.activity.title'] })
     expect(dialog).toBeTruthy()
-    expect(view.getByText('4 silent ticks (HEARTBEAT_OK)')).toBeTruthy()
-    expect(view.getByText('Held CI Summary')).toBeTruthy()
-    expect(view.getByText('Workspace check-in')).toBeTruthy()
-    expect(view.getByText('Background doc sync')).toBeTruthy()
-    expect(view.getByText('sync-report.md')).toBeTruthy()
+    expect(screen.getByText(en['proactive.activity.day.today'])).toBeTruthy()
+    expect(screen.getByText(en['proactive.activity.day.yesterday'])).toBeTruthy()
+    expect(screen.getByText('GPT Conversation Design')).toBeTruthy()
+    expect(screen.getByText('Held CI Summary')).toBeTruthy()
 
-    const pauseButtons = view.getAllByRole('button', { name: en['proactive.pause'] })
-    await act(async () => { fireEvent.click(pauseButtons[0] as HTMLElement) })
-    expect(run).toHaveBeenCalledWith('setProactivePaused', { paused: true })
+    // Zero raw developer debug telemetry floats or manual debug buttons.
+    expect(screen.queryByText(/HEARTBEAT_OK/)).toBeNull()
+    expect(screen.queryByText(/Circuit breakers/)).toBeNull()
+    expect(screen.queryByText(/Run Dreamer/)).toBeNull()
+    expect(screen.queryByText(/Synthesize check-in/)).toBeNull()
+    expect(screen.queryByText(/Checkpoint r3/)).toBeNull()
+    expect(screen.queryByText('72%')).toBeNull()
 
-    await act(async () => { fireEvent.click(view.getByRole('button', { name: en['proactive.action.dream'] })) })
-    expect(run).toHaveBeenCalledWith('runDreamCycle', {})
+    // Switch filter to Completed.
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.filterAria'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['proactive.activity.filter.completed'] }))
+    expect(screen.getByText('Release Checklist Export')).toBeTruthy()
+    expect(screen.queryByText('Held CI Summary')).toBeNull()
 
-    await act(async () => { fireEvent.click(view.getByRole('button', { name: en['proactive.action.synthesize'] })) })
-    expect(run).toHaveBeenCalledWith('synthesizeIcebreaker', { force: true })
-
-    await act(async () => { fireEvent.click(view.getByRole('button', { name: en['proactive.action.resetBreaker'] })) })
-    expect(run).toHaveBeenCalledWith('resetCircuitBreaker', { key: 'scout:check' })
-
-    const promoteButtons = view.getAllByRole('button', { name: en['proactive.action.promote'] })
-    await act(async () => { fireEvent.click(promoteButtons[0] as HTMLElement) })
+    // Switch filter to Needs review and confirm both newest thought and digest.
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.filterAria'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['proactive.activity.filter.pending'] }))
+    const confirmButtons = screen.getAllByRole('button', { name: en['proactive.activity.confirm'] })
+    await act(async () => { fireEvent.click(confirmButtons[0] as HTMLElement) })
+    expect(run).toHaveBeenCalledWith('promoteThought', { id: 'th-1' })
+    await act(async () => { fireEvent.click(confirmButtons[1] as HTMLElement) })
     expect(run).toHaveBeenCalledWith('promoteDigest', { id: 'dg-1' })
 
-    const takeControlButtons = view.getAllByRole('button', { name: en['proactive.action.takeControl'] })
-    fireEvent.click(takeControlButtons[0] as HTMLElement)
-    expect(onTakeControl).toHaveBeenCalledWith({ sessionId: 'env-ses-1', surface: 'browser' })
-    expect(view.queryByRole('dialog')).toBeNull()
+    // Switch back to All and click an active task card to jump directly.
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.filterAria'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['proactive.activity.filter.all'] }))
+    fireEvent.click(screen.getByText('GPT Conversation Design'))
+    expect(onOpenTarget).toHaveBeenCalledWith({ kind: 'session', sessionId: 'sub-ses-1' })
+    expect(screen.queryByRole('dialog')).toBeNull()
 
+    // Escape closes the popover cleanly.
     fireEvent.click(trigger)
-    expect(view.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(view.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
-describe('browser and desktop presence telemetry reporter', () => {
-  it('tracks live typing, idle transitions, and Electron powerMonitor bridge with clean disposal', async () => {
+describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, and deliverables)', () => {
+  it('renders avatar, status, reachability pills, browser launcher, device access toggle, and outputs', async () => {
+    const run = vi.fn(async () => ({ ok: true as const, value: {} }))
+    const onOpenDm = vi.fn()
+    const onStartCollab = vi.fn()
+    const onOpenBrowser = vi.fn()
+    const onOpenDeliverable = vi.fn()
+    render(
+      <AgentPresencePanel
+        t={translate}
+        snapshot={snapshotFixture()}
+        run={run}
+        onOpenDm={onOpenDm}
+        onStartCollab={onStartCollab}
+        onOpenBrowser={onOpenBrowser}
+        onOpenDeliverable={onOpenDeliverable}
+      />,
+    )
+
+    expect(screen.getByText('Nova')).toBeTruthy()
+    expect(screen.getByText(/Last active: 10 min ago/)).toBeTruthy()
+    expect(screen.getByText('Telegram')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.sendMessage'] }))
+    expect(onOpenDm).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout' }))
+
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.collaborate'] }))
+    expect(onStartCollab).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout' }))
+
+    fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
+    expect(onOpenBrowser).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout', browserSessionId: 'env-ses-1' }))
+
+    // Device list shows first 3 devices and expands on Show all.
+    expect(screen.getByText('MacBook-Pro')).toBeTruthy()
+    expect(screen.getByText('Virtual Desktop')).toBeTruthy()
+    expect(screen.getByText('prod-box')).toBeTruthy()
+    expect(screen.queryByText('gpu-node')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.expandDevices'] }))
+    expect(screen.getByText('gpu-node')).toBeTruthy()
+
+    // Toggling access on prod-box dispatches setAgentDeviceAccess.
+    const noAccessButtons = screen.getAllByRole('button', { name: en['proactive.agentDrawer.accessDenied'] })
+    await act(async () => { fireEvent.click(noAccessButtons[0] as HTMLElement) })
+    expect(run).toHaveBeenCalledWith('setAgentDeviceAccess', { agentId: 'scout', deviceId: 'ssh:prod', allowed: true })
+
+    // Deliverables show first 4 and expand on Show more; clicking opens deliverable.
+    expect(screen.getByText('design-spec.md')).toBeTruthy()
+    expect(screen.queryByText('Architecture Doc')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.showMore'] }))
+    expect(screen.getByText('Architecture Doc')).toBeTruthy()
+    fireEvent.click(screen.getByText('Architecture Doc'))
+    expect(onOpenDeliverable).toHaveBeenCalledWith(expect.objectContaining({ id: 'del-5', target: 'orsus://doc/arch-1' }))
+  })
+
+  it('renders the Cloud Computer 16:10 Live PiP workstation card, telemetry pills, and Quick-Launch App Dock', () => {
+    const run = vi.fn(async () => ({ ok: true as const, value: {} }))
+    const onOpenSurface = vi.fn()
+    const onOpenBrowser = vi.fn()
+
+    const { rerender } = render(
+      <AgentPresencePanel
+        t={translate}
+        snapshot={snapshotFixture()}
+        run={run}
+        onOpenBrowser={onOpenBrowser}
+        onOpenSurface={onOpenSurface}
+      />,
+    )
+
+    // Workstation header, 16:10 Live PiP preview, active execution surface, and status pill.
+    expect(screen.getByText("Nova's Cloud Computer")).toBeTruthy()
+    expect(screen.getByText(en['proactive.agentDrawer.computer.surfaceContainer'])).toBeTruthy()
+    expect(screen.getByText('GPT Conversation Design')).toBeTruthy()
+    expect(screen.getByText('3 online')).toBeTruthy()
+    expect(screen.getByText('1 active')).toBeTruthy()
+
+    const preview = screen.getByRole('button', { name: "Nova's browser" })
+    expect(preview.hasAttribute('data-agent-browser-launcher')).toBe(true)
+    expect(preview.getAttribute('data-surface-kind')).toBe('container')
+    expect(preview.getAttribute('data-status')).toBe('running')
+
+    // Clicking each Quick-Launch App Dock surface dispatches onOpenSurface with the exact surface id.
+    const dockSurfaces = [
+      ['browser', en['proactive.agentDrawer.computer.dock.browser']],
+      ['desktop', en['proactive.agentDrawer.computer.dock.desktop']],
+      ['terminal', en['proactive.agentDrawer.computer.dock.terminal']],
+      ['files', en['proactive.agentDrawer.computer.dock.files']],
+      ['snapshot', en['proactive.agentDrawer.computer.dock.snapshot']],
+    ] as const
+    for (const [surface, label] of dockSurfaces) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      expect(onOpenSurface).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'scout' }), surface)
+    }
+    expect(onOpenSurface).toHaveBeenCalledTimes(5)
+
+    // Graceful fallback to onOpenBrowser when onOpenSurface is omitted, plus SSH surface & standby state.
+    rerender(
+      <AgentPresencePanel
+        t={translate}
+        snapshot={snapshotFixture({
+          asyncTasks: [],
+          environments: [],
+          devices: [
+            { id: 'ssh:prod', name: 'prod-box', kind: 'ssh', detail: '10.0.0.12', online: true, defaultAllowed: true, allowedByAgent: { scout: true } },
+          ],
+        })}
+        run={run}
+        onOpenBrowser={onOpenBrowser}
+      />,
+    )
+    expect(screen.getByText(en['proactive.agentDrawer.computer.surfaceSsh'])).toBeTruthy()
+    expect(screen.getByText(en['proactive.agentDrawer.computer.statusStandby'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.computer.dock.terminal'] }))
+    expect(onOpenBrowser).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout' }))
+  })
+})
+
+describe('browser and desktop OS presence telemetry reporter', () => {
+  it('consumes getSystemIdleTime and getForegroundWindowState fullscreen sensing with clean disposal', async () => {
     vi.useFakeTimers()
     let nowMs = 10_000
     const reported: unknown[] = []
     let osIdle = 0
+    let fullscreen = false
     const handle = startPresenceReporter({
       isEnabled: () => true,
       report: (sample) => { reported.push(sample) },
@@ -208,13 +381,29 @@ describe('browser and desktop presence telemetry reporter', () => {
       minEmitGapMs: 1_000,
       desktopBridge: {
         getSystemIdleTime: () => osIdle,
-        getActiveApp: () => 'Orsus Desktop',
+        getForegroundWindowState: () => ({ fullscreen, appName: fullscreen ? 'Keynote' : 'Orsus Desktop' }),
       },
     })
 
     await handle.flush()
-    expect(reported.at(-1)).toMatchObject({ state: 'active', source: 'electron-power-monitor', activeApp: 'Orsus Desktop', typing: false })
+    expect(reported.at(-1)).toMatchObject({
+      state: 'active',
+      fullscreen: false,
+      source: 'electron-power-monitor',
+      activeApp: 'Orsus Desktop',
+      typing: false,
+    })
 
+    fullscreen = true
+    nowMs += 2_000
+    await handle.flush()
+    expect(reported.at(-1)).toMatchObject({
+      state: 'focus',
+      fullscreen: true,
+      activeApp: 'Keynote',
+    })
+
+    fullscreen = false
     const input = document.createElement('input')
     document.body.appendChild(input)
     fireEvent.keyDown(input, { key: 'a' })
@@ -243,8 +432,8 @@ describe('browser and desktop presence telemetry reporter', () => {
   })
 })
 
-describe('shell.ambient slot mount and Home proactive integration', () => {
-  it('mounts AmbientStatusDot into shell.ambient and routes Take Control to environmentViewTab', async () => {
+describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive integration', () => {
+  it('mounts Activity and Agent Presence triggers in sidebar.right.chrome.leading, wires environmentViewTab, and registers DM bridge', async () => {
     const runtime = await SlotTestRuntime.create()
     runtimes.push(runtime)
     const store = workspaceStoreStub()
@@ -272,15 +461,17 @@ describe('shell.ambient slot mount and Home proactive integration', () => {
       'main': { kind: 'keyed', scope: 'root' },
       'sidebar.panellist': { kind: 'list', scope: 'root' },
       'sidebar.onboarding': { kind: 'single', scope: 'root' },
+      'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' },
       'shell.overlay': { kind: 'list', scope: 'root' },
       'shell.ambient': { kind: 'list', scope: 'root' },
       'shell.peek': { kind: 'keyed', scope: 'root' },
     })
 
     const handle = await runtime.mount({ inject: [...inject], apply })
-    expect(runtime.slots.entries('shell.ambient')).toHaveLength(1)
+    expect(runtime.slots.entries('shell.ambient')).toHaveLength(0)
+    expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(2)
 
-    const slot = runtime.renderSlot('shell.ambient', {})
+    runtime.renderSlot('sidebar.right.chrome.leading', {})
     act(() => {
       store.publish('proactive', {
         status: 'ready',
@@ -290,14 +481,25 @@ describe('shell.ambient slot mount and Home proactive integration', () => {
       })
     })
 
-    const trigger = await slot.view.findByRole('button', { name: /Needs attention/ })
-    fireEvent.click(trigger)
-    const takeButtons = slot.view.getAllByRole('button', { name: en['proactive.action.takeControl'] })
-    fireEvent.click(takeButtons[0] as HTMLElement)
+    // Click top-right Activity trigger and jump to active browser environment.
+    const activityTrigger = await screen.findByRole('button', { name: /Needs attention/ })
+    fireEvent.click(activityTrigger)
+    fireEvent.click(screen.getByText('Active environment · Browser'))
     expect(openEnv).toHaveBeenCalledWith({ sessionId: 'env-ses-1', surface: 'browser' })
 
+    // Click top-right Agent Presence [⊶] trigger and launch Nova's browser.
+    const presenceTrigger = screen.getByRole('button', { name: en['proactive.agentDrawer.buttonAria'] })
+    fireEvent.click(presenceTrigger)
+    fireEvent.click(screen.getByRole('button', { name: "Nova's browser" }))
+    expect(openEnv).toHaveBeenCalledTimes(2)
+
+    // Comms 1:1 Agent DM bridge is registered and cleans up on dispose.
+    const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
+    expect(typeof bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL]).toBe('function')
+
     await handle.dispose()
-    expect(runtime.slots.entries('shell.ambient')).toHaveLength(0)
+    expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(0)
+    expect(bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL]).toBeUndefined()
   })
 
   it('renders proactive digests and thoughts cleanly inside Home and promotes on click', async () => {

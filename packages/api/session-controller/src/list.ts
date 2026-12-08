@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/orsus-session-projection-cache'
 import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@moonweaveai/orsus-session-query'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { z } from 'zod'
+import { isOpaqueIdentifier } from './readable-names.ts'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
@@ -170,6 +171,7 @@ export class ApiSessionList {
   private summarizeColdCached({ header, formatStatus }: SessionRecord): SessionSummary | undefined {
     const projections = this.projectionsFor(header, undefined)
     const metadata = projections?.values.sessionListMetadata
+    const titleInputCount = cachedTitleInputCount(projections?.values)
     if (metadata !== undefined) {
       return {
         sessionId: header.id,
@@ -177,21 +179,49 @@ export class ApiSessionList {
         agentAvailable: false,
         ...(formatStatus === undefined ? {} : { formatStatus }),
         running: false,
-        blank: metadata.blank,
+        blank: titleInputCount === 0 ? true : metadata.blank,
         ...listFields(header),
         ...(projections === undefined ? {} : { projections }),
       }
     }
-    if (formatStatus === 'migration-required' || projections?.values.title !== undefined) {
+    if (titleInputCount === 0) {
       return {
         sessionId: header.id,
         updatedAt: header.createdAt,
         agentAvailable: false,
         ...(formatStatus === undefined ? {} : { formatStatus }),
         running: false,
+        blank: true,
+        ...listFields(header),
+        ...(projections === undefined ? {} : { projections }),
+      }
+    }
+    if (formatStatus === 'migration-required') {
+      return {
+        sessionId: header.id,
+        updatedAt: header.createdAt,
+        agentAvailable: false,
+        formatStatus,
+        running: false,
         blank: header.id.startsWith('resident-'),
         ...listFields(header),
         ...(projections === undefined ? {} : { projections }),
+      }
+    }
+    if (projections?.values.title !== undefined) {
+      const titleValue = typeof projections.values.title === 'string' ? projections.values.title : ''
+      const opaqueSeededTitle = titleValue.trim() === '' || isOpaqueIdentifier(titleValue)
+      if (!opaqueSeededTitle || header.id.startsWith('resident-') || (titleInputCount !== undefined && titleInputCount > 0)) {
+        return {
+          sessionId: header.id,
+          updatedAt: header.createdAt,
+          agentAvailable: false,
+          ...(formatStatus === undefined ? {} : { formatStatus }),
+          running: false,
+          blank: header.id.startsWith('resident-'),
+          ...listFields(header),
+          projections,
+        }
       }
     }
     if (header.id.startsWith('resident-')) {
@@ -244,7 +274,6 @@ export class ApiSessionList {
       }
       if (typeof persistence.open !== 'function') return undefined
       const handle = await persistence.open(header.id, 'read', signal === undefined ? undefined : { signal })
-      if (handle === undefined) return undefined
       let state: SessionListMetadata = { blank: true, lastPromptAt: null }
       try {
         let offset = 0
@@ -449,6 +478,13 @@ function normalizeSearchQuery(query: string): string {
 
 function updatedAt(header: SessionHeader, metadata: SessionListMetadata | undefined): number {
   return Math.max(header.createdAt, metadata?.lastPromptAt ?? 0)
+}
+
+function cachedTitleInputCount(values: SessionProjectionValues | undefined): number | undefined {
+  const raw = values?.titleInput
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const count = (raw as { readonly count?: unknown }).count
+  return typeof count === 'number' && Number.isFinite(count) ? count : undefined
 }
 
 function listFields(header: SessionHeader): {

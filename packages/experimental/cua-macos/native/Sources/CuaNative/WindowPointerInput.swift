@@ -34,8 +34,15 @@ final class WindowPointerInput {
         Double(durationMs) / Double(steps) / 1000
     }
 
-    /// Move the visible cursor without restoring the prior point or reserving the application.
-    @MainActor static func hover(in route: WindowRoute, at point: WindowPoint, checkCancellation: @Sendable () throws -> Void) throws {
+    /// Route hover directly to the target PID through background `PIDEventPoster` (`SLEventPostToPid`)
+    /// and animate the click-through virtual cursor overlay — never hijacking the physical `.cghidEventTap` mouse.
+    @MainActor static func hover(
+        in route: WindowRoute,
+        at point: WindowPoint,
+        poster: PIDEventPoster? = nil,
+        virtualCursor: VirtualCursorBridge = .shared,
+        checkCancellation: @Sendable () throws -> Void
+    ) throws {
         try checkCancellation()
         try Self.validate(point, in: route)
         try NativePlatform.verify(route.owner)
@@ -44,15 +51,21 @@ final class WindowPointerInput {
         guard current.bounds == route.bounds else {
             throw NativeFailure(code: "WINDOW_CHANGED", message: "Window moved or resized before hover; read fresh state")
         }
-        guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                                  mouseCursorPosition: Self.screenPoint(point, in: route), mouseButton: .left) else {
-            throw NativeFailure(code: "NATIVE_ERROR", message: "Could not create system pointer movement")
+        let activePoster = poster ?? PIDEventPoster()
+        let source = try Self.source()
+        let screen = Self.screenPoint(point, in: route)
+        guard let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                  mouseCursorPosition: screen, mouseButton: .left) else {
+            throw NativeFailure(code: "NATIVE_ERROR", message: "Could not create background pointer movement")
         }
         event.flags = []
-        try Self.requireSystemPointerTarget(route, frontPID: NativePlatform.frontPID(),
-                                            hitWindowID: NativePlatform.mouseWindow(at: Self.screenPoint(point, in: route)))
+        try activePoster.stampWindow(event, pid: route.owner.pid, windowID: route.windowID, point: point)
+        try activePoster.stamp(event, field: 1, value: 0)
+        try activePoster.stamp(event, field: 7, value: 3)
+        try activePoster.stamp(event, field: 58, value: Self.clickGroup())
         try checkCancellation()
-        event.post(tap: .cghidEventTap)
+        virtualCursor.notify(quartzPoint: screen, action: .move)
+        activePoster.post(event, to: route.owner.pid)
         try checkCancellation()
     }
 

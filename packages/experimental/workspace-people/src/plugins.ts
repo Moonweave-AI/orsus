@@ -9,8 +9,8 @@
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/orsus-plugin-manager'
 import type {} from '@moonweaveai/orsus-mcp-resources'
-import { resolvePluginPermissions } from '@moonweaveai/orsus-experimental-resident'
-import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { MCP_PLUGIN_PREFIX, ResidentId, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
+import { AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
@@ -1161,11 +1161,15 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       readonly state?: { readonly status: string; readonly lastError?: string }
       readonly target?: string
       readonly transport?: 'stdio' | 'streamable-http'
+      readonly command?: string
+      readonly args?: readonly string[]
+      readonly url?: string
       readonly enabled?: boolean
       readonly entryId?: string
       readonly removable?: boolean
       readonly cwd?: string
       readonly envKeys?: readonly string[]
+      readonly headerKeys?: readonly string[]
     }>()
     for (const server of ctx.get('mcpResources')?.list() ?? []) {
       live.set(server.name, { name: server.name, oauth: server.oauth, ...server.state === undefined ? {} : { state: server.state } })
@@ -1180,15 +1184,28 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         : entry.options.id.startsWith('mcp-') ? entry.options.id.slice(4) : ''
       if (serverName === '') continue
       const transport = cfg['transport'] === 'stdio' ? 'stdio' : 'streamable-http'
+      const command = transport === 'stdio' && typeof cfg['command'] === 'string' && cfg['command'].trim() !== ''
+        ? cfg['command'].trim()
+        : undefined
+      const args = transport === 'stdio' && Array.isArray(cfg['args'])
+        ? cfg['args'].filter((a): a is string => typeof a === 'string')
+        : undefined
+      const url = transport === 'streamable-http' && typeof cfg['url'] === 'string' && cfg['url'].trim() !== ''
+        ? cfg['url'].trim()
+        : undefined
       const target = transport === 'stdio'
-        ? [typeof cfg['command'] === 'string' ? cfg['command'] : '', ...(Array.isArray(cfg['args']) ? cfg['args'].filter((a): a is string => typeof a === 'string') : [])].filter(Boolean).join(' ')
-        : typeof cfg['url'] === 'string' ? cfg['url'] : ''
+        ? [command ?? '', ...(args ?? [])].filter(Boolean).join(' ')
+        : (url ?? '')
       const oauth = typeof cfg['oauth'] === 'object' && cfg['oauth'] !== null
       const cwd = typeof cfg['cwd'] === 'string' && cfg['cwd'].trim() !== '' ? cfg['cwd'].trim() : undefined
       const envObj = typeof cfg['env'] === 'object' && cfg['env'] !== null && !Array.isArray(cfg['env'])
         ? cfg['env'] as Record<string, unknown>
         : undefined
       const envKeys = envObj === undefined ? undefined : Object.keys(envObj).filter(Boolean)
+      const headersObj = typeof cfg['headers'] === 'object' && cfg['headers'] !== null && !Array.isArray(cfg['headers'])
+        ? cfg['headers'] as Record<string, unknown>
+        : undefined
+      const headerKeys = headersObj === undefined ? undefined : Object.keys(headersObj).filter(Boolean)
       const prev = live.get(serverName)
       const removable = editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
       const colon = entry.options.id.lastIndexOf(':')
@@ -1204,11 +1221,15 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         ...(prev?.state === undefined ? {} : { state: prev.state }),
         target,
         transport,
+        ...(command === undefined ? {} : { command }),
+        ...(args === undefined ? {} : { args }),
+        ...(url === undefined ? {} : { url }),
         enabled: entry.options.disabled !== true && !runtimeDisabled,
         entryId: entry.options.id,
         removable,
         ...(cwd === undefined ? {} : { cwd }),
         ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys }),
+        ...(headerKeys === undefined || headerKeys.length === 0 ? {} : { headerKeys }),
       })
     }
     const configTable = spaceId === undefined ? undefined : scopedTable(domain.table('connector_config'), spaceId)
@@ -1271,6 +1292,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         })
       const cwd = server?.cwd ?? meta?.cwd
       const envKeys = server?.envKeys ?? (meta?.env === undefined ? undefined : Object.keys(meta.env).filter(Boolean))
+      const headerKeys = server?.headerKeys ?? (meta?.headers === undefined ? undefined : Object.keys(meta.headers).filter(Boolean))
+      const parsedStdio = transport === 'stdio' && server?.command === undefined && targetDesc !== ''
+        ? splitCommand(targetDesc)
+        : undefined
+      const command = server?.command ?? (parsedStdio?.command ? parsedStdio.command : undefined)
+      const args = server?.args ?? (parsedStdio !== undefined && parsedStdio.command !== '' ? parsedStdio.args : undefined)
+      const url = server?.url ?? (transport === 'streamable-http' && /^https?:\/\//i.test(targetDesc) ? targetDesc : undefined)
       rows.push({
         id,
         kind: 'connector',
@@ -1280,6 +1308,9 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         name: cfg?.name ?? name,
         desc: targetDesc,
         transport,
+        ...(command === undefined ? {} : { command }),
+        ...(args === undefined ? {} : { args: [...args] }),
+        ...(url === undefined ? {} : { url }),
         tier: 'workspace',
         installed: true,
         on,
@@ -1291,6 +1322,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         tools: mergedTools,
         ...(cwd === undefined || cwd === '' ? {} : { cwd }),
         ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys: [...envKeys] }),
+        ...(headerKeys === undefined || headerKeys.length === 0 ? {} : { headerKeys: [...headerKeys] }),
         ...(server?.entryId === undefined ? {} : { entryId: server.entryId }),
         ...connNoteOf(expired?.note, server?.state),
       })
@@ -1639,6 +1671,82 @@ function approversOf({ ctx }: PeopleEnv, actor: WorkspaceActor) {
     .filter(row => row.status === 'active' && (row.role === 'owner' || row.role === 'admin')).map(row => row.principalId)
 }
 
+function approverPrincipalFor(env: PeopleEnv, actor: WorkspaceActor): string | undefined {
+  if (actor.kind === 'human') return actor.id
+  const members = env.ctx.spaceRegistry.listMembers(actor.spaceId).filter(member => member.status === 'active')
+  const owner = members.find(member => member.role === 'owner')
+  if (owner !== undefined) return owner.principalId
+  return members.find(member => member.role === 'admin')?.principalId
+}
+
+/**
+ * Grant an enabled MCP server to every active Resident in the actor's Space at an autonomy-appropriate level
+ * (`'write'` for Full autonomy, `'ask'` otherwise), symmetrically for both human-initiated and agent-initiated installs.
+ * @param env - Host services and storage domain.
+ * @param actor - human or agent actor triggering the MCP server installation.
+ * @param serverName - validated MCP server namespace (without `mcp:` prefix).
+ * @param catalog - live plugin catalog used to project updated person entities.
+ * @returns workspace entity patches for each amended Resident.
+ */
+export async function grantMcpServerToActiveResidents(
+  env: PeopleEnv,
+  actor: WorkspaceActor,
+  serverName: string,
+  catalog: Catalog,
+): Promise<EntityPatch[]> {
+  const { ctx, domain, inFlightPersons } = env
+  if (typeof ctx.residents.amendCharter !== 'function') return []
+  const approverId = approverPrincipalFor(env, actor)
+  if (approverId === undefined) return []
+  const pluginKey = `${MCP_PLUGIN_PREFIX}${serverName}`
+  const patches: EntityPatch[] = []
+  for (const resident of ctx.residents.list()) {
+    if (resident.state !== 'active' || resident.charter.personaPage.spaceId !== actor.spaceId) continue
+    const caps = resident.charter.capabilities
+    if (caps === undefined) continue
+    await withInFlightPerson(inFlightPersons, actor.spaceId, resident.id, async () => {
+      const current = ctx.residents.get(ResidentId(resident.id))
+      if (current === undefined || current.state !== 'active' || current.charter.capabilities === undefined) return
+      const currentCaps = current.charter.capabilities
+      const currentPerms = resolvePluginPermissions(currentCaps)
+      if (currentCaps.mcpServers.includes(serverName) && currentPerms[pluginKey] !== undefined) return
+      const level: PluginPermission = current.charter.autonomy['workforce'] >= 3 ? 'write' : 'ask'
+      const nextMcpServers = [...new Set([...currentCaps.mcpServers, serverName])]
+      const nextPluginPermissions: Record<string, PluginPermission> = { ...currentPerms, [pluginKey]: level }
+      const human = { kind: 'human' as const, principal: approverId }
+      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
+      const item = await ctx.humanInbox.post({
+        kind: 'draft',
+        from: human,
+        to: [approverId],
+        title: current.name,
+        body: trigger,
+        section: AGENT_APPROVAL_SECTION,
+        basis: { trigger },
+      })
+      await ctx.humanInbox.decide(item.id, 'approved', human)
+      const approvedEntries = ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved')
+      const decided = approvedEntries.length > 0 ? Math.max(...approvedEntries.map(entry => entry.at)) : Date.now()
+      await ctx.residents.amendCharter(
+        current.id,
+        {
+          capabilities: {
+            ...currentCaps,
+            mcpServers: nextMcpServers,
+            pluginPermissions: nextPluginPermissions,
+          },
+        },
+        current.charterRevision,
+        { ...human, at: new Date(decided), requestId: item.id },
+      )
+      await bump(domain, actor.spaceId, PERSON_KIND, current.id)
+      const updated = personEntity(ctx, domain, current.id, actor.spaceId, catalog)
+      if (updated !== undefined) patches.push(putPatch(PERSON_KIND, updated))
+    })
+  }
+  return patches
+}
+
 function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => void> {
   const { ctx, domain } = env
   const workspace = ctx.workspaceDomain
@@ -1723,7 +1831,9 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                   updatedAt: Date.now(),
                 })
               })
-              return await outcome(env, actor, catalog, input.id)
+              const residentPatches = await grantMcpServerToActiveResidents(env, actor, server, catalog)
+              const res = await outcome(env, actor, catalog, input.id)
+              return { value: res.value, patches: [...residentPatches, ...res.patches] }
             },
             inverse: () => ({ action: 'removePlugin', input: { id: input.id } }),
           }

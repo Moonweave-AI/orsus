@@ -1,6 +1,7 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-store'
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -181,20 +182,17 @@ function WorkTaskPeekBody({
   const t = useT()
   const d = useDo()
   const personOf = usePersonOf()
+  const push = lab.useLabToast()
   const [del, setDel] = useState(false)
   const [cancel, setCancel] = useState(false)
   const menu = taskDrawerMenuItems(task, {
-    run: () => {
-      const runTitle = `${task.id}: ${task.title[0]}`
-      void d.act(() => actions.startRun({ agent: task.assignee ?? undefined, task: task.id, project: task.project, title: runTitle }), { ok: t('runStarted') })
-      if (task.status === 'todo' || task.status === 'backlog') void d.patch(task.id, { status: 'progress' })
-    },
     dup: () => {
       void d.create(t('p1Copy', { p1: task.title[0] }), { project: task.project, status: task.status, assignee: task.assignee, labels: task.labels, prio: task.prio, due: task.due, start: task.start }, { quiet: true })
     },
     cancel: () => { setCancel(true) },
     archive: () => { void d.act(() => actions.archiveTask({ id: task.id }), { ok: t('taskArchived') }) },
     del: () => { setDel(true) },
+    onCopy: () => { push({ v: 'success', title: t('linkCopied') }) },
   }, { t, personOf })
   return (
     <>

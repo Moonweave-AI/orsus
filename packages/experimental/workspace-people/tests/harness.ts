@@ -2,7 +2,7 @@
 
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createFakeClock, mountMemoryStorageDomain, type MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/orsus-space'
 import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
 import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/orsus-experimental-org'
@@ -41,6 +41,7 @@ class FakeInbox {
   post(item: NewInboxItem): Promise<HumanInboxItem> {
     const stored = { ...item, id: `item-${this.items.length + 1}`, state: 'open', createdAt: 1, basis: item.basis ?? {}, section: item.section ?? item.kind } as HumanInboxItem
     this.items.push(stored)
+    for (const listener of this.listeners)  listener({ type: 'posted', item: stored } as never)
     return Promise.resolve(stored)
   }
   postSystemAlert(alert: { source: string; incidentId: string; to: readonly string[]; title: string; body: string }) {
@@ -100,10 +101,12 @@ export async function setup(options: {
   beforePlugin?: (ctx: Context) => void | Promise<void>
   /** Provides the resident registry without its change feed. Defaults to a registry that emits changes. */
   residentChangeFeed?: boolean
+  /** Optional shared in-memory storage media for verifying persistence across restarts. */
+  media?: MemoryStorageMedia
 } = {}) {
   vi.useFakeTimers({ toFake: ['Date'] })
   const ctx = new Context()
-  await mountMemoryStorageDomain(ctx)
+  await mountMemoryStorageDomain(ctx, options.media === undefined ? undefined : { media: options.media })
   await ctx.plugin(SpaceRegistry)
   await ctx.plugin(memberPreferences)
   const registry = ctx.spaceRegistry
@@ -142,11 +145,15 @@ export async function setup(options: {
     const view = snapshot(row)!
     for (const listener of residentListeners) void listener({ kind, resident: view })
   }
-  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy']; capabilities?: Capabilities }, expectedRevision: number) => {
+  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy']; capabilities?: Capabilities; environment?: unknown }, expectedRevision: number) => {
     const row = residents.get(id)!
     if (row.charterRevision !== expectedRevision) return Promise.reject(new Error('revision conflict'))
     if (patch.autonomy !== undefined) row.charter.autonomy = patch.autonomy
     if (patch.capabilities !== undefined) row.charter.capabilities = patch.capabilities
+    if ('environment' in patch) {
+      if (patch.environment === undefined) delete (row.charter as Record<string, unknown>)['environment']
+      else (row.charter as Record<string, unknown>)['environment'] = patch.environment
+    }
     row.charterRevision += 1
     emitResidentChange('charter-amended', row)
     return Promise.resolve(snapshot(row))

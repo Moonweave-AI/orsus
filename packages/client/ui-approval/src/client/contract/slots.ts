@@ -5,6 +5,7 @@ import type {
   PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { ApprovalKey } from '../locales.ts'
+import type { ApprovalRisk, ApprovalRiskTier } from '../risk.ts'
 
 /* jscpd:ignore-start -- Approval and Question intentionally own independent pending-settlement lifecycles. */
 function settlePendingComposer(settle: () => void, failureMessage: string): Promise<void> {
@@ -50,6 +51,8 @@ export interface ApprovalDetailOwnerProps {
 
 /** Client-visible fields of an approval request projected through Remote Events. */
 export interface ApprovalPresentationRequest {
+  /** Service-issued request id, when supplied by the Host. */
+  readonly requestId?: string
   /** Tool requesting the decision. */
   readonly toolName: string
   /** Tool call correlated with the request. */
@@ -60,12 +63,24 @@ export interface ApprovalPresentationRequest {
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
   /** Display name of the requesting Agent or Resident, when supplied. */
   readonly actorName?: string
+  /** Identifier of the requesting Agent or Resident, when supplied. */
+  readonly agentId?: string
   /** Plugin id governing the requested tool call, when supplied. */
   readonly pluginId?: string
   /** Capability or tool identifier requested, when supplied. */
   readonly capability?: string
   /** True when the call requires a fresh human decision and offers no standing grant. */
   readonly freshApproval?: boolean
+  /** Four-tier risk classification supplied by the Host smart policy. */
+  readonly riskTier?: ApprovalRiskTier
+  /** Risk severity supplied by the Host smart policy. */
+  readonly riskLevel?: ApprovalRisk
+  /** Concise explanation of the detected risk factor supplied by the Host. */
+  readonly riskReason?: string
+  /** Impact scope label supplied by the Host. */
+  readonly impactScope?: string
+  /** Policy rule identifier supplied by the Host. */
+  readonly matchedRule?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
@@ -75,6 +90,14 @@ export type ApprovalDecision = 'allowed-once' | 'rejected'
 
 /** Optional scope remembered when the user approves a pending request. */
 export type ApprovalGrantScope = 'once' | 'session' | 'always'
+
+/** Resolved interactive approval outcome paired with the chosen grant scope. */
+export interface SettledApprovalDecision {
+  /** Interactive outcome returned to the Host. */
+  readonly outcome: ApprovalDecision
+  /** Grant scope selected by the user (`'once'`, `'session'`, or `'always'`). */
+  readonly scope: ApprovalGrantScope
+}
 
 let nextApprovalKey = 0
 
@@ -87,6 +110,8 @@ export class PendingApproval {
   readonly kind: 'approval'
   /** Opaque render identity and one-shot remount axis. */
   readonly key: string
+  /** Service-issued Host request identifier, when supplied. */
+  readonly requestId: string | undefined
   /** Tool requesting the decision. */
   readonly toolName: string
   /** Correlated Tool call, when supplied by the asker. */
@@ -97,12 +122,24 @@ export class PendingApproval {
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** Display name of the requesting Agent or Resident, when supplied. */
   readonly actorName: string | undefined
+  /** Identifier of the requesting Agent or Resident, when supplied. */
+  readonly agentId: string | undefined
   /** Plugin id governing the requested tool call, when supplied. */
   readonly pluginId: string | undefined
   /** Capability or tool identifier requested, when supplied. */
   readonly capability: string | undefined
   /** Whether the call requires a fresh human decision with no standing grant. */
   readonly freshApproval: boolean
+  /** Host-provided four-tier risk classification, when supplied. */
+  readonly riskTier: ApprovalRiskTier | undefined
+  /** Host-provided risk severity level, when supplied. */
+  readonly riskLevel: ApprovalRisk | undefined
+  /** Host-provided risk explanation, when supplied. */
+  readonly riskReason: string | undefined
+  /** Host-provided impact scope label, when supplied. */
+  readonly impactScope: string | undefined
+  /** Host-provided matched policy rule id, when supplied. */
+  readonly matchedRule: string | undefined
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -112,6 +149,7 @@ export class PendingApproval {
   readonly #onAbort: (() => void) | undefined
   readonly #delegated = Symbol('pending approval delegated')
   #settled = false
+  #scope: ApprovalGrantScope = 'once'
 
   /**
    * @param sessionId - Agent/Session identity owning the scoped request.
@@ -121,14 +159,21 @@ export class PendingApproval {
     this.kind = 'approval'
     nextApprovalKey += 1
     this.key = `approval:${String(nextApprovalKey)}`
+    this.requestId = request.requestId
     this.toolName = request.toolName
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
     this.actorName = request.actorName
+    this.agentId = request.agentId
     this.pluginId = request.pluginId
     this.capability = request.capability
     this.freshApproval = request.freshApproval === true
+    this.riskTier = request.riskTier
+    this.riskLevel = request.riskLevel
+    this.riskReason = request.riskReason
+    this.impactScope = request.impactScope
+    this.matchedRule = request.matchedRule
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -155,12 +200,32 @@ export class PendingApproval {
   }
 
   /**
-   * Resolve the Host waterfall with the user's decision.
-   * @param outcome - supported interactive decision.
+   * Grant scope submitted with the decision (`'once'` by default).
+   * @returns chosen grant scope.
    */
-  answer(outcome: ApprovalDecision): Promise<void> {
+  get scope(): ApprovalGrantScope {
+    return this.#scope
+  }
+
+  /**
+   * Structured outcome and grant scope derived lazily from {@link result}.
+   * @returns promise resolving to the interactive outcome and chosen grant scope.
+   */
+  get decision(): Promise<SettledApprovalDecision> {
+    return this.result.then(outcome => ({ outcome, scope: this.#scope }))
+  }
+
+  /**
+   * Resolve the Host waterfall with the user's decision and optional grant scope.
+   * @param outcome - supported interactive decision.
+   * @param scope - optional remembered scope (`'once' | 'session' | 'always'`), defaulting to `'once'`.
+   */
+  answer(outcome: ApprovalDecision, scope: ApprovalGrantScope = 'once'): Promise<void> {
     return settlePendingComposer(() => {
-      this.finish(() => { this.#resolve(outcome) })
+      this.finish(() => {
+        this.#scope = scope
+        this.#resolve(outcome)
+      })
     }, 'pending approval settlement failed')
   }
 

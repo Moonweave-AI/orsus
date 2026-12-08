@@ -25,10 +25,10 @@ function bootThemeStyle(preference: ThemePreference): string {
   return `${light}@media(prefers-color-scheme:dark){${dark}}`
 }
 
-/** Build the body script that installs the palette selector and font variables. */
+/** Build the body script that installs the palette selector, layout width, and font variables. */
 function bootThemeBodyScript(
   preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies,
-  density: ThemeDensity, accent: ThemeAccent,
+  density: ThemeDensity, accent: ThemeAccent, fullWidth: boolean,
 ): string {
   const sizes = FONT_ROLES.map(role =>
     `\n  document.body.style.setProperty(${JSON.stringify(FONT_SIZE_SPECS[role].variable)}, ${JSON.stringify(`${fontSizes[role]}px`)})`).join('')
@@ -46,6 +46,15 @@ function bootThemeBodyScript(
   document.body.dataset.dsBootAccent = ${JSON.stringify(accent)}
   const tokens = ${JSON.stringify(appearanceTokens(density))}
   for (const [name, value] of Object.entries(tokens)) document.body.style.setProperty(name, value)`
+  const layoutWidth = `
+  let layoutFullWidth = ${JSON.stringify(fullWidth)}
+  if (!layoutFullWidth && typeof localStorage !== 'undefined') {
+    try {
+      const savedLayout = localStorage.getItem('lab.pagelayout.v1')
+      if (savedLayout) layoutFullWidth = JSON.parse(savedLayout).defaultFull === true
+    } catch {}
+  }
+  document.body.dataset.layoutFullWidth = layoutFullWidth ? 'true' : 'false'`
   return `(() => {
   const preference = ${JSON.stringify(preference)}
   const systemDark = preference === 'system'
@@ -53,19 +62,20 @@ function bootThemeBodyScript(
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
-  document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${scaleLines}${families}${appearance}
+  document.body.toggleAttribute('data-ds-dark-theme', dark)${layoutWidth}${sizes}${scaleLines}${families}${appearance}
 })()`
 }
 
 /**
  * Theme bootstrap rows: head CSS colors the document canvas before
- * first paint, then the body script installs the palette selector and font
- * size and font families before the shell mount and module script.
+ * first paint, then the body script installs the palette selector, full-width
+ * layout attribute, and font size and font families before the shell mount and module script.
  * @param preference - Current Host-backed built-in preference.
  * @param fontSizes - Current Host-backed font sizes in px by role.
  * @param fontFamilies - Current Host-backed font lists; each is normalized before embedding.
  * @param density - Current list density.
  * @param accent - Current personal accent preset.
+ * @param fullWidth - Whether full-width reading layout is enabled by default.
  * @returns head and body script rows in execution order.
  */
 export function bootThemeInjections(
@@ -74,9 +84,10 @@ export function bootThemeInjections(
   fontFamilies: FontFamilies = { text: '', code: '', terminal: '' },
   density: ThemeDensity = 'default',
   accent: ThemeAccent = DEFAULT_ACCENT,
+  fullWidth = false,
 ): IndexInjection[] {
   return [
     { kind: 'style', text: bootThemeStyle(preference) },
-    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies, density, accent) },
+    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies, density, accent, fullWidth) },
   ]
 }

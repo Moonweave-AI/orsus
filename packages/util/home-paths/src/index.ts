@@ -4,8 +4,8 @@
  * @module @moonweaveai/orsus-home-paths
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { opendir, realpath } from 'node:fs/promises'
+import { constants as fsConstants, existsSync, readdirSync, statSync } from 'node:fs'
+import { copyFile, lstat, mkdir, opendir, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
@@ -43,12 +43,35 @@ export const ORSUS_USER_DATA_DIR_NAMES = [
 
 /** Top-level user configuration files that mark a populated Orsus home. */
 export const ORSUS_USER_CONFIG_FILE_NAMES = [
+  '.credentials.yaml',
   'cordis.yml',
   'cordis.patch.yml',
   'settings.json',
   'config.json',
   'auth.json',
 ] as const
+
+/** Subdirectories copied non-destructively when merging a legacy home into `~/.orsus`. */
+export const LEGACY_HOME_MERGE_DIR_NAMES = [
+  'storages',
+  'memory',
+  'sessions',
+  'profiles',
+  'skills',
+  'credentials',
+  'spaces',
+  'workspaces',
+] as const
+
+/** Result of a non-destructive legacy-home merge into `~/.orsus`. */
+export interface LegacyHomeMergeResult {
+  /** Whether at least one missing file was copied from the legacy home. */
+  readonly merged: boolean
+  /** POSIX-style relative paths copied into the target home. */
+  readonly copiedFiles: readonly string[]
+  /** POSIX-style relative paths preserved without overwriting in the target home. */
+  readonly skippedFiles: readonly string[]
+}
 
 /** Ephemeral files ignored when checking whether a home directory holds user data. */
 const EPHEMERAL_FILE_NAMES = new Set(['lock', '.DS_Store', 'Thumbs.db'])
@@ -186,6 +209,153 @@ export function hasOrsusUserData(homePath: string): boolean {
     if (directoryContainsUserDataFile(join(homePath, dataDir), 4)) return true
   }
   return false
+}
+
+async function pathExistsAny(targetPath: string): Promise<boolean> {
+  try {
+    await lstat(targetPath)
+    return true
+  } catch (_error) {
+    // Absent path can safely accept a non-destructive copy.
+    return false
+  }
+}
+
+function sqliteSidecarBase(relPath: string): string | undefined {
+  if (relPath.endsWith('-wal') || relPath.endsWith('-shm')) {
+    const base = relPath.slice(0, -4)
+    if (base.endsWith('.sqlite') || base.endsWith('.db')) return base
+  }
+  return undefined
+}
+
+async function copyFileNonDestructively(
+  sourcePath: string,
+  destPath: string,
+  relPath: string,
+  copiedFiles: string[],
+  skippedFiles: string[],
+  skippedSet: Set<string>,
+): Promise<void> {
+  const sidecarBase = sqliteSidecarBase(relPath)
+  if (sidecarBase !== undefined && skippedSet.has(sidecarBase)) {
+    skippedFiles.push(relPath)
+    skippedSet.add(relPath)
+    return
+  }
+  if (await pathExistsAny(destPath)) {
+    skippedFiles.push(relPath)
+    skippedSet.add(relPath)
+    return
+  }
+  await mkdir(dirname(destPath), { recursive: true })
+  try {
+    await copyFile(sourcePath, destPath, fsConstants.COPYFILE_EXCL)
+    copiedFiles.push(relPath)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      skippedFiles.push(relPath)
+      skippedSet.add(relPath)
+      return
+    }
+    throw error
+  }
+}
+
+async function mergeDirectoryTree(
+  sourceDir: string,
+  destDir: string,
+  relPrefix: string,
+  remainingDepth: number,
+  copiedFiles: string[],
+  skippedFiles: string[],
+  skippedSet: Set<string>,
+): Promise<void> {
+  let entries
+  try {
+    entries = await readdir(sourceDir, { withFileTypes: true })
+  } catch (_error) {
+    // Missing or unreadable legacy subdirectory has nothing to merge.
+    return
+  }
+  // Sort lexicographically so base `.sqlite` files are evaluated before `-shm`/`-wal` sidecars.
+  entries.sort((left, right) => left.name.localeCompare(right.name))
+  for (const entry of entries) {
+    if (EPHEMERAL_FILE_NAMES.has(entry.name)) continue
+    if (entry.isSymbolicLink()) continue
+    const nextRel = `${relPrefix}/${entry.name}`
+    const nextSource = join(sourceDir, entry.name)
+    const nextDest = join(destDir, entry.name)
+    if (entry.isFile()) {
+      await copyFileNonDestructively(nextSource, nextDest, nextRel, copiedFiles, skippedFiles, skippedSet)
+    } else if (entry.isDirectory() && remainingDepth > 0) {
+      await mergeDirectoryTree(nextSource, nextDest, nextRel, remainingDepth - 1, copiedFiles, skippedFiles, skippedSet)
+    }
+  }
+}
+
+/**
+ * Copy missing user data non-destructively from a legacy home (`~/.dsh` or
+ * `~/.cantilune`) into `orsusHome`. Existing files in `orsusHome` are never
+ * overwritten, SQLite `-wal`/`-shm` sidecars are never mixed onto an existing
+ * target database, and `legacyHome` is never modified or deleted. Repeated
+ * calls are idempotent.
+ * @param orsusHome - Target Orsus home directory (`~/.orsus`).
+ * @param legacyHome - Source legacy home directory (`~/.dsh` or `~/.cantilune`).
+ * @returns Summary of copied and preserved relative file paths.
+ */
+export async function mergeLegacyHomeIntoOrsusHome(
+  orsusHome: string,
+  legacyHome: string,
+): Promise<LegacyHomeMergeResult> {
+  const targetRoot = resolve(orsusHome)
+  const sourceRoot = resolve(legacyHome)
+  if (targetRoot === sourceRoot) {
+    return { merged: false, copiedFiles: [], skippedFiles: [] }
+  }
+  try {
+    if (!(await lstat(sourceRoot)).isDirectory()) {
+      return { merged: false, copiedFiles: [], skippedFiles: [] }
+    }
+  } catch (_error) {
+    // Absent legacy home requires no merge.
+    return { merged: false, copiedFiles: [], skippedFiles: [] }
+  }
+
+  const copiedFiles: string[] = []
+  const skippedFiles: string[] = []
+  const skippedSet = new Set<string>()
+
+  for (const fileName of ORSUS_USER_CONFIG_FILE_NAMES) {
+    const sourcePath = join(sourceRoot, fileName)
+    let info
+    try {
+      info = await lstat(sourcePath)
+    } catch (_error) {
+      // Missing optional root config file: continue.
+      continue
+    }
+    if (!info.isFile()) continue
+    await copyFileNonDestructively(sourcePath, join(targetRoot, fileName), fileName, copiedFiles, skippedFiles, skippedSet)
+  }
+
+  for (const dirName of LEGACY_HOME_MERGE_DIR_NAMES) {
+    await mergeDirectoryTree(
+      join(sourceRoot, dirName),
+      join(targetRoot, dirName),
+      dirName,
+      8,
+      copiedFiles,
+      skippedFiles,
+      skippedSet,
+    )
+  }
+
+  return {
+    merged: copiedFiles.length > 0,
+    copiedFiles,
+    skippedFiles,
+  }
 }
 
 /**

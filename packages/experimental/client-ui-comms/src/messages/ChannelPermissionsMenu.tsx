@@ -49,8 +49,8 @@ export interface ChannelPermissionsMenuProps {
   readonly channelId?: string | undefined
   /** Cached work sessions used to attach a session target to session-scoped allowances. */
   readonly workSessions?: readonly SessionEntity[] | undefined
-  /** Optional navigation callback to open Org & Agents permissions. */
-  readonly onOpenAgentPermissions?: (() => void) | undefined
+  /** Optional navigation callback to open Org & Agents permissions for the selected agent. */
+  readonly onOpenAgentPermissions?: ((agentId: string) => void) | undefined
 }
 
 /**
@@ -66,7 +66,7 @@ export function buildGrantAllowanceInput(
   agentId: string,
   capability: string,
   scope: 'session' | 'hour' | 'once' | 'always',
-  session?: string | undefined,
+  session?: string  ,
 ): {
   readonly action: 'grantAllowance'
   readonly input: {
@@ -89,7 +89,7 @@ export function buildGrantAllowanceInput(
 
 function readAutonomy(
   person: EnrichedChannelPerson | undefined,
-  spaceDefaultAutonomy?: UnifiedPermissionMode | undefined,
+  spaceDefaultAutonomy?: UnifiedPermissionMode  ,
 ): UnifiedPermissionMode {
   const raw = person?.autonomy
   if (raw === 'ask' || raw === 'auto' || raw === 'full') return raw
@@ -240,7 +240,7 @@ export function ChannelPermissionsMenu({
             }}
             onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
               setOpen(false)
-              onOpenAgentPermissions()
+              onOpenAgentPermissions(targetAgent.id)
             }}
             onRevoke={(id) => { runAction('revokeAllowance', { id }) }}
             onGrant={(choice) => {

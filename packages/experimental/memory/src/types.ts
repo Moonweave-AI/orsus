@@ -68,10 +68,16 @@ export interface MemoryWrite {
   readonly validFrom: Date
   readonly source: MemorySource
   readonly trust: Trust
-  /** Whether the fact starts pinned in the Memory Explorer and prompt priority. */
+  /** Whether the fact starts pinned (Mnemosyne Protected) in the Memory Explorer and prompt priority. */
   readonly pinned?: boolean | undefined
   /** Optional bi-temporal entity-relation edges linked to this fact. */
   readonly relations?: readonly MemoryRelationLink[] | undefined
+  /** Optional harness/client attribution id (defaults to `'orsus'`, e.g. `'mcp'`, `'codex'`, `'antigravity'`). */
+  readonly clientId?: string | undefined
+  /** Optional Space identifier associated with this write for lifecycle and governance auditing. */
+  readonly spaceId?: string | undefined
+  /** When true, treat this write as an explicit retraction/negation targeting matching active facts in the scope. */
+  readonly retract?: boolean | undefined
   /**
    * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
    * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
@@ -92,8 +98,12 @@ export interface MemoryFact {
   readonly scope?: MemoryScope | undefined
   /** Record kind (`fact`, `preference`, `episode`, or `procedure`). */
   readonly kind?: MemoryKind | undefined
-  /** Whether the fact is pinned by a human or workflow. */
+  /** Whether the fact is pinned (Mnemosyne Protected) by a human or workflow. */
   readonly pinned?: boolean | undefined
+  /** Whether the fact is paused (OpenMemory Paused) and excluded from prompt injection and recall. */
+  readonly paused?: boolean | undefined
+  /** Instant when the fact was paused, when paused. */
+  readonly pausedAt?: Date | undefined
   /** Number of recorded recalls that surfaced this fact. */
   readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
@@ -146,6 +156,8 @@ export interface RecallQuery {
    * decay. False asks it to change no stored state. Defaults to true.
    */
   readonly recordUse?: boolean | undefined
+  /** Optional harness/client attribution id logged on `RECALL` lifecycle events (defaults to `'orsus'`). */
+  readonly clientId?: string | undefined
 }
 
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
@@ -162,6 +174,7 @@ export interface RecallSpec {
   readonly limit: number
   readonly minTrust: Trust
   readonly recordUse: boolean
+  readonly clientId?: string | undefined
 }
 
 /** Who invalidated a fact; recorded with the invalidation. */
@@ -301,6 +314,8 @@ export interface CompileQuery {
   readonly recordUse?: boolean | undefined
   /** Whether to include matching procedures in the compiled prompt bundle. Defaults to true when available. */
   readonly includeProcedures?: boolean | undefined
+  /** Optional harness/client attribution id logged on `RECALL` lifecycle events. */
+  readonly clientId?: string | undefined
 }
 
 /** How {@link MemoryService.compile} evaluates and bounds a bundle. */
@@ -389,17 +404,31 @@ export interface RecallScoreBreakdown {
   readonly total: number
 }
 
+/** One multi-hop entity activation path discovered by Personalized PageRank. */
+export interface RetrievalPprPath {
+  /** Ordered entities traversed from seed (index 0) to activated target. */
+  readonly entities: readonly string[]
+  /** Number of graph hops from seed to terminal entity. */
+  readonly hops: number
+  /** Normalized PageRank activation mass on the terminal entity in (0, 1]. */
+  readonly score: number
+}
+
 /** Transparent diagnostic trace emitted by hybrid graph, lexical, and vector retrieval. */
 export interface RetrievalTrace {
   readonly query: string
   readonly scopesSearched: readonly MemoryScope[]
   readonly seedEntities: readonly string[]
   readonly pprHops: number
+  /** Multi-hop entity activation paths illuminated by Personalized PageRank. */
+  readonly pprPaths?: readonly RetrievalPprPath[] | undefined
   readonly candidatesEvaluated: number
   readonly scoreBreakdown: readonly RecallScoreBreakdown[]
   readonly contradictionsDetected: number
   readonly tokenBudgetUsed: number
   readonly tokenBudgetMax: number
+  /** Estimated tokens packed per scope layer during compile. */
+  readonly layerTokenUsage?: Readonly<Partial<Record<MemoryScopeLayer, number>>> | undefined
   readonly durationMs: number
 }
 
@@ -529,6 +558,8 @@ export interface MemoryEdgeQuery {
   readonly layers?: readonly MemoryScopeLayer[] | undefined
   readonly entity?: string | undefined
   readonly includeInvalidated?: boolean | undefined
+  /** Optional point-in-time instant (`Date` or ISO timestamp) for bi-temporal edge time travel. */
+  readonly asOf?: Date | string | undefined
   readonly limit: number
 }
 
@@ -549,6 +580,8 @@ export interface MemoryListQuery {
   readonly kinds?: readonly MemoryKind[] | undefined
   readonly search?: string | undefined
   readonly includeArchived?: boolean | undefined
+  /** Whether to include paused facts in Explorer listings; defaults to `true`. */
+  readonly includePaused?: boolean | undefined
   readonly limit: number
   readonly after?: FactId | undefined
 }
@@ -574,6 +607,113 @@ export interface TurnExtractionInput {
   readonly assistantText: string
   readonly trust?: Exclude<Trust, 'verified'> | undefined
   readonly at?: Date | undefined
+  /** Optional principal id for routing global preferences. */
+  readonly principalId?: string | undefined
+  /** Optional space id for routing space/project facts. */
+  readonly spaceId?: string | undefined
+  /** Optional project id for routing project decisions. */
+  readonly projectId?: string | undefined
+  /** Optional working directory used to infer space/project scope. */
+  readonly cwd?: string | undefined
+  /** Optional harness/client attribution id recorded on extracted lifecycle events. */
+  readonly clientId?: string | undefined
+}
+
+/** Explicit Mem0 / OpenMemory reconciliation decision emitted when recording a candidate fact. */
+export type MemoryReconciliationOperation = 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP'
+
+/** Full lifecycle operation set recorded in `memory_lifecycle_events`. */
+export type MemoryLifecycleOperation = MemoryReconciliationOperation | 'PAUSE' | 'RESUME' | 'RECALL'
+
+/** Outcome of running deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation on a candidate fact. */
+export interface MemoryReconciliationOutcome {
+  readonly operation: MemoryReconciliationOperation
+  readonly factId?: FactId | undefined
+  readonly supersededFactId?: FactId | undefined
+  readonly governanceProposalId?: string | undefined
+  readonly reason?: string | undefined
+}
+
+/** Persisted lifecycle audit event tracking memory mutations, pauses, and per-client recalls. */
+export interface MemoryLifecycleEvent {
+  readonly id: string
+  readonly spaceId?: string | undefined
+  readonly scopeLayer?: MemoryScopeLayer | undefined
+  readonly scopeId?: string | undefined
+  readonly factId?: FactId | undefined
+  readonly operation: MemoryLifecycleOperation
+  readonly clientId: string
+  readonly previousStatement?: string | undefined
+  readonly newStatement?: string | undefined
+  readonly reason?: string | undefined
+  readonly recordedAt: string
+}
+
+/** Filter parameters for listing persisted lifecycle audit events. */
+export interface MemoryLifecycleQuery {
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly spaceId?: string | undefined
+  readonly clientId?: string | undefined
+  readonly operation?: MemoryLifecycleOperation | undefined
+  readonly limit: number
+}
+
+/** Per-client / harness access and mutation rollup computed from `memory_lifecycle_events`. */
+export interface MemoryClientAnalytics {
+  readonly clientId: string
+  readonly totalEvents: number
+  readonly adds: number
+  readonly updates: number
+  readonly deletes: number
+  readonly noops: number
+  readonly pauses: number
+  readonly recalls: number
+  readonly lastActivityAt: string
+}
+
+/** Category of pending human-in-the-loop governance proposal. */
+export type MemoryGovernanceProposalKind = 'protected-update' | 'contradiction' | 'deletion-request'
+
+/** Resolution state of a governance proposal. */
+export type MemoryGovernanceProposalStatus = 'pending' | 'approved' | 'kept-existing' | 'rejected'
+
+/** Human decision applied to resolve a pending governance item. */
+export type MemoryGovernanceResolutionAction = 'approve' | 'keep-existing' | 'reject'
+
+/** Persisted governance proposal protecting pinned facts from silent overwrite or deletion. */
+export interface MemoryGovernanceProposal {
+  readonly id: string
+  readonly spaceId?: string | undefined
+  readonly scopeLayer?: MemoryScopeLayer | undefined
+  readonly scopeId?: string | undefined
+  readonly kind: MemoryGovernanceProposalKind
+  readonly targetFactId?: FactId | undefined
+  readonly candidateStatement?: string | undefined
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
+  readonly reason?: string | undefined
+  readonly status: MemoryGovernanceProposalStatus
+  readonly createdAt: string
+  readonly resolvedAt?: string | undefined
+}
+
+/** Filter parameters for listing persisted governance proposals. */
+export interface MemoryGovernanceQuery {
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly spaceId?: string | undefined
+  readonly status?: MemoryGovernanceProposalStatus | 'all' | undefined
+  readonly limit: number
+}
+
+/** Zep / Graphiti entity community cluster detected over bi-temporal edges and facts. */
+export interface MemoryCommunity {
+  readonly id: string
+  readonly label: string
+  readonly summary: string
+  readonly colorIndex: number
+  readonly memberEntities: readonly string[]
+  readonly factCount: number
+  readonly activeEdgeCount: number
 }
 
 /** Receipt describing what automatic post-turn extraction wrote. */
@@ -583,6 +723,10 @@ export interface TurnExtractionResult {
   readonly procedureIds: readonly ProcedureId[]
   readonly episodeRecorded: boolean
   readonly skippedDuplicates: number
+  /** Per-fact deterministic reconciliation outcomes (`ADD | UPDATE | DELETE | NOOP`). */
+  readonly operations?: readonly MemoryReconciliationOutcome[] | undefined
+  /** Governance proposal ids queued when candidate updates conflicted with protected (pinned) facts. */
+  readonly governanceProposalIds?: readonly string[] | undefined
 }
 
 /** Which procedures {@link MemoryService.listProcedures} returns. */

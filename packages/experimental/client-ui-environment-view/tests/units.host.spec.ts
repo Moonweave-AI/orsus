@@ -4,7 +4,7 @@ import { Config } from '../src/config.ts'
 import { EnvironmentViewError } from '../src/errors.ts'
 import { isAcceptableInput } from '../src/input.ts'
 import { FrameMailbox } from '../src/mailbox.ts'
-import { virtualKeyCode } from '../src/cdp.ts'
+import { normalizeNavigationUrl, virtualKeyCode } from '../src/cdp.ts'
 import type { ViewFrame, ViewInput } from '../src/types.ts'
 
 const limits = { maxTextChars: 8, maxVncChunkBytes: 6 }
@@ -76,7 +76,14 @@ describe('isAcceptableInput', () => {
 
   it('accepts well-formed input of every kind', () => {
     const bareKey: ViewInput = { type: 'key', action: 'down', key: 'a', code: 'KeyA', modifiers: 8 }
-    const accepted: ViewInput[] = [pointer, wheel, key, bareKey, { type: 'text', text: '12345678' }, { type: 'vnc', data: 'AAAAAAAA' }]
+    const accepted: ViewInput[] = [
+      pointer, wheel, key, bareKey, { type: 'text', text: '12345678' }, { type: 'vnc', data: 'AAAAAAAA' },
+      { type: 'navigate', url: 'https://example.com' },
+      { type: 'browser-nav', action: 'back' },
+      { type: 'browser-nav', action: 'forward' },
+      { type: 'browser-nav', action: 'reload' },
+      { type: 'select-tab', targetId: 'target-1' },
+    ]
     for (const input of accepted) {
       expect(isAcceptableInput(input, limits)).toBe(true)
     }
@@ -98,8 +105,20 @@ describe('isAcceptableInput', () => {
     ['key modifiers', { ...key, modifiers: 99 }],
     ['long input text', { type: 'text', text: '123456789' }],
     ['long vnc chunk', { type: 'vnc', data: 'AAAAAAAAA' }],
+    ['empty navigate url', { type: 'navigate', url: '   ' }],
+    ['control chars in navigate url', { type: 'navigate', url: 'https://example.com\nfoo' }],
+    ['empty select-tab id', { type: 'select-tab', targetId: '' }],
   ])('rejects %s', (_, input) => {
     expect(isAcceptableInput(input, limits)).toBe(false)
+  })
+})
+
+describe('normalizeNavigationUrl', () => {
+  it('defaults localhost/loopback to http and public hostnames to https', () => {
+    expect(normalizeNavigationUrl('localhost:3000/app')).toBe('http://localhost:3000/app')
+    expect(normalizeNavigationUrl('127.0.0.1:8080')).toBe('http://127.0.0.1:8080')
+    expect(normalizeNavigationUrl('example.com/docs')).toBe('https://example.com/docs')
+    expect(normalizeNavigationUrl('https://openai.com')).toBe('https://openai.com')
   })
 })
 

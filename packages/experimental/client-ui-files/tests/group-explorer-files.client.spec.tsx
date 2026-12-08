@@ -273,37 +273,33 @@ describe('FilesExplorer and FilesDialogs', () => {
     expect(getFs().dlg).toEqual({ kind: 'delete', id: 'login' })
     act(() => { setFsState({ dlg: null }) })
 
-    // Chevron click + New file inside closed folder (expands folder) + double-fire guard on inline input + empty newRow
+    // Chevron click + New file inside closed folder (expands folder) opens CreateNodeDialog
     const subRow = screen.getByText('sub').closest<HTMLElement>('[role=treeitem]')!
     fireEvent.contextMenu(subRow)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
-    const nfSub = screen.getByLabelText(t('name'))
-    fireEvent.keyDown(nfSub, { key: 'a' })
+    const nfSub = screen.getByLabelText(t('fileName'))
     fireEvent.change(nfSub, { target: { value: '   ' } })
     fireEvent.keyDown(nfSub, { key: 'Enter' })
-    fireEvent.contextMenu(subRow)
-    fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
-    const nfSub2 = screen.getByLabelText(t('name'))
-    fireEvent.change(nfSub2, { target: { value: 'ok.md' } })
-    act(() => {
-      nfSub2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      nfSub2.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-    })
+    expect(screen.getByRole('alert')).toBeTruthy()
+    fireEvent.change(nfSub, { target: { value: 'ok.md' } })
+    fireEvent.keyDown(nfSub, { key: 'Enter' })
     await settle()
     fireEvent.click(srcRow.querySelector('span')!)
     fireEvent.click(srcRow.querySelector('span')!)
 
-    // Context menu on empty tree -> New folder -> Escape, then Blur with invalid name
+    // Context menu on empty tree -> New folder via CreateNodeDialog -> Cancel, then New file with invalid name
     const tree = screen.getByRole('tree', { name: t('files') })
     fireEvent.contextMenu(tree)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFolder') }))
-    const nfInput = screen.getByLabelText(t('name'))
-    fireEvent.keyDown(nfInput, { key: 'Escape' })
+    expect(screen.getByLabelText(t('folderName'))).toBeTruthy()
+    act(() => { setFsState({ dlg: null }) })
     fireEvent.contextMenu(tree)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
-    const badInput = screen.getByLabelText(t('name'))
+    const badInput = screen.getByLabelText(t('fileName'))
     fireEvent.change(badInput, { target: { value: 'a/b' } })
-    fireEvent.blur(badInput)
+    fireEvent.keyDown(badInput, { key: 'Enter' })
+    expect(screen.getByRole('alert')).toBeTruthy()
+    act(() => { setFsState({ dlg: null }) })
 
     // Context menu on folder & file (including Move to, Delete, refused Duplicate)
     fireEvent.contextMenu(srcRow)

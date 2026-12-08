@@ -7,10 +7,13 @@
 import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type {
   AllowanceFields, CheckpointFields, GroupActiveWave, GroupFields, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase,
-  GroupWaveStatus, GroupWaveStepView, InboxFields, MessageFields, PersonFields, SessionFields,
+  GroupWaveStatus, GroupWaveStepView, InboxFields, MessageFields, MessageTraceStep, PersonFields, SessionFields,
 } from '@moonweaveai/orsus-experimental-workspace-comms/types'
 
-export type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView }
+export type {
+  GroupActiveWave, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView,
+  MessageTraceStep,
+}
 
 /** One `group` entity: a direct message or a group as the viewing member sees it. */
 export interface GroupEntity extends EntityBase, GroupFields {

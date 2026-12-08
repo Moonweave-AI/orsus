@@ -6,7 +6,7 @@ import { lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Binding } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { copyName, type FNode } from './data.ts'
-import { currentSpaceId, pushToast, reasonText, runtime } from './runtime.tsx'
+import { currentSpaceId, pushToast, reasonText, runtime, type MountedLocalFolder } from './runtime.tsx'
 
 /**
  * Resolve a human-readable display name for an agent id from the loaded `person` view, falling back to a capitalized name.
@@ -31,7 +31,7 @@ export interface FsLocal {
   bases: Record<string, string>
   /** A session agent that is writing this file right now. */
   agent: { file: string; name: string; id: string } | null
-  dlg: { kind: 'delete' | 'move' | 'trash'; id: string } | null
+  dlg: { kind: 'delete' | 'move' | 'trash'; id: string } | { kind: 'create'; type: 'file' | 'folder'; parent: string | null } | null
   edit: TreeEdit
   /** Currently focused or selected node id in the explorer tree. */
   selected: string | null
@@ -43,6 +43,8 @@ export interface FsLocal {
   review: { file: string; name: string; id: string; lines: number } | null
   /** True when the Host reported `file.no-directory` for the active Space. */
   noDirectory: boolean
+  /** Metadata of the Space's currently mounted local folder, when known. */
+  mountedFolder: MountedLocalFolder | null
   /** Pending entity-surface navigation target consumed when the Files workbench mounts. */
   pendingOpen: { readonly kind: 'file' | 'folder'; readonly id: string; readonly seq: number } | null
 }
@@ -59,7 +61,7 @@ export interface FsState extends FsLocal {
   loaded: ReadonlySet<string>
 }
 
-const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, selected: null, role: 'owner', base: {}, review: null, noDirectory: false, pendingOpen: null }
+const INITIAL: FsLocal = { drafts: {}, bases: {}, agent: null, dlg: null, edit: null, selected: null, role: 'owner', base: {}, review: null, noDirectory: false, mountedFolder: null, pendingOpen: null }
 let st: FsLocal = INITIAL
 let openSeq = 0
 const subs = new Set<() => void>()

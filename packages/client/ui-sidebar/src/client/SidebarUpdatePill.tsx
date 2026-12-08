@@ -104,6 +104,14 @@ function formatPublishedDate(raw: string | undefined): string | undefined {
   return parsed.toISOString().slice(0, 10)
 }
 
+function formatTransferSpeed(bytesPerSecond: number | undefined): string | undefined {
+  if (bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return undefined
+  if (bytesPerSecond >= 1024 * 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024 * 1024)).toFixed(1)} GB/s`
+  if (bytesPerSecond >= 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`
+  if (bytesPerSecond >= 1024) return `${String(Math.round(bytesPerSecond / 1024))} KB/s`
+  return `${String(Math.round(bytesPerSecond))} B/s`
+}
+
 function resolvePillLabel(view: ShellUpdateView, t: SidebarUpdateTranslate): string {
   const { presentation, failed, canOneClickUpdate } = view
   if (failed || presentation?.phase === 'error') return t('update.error')
@@ -341,8 +349,10 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
   const isError = failed || presentation?.phase === 'error'
   const isBusy = busy || (presentation !== undefined && BUSY_PHASES.has(presentation.phase))
   const progress = resolveProgressValue(presentation)
+  const transferSpeed = presentation?.phase === 'downloading' ? formatTransferSpeed(presentation.bytesPerSecond) : undefined
   const failureDetail = resolveFailureCopy(view, t)
   const hasUpdate = presentation !== undefined && presentation.phase !== 'idle' && presentation.version !== undefined
+  const publishedDate = formatPublishedDate(presentation?.publishedAt)
   const notes = presentation?.notes ?? []
   const releaseUrl = presentation?.releaseUrl
 
@@ -379,22 +389,36 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
       <p className={isError ? css.errorNotice : css.cardSubtitle}>{summary}</p>
 
       {progress !== undefined && (
-        <div
-          className={css.progressTrack}
-          role="progressbar"
-          aria-label={t('update.card.progressAria')}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-        >
-          <div className={css.progressFill} style={{ width: `${String(progress)}%` }} />
+        <div className={css.progressBlock}>
+          <div
+            className={css.progressTrack}
+            role="progressbar"
+            aria-label={t('update.card.progressAria')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
+            <div className={css.progressFill} style={{ width: `${String(progress)}%` }} />
+          </div>
+          <div className={css.progressMeta}>
+            <span>{`${String(progress)}%`}</span>
+            {transferSpeed !== undefined && <span>{transferSpeed}</span>}
+          </div>
         </div>
       )}
 
       {hasUpdate && notes.length > 0 && (
-        <ul className={css.notesList}>
-          {notes.map((line, index) => <li key={`${String(index)}-${line}`}>{line}</li>)}
-        </ul>
+        <div className={css.notesSection}>
+          <div className={css.notesHeader}>
+            <span className={css.notesTitle}>
+              {t('update.notes.title', { version: presentation.version ?? '' })}
+            </span>
+            {publishedDate !== undefined && <span className={css.popoverDate}>{publishedDate}</span>}
+          </div>
+          <ul className={css.notesList}>
+            {notes.map((line, index) => <li key={`${String(index)}-${line}`}>{line}</li>)}
+          </ul>
+        </div>
       )}
 
       <div className={css.cardActions}>
@@ -416,6 +440,12 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
         >
           {t('update.action.check')}
         </button>
+        {canOneClickUpdate && hasUpdate && isSafeExternalUrl(releaseUrl) && (
+          <a className={css.releaseLink} href={releaseUrl} target="_blank" rel="noopener noreferrer">
+            <span>{t('update.action.releasePage')}</span>
+            <IconRightUpOutlineRegular size={12} />
+          </a>
+        )}
       </div>
     </section>
   )

@@ -128,12 +128,26 @@ export class MemberAppearanceService {
   }
 
   /**
-   * Return appearance to the defaults.
+   * Return appearance to the defaults, including resetting full-width layout state.
    * @returns settlement after the Host answered.
    */
   async reset(): Promise<void> {
     const view = this.state.view
     if (view !== undefined) this.set({ ...this.state, view: { ...view, appearance: DEFAULT_APPEARANCE } })
+    if (typeof document !== 'undefined') {
+      document.body.dataset.layoutFullWidth = 'false'
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('lab.pagelayout.v1')
+        if (raw !== null) {
+          const parsed = JSON.parse(raw) as { defaultFull?: boolean; pages?: Record<string, boolean> }
+          localStorage.setItem('lab.pagelayout.v1', JSON.stringify({ ...parsed, defaultFull: false }))
+        }
+      } catch (_error: unknown) {
+        // Storage access can be unavailable in restricted browser contexts.
+      }
+    }
     await this.write(revision => this.port.reset(revision))
   }
 

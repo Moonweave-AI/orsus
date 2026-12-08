@@ -131,6 +131,7 @@ export interface SwarmToolGrant {
 /** Human owner / coordinator read from the workspace Org store. */
 export interface SwarmHumanOwner {
   readonly id: string
+  readonly kind?: 'human' | 'agent'
   readonly name: string
   readonly title?: string
   readonly teamsOwned: readonly string[]
@@ -1214,6 +1215,7 @@ function deriveOrgSummaryStructures(org: OrgSnapshot): {
       }, 0)
       return {
         id: human.id,
+        kind: human.kind,
         name: human.name,
         ...human.title === undefined ? {} : { title: human.title },
         teamsOwned: owned.map(item => item.name),
@@ -2296,6 +2298,8 @@ function mapHistorySpanKind(kind: SwarmHistorySpanRecord['kind']): NormalizedSwa
       return 'handoff'
     case 'run':
       return 'worker'
+    case 'insight':
+      return 'synthesis'
   }
 }
 
@@ -2490,9 +2494,162 @@ function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[]): {
   return { scopeMatrix, conflictCount }
 }
 
+interface PreindexedHistoryWindow {
+  readonly baseModel: SwarmViewModel
+  readonly isHistorical: boolean
+  readonly wavesRef: readonly SwarmHistoryWaveRecord[]
+  readonly handoffsRef: readonly SwarmHistoryHandoffRecord[]
+  readonly transitionsRef: readonly SwarmHistoryStateTransitionRecord[]
+  readonly taskEventsRef: readonly SwarmHistoryTaskEventRecord[]
+  readonly sortedSpans: readonly NormalizedSwarmSpan[]
+  readonly sortedSpanEnds: Float64Array
+  readonly sortedWaves: readonly SwarmWaveSnapshot[]
+  readonly sortedHandoffs: readonly SwarmHandoffSnapshot[]
+  readonly sortedTransitions: readonly SwarmStateTransitionSnapshot[]
+  readonly sortedTaskEvents: readonly SwarmHistoryTaskEventRecord[]
+}
+
+interface OrgLookupCache {
+  readonly peopleById: ReadonlyMap<string, OrgPersonRecord>
+  readonly peopleByName: ReadonlyMap<string, OrgPersonRecord>
+  readonly rolesById: ReadonlyMap<string, OrgRoleRecord>
+  readonly teamsById: ReadonlyMap<string, OrgSnapshot['teams'][number]>
+}
+
+const preindexedHistoryCache = new WeakMap<readonly SwarmHistorySpanRecord[], PreindexedHistoryWindow>()
+const orgLookupCache = new WeakMap<OrgSnapshot, OrgLookupCache>()
+
+function getOrgLookups(org: OrgSnapshot): OrgLookupCache {
+  const cached = orgLookupCache.get(org)
+  if (cached !== undefined) return cached
+  const next: OrgLookupCache = {
+    peopleById: new Map(org.people.map(person => [person.id, person])),
+    peopleByName: new Map(org.people.map(person => [normalizeKey(person.name), person])),
+    rolesById: new Map(org.roles.map(role => [role.id, role])),
+    teamsById: new Map(org.teams.map(team => [team.id, team])),
+  }
+  orgLookupCache.set(org, next)
+  return next
+}
+
+function lowerBoundTime<T>(items: readonly T[], targetMs: number, timeOf: (item: T) => number): number {
+  let lo = 0
+  let hi = items.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const item = items[mid]
+    if (item !== undefined && timeOf(item) < targetMs) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function upperBoundTime<T>(items: readonly T[], targetMs: number, timeOf: (item: T) => number): number {
+  let lo = 0
+  let hi = items.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const item = items[mid]
+    if (item !== undefined && timeOf(item) <= targetMs) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function getPreindexedHistoryWindow(
+  baseModel: SwarmViewModel,
+  history: SwarmTimelineState,
+  isHistorical: boolean,
+): PreindexedHistoryWindow {
+  const cached = preindexedHistoryCache.get(history.spans)
+  if (
+    cached !== undefined
+    && cached.baseModel === baseModel
+    && cached.isHistorical === isHistorical
+    && cached.wavesRef === history.waves
+    && cached.handoffsRef === history.handoffs
+    && cached.transitionsRef === history.stateTransitions
+    && cached.taskEventsRef === history.taskEvents
+  ) {
+    return cached
+  }
+
+  // Build and sort merged arrays ONCE per fetched window so 16ms RAF playhead ticks avoid O(N log N) sorts.
+  const spanMap = new Map<string, NormalizedSwarmSpan>()
+  for (const record of history.spans) {
+    const converted = convertHistorySpan(record, null)
+    spanMap.set(converted.id, converted)
+  }
+  if (!isHistorical) {
+    for (const liveSpan of baseModel.spans) spanMap.set(liveSpan.id, liveSpan)
+  } else {
+    for (const liveSpan of baseModel.spans) {
+      if (!spanMap.has(liveSpan.id)) spanMap.set(liveSpan.id, liveSpan)
+    }
+  }
+  const sortedSpans = [...spanMap.values()].sort((a, b) => a.startMs - b.startMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const sortedSpanEnds = new Float64Array(sortedSpans.length)
+  for (let i = 0; i < sortedSpans.length; i += 1) {
+    const span = sortedSpans[i]
+    if (span === undefined) continue
+    sortedSpanEnds[i] = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
+  }
+
+  const waveMap = new Map<string, SwarmWaveSnapshot>()
+  for (const record of history.waves) {
+    const wave = convertHistoryWave(record)
+    waveMap.set(wave.id, wave)
+  }
+  for (const liveWave of baseModel.waves) {
+    if (!isHistorical || !waveMap.has(liveWave.id)) waveMap.set(liveWave.id, liveWave)
+  }
+  const sortedWaves = [...waveMap.values()].sort((a, b) => a.startedAt - b.startedAt)
+
+  const handoffMap = new Map<string, SwarmHandoffSnapshot>()
+  for (const record of history.handoffs) {
+    const ho = convertHistoryHandoff(record)
+    handoffMap.set(ho.id, ho)
+  }
+  for (const liveHo of baseModel.handoffs) {
+    if (!isHistorical || !handoffMap.has(liveHo.id)) handoffMap.set(liveHo.id, liveHo)
+  }
+  const sortedHandoffs = [...handoffMap.values()].sort((a, b) => a.timestamp - b.timestamp)
+
+  const transitionKeys = new Set<string>()
+  const sortedTransitions: SwarmStateTransitionSnapshot[] = []
+  const addTransition = (tr: SwarmStateTransitionSnapshot): void => {
+    const key = `${tr.agentName}|${tr.from}|${tr.to}|${tr.timestamp}`
+    if (transitionKeys.has(key)) return
+    transitionKeys.add(key)
+    sortedTransitions.push(tr)
+  }
+  for (const record of history.stateTransitions) addTransition(convertHistoryTransition(record))
+  for (const liveTr of baseModel.stateTransitions) addTransition(liveTr)
+  sortedTransitions.sort((a, b) => a.timestamp - b.timestamp)
+
+  const sortedTaskEvents = [...history.taskEvents].sort((a, b) => a.timestamp - b.timestamp || a.revision - b.revision)
+
+  const built: PreindexedHistoryWindow = {
+    baseModel,
+    isHistorical,
+    wavesRef: history.waves,
+    handoffsRef: history.handoffs,
+    transitionsRef: history.stateTransitions,
+    taskEventsRef: history.taskEvents,
+    sortedSpans,
+    sortedSpanEnds,
+    sortedWaves,
+    sortedHandoffs,
+    sortedTransitions,
+    sortedTaskEvents,
+  }
+  preindexedHistoryCache.set(history.spans, built)
+  return built
+}
+
 /**
  * Seamlessly merge durable SQLite Swarm history (`querySwarmTimeline`) into a live {@link SwarmViewModel}
- * so all 15 Observatory views render any selected historical interval or playhead instant alongside live runs.
+ * using pre-indexed sorted arrays and binary-search slicing so 16ms playhead scrubbing runs without re-sorting.
  * @param baseModel - live unified model derived from active sessions and Org entities.
  * @param history - reactive timeline state from {@link SwarmTimelineController}.
  * @param org - live workspace Org snapshot used to enrich historical agents with canonical avatars/roles.
@@ -2514,92 +2671,70 @@ export function mergeSwarmHistoryIntoModel(
 
   const fromMs = isHistorical ? history.windowFromMs : null
   const cutoffMs = history.playheadMs ?? (isHistorical ? history.windowToMs : null)
+  const indexed = getPreindexedHistoryWindow(baseModel, history, isHistorical)
 
-  // 1. Merge and filter spans
-  const spanMap = new Map<string, NormalizedSwarmSpan>()
-  for (const record of history.spans) {
-    const converted = convertHistorySpan(record, history.playheadMs)
-    spanMap.set(converted.id, converted)
-  }
-  if (!isHistorical) {
-    for (const liveSpan of baseModel.spans) {
-      spanMap.set(liveSpan.id, liveSpan)
-    }
-  } else {
-    for (const liveSpan of baseModel.spans) {
-      if (!spanMap.has(liveSpan.id)) spanMap.set(liveSpan.id, liveSpan)
-    }
-  }
-
+  // 1. Slice pre-sorted spans in O(log N + K) without re-sorting
+  const spanStop = cutoffMs !== null
+    ? upperBoundTime(indexed.sortedSpans, cutoffMs, span => span.startMs)
+    : indexed.sortedSpans.length
   const mergedSpans: NormalizedSwarmSpan[] = []
-  for (const span of spanMap.values()) {
-    const spanEnd = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
+  const playheadMs = history.playheadMs
+  for (let i = 0; i < spanStop; i += 1) {
+    const span = indexed.sortedSpans[i]
+    if (span === undefined) continue
+    const spanEnd = indexed.sortedSpanEnds[i] ?? span.startMs
     if (fromMs !== null && spanEnd < fromMs) continue
-    if (cutoffMs !== null && span.startMs > cutoffMs) continue
     if (
-      history.playheadMs !== null
-      && span.startMs <= history.playheadMs
-      && (span.endMs === undefined || span.endMs > history.playheadMs)
+      playheadMs !== null
+      && span.startMs <= playheadMs
+      && (span.endMs === undefined || span.endMs > playheadMs)
     ) {
       mergedSpans.push({
         ...span,
-        endMs: history.playheadMs,
-        durationMs: Math.max(1, history.playheadMs - span.startMs),
+        endMs: playheadMs,
+        durationMs: Math.max(1, playheadMs - span.startMs),
         status: 'running',
       })
     } else {
       mergedSpans.push(span)
     }
   }
-  mergedSpans.sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id))
 
-  // 2. Merge and filter waves
-  const waveMap = new Map<string, SwarmWaveSnapshot>()
-  for (const record of history.waves) {
-    const wave = convertHistoryWave(record)
-    waveMap.set(wave.id, wave)
+  // 2. Slice pre-sorted waves via binary search upper bound
+  const waveStop = cutoffMs !== null
+    ? upperBoundTime(indexed.sortedWaves, cutoffMs, wave => wave.startedAt)
+    : indexed.sortedWaves.length
+  const mergedWaves: SwarmWaveSnapshot[] = []
+  for (let i = 0; i < waveStop; i += 1) {
+    const wave = indexed.sortedWaves[i]
+    if (wave === undefined) continue
+    const waveEnd = wave.endedAt ?? wave.startedAt
+    if (fromMs !== null && waveEnd < fromMs && wave.startedAt < fromMs) continue
+    mergedWaves.push(wave)
   }
-  for (const liveWave of baseModel.waves) {
-    if (!isHistorical || !waveMap.has(liveWave.id)) waveMap.set(liveWave.id, liveWave)
-  }
-  const mergedWaves = [...waveMap.values()].filter((wave) => {
-    const waveStart = wave.startedAt
-    const waveEnd = wave.endedAt ?? waveStart
-    if (fromMs !== null && waveEnd < fromMs && waveStart < fromMs) return false
-    if (cutoffMs !== null && waveStart > cutoffMs) return false
-    return true
-  })
 
-  // 3. Merge and filter handoffs
-  const handoffMap = new Map<string, SwarmHandoffSnapshot>()
-  for (const record of history.handoffs) {
-    const ho = convertHistoryHandoff(record)
-    handoffMap.set(ho.id, ho)
-  }
-  for (const liveHo of baseModel.handoffs) {
-    if (!isHistorical || !handoffMap.has(liveHo.id)) handoffMap.set(liveHo.id, liveHo)
-  }
-  const mergedHandoffs = [...handoffMap.values()]
-    .filter(ho => (fromMs === null || ho.timestamp >= fromMs) && (cutoffMs === null || ho.timestamp <= cutoffMs))
-    .sort((a, b) => a.timestamp - b.timestamp)
+  // 3. Slice pre-sorted handoffs in O(log N) via lower/upper binary search
+  const hoStart = fromMs !== null ? lowerBoundTime(indexed.sortedHandoffs, fromMs, ho => ho.timestamp) : 0
+  const hoStop = cutoffMs !== null
+    ? upperBoundTime(indexed.sortedHandoffs, cutoffMs, ho => ho.timestamp)
+    : indexed.sortedHandoffs.length
+  const mergedHandoffs = hoStart < hoStop ? indexed.sortedHandoffs.slice(hoStart, hoStop) : []
 
-  // 4. Merge and filter state transitions
-  const transitionKeys = new Set<string>()
-  const mergedTransitions: SwarmStateTransitionSnapshot[] = []
-  const pushTransition = (tr: SwarmStateTransitionSnapshot): void => {
-    if (fromMs !== null && tr.timestamp < fromMs) return
-    if (cutoffMs !== null && tr.timestamp > cutoffMs) return
-    const key = `${tr.agentName}|${tr.from}|${tr.to}|${tr.timestamp}`
-    if (transitionKeys.has(key)) return
-    transitionKeys.add(key)
-    mergedTransitions.push(tr)
-  }
-  for (const record of history.stateTransitions) pushTransition(convertHistoryTransition(record))
-  for (const liveTr of baseModel.stateTransitions) pushTransition(liveTr)
-  mergedTransitions.sort((a, b) => a.timestamp - b.timestamp)
+  // 4. Slice pre-sorted state transitions in O(log N) via lower/upper binary search
+  const trStart = fromMs !== null ? lowerBoundTime(indexed.sortedTransitions, fromMs, tr => tr.timestamp) : 0
+  const trStop = cutoffMs !== null
+    ? upperBoundTime(indexed.sortedTransitions, cutoffMs, tr => tr.timestamp)
+    : indexed.sortedTransitions.length
+  const mergedTransitions = trStart < trStop ? indexed.sortedTransitions.slice(trStart, trStop) : []
 
-  // 5. Merge task views from historical task events + live tasks
-  const historicalTasks = materializeTasksFromHistoryEvents(history.taskEvents, fromMs, cutoffMs)
+  // 5. Materialize task views from binary-searched task event prefix
+  const taskStop = cutoffMs !== null
+    ? upperBoundTime(indexed.sortedTaskEvents, cutoffMs, ev => ev.timestamp)
+    : indexed.sortedTaskEvents.length
+  const taskSlice = taskStop < indexed.sortedTaskEvents.length
+    ? indexed.sortedTaskEvents.slice(0, taskStop)
+    : indexed.sortedTaskEvents
+  const historicalTasks = materializeTasksFromHistoryEvents(taskSlice, fromMs, cutoffMs)
   const taskMap = new Map<string, TeamTaskView>()
   for (const task of historicalTasks) taskMap.set(task.id, task)
   if (!isHistorical || taskMap.size === 0) {
@@ -2608,10 +2743,7 @@ export function mergeSwarmHistoryIntoModel(
   const mergedTasks = [...taskMap.values()]
 
   // 6. Materialize and enrich agents referenced by historical telemetry
-  const peopleById = new Map(org.people.map(person => [person.id, person]))
-  const peopleByName = new Map(org.people.map(person => [normalizeKey(person.name), person]))
-  const rolesById = new Map(org.roles.map(role => [role.id, role]))
-  const teamsById = new Map(org.teams.map(team => [team.id, team]))
+  const { peopleById, peopleByName, rolesById, teamsById } = getOrgLookups(org)
 
   const agentList: SwarmAgentNode[] = [...baseModel.agents]
   const agentLookup = new Map<string, number>()

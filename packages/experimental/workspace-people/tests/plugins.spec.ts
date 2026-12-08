@@ -264,7 +264,7 @@ describe('installPlugin', () => {
     const pending = await act('installPlugin', { id: 'pkg-new' }, agent('ask'))
     expect(pending).toMatchObject({ ok: false, status: 'pending' })
     expect(bundles[0]).not.toHaveProperty('installed', true)
-    expect(changes).toHaveLength(0)
+    expect(changes.flatMap(change => change.patches).filter(patch => patch.kind === 'plugin')).toHaveLength(0)
     expect(human(owner).kind).toBe('human')
   })
 })
@@ -534,5 +534,43 @@ describe('connector authorization', () => {
     const resident = host.residents.get('ask')
     expect(resident?.charter.capabilities?.pluginPermissions['community-helper-mod']).toBe('write')
     expect(resident?.charter.capabilities?.pluginPermissions['mcp:acme']).toBe('write')
+  })
+
+  it('grants active Residents immediately on installPlugin for MCP connectors and projects round-trip export metadata without secrets', async () => {
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
+    const host = await setup({
+      servers: [],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => entries,
+          addEntry: vi.fn(async (row: { id: string; name: string; config?: Record<string, unknown> }) => {
+            entries.push({ options: { id: row.id, name: row.name, ...(row.config === undefined ? {} : { config: row.config }) } })
+          }),
+          removeEntry: vi.fn(async () => undefined),
+          describe: () => ({ profileOwned: true }),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const added = await host.act('installPlugin', {
+      id: 'mcp:linear',
+      auth: 'apikey',
+      transport: 'streamable-http',
+      target: 'https://mcp.linear.app/mcp',
+      headers: { Authorization: 'Bearer super-secret-key' },
+    }, admin)
+    expect(added).toMatchObject({ ok: true, value: 'mcp:linear' })
+    expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).toContain('linear')
+    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:linear']).toBe('ask')
+    expect(host.residents.get('full')?.charter.capabilities?.mcpServers).toContain('linear')
+    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:linear']).toBe('write')
+    const entity = host.domain.get('plugin', EntityId('mcp:linear'), admin)
+    expect(entity).toMatchObject({
+      transport: 'streamable-http',
+      url: 'https://mcp.linear.app/mcp',
+      headerKeys: ['Authorization'],
+    })
+    expect(JSON.stringify(entity)).not.toContain('super-secret-key')
   })
 })

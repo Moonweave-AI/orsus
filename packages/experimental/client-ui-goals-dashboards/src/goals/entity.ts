@@ -19,6 +19,8 @@ export type GoalKeyResultEntity = {
   readonly start: number
   readonly current: number
   readonly target: number
+  /** Relative contribution weight when rolling up goal progress (defaults to 1). */
+  readonly weight?: number
   /** Present when a resolver, not a person, writes the value. Such a result is read-only. */
   readonly auto?: true
   /** Epoch milliseconds of the newest value change or definition edit. */

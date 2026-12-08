@@ -20,6 +20,121 @@ export { isActiveWorkTask, type WorkTaskActivityFields }
 /** Kind name of a task. */
 export const TASK_KIND = 'task'
 
+/** Caller session and Comms origin metadata automatically attached when creating or running a task. */
+export interface CallerOriginInfo {
+  /** Active caller Work or Resident Session id, when available. */
+  readonly sessionId?: string | undefined
+  /** Active caller turn sequence within {@link sessionId}, when available. */
+  readonly sessionTurnSeq?: number | undefined
+  /** Originating Comms channel id when invoked from a Space chat thread. */
+  readonly originChannelId?: string | undefined
+  /** Originating Comms message id when invoked from a Space chat thread. */
+  readonly originMessageId?: string | undefined
+}
+
+/** Optional host port resolving caller session/comms metadata for an acting principal or resident. */
+export type ResolveCallerOriginPort = (actor: WorkspaceActor) => CallerOriginInfo | undefined
+
+/** Optional host port normalizing a person/resident display name, handle, or id into its canonical `person.id`. */
+export type ResolvePersonIdPort = (spaceId: string, candidate: string) => string | undefined
+
+/** Optional host ports injected into {@link registerTasks}. */
+export interface RegisterTasksOptions {
+  /** Resolve the caller's active session or Comms channel/message origin when not passed explicitly. */
+  readonly resolveCallerOrigin?: ResolveCallerOriginPort | undefined
+  /** Resolve a display name or handle in `assignee`/`by` fields to canonical `person.id`. */
+  readonly resolvePersonId?: ResolvePersonIdPort | undefined
+}
+
+function isTerminalTaskStatus(status: TaskRecord['status']): boolean {
+  return status === 'done' || status === 'canceled'
+}
+
+/**
+ * Compute whether a task is dynamically blocked: true only when the task itself is neither `done` nor `canceled`
+ * AND at least one task listed in `blockedBy` exists, is not trashed, and is neither `done` nor `canceled`.
+ * @param task - task status and `blockedBy` dependency list.
+ * @param lookupTask - resolver returning a task record by id in the same Space.
+ * @returns true when at least one active unfinished blocker remains.
+ */
+export function computeTaskBlocked(
+  task: Pick<TaskRecord, 'status' | 'blockedBy'>,
+  lookupTask: (id: string) => TaskRecord | undefined,
+): boolean {
+  if (isTerminalTaskStatus(task.status)) return false
+  const blockers = task.blockedBy
+  if (blockers === undefined || blockers.length === 0) return false
+  for (const blockerId of blockers) {
+    const blocker = lookupTask(blockerId)
+    if (blocker !== undefined && blocker.trashed !== true && !isTerminalTaskStatus(blocker.status)) {
+      return true
+    }
+  }
+  return false
+}
+
+function normalizePersonRef(
+  resolvePersonId: ResolvePersonIdPort | undefined,
+  spaceId: string,
+  candidate: string,
+): string {
+  const resolved = resolvePersonId?.(spaceId, candidate)
+  return resolved !== undefined && resolved.trim() !== '' ? resolved.trim() : candidate
+}
+
+/**
+ * Normalize legacy `assignee`, `by`, and `lastBy` display-name values on persisted tasks to canonical `person.id`
+ * identifiers. Idempotent across restarts; skips rows whose actor references are already canonical.
+ * @param workspace - workspace domain service announcing entity patches.
+ * @param domain - open work storage domain.
+ * @param resolvePersonId - person/resident id resolver.
+ * @returns number of Task records normalized.
+ */
+export async function normalizeLegacyTaskActors(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  resolvePersonId: ResolvePersonIdPort,
+): Promise<number> {
+  const bySpace = new Map<string, { readonly before: TaskRecord; readonly after: TaskRecord }[]>()
+  for (const row of ACCESS.task.values(domain)) {
+    const nextAssignee = typeof row.assignee === 'string'
+      ? normalizePersonRef(resolvePersonId, row.spaceId, row.assignee)
+      : row.assignee
+    const nextBy = typeof row.by === 'string'
+      ? normalizePersonRef(resolvePersonId, row.spaceId, row.by)
+      : row.by
+    const nextLastBy = typeof row.lastBy === 'string'
+      ? normalizePersonRef(resolvePersonId, row.spaceId, row.lastBy)
+      : row.lastBy
+    if (nextAssignee === row.assignee && nextBy === row.by && nextLastBy === row.lastBy) continue
+    const after: TaskRecord = {
+      ...row,
+      assignee: nextAssignee,
+      ...(nextBy === undefined ? {} : { by: nextBy }),
+      ...(nextLastBy === undefined ? {} : { lastBy: nextLastBy }),
+      rev: row.rev + 1,
+    }
+    const list = bySpace.get(row.spaceId) ?? []
+    list.push({ before: row, after })
+    bySpace.set(row.spaceId, list)
+  }
+  let updated = 0
+  for (const [spaceId, entries] of bySpace) {
+    const changes = new Changes(domain)
+    for (const entry of entries) {
+      changes.put(TASK_KIND, ACCESS.task, entry.before, entry.after)
+    }
+    try {
+      const outcome = await changes.apply(null)
+      workspace.announce(spaceId, outcome.patches)
+      updated += entries.length
+    } catch (error: unknown) {
+      if (!(error instanceof WorkspaceActionInvalid)) throw error
+    }
+  }
+  return updated
+}
+
 /** Shape of a task key. */
 const TASK_KEY = /^CAN-(\d+)$/
 
@@ -52,9 +167,17 @@ function summarizeTask(entity: WorkspaceEntity): EntitySummary {
  * @param workspace - the domain to register with.
  * @param domain - the open work domain.
  * @param clock - reads the current time in epoch milliseconds.
+ * @param options - optional host ports for caller origin capture and actor id normalization.
  * @returns one disposer that removes every registration.
  */
-export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDomain, clock: () => number): () => void {
+export function registerTasks(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  clock: () => number,
+  options?: RegisterTasksOptions,
+): () => void {
+  const resolveCallerOrigin = options?.resolveCallerOrigin
+  const resolvePersonId = options?.resolvePersonId
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
   const taskIdField = sk.entityRef(TASK_KIND, { aliases: ['taskId'] })
@@ -126,6 +249,9 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       subs: sk.optional(sk.array(subtaskField)),
       milestone: sk.optional(milestoneField),
       desc: sk.optional(descField),
+      by: sk.optional(assigneeField),
+      sessionId: sk.optional(idStr),
+      sessionTurnSeq: sk.optional(sk.number({ int: true, min: 0 })),
       originChannelId: sk.optional(sk.string({ min: 1, max: 120, aliases: ['channelId'], description: 'Originating Comms channel id when converted from a message.' })),
       originMessageId: sk.optional(sk.string({ min: 1, max: 120, aliases: ['messageId'], description: 'Originating Comms message id when converted from a message.' })),
       rev: sk.optional(sk.number({ int: true, min: 1 })),
@@ -161,6 +287,7 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       milestone: sk.optional(sk.nullable(milestoneField)),
       canceledReason: sk.optional(sk.nullable(sk.string({ max: 500 }))),
       sessionId: sk.optional(sk.nullable(idStr)),
+      sessionTurnSeq: sk.optional(sk.nullable(sk.number({ int: true, min: 0 }))),
       originChannelId: sk.optional(sk.nullable(idStr)),
       originMessageId: sk.optional(sk.nullable(idStr)),
     },
@@ -310,21 +437,46 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
         const next = named ?? (counter?.rev ?? 0) + 1
         const key = input.id ?? `CAN-${next}`
         if (scopedTable(domain.table('task'), actor.spaceId).get(key) !== undefined) throw new WorkspaceActionInvalid({ key: 'task.exists' })
+        const normalizedAssignee = typeof input.assignee === 'string'
+          ? normalizePersonRef(resolvePersonId, actor.spaceId, input.assignee)
+          : (input.assignee ?? null)
+        const normalizedBy = normalizePersonRef(resolvePersonId, actor.spaceId, input.by ?? actor.id)
+        const inferredOrigin = resolveCallerOrigin?.(actor)
+        const effectiveSessionId = input.sessionId ?? inferredOrigin?.sessionId
+        const effectiveSessionTurnSeq = input.sessionTurnSeq
+          ?? (effectiveSessionId !== undefined && effectiveSessionId === inferredOrigin?.sessionId
+            ? inferredOrigin.sessionTurnSeq
+            : undefined)
+        const effectiveOriginChannelId = input.originChannelId ?? inferredOrigin?.originChannelId
+        const effectiveOriginMessageId = input.originMessageId
+          ?? (effectiveOriginChannelId !== undefined && effectiveOriginChannelId === inferredOrigin?.originChannelId
+            ? inferredOrigin.originMessageId
+            : undefined)
+        const taskStatus = input.status ?? 'todo'
+        const effectiveBlocked = isTerminalTaskStatus(taskStatus)
+          ? (input.blocked !== undefined || (input.blockedBy?.length ?? 0) > 0 ? false : undefined)
+          : input.blocked !== undefined
+            ? input.blocked
+            : (input.blockedBy !== undefined && input.blockedBy.length > 0
+              ? computeTaskBlocked({ status: taskStatus, blockedBy: input.blockedBy }, id => ACCESS.task.get(domain, actor.spaceId, id))
+              : undefined)
         const task: TaskRecord = {
-          id: key, spaceId: actor.spaceId, title: input.title, status: input.status ?? 'todo', prio: input.prio ?? 3,
-          assignee: input.assignee ?? null, project: projectId, labels: input.labels ?? [], start: input.start ?? null,
+          id: key, spaceId: actor.spaceId, title: input.title, status: taskStatus, prio: input.prio ?? 3,
+          assignee: normalizedAssignee, project: projectId, labels: input.labels ?? [], start: input.start ?? null,
           due: input.due ?? null,
-          created: Math.floor(clock() / 86_400_000), by: actor.id, lastBy: actor.id, rev: input.rev ?? 1,
+          created: Math.floor(clock() / 86_400_000), by: normalizedBy, lastBy: normalizedBy, rev: input.rev ?? 1,
           ...input.est === undefined ? {} : { est: input.est },
-          ...input.blocked === undefined ? {} : { blocked: input.blocked },
+          ...effectiveBlocked === undefined ? {} : { blocked: effectiveBlocked },
           ...input.blockedBy === undefined ? {} : { blockedBy: input.blockedBy },
           ...input.relates === undefined ? {} : { relates: input.relates },
           ...input.recurring === undefined ? {} : { recurring: input.recurring },
           ...input.subs === undefined ? {} : { subs: input.subs },
           ...input.milestone === undefined ? {} : { milestone: input.milestone },
           ...input.desc === undefined ? {} : { desc: input.desc },
-          ...input.originChannelId === undefined ? {} : { originChannelId: input.originChannelId },
-          ...input.originMessageId === undefined ? {} : { originMessageId: input.originMessageId },
+          ...effectiveSessionId === undefined ? {} : { sessionId: effectiveSessionId },
+          ...effectiveSessionTurnSeq === undefined ? {} : { sessionTurnSeq: effectiveSessionTurnSeq },
+          ...effectiveOriginChannelId === undefined ? {} : { originChannelId: effectiveOriginChannelId },
+          ...effectiveOriginMessageId === undefined ? {} : { originMessageId: effectiveOriginMessageId },
         }
         const nextCounter = Math.max(counter?.rev ?? 0, next)
         return {
@@ -360,13 +512,48 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       input: updateInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
-        const after = { ...applyPatch(before, input.patch, ['assignee', 'start', 'due']), lastBy: actor.id, rev: before.rev + 1 }
+        const normalizedPatch = typeof input.patch.assignee === 'string'
+          ? { ...input.patch, assignee: normalizePersonRef(resolvePersonId, actor.spaceId, input.patch.assignee) }
+          : input.patch
+        const patched = applyPatch(before, normalizedPatch, ['assignee', 'start', 'due'])
+        const lookupWithPatched = (id: string): TaskRecord | undefined =>
+          id === before.id ? patched : ACCESS.task.get(domain, actor.spaceId, id)
+        let recomputedBlocked = patched.blocked
+        if (isTerminalTaskStatus(patched.status)) {
+          if (patched.blocked !== undefined || (patched.blockedBy?.length ?? 0) > 0) {
+            recomputedBlocked = false
+          }
+        } else if (normalizedPatch.blockedBy !== undefined || (patched.blockedBy?.length ?? 0) > 0) {
+          recomputedBlocked = computeTaskBlocked(patched, lookupWithPatched)
+        }
+        const after: TaskRecord = {
+          ...patched,
+          ...(recomputedBlocked === undefined ? {} : { blocked: recomputedBlocked }),
+          lastBy: normalizePersonRef(resolvePersonId, actor.spaceId, actor.id),
+          rev: before.rev + 1,
+        }
         const fields = Object.keys(input.patch)
         return {
           target: target(before),
           text: { key: 'task.updated', params: { id: before.id, fields: fields.join(', ') } },
           apply: async () => {
-            const outcome = await new Changes(domain).put(TASK_KIND, ACCESS.task, before, after).apply(null)
+            const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, after)
+            const lookupWithAfter = (id: string): TaskRecord | undefined =>
+              id === before.id ? after : ACCESS.task.get(domain, actor.spaceId, id)
+            for (const dependent of spaceRows(domain, ACCESS.task, actor)) {
+              if (dependent.id === before.id || dependent.trashed === true) continue
+              if (dependent.blockedBy?.includes(before.id) !== true) continue
+              const nextDepBlocked = computeTaskBlocked(dependent, lookupWithAfter)
+              if ((dependent.blocked === true) !== nextDepBlocked) {
+                changes.put(TASK_KIND, ACCESS.task, dependent, {
+                  ...dependent,
+                  blocked: nextDepBlocked,
+                  lastBy: after.lastBy,
+                  rev: dependent.rev + 1,
+                })
+              }
+            }
+            const outcome = await changes.apply(null)
             if (input.patch.desc !== undefined || (input.patch.title !== undefined && after.desc !== undefined)) {
               await workspace.indexEntityRefs(
                 actor.spaceId,
@@ -482,10 +669,19 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
               const { task: _task, ...rest } = block
               changes.put('block', ACCESS.block, block, { ...rest, rev: block.rev + 1 })
             }
+            const lookupWithoutBefore = (id: string): TaskRecord | undefined =>
+              id === before.id ? undefined : ACCESS.task.get(domain, actor.spaceId, id)
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.blockedBy?.includes(before.id) !== true) continue
               const blockedBy = task.blockedBy.filter(other => other !== before.id)
-              changes.put(TASK_KIND, ACCESS.task, task, { ...task, blockedBy, lastBy: actor.id, rev: task.rev + 1 })
+              const nextBlocked = computeTaskBlocked({ status: task.status, blockedBy }, lookupWithoutBefore)
+              changes.put(TASK_KIND, ACCESS.task, task, {
+                ...task,
+                blockedBy,
+                blocked: nextBlocked,
+                lastBy: actor.id,
+                rev: task.rev + 1,
+              })
             }
             return changes.apply(null)
           },
@@ -527,13 +723,38 @@ export function registerTasks(workspace: WorkspaceDomainService, domain: WorkDom
       input: cancelInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
-        const after: TaskRecord = { ...before, status: 'canceled', lastBy: actor.id, rev: before.rev + 1, ...input.reason === undefined ? {} : { canceledReason: input.reason } }
+        const after: TaskRecord = {
+          ...before,
+          status: 'canceled',
+          ...(before.blocked !== undefined || (before.blockedBy?.length ?? 0) > 0 ? { blocked: false } : {}),
+          lastBy: actor.id,
+          rev: before.rev + 1,
+          ...input.reason === undefined ? {} : { canceledReason: input.reason },
+        }
         return {
           target: target(before),
           text: { key: 'task.canceled', params: { id: before.id } },
           ask: { key: 'task.cancel-ask', params: { id: before.id } },
           bindings: taskBindings(before, actor),
-          apply: () => new Changes(domain).put(TASK_KIND, ACCESS.task, before, after).apply(null),
+          apply: () => {
+            const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, after)
+            const lookupWithAfter = (id: string): TaskRecord | undefined =>
+              id === before.id ? after : ACCESS.task.get(domain, actor.spaceId, id)
+            for (const dependent of spaceRows(domain, ACCESS.task, actor)) {
+              if (dependent.id === before.id || dependent.trashed === true) continue
+              if (dependent.blockedBy?.includes(before.id) !== true) continue
+              const nextDepBlocked = computeTaskBlocked(dependent, lookupWithAfter)
+              if ((dependent.blocked === true) !== nextDepBlocked) {
+                changes.put(TASK_KIND, ACCESS.task, dependent, {
+                  ...dependent,
+                  blocked: nextDepBlocked,
+                  lastBy: actor.id,
+                  rev: dependent.rev + 1,
+                })
+              }
+            }
+            return changes.apply(null)
+          },
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: { status: before.status, canceledReason: before.canceledReason ?? null } } }),
         }
       },

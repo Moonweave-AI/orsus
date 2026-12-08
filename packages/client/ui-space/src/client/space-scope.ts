@@ -7,6 +7,8 @@ import type { SpaceScreen } from './store-types.ts'
 
 const UNSCOPED_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({
   activeSpaceId: null,
+  activeSpaceTitle: null,
+  spaceTitlesById: Object.freeze({}),
   primarySpaceId: null,
   allowedWorkspaceIds: new Set<WorkspaceId>(),
   foreignWorkspaceIds: new Set<WorkspaceId>(),
@@ -23,6 +25,43 @@ function sameStringSet<T extends string>(left: ReadonlySet<T>, right: ReadonlySe
   return true
 }
 
+function sameStringRecord(
+  left: Readonly<Record<string, string>> | undefined,
+  right: Readonly<Record<string, string>> | undefined,
+): boolean {
+  const leftKeys = left === undefined ? [] : Object.keys(left)
+  const rightKeys = right === undefined ? [] : Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  for (const key of leftKeys) {
+    if (left?.[key] !== right?.[key]) return false
+  }
+  return true
+}
+
+function createdAtMs(value: string | number | undefined): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return Number.POSITIVE_INFINITY
+}
+
+function pickEarliestSpaceId(spaces: readonly { readonly id: string; readonly createdAt?: string | number }[]): string | null {
+  const [first, ...rest] = spaces
+  if (first === undefined) return null
+  let best = first
+  let bestMs = createdAtMs(best.createdAt)
+  for (const candidate of rest) {
+    const candidateMs = createdAtMs(candidate.createdAt)
+    if (candidateMs < bestMs || (candidateMs === bestMs && candidate.id.localeCompare(best.id) < 0)) {
+      best = candidate
+      bestMs = candidateMs
+    }
+  }
+  return best.id
+}
+
 /**
  * Structural equality comparison for two {@link WorkspaceSpaceScope} projections.
  * @param prev - previously published scope.
@@ -32,6 +71,8 @@ function sameStringSet<T extends string>(left: ReadonlySet<T>, right: ReadonlySe
 export function sameWorkspaceSpaceScope(prev: WorkspaceSpaceScope, next: WorkspaceSpaceScope): boolean {
   if (prev === next) return true
   return prev.activeSpaceId === next.activeSpaceId
+    && (prev.activeSpaceTitle ?? null) === (next.activeSpaceTitle ?? null)
+    && sameStringRecord(prev.spaceTitlesById, next.spaceTitlesById)
     && (prev.primarySpaceId ?? null) === (next.primarySpaceId ?? null)
     && prev.defaultWorkspaceId === next.defaultWorkspaceId
     && sameStringSet(prev.allowedWorkspaceIds, next.allowedWorkspaceIds)
@@ -54,10 +95,20 @@ export function deriveWorkspaceSpaceScope(
   if (activeSpaceId === null) return UNSCOPED_SPACE_SCOPE
 
   const activeSpaces = screen.spaces.filter(space => !space.archived && !space.deleted)
-  const primarySpaceId = activeSpaces.find(space => space.titleSource === 'automatic')?.id
-    ?? activeSpaces[0]?.id
-    ?? screen.spaces[0]?.id
+  const primarySpaceId = pickEarliestSpaceId(activeSpaces)
+    ?? pickEarliestSpaceId(screen.spaces)
     ?? null
+
+  const spaceTitlesById: Record<string, string> = {}
+  for (const space of screen.spaces) {
+    const cleanTitle = space.title.trim()
+    if (cleanTitle !== '') spaceTitlesById[space.id] = cleanTitle
+  }
+  if (screen.snapshot !== null) {
+    const snapTitle = screen.snapshot.space.title.trim()
+    if (snapTitle !== '') spaceTitlesById[screen.snapshot.space.id] = snapTitle
+  }
+  const activeSpaceTitle = spaceTitlesById[activeSpaceId] ?? null
 
   const workspacesBySpace = new Map<string, Set<WorkspaceId>>()
   const addWorkspace = (spaceId: string, rawWorkspaceId: string | null | undefined): void => {
@@ -135,6 +186,8 @@ export function deriveWorkspaceSpaceScope(
 
   return {
     activeSpaceId,
+    activeSpaceTitle,
+    spaceTitlesById,
     primarySpaceId,
     allowedWorkspaceIds,
     foreignWorkspaceIds,

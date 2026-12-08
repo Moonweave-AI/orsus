@@ -103,19 +103,27 @@ function FullConversationContent(props: ConversationContentProps) {
     seatObserver.current?.disconnect()
     seatObserver.current = null
     seatElement.current = seat
-    const scroller = seat?.parentElement ?? null
-    if (seat === null || scroller === null) return
-    publishSeatMetrics(seat)
-    seatObserver.current = new ResizeObserver(() => {
-      publishSeatMetrics(seat)
-    })
-    seatObserver.current.observe(seat)
-    seatObserver.current.observe(scroller)
+    if (seat !== null) publishSeatMetrics(seat)
   }, [publishSeatMetrics])
 
   useLayoutEffect(() => {
-    if (seatElement.current !== null) publishSeatMetrics(seatElement.current)
-  }, [pendingInteraction, phase, publishSeatMetrics])
+    const seat = seatElement.current
+    const scroller = seat?.parentElement ?? null
+    if (seat === null || scroller === null) return
+    publishSeatMetrics(seat)
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      publishSeatMetrics(seat)
+    })
+    seatObserver.current?.disconnect()
+    seatObserver.current = observer
+    observer.observe(seat)
+    observer.observe(scroller)
+    return () => {
+      observer.disconnect()
+      if (seatObserver.current === observer) seatObserver.current = null
+    }
+  }, [sessionId, hero, pendingInteraction, phase, publishSeatMetrics])
 
   const sessionWorkspace = sessionId === undefined
     ? undefined

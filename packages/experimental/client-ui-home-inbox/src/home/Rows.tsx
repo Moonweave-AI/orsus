@@ -1,6 +1,6 @@
 /** Rows of the Home lists: a request that waits for the member, and one entry of the Today timeline. */
 import type { ReactNode } from 'react'
-import { IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, IconAlarmClockOutlineRegular, IconChevronRightOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HomeAgendaRow, HomeNeed } from './entity.ts'
 import { agoText, kindKey, RISK_TONE, sourceText, timeText, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'
@@ -25,7 +25,7 @@ export function NeedRow({ t, need, now, onOpen, onLater }: NeedRowProps): ReactN
       <button type="button" className={css.need} onClick={() => { onOpen(need.id) }}>
         <lab.PersonAvatar id={need.from.id} kind={need.from.kind} name={need.from.name} size={28} />
         <span className={css.col} style={{ gap: 1, flex: 1 }}>
-          <span className={`${css.ui} ${css.c1} ${css.trunc}`}>{need.title}</span>
+          <span className={`${css.ui} ${css.c1} ${css.trunc}`}><EntityRichText text={need.title} interactive={false} /></span>
           <span className={`${css.caption} ${css.c3} ${css.trunc}`}>{t(kindKey(need.kind))} · {agoText(t, need.at, now)}</span>
         </span>
         {need.risk !== undefined && need.risk !== 'low' && <span className={css.st} data-v={RISK_TONE[need.risk]}>{t(`risk.${need.risk}`)}</span>}

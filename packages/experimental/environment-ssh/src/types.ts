@@ -201,6 +201,72 @@ export interface SshTestConnectionInput {
   readonly timeoutMs?: number | undefined
 }
 
+/** Parsed quick-paste SSH connection command or URI extracted by {@link parseSshCommandString}. */
+export interface ParsedSshCommand {
+  /** Sanitized OpenSSH alias matching `SSH_ALIAS_PATTERN`. */
+  readonly alias: string
+  /** Target hostname or IP address. */
+  readonly host: string
+  /** SSH TCP port (1..65535, default `22`). */
+  readonly port: number
+  /** Remote SSH username, or empty string when omitted. */
+  readonly username: string
+  /** Suggested authentication strategy (`'key'` when an identity file is present, otherwise `'agent'`). */
+  readonly authMethod: SshAuthMethod
+  /** Optional expanded local private key path (`-i`). */
+  readonly identityFile?: string | undefined
+  /** Optional ProxyJump bastion target (`-J`). */
+  readonly proxyJump?: string | undefined
+  /** Optional remote working directory parsed from `host:/path` or `ssh://.../path`. */
+  readonly remoteWorkdir?: string | undefined
+  /** Whether SSH agent forwarding (`-A`) was requested. */
+  readonly forwardAgent?: boolean | undefined
+}
+
+/** Request payload accepted by `sshProfiles.listRemoteDirectories`. */
+export interface SshBrowseDirectoriesInput {
+  /** Saved profile id or alias to browse; falls back to ad-hoc host fields when omitted. */
+  readonly profileId?: string | undefined
+  /** Ad-hoc target host when `profileId` is omitted. */
+  readonly host?: string | undefined
+  /** Ad-hoc SSH TCP port (default `22`). */
+  readonly port?: number | undefined
+  /** Ad-hoc remote username. */
+  readonly username?: string | undefined
+  /** Ad-hoc private key path. */
+  readonly identityFile?: string | undefined
+  /** Ad-hoc ProxyJump bastion specification. */
+  readonly proxyJump?: string | undefined
+  /** Ad-hoc credential vault reference name. */
+  readonly credentialRef?: string | undefined
+  /** Ad-hoc host key policy (`'yes'` or `'accept-new'`). */
+  readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
+  /** Ad-hoc SSH agent forwarding toggle. */
+  readonly forwardAgent?: boolean | undefined
+  /** Remote directory path to inspect; defaults to remote `$HOME`. */
+  readonly path?: string | undefined
+  /** Command timeout in milliseconds; defaults to `10_000`. */
+  readonly timeoutMs?: number | undefined
+}
+
+/** One direct subdirectory entry returned by `sshProfiles.listRemoteDirectories`. */
+export interface SshRemoteDirectoryEntry {
+  /** Subdirectory basename. */
+  readonly name: string
+  /** Canonical absolute POSIX path of the subdirectory. */
+  readonly path: string
+}
+
+/** Result returned by `sshProfiles.listRemoteDirectories`. */
+export interface SshBrowseDirectoriesResult {
+  /** Canonical absolute POSIX path of the listed remote directory. */
+  readonly path: string
+  /** Parent directory path, or `undefined` when `path` is `/`. */
+  readonly parentPath?: string | undefined
+  /** Direct child subdirectories sorted lexicographically by name. */
+  readonly entries: readonly SshRemoteDirectoryEntry[]
+}
+
 /** Result returned by `sshProfiles.bindSessionToSsh`. */
 export interface SshSessionBindingResult {
   /** Session identifier that was bound or queued for rebinding. */
@@ -235,5 +301,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'ssh-profiles/credentials-unavailable': { readonly message: string }
     /** Binding a session requires `ctx.environmentBindings` and the `ssh` provider. */
     'ssh-profiles/binding-unavailable': { readonly message: string }
+    /** Listing remote directories over SSH failed. */
+    'ssh-profiles/browse-failed': { readonly message: string }
   }
 }

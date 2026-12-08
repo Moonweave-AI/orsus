@@ -8,7 +8,9 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { diffLines } from 'diff'
+import { scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
 import { writeClipboard } from '../clipboard.ts'
+import { EntityChip } from '../EntitySurfaceContext.tsx'
 import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
 import type { IntelligentUiLabels } from './locales.ts'
 import css from './IntelligentWidgets.module.css'
@@ -60,17 +62,16 @@ function safeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
-/** Lightweight inline formatter for safe bold, italic, inline code, and HTTP(S) links inside widget copy. */
-function renderInlineProse(source: string): ReactNode {
+function renderInlineChunk(chunk: string, keyPrefix: string): ReactNode[] {
   const tokenRe = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\((https?:\/\/[^)\s]+)\))/g
   const parts: ReactNode[] = []
   let lastIndex = 0
   let match: RegExpExecArray | null
   let keyIndex = 0
-  while ((match = tokenRe.exec(source)) !== null) {
-    if (match.index > lastIndex) parts.push(source.slice(lastIndex, match.index))
+  while ((match = tokenRe.exec(chunk)) !== null) {
+    if (match.index > lastIndex) parts.push(chunk.slice(lastIndex, match.index))
     const token = match[0]
-    const key = `inl-${keyIndex}`
+    const key = `${keyPrefix}-${keyIndex}`
     keyIndex += 1
     if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(<code key={key} className={css.inlineCode}>{token.slice(1, -1)}</code>)
@@ -94,7 +95,47 @@ function renderInlineProse(source: string): ReactNode {
     }
     lastIndex = match.index + token.length
   }
-  if (lastIndex < source.length) parts.push(source.slice(lastIndex))
+  if (lastIndex < chunk.length) parts.push(chunk.slice(lastIndex))
+  return parts
+}
+
+/**
+ * Lightweight inline formatter for safe bold, italic, inline code, HTTP(S) links,
+ * and Orsus/Cantilune/DSH entity references rendered as {@link EntityChip} pills inside widget copy.
+ * @param source - inline Markdown or plain prose.
+ * @returns formatted React nodes.
+ */
+export function renderInlineProse(source: string): ReactNode {
+  if (source === '') return ''
+  const entityMatches = scanEntityRefs(source, { includeShorthand: false })
+  if (entityMatches.length === 0) {
+    const plain = renderInlineChunk(source, 'inl')
+    return plain.length === 1 ? plain[0] : plain
+  }
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (let i = 0; i < entityMatches.length; i += 1) {
+    const match = entityMatches[i]
+    if (match === undefined) continue
+    if (match.start > cursor) {
+      parts.push(...renderInlineChunk(source.slice(cursor, match.start), `inl-${i}`))
+    }
+    parts.push(
+      <EntityChip
+        key={`ent-${i}-${match.ref.kind}-${match.ref.id}`}
+        kind={match.ref.kind}
+        id={match.ref.id}
+        spaceId={match.ref.spaceId}
+        anchor={match.ref.anchor}
+        label={match.ref.label}
+        size="sm"
+      />,
+    )
+    cursor = match.end
+  }
+  if (cursor < source.length) {
+    parts.push(...renderInlineChunk(source.slice(cursor), 'inl-end'))
+  }
   return parts.length === 1 ? parts[0] : parts
 }
 
@@ -1034,7 +1075,7 @@ export function DataTableWidget({
                             <span className={css.cellBadge} data-tone={cell.tone ?? 'neutral'}>{cell.badge}</span>
                           ) : (
                             <>
-                              <span>{cell.text}</span>
+                              <span>{renderInlineProse(cell.text)}</span>
                               {cell.badge !== undefined && (
                                 <span className={css.cellBadge} data-tone={cell.tone ?? 'neutral'}>{cell.badge}</span>
                               )}
@@ -1321,10 +1362,10 @@ function computeDiffLines(before: string, after: string): DiffLineSpec[] {
     const rawLines = part.value.replace(/\r\n/g, '\n').split('\n')
     if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop()
     for (const text of rawLines) {
-      if (part.added === true) {
+      if (part.added) {
         out.push({ kind: 'add', text, newLine: newNum })
         newNum += 1
-      } else if (part.removed === true) {
+      } else if (part.removed) {
         out.push({ kind: 'remove', text, oldLine: oldNum })
         oldNum += 1
       } else {

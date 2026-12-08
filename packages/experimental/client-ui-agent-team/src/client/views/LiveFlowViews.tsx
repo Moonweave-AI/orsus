@@ -1,6 +1,6 @@
 /** Live Flow Affect-UI views: Agent Lanes, Trace Waterfall, Agent Metro Map, Agent Loop, and Agent State Machine. */
 
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type {
   SwarmAgentState,
   SwarmSpanKind,
@@ -969,7 +969,7 @@ export function AgentLanesView({
  * @param props - unified model and translator.
  * @returns Affect-UI split waterfall view.
  */
-export function TraceWaterfallView({ model, t }: SwarmViewProps) {
+function TraceWaterfallViewInner({ model, t }: SwarmViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(model.spans[0]?.id ?? null)
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -1144,20 +1144,20 @@ export function TraceWaterfallView({ model, t }: SwarmViewProps) {
 }
 
 /**
- * View 9: Agent Metro Map — subtle dot-paper transit board with crisp 2.5px 45°-chamfered
- * colored SVG lines (one per Org Agent), white-ringed interchange stations, pulsing active
- * train dots, and crisp 12px HTML station labels above and below.
+ * View 2: Trace Waterfall — memoized collapsible span hierarchy with virtualized rows for smooth 60fps scrubbing.
  * @param props - unified model and translator.
- * @returns Affect-UI metro transit view.
+ * @returns Affect-UI split waterfall view.
  */
-export function AgentMetroMapView({ model, t }: SwarmViewProps) {
-  const stations: readonly { readonly id: string; readonly label: string }[] = [
+export const TraceWaterfallView = memo(TraceWaterfallViewInner)
+
+function AgentMetroMapViewInner({ model, t }: SwarmViewProps) {
+  const stations = useMemo((): readonly { readonly id: string; readonly label: string }[] => [
     { id: 'plan', label: t('loop.plan') },
     { id: 'build', label: t('loop.act') },
     { id: 'handoff', label: t('state.handoff') },
     { id: 'verify', label: t('loop.observe') },
     { id: 'done', label: t('state.done') },
-  ]
+  ], [t])
 
   const stationIndexFor = (agent: SwarmAgentNode): number => {
     switch (agent.machineState) {
@@ -1172,13 +1172,29 @@ export function AgentMetroMapView({ model, t }: SwarmViewProps) {
     }
   }
 
-  const lines = model.agents.slice(0, 6)
+  const metroVirtual = useVirtualWindow({
+    count: model.agents.length,
+    itemHeight: 34,
+    overscan: 4,
+    maxViewportHeight: 360,
+    threshold: 16,
+  })
+  const lines = useMemo(
+    () => model.agents.slice(metroVirtual.startIndex, Math.min(metroVirtual.endIndex, metroVirtual.startIndex + 16)),
+    [model.agents, metroVirtual.startIndex, metroVirtual.endIndex],
+  )
   const colX = [56, 178, 300, 422, 544] as const
   const svgHeight = Math.max(120, lines.length * 34 + 36)
 
   return (
     <div className={css.auiTray} data-swarm-view="metro">
-      <div className={`${css.auiCard} ${css.metroStage}`}>
+      <div
+        className={`${css.auiCard} ${css.metroStage}`}
+        ref={metroVirtual.containerRef}
+        onScroll={metroVirtual.onScroll}
+        style={metroVirtual.containerStyle}
+      >
+        {metroVirtual.topSpacerHeight > 0 && <div style={{ height: metroVirtual.topSpacerHeight }} aria-hidden="true" />}
         <div className={css.metroBoard}>
           <div className={css.metroStationRow}>
             {stations.map((station, idx) => (
@@ -1258,14 +1274,22 @@ export function AgentMetroMapView({ model, t }: SwarmViewProps) {
             ))}
           </div>
         </div>
+        {metroVirtual.bottomSpacerHeight > 0 && <div style={{ height: metroVirtual.bottomSpacerHeight }} aria-hidden="true" />}
       </div>
       <div className={css.auiFoot}>
         <span>{t('view.metro')}</span>
-        <span className={css.mono}>{lines.length} {t('kpi.agents')} · {model.waves.length} {t('kpi.waves')}</span>
+        <span className={css.mono}>{model.agents.length} {t('kpi.agents')} · {model.waves.length} {t('kpi.waves')}</span>
       </div>
     </div>
   )
 }
+
+/**
+ * View 9: Agent Metro Map — memoized transit board with virtualized agent lanes for smooth 60fps scrubbing.
+ * @param props - unified model and translator.
+ * @returns Affect-UI metro transit view.
+ */
+export const AgentMetroMapView = memo(AgentMetroMapViewInner)
 
 /**
  * View 8: Agent Loop — horizontal stage cards (`Plan` → `Build` → `Verify` → `Review`)

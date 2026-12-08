@@ -1,6 +1,8 @@
-/* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit, canonical PersonAvatar, `orsus://` EntityRichText rendering, and `@` mention autocomplete. */
-import { useState, type ReactNode } from 'react'
+/**
+ * Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit,
+ * canonical PersonAvatar, `orsus://` EntityRichText rendering, and `@` mention autocomplete.
+ */
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import {
   EntityRichText, IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular,
@@ -42,31 +44,51 @@ function Composer({
   readonly onSend: (text: string) => Promise<boolean>
 }): ReactNode {
   const [text, setText] = useState('')
+  const [activeIdx, setActiveIdx] = useState(0)
+  const [dismissedAt, setDismissedAt] = useState<string | null>(null)
   const send = async (): Promise<void> => {
     const value = text.trim()
     if (value === '') return
-    if (await onSend(value)) setText('')
+    if (await onSend(value)) {
+      setText('')
+      setDismissedAt(null)
+    }
   }
   const mentionMatch = /@([^\s@]*)$/.exec(text)
-  const mentionCandidates = mentionMatch === null
+  const mentionToken = mentionMatch?.[0] ?? null
+  const mentionCandidates = mentionMatch === null || dismissedAt === mentionToken
     ? []
     : people.filter(p => p.name.toLowerCase().includes((mentionMatch[1] ?? '').toLowerCase())).slice(0, 6)
+
+  useEffect(() => {
+    setActiveIdx(0)
+    if (mentionToken !== dismissedAt) setDismissedAt(null)
+  }, [mentionToken])
+
+  const clampedIdx = mentionCandidates.length === 0 ? 0 : Math.min(activeIdx, mentionCandidates.length - 1)
+
+  const pickMention = (person: Person): void => {
+    const uriKind = person.kind === 'agent' ? 'agent' : 'person'
+    setText(prev => prev.replace(/@[^\s@]*$/, `[${person.name}](orsus://${uriKind}/${encodeURIComponent(person.id)}) `))
+    setActiveIdx(0)
+    setDismissedAt(null)
+  }
 
   return (
     <div>
       {mentionCandidates.length > 0 && (
         <div className={css.mentionPop} role="listbox" aria-label={t('share.add')}>
-          {mentionCandidates.map(person => (
+          {mentionCandidates.map((person, idx) => (
             <button
               key={person.id}
               type="button"
               role="option"
-              aria-selected={false}
+              aria-selected={idx === clampedIdx}
+              data-active={idx === clampedIdx || undefined}
               className={css.mentionItem}
-              onClick={() => {
-                const uriKind = person.kind === 'agent' ? 'agent' : 'person'
-                setText(prev => prev.replace(/@[^\s@]*$/, `[${person.name}](orsus://${uriKind}/${encodeURIComponent(person.id)}) `))
-              }}
+              onMouseEnter={() => { setActiveIdx(idx) }}
+              onMouseDown={(event) => { event.preventDefault(); pickMention(person) }}
+              onClick={() => { pickMention(person) }}
             >
               <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} online={person.online} size={18} />
               <span className={css.grow}>{person.name}</span>
@@ -76,8 +98,39 @@ function Composer({
         </div>
       )}
       <div className={css.composer}>
-        <input value={text} aria-label={label} placeholder={placeholder} onChange={(event) => { setText(event.target.value) }}
-          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void send() } }} />
+        <input
+          value={text}
+          aria-label={label}
+          placeholder={placeholder}
+          aria-expanded={mentionCandidates.length > 0}
+          onChange={(event) => { setText(event.target.value) }}
+          onKeyDown={(event) => {
+            if (mentionCandidates.length > 0) {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setActiveIdx(prev => (prev + 1) % mentionCandidates.length)
+                return
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActiveIdx(prev => (prev - 1 + mentionCandidates.length) % mentionCandidates.length)
+                return
+              }
+              if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault()
+                const chosen = mentionCandidates[clampedIdx]
+                if (chosen !== undefined) pickMention(chosen)
+                return
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setDismissedAt(mentionToken)
+                return
+              }
+            }
+            if (event.key === 'Enter') { event.preventDefault(); void send() }
+          }}
+        />
         <Button size="sm" v="ghost" disabled={text.trim() === ''} onClick={() => { void send() }}>{t('comments.send')}</Button>
       </div>
     </div>

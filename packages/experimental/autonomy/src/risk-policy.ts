@@ -187,6 +187,12 @@ export interface RiskPolicyEvaluatorOptions {
   readonly rules?: readonly RiskRule[] | undefined
   /** Maximum audit entries retained in memory per session (defaults to 500). */
   readonly maxAuditEntriesPerSession?: number | undefined
+  /** Maximum global audit entries retained across sessions (defaults to 2000). */
+  readonly maxGlobalAuditEntries?: number | undefined
+  /** Previously persisted audit entries hydrated at startup so audit history survives restarts. */
+  readonly initialAuditEntries?: readonly RiskAuditEntry[] | undefined
+  /** Whether to retain session audit records in memory after `disposeSession` (true when backed by durable storage). */
+  readonly retainAuditsOnDispose?: boolean | undefined
   /** Time source in epoch milliseconds (defaults to `Date.now`). */
   readonly now?: (() => number) | undefined
   /** Optional observer invoked for every recorded audit entry. */
@@ -194,6 +200,7 @@ export interface RiskPolicyEvaluatorOptions {
 }
 
 const DEFAULT_MAX_AUDIT_ENTRIES = 500
+const DEFAULT_MAX_GLOBAL_AUDIT_ENTRIES = 2_000
 
 const TIER0_LOCAL_READ_TOOLS: ReadonlySet<string> = new Set([
   'read', 'read_image', 'grep', 'glob', 'look',
@@ -267,7 +274,7 @@ const SHELL_INTERPRETER_COMMANDS: ReadonlySet<string> = new Set([
 ])
 
 const TIER0_SHELL_COMMANDS: ReadonlySet<string> = new Set([
-  'ls', 'll', 'la', 'dir', 'pwd', 'echo', 'printf', 'cat', 'head', 'tail', 'wc',
+  'ls', 'll', 'la', 'dir', 'pwd', 'cd', 'pushd', 'popd', 'echo', 'printf', 'cat', 'head', 'tail', 'wc',
   'rg', 'ripgrep', 'fd', 'fdfind', 'grep', 'egrep', 'fgrep', 'ag', 'ack', 'tree',
   'stat', 'file', 'which', 'where', 'whereis', 'type', 'basename', 'dirname',
   'realpath', 'readlink', 'du', 'df', 'uname', 'whoami', 'id', 'date',
@@ -503,6 +510,72 @@ interface ParsedShellSegment {
   readonly pipedToNext: boolean
 }
 
+/** Scan an arithmetic expansion body `$((...))` for genuine nested `$(...)` or backtick command substitutions. */
+function extractNestedCommandSubstitutions(body: string, subshells: string[]): void {
+  let inSingle = false
+  let inDouble = false
+  let escaped = false
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body.charAt(i)
+    const next = body[i + 1]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && !inSingle) {
+      escaped = true
+      continue
+    }
+    if (ch === '\'' && !inDouble) {
+      inSingle = !inSingle
+      continue
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble
+      continue
+    }
+    if (!inSingle && ch === '$' && next === '(') {
+      if (body[i + 2] === '(') {
+        const nestedArith = extractBalancedParens(body, i + 2)
+        if (nestedArith !== undefined) {
+          extractNestedCommandSubstitutions(nestedArith.body.slice(1, -1), subshells)
+          i = nestedArith.endIndex
+          continue
+        }
+      }
+      const extracted = extractBalancedParens(body, i + 2)
+      if (extracted !== undefined) {
+        if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
+        i = extracted.endIndex
+        continue
+      }
+    }
+    if (!inSingle && ch === '`') {
+      let end = i + 1
+      let btBody = ''
+      let btEscaped = false
+      while (end < body.length) {
+        const bch = body.charAt(end)
+        if (btEscaped) {
+          btBody += bch
+          btEscaped = false
+        } else if (bch === '\\') {
+          btEscaped = true
+        } else if (bch === '`') {
+          break
+        } else {
+          btBody += bch
+        }
+        end += 1
+      }
+      if (end < body.length) {
+        if (btBody.trim().length > 0) subshells.push(btBody.trim())
+        i = end
+      }
+    }
+  }
+}
+
 /** Extract top-level segments and nested `$(...)` / backtick / `<(...)` subshells from a shell command. */
 function splitShellCommand(command: string): {
   readonly segments: readonly ParsedShellSegment[]
@@ -514,6 +587,8 @@ function splitShellCommand(command: string): {
   let inSingle = false
   let inDouble = false
   let escaped = false
+  let groupParenDepth = 0
+  let groupBraceDepth = 0
 
   const flush = (pipedToNext: boolean): void => {
     const trimmed = current.trim()
@@ -546,8 +621,17 @@ function splitShellCommand(command: string): {
       continue
     }
 
-    // Extract $(...) command substitutions outside single quotes.
+    // Extract $(...) command substitutions outside single quotes, skipping arithmetic expansion `$((...))`.
     if (!inSingle && ch === '$' && next === '(') {
+      if (command[i + 2] === '(') {
+        const arith = extractBalancedParens(command, i + 2)
+        if (arith !== undefined) {
+          extractNestedCommandSubstitutions(arith.body.slice(1, -1), subshells)
+          current += `$(${arith.body})`
+          i = arith.endIndex
+          continue
+        }
+      }
       const extracted = extractBalancedParens(command, i + 2)
       if (extracted !== undefined) {
         if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
@@ -595,8 +679,24 @@ function splitShellCommand(command: string): {
       }
     }
 
-    // Split on top-level compound operators outside quotes.
+    // Strip bare grouping parentheses `(...)` and compound command braces `{ ...; }` outside quotes.
     if (!inSingle && !inDouble) {
+      if (ch === '(' && current.trim().length === 0) {
+        groupParenDepth += 1
+        continue
+      }
+      if (ch === ')' && groupParenDepth > 0) {
+        groupParenDepth -= 1
+        continue
+      }
+      if (ch === '{' && current.trim().length === 0 && (next === undefined || /[\s;(]/u.test(next))) {
+        groupBraceDepth += 1
+        continue
+      }
+      if (ch === '}' && groupBraceDepth > 0 && (current.trim().length === 0 || /[\s;)]/u.test(command.charAt(i - 1)))) {
+        groupBraceDepth -= 1
+        continue
+      }
       if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
         flush(false)
         i += 1
@@ -1699,16 +1799,26 @@ export class RiskPolicyEvaluator {
   private readonly staticRules: RiskRule[]
   private readonly remembered = new Map<string, Set<string>>()
   private readonly audits = new Map<string, RiskAuditEntry[]>()
+  private readonly globalAudits: RiskAuditEntry[] = []
   private readonly maxAuditEntries: number
+  private readonly maxGlobalAuditEntries: number
+  private readonly retainAuditsOnDispose: boolean
   private readonly now: () => number
   private readonly onAudit?: ((entry: RiskAuditEntry) => void) | undefined
 
-  /** @param options - static rules, audit retention ceiling, clock, and optional audit observer. */
+  /** @param options - static rules, audit retention ceiling, clock, durable hydration, and optional audit observer. */
   constructor(options: RiskPolicyEvaluatorOptions = {}) {
     this.staticRules = [...(options.rules ?? [])]
     this.maxAuditEntries = options.maxAuditEntriesPerSession ?? DEFAULT_MAX_AUDIT_ENTRIES
+    this.maxGlobalAuditEntries = options.maxGlobalAuditEntries ?? DEFAULT_MAX_GLOBAL_AUDIT_ENTRIES
+    this.retainAuditsOnDispose = options.retainAuditsOnDispose === true
     this.now = options.now ?? (() => Date.now())
     this.onAudit = options.onAudit
+    if (options.initialAuditEntries !== undefined) {
+      for (const entry of options.initialAuditEntries) {
+        this.appendAuditToMemory(entry)
+      }
+    }
   }
 
   /**
@@ -1777,12 +1887,36 @@ export class RiskPolicyEvaluator {
   }
 
   /**
-   * Release per-session remembered patterns and audit records when a session disposes.
+   * Read the bounded global risk audit trail across sessions (including entries hydrated from durable storage).
+   * @param filter - optional sessionId, residentId, or tail limit filter.
+   * @returns matching audit entries in chronological order.
+   */
+  allAuditLog(filter?: {
+    readonly sessionId?: SessionId | undefined
+    readonly residentId?: ResidentId | undefined
+    readonly limit?: number | undefined
+  }): readonly RiskAuditEntry[] {
+    let items = this.globalAudits
+    if (filter?.sessionId !== undefined || filter?.residentId !== undefined) {
+      items = items.filter(entry =>
+        (filter.sessionId === undefined || entry.sessionId === filter.sessionId)
+        && (filter.residentId === undefined || entry.residentId === filter.residentId))
+    }
+    if (filter?.limit !== undefined && filter.limit >= 0 && items.length > filter.limit) {
+      return items.slice(items.length - filter.limit)
+    }
+    return [...items]
+  }
+
+  /**
+   * Release per-session remembered patterns (and in-memory audit records unless durably retained) when a session disposes.
    * @param sessionId - disposed Session id.
    */
   disposeSession(sessionId: string): void {
     this.remembered.delete(sessionId)
-    this.audits.delete(sessionId)
+    if (!this.retainAuditsOnDispose) {
+      this.audits.delete(sessionId)
+    }
   }
 
   /**
@@ -2475,13 +2609,21 @@ export class RiskPolicyEvaluator {
     return matchedAsk ?? matchedAllow
   }
 
-  private recordAudit(entry: RiskAuditEntry): void {
+  private appendAuditToMemory(entry: RiskAuditEntry): void {
     const list = this.audits.get(entry.sessionId) ?? []
     list.push(entry)
     if (list.length > this.maxAuditEntries) {
       list.splice(0, list.length - this.maxAuditEntries)
     }
     this.audits.set(entry.sessionId, list)
+    this.globalAudits.push(entry)
+    if (this.globalAudits.length > this.maxGlobalAuditEntries) {
+      this.globalAudits.splice(0, this.globalAudits.length - this.maxGlobalAuditEntries)
+    }
+  }
+
+  private recordAudit(entry: RiskAuditEntry): void {
+    this.appendAuditToMemory(entry)
     try {
       this.onAudit?.(entry)
     } catch (_error: unknown) {

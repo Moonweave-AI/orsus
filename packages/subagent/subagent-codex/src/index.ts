@@ -186,10 +186,12 @@ export function apply(ctx: Context, config: Config): void {
           onEvent: request.onEvent,
           requestApproval: prompt => forwardHarnessApproval(scope, {
             harnessId: request.descriptor.id,
+            runId: request.runId,
             toolName: prompt.toolName,
             kind: prompt.kind,
             reason: prompt.reason,
             parent: request.parent,
+            permissionMode: request.permissionMode,
             signal: request.signal,
             unattendedFallback: resolved.permissionMode === 'dangerously-bypass-approvals-and-sandbox'
               ? 'allow'
@@ -209,18 +211,14 @@ export function apply(ctx: Context, config: Config): void {
               .join('')
             return {
               output: text,
-              stopReason: res.stopReason === 'completed'
-                || res.stopReason === 'aborted'
-                || res.stopReason === 'error'
-                || res.stopReason === 'max-tokens'
-                || res.stopReason === 'refusal'
-                ? res.stopReason
-                : 'error',
+              stopReason: res.stopReason,
               ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
               telemetry: handle.telemetry(),
             }
           }),
           steer: message => handle.steer(message),
+          pause: () => handle.pause(),
+          resume: () => handle.resume(),
           interrupt: () => { handle.interrupt() },
           dispose: () => handle.dispose(),
         }

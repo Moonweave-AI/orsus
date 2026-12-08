@@ -66,12 +66,14 @@ interface Entry {
 export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
   const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
   const [defaultFullWidth, setDefaultFullWidth] = lab.useDefaultFullWidth()
+  const effectiveFullWidth = state.view?.appearance.fullWidth ?? state.view?.appearance.fullWidthByDefault ?? defaultFullWidth
   useEffect(() => {
-    document.body.setAttribute('data-layout-full-width', defaultFullWidth ? 'true' : 'false')
-  }, [defaultFullWidth])
+    document.body.dataset.layoutFullWidth = effectiveFullWidth ? 'true' : 'false'
+  }, [effectiveFullWidth])
   const handleDefaultFullWidth = (next: boolean): void => {
     setDefaultFullWidth(next)
-    document.body.setAttribute('data-layout-full-width', next ? 'true' : 'false')
+    document.body.dataset.layoutFullWidth = next ? 'true' : 'false'
+    void service.update({ fullWidth: next })
   }
   const labT = lab.useLabT()
   const docScheme = lab.useLabTheme()
@@ -239,7 +241,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           {choice('message', a.messageDisplay, MESSAGE_DISPLAYS, m => t(`member.message.${m}`), (messageDisplay) => { change({ messageDisplay }) })}</div>
         <div className={css.row}>
           <span>{labT('fullWidth')}</span>
-          <Switch checked={defaultFullWidth} label={labT('fullWidth')} onChange={handleDefaultFullWidth} />
+          <Switch checked={effectiveFullWidth} label={labT('fullWidth')} onChange={handleDefaultFullWidth} />
         </div>
       </section>
       <section className={css.group} aria-label={t('member.shape')}>
@@ -267,7 +269,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         action={t('member.delete.confirm')} danger onClose={() => { setRemoving(undefined) }}
         onConfirm={() => { void service.deleteTheme(removing.id) }} />}
       {resetting && <Confirm t={t} title={t('member.reset.confirmTitle')} body={t('member.reset.confirmBody')} action={t('member.reset.confirm')}
-        onClose={() => { setResetting(false) }} onConfirm={() => { void service.reset() }} />}
+        onClose={() => { setResetting(false) }} onConfirm={() => { setDefaultFullWidth(false); document.body.dataset.layoutFullWidth = 'false'; void service.reset() }} />}
     </div>
   )
 }

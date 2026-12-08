@@ -203,7 +203,7 @@ export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, act
   const look = live && isAnimating ? (snap.look ?? spec.look ?? null) : null
   const still = !live || spec.still === true || reduced || !isAnimating
   return (
-    <span className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
+    <span className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
         <Bot name={name ?? agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={live ? granted : false} />
       </span>

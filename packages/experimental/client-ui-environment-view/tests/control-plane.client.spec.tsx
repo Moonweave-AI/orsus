@@ -4,9 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
+import { EnvironmentTargetPill } from '../src/client/EnvironmentTargetPill.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from '../src/client/model.ts'
 import { en } from '../src/client/locales.ts'
-import { resolveSshProfilesRemote, type SshProfileItem, type SshProfilesRemote } from '../src/client/ssh-profiles.ts'
+import {
+  parseSshCommandString,
+  resolveSshProfilesRemote,
+  type SshProfileItem,
+  type SshProfilesRemote,
+} from '../src/client/ssh-profiles.ts'
 import { Context } from '@moonweaveai/cordis'
 import type { ContainerActionKind, EnvironmentControlPlane } from '../src/types.ts'
 import { FakeRemote, ok, SESSION, VIEW } from './support/client-fakes.client.ts'
@@ -59,32 +65,39 @@ class ControlPlaneFakeRemote extends FakeRemote implements EnvironmentViewRemote
     }
     return ok(this.plane)
   })
+  compileRoutine = vi.fn(async (_id, name: string | null) => ok({
+    skillName: name ?? 'checkout-flow',
+    stepCount: 4,
+    telemetry: {
+      ...CONTROL_PLANE.cuaTelemetry!,
+      compiledSkillsCount: 4,
+    },
+  }))
 }
 
-function createFakeSshProfiles(): SshProfilesRemote & { items: SshProfileItem[] } {
-  const store = {
-    items: [
-      { id: 'p1', name: 'gpu-box', host: '10.0.0.5', port: 22, username: 'dev' },
-    ] as SshProfileItem[],
-    list: vi.fn(async () => store.items),
-    save: vi.fn(async (input: Omit<SshProfileItem, 'id'> & { readonly id?: string }) => {
-      const saved: SshProfileItem = { ...input, id: input.id ?? `p-${store.items.length + 1}` }
-      const idx = store.items.findIndex(item => item.id === saved.id)
-      if (idx >= 0) store.items[idx] = saved
-      else store.items.push(saved)
-      return saved
-    }),
-    remove: vi.fn(async (id: string) => {
-      store.items = store.items.filter(item => item.id !== id)
-    }),
-    test: vi.fn(async () => ({ ok: true, latencyMs: 24 })),
-    importConfig: vi.fn(async () => {
-      const imported: SshProfileItem = { id: 'p-cfg', name: 'bastion', host: '192.168.1.9', port: 2222, username: 'ops' }
-      store.items = [...store.items, imported]
-      return { imported: 1, profiles: store.items }
-    }),
-  }
-  return store
+function createFakeSshProfiles() {
+  let items: SshProfileItem[] = [
+    { id: 'p1', name: 'gpu-box', host: '10.0.0.5', port: 22, username: 'dev' },
+  ]
+  const list = vi.fn(async () => items)
+  const save = vi.fn(async (input: Omit<SshProfileItem, 'id'> & { readonly id?: string }) => {
+    const saved: SshProfileItem = { ...input, id: input.id ?? `p-${items.length + 1}` }
+    const idx = items.findIndex(item => item.id === saved.id)
+    if (idx >= 0) items[idx] = saved
+    else items.push(saved)
+    return saved
+  })
+  const remove = vi.fn(async (id: string) => {
+    items = items.filter(item => item.id !== id)
+  })
+  const test = vi.fn(async () => ({ ok: true, latencyMs: 24 }))
+  const importConfig = vi.fn(async () => {
+    const imported: SshProfileItem = { id: 'p-cfg', name: 'bastion', host: '192.168.1.9', port: 2222, username: 'ops' }
+    items = [...items, imported]
+    return { imported: 1, profiles: items }
+  })
+  const remote: SshProfilesRemote = { list, save, remove, test, importConfig }
+  return { remote, mocks: { list, save, remove, test, importConfig } }
 }
 
 function renderControlPlane(
@@ -108,11 +121,17 @@ function renderControlPlane(
 }
 
 describe('EnvironmentTab unified control plane', () => {
-  it('renders execution targets with health/latency/CPU/RAM badges, switches target, and displays CUA telemetry', async () => {
+  it('renders clean header + bottom control bar without debug toolbar clutter, and switches targets via [...]->Advanced menu', async () => {
     const { view, remote } = renderControlPlane()
+    const menuTrigger = await view.findByRole('button', { name: en['header.moreActions'] })
+    // Debug CUA telemetry pill is no longer rendered above the live browser viewport.
+    expect(view.queryByText('L0 14 · L1 4 · L2 1 · Skills 3')).toBeNull()
+    expect(view.getAllByRole('button', { name: en['action.takeover'] })).toHaveLength(1)
+
+    fireEvent.click(menuTrigger)
+    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
     await view.findByRole('group', { name: en['targets.label'] })
     expect(view.getByText('12ms · 18% · 512MB')).toBeTruthy()
-    expect(view.getByText('L0 14 · L1 4 · L2 1 · Skills 3')).toBeTruthy()
 
     const hostBtn = view.getByRole('button', { name: /Host/u })
     fireEvent.click(hostBtn)
@@ -147,9 +166,12 @@ describe('EnvironmentTab unified control plane', () => {
     expect(view.container.querySelector('[data-cursor-ripple]')).not.toBeNull()
   })
 
-  it('supports container start/stop/snapshot/restore/reset controls and displays Docker-stopped banner', async () => {
+  it('supports container start/stop/snapshot/restore/reset controls via Advanced menu and displays Docker-stopped banner', async () => {
     const { view, remote } = renderControlPlane({ dockerRunning: false })
     await view.findByText(en['targets.dockerMissing'])
+
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
 
     fireEvent.click(view.getByRole('button', { name: en['container.snapshot'] }))
     await waitFor(() => {
@@ -167,49 +189,229 @@ describe('EnvironmentTab unified control plane', () => {
     })
   })
 
-  it('toggles standalone Pause / Resume independently of full Takeover', async () => {
+  it('toggles standalone Pause / Resume via [...] menu independently of full Takeover', async () => {
     const { view, remote } = renderControlPlane()
-    const pauseBtn = await view.findByRole('button', { name: en['action.pause'] })
+    fireEvent.click(await view.findByRole('button', { name: en['header.moreActions'] }))
+    const pauseBtn = await view.findByRole('menuitem', { name: en['action.pause'] })
     expect(pauseBtn.getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(pauseBtn)
-    const resumeBtn = await view.findByRole('button', { name: en['action.resume'] })
+    const resumeBtn = await view.findByRole('menuitem', { name: en['action.resume'] })
     expect(resumeBtn.getAttribute('aria-pressed')).toBe('true')
     expect(remote.setPaused).toHaveBeenCalledWith(SESSION, true, expect.any(AbortSignal))
     expect(view.getByText(en['control.standalonePaused'])).toBeTruthy()
 
     fireEvent.click(resumeBtn)
-    await view.findByRole('button', { name: en['action.pause'] })
+    await view.findByRole('menuitem', { name: en['action.pause'] })
     expect(remote.setPaused).toHaveBeenCalledWith(SESSION, false, expect.any(AbortSignal))
   })
 
   it('manages SSH profiles (list, test, add, delete, and one-click Import ~/.ssh/config) inside the modal', async () => {
-    const sshProfiles = createFakeSshProfiles()
+    const { remote: sshProfiles, mocks } = createFakeSshProfiles()
     const { view } = renderControlPlane({}, 'browser', sshProfiles)
+    fireEvent.click(await view.findByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
     fireEvent.click(await view.findByRole('button', { name: en['targets.manageSsh'] }))
 
-    await waitFor(() => { expect(sshProfiles.list).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(mocks.list).toHaveBeenCalledOnce() })
     expect(document.body.textContent).toContain('dev@10.0.0.5:22')
 
     // Test existing profile.
     fireEvent.click(view.getByRole('button', { name: en['ssh.test'] }))
-    await waitFor(() => { expect(sshProfiles.test).toHaveBeenCalledWith('p1') })
+    await waitFor(() => { expect(mocks.test).toHaveBeenCalledWith('p1') })
     expect(document.body.textContent).toContain('Connected (24 ms)')
 
     // One-click Import ~/.ssh/config.
     fireEvent.click(view.getByRole('button', { name: en['ssh.importConfig'] }))
-    await waitFor(() => { expect(sshProfiles.importConfig).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(mocks.importConfig).toHaveBeenCalledOnce() })
     expect(document.body.textContent).toContain('ops@192.168.1.9:2222')
 
     // Add a new profile.
     fireEvent.click(view.getByRole('button', { name: en['ssh.addNew'] }))
-    const inputs = Array.from(document.body.querySelectorAll('input'))
-    fireEvent.change(inputs[0] as HTMLInputElement, { target: { value: 'staging' } })
-    fireEvent.change(inputs[1] as HTMLInputElement, { target: { value: 'staging.internal' } })
-    fireEvent.change(inputs[2] as HTMLInputElement, { target: { value: '2200' } })
-    fireEvent.change(inputs[3] as HTMLInputElement, { target: { value: 'deploy' } })
+    fireEvent.change(view.getByLabelText(en['ssh.field.name']), { target: { value: 'staging' } })
+    fireEvent.change(view.getByLabelText(en['ssh.field.host']), { target: { value: 'staging.internal' } })
+    fireEvent.change(view.getByLabelText(en['ssh.field.port']), { target: { value: '2200' } })
+    fireEvent.change(view.getByLabelText(en['ssh.field.username']), { target: { value: 'deploy' } })
     fireEvent.click(view.getByRole('button', { name: en['ssh.save'] }))
-    await waitFor(() => { expect(sshProfiles.save).toHaveBeenCalledOnce() })
+    await waitFor(() => { expect(mocks.save).toHaveBeenCalledOnce() })
     expect(document.body.textContent).toContain('deploy@staging.internal:2200')
+  })
+
+  it('supports omnibox navigation, Step-In verification banner, Control Glow, trajectory overlay, 4-mode dock, and routine compilation', async () => {
+    const onOpenSidebarTab = vi.fn()
+    const remote = new ControlPlaneFakeRemote()
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    const props = {
+      model,
+      useView: bindSnapshotSelector(model.state),
+      t: makeTranslate(en),
+      sessionId: SESSION,
+      onOpenSidebarTab,
+      createViewer: () => Promise.resolve({ viewOnly: true, disconnect: vi.fn() }),
+    } as EnvironmentTabProps
+    const view = render(<EnvironmentTab {...props} />)
+    await view.findByRole('button', { name: en['action.takeover'] })
+
+    const stage = view.container.querySelector('[data-control-glow]')
+    expect(stage?.getAttribute('data-control-glow')).toBe('agent')
+    expect(view.container.querySelector('[data-cua-surface-badge]')?.textContent).toBe(en['cuaSurface.browser'])
+    expect(view.container.querySelector('[data-zero-token-badge]')?.textContent).toContain('74%')
+
+    // 4-mode dock switches to terminal and files tabs via callback.
+    fireEvent.click(view.getByRole('button', { name: en['surface.terminal'] }))
+    fireEvent.click(view.getByRole('button', { name: en['surface.files'] }))
+    expect(onOpenSidebarTab).toHaveBeenCalledWith('terminal')
+    expect(onOpenSidebarTab).toHaveBeenCalledWith('files')
+
+    // Routine solidification button compiles and displays result.
+    fireEvent.click(view.container.querySelector('[data-compile-routine]')!)
+    await waitFor(() => { expect(remote.compileRoutine).toHaveBeenCalledWith(SESSION, null, expect.any(AbortSignal)) })
+    expect(view.container.querySelector('[data-routine-status]')?.textContent).toContain('checkout-flow')
+
+    // Emit browser-meta, trajectory cursor, and step-in verification prompt.
+    act(() => {
+      remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+      remote.handle.emit({ type: 'frame', data: 'IMG', width: 1280, height: 800 })
+      remote.handle.emit({
+        type: 'browser-meta',
+        url: 'https://example.com/login',
+        title: 'Sign in',
+        canGoBack: true,
+        canGoForward: false,
+        tabs: [
+          { targetId: 't1', title: 'Sign in', url: 'https://example.com/login', active: true },
+          { targetId: 't2', title: 'Docs', url: 'https://example.com/docs', active: false },
+        ],
+      })
+      remote.handle.emit({
+        type: 'cursor',
+        cursor: {
+          agentName: 'Operator',
+          status: 'clicking',
+          x: 640,
+          y: 400,
+          prevX: 200,
+          prevY: 160,
+          viewportWidth: 1280,
+          viewportHeight: 800,
+          targetBounds: { x: 600, y: 380, width: 80, height: 40 },
+          targetLabel: 'Verify',
+          targetRole: 'button',
+          clickSeq: 2,
+          tier: 'L1',
+          updatedAt: 2000,
+        },
+      })
+      remote.handle.emit({ type: 'step-in', active: true, reason: 'Complete 2FA challenge' })
+    })
+
+    await view.findByText('Complete 2FA challenge')
+    expect(stage?.getAttribute('data-control-glow')).toBe('step-in')
+    expect(view.container.querySelector('[data-cursor-trajectory]')).not.toBeNull()
+    expect(view.container.querySelector('[data-cursor-target-pill]')?.textContent).toBe('Verify · button')
+    expect(view.container.querySelector('[data-omnibox-tabs]')).not.toBeNull()
+
+    // Take over via Step-In banner -> Control Glow becomes 'human' -> omnibox sends navigate/back/select-tab.
+    fireEvent.click(view.getByRole('button', { name: en['stepIn.takeOver'] }))
+    await view.findByRole('button', { name: en['stepIn.complete'] })
+
+    const urlInput = view.getByLabelText(en['omnibox.urlLabel'])
+    fireEvent.change(urlInput, { target: { value: 'localhost:3000/dashboard' } })
+    fireEvent.submit(urlInput.closest('form')!)
+    fireEvent.click(view.getByRole('button', { name: en['omnibox.back'] }))
+    fireEvent.click(view.getByRole('button', { name: 'Docs' }))
+    expect(remote.handle.sent).toEqual([
+      { type: 'navigate', url: 'localhost:3000/dashboard' },
+      { type: 'browser-nav', action: 'back' },
+      { type: 'select-tab', targetId: 't2' },
+    ])
+
+    // Return control via Step-In complete CTA dismisses banner.
+    fireEvent.click(view.getByRole('button', { name: en['stepIn.complete'] }))
+    await waitFor(() => { expect(view.container.querySelector('[data-step-in-banner]')).toBeNull() })
+  })
+
+  it('parses OpenSSH commands and ssh:// URIs, browses remote folders, and switches targets via EnvironmentTargetPill', async () => {
+    expect(parseSshCommandString('ssh -p 2222 -i ~/.ssh/id_ed25519 -J bastion.ops -A dev@gpu.internal:/srv/app')).toEqual({
+      host: 'gpu.internal',
+      alias: 'gpu.internal',
+      port: 2222,
+      username: 'dev',
+      identityFile: '~/.ssh/id_ed25519',
+      proxyJump: 'bastion.ops',
+      workspace: '/srv/app',
+      forwardAgent: true,
+    })
+    expect(parseSshCommandString('ssh://alice@10.0.0.7:2202/home/alice/repo')).toEqual({
+      host: '10.0.0.7',
+      alias: '10.0.0.7',
+      port: 2202,
+      username: 'alice',
+      workspace: '/home/alice/repo',
+    })
+    expect(parseSshCommandString('   ')).toBeUndefined()
+
+    const { remote: sshProfiles, mocks } = createFakeSshProfiles()
+    const browseDirectories = vi.fn(async (input: { readonly path?: string }) => ({
+      path: input.path ?? '/home/dev',
+      parentPath: '/home',
+      entries: [{ name: 'projects', path: '/home/dev/projects' }],
+    }))
+    const bindSession = vi.fn(async () => {})
+    const extendedSsh: SshProfilesRemote = {
+      ...sshProfiles,
+      test: vi.fn(async () => ({ ok: true, latencyMs: 19, remoteOs: 'linux', hasNode: true, hasHelper: true })),
+      browseDirectories,
+      bindSession,
+    }
+
+    const remote = new ControlPlaneFakeRemote()
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    model.start()
+    await waitFor(() => { expect(model.state.getSnapshot().controlPlane).toBeDefined() })
+
+    const onOpenWorkstation = vi.fn()
+    const pill = render(
+      <EnvironmentTargetPill
+        sessionId={SESSION}
+        model={model}
+        sshProfiles={extendedSsh}
+        onOpenWorkstation={onOpenWorkstation}
+        useView={bindSnapshotSelector(model.state)}
+        t={makeTranslate(en)}
+      />,
+    )
+
+    fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))
+    expect(pill.container.querySelector('[data-environment-target-menu]')).not.toBeNull()
+    fireEvent.click(pill.getByRole('menuitem', { name: en['targetPill.openWorkstation'] }))
+    expect(onOpenWorkstation).toHaveBeenCalledOnce()
+
+    // Re-open menu and open SSH Profile Modal -> Quick-Paste -> Browse -> Save & Connect.
+    fireEvent.click(pill.getByRole('button', { name: en['targetPill.aria'] }))
+    fireEvent.click(pill.getByRole('menuitem', { name: en['targetPill.connectSsh'] }))
+    await waitFor(() => { expect(mocks.list).toHaveBeenCalledOnce() })
+
+    fireEvent.click(pill.getByRole('button', { name: en['ssh.addNew'] }))
+    const pasteInput = pill.getByLabelText(en['ssh.quickPaste.label'])
+    fireEvent.change(pasteInput, { target: { value: 'ssh -p 2222 -i ~/.ssh/prod_key ops@prod.example.com:/srv/work' } })
+    fireEvent.click(pill.getByRole('button', { name: en['ssh.quickPaste.apply'] }))
+
+    expect((pill.getByLabelText(en['ssh.field.host']) as HTMLInputElement).value).toBe('prod.example.com')
+    expect((pill.getByLabelText(en['ssh.field.port']) as HTMLInputElement).value).toBe('2222')
+    expect((pill.getByLabelText(en['ssh.field.username']) as HTMLInputElement).value).toBe('ops')
+    expect((pill.getByLabelText(en['ssh.field.workspace']) as HTMLInputElement).value).toBe('/srv/work')
+
+    // Browse remote folders and select a folder.
+    fireEvent.click(pill.getByRole('button', { name: en['ssh.browseDirs'] }))
+    await waitFor(() => { expect(browseDirectories).toHaveBeenCalledOnce() })
+    fireEvent.click(pill.getByRole('button', { name: 'projects' }))
+    await waitFor(() => { expect(browseDirectories).toHaveBeenCalledTimes(2) })
+    fireEvent.click(pill.getByRole('button', { name: en['ssh.useCurrentDir'] }))
+
+    // Save & connect current session.
+    fireEvent.click(pill.getByRole('button', { name: en['ssh.saveAndConnect'] }))
+    await waitFor(() => { expect(bindSession).toHaveBeenCalledWith(SESSION, expect.any(String)) })
+    model.dispose()
   })
 
   it('adapts SshProfilesService (listProfiles/upsertProfile/deleteProfile/testConnection/importSshConfig)', async () => {

@@ -508,6 +508,7 @@ export class SpaceChat implements SpaceChatService {
     const content = attachments?.length || referenceUrls?.length ? request.content : requireText(request.content, 'content-invalid', 'content must not be empty.')
     const refs = this.refsOf(request.refs)
     const route = this.routeOf(channel, request.route)
+    const traceSteps = request.traceSteps?.filter(step => step.tool.trim() !== '')
     const message: ChatMessage = {
       id: ChatMessageId(`msg-${this.createId()}`),
       channelId: channel.id,
@@ -517,6 +518,7 @@ export class SpaceChat implements SpaceChatService {
       ...(referenceUrls?.length ? { referenceUrls } : {}),
       ...(attachments?.length ? { attachments } : {}),
       ...(route.length === 0 ? {} : { route }),
+      ...(traceSteps !== undefined && traceSteps.length > 0 ? { traceSteps } : {}),
       createdAt: this.clock.now().getTime(),
     }
     const known = new Set(channel.members.flatMap((member) => {

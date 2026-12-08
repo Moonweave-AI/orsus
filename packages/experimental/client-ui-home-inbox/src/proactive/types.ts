@@ -12,7 +12,7 @@ export const PROACTIVE_KIND = 'proactive'
 export type AmbientPhase = 'idle' | 'dreaming' | 'heartbeating' | 'acting' | 'needs-attention'
 
 /** User presence state reported from the browser or desktop shell. */
-export type ProactivePresenceState = 'active' | 'idle' | 'away' | 'busy' | 'unknown'
+export type ProactivePresenceState = 'active' | 'idle' | 'away' | 'focus' | 'dnd' | 'busy' | 'unknown'
 
 /** One folded heartbeat tick entry: either a collapsed silent run or an individual notable tick. */
 export type ProactiveFoldedTick =
@@ -127,6 +127,8 @@ export type ProactivePresenceSummary = {
   readonly windowVisible: boolean
   readonly windowFocused: boolean
   readonly typing: boolean
+  readonly fullscreen?: boolean
+  readonly activeApp?: string
   readonly withinActiveHours: boolean
   readonly environmentBusy: boolean
   readonly busyReasons: string[]
@@ -134,6 +136,48 @@ export type ProactivePresenceSummary = {
   readonly gateReason: string
   readonly activeHoursLabel?: string
   readonly idleOnly: boolean
+}
+
+/** Reachable communication channel pill attached to an Agent in the Presence Drawer. */
+export type ProactiveAgentChannelPill = {
+  readonly id: string
+  readonly label: string
+  readonly connected: boolean
+}
+
+/** Live presence and reachability entry for one Space Agent rendered in AgentPresencePanel. */
+export type ProactiveAgentPresence = {
+  readonly id: string
+  readonly name: string
+  readonly role?: string
+  readonly avatar?: string
+  readonly running: boolean
+  readonly lastActiveAt?: number
+  readonly activeSessionId?: string
+  readonly dmChannelId?: string
+  readonly browserSessionId?: string
+  readonly channels: ProactiveAgentChannelPill[]
+}
+
+/** Device or execution host entry listed in the Agent Presence Drawer device matrix. */
+export type ProactiveDeviceEntry = {
+  readonly id: string
+  readonly name: string
+  readonly kind: 'host' | 'ssh' | 'container'
+  readonly detail?: string
+  readonly online: boolean
+  readonly defaultAllowed: boolean
+  readonly allowedByAgent: Record<string, boolean>
+}
+
+/** Deliverable file or Space document produced by an Agent in the Presence Drawer. */
+export type ProactiveDeliverableEntry = {
+  readonly id: string
+  readonly agentId?: string
+  readonly title: string
+  readonly kind: 'md' | 'html' | 'pdf' | 'zip' | 'page' | 'file'
+  readonly target: string
+  readonly updatedAt: number
 }
 
 /** Compact proactive summary optionally embedded inside the Home page aggregate. */
@@ -170,6 +214,9 @@ export type ProactiveSnapshot = {
   readonly asyncTasks: ProactiveAsyncTaskItem[]
   readonly environments: ProactiveEnvironmentItem[]
   readonly circuitBreakers: ProactiveCircuitBreakerItem[]
+  readonly agents?: ProactiveAgentPresence[]
+  readonly devices?: ProactiveDeviceEntry[]
+  readonly deliverables?: ProactiveDeliverableEntry[]
 }
 
 /** Input of `setProactivePaused`. */
@@ -184,8 +231,16 @@ export type ReportPresenceInput = {
   readonly windowVisible?: boolean
   readonly windowFocused?: boolean
   readonly typing?: boolean
+  readonly fullscreen?: boolean
   readonly activeApp?: string
   readonly source?: 'browser' | 'electron-power-monitor' | 'manual' | 'os'
+}
+
+/** Input of `setAgentDeviceAccess`. */
+export type SetAgentDeviceAccessInput = {
+  readonly agentId: string
+  readonly deviceId: string
+  readonly allowed: boolean
 }
 
 /**
@@ -231,4 +286,5 @@ export const PROACTIVE_ACTIONS = [
   'runDreamCycle',
   'synthesizeIcebreaker',
   'resetCircuitBreaker',
+  'setAgentDeviceAccess',
 ] as const

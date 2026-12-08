@@ -10,14 +10,145 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { extname, join, relative, resolve } from 'node:path'
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type EntityFilter, type EntityPage, type EntitySummary, type InferObject,
   type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { extractDocumentPreview, type DocumentAssetPreview } from './office-preview.ts'
 import { canRead, requireAction, type KnowledgePorts } from './ports.ts'
 import type { DocAssetRecord, SyncedBlockRecord } from './schema.ts'
+
+/** One tab entry inside a nested `tabs` container block. */
+export interface NestedDocTab {
+  /** Stable tab identifier. */
+  readonly id: string
+  /** Visible tab label. */
+  readonly label: string
+  /** Recursive child blocks inside this tab. */
+  readonly blocks: readonly NestedDocBlock[]
+}
+
+/** Recursive document block supporting nested `children`, multi-column `columns`, and `tabs` containers alongside legacy string bodies. */
+export interface NestedDocBlock {
+  /** Stable block identifier. */
+  readonly id: string
+  /** Block type tag (`p`, `h1`..`h4`, `bullet`, `num`, `todo`, `toggle`, `callout`, `columns`, `tabs`, `synced`, etc.). */
+  readonly type: string
+  /** Primary text or legacy string body for backward compatibility. */
+  readonly text: string
+  /** Optional checkbox state for `todo` blocks. */
+  readonly checked?: boolean | undefined
+  /** Optional list nesting depth. */
+  readonly indent?: number | undefined
+  /** Optional code fence language. */
+  readonly lang?: string | undefined
+  /** Optional callout tone or emoji metadata. */
+  readonly tone?: string | undefined
+  /** Optional recursive child blocks (for toggles, toggle headings, callouts, synced blocks). */
+  readonly children?: readonly NestedDocBlock[] | undefined
+  /** Optional column-list nested block arrays (`columns[colIndex][blockIndex]`). */
+  readonly columns?: readonly (readonly NestedDocBlock[])[] | undefined
+  /** Optional tab containers (`tabs[i].blocks`). */
+  readonly tabs?: readonly NestedDocTab[] | undefined
+  /** Optional arbitrary structured block metadata. */
+  readonly data?: Readonly<Record<string, unknown>> | undefined
+}
+
+const MAX_NESTED_BLOCK_DEPTH = 8
+
+/**
+ * Normalize an untrusted JSON block array or legacy string body into recursive {@link NestedDocBlock} entries.
+ * Preserves full backward compatibility with string-body blocks by converting non-empty plain strings into paragraph blocks.
+ * @param input - raw array of block objects, JSON string, or legacy Markdown/plain string.
+ * @param depth - current recursion depth (clamped at 8).
+ * @returns normalized recursive block array.
+ */
+export function normalizeNestedBlocks(input: unknown, depth = 0): NestedDocBlock[] {
+  if (depth > MAX_NESTED_BLOCK_DEPTH) return []
+  if (typeof input === 'string') {
+    const trimmed = input.trim()
+    if (trimmed === '') return []
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) return normalizeNestedBlocks(parsed, depth)
+      } catch (_error: unknown) {
+        // Not a JSON block array; treat as legacy prose string.
+      }
+    }
+    return trimmed.split(/\r?\n/u).map((line, index) => ({
+      id: `nb-${depth}-${index}`,
+      type: 'p',
+      text: line,
+    }))
+  }
+  if (!Array.isArray(input)) return []
+  const out: NestedDocBlock[] = []
+  for (let i = 0; i < input.length; i += 1) {
+    const item: unknown = input[i]
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const id = typeof rec['id'] === 'string' && rec['id'].trim() !== '' ? rec['id'].trim() : `nb-${depth}-${i}`
+    const type = typeof rec['type'] === 'string' && rec['type'].trim() !== '' ? rec['type'].trim() : 'p'
+    const text = typeof rec['text'] === 'string' ? rec['text'] : ''
+    const children = rec['children'] !== undefined ? normalizeNestedBlocks(rec['children'], depth + 1) : undefined
+    const columns = Array.isArray(rec['columns'])
+      ? rec['columns'].map(col => normalizeNestedBlocks(col, depth + 1))
+      : undefined
+    const tabs = Array.isArray(rec['tabs'])
+      ? rec['tabs']
+        .filter((tab): tab is Record<string, unknown> => typeof tab === 'object' && tab !== null && !Array.isArray(tab))
+        .map((tab, tIdx): NestedDocTab => ({
+          id: typeof tab['id'] === 'string' && tab['id'].trim() !== '' ? tab['id'].trim() : `tab-${tIdx}`,
+          label: typeof tab['label'] === 'string' && tab['label'].trim() !== '' ? tab['label'].trim() : `Tab ${tIdx + 1}`,
+          blocks: normalizeNestedBlocks(tab['blocks'] ?? tab['body'] ?? tab['content'], depth + 1),
+        }))
+      : undefined
+    const data = typeof rec['data'] === 'object' && rec['data'] !== null && !Array.isArray(rec['data'])
+      ? rec['data'] as Readonly<Record<string, unknown>>
+      : undefined
+    out.push({
+      id,
+      type,
+      text,
+      ...(typeof rec['checked'] === 'boolean' ? { checked: rec['checked'] } : {}),
+      ...(typeof rec['indent'] === 'number' && Number.isInteger(rec['indent']) && rec['indent'] >= 0 ? { indent: Math.min(6, rec['indent']) } : {}),
+      ...(typeof rec['lang'] === 'string' ? { lang: rec['lang'] } : {}),
+      ...(typeof rec['tone'] === 'string' ? { tone: rec['tone'] } : {}),
+      ...(children !== undefined && children.length > 0 ? { children } : {}),
+      ...(columns !== undefined && columns.length > 0 ? { columns } : {}),
+      ...(tabs !== undefined && tabs.length > 0 ? { tabs } : {}),
+      ...(data !== undefined ? { data } : {}),
+    })
+  }
+  return out
+}
+
+/**
+ * Flatten recursive {@link NestedDocBlock} trees into plain searchable text while preserving paragraph order.
+ * @param blocks - recursive block array.
+ * @returns concatenated text for search indexing or legacy string fallback.
+ */
+export function flattenNestedBlocksText(blocks: readonly NestedDocBlock[]): string {
+  const parts: string[] = []
+  const visit = (list: readonly NestedDocBlock[]): void => {
+    for (const blk of list) {
+      if (blk.text.trim() !== '') parts.push(blk.text)
+      if (blk.children !== undefined) visit(blk.children)
+      if (blk.columns !== undefined) {
+        for (const col of blk.columns) visit(col)
+      }
+      if (blk.tabs !== undefined) {
+        for (const tab of blk.tabs) visit(tab.blocks)
+      }
+    }
+  }
+  visit(blocks)
+  return parts.join('\n')
+}
 
 /** Kind name of cross-page synced blocks. */
 export const SYNCED_BLOCK_KIND = 'synced_block'
@@ -277,7 +408,7 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   try {
     while (received < maxBytes) {
       const { done, value } = await reader.read()
-      if (done || value === undefined) break
+      if (done) break
       const remaining = maxBytes - received
       if (value.byteLength <= remaining) {
         chunks.push(value)
@@ -570,11 +701,26 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
   const getDocAssetFields = {
     id: sk.entityRef(DOC_ASSET_KIND, { aliases: ['assetId'], description: 'Uploaded doc asset id or orsus://doc_asset/<id> URI.' }),
     includeData: sk.optional(sk.boolean({ description: 'Include base64 payload and data URL (defaults to true).' })),
+    includePreview: sk.optional(sk.boolean({ description: 'Include extracted HTML/table/text inline preview for Office/CSV/Markdown/JSON/text assets.' })),
   }
   const getDocAssetInput = sk.object(getDocAssetFields, {
     description: 'Read a stored document media asset and its binary payload in the active Space.',
   })
   type GetDocAssetInput = InferObject<typeof getDocAssetFields>
+
+  const previewDocAssetFields = {
+    id: sk.optional(sk.entityRef(DOC_ASSET_KIND, { aliases: ['assetId'], description: 'Stored doc asset id or URI.' })),
+    name: sk.optional(sk.string({ trim: true, min: 1, max: 300, description: 'File name when previewing inline base64 bytes.' })),
+    mediaType: sk.optional(sk.string({ trim: true, min: 1, max: 200, description: 'MIME type when previewing inline base64 bytes.' })),
+    dataBase64: sk.optional(sk.string({ min: 1, aliases: ['data', 'base64'], description: 'Optional inline base64 bytes to preview directly.' })),
+  }
+  const previewDocAssetInput = sk.object(previewDocAssetFields, {
+    description: 'Extract an inline HTML, table, Markdown, JSON, or text preview for a stored or inline Office/text document asset.',
+    refine: data => data['id'] === undefined && data['dataBase64'] === undefined
+      ? "Provide either 'id' (stored doc asset id) or 'dataBase64' (inline payload)."
+      : undefined,
+  })
+  type PreviewDocAssetInput = InferObject<typeof previewDocAssetFields>
 
   type SyncedBlockValue = {
     readonly id: string
@@ -598,6 +744,28 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
     readonly docId?: string
     readonly dataBase64?: string
     readonly dataUrl?: string
+    readonly preview?: DocumentAssetPreview
+  }
+
+  const normalizeAssetId = (raw: string): string => {
+    const parsed = parseEntityUri(raw)
+    return parsed !== undefined && parsed.kind === DOC_ASSET_KIND ? parsed.id : raw.trim()
+  }
+
+  const loadAssetBytes = async (row: DocAssetRecord, spaceId: string): Promise<Buffer | undefined> => {
+    if (row.storagePath !== undefined) {
+      const root = ports.rootOf(spaceId)
+      const abs = root === undefined ? undefined : resolveContainedAssetPath(root, row.storagePath)
+      if (abs !== undefined) {
+        try {
+          return await readFile(abs)
+        } catch (_error: unknown) {
+          // Fall back to KV blob table if disk file is missing.
+        }
+      }
+    }
+    const b64 = scopedTable(ports.domain.table('doc_asset_blob'), spaceId).get(row.id)?.dataBase64
+    return b64 === undefined ? undefined : Buffer.from(b64, 'base64')
   }
 
   const formatSyncedBlock = (row: SyncedBlockRecord): SyncedBlockValue => ({
@@ -798,25 +966,17 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
           target: { kind: DOC_ASSET_KIND, id: EntityId(input.id), label: input.id },
           text: { key: 'doc.asset-read', params: { id: input.id } },
           async apply() {
-            const row = scopedTable(ports.domain.table('doc_asset'), actor.spaceId).get(input.id)
+            const assetId = normalizeAssetId(input.id)
+            const row = scopedTable(ports.domain.table('doc_asset'), actor.spaceId).get(assetId)
             if (row === undefined || row.spaceId !== actor.spaceId) return { value: null, patches: [] }
             if (row.docId !== undefined && !canRead(ports, row.docId, actor)) return { value: null, patches: [] }
             let dataBase64: string | undefined
-            if (input.includeData !== false) {
-              if (row.storagePath !== undefined) {
-                const root = ports.rootOf(actor.spaceId)
-                const abs = root === undefined ? undefined : resolveContainedAssetPath(root, row.storagePath)
-                if (abs !== undefined) {
-                  try {
-                    const bytes = await readFile(abs)
-                    dataBase64 = bytes.toString('base64')
-                  } catch (_error: unknown) {
-                    // Fall back to KV blob table if disk file is missing.
-                    dataBase64 = scopedTable(ports.domain.table('doc_asset_blob'), actor.spaceId).get(row.id)?.dataBase64
-                  }
-                }
-              } else {
-                dataBase64 = scopedTable(ports.domain.table('doc_asset_blob'), actor.spaceId).get(row.id)?.dataBase64
+            let preview: DocumentAssetPreview | undefined
+            if (input.includeData !== false || input.includePreview === true) {
+              const bytes = await loadAssetBytes(row, actor.spaceId)
+              if (bytes !== undefined) {
+                if (input.includeData !== false) dataBase64 = bytes.toString('base64')
+                if (input.includePreview === true) preview = extractDocumentPreview(row.name, row.mediaType, bytes)
               }
             }
             return {
@@ -831,6 +991,7 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
                 at: row.at,
                 ...(row.docId === undefined ? {} : { docId: row.docId }),
                 ...(dataBase64 === undefined ? {} : { dataBase64, dataUrl: `data:${row.mediaType};base64,${dataBase64}` }),
+                ...(preview === undefined ? {} : { preview }),
               },
               patches: [],
             }
@@ -838,6 +999,38 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
         }
       },
     } satisfies ActionDefinition<GetDocAssetInput, DocAssetValue | null>),
+
+    workspace.registerAction('previewDocAsset', {
+      authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_ASSET_KIND,
+      summary: 'Extract an inline HTML, table, Markdown, JSON, or text preview for a stored or inline Office/text document asset.',
+      input: previewDocAssetInput,
+      plan(input, actor) {
+        return {
+          silent: true,
+          target: { kind: DOC_ASSET_KIND, id: EntityId(input.id ?? 'inline'), label: input.name ?? input.id ?? 'preview' },
+          text: { key: 'doc.asset-previewed', params: { name: input.name ?? input.id ?? 'asset' } },
+          async apply() {
+            if (input.id !== undefined) {
+              const assetId = normalizeAssetId(input.id)
+              const row = scopedTable(ports.domain.table('doc_asset'), actor.spaceId).get(assetId)
+              if (row === undefined || row.spaceId !== actor.spaceId) return { value: null, patches: [] }
+              if (row.docId !== undefined && !canRead(ports, row.docId, actor)) return { value: null, patches: [] }
+              const bytes = await loadAssetBytes(row, actor.spaceId)
+              if (bytes === undefined) return { value: null, patches: [] }
+              return { value: extractDocumentPreview(row.name, row.mediaType, bytes), patches: [] }
+            }
+            if (input.dataBase64 === undefined) return { value: null, patches: [] }
+            const bytes = decodeBase64Strict(input.dataBase64)
+            return {
+              value: extractDocumentPreview(input.name ?? 'document.txt', input.mediaType ?? 'text/plain', bytes),
+              patches: [],
+            }
+          },
+        }
+      },
+    } satisfies ActionDefinition<PreviewDocAssetInput, DocumentAssetPreview | null>),
   ]
 
   return () => { for (const dispose of disposers) dispose() }

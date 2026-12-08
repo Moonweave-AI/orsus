@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DatabaseViews
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
 import { EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
@@ -54,6 +54,7 @@ export interface DbViewSharedProps {
   readonly onSelectRow: (id: string) => void
   readonly onOpenRowPage: (row: DbRowEntity) => void
   readonly onAddRow: (init?: Partial<DbRowEntity>) => void
+  readonly onPatchRow?: (id: string, patch: Partial<DbRowEntity>) => void
 }
 
 /**
@@ -196,14 +197,25 @@ export function DashboardDbView(props: DbViewSharedProps): ReactNode {
   )
 }
 
+function toIsoDay(ms: number): string {
+  const d = new Date(ms)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 /**
- * Interactive horizontal Gantt / Timeline view with Week / Month / Quarter zoom and clickable row bars.
+ * Interactive horizontal Gantt / Timeline view with Week / Month / Quarter zoom, draggable date bars,
+ * and right-edge duration resize handles.
  * @param props - view data and row handlers.
  * @returns the timeline view element.
  */
 export function TimelineDbView(props: DbViewSharedProps): ReactNode {
-  const { t, lang, now, rows, onSelectRow } = props
+  const { t, lang, now, rows, onSelectRow, onPatchRow } = props
   const [zoom, setZoom] = useState<'week' | 'month' | 'quarter'>('month')
+  const [dragState, setDragState] = useState<{ readonly id: string; readonly startMs: number; readonly endMs: number } | null>(null)
+  const movedRef = useRef(false)
   const spanDays = zoom === 'week' ? 14 : zoom === 'month' ? 35 : 90
   const todayDate = new Date(now)
   const originMs = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - Math.floor(spanDays * 0.25)).getTime()
@@ -221,10 +233,55 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
 
   const todayPct = Math.max(0, Math.min(100, ((todayDate.getTime() - originMs) / totalMs) * 100))
 
+  const startBarDrag = (
+    row: DbRowEntity,
+    mode: 'move' | 'resize',
+    startMs: number,
+    endMs: number,
+    e: React.PointerEvent,
+  ): void => {
+    if (onPatchRow === undefined) return
+    const trackEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-timeline-track]')
+    const trackWidth = trackEl?.getBoundingClientRect().width ?? 0
+    if (trackWidth <= 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const originX = e.clientX
+    movedRef.current = false
+    let latestStart = startMs
+    let latestEnd = endMs
+
+    const onMove = (ev: PointerEvent): void => {
+      const dx = ev.clientX - originX
+      if (Math.abs(dx) >= 4) movedRef.current = true
+      const deltaDays = Math.round((dx / trackWidth) * spanDays)
+      if (mode === 'move') {
+        latestStart = startMs + deltaDays * dayMs
+        latestEnd = endMs + deltaDays * dayMs
+      } else {
+        latestEnd = Math.max(startMs + dayMs, endMs + deltaDays * dayMs)
+      }
+      setDragState({ id: row.id, startMs: latestStart, endMs: latestEnd })
+    }
+
+    const onUp = (): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      setDragState(null)
+      if (movedRef.current) {
+        onPatchRow(row.id, { date: toIsoDay(latestStart), endDate: toIsoDay(latestEnd) })
+      }
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   return (
     <div className={css.dbTimeline}>
       <div className={css.dbTimelineBar}>
         <span className={css.caption}>{t('db.timeline')}</span>
+        <span className={css.caption}>{t('db.timeline.dragHint')}</span>
         <span className={css.grow} />
         <div className={css.dbZoomGroup} role="group" aria-label={t('db.timeline.zoom')}>
           {(['week', 'month', 'quarter'] as const).map(z => (
@@ -250,8 +307,10 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
 
       <div className={css.dbTimelineRows}>
         {rows.map((row, idx) => {
-          const start = parseIsoDay(row.date)?.getTime() ?? todayDate.getTime()
-          const end = (row.endDate ? parseIsoDay(row.endDate)?.getTime() : undefined) ?? (start + 5 * dayMs)
+          const baseStart = parseIsoDay(row.date)?.getTime() ?? todayDate.getTime()
+          const baseEnd = (row.endDate ? parseIsoDay(row.endDate)?.getTime() : undefined) ?? (baseStart + 5 * dayMs)
+          const start = dragState?.id === row.id ? dragState.startMs : baseStart
+          const end = dragState?.id === row.id ? dragState.endMs : baseEnd
           const clampedStart = Math.max(0, Math.min(92, ((start - originMs) / totalMs) * 100))
           const rawWidth = Math.max(8, ((Math.max(end, start + dayMs) - start) / totalMs) * 100)
           const clampedWidth = Math.min(100 - clampedStart, rawWidth)
@@ -261,17 +320,28 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
               <button type="button" className={`${css.dbTimelineName} ${css.trunc}`} onClick={() => { onSelectRow(row.id) }}>
                 {row.title}
               </button>
-              <div className={css.dbTimelineTrack}>
+              <div className={css.dbTimelineTrack} data-timeline-track="">
                 <span className={css.dbTimelineToday} style={{ left: `${todayPct}%` }} aria-hidden="true" />
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   className={css.dbTimelinePill}
+                  data-timeline-bar={row.id}
                   style={{ left: `${clampedStart}%`, width: `${clampedWidth}%`, background: barColor }}
-                  title={`${row.title} (${row.date || t('prop.empty')})`}
-                  onClick={() => { onSelectRow(row.id) }}
+                  title={`${row.title} (${toIsoDay(start)} → ${toIsoDay(end)})`}
+                  onPointerDown={(e) => { startBarDrag(row, 'move', baseStart, baseEnd, e) }}
+                  onClick={() => { if (!movedRef.current) onSelectRow(row.id) }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectRow(row.id) } }}
                 >
-                  <span className={css.trunc}>{row.title}</span>
-                </button>
+                  <span className={`${css.trunc} ${css.grow}`}>{row.title}</span>
+                  {onPatchRow !== undefined && (
+                    <span
+                      className={css.dbTimelineResize}
+                      data-timeline-resize={row.id}
+                      onPointerDown={(e) => { startBarDrag(row, 'resize', baseStart, baseEnd, e) }}
+                    />
+                  )}
+                </div>
               </div>
             </div>
           )
@@ -341,6 +411,24 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
   const showValues = effectiveConfig.showValues !== false
 
   const [hovered, setHovered] = useState<string | null>(null)
+  const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(() => new Set())
+
+  const toggleSeries = (label: string): void => {
+    setHiddenLabels((prev) => {
+      const next = new Set(prev)
+      if (next.has(label)) next.delete(label)
+      else next.add(label)
+      return next
+    })
+  }
+
+  const soloOrResetSeries = (label: string, allLabels: readonly string[]): void => {
+    setHiddenLabels((prev) => {
+      const others = allLabels.filter(item => item !== label)
+      const alreadySolo = others.length > 0 && others.every(item => prev.has(item)) && !prev.has(label)
+      return alreadySolo ? new Set() : new Set(others)
+    })
+  }
 
   const patchConfig = (patch: Partial<DbChartConfigEntity>): void => {
     const next: DbChartConfigEntity = {
@@ -370,7 +458,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
       }
       const list = buckets.get(key) ?? []
       const numVal = yProperty !== undefined && typeof row.values?.[yProperty] === 'number'
-        ? (row.values[yProperty] as number)
+        ? (row.values[yProperty])
         : 1
       list.push(numVal)
       buckets.set(key, list)
@@ -390,9 +478,41 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
     })
   }, [rows, xProperty, yProperty, aggregation, people, t])
 
-  const maxVal = Math.max(1, ...series.map(s => s.value))
-  const totalVal = series.reduce((acc, s) => acc + s.value, 0)
-  const hoveredItem = hovered === null ? null : series.find(s => s.label === hovered) ?? null
+  const visibleSeries = useMemo(() => series.filter(item => !hiddenLabels.has(item.label)), [series, hiddenLabels])
+  const allSeriesLabels = useMemo(() => series.map(item => item.label), [series])
+  const maxVal = Math.max(1, ...visibleSeries.map(s => s.value))
+  const totalVal = visibleSeries.reduce((acc, s) => acc + s.value, 0)
+  const hoveredItem = hovered === null ? null : visibleSeries.find(s => s.label === hovered) ?? null
+
+  const renderInteractiveLegend = (): ReactNode => showLegend ? (
+    <div className={css.dbChartLegend} title={t('db.chart.legendHint')}>
+      {series.map((item) => {
+        const isHidden = hiddenLabels.has(item.label)
+        return (
+          <button
+            key={item.label}
+            type="button"
+            className={css.dbLegendRow}
+            data-hidden={isHidden || undefined}
+            aria-pressed={!isHidden}
+            onClick={() => { toggleSeries(item.label) }}
+            onDoubleClick={() => { soloOrResetSeries(item.label, allSeriesLabels) }}
+            onMouseEnter={() => { if (!isHidden) setHovered(item.label) }}
+            onMouseLeave={() => { setHovered(null) }}
+          >
+            <span className={css.dbLegendDot} style={{ background: item.color, opacity: isHidden ? 0.3 : 1 }} />
+            <span className={css.grow}>{item.label}</span>
+            {showValues && (
+              <span className={css.caption}>{`${item.value} (${!isHidden && totalVal > 0 ? Math.round((item.value / totalVal) * 100) : 0}%)`}</span>
+            )}
+          </button>
+        )
+      })}
+      {hiddenLabels.size > 0 && (
+        <Button v="ghost" size="xs" onClick={() => { setHiddenLabels(new Set()) }}>{t('db.chart.resetSeries')}</Button>
+      )}
+    </div>
+  ) : null
 
   return (
     <div className={css.dbChartWrap}>
@@ -442,21 +562,24 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
       </div>
 
       {chartType === 'bar' && (
-        <svg viewBox={`0 0 560 ${Math.max(120, series.length * 40 + 24)}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_bar')}>
-          {series.map((item, idx) => {
-            const y = 14 + idx * 40
-            const barW = Math.max(8, (item.value / maxVal) * 360)
-            const active = hovered === item.label
-            return (
-              <g key={item.label} onMouseEnter={() => { setHovered(item.label) }} onMouseLeave={() => { setHovered(null) }}>
-                <text x={118} y={y + 18} textAnchor="end" fill="var(--dsw-text-2)" fontSize="12">{item.label.slice(0, 14)}</text>
-                <rect x={130} y={y + 3} width={360} height={22} rx={6} fill="var(--dsw-bg-raised)" />
-                <rect x={130} y={y + 3} width={barW} height={22} rx={6} fill={item.color} opacity={hovered && !active ? 0.45 : 0.92} />
-                {showValues && <text x={138 + barW} y={y + 18} fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{item.value}</text>}
-              </g>
-            )
-          })}
-        </svg>
+        <>
+          <svg viewBox={`0 0 560 ${Math.max(120, visibleSeries.length * 40 + 24)}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_bar')}>
+            {visibleSeries.map((item, idx) => {
+              const y = 14 + idx * 40
+              const barW = Math.max(8, (item.value / maxVal) * 360)
+              const active = hovered === item.label
+              return (
+                <g key={item.label} onMouseEnter={() => { setHovered(item.label) }} onMouseLeave={() => { setHovered(null) }}>
+                  <text x={118} y={y + 18} textAnchor="end" fill="var(--dsw-text-2)" fontSize="12">{item.label.slice(0, 14)}</text>
+                  <rect x={130} y={y + 3} width={360} height={22} rx={6} fill="var(--dsw-bg-raised)" />
+                  <rect x={130} y={y + 3} width={barW} height={22} rx={6} fill={item.color} opacity={hovered && !active ? 0.45 : 0.92} />
+                  {showValues && <text x={138 + barW} y={y + 18} fill="var(--dsw-text-1)" fontSize="12" fontWeight="600">{item.value}</text>}
+                </g>
+              )
+            })}
+          </svg>
+          {renderInteractiveLegend()}
+        </>
       )}
 
       {chartType === 'line' && (() => {
@@ -468,9 +591,9 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
         const padB = 34
         const plotW = w - padL - padR
         const plotH = h - padT - padB
-        const pts = series.map((item, idx) => ({
+        const pts = visibleSeries.map((item, idx) => ({
           ...item,
-          x: padL + (series.length <= 1 ? plotW / 2 : (idx / (series.length - 1)) * plotW),
+          x: padL + (visibleSeries.length <= 1 ? plotW / 2 : (idx / (visibleSeries.length - 1)) * plotW),
           y: padT + plotH - (item.value / maxVal) * plotH,
         }))
         const linePath = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
@@ -480,26 +603,29 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
           ? `${linePath} L ${lastPt.x} ${padT + plotH} L ${firstPt.x} ${padT + plotH} Z`
           : ''
         return (
-          <svg viewBox={`0 0 ${w} ${h}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_line')}>
-            {[0, 0.5, 1].map((f, idx) => {
-              const y = padT + plotH * (1 - f)
-              return (
-                <g key={idx}>
-                  <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--dsw-border-subtle)" strokeDasharray="3 3" />
-                  <text x={padL - 8} y={y + 4} textAnchor="end" fill="var(--dsw-text-3)" fontSize="11">{Math.round(maxVal * f)}</text>
+          <>
+            <svg viewBox={`0 0 ${w} ${h}`} className={css.dbChartSvg} role="img" aria-label={t('db.chart_line')}>
+              {[0, 0.5, 1].map((f, idx) => {
+                const y = padT + plotH * (1 - f)
+                return (
+                  <g key={idx}>
+                    <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="var(--dsw-border-subtle)" strokeDasharray="3 3" />
+                    <text x={padL - 8} y={y + 4} textAnchor="end" fill="var(--dsw-text-3)" fontSize="11">{Math.round(maxVal * f)}</text>
+                  </g>
+                )
+              })}
+              {areaPath && <path d={areaPath} fill="var(--dsx-accent-fill, #3b82f6)" opacity="0.14" />}
+              {linePath && <path d={linePath} fill="none" stroke="var(--dsx-accent-fill, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+              {pts.map(p => (
+                <g key={p.label} onMouseEnter={() => { setHovered(p.label) }} onMouseLeave={() => { setHovered(null) }}>
+                  <circle cx={p.x} cy={p.y} r={hovered === p.label ? 6 : 4.5} fill={p.color} stroke="var(--dsw-bg-canvas)" strokeWidth="2" />
+                  {showValues && <text x={p.x} y={p.y - 10} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="11" fontWeight="600">{p.value}</text>}
+                  <text x={p.x} y={h - 10} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">{p.label.slice(0, 10)}</text>
                 </g>
-              )
-            })}
-            {areaPath && <path d={areaPath} fill="var(--dsx-accent-fill, #3b82f6)" opacity="0.14" />}
-            {linePath && <path d={linePath} fill="none" stroke="var(--dsx-accent-fill, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
-            {pts.map(p => (
-              <g key={p.label} onMouseEnter={() => { setHovered(p.label) }} onMouseLeave={() => { setHovered(null) }}>
-                <circle cx={p.x} cy={p.y} r={hovered === p.label ? 6 : 4.5} fill={p.color} stroke="var(--dsw-bg-canvas)" strokeWidth="2" />
-                {showValues && <text x={p.x} y={p.y - 10} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="11" fontWeight="600">{p.value}</text>}
-                <text x={p.x} y={h - 10} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">{p.label.slice(0, 10)}</text>
-              </g>
-            ))}
-          </svg>
+              ))}
+            </svg>
+            {renderInteractiveLegend()}
+          </>
         )
       })()}
 
@@ -514,7 +640,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
               {chartType === 'donut' ? (
                 <>
                   <circle cx="90" cy="90" r={radius} fill="none" stroke="var(--dsw-bg-raised)" strokeWidth="22" />
-                  {series.map((item) => {
+                  {visibleSeries.map((item) => {
                     const frac = totalVal > 0 ? item.value / totalVal : 0
                     const dash = frac * circ
                     const offset = -acc * circ
@@ -542,7 +668,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
                   <text x="90" y="105" textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">{t('db.dash.total')}</text>
                 </>
               ) : (
-                series.map((item) => {
+                visibleSeries.map((item) => {
                   const frac = totalVal > 0 ? item.value / totalVal : 0
                   const startAngle = angleAcc * 360
                   const endAngle = (angleAcc + frac) * 360
@@ -563,24 +689,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
                 })
               )}
             </svg>
-            {showLegend && (
-              <div className={css.dbChartLegend}>
-                {series.map(item => (
-                  <div
-                    key={item.label}
-                    className={css.dbLegendRow}
-                    onMouseEnter={() => { setHovered(item.label) }}
-                    onMouseLeave={() => { setHovered(null) }}
-                  >
-                    <span className={css.dbLegendDot} style={{ background: item.color }} />
-                    <span className={css.grow}>{item.label}</span>
-                    {showValues && (
-                      <span className={css.caption}>{`${item.value} (${totalVal > 0 ? Math.round((item.value / totalVal) * 100) : 0}%)`}</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            {renderInteractiveLegend()}
           </div>
         )
       })()}

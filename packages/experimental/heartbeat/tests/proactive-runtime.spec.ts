@@ -317,7 +317,7 @@ describe('interruptible async multi-task isolation', () => {
     expect(() => coordinator.checkpointTask(task.id, {
       expectedRevision: 1,
       summary: 'Stale write',
-    })).toThrowError(HeartbeatError)
+    })).toThrow(HeartbeatError)
 
     const interrupted = coordinator.interruptForUserActivity({
       sessionId: SessionId('primary-chat'),
@@ -338,5 +338,67 @@ describe('interruptible async multi-task isolation', () => {
     const completed = coordinator.completeTask(task.id, 'Completed dependency audit')
     expect(completed.state).toBe('completed')
     expect(completed.artifacts).toHaveLength(1)
+  })
+
+  it('tracks real subagent session lifecycle events, supports LLM icebreaker synthesis + delivery, and auto-schedules cold-start Dreamer', async () => {
+    const workspaceRoot = await makeTempDir('orsus-auto-dream-ws-')
+    const notesDir = await makeTempDir('orsus-auto-dream-notes-')
+    await writeFile(join(workspaceRoot, 'package.json'), JSON.stringify({ name: 'cold-start-demo' }), 'utf8')
+
+    const delivered: unknown[] = []
+    const rig = await createRig({
+      service: {
+        dreamerNotesDir: notesDir,
+        dreamerWorkspaceRoots: [workspaceRoot],
+        dreamerAutoEnabled: true,
+        dreamerInitialDelayMs: 500,
+        dreamerIntervalMinutes: 10,
+        dreamerLlmSynthesizer: async ({ notes }) => ({
+          title: 'Cold-Start Summary',
+          summary: `Discovered ${notes.length} note for cold-start-demo`,
+        }),
+        onDeliverIcebreaker: (card) => { delivered.push(card) },
+        isOpportuneForDelivery: () => true,
+      },
+    })
+
+    await rig.clock.advance(600)
+    await vi.waitFor(() => {
+      expect(delivered).toHaveLength(1)
+    })
+    expect(rig.service.getLatestIcebreaker()).toMatchObject({
+      title: 'Cold-Start Summary',
+      summary: 'Discovered 1 note for cold-start-demo',
+    })
+
+    const subSession = { id: SessionId('subagent:audit-1'), append: vi.fn() } as never
+    rig.service.observe(subSession, {
+      type: 'user/message',
+      seq: 1,
+      data: { source: { kind: 'duty-trigger' }, content: [{ type: 'text', text: 'Audit workspace dependencies' }] },
+    } as never)
+    expect(rig.service.listAsyncTasks({ state: 'running' })).toHaveLength(1)
+
+    rig.service.observe(subSession, {
+      type: 'assistant/message',
+      seq: 2,
+      data: { message: { content: [{ type: 'text', text: 'Checked 24 workspace packages' }] } },
+    } as never)
+    expect(rig.service.listAsyncTasks()[0]?.latestCheckpoint?.summary).toContain('Checked 24 workspace packages')
+
+    const paused = rig.service.reportUserActivity({ global: true, note: 'user-activity' })
+    expect(paused).toHaveLength(1)
+    expect(paused[0]?.state).toBe('paused')
+
+    const resumed = rig.service.resumeIdleTasks()
+    expect(resumed).toHaveLength(1)
+
+    rig.service.observe(subSession, {
+      type: 'turn/end',
+      seq: 3,
+      data: { reason: { kind: 'completed' } },
+    } as never)
+    expect(rig.service.listAsyncTasks({ state: 'completed' })).toHaveLength(1)
+    rig.service.dispose()
   })
 })

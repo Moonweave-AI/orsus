@@ -153,6 +153,35 @@ export interface ContainerPlan {
   readonly imageOverride?: string | undefined
   /** Optional Docker network name replacing the per-environment internal network (used for explicit balanced egress fallback). */
   readonly networkModeOverride?: string | undefined
+  /** Whether the Engine's storage driver supports `HostConfig.StorageOpt.size` disk quotas. */
+  readonly storageQuotaSupported?: boolean | undefined
+}
+
+/**
+ * Determine whether a Docker Engine storage driver supports per-container `StorageOpt.size` disk quotas
+ * (`devicemapper`, `btrfs`, `zfs`, `windowsfilter`, or `overlay2` backed by XFS with project quotas).
+ * @param driver - Docker `Info.Driver` name.
+ * @param driverStatus - optional Docker `Info.DriverStatus` key-value pairs.
+ * @returns `true` when `HostConfig.StorageOpt.size` is safe to pass.
+ */
+export function supportsStorageQuota(
+  driver?: string,
+  driverStatus?: readonly (readonly string[])[] | null,
+): boolean {
+  if (driver === undefined || driver === '') return false
+  const normalized = driver.toLowerCase()
+  if (normalized === 'devicemapper' || normalized === 'btrfs' || normalized === 'zfs' || normalized === 'windowsfilter') {
+    return true
+  }
+  if (normalized === 'overlay2') {
+    const entries = driverStatus ?? []
+    const backingFs = entries.find(([key]) => key?.toLowerCase() === 'backing filesystem')?.[1]?.toLowerCase() ?? ''
+    const pquota = entries.some(([key, value]) =>
+      key?.toLowerCase().includes('quota') || value?.toLowerCase().includes('pquota'),
+    )
+    return backingFs === 'xfs' && pquota
+  }
+  return false
 }
 
 /** Route argument of the in-image relay: `<tcp|dns>:<port>=<socket path>`. */
@@ -239,6 +268,9 @@ export function containerBody(plan: ContainerPlan): Record<string, unknown> {
       Memory: memory,
       MemorySwap: memory,
       NanoCpus: Math.round(spec.resources.cpus * 1e9),
+      ...(docker.storageLimitBytes !== undefined && docker.storageLimitBytes > 0 && plan.storageQuotaSupported === true
+        ? { StorageOpt: { size: `${docker.storageLimitBytes}b` } }
+        : {}),
       ExtraHosts: [...(egress?.extraHosts ?? [])],
       Tmpfs: tmpfs,
       ...(docker.runtimeClass === '' ? {} : { Runtime: docker.runtimeClass }),
@@ -289,8 +321,8 @@ export function snapshotTransferContainerBody(options: {
     const dir = `/mnt/v${index}`
     const archivePath = `/snap/${vol.archiveFile}`
     return mode === 'archive'
-      ? `tar -cf ${archivePath} -C ${dir} .`
-      : `find ${dir} -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xf ${archivePath} -C ${dir}`
+      ? `tar --numeric-owner -cpf ${archivePath} -C ${dir} .`
+      : `find ${dir} -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar --numeric-owner -xpf ${archivePath} -C ${dir}`
   })
   const mounts = [
     {
@@ -308,7 +340,9 @@ export function snapshotTransferContainerBody(options: {
   ]
   return {
     Image: image,
-    User: docker.user,
+    // Fresh archive volumes mount as root:root (0755); run the networkless read-only tar helper as uid 0 with only
+    // the minimal filesystem capabilities needed to archive/restore agent-owned files while preserving numeric UIDs.
+    User: '0:0',
     Cmd: ['sh', '-c', `set -eu; ${commands.join('; ')}`],
     Labels: snapshotLabelsOf(docker.namePrefix, id, snapId),
     OpenStdin: false,
@@ -318,6 +352,7 @@ export function snapshotTransferContainerBody(options: {
       NetworkMode: 'none',
       ReadonlyRootfs: true,
       CapDrop: ['ALL'],
+      CapAdd: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
       SecurityOpt: ['no-new-privileges:true'],
       Init: true,
       PidsLimit: docker.pidsLimit,

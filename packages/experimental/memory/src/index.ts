@@ -16,6 +16,7 @@ import type {
   MaintenanceRequest,
   MemoryActor,
   MemoryBundle,
+  MemoryClientAnalytics,
   MemoryEdge,
   MemoryEdgeQuery,
   MemoryEdgeWrite,
@@ -26,12 +27,18 @@ import type {
   MemoryExtractionReceipt,
   MemoryFact,
   MemoryFactUpdate,
+  MemoryGovernanceProposal,
+  MemoryGovernanceQuery,
+  MemoryGovernanceResolutionAction,
   MemoryItem,
+  MemoryLifecycleEvent,
+  MemoryLifecycleQuery,
   MemoryListQuery,
   MemoryNotes,
   MemoryPage,
   MemoryPageRequest,
   MemoryProcedure,
+  MemoryReconciliationOutcome,
   MemoryScope,
   MemoryWrite,
   NotesReceipt,
@@ -46,12 +53,34 @@ import type {
 } from './types.ts'
 import type { FactId, MemoryEdgeId, ProcedureId, ResidentId } from './ids.ts'
 import { MemoryError } from './errors.ts'
+import { compileLayeredMemory, type LayeredMemoryCompileRequest } from './scope-resolver.ts'
 import { defaultScopeForResident, resolveScopeChain } from './semantics.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
 export { MemoryError } from './errors.ts'
 export type { MemoryErrorCode, MemoryErrorOptions } from './errors.ts'
+export {
+  detectMemoryCommunities,
+  filterEdgesAsOf,
+} from './communities.ts'
+export type {
+  BiTemporalEdgeLike,
+  CommunityFactInput,
+  CommunityGraphEdgeInput,
+} from './communities.ts'
+export {
+  compileLayeredMemory,
+  extractSpaceIdFromCwd,
+  formatCompiledMemoryPrompt,
+  resolveCanonicalMemoryScopes,
+} from './scope-resolver.ts'
+export type {
+  CanonicalMemoryScopeInput,
+  CanonicalMemoryScopes,
+  LayeredMemoryCompileRequest,
+  LayeredMemoryCompiler,
+} from './scope-resolver.ts'
 export {
   comparePreferred,
   conflictPart,
@@ -209,6 +238,15 @@ export abstract class MemoryService extends Service {
   }
 
   /**
+   * Compile budgeted 5-layer memory across the canonical `session -> agent -> project -> space -> global` scope chain.
+   * @param request - runtime identity coordinates, query text, limits, and token budget.
+   * @returns compiled bundle packed within the budget alongside retrieval trace and contradictions.
+   */
+  compileLayered(request: LayeredMemoryCompileRequest): Promise<MemoryBundle> {
+    return compileLayeredMemory(this, request)
+  }
+
+  /**
    * Store one fact.
    * @param write - the fact, its source event, and its trust level.
    * @returns the id of the stored fact.
@@ -309,7 +347,7 @@ export abstract class MemoryService extends Service {
   abstract consolidate(
     resident: ResidentId,
     window: ConsolidationWindow,
-    options?: ConsolidationOptions | undefined,
+    options?: ConsolidationOptions,
   ): Promise<ConsolidationReport>
 
   /**
@@ -584,7 +622,7 @@ export abstract class MemoryService extends Service {
   listConsolidationRuns(
     resident: ResidentId,
     limit: number,
-    scope?: MemoryScope | undefined,
+    scope?: MemoryScope,
   ): Promise<readonly ConsolidationRunRecord[]> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support consolidation run logs (resident "${resident}", limit ${limit}, scope ${scope?.layer ?? 'default'})`,
@@ -602,6 +640,100 @@ export abstract class MemoryService extends Service {
   extractFromTurn(input: TurnExtractionInput): Promise<TurnExtractionResult> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support automatic turn extraction for resident "${input.resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Persist a candidate fact through explicit deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation.
+   * Providers supporting Mem0 / Mnemosyne lifecycle semantics override this method; the default delegates to
+   * {@link remember} as an `ADD` operation.
+   * @param write - candidate fact write with optional conflict metadata, retraction flag, and client attribution.
+   * @returns reconciliation decision naming affected fact or queued governance proposal ids.
+   */
+  async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome> {
+    const factId = await this.remember(write)
+    return { operation: 'ADD', factId }
+  }
+
+  /**
+   * Toggle OpenMemory `Paused` state on one stored fact. Paused facts remain persisted and visible in Explorer
+   * listings, while recall and prompt compilation strictly exclude them.
+   * @param resident - owner resident.
+   * @param fact - fact id to pause or resume.
+   * @param paused - true to pause prompt injection and recall; false to resume.
+   * @param clientId - optional harness/client attribution id (defaults to `'orsus'`).
+   * @returns after the state change and audit event are persisted.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pausing facts.
+   */
+  pauseFact(resident: ResidentId, fact: FactId, paused: boolean, clientId?: string): Promise<void> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support pausing fact ${fact} (${String(paused)}, client ${clientId ?? 'orsus'}) for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST',
+      { fact },
+    ))
+  }
+
+  /**
+   * List persisted lifecycle audit events (`ADD | UPDATE | DELETE | NOOP | PAUSE | RESUME | RECALL`) newest first.
+   * @param query - optional scope, space, client, operation filters and limit.
+   * @returns matching lifecycle events.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle logs.
+   */
+  listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support lifecycle event queries (limit ${query.limit})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Compute per-client / harness access and mutation counts from persisted lifecycle events.
+   * @param query - optional scope, space, and client filters.
+   * @returns analytics rows ordered by total events descending.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle analytics.
+   */
+  getClientAccessAnalytics(
+    query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>,
+  ): Promise<readonly MemoryClientAnalytics[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support client access analytics (client ${query?.clientId ?? 'all'})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List persisted Mnemosyne governance proposals (for example protected-fact update proposals).
+   * @param query - optional scope, space, status filter, and limit.
+   * @returns matching governance proposals newest first.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist governance proposals.
+   */
+  listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support governance proposal queries (limit ${query.limit})`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * Resolve a pending governance proposal (`approve`, `keep-existing`, or `reject`).
+   * @param resident - owner resident.
+   * @param proposalId - governance proposal id.
+   * @param action - human decision.
+   * @param actor - actor recording the decision.
+   * @param at - resolution instant.
+   * @returns the newly created active fact id when `approve` supersedes a protected fact, otherwise `undefined`.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support governance resolution.
+   */
+  resolveGovernanceProposal(
+    resident: ResidentId,
+    proposalId: string,
+    action: MemoryGovernanceResolutionAction,
+    actor: MemoryActor,
+    at: Date,
+  ): Promise<FactId | undefined> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support resolving governance proposal ${proposalId} (${action} by ${actor.kind} at ${at.getTime()}) for resident "${resident}"`,
       'MEMORY_INVALID_REQUEST',
     ))
   }

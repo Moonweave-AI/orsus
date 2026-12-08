@@ -1,6 +1,6 @@
 /** Cohesive 15-View Affect-UI Swarm Workbench with compact single-tray segmented navigation. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
 import {
@@ -13,6 +13,7 @@ import {
   type SwarmWaveFocusRequest,
 } from './org-swarm-store.ts'
 import {
+  mergeSwarmHistoryIntoModel,
   SWARM_VIEW_GROUPS,
   type CrossSurfaceSwarmEntry,
   type SwarmAgentNode,
@@ -303,10 +304,39 @@ export function SwarmWorkbench({
 
   const isHistoricalWindow = timeline !== undefined && (timeline.preset !== 'live' || timeline.playheadMs !== null)
   const selectedEntryId = controlledEntryId ?? internalEntryId
-  const selectedEntry = selectedEntryId === null || isHistoricalWindow
+  const selectedEntry = selectedEntryId === null
     ? undefined
     : entries.find(entry => entry.id === selectedEntryId)
-  const activeModel = selectedEntry?.model ?? model
+  const activeModel = useMemo(() => {
+    if (selectedEntry === undefined) return model
+    if (!isHistoricalWindow) return selectedEntry.model
+    const entryWaveIds = new Set(selectedEntry.model.waves.map(wave => String(wave.id)))
+    entryWaveIds.add(selectedEntry.id)
+    const filteredSpans = timeline.spans.filter(span =>
+      (span.waveId !== undefined && entryWaveIds.has(span.waveId))
+      || span.sessionId === selectedEntry.sourceId
+      || span.id.startsWith(`${selectedEntry.id}:`))
+    const filteredWaves = timeline.waves.filter(wave =>
+      entryWaveIds.has(wave.id)
+      || wave.sourceId === selectedEntry.sourceId
+      || wave.sessionId === selectedEntry.sourceId)
+    if (filteredSpans.length === 0 && filteredWaves.length === 0) {
+      return selectedEntry.model
+    }
+    return mergeSwarmHistoryIntoModel(selectedEntry.model, {
+      ...timeline,
+      waves: filteredWaves,
+      spans: filteredSpans,
+      handoffs: timeline.handoffs.filter(ho =>
+        ho.sessionId === selectedEntry.sourceId
+        || ho.threadId === selectedEntry.sourceId
+        || ho.id.startsWith(`${selectedEntry.id}:`)),
+      stateTransitions: timeline.stateTransitions.filter(tr =>
+        tr.sessionId === selectedEntry.sourceId
+        || tr.id.startsWith(`${selectedEntry.id}:`)),
+      taskEvents: timeline.taskEvents.filter(tk => tk.sessionId === selectedEntry.sourceId),
+    })
+  }, [selectedEntry, model, isHistoricalWindow, timeline])
   const showTimelineBar = !activeModel.isPreview
     && timeline !== undefined
     && timelineActions !== undefined
@@ -560,7 +590,7 @@ export function SwarmWorkbench({
         )}
       </nav>
 
-      {activeMode === 'swarm' && showTimelineBar && (
+      {showTimelineBar && (
         <SwarmTimelineBar
           state={timeline}
           actions={timelineActions}
@@ -575,6 +605,7 @@ export function SwarmWorkbench({
             <HarnessFleetView
               state={harnessFleet ?? EMPTY_HARNESS_FLEET_STATE}
               actions={harnessFleetActions}
+              {...timeline === undefined ? {} : { timeline }}
               t={t}
             />
           )

@@ -150,6 +150,68 @@ const sampleSnapshot: MemoryExplorerSnapshot = {
       summary: 'Consolidated project:space-1: promoted 2, merged 1, invalidated 1.',
     },
   ],
+  vaults: [
+    { layer: 'global', activeCount: 1, pausedCount: 0, protectedCount: 0, usedTokens: 12, budgetTokens: 400, isolationMode: 'inheritable' },
+    { layer: 'space', activeCount: 0, pausedCount: 0, protectedCount: 0, usedTokens: 0, budgetTokens: 600, isolationMode: 'strict-space' },
+    { layer: 'project', activeCount: 2, pausedCount: 0, protectedCount: 1, usedTokens: 28, budgetTokens: 800, isolationMode: 'strict-space' },
+    { layer: 'agent', activeCount: 0, pausedCount: 0, protectedCount: 0, usedTokens: 0, budgetTokens: 600, isolationMode: 'strict-space' },
+    { layer: 'session', activeCount: 0, pausedCount: 0, protectedCount: 0, usedTokens: 0, budgetTokens: 600, isolationMode: 'strict-space' },
+  ],
+  communities: [
+    {
+      id: 'community-1-atlas',
+      label: 'Atlas · PostgreSQL 16',
+      summary: '2 entities (Atlas, PostgreSQL 16) connected via uses_db (1 active edges, 1 facts).',
+      colorIndex: 0,
+      memberEntities: ['Atlas', 'PostgreSQL 16'],
+      factCount: 1,
+      activeEdgeCount: 1,
+    },
+  ],
+  governanceQueue: [
+    {
+      id: 'gov-prop-1',
+      kind: 'protected-update',
+      status: 'pending',
+      scopeLayer: 'project',
+      scopeId: 'space-1',
+      entity: 'Atlas',
+      predicate: 'database',
+      targetFactId: 'fact-1',
+      existingStatement: 'Project Atlas deploys on PostgreSQL 16.',
+      candidateStatement: 'Project Atlas deploys on PostgreSQL 17.',
+      reason: 'Candidate update conflicts with protected (pinned) fact',
+      createdAt: '2026-11-04T09:00:00.000Z',
+    },
+  ],
+  lifecycleEvents: [
+    {
+      id: 'ev-1',
+      spaceId: 'space-1',
+      scopeLayer: 'project',
+      scopeId: 'space-1',
+      factId: 'fact-1',
+      operation: 'UPDATE',
+      clientId: 'mcp',
+      previousStatement: 'Project Atlas deploys on MySQL 8.',
+      newStatement: 'Project Atlas deploys on PostgreSQL 16.',
+      reason: 'Superseded fact fact-2',
+      recordedAt: '2026-11-01T08:00:00.000Z',
+    },
+  ],
+  clientAnalytics: [
+    {
+      clientId: 'mcp',
+      totalEvents: 3,
+      adds: 1,
+      updates: 1,
+      deletes: 0,
+      noops: 0,
+      pauses: 0,
+      recalls: 1,
+      lastActivityAt: '2026-11-04T10:00:00.000Z',
+    },
+  ],
 }
 
 function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
@@ -162,6 +224,8 @@ function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
     updateMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1-v2' } })),
     verifyMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1-ver' } })),
     pinMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
+    pauseMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
+    resolveGovernance: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1-approved' } })),
     forgetMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
     restoreMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-restored' } })),
     resolveContradiction: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
@@ -175,6 +239,48 @@ function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
         decayed: 0,
         contradictions: [],
         summary: 'Promoted 1, merged 2, invalidated 1.',
+      },
+    })),
+    traceRecall: vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        query: 'Atlas database',
+        scopesSearched: [
+          { layer: 'project' as const, id: 'space-1' },
+          { layer: 'global' as const, id: 'default' },
+        ],
+        seedEntities: ['Atlas'],
+        pprHops: 1,
+        pprPaths: [
+          { entities: ['Atlas', 'PostgreSQL 16'], hops: 1, score: 0.35 },
+        ],
+        candidatesEvaluated: 2,
+        scoreBreakdown: [
+          {
+            factId: 'fact-1',
+            statement: 'Project Atlas deploys on PostgreSQL 16.',
+            scopeLayer: 'project' as const,
+            scopeId: 'space-1',
+            trust: 'internal' as const,
+            ppr: 0.15,
+            fts: 0.45,
+            vector: 0.25,
+            recency: 0.1,
+            entityBonus: 1,
+            trustWeight: 1,
+            total: 0.95,
+            packed: true,
+          },
+        ],
+        contradictions: [],
+        tokenBudgetUsed: 18,
+        tokenBudgetMax: 1200,
+        layerTokenUsage: { project: 18 },
+        durationMs: 3.2,
+        compiledFactsCount: 1,
+        compiledEpisodesCount: 0,
+        compiledProceduresCount: 0,
+        recentConsolidations: sampleSnapshot.consolidationRuns,
       },
     })),
     ...overrides,
@@ -307,5 +413,85 @@ describe('MemoryExplorer UI', () => {
       expect(port.consolidateMemories).toHaveBeenCalledWith({}, expect.any(AbortSignal))
     })
     expect(await screen.findByText(/Consolidated: promoted 1, merged 2, invalidated 1, decayed 0/)).toBeTruthy()
+
+    // Retrieval & Scoring Trace sandbox tab
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['memory.view.trace']) }))
+    const traceInput = screen.getByPlaceholderText(en['memory.trace.queryPlaceholder'])
+    fireEvent.change(traceInput, { target: { value: 'Atlas database' } })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.trace.run'] }))
+
+    await waitFor(() => {
+      expect(port.traceRecall).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'Atlas database' }),
+        expect.any(AbortSignal),
+      )
+    })
+    expect(await screen.findByText('Atlas → PostgreSQL 16')).toBeTruthy()
+    expect(screen.getByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+    expect(screen.getByRole('img', { name: en['memory.aria.graph'] })).toBeTruthy()
+  })
+
+  it('renders 5 Sovereign Vaults, Pause/Resume toggle, Graph zoom/time-travel/inspector, Governance Queue, and Operations & Access', async () => {
+    const port = makePort()
+    const lease = new AbortController()
+    render(<MemoryExplorer port={port} lease={lease.signal} t={t} />)
+
+    expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+
+    // 5 Sovereign Vault cards + 1-click scope filter
+    const vaultGrid = document.querySelector('[data-vault-grid="true"]')
+    expect(vaultGrid?.querySelectorAll('[data-vault-layer]').length).toBe(5)
+    fireEvent.click(screen.getByRole('button', { name: 'Project vault filter' }))
+    await waitFor(() => {
+      expect(port.listMemories).toHaveBeenCalledWith(
+        { layer: 'project', includeArchived: false, limit: 150 },
+        expect.any(AbortSignal),
+      )
+    })
+
+    // 1-click Active / Paused toggle on fact-1
+    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.pause'] })))
+    await waitFor(() => {
+      expect(port.pauseMemory).toHaveBeenCalledWith(
+        { factId: 'fact-1', paused: true },
+        expect.any(AbortSignal),
+      )
+    })
+
+    // Graph zoom, community halos, asOf time-travel slider, and Node & Edge Inspector
+    fireEvent.click(screen.getByRole('tab', { name: /Bi-Temporal Graph/ }))
+    expect(document.querySelector('[data-community-halo="community-1-atlas"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.graph.zoomIn'] }))
+    expect(screen.getByText('120%')).toBeTruthy()
+
+    const slider = document.querySelector('[data-graph-asof-slider="true"]') as HTMLInputElement
+    expect(slider).toBeTruthy()
+    // Scrub to T0 (2026-10-01) -> MySQL 8 active, PostgreSQL 16 not yet valid
+    fireEvent.change(slider, { target: { value: '0' } })
+    expect(screen.getByText('Atlas — uses_db → MySQL 8')).toBeTruthy()
+    expect(screen.queryByText('Atlas — uses_db → PostgreSQL 16')).toBeNull()
+
+    // Click edge to open Inspector Side Card with all 4 Zep/Graphiti timestamps
+    fireEvent.click(screen.getByText('Atlas — uses_db → MySQL 8'))
+    expect(screen.getByText(en['memory.graph.tsValidFrom'])).toBeTruthy()
+    expect(screen.getByText(en['memory.graph.tsValidTo'])).toBeTruthy()
+    expect(screen.getByText(en['memory.graph.tsRecordedAt'])).toBeTruthy()
+    expect(screen.getByText(en['memory.graph.tsInvalidatedAt'])).toBeTruthy()
+
+    // Dedicated Governance Queue tab + approve action
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['memory.view.governance']) }))
+    expect(screen.getByText('Project Atlas deploys on PostgreSQL 17.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.governance.approve'] }))
+    await waitFor(() => {
+      expect(port.resolveGovernance).toHaveBeenCalledWith(
+        { itemId: 'gov-prop-1', action: 'approve' },
+        expect.any(AbortSignal),
+      )
+    })
+
+    // Dedicated Operations & Access tab (per-client analytics + lifecycle diff log)
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['memory.view.operations']) }))
+    expect(document.querySelector('[data-client-analytics="mcp"]')).toBeTruthy()
+    expect(document.querySelector('[data-lifecycle-op="UPDATE"]')).toBeTruthy()
   })
 })

@@ -8,7 +8,7 @@ import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import { WebSocket, type RawData } from 'ws'
 import { z } from 'zod'
 import { EnvironmentViewError } from './errors.ts'
-import type { ViewInput } from './types.ts'
+import type { BrowserMetaState, ViewInput } from './types.ts'
 
 /** Receives what the screencast produces. */
 export interface CdpSink {
@@ -19,6 +19,11 @@ export interface CdpSink {
    * @param height - viewport height in CSS pixels.
    */
   frame(data: string, width: number, height: number): void
+  /**
+   * Browser navigation bar metadata updated (URL, title, history state, and open tabs).
+   * @param meta - latest browser metadata snapshot.
+   */
+  browserMeta?(meta: BrowserMetaState): void
   /** The browser has no page to show. */
   waiting(): void
   /**
@@ -63,7 +68,29 @@ const envelope = z.object({
   sessionId: z.string().optional(),
 })
 const version = z.object({ webSocketDebuggerUrl: z.string() })
-const targetInfo = z.object({ targetInfo: z.object({ targetId: z.string(), type: z.string(), url: z.string().optional() }) })
+const targetInfo = z.object({
+  targetInfo: z.object({
+    targetId: z.string(),
+    type: z.string(),
+    url: z.string().optional(),
+    title: z.string().optional(),
+  }),
+})
+const navigationHistory = z.object({
+  currentIndex: z.number(),
+  entries: z.array(z.object({
+    id: z.number(),
+    url: z.string(),
+    title: z.string().optional(),
+  })),
+})
+const frameNavigated = z.object({
+  frame: z.object({
+    id: z.string(),
+    parentId: z.string().optional(),
+    url: z.string(),
+  }),
+})
 const destroyed = z.object({ targetId: z.string() })
 const detached = z.object({ sessionId: z.string() })
 const attached = z.object({ sessionId: z.string() })
@@ -97,6 +124,7 @@ const STANDBY_BROWSER_HTML = [
 ].join('')
 
 interface Pending {
+  readonly method: string
   readonly resolve: (result: Record<string, unknown>) => void
   readonly reject: (error: Error) => void
   readonly timer: TimerHandle
@@ -123,6 +151,21 @@ export function virtualKeyCode(code: string): number | undefined {
   return VIRTUAL_KEYS[code]
 }
 
+/**
+ * Normalize an omnibox URL or bare hostname into a navigable URL.
+ * Localhost and loopback addresses default to `http://`; other bare hostnames default to `https://`.
+ * @param raw - raw URL or host entered by the user.
+ * @returns normalized navigation URL.
+ */
+export function normalizeNavigationUrl(raw: string): string {
+  const trimmed = raw.trim()
+  if (/^https?:\/\//iu.test(trimmed) || /^about:/iu.test(trimmed) || /^file:\/\//iu.test(trimmed)) return trimmed
+  if (/^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/.*)?$/iu.test(trimmed)) {
+    return `http://${trimmed}`
+  }
+  return `https://${trimmed}`
+}
+
 function frameText(data: RawData): string {
   return (data as Buffer).toString('utf8')
 }
@@ -132,9 +175,13 @@ export class CdpScreencast {
   private readonly pending = new Map<number, Pending>()
   private readonly pages: string[] = []
   private readonly targetUrls = new Map<string, string>()
+  private readonly targetTitles = new Map<string, string>()
   private readonly framedSessions = new Set<string>()
   private nextId = 0
   private page: { readonly targetId: string; readonly sessionId: string } | undefined
+  private preferredTargetId: string | undefined
+  private canGoBack = false
+  private canGoForward = false
   private selecting: Promise<void> = Promise.resolve()
   private ended = false
 
@@ -203,35 +250,110 @@ export class CdpScreencast {
    * @returns `true` when it was sent, `false` when no page is attached or the input is not for the browser.
    */
   async input(input: ViewInput): Promise<boolean> {
+    if (input.type === 'select-tab') {
+      if (!this.pages.includes(input.targetId)) return false
+      this.preferredTargetId = input.targetId
+      this.follow()
+      await this.selecting
+      try {
+        await this.call('Target.activateTarget', { targetId: input.targetId })
+      } catch (_activateUnavailable) {
+        // Fake or headless endpoints may not implement Target.activateTarget.
+      }
+      if (this.page !== undefined) await this.refreshBrowserMeta(this.page.sessionId)
+      return this.page?.targetId === input.targetId
+    }
+    await this.selecting
     const page = this.page
     if (page === undefined) return false
     switch (input.type) {
       case 'pointer':
-        await this.call('Input.dispatchMouseEvent', {
+        await this.callPage('Input.dispatchMouseEvent', {
           type: MOUSE_TYPES[input.action], x: input.x, y: input.y, button: input.button,
           clickCount: input.clicks, modifiers: input.modifiers,
-        }, page.sessionId)
+        })
         return true
       case 'wheel':
-        await this.call('Input.dispatchMouseEvent', {
+        await this.callPage('Input.dispatchMouseEvent', {
           type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.deltaX, deltaY: input.deltaY, modifiers: input.modifiers,
-        }, page.sessionId)
+        })
         return true
       case 'key': {
         const keyCode = virtualKeyCode(input.code)
-        await this.call('Input.dispatchKeyEvent', {
+        await this.callPage('Input.dispatchKeyEvent', {
           type: input.action === 'up' ? 'keyUp' : input.text === undefined ? 'rawKeyDown' : 'keyDown',
           key: input.key, code: input.code, modifiers: input.modifiers,
           ...input.text === undefined ? {} : { text: input.text },
           ...keyCode === undefined ? {} : { windowsVirtualKeyCode: keyCode },
-        }, page.sessionId)
+        })
         return true
       }
       case 'text':
-        await this.call('Input.insertText', { text: input.text }, page.sessionId)
+        await this.callPage('Input.insertText', { text: input.text })
         return true
+      case 'navigate': {
+        const url = normalizeNavigationUrl(input.url)
+        await this.callPage('Page.navigate', { url })
+        const active = this.page
+        if (active !== undefined) {
+          this.targetUrls.set(active.targetId, url)
+          await this.refreshBrowserMeta(active.sessionId)
+        }
+        return true
+      }
+      case 'browser-nav': {
+        if (input.action === 'reload') {
+          await this.callPage('Page.reload', {})
+          if (this.page !== undefined) await this.refreshBrowserMeta(this.page.sessionId)
+          return true
+        }
+        const rawHistory = await this.callPage('Page.getNavigationHistory', {})
+        const parsed = navigationHistory.safeParse(rawHistory)
+        if (!parsed.success) return true
+        const targetIndex = input.action === 'back' ? parsed.data.currentIndex - 1 : parsed.data.currentIndex + 1
+        const entry = parsed.data.entries[targetIndex]
+        if (entry !== undefined) {
+          await this.callPage('Page.navigateToHistoryEntry', { entryId: entry.id })
+          if (this.page !== undefined) await this.refreshBrowserMeta(this.page.sessionId)
+        }
+        return true
+      }
       case 'vnc':
         return false
+    }
+  }
+
+  private async callPage(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const page = this.page
+    if (page === undefined) throw new EnvironmentViewError('No browser page is attached.', 'VIEW_CLOSED')
+    try {
+      return await this.call(method, params, page.sessionId)
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes('Not attached to an active page') || this.ended) {
+        throw error
+      }
+      // Chromium can transiently detach a page session during BFCache or RenderFrameHost swap; re-attach once.
+      await new Promise<void>((resolve) => { this.options.clock.setTimeout(resolve, 60) })
+      await this.selecting
+      const current = this.page
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can end the connection.
+      if (current === undefined || this.ended) throw error
+      const { targetId } = current
+      const { sessionId } = attached.parse(await this.call('Target.attachToTarget', { targetId, flatten: true }))
+      this.page = { targetId, sessionId }
+      try {
+        await this.call('Page.enable', {}, sessionId)
+      } catch (_enableUnavailable) {
+        // Ignore when endpoint does not require Page.enable.
+      }
+      try {
+        await this.call('Page.startScreencast', {
+          format: 'jpeg', quality: this.options.quality, maxWidth: this.options.maxWidth, maxHeight: this.options.maxHeight, everyNthFrame: 1,
+        }, sessionId)
+      } catch (_screencastUnavailable) {
+        // Ignore if screencast is already active or unavailable.
+      }
+      return await this.call(method, params, sessionId)
     }
   }
 
@@ -259,7 +381,7 @@ export class CdpScreencast {
         this.pending.delete(id)
         reject(new EnvironmentViewError(`The browser did not answer ${method}.`, 'VIEW_CONNECT'))
       }, this.options.requestTimeoutMs)
-      this.pending.set(id, { resolve, reject, timer })
+      this.pending.set(id, { method, resolve, reject, timer })
       this.socket.send(JSON.stringify({ id, method, params, ...sessionId === undefined ? {} : { sessionId } }), (error) => {
         // ws passes `null` on success at runtime although its declarations say `undefined`.
         if (!(error instanceof Error)) return
@@ -280,7 +402,7 @@ export class CdpScreencast {
       this.pending.delete(message.id)
       this.options.clock.clearTimeout(pending.timer)
       if (message.error === undefined) pending.resolve(message.result ?? {})
-      else pending.reject(new EnvironmentViewError(`The browser refused a request: ${message.error.message}`, 'VIEW_CONNECT'))
+      else pending.reject(new EnvironmentViewError(`The browser refused ${pending.method}: ${message.error.message}`, 'VIEW_CONNECT'))
       return
     }
     this.event(message.method ?? '', message.params ?? {}, message.sessionId)
@@ -291,8 +413,11 @@ export class CdpScreencast {
       case 'Target.targetCreated': {
         const created = targetInfo.safeParse(params)
         if (created.success && created.data.targetInfo.type === 'page') {
-          this.targetUrls.set(created.data.targetInfo.targetId, created.data.targetInfo.url ?? '')
-          this.pages.push(created.data.targetInfo.targetId)
+          const { targetId, url, title } = created.data.targetInfo
+          this.targetUrls.set(targetId, url ?? '')
+          this.targetTitles.set(targetId, title ?? '')
+          if (!this.pages.includes(targetId)) this.pages.push(targetId)
+          this.preferredTargetId = undefined
           this.follow()
         }
         return
@@ -300,7 +425,13 @@ export class CdpScreencast {
       case 'Target.targetInfoChanged': {
         const changed = targetInfo.safeParse(params)
         if (changed.success && changed.data.targetInfo.type === 'page') {
-          this.targetUrls.set(changed.data.targetInfo.targetId, changed.data.targetInfo.url ?? '')
+          const { targetId, url, title } = changed.data.targetInfo
+          if (url !== undefined) this.targetUrls.set(targetId, url)
+          if (title !== undefined) this.targetTitles.set(targetId, title)
+          if (this.page !== undefined) {
+            this.emitBrowserMeta()
+            if (this.page.targetId === targetId) void this.refreshBrowserMeta(this.page.sessionId)
+          }
         }
         return
       }
@@ -308,14 +439,27 @@ export class CdpScreencast {
         const gone = destroyed.safeParse(params)
         if (!gone.success) return
         this.targetUrls.delete(gone.data.targetId)
+        this.targetTitles.delete(gone.data.targetId)
+        if (this.preferredTargetId === gone.data.targetId) this.preferredTargetId = undefined
         const index = this.pages.indexOf(gone.data.targetId)
         if (index >= 0) this.pages.splice(index, 1)
         if (this.page?.targetId === gone.data.targetId) { this.page = undefined; this.follow() }
+        else if (this.page !== undefined) this.emitBrowserMeta()
         return
       }
       case 'Target.detachedFromTarget': {
         const lost = detached.safeParse(params)
         if (lost.success && this.page?.sessionId === lost.data.sessionId) { this.page = undefined; this.follow() }
+        return
+      }
+      case 'Page.frameNavigated': {
+        const navigated = frameNavigated.safeParse(params)
+        if (!navigated.success || sessionId === undefined || sessionId !== this.page?.sessionId) return
+        if (navigated.data.frame.parentId === undefined) {
+          this.targetUrls.set(this.page.targetId, navigated.data.frame.url)
+          this.emitBrowserMeta()
+          void this.refreshBrowserMeta(sessionId)
+        }
         return
       }
       case 'Page.screencastFrame': {
@@ -331,13 +475,17 @@ export class CdpScreencast {
     }
   }
 
-  /** Show the newest page; selections run one at a time, so a burst of events attaches once. */
+  /** Show the preferred or newest page; selections run one at a time, so a burst of events attaches once. */
   private follow(): void {
     this.selecting = this.selecting.then(async () => {
       if (this.ended) return
-      const targetId = this.pages.at(-1)
+      const targetId = this.preferredTargetId !== undefined && this.pages.includes(this.preferredTargetId)
+        ? this.preferredTargetId
+        : this.pages.at(-1)
       if (targetId === undefined) {
         this.page = undefined
+        this.canGoBack = false
+        this.canGoForward = false
         this.options.sink.waiting()
         return
       }
@@ -361,6 +509,11 @@ export class CdpScreencast {
       await this.call('Page.startScreencast', {
         format: 'jpeg', quality: this.options.quality, maxWidth: this.options.maxWidth, maxHeight: this.options.maxHeight, everyNthFrame: 1,
       }, sessionId)
+      try {
+        await this.call('Page.enable', {}, sessionId)
+      } catch (_pageEnableUnavailable) {
+        // Fake or restricted CDP endpoints may not implement Page.enable.
+      }
       const currentUrl = (this.targetUrls.get(targetId) ?? '').trim()
       if (currentUrl === '' || currentUrl === 'about:blank') {
         try {
@@ -376,6 +529,10 @@ export class CdpScreencast {
         }
       }
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can close or replace the active page.
+      if (!this.ended && this.page?.sessionId === sessionId) {
+        await this.refreshBrowserMeta(sessionId)
+      }
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can close or replace the active page.
       if (!this.framedSessions.has(sessionId) && !this.ended && this.page?.sessionId === sessionId) {
         try {
           const shot = await this.call('Page.captureScreenshot', { format: 'jpeg', quality: this.options.quality }, sessionId)
@@ -388,6 +545,50 @@ export class CdpScreencast {
         }
       }
     }).catch((error: unknown) => { this.fail(connectionFailure(error)) })
+  }
+
+  private async refreshBrowserMeta(sessionId: string): Promise<void> {
+    if (this.ended || this.page?.sessionId !== sessionId) return
+    const targetId = this.page.targetId
+    try {
+      const rawHistory = await this.call('Page.getNavigationHistory', {}, sessionId)
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- async call above can end or replace the active page.
+      if (this.ended || this.page?.sessionId !== sessionId) return
+      const parsed = navigationHistory.safeParse(rawHistory)
+      if (parsed.success) {
+        const { currentIndex, entries } = parsed.data
+        this.canGoBack = currentIndex > 0
+        this.canGoForward = currentIndex >= 0 && currentIndex < entries.length - 1
+        const activeEntry = entries[currentIndex]
+        if (activeEntry !== undefined) {
+          if (activeEntry.url !== '') this.targetUrls.set(targetId, activeEntry.url)
+          if (activeEntry.title !== undefined && activeEntry.title !== '') this.targetTitles.set(targetId, activeEntry.title)
+        }
+      }
+    } catch (_historyUnavailable) {
+      // Fake or restricted CDP endpoints may not implement Page.getNavigationHistory.
+    }
+    this.emitBrowserMeta()
+  }
+
+  private emitBrowserMeta(): void {
+    const activePage = this.page
+    if (activePage === undefined || this.ended) return
+    const url = this.targetUrls.get(activePage.targetId) ?? ''
+    const title = this.targetTitles.get(activePage.targetId) ?? ''
+    const tabs = this.pages.map(targetId => ({
+      targetId,
+      title: this.targetTitles.get(targetId) ?? '',
+      url: this.targetUrls.get(targetId) ?? '',
+      active: targetId === activePage.targetId,
+    }))
+    this.options.sink.browserMeta?.({
+      url,
+      title,
+      canGoBack: this.canGoBack,
+      canGoForward: this.canGoForward,
+      tabs,
+    })
   }
 
   private fail(error: Error): void {

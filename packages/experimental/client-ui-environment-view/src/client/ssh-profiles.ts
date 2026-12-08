@@ -8,6 +8,12 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 
+/** Authentication strategy configured for an SSH profile. */
+export type SshAuthMethod = 'agent' | 'key' | 'password' | 'ssh-config'
+
+/** Host-key verification mode configured for an SSH profile. */
+export type SshStrictHostKeyChecking = 'accept-new' | 'yes'
+
 /** One SSH connection profile managed in the Environment Control Plane. */
 export interface SshProfileItem {
   /** Stable profile identifier. */
@@ -20,12 +26,20 @@ export interface SshProfileItem {
   readonly port: number
   /** Remote login username. */
   readonly username: string
+  /** Authentication strategy (`'key'`, `'password'`, `'agent'`, or `'ssh-config'`). */
+  readonly authMethod?: SshAuthMethod | undefined
+  /** Whether a password or key passphrase is stored in the credentials vault (secret value is never returned). */
+  readonly hasSecret?: boolean | undefined
   /** Optional path to private key file. */
   readonly identityFile?: string | undefined
   /** Optional OpenSSH ProxyJump bastion specification. */
   readonly proxyJump?: string | undefined
   /** Optional default remote workspace directory. */
   readonly workspace?: string | undefined
+  /** Whether to forward the local SSH agent (`-A`). */
+  readonly forwardAgent?: boolean | undefined
+  /** Host key checking policy (`'accept-new'` or `'yes'`). */
+  readonly strictHostKeyChecking?: SshStrictHostKeyChecking | undefined
 }
 
 /** Form payload submitted when creating or updating an SSH profile. */
@@ -40,12 +54,20 @@ export interface SshProfileInput {
   readonly port: number
   /** Remote username. */
   readonly username: string
+  /** Authentication strategy (`'key'`, `'password'`, `'agent'`, or `'ssh-config'`). */
+  readonly authMethod?: SshAuthMethod | undefined
+  /** Transient password or key passphrase stored securely via `ctx.credentials`. */
+  readonly secret?: string | undefined
   /** Optional private key path. */
   readonly identityFile?: string | undefined
   /** Optional ProxyJump target. */
   readonly proxyJump?: string | undefined
   /** Optional remote workspace directory. */
   readonly workspace?: string | undefined
+  /** Whether to forward the local SSH agent (`-A`). */
+  readonly forwardAgent?: boolean | undefined
+  /** Host key checking policy (`'accept-new'` or `'yes'`). */
+  readonly strictHostKeyChecking?: SshStrictHostKeyChecking | undefined
 }
 
 /** Result of testing connectivity to one SSH profile. */
@@ -54,8 +76,70 @@ export interface SshProfileTestResult {
   readonly ok: boolean
   /** Measured round-trip latency in milliseconds when reachable. */
   readonly latencyMs?: number | undefined
+  /** Detected remote operating system family when reported by the probe. */
+  readonly remoteOs?: string | undefined
+  /** Whether Node.js was detected on the remote host. */
+  readonly hasNode?: boolean | undefined
+  /** Whether the Orsus remote helper daemon is already deployed on the remote host. */
+  readonly hasHelper?: boolean | undefined
   /** Optional diagnostic detail on failure. */
   readonly error?: string | undefined
+}
+
+/** One remote subdirectory returned by SSH remote directory browsing. */
+export interface SshRemoteDirectoryEntry {
+  /** Subdirectory basename. */
+  readonly name: string
+  /** Full remote absolute path. */
+  readonly path: string
+}
+
+/** Input fields accepted when browsing remote directories over SSH. */
+export interface SshBrowseDirectoriesInput {
+  /** Saved profile id when browsing an existing profile. */
+  readonly profileId?: string | undefined
+  /** Hostname or IP address when browsing before saving. */
+  readonly host?: string | undefined
+  /** TCP port number. */
+  readonly port?: number | undefined
+  /** Remote username. */
+  readonly username?: string | undefined
+  /** Private key path. */
+  readonly identityFile?: string | undefined
+  /** ProxyJump bastion target. */
+  readonly proxyJump?: string | undefined
+  /** Remote directory path to inspect; defaults to the remote home directory. */
+  readonly path?: string | undefined
+}
+
+/** Directory listing returned by {@link SshProfilesRemote.browseDirectories}. */
+export interface SshBrowseDirectoriesResult {
+  /** Resolved remote directory path. */
+  readonly path: string
+  /** Parent directory path when not at filesystem root. */
+  readonly parentPath?: string | undefined
+  /** Child directory entries. */
+  readonly entries: readonly SshRemoteDirectoryEntry[]
+}
+
+/** Structured fields extracted from a pasted OpenSSH command or `ssh://` URI. */
+export interface ParsedSshCommand {
+  /** Hostname or IP address. */
+  readonly host: string
+  /** Suggested profile alias derived from the host. */
+  readonly alias: string
+  /** TCP port when specified via `-p`, `:port`, or URI port. */
+  readonly port?: number | undefined
+  /** Remote login username when specified via `-l`, `user@host`, or URI user. */
+  readonly username?: string | undefined
+  /** Private key path when specified via `-i`. */
+  readonly identityFile?: string | undefined
+  /** ProxyJump bastion target when specified via `-J`. */
+  readonly proxyJump?: string | undefined
+  /** Remote directory path when specified as `host:/remote/path` or URI path. */
+  readonly workspace?: string | undefined
+  /** Whether SSH agent forwarding (`-A`) was present. */
+  readonly forwardAgent?: boolean | undefined
 }
 
 /** Result of importing profiles from `~/.ssh/config`. */
@@ -100,15 +184,221 @@ export interface SshProfilesRemote {
    * @returns count of imported profiles and optional updated list.
    */
   importConfig(signal?: AbortSignal): Promise<SshProfileImportResult>
+  /**
+   * List subdirectories on a saved or unsaved SSH host for remote workspace selection.
+   * @param input - connection fields and optional starting remote directory path.
+   * @param signal - cancels the listing.
+   * @returns current remote path, optional parent path, and child directory entries.
+   */
+  browseDirectories?(input: SshBrowseDirectoriesInput, signal?: AbortSignal): Promise<SshBrowseDirectoriesResult>
+  /**
+   * Bind an active Session to an SSH profile by profile id or alias.
+   * @param sessionId - Session identifier to bind.
+   * @param profileIdOrAlias - saved profile id or alias.
+   * @param signal - cancels the bind request.
+   */
+  bindSession?(sessionId: string, profileIdOrAlias: string, signal?: AbortSignal): Promise<void>
 }
 
-function unwrapResult<T>(raw: unknown): T {
+function tokenizeCommand(raw: string): string[] {
+  const tokens: string[] = []
+  let current = ''
+  let quote: '"' | "'" | undefined
+  for (let index = 0; index < raw.length; index += 1) {
+    const ch = raw[index]
+    if (ch === undefined) break
+    if (quote !== undefined) {
+      if (ch === quote) quote = undefined
+      else current += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (/\s/u.test(ch)) {
+      if (current.length > 0) {
+        tokens.push(current)
+        current = ''
+      }
+      continue
+    }
+    current += ch
+  }
+  if (current.length > 0) tokens.push(current)
+  return tokens
+}
+
+function aliasFromHost(host: string): string {
+  const cleaned = host.replace(/^\[|\]$/gu, '').replace(/[^A-Za-z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '')
+  if (cleaned === '') return 'ssh-host'
+  return /^[A-Za-z0-9]/u.test(cleaned) ? cleaned : `h-${cleaned}`
+}
+
+function parseSshUri(
+  uri: string,
+  base: {
+    port?: number | undefined
+    username?: string | undefined
+    identityFile?: string | undefined
+    proxyJump?: string | undefined
+    forwardAgent?: boolean | undefined
+  },
+): ParsedSshCommand | undefined {
+  let parsed: URL
+  try {
+    parsed = new URL(uri)
+  } catch {
+    return undefined
+  }
+  if (parsed.protocol !== 'ssh:' || parsed.hostname === '') return undefined
+  const host = parsed.hostname.replace(/^\[|\]$/gu, '')
+  const uriPort = parsed.port !== '' ? Number(parsed.port) : undefined
+  const port = base.port ?? (uriPort !== undefined && Number.isInteger(uriPort) && uriPort >= 1 && uriPort <= 65535 ? uriPort : undefined)
+  const uriUser = parsed.username !== '' ? decodeURIComponent(parsed.username) : undefined
+  const username = base.username ?? uriUser
+  const decodedPath = parsed.pathname !== '' && parsed.pathname !== '/' ? decodeURIComponent(parsed.pathname) : undefined
+  return {
+    host,
+    alias: aliasFromHost(host),
+    ...(port === undefined ? {} : { port }),
+    ...(username === undefined ? {} : { username }),
+    ...(base.identityFile === undefined ? {} : { identityFile: base.identityFile }),
+    ...(base.proxyJump === undefined ? {} : { proxyJump: base.proxyJump }),
+    ...(decodedPath === undefined ? {} : { workspace: decodedPath }),
+    ...(base.forwardAgent === true ? { forwardAgent: true } : {}),
+  }
+}
+
+/**
+ * Parse a pasted OpenSSH command (`ssh [-p 2222] [-i key] [-J bastion] [-l user] [user@]host[:/path]`)
+ * or `ssh://user@host:port/path` URI into structured connection fields.
+ * @param raw - raw command line or SSH URI pasted by the user.
+ * @returns parsed SSH fields, or `undefined` when no valid host destination is present.
+ */
+export function parseSshCommandString(raw: string): ParsedSshCommand | undefined {
+  const trimmed = raw.trim()
+  if (trimmed === '') return undefined
+  if (/^ssh:\/\//iu.test(trimmed)) return parseSshUri(trimmed, {})
+
+  const tokens = tokenizeCommand(trimmed)
+  if (tokens.length === 0) return undefined
+  let cursor = tokens[0]?.toLowerCase() === 'ssh' ? 1 : 0
+
+  let port: number | undefined
+  let username: string | undefined
+  let identityFile: string | undefined
+  let proxyJump: string | undefined
+  let forwardAgent = false
+  let destination: string | undefined
+
+  const flagsWithValue = new Set(['-p', '-i', '-J', '-l', '-o', '-F', '-L', '-R', '-D', '-W', '-b', '-c', '-e', '-m', '-S'])
+  while (cursor < tokens.length) {
+    const token = tokens[cursor]
+    cursor += 1
+    if (token === undefined) break
+    if (token === '--') {
+      destination = tokens[cursor]
+      break
+    }
+    if (token === '-A') {
+      forwardAgent = true
+      continue
+    }
+    if (token.startsWith('-') && token.length > 1) {
+      const flag = token.slice(0, 2)
+      if (flagsWithValue.has(flag)) {
+        const inlineValue = token.length > 2 ? token.slice(2) : undefined
+        const value = inlineValue ?? tokens[cursor]
+        if (inlineValue === undefined) cursor += 1
+        if (value === undefined) continue
+        if (flag === '-p') {
+          const parsedPort = Number(value)
+          if (Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) port = parsedPort
+        } else if (flag === '-i') {
+          identityFile = value
+        } else if (flag === '-J') {
+          proxyJump = value
+        } else if (flag === '-l') {
+          username = value
+        }
+        continue
+      }
+      // Single-letter boolean flags (e.g. -v, -N, -T, -t, -4, -6, or clustered -Av).
+      if (token.includes('A')) forwardAgent = true
+      continue
+    }
+    if (destination === undefined) {
+      destination = token
+      break
+    }
+  }
+
+  if (destination === undefined || destination.trim() === '') return undefined
+  if (/^ssh:\/\//iu.test(destination)) {
+    return parseSshUri(destination, { port, username, identityFile, proxyJump, forwardAgent })
+  }
+
+  let hostSpec = destination
+  const atIndex = hostSpec.lastIndexOf('@')
+  if (atIndex > 0) {
+    const userPart = hostSpec.slice(0, atIndex)
+    if (userPart !== '') username = username ?? userPart
+    hostSpec = hostSpec.slice(atIndex + 1)
+  }
+
+  let workspace: string | undefined
+  const pathSep = hostSpec.indexOf(':/')
+  if (pathSep > 0) {
+    workspace = hostSpec.slice(pathSep + 1)
+    hostSpec = hostSpec.slice(0, pathSep)
+  } else if (!hostSpec.startsWith('[')) {
+    const colonIdx = hostSpec.lastIndexOf(':')
+    if (colonIdx > 0) {
+      const candidatePort = Number(hostSpec.slice(colonIdx + 1))
+      if (Number.isInteger(candidatePort) && candidatePort >= 1 && candidatePort <= 65535) {
+        port = port ?? candidatePort
+        hostSpec = hostSpec.slice(0, colonIdx)
+      }
+    }
+  } else {
+    const bracketEnd = hostSpec.indexOf(']')
+    if (bracketEnd > 0) {
+      const after = hostSpec.slice(bracketEnd + 1)
+      if (after.startsWith(':/')) {
+        workspace = after.slice(1)
+        hostSpec = hostSpec.slice(1, bracketEnd)
+      } else if (after.startsWith(':')) {
+        const candidatePort = Number(after.slice(1))
+        if (Number.isInteger(candidatePort) && candidatePort >= 1 && candidatePort <= 65535) port = port ?? candidatePort
+        hostSpec = hostSpec.slice(1, bracketEnd)
+      } else {
+        hostSpec = hostSpec.slice(1, bracketEnd)
+      }
+    }
+  }
+
+  const host = hostSpec.trim()
+  if (host === '' || /\s/u.test(host)) return undefined
+  return {
+    host,
+    alias: aliasFromHost(host),
+    ...(port === undefined ? {} : { port }),
+    ...(username === undefined ? {} : { username }),
+    ...(identityFile === undefined ? {} : { identityFile }),
+    ...(proxyJump === undefined ? {} : { proxyJump }),
+    ...(workspace === undefined ? {} : { workspace }),
+    ...(forwardAgent ? { forwardAgent: true } : {}),
+  }
+}
+
+function unwrapResult(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'ok' in raw) {
-    const res = raw as RemoteResult<T>
+    const res = raw as RemoteResult<unknown>
     if (res.ok) return res.value
     throw new Error(res.error.message)
   }
-  return raw as T
+  return raw
 }
 
 function normalizeProfile(raw: unknown): SshProfileItem | undefined {
@@ -129,15 +419,27 @@ function normalizeProfile(raw: unknown): SshProfileItem | undefined {
   const workspace = typeof obj.workspace === 'string' && obj.workspace !== ''
     ? obj.workspace
     : typeof obj.remoteWorkdir === 'string' && obj.remoteWorkdir !== '' ? obj.remoteWorkdir : undefined
+  const authMethod = obj.authMethod === 'key' || obj.authMethod === 'password' || obj.authMethod === 'agent' || obj.authMethod === 'ssh-config'
+    ? obj.authMethod
+    : undefined
+  const strictHostKeyChecking = obj.strictHostKeyChecking === 'yes' || obj.strictHostKeyChecking === 'accept-new'
+    ? obj.strictHostKeyChecking
+    : undefined
   return {
     id,
     name,
     host,
     port,
     username,
+    ...(authMethod !== undefined ? { authMethod } : {}),
+    ...(typeof obj.hasCredential === 'boolean'
+      ? { hasSecret: obj.hasCredential }
+      : typeof obj.hasSecret === 'boolean' ? { hasSecret: obj.hasSecret } : {}),
     ...(typeof obj.identityFile === 'string' && obj.identityFile !== '' ? { identityFile: obj.identityFile } : {}),
     ...(typeof obj.proxyJump === 'string' && obj.proxyJump !== '' ? { proxyJump: obj.proxyJump } : {}),
     ...(workspace !== undefined ? { workspace } : {}),
+    ...(typeof obj.forwardAgent === 'boolean' ? { forwardAgent: obj.forwardAgent } : {}),
+    ...(strictHostKeyChecking !== undefined ? { strictHostKeyChecking } : {}),
   }
 }
 
@@ -161,9 +463,13 @@ function toUpsertProfilePayload(input: SshProfileInput): Record<string, unknown>
     host: input.host,
     port: input.port,
     username: input.username,
+    ...(input.authMethod !== undefined ? { authMethod: input.authMethod } : {}),
+    ...(input.secret !== undefined && input.secret.length > 0 ? { secret: input.secret } : {}),
     ...(input.identityFile !== undefined && input.identityFile !== '' ? { identityFile: input.identityFile } : {}),
     ...(input.proxyJump !== undefined && input.proxyJump !== '' ? { proxyJump: input.proxyJump } : {}),
     ...(input.workspace !== undefined && input.workspace !== '' ? { remoteWorkdir: input.workspace } : {}),
+    ...(input.forwardAgent !== undefined ? { forwardAgent: input.forwardAgent } : {}),
+    ...(input.strictHostKeyChecking !== undefined ? { strictHostKeyChecking: input.strictHostKeyChecking } : {}),
   }
 }
 
@@ -188,10 +494,12 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
   const deleteMethod = methodOf(target, ['deleteProfile', 'delete', 'remove'])
   const testMethod = methodOf(target, ['testConnection', 'test', 'probe'])
   const importMethod = methodOf(target, ['importSshConfig', 'importConfig', 'importFromConfig'])
+  const browseMethod = methodOf(target, ['listRemoteDirectories', 'browseDirectories'])
+  const bindMethod = methodOf(target, ['bindSessionToSsh', 'bindSession'])
 
   return {
     async list(signal) {
-      const value = unwrapResult<unknown>(await listMethod.fn(signal))
+      const value = unwrapResult(await listMethod.fn(signal))
       const candidate = typeof value === 'object' && value !== null && 'profiles' in value
         ? (value as Record<string, unknown>).profiles
         : undefined
@@ -204,27 +512,30 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       let rawResult: unknown
       if (method.name === 'upsertProfile') {
         rawResult = await method.fn(toUpsertProfilePayload(input), signal)
-      } else if (input.id !== undefined && method === updateMethod && updateMethod?.name !== createMethod?.name) {
+      } else if (input.id !== undefined && method === updateMethod && updateMethod.name !== createMethod?.name) {
         rawResult = await method.fn(input.id, input, signal)
       } else {
         rawResult = await method.fn(input, signal)
       }
-      const value = unwrapResult<unknown>(rawResult)
+      const value = unwrapResult(rawResult)
       const normalized = normalizeProfile(value)
       return normalized ?? { ...input, id: input.id ?? input.name }
     },
     async remove(id, signal) {
       if (deleteMethod === undefined) throw new Error('SSH profile delete is unavailable')
-      unwrapResult<unknown>(await deleteMethod.fn(id, signal))
+      unwrapResult(await deleteMethod.fn(id, signal))
     },
     async test(id, signal) {
       if (testMethod === undefined) throw new Error('SSH profile test is unavailable')
-      const value = unwrapResult<unknown>(await testMethod.fn(id, signal))
+      const value = unwrapResult(await testMethod.fn(id, signal))
       if (typeof value === 'object' && value !== null) {
         const obj = value as Record<string, unknown>
         return {
           ok: obj.ok === true || obj.reachable === true || obj.connected === true,
           ...(typeof obj.latencyMs === 'number' ? { latencyMs: obj.latencyMs } : {}),
+          ...(typeof obj.remoteOs === 'string' ? { remoteOs: obj.remoteOs } : {}),
+          ...(typeof obj.hasNode === 'boolean' ? { hasNode: obj.hasNode } : {}),
+          ...(typeof obj.hasHelper === 'boolean' ? { hasHelper: obj.hasHelper } : {}),
           ...(typeof obj.error === 'string' ? { error: obj.error } : {}),
         }
       }
@@ -235,7 +546,7 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       const rawResult = importMethod.name === 'importSshConfig'
         ? await importMethod.fn({}, signal)
         : await importMethod.fn(signal)
-      const value = unwrapResult<unknown>(rawResult)
+      const value = unwrapResult(rawResult)
       if (typeof value === 'number') return { imported: value }
       if (Array.isArray(value)) {
         const profiles = value.map(normalizeProfile).filter((item): item is SshProfileItem => item !== undefined)
@@ -257,5 +568,32 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       }
       return { imported: 0 }
     },
+    ...(browseMethod === undefined ? {} : {
+      async browseDirectories(input, signal) {
+        const value = unwrapResult(await browseMethod.fn(input, signal))
+        if (typeof value === 'object' && value !== null) {
+          const obj = value as Record<string, unknown>
+          const rawEntries = Array.isArray(obj.entries) ? obj.entries : []
+          const entries: SshRemoteDirectoryEntry[] = rawEntries
+            .filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
+            .map(entry => ({
+              name: typeof entry.name === 'string' ? entry.name : '',
+              path: typeof entry.path === 'string' ? entry.path : '',
+            }))
+            .filter(entry => entry.name !== '' && entry.path !== '')
+          return {
+            path: typeof obj.path === 'string' ? obj.path : (input.path ?? '/'),
+            ...(typeof obj.parentPath === 'string' && obj.parentPath !== '' ? { parentPath: obj.parentPath } : {}),
+            entries,
+          }
+        }
+        return { path: input.path ?? '/', entries: [] }
+      },
+    }),
+    ...(bindMethod === undefined ? {} : {
+      async bindSession(sessionId, profileIdOrAlias, signal) {
+        unwrapResult(await bindMethod.fn(sessionId, profileIdOrAlias, signal))
+      },
+    }),
   }
 }

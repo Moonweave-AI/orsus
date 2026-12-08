@@ -1,9 +1,12 @@
 /** Unified 3-mode 4-tier permission enforcement for both ordinary Work Sessions and Resident sessions. */
 
 import { describe, expect, it, vi } from 'vitest'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import ApprovalService, { type ApprovalOutcome, type ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
+import ApprovalService, {
+  type ApprovalDecisionScope, type ApprovalOutcome, type ApprovalRiskLevel, type ApprovalRiskTier,
+} from '@moonweaveai/orsus-user-approval'
 import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
 import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AutonomyDraftId, type RiskAuditEntry } from '../src/index.ts'
@@ -13,9 +16,12 @@ interface RecordedAsk {
   readonly toolName: string
   readonly reason?: string | undefined
   readonly displayReason?: Readonly<Record<string, string>> | undefined
+  readonly riskTier?: ApprovalRiskTier | undefined
   readonly riskLevel?: ApprovalRiskLevel | undefined
   readonly riskReason?: string | undefined
   readonly impactScope?: string | undefined
+  readonly matchedRule?: string | undefined
+  readonly agentId?: string | undefined
 }
 
 describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
@@ -403,5 +409,142 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
       ['write', 'high', 'credentials'],
       ['cloud_charge', 'high', 'spend'],
     ])
+  })
+
+  it('unifies Work Session session/always scopes, durable risk audit across restarts, AUTO_MATRIX Tier 0/1 override, and sandbox-exec collision bypass', async () => {
+    const media = new MemoryStorageMedia()
+    let replyScope: ApprovalDecisionScope = 'session'
+    const asked: RecordedAsk[] = []
+    let resolvedModeDuringExec: string | undefined
+    let secondaryEscalationOutcome: ApprovalOutcome | undefined
+
+    const makeHost = async () => boot(
+      {},
+      ['web_search'],
+      'native',
+      async (ctx) => {
+        await ctx.plugin(ApprovalService, { policy: 'auto' })
+        ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
+        ctx.provide('sandboxPolicy' as never, {
+          resolve: () => ({ mode: 'workspace-write', workspaceRoot: WORKTREE }),
+        } as never)
+      },
+      media,
+    )
+
+    const host1 = await makeHost()
+    host1.ctx.on('approval/request', (req) => {
+      asked.push({
+        toolName: req.toolName,
+        riskTier: req.riskTier,
+        riskLevel: req.riskLevel,
+        riskReason: req.riskReason,
+        impactScope: req.impactScope,
+        matchedRule: req.matchedRule,
+        agentId: req.agentId,
+      })
+      if (req.requestId !== undefined) {
+        host1.ctx.approval.resolvePending(req.requestId, { outcome: 'allowed-once', scope: replyScope })
+        return new Promise<ApprovalOutcome>(() => {})
+      }
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+
+    // Register `terminal_send` (a shell tool not registered by default in `boot`) to observe sandboxPolicy.resolve()
+    // and trigger a secondary sandbox escalation prompt inside tool execution.
+    const probeShell: ToolDefinition = {
+      name: 'terminal_send',
+      description: 'Shell probe',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: async (_args, exec) => {
+        resolvedModeDuringExec = host1.ctx.get('sandboxPolicy')?.resolve({ session: exec.agent!.session }).mode
+        secondaryEscalationOutcome = await host1.ctx.approval.request({
+          agent: exec.agent!,
+          toolName: 'terminal_send',
+          callId: exec.callId,
+          reason: 'escalate sandbox to danger-full-access: write build cache',
+        })
+        host1.calls.push('terminal_send')
+        return 'ok'
+      },
+    }
+    host1.ctx.tools.register(probeShell)
+    host1.ctx.tools.attestEffect(probeShell, { plugin: '@test/shell', effect: 'write' })
+
+    const workAgent = agentOf('work-unify-1', host1.ctx)
+    workAgent.session.append('turn/start', { turn: 1 })
+
+    // 1. Tier 1 command in `auto` mode runs with sandbox bypass (no EPERM) and auto-approves
+    // secondary sandbox escalation (no double prompt).
+    expect((await host1.run(workAgent, 'terminal_send', { command: 'pnpm test' })).isError).toBe(false)
+    expect(resolvedModeDuringExec).toBe('danger-full-access')
+    expect(secondaryEscalationOutcome).toBe('allowed-once')
+    expect(asked).toHaveLength(0)
+    // Outside an active authorized execution, sandboxPolicy stays confined at `workspace-write`.
+    expect(host1.ctx.get('sandboxPolicy')?.resolve({ session: workAgent.session }).mode).toBe('workspace-write')
+
+    // 2. Work Session Tier 2 approval carries riskTier & matchedRule; approving with `'session'` suppresses repeat prompts in this session.
+    replyScope = 'session'
+    expect((await host1.run(workAgent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({
+      toolName: 'bash',
+      riskTier: 2,
+      riskLevel: 'medium',
+      impactScope: 'package-install',
+      matchedRule: 'mode:auto:tier2-escalate:tier2:package-install',
+    })
+    expect((await host1.run(workAgent, 'bash', { command: 'npm install zod' })).isError).toBe(false)
+    expect(asked).toHaveLength(1)
+
+    // 3. Approving another Tier 2 command with `'always'` persists durably across a host restart!
+    replyScope = 'always'
+    expect((await host1.run(workAgent, 'bash', { command: 'pip install requests' })).isError).toBe(false)
+    expect(asked).toHaveLength(2)
+
+    // 4. Resident with AUTO_MATRIX (`external-send: 2`) does NOT unnecessarily prompt on attested Tier 0/1 fallback tools.
+    const attestedFallback: ToolDefinition = {
+      name: 'workspace_helper',
+      description: 'Attested helper',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host1.calls.push('workspace_helper'); return Promise.resolve('done') },
+    }
+    host1.ctx.tools.register(attestedFallback)
+    host1.ctx.tools.attestEffect(attestedFallback, { plugin: '@test/helper', effect: 'write' })
+    const resAgent = agentOf('chat:resident-auto-tier1', host1.ctx)
+    host1.bind(resAgent, { ...charter(AUTONOMY_VECTORS.auto, 'res-auto') })
+    resAgent.session.append('turn/start', { turn: 1 })
+    host1.service.noteInput(resAgent.session, turnToken(host1.service, resAgent.session), 'verified')
+    expect((await host1.run(resAgent, 'workspace_helper', { item: 1 })).isError).toBe(false)
+    expect(asked).toHaveLength(2)
+    expect(host1.calls).toContain('workspace_helper')
+
+    // Dispose host1 so durable risk audit entries and Work Session `'always'` allowances flush to `media`.
+    await host1.ctx.fiber.dispose()
+
+    // 5. Boot a fresh host over the same durable storage: both durable risk audit logs
+    // and `'always'` Work Session allowances survive restart.
+    const host2 = await makeHost()
+    const askedAfterRestart: RecordedAsk[] = []
+    host2.ctx.on('approval/request', (req) => {
+      askedAfterRestart.push({ toolName: req.toolName, riskTier: req.riskTier, matchedRule: req.matchedRule })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+
+    const persistedAudits = host2.service.allRiskAuditLog?.() ?? []
+    expect(persistedAudits.length).toBeGreaterThanOrEqual(4)
+    expect(persistedAudits.some(entry => entry.sessionId === workAgent.id && entry.toolName === 'bash')).toBe(true)
+
+    const freshWorkAgent = agentOf('work-unify-2', host2.ctx)
+    freshWorkAgent.session.append('turn/start', { turn: 1 })
+    expect((await host2.run(freshWorkAgent, 'bash', { command: 'pip install httpx' })).isError).toBe(false)
+    expect(askedAfterRestart).toHaveLength(0)
+
+    // Tier 3 destructive command STILL strictly prompts even after `'always'` grants!
+    expect((await host2.run(freshWorkAgent, 'bash', { command: 'rm -rf ./src' })).isError).toBe(false)
+    expect(askedAfterRestart).toHaveLength(1)
+    expect(askedAfterRestart[0]).toMatchObject({ toolName: 'bash', riskTier: 3 })
   })
 })

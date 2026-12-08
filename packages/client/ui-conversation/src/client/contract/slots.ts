@@ -471,10 +471,23 @@ export interface ConversationSessionInjected {
   openView: (view: string, focus: string) => void
 }
 
+/** Space display-title projection read by the Session header to format Space workspace paths. */
+export interface ConversationSpaceTitleScope {
+  /** Active Space identifier, or null when Space isolation is inactive. */
+  readonly activeSpaceId?: string | null
+  /** Display title of the active Space. */
+  readonly activeSpaceTitle?: string | null
+  /** Known Space identifiers mapped to their display titles. */
+  readonly spaceTitlesById?: Readonly<Record<string, string>>
+}
+
 /** Business callbacks injected into the strict Session header. */
 export interface ConversationSessionHeaderInjected {
   /** Package-owned View roster source bound only for the Conversation header. */
-  readonly hooks: { readonly conversationViews: ObservableSnapshot<readonly ViewTab[]> }
+  readonly hooks: {
+    readonly conversationViews: ObservableSnapshot<readonly ViewTab[]>
+    readonly spaceScope: ObservableSnapshot<ConversationSpaceTitleScope>
+  }
   /** Select a Session through the Session Controller. */
   open: (sessionId: SessionId) => void
   /** Select and activate one registered Conversation View. */

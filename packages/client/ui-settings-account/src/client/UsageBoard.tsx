@@ -240,7 +240,17 @@ function Lines({ series, times, grain, t, named }: {
     </svg>
     {series.length === 0 ? null : <div className={css.legend}>
       {series.map((row, index) => <button key={row.name} type="button" className={css.legendItem}
-        aria-pressed={!activeHidden.has(row.name)} onClick={(event) => { choose(row.name, event.detail) }}>
+        aria-pressed={!activeHidden.has(row.name)}
+        onClick={(event) => { choose(row.name, event.detail) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            choose(row.name, event.shiftKey ? 2 : 1)
+          } else if (event.key === ' ' || event.key === 'Spacebar') {
+            event.preventDefault()
+            choose(row.name, 1)
+          }
+        }}>
         <i className={css.dot} style={{ background: color(index) }} />
         {named ? row.name : legendLabel(row.name, t)}
       </button>)}

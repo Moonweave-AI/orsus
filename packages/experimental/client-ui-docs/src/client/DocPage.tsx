@@ -7,6 +7,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DocPage
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AtSign, Bell, Bookmark, Calendar, CheckSquare, ChevronDown, ChevronRight, Code2, Columns2, Database, File,
   FilePlus2, FileText, Film, FolderKanban, GitBranch, Globe, Heading1, Heading2, Heading3, Heading4, Image,
@@ -28,21 +29,20 @@ import { backlinksOf, docIcon, parseDocIcon } from './tree.ts'
 import type { CommentEntity, DocEntity, DocRefFile, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, Button, CollapsedSummary, I, InlineProperty, PersonAvatar, PropertyGrid, PropertyRow, useRemembered } = lab
+const { Badge, BlockEditor, Button, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = lab
 
 const DIRECTIVE_SET: ReadonlySet<string> = new Set(DIRECTIVE_BLOCK_TYPES)
 const RICH_BASIC_VIEW_SET: ReadonlySet<string> = new Set(['rich_toggle', 'rich_code', 'rich_callout'])
 
-const INLINE_EMOJIS = [
-  '😀', '🎉', '🚀', '🔥', '💡', '✅', '⚠️', '📌', '📝', '🎯', '✨', '💬',
-  '👍', '👏', '🙌', '❤️', '⭐', '🔍', '📊', '📈', '🛠️', '⚙️', '🔒', '📅',
-  '⏰', '🔔', '📦', '🧭', '🗺️', '🧩', '🧪', '🎨', '📚', '🔗', '⚡', '🌱',
-] as const
+interface FloatingAnchorRect {
+  readonly top: number
+  readonly left: number
+}
 
 type InlineToolPopover =
-  | { readonly kind: 'emoji'; readonly blockId: string; readonly stripped: string }
-  | { readonly kind: 'reminder'; readonly blockId: string; readonly stripped: string }
-  | { readonly kind: 'inline_math'; readonly blockId: string; readonly stripped: string }
+  | { readonly kind: 'emoji'; readonly blockId: string; readonly stripped: string; readonly caretOffset?: number; readonly anchor: FloatingAnchorRect }
+  | { readonly kind: 'reminder'; readonly blockId: string; readonly stripped: string; readonly caretOffset?: number; readonly anchor: FloatingAnchorRect }
+  | { readonly kind: 'inline_math'; readonly blockId: string; readonly stripped: string; readonly caretOffset?: number; readonly replaceRaw?: string; readonly anchor: FloatingAnchorRect }
 
 /** Props of {@link DocPage}. */
 export interface DocPageProps {
@@ -171,12 +171,21 @@ export function DocPage(props: DocPageProps): ReactNode {
     t, lang, now, commands, doc, docs, comments, people, syncedBlocks = [], tasks = [], files = [],
     body, outlineOpen = false, sourceMode = false, onOpen, onOpenFile, onOpenTask,
   } = props
+  const subpages = useMemo(
+    () => docs
+      .filter(candidate => candidate.trashed !== true && candidate.parent === doc.id)
+      .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title)),
+    [docs, doc.id],
+  )
+
   const [value, setValue] = useState<MarkdownBlock[]>(() => toEditorBlocks(body.text))
   const [rawText, setRawText] = useState(body.text)
   const [propsOpen, setPropsOpen] = useRemembered('docs.props', false)
-  const [subpagesOpen, setSubpagesOpen] = useState(() => doc.kind === 'folder' || body.text.trim() === '')
+  const [subpagesOpen, setSubpagesOpen] = useState(() => subpages.length > 0 || body.text.trim() === '')
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null)
+  const [headingAnchor, setHeadingAnchor] = useState<FloatingAnchorRect | null>(null)
   const [inlineTool, setInlineTool] = useState<InlineToolPopover | null>(null)
+  const [emojiSearch, setEmojiSearch] = useState('')
   const [dateDraft, setDateDraft] = useState(() => isoDay(now))
   const [timeDraft, setTimeDraft] = useState('')
   const [mathDraft, setMathDraft] = useState('E = mc^2')
@@ -192,19 +201,13 @@ export function DocPage(props: DocPageProps): ReactNode {
     setValue(toEditorBlocks(latestBodyText.current))
     setRawText(latestBodyText.current)
     setActiveHeadingId(null)
+    setHeadingAnchor(null)
     setInlineTool(null)
   }, [doc.id, body.epoch])
 
   useEffect(() => {
-    setSubpagesOpen(doc.kind === 'folder' || latestBodyText.current.trim() === '')
-  }, [doc.id, doc.kind])
-
-  const subpages = useMemo(
-    () => docs
-      .filter(candidate => candidate.trashed !== true && candidate.parent === doc.id)
-      .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title)),
-    [docs, doc.id],
-  )
+    setSubpagesOpen(subpages.length > 0 || latestBodyText.current.trim() === '')
+  }, [doc.id, subpages.length])
 
   const mine = comments.filter(comment => comment.on.kind === 'doc' && comment.on.id === doc.id)
   const marks = mine.flatMap(({ id, anchor, resolved, detached }) => anchor === undefined || resolved === true ? []
@@ -248,6 +251,44 @@ export function DocPage(props: DocPageProps): ReactNode {
     setActiveHeadingId(null)
   }, [edit])
 
+  const measureBlockAnchor = useCallback((blockId: string): FloatingAnchorRect => {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null
+    if (sel !== null && sel.rangeCount > 0) {
+      const rangeRect = sel.getRangeAt(0).getBoundingClientRect()
+      if (rangeRect.width > 0 || rangeRect.height > 0) {
+        return {
+          top: Math.min(window.innerHeight - 220, rangeRect.bottom + 8),
+          left: Math.min(window.innerWidth - 320, Math.max(12, rangeRect.left)),
+        }
+      }
+    }
+    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${blockId}"]`)
+    if (rowEl !== null && rowEl !== undefined) {
+      const rect = rowEl.getBoundingClientRect()
+      return {
+        top: Math.min(window.innerHeight - 220, Math.max(12, rect.bottom + 6)),
+        left: Math.min(window.innerWidth - 320, Math.max(12, rect.left)),
+      }
+    }
+    const wrapRect = editorWrapRef.current?.getBoundingClientRect()
+    return {
+      top: Math.max(64, (wrapRect?.top ?? 120) + 28),
+      left: Math.max(24, wrapRect?.left ?? 48),
+    }
+  }, [])
+
+  const measureCaretOffset = useCallback((blockId: string): number | undefined => {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null
+    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${blockId}"] [data-be-text]`)
+    if (sel === null || sel.rangeCount === 0 || rowEl === null || rowEl === undefined) return undefined
+    const range = sel.getRangeAt(0)
+    if (!rowEl.contains(range.startContainer)) return undefined
+    const pre = range.cloneRange()
+    pre.selectNodeContents(rowEl)
+    pre.setEnd(range.startContainer, range.startOffset)
+    return pre.toString().length
+  }, [])
+
   const insertBlocksAfter = useCallback((blockId: string, inserted: readonly MarkdownBlock[]): void => {
     const cur = valueRef.current
     const idx = cur.findIndex(item => item.id === blockId)
@@ -255,10 +296,32 @@ export function DocPage(props: DocPageProps): ReactNode {
     edit([...cur.slice(0, idx + 1), ...inserted, ...cur.slice(idx + 1)])
   }, [edit])
 
-  const appendInlineToBlock = useCallback((blockId: string, stripped: string, token: string): void => {
+  const replaceBlockWith = useCallback((blockId: string, inserted: readonly MarkdownBlock[]): void => {
+    const cur = valueRef.current
+    const idx = cur.findIndex(item => item.id === blockId)
+    if (idx < 0) { edit([...cur, ...inserted]); return }
+    edit([...cur.slice(0, idx), ...inserted, ...cur.slice(idx + 1)])
+  }, [edit])
+
+  const appendInlineToBlock = useCallback((
+    blockId: string,
+    stripped: string,
+    token: string,
+    opts?: { readonly caretOffset?: number; readonly replaceRaw?: string },
+  ): void => {
     const cur = valueRef.current
     const updated = cur.map((item) => {
       if (item.id !== blockId) return item
+      if (opts?.replaceRaw !== undefined && item.text.includes(opts.replaceRaw)) {
+        return { ...item, text: item.text.replace(opts.replaceRaw, token) }
+      }
+      if (opts?.caretOffset !== undefined && opts.caretOffset >= 0 && opts.caretOffset <= stripped.length) {
+        const before = stripped.slice(0, opts.caretOffset)
+        const after = stripped.slice(opts.caretOffset)
+        const sepBefore = before !== '' && !before.endsWith(' ') && !token.startsWith(' ') ? ' ' : ''
+        const sepAfter = after !== '' && !after.startsWith(' ') && !token.endsWith(' ') ? ' ' : ''
+        return { ...item, text: `${before}${sepBefore}${token}${sepAfter}${after}` }
+      }
       const prefix = stripped !== '' ? `${stripped.trimEnd()} ` : ''
       return { ...item, text: `${prefix}${token}` }
     })
@@ -317,6 +380,7 @@ export function DocPage(props: DocPageProps): ReactNode {
           onUpdateBlockFields={updateBlockFields}
           onConvertBlock={convertBlock}
           onInsertAfter={insertBlocksAfter}
+          onReplaceBlock={replaceBlockWith}
         />
       )
     }
@@ -712,7 +776,14 @@ export function DocPage(props: DocPageProps): ReactNode {
         onSelect: ({ id, stripped }) => {
           setDateDraft(isoDay(now))
           setTimeDraft('')
-          setInlineTool({ kind: 'reminder', blockId: id, stripped })
+          const caretOffset = measureCaretOffset(id)
+          setInlineTool({
+            kind: 'reminder',
+            blockId: id,
+            stripped,
+            ...(caretOffset === undefined ? {} : { caretOffset }),
+            anchor: measureBlockAnchor(id),
+          })
           return true
         },
       },
@@ -724,7 +795,15 @@ export function DocPage(props: DocPageProps): ReactNode {
         description: t('slash.desc.emoji'),
         keywords: ['emoji', 'smiley', 'icon', '表情', '图标'],
         onSelect: ({ id, stripped }) => {
-          setInlineTool({ kind: 'emoji', blockId: id, stripped })
+          setEmojiSearch('')
+          const caretOffset = measureCaretOffset(id)
+          setInlineTool({
+            kind: 'emoji',
+            blockId: id,
+            stripped,
+            ...(caretOffset === undefined ? {} : { caretOffset }),
+            anchor: measureBlockAnchor(id),
+          })
           return true
         },
       },
@@ -737,12 +816,19 @@ export function DocPage(props: DocPageProps): ReactNode {
         keywords: ['inline equation', 'inline math', 'katex', 'latex', '行内公式'],
         onSelect: ({ id, stripped }) => {
           setMathDraft('E = mc^2')
-          setInlineTool({ kind: 'inline_math', blockId: id, stripped })
+          const caretOffset = measureCaretOffset(id)
+          setInlineTool({
+            kind: 'inline_math',
+            blockId: id,
+            stripped,
+            ...(caretOffset === undefined ? {} : { caretOffset }),
+            anchor: measureBlockAnchor(id),
+          })
           return true
         },
       },
     ]
-  }, [commands, doc.id, doc.title, edit, now, t, updateBlockText])
+  }, [commands, doc.id, doc.title, edit, measureBlockAnchor, measureCaretOffset, now, t, updateBlockText])
 
   const projectOptions = useMemo(() => {
     const names = new Set<string>([
@@ -754,22 +840,42 @@ export function DocPage(props: DocPageProps): ReactNode {
     return [{ id: '', label: t('prop.empty') }, ...[...names].map(name => ({ id: name, label: name }))]
   }, [docs, t])
 
-  const ownerOptions = useMemo(() => ([
-    { id: '', label: t('prop.empty') },
-    ...people.map(person => ({
-      id: person.id,
-      label: person.name,
-      sub: person.kind === 'agent' ? t('person.agent') : undefined,
-      art: <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={16} />,
-    })),
-  ]), [people, t])
+  const pickerPeople = useMemo<readonly lab.PersonPickerItem[]>(() => people.map(person => ({
+    id: person.id,
+    name: person.name,
+    kind: person.kind,
+    ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
+    ...(person.online === undefined ? {} : { online: person.online }),
+  })), [people])
+
+  const filteredInlineEmojis = useMemo(() => searchEmojiCatalog(emojiSearch, 48), [emojiSearch])
 
   const createdDate = doc.created === undefined ? null : new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(doc.created)
   const rows: readonly ReactNode[] = [
-    <InlineProperty key="owner" kind="person" label={t('prop.owner')} value={ownerId === undefined ? [] : [ownerId]}
-      onChange={(next) => { const nextOwner = next[0]; void commands.run('setDocMeta', { id: doc.id, owner: nextOwner === undefined || nextOwner === '' ? null : nextOwner }) }}
-      options={ownerOptions}
-      display={owner === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(owner, 20)} />,
+    <PropertyRow key="owner" label={t('prop.owner')}>
+      <PersonPicker
+        people={pickerPeople}
+        value={ownerId ?? null}
+        allowUnassigned
+        unassignedLabel={t('prop.empty')}
+        ariaLabel={t('prop.owner')}
+        agentBadgeLabel={t('person.agent')}
+        onChange={(nextOwner) => { void commands.run('setDocMeta', { id: doc.id, owner: nextOwner === null || nextOwner === '' ? null : nextOwner }) }}
+        trigger={tp => (
+          <button
+            ref={tp.ref}
+            type="button"
+            className={css.dbTagTrigger}
+            aria-label={t('prop.owner')}
+            aria-haspopup="listbox"
+            aria-expanded={tp.open}
+            onClick={tp.onClick}
+          >
+            {owner === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(owner, 20)}
+          </button>
+        )}
+      />
+    </PropertyRow>,
     <InlineProperty key="status" kind="select" label={t('prop.status')} value={doc.status ?? null}
       onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, status: next === '' ? null : next }) }}
       options={[
@@ -865,18 +971,50 @@ export function DocPage(props: DocPageProps): ReactNode {
       ) : (
         <div
           ref={editorWrapRef}
+          onClick={(e) => {
+            const mathEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-inline-math]')
+            const rowEl = mathEl?.closest<HTMLElement>('[data-be-row]')
+            if (mathEl !== null && mathEl !== undefined && rowEl?.dataset.id !== undefined) {
+              const tex = mathEl.dataset.inlineMath ?? ''
+              if (tex !== '') {
+                e.stopPropagation()
+                const rect = mathEl.getBoundingClientRect()
+                setMathDraft(tex)
+                setInlineTool({
+                  kind: 'inline_math',
+                  blockId: rowEl.dataset.id,
+                  stripped: valueRef.current.find(b => b.id === rowEl.dataset.id)?.text ?? '',
+                  replaceRaw: `$${tex}$`,
+                  anchor: {
+                    top: Math.min(window.innerHeight - 200, Math.max(12, rect.bottom + 6)),
+                    left: Math.min(window.innerWidth - 320, Math.max(12, rect.left)),
+                  },
+                })
+              }
+            }
+          }}
           onFocusCapture={(e) => {
             const row = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-be-row]')
             const type = row?.dataset.type
             if (row?.dataset.id !== undefined && (type === 'h1' || type === 'h2' || type === 'h3')) {
               setActiveHeadingId(row.dataset.id)
+              const rect = row.getBoundingClientRect()
+              setHeadingAnchor({
+                top: Math.max(8, rect.top - 30),
+                left: Math.min(window.innerWidth - 200, Math.max(12, rect.right - 160)),
+              })
             } else {
               setActiveHeadingId(null)
+              setHeadingAnchor(null)
             }
           }}
         >
-          {activeHeading !== null && (
-            <div className={css.headingQuickBar}>
+          {activeHeading !== null && headingAnchor !== null && typeof document !== 'undefined' && createPortal(
+            <div
+              className={css.headingFloatingBar}
+              data-floating-heading-bar=""
+              style={{ top: headingAnchor.top, left: headingAnchor.left }}
+            >
               <Button
                 v="ghost"
                 size="xs"
@@ -889,15 +1027,24 @@ export function DocPage(props: DocPageProps): ReactNode {
                     type: `toggle_h${lvl}`,
                     text: JSON.stringify({ title: activeHeading.text, body: '', open: true }),
                   })
+                  setHeadingAnchor(null)
                 }}
               >
                 {t('block.heading.turnIntoToggle')}
               </Button>
-            </div>
+            </div>,
+            document.body,
           )}
 
-          {inlineTool !== null && (
-            <div className={css.inlineToolCard} role="dialog" aria-label={t(`slash.${inlineTool.kind}`)}>
+          {inlineTool !== null && typeof document !== 'undefined' && createPortal(
+            <div
+              className={css.inlineToolPopover}
+              data-floating-inline-tool={inlineTool.kind}
+              role="dialog"
+              aria-label={t(`slash.${inlineTool.kind}`)}
+              style={{ top: inlineTool.anchor.top, left: inlineTool.anchor.left }}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setInlineTool(null) } }}
+            >
               <div className={css.inlineToolHead}>
                 <span className={css.name}>{t(`slash.${inlineTool.kind}`)}</span>
                 <span className={css.grow} />
@@ -906,23 +1053,43 @@ export function DocPage(props: DocPageProps): ReactNode {
                 </button>
               </div>
               {inlineTool.kind === 'emoji' && (
-                <div className={css.inlineEmojiGrid}>
-                  {INLINE_EMOJIS.map(emoji => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className={css.nbCalloutPickGlyph}
-                      aria-label={emoji}
-                      onClick={() => { appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, emoji) }}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <input
+                    autoFocus
+                    type="text"
+                    className={css.nbInput}
+                    value={emojiSearch}
+                    placeholder={t('block.emoji.searchPh')}
+                    aria-label={t('block.emoji.searchPh')}
+                    onChange={(e) => { setEmojiSearch(e.target.value) }}
+                  />
+                  <div className={css.inlineEmojiGrid}>
+                    {filteredInlineEmojis.map(entry => (
+                      <button
+                        key={entry.name}
+                        type="button"
+                        className={css.nbCalloutPickGlyph}
+                        aria-label={entry.emoji}
+                        title={`:${entry.name}:`}
+                        onClick={() => {
+                          appendInlineToBlock(
+                            inlineTool.blockId,
+                            inlineTool.stripped,
+                            entry.emoji,
+                            inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
+                          )
+                        }}
+                      >
+                        {entry.emoji}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
               {inlineTool.kind === 'reminder' && (
                 <div className={css.inlineToolRow}>
                   <input
+                    autoFocus
                     type="date"
                     className={css.nbInput}
                     aria-label={t('block.reminder.date')}
@@ -941,8 +1108,22 @@ export function DocPage(props: DocPageProps): ReactNode {
                     size="xs"
                     onClick={() => {
                       const d = dateDraft.trim() || isoDay(now)
-                      const label = timeDraft.trim() !== '' ? `🔔 ${d} ${timeDraft.trim()}` : d
-                      appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `[${label}](date:${d})`)
+                      const time = timeDraft.trim()
+                      const label = time !== '' ? `🔔 ${d} ${time}` : d
+                      appendInlineToBlock(
+                        inlineTool.blockId,
+                        inlineTool.stripped,
+                        `[${label}](date:${d}${time !== '' ? `T${time}` : ''})`,
+                        inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
+                      )
+                      // Best-effort schedule/reminder creation when the workspace exposes reminder/task actions.
+                      if (time !== '') {
+                        void commands.run('createReminder', {
+                          docId: doc.id,
+                          title: `${doc.title} · ${label}`,
+                          dueAt: `${d}T${time}:00`,
+                        }).catch(() => undefined)
+                      }
                     }}
                   >
                     {t('block.apply')}
@@ -953,6 +1134,7 @@ export function DocPage(props: DocPageProps): ReactNode {
                 <div className={css.inlineMathPicker}>
                   <div className={css.inlineToolRow}>
                     <input
+                      autoFocus
                       type="text"
                       className={css.nbInput}
                       aria-label={t('slash.inline_math')}
@@ -962,7 +1144,10 @@ export function DocPage(props: DocPageProps): ReactNode {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && mathDraft.trim() !== '') {
                           e.preventDefault()
-                          appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`)
+                          appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
+                            ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
+                            ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
+                          })
                         }
                       }}
                     />
@@ -970,7 +1155,12 @@ export function DocPage(props: DocPageProps): ReactNode {
                       v="primary"
                       size="xs"
                       disabled={mathDraft.trim() === ''}
-                      onClick={() => { appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`) }}
+                      onClick={() => {
+                        appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
+                          ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
+                          ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
+                        })
+                      }}
                     >
                       {t('block.apply')}
                     </Button>
@@ -980,7 +1170,8 @@ export function DocPage(props: DocPageProps): ReactNode {
                   )}
                 </div>
               )}
-            </div>
+            </div>,
+            document.body,
           )}
 
           <BlockEditor
@@ -997,6 +1188,19 @@ export function DocPage(props: DocPageProps): ReactNode {
             wikilinkItems={wikilinkItems}
             mentionItems={mentionItems}
             formatLabels={formatLabels}
+            onPasteUrl={({ blockId, url, mode }) => {
+              if (mode === 'url') {
+                const target = valueRef.current.find(b => b.id === blockId)
+                updateBlockText(blockId, target?.text ? `${target.text} ${url}` : url)
+                return
+              }
+              if (mode === 'embed') {
+                convertBlock(blockId, { id: blockId, type: 'embed', text: JSON.stringify({ url, caption: '' }) })
+                return
+              }
+              const displayMode = mode === 'mention' ? 'mention' : mode === 'preview' ? 'preview' : 'bookmark'
+              convertBlock(blockId, { id: blockId, type: 'bookmark', text: JSON.stringify({ url, title: '', description: '', displayMode }) })
+            }}
             onCommentSelection={(range) => {
               commands.setAnchor(range)
               if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments()

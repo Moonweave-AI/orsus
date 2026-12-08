@@ -109,11 +109,10 @@ describe('Task peek', () => {
     const { peek } = mount()
     fireEvent.click(within(peek()).getByRole('button', { name: 'More' }))
     const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
-    expect(labels.some(text => text.includes('Copy link'))).toBe(true)
     expect(labels.some(text => text.includes('Duplicate'))).toBe(true)
     expect(labels.some(text => text.includes('Cancel task'))).toBe(true)
     expect(labels.some(text => text.includes('Delete'))).toBe(true)
-    for (const forbidden of ['Open details', 'Status', 'Assignee', 'Priority', 'Due date', 'Project', 'Labels']) {
+    for (const forbidden of ['Copy link', 'Start agent run', 'Open details', 'Status', 'Assignee', 'Priority', 'Due date', 'Project', 'Labels']) {
       expect(labels.some(text => text.includes(forbidden)), `drawer menu must omit "${forbidden}"`).toBe(false)
     }
   })

@@ -47,6 +47,7 @@ import {
   parseDiff,
   parseGrid,
   parseTimeline,
+  renderInlineProse,
   type AccordionSpec,
   type ActionItemSpec,
   type ActionsSpec,
@@ -901,10 +902,10 @@ function EntityCardsWidget({
                     )}
                   </div>
                 </div>
-                {item.summary !== undefined && <p className={css.entitySummary}>{item.summary}</p>}
+                {item.summary !== undefined && <p className={css.entitySummary}>{renderInlineProse(item.summary)}</p>}
                 {item.bullets.length > 0 && (
                   <ul className={css.entityBullets}>
-                    {item.bullets.map((b, idx) => <li key={idx}>{b}</li>)}
+                    {item.bullets.map((b, idx) => <li key={idx}>{renderInlineProse(b)}</li>)}
                   </ul>
                 )}
                 {item.tags.length > 0 && (
@@ -946,7 +947,10 @@ interface SelectorOptionSpec {
   readonly description?: string | undefined
   readonly badge?: string | undefined
   readonly recommended: boolean
-  readonly result: EntityCardSpec
+  readonly result?: EntityCardSpec | undefined
+  readonly content?: string | undefined
+  readonly items?: readonly EntityCardSpec[] | undefined
+  readonly blocks?: readonly ParsedWidgetSpec[] | undefined
 }
 
 interface InteractiveSelectorSpec {
@@ -992,7 +996,7 @@ interface CalculatorSpec {
   readonly actions: readonly ActionItemSpec[]
 }
 
-function parseInteractiveSelector(raw: JsonRecord, rawType: string): InteractiveSelectorSpec | CalculatorSpec | undefined {
+function parseInteractiveSelector(raw: JsonRecord, rawType: string, depth = 0): InteractiveSelectorSpec | CalculatorSpec | undefined {
   if (rawType === 'calculator' || Array.isArray(raw['sliders'])) {
     const rawSliders = Array.isArray(raw['sliders']) ? raw['sliders'] : []
     const sliders: CalculatorSliderSpec[] = []
@@ -1069,9 +1073,46 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
     if (!isRecord(entry)) continue
     const label = asString(entry['label']) ?? asString(entry['title'])
     if (label === undefined) continue
+    const content = asString(entry['content']) ?? asString(entry['markdown'])
+    const rawItems = Array.isArray(entry['items']) ? entry['items'] : undefined
+    let items: EntityCardSpec[] | undefined
+    if (rawItems !== undefined) {
+      const parsedItems: EntityCardSpec[] = []
+      for (let j = 0; j < rawItems.length; j += 1) {
+        const sub: unknown = rawItems[j]
+        if (!isRecord(sub)) continue
+        const parsed = parseEntityItem(sub, j)
+        if (parsed !== undefined) parsedItems.push(parsed)
+      }
+      if (parsedItems.length > 0) items = parsedItems
+    }
+    const rawBlocks = Array.isArray(entry['blocks'])
+      ? entry['blocks']
+      : Array.isArray(entry['widgets'])
+        ? entry['widgets']
+        : undefined
+    let blocks: ParsedWidgetSpec[] | undefined
+    if (rawBlocks !== undefined && depth < MAX_WIDGET_DEPTH) {
+      const parsedBlocks: ParsedWidgetSpec[] = []
+      for (const blk of rawBlocks) {
+        if (!isRecord(blk)) continue
+        const parsed = parseWidgetRecord(blk, depth + 1)
+        if (parsed !== undefined) parsedBlocks.push(parsed)
+      }
+      if (parsedBlocks.length > 0) blocks = parsedBlocks
+    }
     const resultObj = isRecord(entry['result']) ? entry['result'] : entry
-    const result = parseEntityItem(resultObj, i)
-    if (result === undefined) continue
+    const hasExplicitResultFields = isRecord(entry['result'])
+      || entry['summary'] !== undefined
+      || entry['price'] !== undefined
+      || entry['bullets'] !== undefined
+      || entry['points'] !== undefined
+      || entry['pros'] !== undefined
+      || entry['url'] !== undefined
+      || entry['sources'] !== undefined
+      || (content === undefined && items === undefined && blocks === undefined)
+    const result = hasExplicitResultFields ? parseEntityItem(resultObj, i) : undefined
+    if (result === undefined && content === undefined && items === undefined && blocks === undefined) continue
     options.push({
       id: asString(entry['id']) ?? `opt-${i}`,
       label,
@@ -1079,6 +1120,9 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
       badge: asString(entry['badge']),
       recommended: asBoolean(entry['recommended']) ?? false,
       result,
+      content,
+      items,
+      blocks,
     })
   }
   const firstOption = options[0]
@@ -1099,20 +1143,88 @@ function parseInteractiveSelector(raw: JsonRecord, rawType: string): Interactive
   }
 }
 
+function renderTabMarkdownContent(
+  source: string,
+  labels: IntelligentUiLabels,
+  onActionPrompt: MarkdownActionPromptHandler | undefined,
+  depth: number,
+): ReactNode {
+  const nodes: ReactNode[] = []
+  const fenceRe = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g
+  let cursor = 0
+  let keyIdx = 0
+
+  const pushProse = (chunk: string): void => {
+    const blocks = chunk.split(/\r?\n\s*\r?\n/).map(part => part.trim()).filter(Boolean)
+    for (const block of blocks) {
+      const lines = block.split(/\r?\n/).map(line => line.trimEnd())
+      const first = lines[0] ?? ''
+      const heading = /^(#{1,4})\s+(.+)$/.exec(first)
+      if (heading !== null && lines.length === 1) {
+        nodes.push(<h5 key={`md-h-${keyIdx++}`} className={css.entityTitle}>{renderInlineProse(heading[2] ?? '')}</h5>)
+        continue
+      }
+      if (lines.every(line => /^[-*+]\s+/.test(line.trim()))) {
+        nodes.push(
+          <ul key={`md-ul-${keyIdx++}`} className={css.entityBullets}>
+            {lines.map((line, li) => (
+              <li key={li}>{renderInlineProse(line.trim().replace(/^[-*+]\s+/, ''))}</li>
+            ))}
+          </ul>,
+        )
+        continue
+      }
+      if (lines.every(line => /^\d+\.\s+/.test(line.trim()))) {
+        nodes.push(
+          <ol key={`md-ol-${keyIdx++}`} className={css.entityBullets}>
+            {lines.map((line, li) => (
+              <li key={li}>{renderInlineProse(line.trim().replace(/^\d+\.\s+/, ''))}</li>
+            ))}
+          </ol>,
+        )
+        continue
+      }
+      nodes.push(<p key={`md-p-${keyIdx++}`} className={css.entitySummary}>{renderInlineProse(block)}</p>)
+    }
+  }
+
+  let match: RegExpExecArray | null
+  while ((match = fenceRe.exec(source)) !== null) {
+    if (match.index > cursor) pushProse(source.slice(cursor, match.index))
+    const lang = (match[1] ?? '').trim().toLowerCase()
+    const body = match[2] ?? ''
+    if (lang === 'ui' || lang === 'widget' || lang === 'json-render' || lang === 'a2ui') {
+      const parsed = parseWidgetJson(body)
+      if (parsed !== undefined) {
+        nodes.push(<div key={`md-w-${keyIdx++}`}>{renderParsedWidget(parsed, labels, onActionPrompt, depth + 1)}</div>)
+      } else {
+        nodes.push(<pre key={`md-pre-${keyIdx++}`} className={css.inlineCode}><code>{body.trimEnd()}</code></pre>)
+      }
+    } else {
+      nodes.push(<pre key={`md-pre-${keyIdx++}`} className={css.inlineCode}><code>{body.trimEnd()}</code></pre>)
+    }
+    cursor = match.index + match[0].length
+  }
+  if (cursor < source.length) pushProse(source.slice(cursor))
+  return nodes
+}
+
 function InteractiveSelectorWidget({
   spec,
   labels,
   onActionPrompt,
+  depth = 0,
 }: {
   readonly spec: InteractiveSelectorSpec
   readonly labels: IntelligentUiLabels
   readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+  readonly depth?: number | undefined
 }) {
   const [selectedId, setSelectedId] = useState(spec.defaultSelectedId)
   const active = spec.options.find(opt => opt.id === selectedId) ?? spec.options[0]
   if (active === undefined) return null
   const res = active.result
-  const { brand } = resolveDomainBrand(res.domain ?? res.url ?? res.title)
+  const brand = res !== undefined ? resolveDomainBrand(res.domain ?? res.url ?? res.title).brand : undefined
 
   return (
     <section className={css.card} data-intelligent-widget="interactive-selector">
@@ -1169,33 +1281,104 @@ function InteractiveSelectorWidget({
         <div className={css.selectorDivider} />
 
         <div className={css.selectorResult} role="region" aria-live="polite" data-selector-result="true">
-          <div className={css.entityTitleRow}>
-            <span className={css.entityTitle}>{res.title}</span>
-            {res.price !== undefined && <span className={css.entityPrice}>{res.price}</span>}
-          </div>
-          {res.subtitle !== undefined && <div className={css.entitySubtitle}>{res.subtitle}</div>}
-          {res.summary !== undefined && <p className={css.entitySummary}>{res.summary}</p>}
-          {res.bullets.length > 0 && (
-            <ul className={css.entityBullets}>
-              {res.bullets.map((line, i) => <li key={i}>{line}</li>)}
-            </ul>
-          )}
-          {res.tags.length > 0 && (
-            <div className={css.tagRow}>
-              {res.tags.map((tag, i) => <span key={`${tag}-${i}`} className={css.tagChip}>{tag}</span>)}
+          {active.content !== undefined && (
+            <div data-selector-markdown="true">
+              {renderTabMarkdownContent(active.content, labels, onActionPrompt, depth)}
             </div>
           )}
-          {(res.url !== undefined || res.sources.length > 0) && (
-            <div className={css.entityFooter}>
-              <SourcePillsRow sources={res.sources} ariaPrefix={labels.citationAria} />
-              {res.url !== undefined && (
-                <SafeExternalAnchor
-                  href={res.url}
-                  label={res.linkLabel ?? brand.name}
-                  className={css.externalLink}
-                />
+          {active.blocks !== undefined && active.blocks.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {active.blocks.map((blk, bIdx) => (
+                <div key={`blk-${bIdx}`}>{renderParsedWidget(blk, labels, onActionPrompt, depth + 1)}</div>
+              ))}
+            </div>
+          )}
+          {active.items !== undefined && active.items.length > 0 && (
+            <div className={css.entityGrid} data-cols={Math.min(3, active.items.length)}>
+              {active.items.map((item) => {
+                const itemBrand = resolveDomainBrand(item.domain ?? item.url ?? item.title).brand
+                return (
+                  <article key={item.id} className={css.entityCard} data-highlight={item.highlight || undefined}>
+                    <div className={css.entityTop}>
+                      {item.image !== undefined ? (
+                        <img className={css.entityThumb} src={item.image} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                      ) : (
+                        <div className={css.entityTile} data-tone={itemBrand.tone} aria-hidden="true">
+                          {itemBrand.monogram}
+                        </div>
+                      )}
+                      <div className={css.entityHeadingWrap}>
+                        <div className={css.entityTitleRow}>
+                          <span className={css.entityTitle}>{item.title}</span>
+                          {item.price !== undefined && <span className={css.entityPrice}>{item.price}</span>}
+                        </div>
+                        {item.subtitle !== undefined && <span className={css.entitySubtitle}>{item.subtitle}</span>}
+                        {item.badge !== undefined && (
+                          <div className={css.tagRow}>
+                            <span className={css.spatialBadge}>{item.badge}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {item.summary !== undefined && <p className={css.entitySummary}>{renderInlineProse(item.summary)}</p>}
+                    {item.bullets.length > 0 && (
+                      <ul className={css.entityBullets}>
+                        {item.bullets.map((b, idx) => <li key={idx}>{renderInlineProse(b)}</li>)}
+                      </ul>
+                    )}
+                    {item.tags.length > 0 && (
+                      <div className={css.tagRow}>
+                        {item.tags.map((tag, idx) => <span key={`${tag}-${idx}`} className={css.tagChip}>{tag}</span>)}
+                      </div>
+                    )}
+                    {(item.url !== undefined || item.sources.length > 0) && (
+                      <div className={css.entityFooter}>
+                        <SourcePillsRow sources={item.sources} ariaPrefix={labels.citationAria} />
+                        {item.url !== undefined && (
+                          <SafeExternalAnchor
+                            href={item.url}
+                            label={item.linkLabel ?? itemBrand.name}
+                            className={css.externalLink}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+          {res !== undefined && (
+            <>
+              <div className={css.entityTitleRow}>
+                <span className={css.entityTitle}>{res.title}</span>
+                {res.price !== undefined && <span className={css.entityPrice}>{res.price}</span>}
+              </div>
+              {res.subtitle !== undefined && <div className={css.entitySubtitle}>{res.subtitle}</div>}
+              {res.summary !== undefined && <p className={css.entitySummary}>{renderInlineProse(res.summary)}</p>}
+              {res.bullets.length > 0 && (
+                <ul className={css.entityBullets}>
+                  {res.bullets.map((line, i) => <li key={i}>{renderInlineProse(line)}</li>)}
+                </ul>
               )}
-            </div>
+              {res.tags.length > 0 && (
+                <div className={css.tagRow}>
+                  {res.tags.map((tag, i) => <span key={`${tag}-${i}`} className={css.tagChip}>{tag}</span>)}
+                </div>
+              )}
+              {(res.url !== undefined || res.sources.length > 0) && (
+                <div className={css.entityFooter}>
+                  <SourcePillsRow sources={res.sources} ariaPrefix={labels.citationAria} />
+                  {res.url !== undefined && brand !== undefined && (
+                    <SafeExternalAnchor
+                      href={res.url}
+                      label={res.linkLabel ?? brand.name}
+                      className={css.externalLink}
+                    />
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1588,7 +1771,7 @@ function parseWidgetRecord(parsed: JsonRecord, depth: number): ParsedWidgetSpec 
     case 'tabs':
     case 'decision':
     case 'calculator':
-      return parseInteractiveSelector(parsed, rawType)
+      return parseInteractiveSelector(parsed, rawType, depth)
     case 'stat-grid':
     case 'chart':
     case 'kpi':
@@ -1658,7 +1841,7 @@ function renderParsedWidget(
     case 'entity-cards':
       return <EntityCardsWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     case 'interactive-selector':
-      return <InteractiveSelectorWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
+      return <InteractiveSelectorWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} depth={depth} />
     case 'calculator':
       return <CalculatorWidget spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     case 'stat-grid':

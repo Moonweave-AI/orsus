@@ -94,6 +94,11 @@ export interface DockerSpec {
   readonly gpuCapabilities: readonly string[]
   /** Maximum processes per container. */
   readonly pidsLimit: number
+  /**
+   * Optional writable-layer disk quota in bytes (`0` or omitted leaves storage unlimited).
+   * Applied only when the Engine storage driver supports per-container quotas.
+   */
+  readonly storageLimitBytes?: number | undefined
   /** In-container paths mounted as writable tmpfs over the read-only root. */
   readonly tmpfs: readonly string[]
   /** Size of each tmpfs mount in MiB. */

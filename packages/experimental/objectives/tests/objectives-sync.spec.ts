@@ -48,4 +48,32 @@ describe('ObjectivesService.onChange', () => {
     await h.objectives.createObjective({ title: 'After Stop', owner: ada, period: PERIOD })
     expect(events).toHaveLength(3)
   })
+
+  it('emits updated change events consistently for linkProject and unlinkProject', async () => {
+    const h = await boot()
+    const events: ObjectiveChange[] = []
+    h.objectives.onChange((change) => { events.push(change) })
+
+    const projA = LinkedProjectId('proj-a')
+    const projB = LinkedProjectId('proj-b')
+    const created = await h.objectives.createObjective({ title: 'Link Sync', owner: ada, period: PERIOD })
+    events.length = 0
+
+    await h.objectives.linkProject(created.id, projA)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ type: 'updated', after: { projects: [projA] } })
+    expect(events[0]?.type === 'updated' ? events[0].before.projects : undefined).toBeUndefined()
+
+    // Linking again is idempotent and does not emit a duplicate change
+    await h.objectives.linkProject(created.id, projA)
+    expect(events).toHaveLength(1)
+
+    await h.objectives.linkProject(created.id, projB)
+    expect(events).toHaveLength(2)
+    expect(events[1]).toMatchObject({ type: 'updated', before: { projects: [projA] }, after: { projects: [projA, projB] } })
+
+    await h.objectives.unlinkProject(created.id, projA)
+    expect(events).toHaveLength(3)
+    expect(events[2]).toMatchObject({ type: 'updated', before: { projects: [projA, projB] }, after: { projects: [projB] } })
+  })
 })

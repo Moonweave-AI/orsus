@@ -367,7 +367,7 @@
   bottom: -7px;
 }
 
-/* Hover-card body (figma 169:16903): dark surface, fixed colors both themes. */
+/* Hover-card body: theme-aware semantic text tokens for readable light and dark contrast. */
 .hoverContent {
   display: flex;
   flex-direction: column;
@@ -377,21 +377,21 @@
 .hoverTitle {
   font-size: 14px;
   line-height: 20px;
-  color: #FFFFFF;
+  color: var(--dsw-text-primary, var(--dsw-alias-label-primary));
   overflow-wrap: break-word;
 }
 
 .hoverPath {
   font-size: 12px;
   line-height: 16px;
-  color: #CFD3D6;
+  color: var(--dsw-text-secondary, var(--dsw-alias-label-secondary));
   word-break: break-all;
 }
 
 .hoverTime {
   font-size: 12px;
   line-height: 16px;
-  color: #CFD3D6;
+  color: var(--dsw-text-secondary, var(--dsw-alias-label-secondary));
 }
 
 .hoverStatus {
@@ -400,7 +400,7 @@
   gap: 8px;
   font-size: 12px;
   line-height: 20px;
-  color: #ADB2B8;
+  color: var(--dsw-text-tertiary, var(--dsw-alias-label-tertiary));
 }
 
 /* Archive glyph rides the status row's text color; slight inset aligns it with the 6px status dots. */

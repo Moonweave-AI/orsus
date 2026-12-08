@@ -22,14 +22,18 @@ import {
 import { scopedKey, scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { priorProfile, profileFields, profilePatchOf, writeProfile } from './profile.ts'
-import { alignCharter, DEFAULT_AGENT_PLUGIN_PERMS, defaultAutonomy, overrideOf } from './charterAutonomy.ts'
+import {
+  agentEnvironmentField, alignCharter, amendCharterEnvironment, charterEnvironmentToJson, DEFAULT_AGENT_PLUGIN_PERMS,
+  defaultAutonomy, overrideOf,
+} from './charterAutonomy.ts'
 import { bindingsOf, consequenceOf, handOver, holdingsOf, transferHoldings } from './departure.ts'
 import { rolePatches } from './orgEntities.ts'
 import type { Catalog } from './plugins.ts'
+import { syncSkillToResidentCharter } from './skills.ts'
 import {
-  PERSON_KIND, ROLE_KIND, TEAM_KIND, autonomyField, bump, emailField, entityHref, forbidden, humanTitle, invalid,
-  memberRef, orderedPageOf, putPatch, putPatches, requireManager, resolveFromEntities, revOf, translate,
-  withInFlightPerson, type PeopleContext, type PeopleDomain, type PeopleSettings,
+  PERSON_KIND, ROLE_KIND, SKILL_KIND, TEAM_KIND, autonomyField, bump, emailField, entityHref, extractHarnessDirective,
+  forbidden, harnessIdField, humanTitle, invalid, memberRef, orderedPageOf, putPatch, putPatches, requireManager,
+  resolveFromEntities, revOf, translate, withInFlightPerson, type PeopleContext, type PeopleDomain, type PeopleSettings,
 } from './support.ts'
 
 const HUMAN_PRINCIPALS = new Set(['local-user', 'account'])
@@ -50,6 +54,7 @@ function profileSchemaFields(sk: SchemaKit) {
     about: sk.optional(sk.string({ max: 2000 })),
     avatar: sk.optional(sk.string({ max: 32 })),
     title: sk.optional(sk.string({ max: 80 })),
+    reportsTo: sk.optional(sk.nullable(sk.string({ max: 120 }))),
     duties: sk.optional(sk.array(dutyField, { max: 50 })),
   }
 }
@@ -114,13 +119,22 @@ function validInboxSpaceId(value: string | undefined): string | undefined {
   return trimmed !== undefined && trimmed !== '' && trimmed !== '$local' ? trimmed : undefined
 }
 
+function inboxItemAgentId(item: HumanInboxItem): string | undefined {
+  if (item.from.kind === 'agent') return item.from.resident
+  if ('agentId' in item && typeof item.agentId === 'string' && item.agentId.trim() !== '') {
+    return item.agentId.trim()
+  }
+  return undefined
+}
+
 function inboxItemSpaceId(ctx: PeopleContext, item: HumanInboxItem): string | undefined {
   const direct = validInboxSpaceId(item.spaceId)
   if (direct !== undefined) return direct
   const reviewSpace = validInboxSpaceId(item.review?.spaceId)
   if (reviewSpace !== undefined) return reviewSpace
-  if (item.from.kind === 'agent') {
-    const residentSpace = validInboxSpaceId(ctx.residents.get(item.from.resident)?.charter.personaPage.spaceId)
+  const agentId = inboxItemAgentId(item)
+  if (agentId !== undefined) {
+    const residentSpace = validInboxSpaceId(ctx.residents.get(ResidentId(agentId))?.charter.personaPage.spaceId)
     if (residentSpace !== undefined) return residentSpace
   }
   return undefined
@@ -131,7 +145,7 @@ function isHiddenFromInbox(item: HumanInboxItem): boolean {
   if (item.toolCall !== undefined || item.mirrored === true) return true
   if (HIDDEN_INBOX_SECTIONS.has(item.section)) return true
   if (item.kind === 'draft' && item.title.startsWith('Draft: ')) return true
-  const trigger = item.basis?.trigger
+  const trigger = item.basis.trigger
   if (trigger !== undefined && (
     trigger.startsWith('session-approval:')
     || trigger.startsWith('autonomy:')
@@ -152,7 +166,8 @@ function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; ti
   const seen = new Map<string, { id: string; title: string; at: number }>()
   for (const member of ctx.spaceRegistry.listMembers(spaceId)) {
     for (const item of ctx.humanInbox.list(member.principalId, undefined, { limit: 200, states: ['open'] }).items) {
-      if (item.from.kind !== 'agent' || item.from.resident !== resident.id) continue
+      const itemAgentId = inboxItemAgentId(item)
+      if (itemAgentId !== resident.id) continue
       if (!AWAITED_KINDS.has(item.kind) || isHiddenFromInbox(item)) continue
       if (inboxItemSpaceId(ctx, item) !== spaceId) continue
       if (isInboxDeferred(item, member.principalId, now)) continue
@@ -166,6 +181,8 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
   const spaceId = resident.charter.personaPage.spaceId
   const model = resident.charter.capabilities?.model
   const prompt = resident.charter.capabilities?.systemPrompt
+  const skills = resident.charter.capabilities?.skills
+  const environment = resident.charter.environment
   const roleId = heldRole(ctx, { kind: 'agent', resident: resident.id }, spaceId)
   const storedProfile = scopedTable(domain.table('profile'), spaceId).get(resident.id)
   const paused = ctx.get('duties')?.isPaused(resident.id) ?? storedProfile?.paused
@@ -180,11 +197,13 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
     : { ...resolvePluginPermissions(resident.charter.capabilities) }
   const basePerms: Record<string, string> = normalizeCapabilities(rawPerms, catalog, spaceId)
   if (storedProfile?.agentsPerm !== undefined) basePerms['agents'] = storedProfile.agentsPerm
+  const projectedHarnessId = storedProfile?.harnessId ?? extractHarnessDirective(prompt)
   return {
     id: EntityId(resident.id),
     rev: revOf(domain, spaceId, PERSON_KIND, resident.id) + resident.charterRevision,
     kind: 'agent',
     ...profileFields(domain, spaceId, resident.id),
+    ...projectedHarnessId === undefined ? {} : { harnessId: projectedHarnessId },
     autonomy: overrideOf(domain, spaceId, resident.id) ?? null,
     name: resident.name,
     status: resident.state === 'archived' ? 'retired' : 'active',
@@ -192,6 +211,8 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
     perms: basePerms,
     ...model === undefined ? {} : { model },
     ...prompt === undefined ? {} : { prompt },
+    ...skills === undefined || skills.length === 0 ? {} : { skills: [...skills] },
+    ...environment === undefined ? {} : { environment: charterEnvironmentToJson(environment) },
     ...owner === undefined ? {} : { owner },
     ...createdBy === undefined ? {} : { createdBy, by: createdBy },
     ...retiredBy === undefined ? {} : { retiredBy },
@@ -727,6 +748,7 @@ function registerAgentActions(
     role: sk.optional(sk.string({ max: 80 })),
     model: sk.optional(sk.string()),
     prompt: sk.optional(sk.string()),
+    harnessId: sk.optional(sk.nullable(harnessIdField({ allowEmpty: true, aliases: ['harness'] }))),
     perms: sk.optional(sk.record(levelField)),
     ...profileFieldsInput,
     autonomy: sk.optional(autonomyField()),
@@ -737,12 +759,31 @@ function registerAgentActions(
     {
       model: sk.optional(sk.string({ min: 1 })),
       prompt: sk.optional(sk.string()),
+      harnessId: sk.optional(sk.nullable(harnessIdField({ allowEmpty: true, aliases: ['harness'] }))),
       name: sk.optional(agentNameField),
       ...profileFieldsInput,
       roleId: sk.optional(sk.nullable(sk.entityRef(ROLE_KIND))),
       paused: sk.optional(sk.boolean()),
     },
   )
+  const saveAgentProfileInput = sk.object({
+    id: agentIdField,
+    name: sk.optional(agentNameField),
+    model: sk.optional(sk.string({ min: 1 })),
+    prompt: sk.optional(sk.string()),
+    harnessId: sk.optional(sk.nullable(harnessIdField({ allowEmpty: true, aliases: ['harness'] }))),
+    role: sk.optional(sk.string({ max: 80 })),
+    roleId: sk.optional(sk.nullable(sk.entityRef(ROLE_KIND))),
+    skills: sk.optional(sk.array(sk.string({ trim: true, min: 1, max: 120 }), { max: 100 })),
+    autonomy: sk.optional(sk.nullable(autonomyField({ aliases: ['mode', 'level'] }))),
+    environment: sk.optional(agentEnvironmentField()),
+    paused: sk.optional(sk.boolean()),
+    ...profileFieldsInput,
+  })
+  const setAgentHarnessInput = sk.object({
+    agent: sk.entityRef(PERSON_KIND, { aliases: ['agentId', 'id'] }),
+    harnessId: sk.nullable(harnessIdField({ allowEmpty: true, aliases: ['harness'] })),
+  })
   const setAccessInput = sk.object({
     agent: sk.entityRef(PERSON_KIND, { aliases: ['agentId', 'id'] }),
     plugin: sk.entityRef('plugin', { aliases: ['pluginId', 'capability'] }),
@@ -779,8 +820,18 @@ function registerAgentActions(
         }
         const agentsPerm = input.perms?.['agents']
         const resolvedTitle = input.title ?? input.role
+        const resolvedHarnessId = input.harnessId !== undefined
+          ? (input.harnessId === null || input.harnessId === '' ? undefined : input.harnessId)
+          : extractHarnessDirective(input.prompt)
         const profile = {
-          ...profilePatchOf({ ...input, ...(resolvedTitle === undefined ? {} : { title: resolvedTitle }) }),
+          ...profilePatchOf({
+            about: input.about,
+            avatar: input.avatar,
+            duties: input.duties,
+            ...(resolvedTitle === undefined ? {} : { title: resolvedTitle }),
+            ...(input.reportsTo === undefined ? {} : { reportsTo: input.reportsTo ?? undefined }),
+            ...(resolvedHarnessId === undefined ? {} : { harnessId: resolvedHarnessId }),
+          }),
           createdBy: actor.id,
           ...input.autonomy === undefined ? {} : { autonomy: input.autonomy },
           ...agentsPerm === undefined || agentsPerm === 'off' ? {} : { agentsPerm: LAB_LEVEL[agentsPerm] },
@@ -871,15 +922,23 @@ function registerAgentActions(
       summary: 'Update an agent profile, model, system prompt, role, or paused status.',
       input: updateAgentInput,
       plan(input, actor) {
-        const { model, prompt, name: next, about, avatar, title, duties, roleId, paused } = input.patch
+        const { model, prompt, harnessId, name: next, about, avatar, title, reportsTo, duties, roleId, paused } = input.patch
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
         if (next !== undefined && sameName(ctx, actor, next, before.id)) throw invalid('agent.name-taken', { name: next })
         if (roleId !== undefined && roleId !== null) requireAssignableRole(ctx, roleId, actor.spaceId)
         const prior = before.charter.capabilities
         const priorRoleId = heldRole(ctx, { kind: 'agent', resident: before.id }, actor.spaceId)
-        const priorPaused = ctx.get('duties')?.isPaused(before.id) ?? scopedTable(domain.table('profile'), actor.spaceId).get(before.id)?.paused ?? false
-        const profile = profilePatchOf({ about, avatar, title, duties })
+        const priorProfileRow = scopedTable(domain.table('profile'), actor.spaceId).get(before.id)
+        const priorPaused = ctx.get('duties')?.isPaused(before.id) ?? priorProfileRow?.paused ?? false
+        const resolvedHarnessPatch = harnessId !== undefined
+          ? (harnessId === null ? '' : harnessId)
+          : extractHarnessDirective(prompt)
+        const profile = profilePatchOf({
+          about, avatar, title, duties,
+          ...(reportsTo === undefined ? {} : { reportsTo: reportsTo ?? undefined }),
+          ...(resolvedHarnessPatch === undefined ? {} : { harnessId: resolvedHarnessPatch }),
+        })
         const charter = model !== undefined || prompt !== undefined || next !== undefined
         const priorFields = priorProfile(domain, actor.spaceId, before.id, profile)
         return {
@@ -926,6 +985,225 @@ function registerAgentActions(
                 ...priorFields,
               },
             },
+          }),
+        }
+      },
+    }),
+    workspace.registerAction('saveAgentProfile', {
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Atomically save an agent profile including name, avatar, role, reportsTo, skills, prompt, duties, autonomy, and environment.',
+      input: saveAgentProfileInput,
+      plan(input, actor) {
+        requireManager(ctx, actor)
+        const before = ownAgent(ctx, input.id, actor)
+        if (input.name !== undefined && sameName(ctx, actor, input.name, before.id)) {
+          throw invalid('agent.name-taken', { name: input.name })
+        }
+        if (input.roleId !== undefined && input.roleId !== null) {
+          requireAssignableRole(ctx, input.roleId, actor.spaceId)
+        }
+        if (actor.kind === 'agent' && (input.autonomy !== undefined || input.environment !== undefined)) {
+          throw forbidden('settings.agent-change', target(before.id, before.name))
+        }
+        const priorCaps = before.charter.capabilities
+        const priorRoleId = heldRole(ctx, { kind: 'agent', resident: before.id }, actor.spaceId)
+        const priorAutonomy = overrideOf(domain, actor.spaceId, before.id) ?? null
+        const priorEnvironment = before.charter.environment ?? null
+        const priorProfileRow = scopedTable(domain.table('profile'), actor.spaceId).get(before.id)
+        const priorHarnessId = priorProfileRow?.harnessId ?? null
+        const priorPaused = ctx.get('duties')?.isPaused(before.id) ?? priorProfileRow?.paused ?? false
+        const effectiveTitle = input.title ?? input.role
+        const promptDirectiveHarness = input.harnessId === undefined ? extractHarnessDirective(input.prompt) : undefined
+        const effectiveHarnessId = input.harnessId !== undefined
+          ? (input.harnessId === null || input.harnessId === '' ? null : input.harnessId)
+          : promptDirectiveHarness
+        const profile = profilePatchOf({
+          about: input.about,
+          avatar: input.avatar,
+          title: effectiveTitle,
+          duties: input.duties,
+          ...(input.reportsTo === undefined ? {} : { reportsTo: input.reportsTo ?? undefined }),
+        })
+        const priorFields = priorProfile(domain, actor.spaceId, before.id, profile)
+        const currentEffectiveAutonomy = priorAutonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy)
+        const nextEffectiveAutonomy = input.autonomy === undefined
+          ? currentEffectiveAutonomy
+          : (input.autonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy))
+        const raisingAutonomy = input.autonomy !== undefined && nextEffectiveAutonomy === 'full' && currentEffectiveAutonomy !== 'full'
+        const charterUpdate = input.model !== undefined || input.prompt !== undefined || input.name !== undefined
+        const priorSkills = priorCaps?.skills ? [...priorCaps.skills] : []
+        return {
+          ...(input.prompt !== undefined
+            ? { authority: 'sensitive' as const, ask: { key: 'persona.edit', params: { name: before.name } } }
+            : raisingAutonomy
+              ? { authority: 'sensitive' as const }
+              : {}),
+          target: target(before.id, input.name ?? before.name),
+          text: { key: 'people.agent-updated', params: { name: input.name ?? before.name } },
+          async apply() {
+            return await withInFlightPerson(inFlightPersons, actor.spaceId, before.id, async () => {
+              let rolePatchList: EntityPatch[] = []
+              const skillPatchList: EntityPatch[] = []
+              await translate(async () => {
+                if (charterUpdate) {
+                  const current = ownAgent(ctx, before.id, actor)
+                  await lifecycleFor(ctx, actor).update({
+                    residentId: current.id,
+                    expectedRevision: current.charterRevision,
+                    ...(input.model === undefined ? {} : { model: input.model }),
+                    ...(input.prompt === undefined ? {} : { systemPrompt: input.prompt }),
+                    ...(input.name === undefined ? {} : { name: input.name }),
+                  })
+                }
+                if (input.roleId !== undefined) {
+                  rolePatchList = await setHeldRole(
+                    ctx, domain, actor.spaceId, { kind: 'agent', resident: before.id }, priorRoleId, input.roleId,
+                  )
+                }
+                if (input.paused !== undefined) {
+                  const dutiesService = ctx.get('duties')
+                  if (dutiesService !== undefined) {
+                    const approver = { kind: 'human' as const, principal: spaceManagerId(ctx, actor) }
+                    if (input.paused) await dutiesService.pause(before.id, 'Paused via workspace', approver)
+                    else await dutiesService.resume(before.id, approver)
+                  }
+                }
+                if (input.skills !== undefined) {
+                  const wantedSkills = new Set(input.skills)
+                  const touchedSkillIds: string[] = []
+                  const skillsTable = scopedTable(domain.table('skill'), actor.spaceId)
+                  for (const [skillId, row] of skillsTable.entries()) {
+                    if (row.trashed === true) continue
+                    const has = row.agents.includes(before.id)
+                    const want = wantedSkills.has(skillId)
+                    if (has !== want) touchedSkillIds.push(skillId)
+                  }
+                  if (touchedSkillIds.length > 0) {
+                    await domain.transaction((tx) => {
+                      const txSkills = scopedTxTable(tx.table('skill'), actor.spaceId)
+                      for (const skillId of touchedSkillIds) {
+                        const row = txSkills.get(skillId)
+                        if (row === undefined) continue
+                        const want = wantedSkills.has(skillId)
+                        const nextAgents = want
+                          ? [...new Set([...row.agents, before.id])]
+                          : row.agents.filter(agentId => agentId !== before.id)
+                        txSkills.put(skillId, { ...row, agents: nextAgents, updatedAt: Date.now(), by: actor.id })
+                      }
+                    })
+                    for (const skillId of touchedSkillIds) {
+                      await bump(domain, actor.spaceId, SKILL_KIND, skillId)
+                      const updatedSkill = ctx.workspaceDomain.get(SKILL_KIND, EntityId(skillId), actor)
+                      if (updatedSkill !== undefined) skillPatchList.push(putPatch(SKILL_KIND, updatedSkill))
+                    }
+                  }
+                  const currentSkills = new Set(ownAgent(ctx, before.id, actor).charter.capabilities?.skills ?? [])
+                  const env = { ctx, domain, inFlightPersons }
+                  for (const skillId of wantedSkills) {
+                    if (!currentSkills.has(skillId)) {
+                      await syncSkillToResidentCharter(env, actor, before.id, skillId, true)
+                    }
+                  }
+                  for (const existing of currentSkills) {
+                    if (!wantedSkills.has(existing)) {
+                      await syncSkillToResidentCharter(env, actor, before.id, existing, false)
+                    }
+                  }
+                }
+                if (input.autonomy !== undefined) {
+                  const current = ownAgent(ctx, before.id, actor)
+                  await alignCharter(ctx, current, nextEffectiveAutonomy, actor)
+                }
+                if (input.environment !== undefined) {
+                  const current = ownAgent(ctx, before.id, actor)
+                  await amendCharterEnvironment(ctx, current, input.environment, actor)
+                }
+                await domain.transaction((tx) => {
+                  const profiles = scopedTxTable(tx.table('profile'), actor.spaceId)
+                  const base = { ...profiles.get(before.id), spaceId: actor.spaceId }
+                  const patchEntries = Object.entries({
+                    ...profile,
+                    ...(input.paused === undefined ? {} : { paused: input.paused }),
+                  })
+                  const removedKeys = new Set(patchEntries.filter(([, value]) => value === undefined).map(([key]) => key))
+                  const row = Object.fromEntries([
+                    ...Object.entries(base).filter(([key]) => !removedKeys.has(key)),
+                    ...patchEntries.filter(([, value]) => value !== undefined),
+                  ]) as typeof base
+                  if (input.autonomy !== undefined) {
+                    if (input.autonomy === null) delete row.autonomy
+                    else row.autonomy = input.autonomy
+                  }
+                  if (effectiveHarnessId !== undefined) {
+                    if (effectiveHarnessId === null) delete row.harnessId
+                    else row.harnessId = effectiveHarnessId
+                  }
+                  const hasFields = Object.keys(row).some(key => key !== 'spaceId')
+                  if (!hasFields) profiles.delete(before.id)
+                  else profiles.put(before.id, row)
+                })
+              })
+              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
+              const entity = personEntity(ctx, domain, before.id, actor.spaceId, catalog)
+              return {
+                value: before.id,
+                patches: [...putPatches(PERSON_KIND, [entity]), ...rolePatchList, ...skillPatchList],
+              }
+            })
+          },
+          inverse: () => ({
+            action: 'saveAgentProfile',
+            input: {
+              id: before.id,
+              ...(input.name === undefined ? {} : { name: before.name }),
+              ...(input.model === undefined || priorCaps?.model === undefined ? {} : { model: priorCaps.model }),
+              ...(input.prompt === undefined || priorCaps?.systemPrompt === undefined ? {} : { prompt: priorCaps.systemPrompt }),
+              ...(effectiveHarnessId === undefined ? {} : { harnessId: priorHarnessId }),
+              ...(input.roleId === undefined ? {} : { roleId: priorRoleId ?? null }),
+              ...(input.skills === undefined ? {} : { skills: priorSkills }),
+              ...(input.autonomy === undefined ? {} : { autonomy: priorAutonomy }),
+              ...(input.environment === undefined
+                ? {}
+                : { environment: priorEnvironment === null ? null : charterEnvironmentToJson(priorEnvironment) }),
+              ...(input.paused === undefined ? {} : { paused: priorPaused }),
+              ...priorFields,
+            },
+          }),
+        }
+      },
+    }),
+    workspace.registerAction('setAgentHarness', {
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Set or clear an agent execution harness identifier (orsus, codex, claude-code, antigravity, gemini-cli, opencode).',
+      input: setAgentHarnessInput,
+      plan(input, actor) {
+        if (actor.kind === 'agent') throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.agent) })
+        requireManager(ctx, actor)
+        const before = ownAgent(ctx, input.agent, actor)
+        if (before.state === 'archived') throw invalid('agent.is-retired', { name: before.name })
+        const priorHarnessId = scopedTable(domain.table('profile'), actor.spaceId).get(before.id)?.harnessId ?? null
+        const nextHarnessId = input.harnessId === null || input.harnessId === '' ? null : input.harnessId
+        return {
+          target: target(before.id, before.name),
+          text: { key: 'people.agent-updated', params: { name: before.name } },
+          async apply() {
+            return await withInFlightPerson(inFlightPersons, actor.spaceId, before.id, async () => {
+              await domain.transaction((tx) => {
+                const profiles = scopedTxTable(tx.table('profile'), actor.spaceId)
+                const row = { ...profiles.get(before.id), spaceId: actor.spaceId }
+                if (nextHarnessId === null) delete row.harnessId
+                else row.harnessId = nextHarnessId
+                const hasFields = Object.keys(row).some(key => key !== 'spaceId')
+                if (!hasFields) profiles.delete(before.id)
+                else profiles.put(before.id, row)
+              })
+              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
+              return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
+            })
+          },
+          inverse: () => ({
+            action: 'setAgentHarness',
+            input: { agent: before.id, harnessId: priorHarnessId },
           }),
         }
       },

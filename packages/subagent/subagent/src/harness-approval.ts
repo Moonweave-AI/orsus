@@ -14,11 +14,14 @@ import {
   type ApprovalPolicy,
   type ApprovalRiskLevel,
 } from '@moonweaveai/orsus-user-approval'
+import type { HarnessPermissionMode } from './harness-types.ts'
 
 /** External harness permission question forwarded to Orsus approval policies. */
 export interface HarnessApprovalForwardRequest {
   /** Harness identifier originating the request (e.g. `acp`, `claude-code`, `codex`). */
   readonly harnessId: string
+  /** Optional Fleet scheduler run id when dispatched interactively without a parent Agent. */
+  readonly runId?: string | undefined
   /** Tool or action name requested by the child harness. */
   readonly toolName: string
   /** Normalized action kind (`read`, `search`, `edit`, `execute`, `delete`, `fetch`, etc.). */
@@ -27,6 +30,8 @@ export interface HarnessApprovalForwardRequest {
   readonly reason?: string | undefined
   /** Optional delegating parent Agent whose session owns the policy and audit log. */
   readonly parent?: Agent | undefined
+  /** Explicit Fleet permission mode (`ask`, `auto`, `full`) applied when `parent` is absent. */
+  readonly permissionMode?: HarnessPermissionMode | undefined
   /** Cancellation signal bound to the child run. */
   readonly signal?: AbortSignal | undefined
   /** Static unattended fallback when `ctx.approval` or an open parent turn is unavailable. */
@@ -87,6 +92,40 @@ export function classifyHarnessApprovalRisk(kind: string | undefined, toolName: 
 
 interface DuckPermissionPresetsService {
   current?(session: Agent['session']): string | undefined
+}
+
+interface DuckAutonomyRiskPolicy {
+  riskPolicy?: {
+    classify?(toolName: string, kind?: string): { readonly tier?: number; readonly riskLevel?: ApprovalRiskLevel } | number | undefined
+  } | undefined
+}
+
+interface DuckFleetApprovalQueue {
+  requestFleetApproval?(request: {
+    readonly runId: string
+    readonly harnessId: string
+    readonly toolName: string
+    readonly kind?: string | undefined
+    readonly riskLevel: ApprovalRiskLevel
+    readonly reason: string
+    readonly signal?: AbortSignal | undefined
+  }): Promise<'allow' | 'deny' | 'cancelled'>
+}
+
+function isAutoSafeViaAutonomy(
+  ctx: Context,
+  toolName: string,
+  kind: string | undefined,
+  riskLevel: ApprovalRiskLevel,
+): boolean {
+  const autonomy = ctx.get('autonomy' as string) as DuckAutonomyRiskPolicy | undefined
+  const classified = autonomy?.riskPolicy?.classify?.(toolName, kind)
+  if (typeof classified === 'number') return classified <= 1
+  if (classified !== undefined && typeof classified === 'object') {
+    if (typeof classified.tier === 'number') return classified.tier <= 1
+    if (classified.riskLevel !== undefined) return classified.riskLevel === 'low'
+  }
+  return riskLevel === 'low'
 }
 
 function isFullAccessSession(ctx: Context, parent: Agent | undefined): boolean {
@@ -161,6 +200,55 @@ export async function forwardHarnessApproval(
       decision: 'allowed',
       mode: 'full',
       reason: 'Permitted under full-access permission preset',
+    }
+  }
+
+  if (parent === undefined) {
+    const fleetMode = request.permissionMode
+    if (fleetMode === 'full') {
+      return {
+        decision: 'allowed',
+        mode: 'full',
+        reason: 'Permitted under fleet full-access permission mode',
+      }
+    }
+    if (fleetMode === 'auto' && isAutoSafeViaAutonomy(ctx, request.toolName, request.kind, riskLevel)) {
+      return {
+        decision: 'allowed',
+        mode: 'auto',
+        reason: 'Auto-approved Tier 0/1 low-risk fleet action under mode "auto"',
+      }
+    }
+    const scheduler = ctx.get('harnessScheduler' as string) as DuckFleetApprovalQueue | undefined
+    if (fleetMode !== undefined && typeof scheduler?.requestFleetApproval === 'function') {
+      const verdict = await scheduler.requestFleetApproval({
+        runId: request.runId ?? 'fleet-unscoped',
+        harnessId: request.harnessId,
+        toolName: request.toolName,
+        kind: request.kind,
+        riskLevel,
+        reason: safeReason,
+        signal: request.signal,
+      })
+      if (verdict === 'allow') {
+        return {
+          decision: 'allowed',
+          mode: fleetMode,
+          reason: `Approved via Fleet Console interactive queue under mode "${fleetMode}"`,
+        }
+      }
+      if (verdict === 'cancelled') {
+        return {
+          decision: 'cancelled',
+          mode: fleetMode,
+          reason: `Cancelled while awaiting Fleet Console approval under mode "${fleetMode}"`,
+        }
+      }
+      return {
+        decision: 'denied',
+        mode: fleetMode,
+        reason: `Denied via Fleet Console interactive queue under mode "${fleetMode}"`,
+      }
     }
   }
 

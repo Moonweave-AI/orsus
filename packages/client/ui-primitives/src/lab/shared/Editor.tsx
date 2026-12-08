@@ -5,7 +5,9 @@ import { hueOf, initials } from '../Avatar.tsx'
 import { botLook, useLabTheme, type LabTheme } from '../Bot.tsx'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import { EntityChip, EntityRichText, useEntitySurface } from '../../EntitySurfaceContext.tsx'
+import { MenuSurface } from '../../MenuSurface.tsx'
 import { parseEntityUri, scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
+import { searchEmojiCatalog, type EmojiCatalogItem } from './emoji-catalog.ts'
 import css from '../lab.module.css'
 import { renderAvatarSvg } from 'open-bot-avatar'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
@@ -18,17 +20,84 @@ const plain = (): 'plaintext-only' | 'true' => { try { const d = document.create
 /**
  * Seamless inline text: typeset content with no border or background at rest, a caret where clicked, a placeholder only while focused and empty, and no focus ring, outline or fill on the text (the caret is the focus indicator).
  * Single-line by default: Enter calls `onCommit`, Esc restores the value from focus time and calls `onCancel`. `multiline` lets Enter insert a line break. Controlled via `value`/`onChange`.
- * When unfocused and `richEntities !== false`, values containing `orsus://` entity references render via {@link EntityRichText} while clicking non-chip text enters editing.
- * @param props - controlled value, commit/change callbacks, display tag, and entity rendering options.
+ * When `richEntities !== false`, values containing `orsus://` / `cantilune://` / `dsh://` entity references or shorthands render as atomic {@link EntityChip} badges both at rest and while editing, and `@` / `[[` opens an inline entity picker when candidates are provided.
+ * @param props - controlled value, commit/change callbacks, display tag, entity rendering options, and optional picker candidates.
  * @returns inline editable text element.
  */
-export function InlineText({ value, onChange, onCommit, onCancel, placeholder, multiline, as: Tag = 'span', className, readOnly, autoFocus, selectAll, ariaLabel, richEntities = true }: { value: string; onChange?: ((v: string) => void) | undefined; onCommit?: ((v: string) => void) | undefined; onCancel?: (() => void) | undefined; placeholder?: string | undefined; multiline?: boolean | undefined; as?: ElementType | undefined; className?: string | undefined; readOnly?: boolean | undefined; autoFocus?: boolean | undefined; selectAll?: boolean | undefined; ariaLabel?: string | undefined; /** Render `orsus://` entity refs as inline chips while unfocused (default `true`). */ richEntities?: boolean | undefined }) {
-  const ref = useRef<HTMLElement>(null); const initial = useRef(value)
+export function InlineText({
+  value,
+  onChange,
+  onCommit,
+  onCancel,
+  placeholder,
+  multiline,
+  as: Tag = 'span',
+  className,
+  readOnly,
+  autoFocus,
+  selectAll,
+  ariaLabel,
+  richEntities = true,
+  includeShorthand = true,
+  objects,
+  mentionItems,
+  wikilinkItems,
+}: {
+  value: string
+  onChange?: ((v: string) => void) | undefined
+  onCommit?: ((v: string) => void) | undefined
+  onCancel?: (() => void) | undefined
+  placeholder?: string | undefined
+  multiline?: boolean | undefined
+  as?: ElementType | undefined
+  className?: string | undefined
+  readOnly?: boolean | undefined
+  autoFocus?: boolean | undefined
+  selectAll?: boolean | undefined
+  ariaLabel?: string | undefined
+  /** Render entity refs as inline chips (default `true`). */
+  richEntities?: boolean | undefined
+  /** Match built-in shorthand prefixes like `CAN-42` (default `true`). */
+  includeShorthand?: boolean | undefined
+  /** Optional categorized workspace objects for `@` picker while editing. */
+  objects?: readonly EditorObjectItem[] | undefined
+  /** Optional people/agents for `@` picker while editing. */
+  mentionItems?: readonly MentionCandidate[] | undefined
+  /** Optional docs/databases for `[[` picker while editing. */
+  wikilinkItems?: readonly WikilinkCandidate[] | undefined
+}) {
+  const ref = useRef<HTMLElement>(null)
+  const initial = useRef(value)
+  const theme = useLabTheme()
   const [editing, setEditing] = useState(Boolean(autoFocus))
+  const [entityMounts, setEntityMounts] = useState<EntityPortalMount[]>([])
+  const [picker, setPicker] = useState<{ mode: 'at' | 'wiki'; start: number; end: number; q: string; i: number; x: number; y: number } | null>(null)
   const pendingFocus = useRef(false)
-  const hasEntityRefs = richEntities !== false && value !== '' && scanEntityRefs(value, { includeShorthand: false }).length > 0
+  const hasEntityRefs =  richEntities && value !== '' && scanEntityRefs(value, { includeShorthand }).length > 0
   const showRich = !editing && hasEntityRefs
-  useLayoutEffect(() => { const el = ref.current; if (el && el.textContent !== value) el.textContent = value }, [value, showRich])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || showRich) return
+    if (richEntities && value !== '') {
+      const segments = parseInlineSegments(value)
+      const hasRich = segments.some(seg => seg.token !== null)
+      if (hasRich) {
+        if (el.dataset.synced !== '1' || readBlockMarkdown(el) !== value) {
+          const mounts = syncRichDom(el, segments, theme)
+          setEntityMounts(mounts)
+        }
+        return
+      }
+    }
+    if (hasRichDom(el) || el.textContent !== value) {
+      el.textContent = value
+      delete el.dataset.chipSig
+      setEntityMounts(prev => (prev.length === 0 ? prev : []))
+    }
+    el.dataset.synced = '1'
+  }, [value, showRich, richEntities, theme])
+
   useEffect(() => {
     if ((autoFocus || pendingFocus.current) && !showRich && ref.current) {
       pendingFocus.current = false
@@ -41,6 +110,66 @@ export function InlineText({ value, onChange, onCommit, onCancel, placeholder, m
       s?.addRange(r)
     }
   }, [autoFocus, selectAll, showRich])
+
+  const pickerItems: readonly { readonly id: string; readonly label: string; readonly subtitle?: string | undefined; readonly markdown: string }[] = (() => {
+    if (!picker) return []
+    const q = picker.q.trim().toLowerCase()
+    if (picker.mode === 'wiki') {
+      return (wikilinkItems ?? [])
+        .filter(w => q === '' || w.title.toLowerCase().includes(q))
+        .slice(0, 8)
+        .map(w => ({
+          id: w.id,
+          label: w.title,
+          markdown: `[${w.title}](orsus://${w.kind === 'db' ? 'db' : 'doc'}/${encodeURIComponent(w.id)})`,
+        }))
+    }
+    if (objects && objects.length > 0) {
+      return objects
+        .filter(o => q === '' || o.label.toLowerCase().includes(q) || (o.subtitle?.toLowerCase().includes(q) ?? false))
+        .slice(0, 8)
+        .map(o => ({ id: `${o.kind}:${o.id}`, label: o.label, subtitle: o.subtitle, markdown: o.markdown }))
+    }
+    return (mentionItems ?? [])
+      .filter(m => q === '' || m.name.toLowerCase().includes(q))
+      .slice(0, 8)
+      .map(m => ({
+        id: m.id,
+        label: m.name,
+        markdown: `[${m.name}](orsus://${m.kind === 'agent' ? 'agent' : 'person'}/${encodeURIComponent(m.id)})`,
+      }))
+  })()
+
+  const syncInlinePicker = (el: HTMLElement, text: string) => {
+    const hasAt = (objects !== undefined && objects.length > 0) || (mentionItems !== undefined && mentionItems.length > 0)
+    const hasWiki = wikilinkItems !== undefined && wikilinkItems.length > 0
+    if (!hasAt && !hasWiki) { setPicker(null); return }
+    const rect = el.getBoundingClientRect?.()
+    const x = rect?.left ?? 0
+    const y = (rect?.bottom ?? 0) + 4
+    if (hasWiki) {
+      const wm = /\[\[([^[\]\n]{0,40})$/.exec(text)
+      if (wm) { setPicker({ mode: 'wiki', start: wm.index, end: text.length, q: wm[1] ?? '', i: 0, x, y }); return }
+    }
+    if (hasAt) {
+      const mm = MENTION_TRIGGER_RE.exec(text)
+      if (mm) {
+        const atIdx = text.lastIndexOf('@')
+        setPicker({ mode: 'at', start: atIdx, end: text.length, q: mm[1] ?? '', i: 0, x, y })
+        return
+      }
+    }
+    setPicker(null)
+  }
+
+  const pickInlineEntry = (item: { readonly markdown: string }) => {
+    if (!picker) return
+    const cur = ref.current ? readBlockMarkdown(ref.current) : value
+    const next = `${cur.slice(0, picker.start)}${item.markdown} ${cur.slice(picker.end)}`
+    setPicker(null)
+    onChange?.(next)
+  }
+
   if (showRich) {
     return (
       <Tag
@@ -59,20 +188,77 @@ export function InlineText({ value, onChange, onCommit, onCancel, placeholder, m
           setEditing(true)
         }}
       >
-        <EntityRichText text={value} includeShorthand={false} />
+        <EntityRichText text={value} includeShorthand={includeShorthand} />
       </Tag>
     )
   }
+  const portalRoot = typeof document === 'undefined' ? null : document.body
   return (
-    <Tag ref={ref} className={cx(css.inl, className)} contentEditable={readOnly ? false : plain()} suppressContentEditableWarning spellCheck={false} role="textbox" aria-label={ariaLabel ?? placeholder} aria-multiline={multiline || undefined} data-ph={placeholder} data-empty={value === '' || undefined}
-      onFocus={() => { initial.current = value }} onBlur={(e: React.FocusEvent<HTMLElement>) => { onCommit?.(e.currentTarget.textContent); if (hasEntityRefs) setEditing(false) }}
-      onInput={(e: React.FormEvent<HTMLElement>) => onChange?.(e.currentTarget.textContent)}
-      onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return
-        if (e.key === 'Enter' && !multiline) { e.preventDefault(); e.currentTarget.blur() }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.textContent = initial.current; onChange?.(initial.current); onCancel?.(); e.currentTarget.blur() }
-      }}
-      onPaste={(e: React.ClipboardEvent<HTMLElement>) => { e.preventDefault(); const txt = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, multiline ? txt : txt.replace(/\n+/g, ' ')) }} />
+    <>
+      <Tag ref={ref} className={cx(css.inl, className)} contentEditable={readOnly ? false : (hasEntityRefs ? 'true' : plain())} suppressContentEditableWarning spellCheck={false} role="textbox" aria-label={ariaLabel ?? placeholder} aria-multiline={multiline || undefined} data-ph={placeholder} data-empty={value === '' || undefined}
+        onFocus={() => { initial.current = value; setEditing(true) }}
+        onBlur={(e: React.FocusEvent<HTMLElement>) => {
+          setPicker(null)
+          const next = readBlockMarkdown(e.currentTarget)
+          onCommit?.(next)
+          if (richEntities && scanEntityRefs(next, { includeShorthand }).length > 0) setEditing(false)
+        }}
+        onInput={(e: React.FormEvent<HTMLElement>) => {
+          const next = readBlockMarkdown(e.currentTarget)
+          onChange?.(next)
+          syncInlinePicker(e.currentTarget, next)
+        }}
+        onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (picker && pickerItems.length > 0) {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setPicker({ ...picker, i: (picker.i + 1) % pickerItems.length }); return }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setPicker({ ...picker, i: (picker.i - 1 + pickerItems.length) % pickerItems.length }); return }
+            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); const chosen = pickerItems[Math.min(picker.i, pickerItems.length - 1)]; if (chosen) pickInlineEntry(chosen); return }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPicker(null); return }
+          }
+          if (e.key === 'Enter' && !multiline) { e.preventDefault(); e.currentTarget.blur() }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.textContent = initial.current; onChange?.(initial.current); onCancel?.(); e.currentTarget.blur() }
+        }}
+        onPaste={(e: React.ClipboardEvent<HTMLElement>) => { e.preventDefault(); const txt = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, multiline ? txt : txt.replace(/\n+/g, ' ')) }} />
+      {entityMounts.map(mount => createPortal(
+        <EntityChip
+          kind={mount.token.entityKind ?? 'entity'}
+          id={mount.token.entityId ?? mount.token.target}
+          spaceId={mount.token.spaceId}
+          anchor={mount.token.anchor}
+          label={mount.token.label}
+          size="sm"
+        />,
+        mount.container,
+        mount.key,
+      ))}
+      {portalRoot && picker && pickerItems.length > 0 && createPortal(
+        <div
+          className={cx(css.pop, css.beSlash)}
+          data-popover-portal=""
+          role="listbox"
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(picker.x, innerWidth - 280)), top: picker.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 268 }}
+        >
+          {pickerItems.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              role="option"
+              aria-selected={idx === Math.min(picker.i, pickerItems.length - 1)}
+              className={css.menuItem}
+              data-active={idx === Math.min(picker.i, pickerItems.length - 1)}
+              onMouseDown={(e) => { e.preventDefault(); pickInlineEntry(item) }}
+            >
+              <span className={css.grow}>{item.label}</span>
+              {item.subtitle && <span className={cx(css.sc, css.c3)}>{item.subtitle}</span>}
+            </button>
+          ))}
+        </div>,
+        portalRoot,
+      )}
+    </>
   )
 }
 
@@ -83,7 +269,18 @@ export type TextType = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'bullet' | 'num' | 'tod
 export type BlockType = TextType | 'divider' | (string & {})
 const PROSE_KINDS: string[] = ['p', 'h1', 'h2', 'h3', 'h4', 'bullet', 'num', 'todo', 'quote', 'callout', 'toggle', 'code']
 /** One document block in {@link BlockEditor}. */
-export interface Block { id: string; type: BlockType; /** Text content; '' for special blocks. */ text: string; checked?: boolean | undefined; /** Optional code fence language. */ lang?: string | undefined; /** Optional callout tone (e.g. note, tip, warning). */ tone?: string | undefined; /** Agent id when an agent wrote the block (row gets data-agent). */ agent?: string | undefined; /** Payload for special blocks. */ data?: unknown | undefined }
+export interface Block { id: string; type: BlockType; /** Text content; '' for special blocks. */ text: string; checked?: boolean | undefined; /** List nesting depth (0..6) controlled by Tab / Shift+Tab. */ indent?: number | undefined; /** Optional code fence language. */ lang?: string | undefined; /** Optional callout tone (e.g. note, tip, warning). */ tone?: string | undefined; /** Agent id when an agent wrote the block (row gets data-agent). */ agent?: string | undefined; /** Payload for special blocks. */ data?: unknown | undefined }
+/** Display mode selected from the URL-paste floating popover in {@link BlockEditor}. */
+export type PasteUrlMode = 'url' | 'mention' | 'preview' | 'bookmark' | 'embed'
+/** Payload delivered to {@link BlockEditor} `onPasteUrl` when the user chooses a URL display mode. */
+export interface PasteUrlAction {
+  /** Pasted HTTP(S) URL. */
+  readonly url: string
+  /** Block id into which the URL was pasted. */
+  readonly blockId: string
+  /** Chosen display mode. */
+  readonly mode: PasteUrlMode
+}
 /** Candidate offered by `[[` wikilink autocomplete. */
 export interface WikilinkCandidate { readonly id: string; readonly title: string; readonly kind: string }
 /** Candidate offered by `@` mention autocomplete when no categorized `objects` list is provided. */
@@ -211,6 +408,8 @@ const CODE_FENCE_RE = /^```([a-zA-Z0-9_+-]*)$/
 const DEFAULT_TABLE_MD = '|  |  |\n| --- | --- |\n|  |  |'
 const SLASH_TRIGGER_RE = /(?:^|[\s\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF])\/([a-zA-Z0-9\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af _-]{0,32})$/
 const MENTION_TRIGGER_RE = /(?:^|[\s\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF])@([^\s@]{0,30})$/
+const EMOJI_TRIGGER_RE = /(?:^|[\s\u3000-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF]):([a-zA-Z0-9_+\-\u4e00-\u9fff]{1,24})$/
+const STANDALONE_HTTP_URL_RE = /^https?:\/\/[^\s<>"]+$/i
 const INLINE_REF_RE = /\[([^\]]*)\]\(([^)\s]+)\)|\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g
 const INLINE_FMT_RE = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|~~[^~\n]+~~|`[^`\n]+`)/g
 const BARE_ENTITY_URI_RE = /(?:orsus|cantilune|dsh):\/\/[^\s)\]}"'`,;]+/gu
@@ -765,7 +964,12 @@ function nodeMarkdownLength(node: Node): number {
 
 const rowOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('[data-be-row]') ?? null
 const textOf = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-be-text]')
-const inSpecial = (n: EventTarget | Node | null) => (n instanceof Element ? n : (n as Node | null)?.parentElement)?.closest('[data-be-special]') != null
+const inSpecial = (n: EventTarget | Node | null, editorRoot?: HTMLElement | null) => {
+  const el = n instanceof Element ? n : (n as Node | null)?.parentElement
+  const special = el?.closest('[data-be-special]')
+  if (special == null) return false
+  return editorRoot == null ? true : editorRoot.contains(special)
+}
 
 function pos(node: Node, off: number): { id: string; offset: number } | null {
   const row = rowOf(node); const te = row && textOf(row); if (!row || !te) return null
@@ -915,7 +1119,7 @@ function objectCategoryLabel(kind: EditorObjectKind, labels?: ObjectPickerLabels
  * Enter splits (lists continue; an empty list item becomes text), Backspace at the start turns a block into text or merges it into the previous one, markdown shortcuts convert at the start of a line (`#` `##` `###` `-` `*` `[]` `>` and a triple backtick), `/` opens the block menu, `@` opens the categorized object picker.
  * Hover reveals only a gutter (no row fill) outside the column: + inserts a block below, the grip drags to reorder and opens a menu (turn into, duplicate, delete). The placeholder shows only on the focused empty line. Place it inside a `PageFrame` so the gutter has room in the page padding.
  */
-export function BlockEditor({ value, onChange, readOnly, placeholder, special, extraItems, slashItems, slashSectionLabels, initialSlashOpen, marks, onMarkClick, onRange, renderInlineChip, onClickRef, objects, objectLabels, wikilinkItems, mentionItems, onCommentSelection, formatLabels }: { /** Inline comment marks drawn with the CSS Custom Highlight API `dx-comment` (no DOM changes); detached marks are skipped. */ marks?: EditorMark[] | undefined; onMarkClick?: ((id: string) => void) | undefined; /** Reports the current non-collapsed text selection inside one block (or null), so a comment can anchor to it. */ onRange?: ((r: { block: string; from: number; to: number; quote: string } | null) => void) | undefined; /** Opens the slash menu once on mount (deep link for screenshots and flows): appends an empty paragraph containing "/" and focuses it, exactly the state typing "/" produces. */ initialSlashOpen?: boolean | undefined; value: Block[]; onChange: (b: Block[]) => void; readOnly?: boolean | undefined; placeholder?: string | undefined; /** Renders non-text blocks (table, database view, intro). Output is non-editable. */ special?: ((b: Block) => ReactNode) | undefined; /** Extra slash-menu entries that create special blocks or open the object picker. */ extraItems?: SlashItem[] | undefined; /** Complete custom slash-menu item list with optional sections, descriptions, and multi-word aliases. */ slashItems?: SlashItem[] | undefined; /** Localized headings for the 4 Notion slash-menu sections. */ slashSectionLabels?: SlashSectionLabels | undefined; /** Optional customizer for atomic inline reference chips inside editable prose blocks. */ renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec) | undefined; /** Called when clicking an atomic inline reference chip inside a prose block. */ onClickRef?: ((token: InlineRefToken) => void) | undefined; /** Categorized workspace objects offered by `@` and object slash commands (`/mention`, `/page`, `/task`, `/file`, `/date`). */ objects?: readonly EditorObjectItem[] | undefined; /** Localized category headings for the categorized object picker. */ objectLabels?: ObjectPickerLabels | undefined; /** Docs/databases offered by `[[` wikilink autocomplete. */ wikilinkItems?: readonly WikilinkCandidate[] | undefined; /** People/agents offered by `@` mention autocomplete when `objects` is omitted. */ mentionItems?: readonly MentionCandidate[] | undefined; /** Triggered from the floating selection toolbar's Comment button. */ onCommentSelection?: ((r: { block: string; from: number; to: number; quote: string }) => void) | undefined; /** Localized aria labels for the floating selection formatting toolbar. */ formatLabels?: FormatToolbarLabels | undefined }) {
+export function BlockEditor({ value, onChange, readOnly, placeholder, special, extraItems, slashItems, slashSectionLabels, initialSlashOpen, marks, onMarkClick, onRange, renderInlineChip, onClickRef, objects, objectLabels, wikilinkItems, mentionItems, onCommentSelection, formatLabels, onPasteUrl }: { /** Inline comment marks drawn with the CSS Custom Highlight API `dx-comment` (no DOM changes); detached marks are skipped. */ marks?: EditorMark[] | undefined; onMarkClick?: ((id: string) => void) | undefined; /** Reports the current non-collapsed text selection inside one block (or null), so a comment can anchor to it. */ onRange?: ((r: { block: string; from: number; to: number; quote: string } | null) => void) | undefined; /** Opens the slash menu once on mount (deep link for screenshots and flows): appends an empty paragraph containing "/" and focuses it, exactly the state typing "/" produces. */ initialSlashOpen?: boolean | undefined; value: Block[]; onChange: (b: Block[]) => void; readOnly?: boolean | undefined; placeholder?: string | undefined; /** Renders non-text blocks (table, database view, intro). Output is non-editable. */ special?: ((b: Block) => ReactNode) | undefined; /** Extra slash-menu entries that create special blocks or open the object picker. */ extraItems?: SlashItem[] | undefined; /** Complete custom slash-menu item list with optional sections, descriptions, and multi-word aliases. */ slashItems?: SlashItem[] | undefined; /** Localized headings for the 4 Notion slash-menu sections. */ slashSectionLabels?: SlashSectionLabels | undefined; /** Optional customizer for atomic inline reference chips inside editable prose blocks. */ renderInlineChip?: ((token: InlineRefToken) => InlineChipSpec) | undefined; /** Called when clicking an atomic inline reference chip inside a prose block. */ onClickRef?: ((token: InlineRefToken) => void) | undefined; /** Categorized workspace objects offered by `@` and object slash commands (`/mention`, `/page`, `/task`, `/file`, `/date`). */ objects?: readonly EditorObjectItem[] | undefined; /** Localized category headings for the categorized object picker. */ objectLabels?: ObjectPickerLabels | undefined; /** Docs/databases offered by `[[` wikilink autocomplete. */ wikilinkItems?: readonly WikilinkCandidate[] | undefined; /** People/agents offered by `@` mention autocomplete when `objects` is omitted. */ mentionItems?: readonly MentionCandidate[] | undefined; /** Triggered from the floating selection toolbar's Comment button. */ onCommentSelection?: ((r: { block: string; from: number; to: number; quote: string }) => void) | undefined; /** Localized aria labels for the floating selection formatting toolbar. */ formatLabels?: FormatToolbarLabels | undefined; /** Called when the user selects a presentation mode from the URL-paste popover (`url`, `mention`, `preview`, `bookmark`, `embed`). */ onPasteUrl?: ((action: PasteUrlAction) => void) | undefined }) {
   const t = useLabT()
   const theme = useLabTheme()
   const entitySurface = useEntitySurface()
@@ -923,11 +1127,19 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   const slashListRef = useRef<HTMLDivElement>(null)
   const wikiListRef = useRef<HTMLDivElement>(null)
   const mentionListRef = useRef<HTMLDivElement>(null)
+  const emojiListRef = useRef<HTMLDivElement>(null)
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null)
-  const hoverLockRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 })
+  const hoverLockRef = useRef<{ active: boolean; x: number | null; y: number | null }>({ active: false, x: null, y: null })
+  useEffect(() => {
+    const trackPointer = (event: MouseEvent) => {
+      lastPointerRef.current = { x: event.clientX, y: event.clientY }
+    }
+    window.addEventListener('mousemove', trackPointer, { passive: true })
+    return () => { window.removeEventListener('mousemove', trackPointer) }
+  }, [])
   const lockHoverForKeyboard = useCallback(() => {
     const pt = lastPointerRef.current
-    hoverLockRef.current = { active: true, x: pt?.x ?? 0, y: pt?.y ?? 0 }
+    hoverLockRef.current = { active: true, x: pt?.x ?? null, y: pt?.y ?? null }
   }, [])
   const acceptPointerHover = useCallback((e: React.MouseEvent): boolean => {
     const x = e.clientX
@@ -935,7 +1147,12 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     lastPointerRef.current = { x, y }
     const lock = hoverLockRef.current
     if (!lock.active) return true
-    if (x === lock.x && y === lock.y) return false
+    if (e.nativeEvent.isTrusted && e.nativeEvent.movementX === 0 && e.nativeEvent.movementY === 0) return false
+    if (lock.x === null || lock.y === null) {
+      hoverLockRef.current = { active: true, x, y }
+      return false
+    }
+    if (Math.hypot(x - lock.x, y - lock.y) < 4) return false
     lock.active = false
     return true
   }, [])
@@ -945,11 +1162,13 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   const [slash, setSlash] = useState<{ id: string; start: number; end: number; x: number; y: number; q: string; i: number } | null>(null)
   const [wikiPop, setWikiPop] = useState<{ id: string; start: number; end: number; x: number; y: number; q: string; i: number } | null>(null)
   const [mentionPop, setMentionPop] = useState<{ id: string; start: number; end: number; x: number; y: number; q: string; i: number; filterKind?: EditorObjectKind | undefined; injectedAt?: boolean | undefined } | null>(null)
+  const [emojiPop, setEmojiPop] = useState<{ id: string; start: number; end: number; x: number; y: number; q: string; i: number } | null>(null)
+  const [pasteUrlPop, setPasteUrlPop] = useState<{ id: string; url: string; start: number; end: number; x: number; y: number } | null>(null)
   const [selBar, setSelBar] = useState<{ block: string; from: number; to: number; quote: string; x: number; y: number } | null>(null)
   const [drag, setDrag] = useState<string | null>(null); const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
   const v = useRef(value); v.current = value
   const markRef = useRef(marks); markRef.current = marks; const rangeCb = useRef(onRange); rangeCb.current = onRange
-  const popRef = useRef({ slash, wikiPop, mentionPop, selBar }); popRef.current = { slash, wikiPop, mentionPop, selBar }
+  const popRef = useRef({ slash, wikiPop, mentionPop, emojiPop, pasteUrlPop, selBar }); popRef.current = { slash, wikiPop, mentionPop, emojiPop, pasteUrlPop, selBar }
 
   useLayoutEffect(() => {
     const cssHl = typeof CSS === 'undefined' ? undefined : CSS as typeof CSS & { highlights?: Map<string, unknown> | undefined }
@@ -1012,14 +1231,56 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     }
   }, [commit])
 
-  const anyPopOpen = slash !== null || wikiPop !== null || mentionPop !== null || selBar !== null
+  const caretRect = useCallback((blockId: string) => {
+    const sel = getSelection()
+    const r = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect?.() ?? null : null
+    const rowR = root.current?.querySelector(`[data-be-row][data-id="${blockId}"]`)?.getBoundingClientRect?.()
+    return {
+      x: (r && (r.width || r.height) ? r.left : rowR?.left ?? 0),
+      y: (r && (r.width || r.height) ? r.bottom : rowR?.bottom ?? 0) + 4,
+    }
+  }, [])
+
+  const anyPopOpen = slash !== null || wikiPop !== null || mentionPop !== null || emojiPop !== null || pasteUrlPop !== null || selBar !== null
   useEffect(() => {
     if (!anyPopOpen) return
-    const closeAll = () => { setSlash(null); setWikiPop(null); dismissMentionPop(); setSelBar(null) }
-    const closeOnOutsideEvent = (e: Event) => {
+    const closeAll = () => { setSlash(null); setWikiPop(null); dismissMentionPop(); setEmojiPop(null); setPasteUrlPop(null); setSelBar(null) }
+    const closeOnOutsidePointer = (e: Event) => {
       const target = e.target as HTMLElement | null
       if (target?.closest?.('[data-popover-portal]')) return
       closeAll()
+    }
+    const updatePositionOnScroll = (e: Event) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.('[data-popover-portal]')) return
+      const cur = popRef.current
+      if (cur.slash !== null) {
+        const pt = caretRect(cur.slash.id)
+        setSlash(prev => (prev === null ? null : { ...prev, x: pt.x, y: pt.y }))
+      }
+      if (cur.wikiPop !== null) {
+        const pt = caretRect(cur.wikiPop.id)
+        setWikiPop(prev => (prev === null ? null : { ...prev, x: pt.x, y: pt.y }))
+      }
+      if (cur.mentionPop !== null) {
+        const pt = caretRect(cur.mentionPop.id)
+        setMentionPop(prev => (prev === null ? null : { ...prev, x: pt.x, y: pt.y }))
+      }
+      if (cur.emojiPop !== null) {
+        const pt = caretRect(cur.emojiPop.id)
+        setEmojiPop(prev => (prev === null ? null : { ...prev, x: pt.x, y: pt.y }))
+      }
+      if (cur.pasteUrlPop !== null) {
+        const pt = caretRect(cur.pasteUrlPop.id)
+        setPasteUrlPop(prev => (prev === null ? null : { ...prev, x: pt.x, y: pt.y }))
+      }
+      if (cur.selBar !== null) {
+        const sel = getSelection()
+        const rect = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).getBoundingClientRect?.() : null
+        if (rect && (rect.width > 0 || rect.height > 0)) {
+          setSelBar(prev => (prev === null ? null : { ...prev, x: rect.left + rect.width / 2, y: Math.max(8, rect.top - 40) }))
+        }
+      }
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -1028,15 +1289,15 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         closeAll()
       }
     }
-    document.addEventListener('pointerdown', closeOnOutsideEvent, true)
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true)
     document.addEventListener('keydown', onKey, true)
-    window.addEventListener('scroll', closeOnOutsideEvent, true)
+    window.addEventListener('scroll', updatePositionOnScroll, true)
     return () => {
-      document.removeEventListener('pointerdown', closeOnOutsideEvent, true)
+      document.removeEventListener('pointerdown', closeOnOutsidePointer, true)
       document.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('scroll', closeOnOutsideEvent, true)
+      window.removeEventListener('scroll', updatePositionOnScroll, true)
     }
-  }, [anyPopOpen, dismissMentionPop])
+  }, [anyPopOpen, dismissMentionPop, caretRect])
 
   const ALL: SlashItem[] = slashItems
     ? slashItems
@@ -1050,22 +1311,12 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   const updateText = (id: string, text: string) => v.current.map(b => (b.id === id ? { ...b, text } : b))
   const phOf = (b: Block) => (b.type === 'callout' ? t('writeANote') : b.type === 'toggle' ? t('toggleTitle') : b.type === 'bullet' || b.type === 'num' ? t('listItem') : b.type === 'todo' ? t('toDo') : b.type === 'h1' ? t('heading') : b.type === 'h2' ? t('heading2') : b.type === 'h3' ? t('heading3') : b.type === 'h4' ? t('heading3').replace('3', '4') : b.type === 'code' ? t('code') : b.type === 'quote' ? t('quote') : (placeholder ?? t('typeForBlocks')))
 
-  const caretRect = (blockId: string) => {
-    const sel = getSelection()
-    const r = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect?.() ?? null : null
-    const rowR = root.current?.querySelector(`[data-be-row][data-id="${blockId}"]`)?.getBoundingClientRect?.()
-    return {
-      x: (r && (r.width || r.height) ? r.left : rowR?.left ?? 0),
-      y: (r && (r.width || r.height) ? r.bottom : rowR?.bottom ?? 0) + 4,
-    }
-  }
-
   const hasObjects = objects !== undefined && objects.length > 0
   const syncSlash = useCallback(() => {
     if (composingRef.current) return
-    const s = selection(); if (!s || !s.collapsed) { setSlash(null); setWikiPop(null); setMentionPop(null); return }
+    const s = selection(); if (!s || !s.collapsed) { setSlash(null); setWikiPop(null); setMentionPop(null); setEmojiPop(null); return }
     const b = v.current.find(x => x.id === s.a.id)
-    if (!b || b.type === 'code') { setSlash(null); setWikiPop(null); setMentionPop(null); return }
+    if (!b || b.type === 'code') { setSlash(null); setWikiPop(null); setMentionPop(null); setEmojiPop(null); return }
     const te = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${b.id}"] [data-be-text]`)
     const liveText = te ? readBlockMarkdown(te) : b.text
     const before = liveText.slice(0, s.a.offset)
@@ -1074,7 +1325,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       const slashOffset = before.lastIndexOf('/')
       const pt = caretRect(b.id)
       setSlash(cur => ({ id: b.id, start: slashOffset, end: s.a.offset, x: pt.x, y: pt.y, q: m[1]!, i: cur?.id === b.id ? cur.i : 0 }))
-      setWikiPop(null); setMentionPop(null)
+      setWikiPop(null); setMentionPop(null); setEmojiPop(null)
       return
     }
     setSlash(null)
@@ -1082,7 +1333,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     if (wm) {
       const pt = caretRect(b.id)
       setWikiPop(cur => ({ id: b.id, start: wm.index, end: s.a.offset, x: pt.x, y: pt.y, q: wm[1]!, i: cur?.id === b.id ? cur.i : 0 }))
-      setMentionPop(null)
+      setMentionPop(null); setEmojiPop(null)
       return
     }
     setWikiPop(null)
@@ -1102,10 +1353,19 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         filterKind: cur?.id === b.id && cur.start === atOffset ? cur.filterKind : undefined,
         injectedAt: cur?.id === b.id && cur.start === atOffset ? cur.injectedAt : undefined,
       }))
+      setEmojiPop(null)
       return
     }
     setMentionPop(null)
-  }, [wikilinkItems, mentionItems, hasObjects])
+    const em = EMOJI_TRIGGER_RE.exec(before)
+    if (em) {
+      const colonOffset = before.lastIndexOf(':')
+      const pt = caretRect(b.id)
+      setEmojiPop(cur => ({ id: b.id, start: colonOffset, end: s.a.offset, x: pt.x, y: pt.y, q: em[1]!, i: cur?.id === b.id ? cur.i : 0 }))
+      return
+    }
+    setEmojiPop(null)
+  }, [wikilinkItems, mentionItems, hasObjects, caretRect])
 
   const matchedSlash = slash ? ALL.filter(s => matchesSlashQuery(s, slashLabel(s), slash.q)) : []
   const hasSlashSections = matchedSlash.some(s => s.section !== undefined)
@@ -1146,10 +1406,13 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     ? mentionItems.filter(m => m.name.toLowerCase().includes(mentionPop.q.toLowerCase())).slice(0, 8)
     : []
 
+  const emojiMatches: readonly EmojiCatalogItem[] = emojiPop ? searchEmojiCatalog(emojiPop.q, 24) : []
+
   const slashIdx = items.length > 0 ? Math.min(slash?.i ?? 0, items.length - 1) : 0
   const wikiIdx = wikiMatches.length > 0 ? Math.min(wikiPop?.i ?? 0, wikiMatches.length - 1) : 0
   const mentionCount = hasObjects ? flatObjectMatches.length : mentionMatches.length
   const mentionIdx = mentionCount > 0 ? Math.min(mentionPop?.i ?? 0, mentionCount - 1) : 0
+  const emojiIdx = emojiMatches.length > 0 ? Math.min(emojiPop?.i ?? 0, emojiMatches.length - 1) : 0
 
   useLayoutEffect(() => {
     if (slash !== null) scrollActiveOptionIntoView(slashListRef.current)
@@ -1162,6 +1425,10 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   useLayoutEffect(() => {
     if (mentionPop !== null) scrollActiveOptionIntoView(mentionListRef.current)
   }, [mentionPop?.id, mentionIdx, mentionPop?.q])
+
+  useLayoutEffect(() => {
+    if (emojiPop !== null) scrollActiveOptionIntoView(emojiListRef.current)
+  }, [emojiPop?.id, emojiIdx, emojiPop?.q])
 
   const choose = (item: SlashItem) => {
     if (!slash) return
@@ -1230,6 +1497,32 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     const inserted = `${item.markdown} `
     const nextText = `${b.text.slice(0, start)}${inserted}${b.text.slice(end)}`
     commit(updateText(id, nextText), { id, offset: start + inserted.length })
+  }
+  const chooseEmoji = (item: EmojiCatalogItem) => {
+    if (!emojiPop) return
+    const { id, start, end } = emojiPop
+    setEmojiPop(null)
+    const b = v.current.find(x => x.id === id); if (!b) return
+    const inserted = `${item.emoji} `
+    const nextText = `${b.text.slice(0, start)}${inserted}${b.text.slice(end)}`
+    commit(updateText(id, nextText), { id, offset: start + inserted.length })
+  }
+  const choosePasteUrlMode = (mode: PasteUrlMode) => {
+    if (!pasteUrlPop) return
+    const { id, url, start, end } = pasteUrlPop
+    setPasteUrlPop(null)
+    if (onPasteUrl !== undefined) {
+      onPasteUrl({ url, blockId: id, mode })
+      return
+    }
+    if (mode === 'url') return
+    const b = v.current.find(x => x.id === id)
+    if (!b) return
+    let label = url
+    try { label = new URL(url).hostname.replace(/^www\./, '') } catch (err) { void err }
+    const replacement = mode === 'mention' ? `[${label}](${url})` : url
+    const nextText = `${b.text.slice(0, start)}${replacement}${b.text.slice(end)}`
+    commit(updateText(id, nextText), { id, offset: start + replacement.length })
   }
   const applyFormat = (cmd: 'bold' | 'italic' | 'strike' | 'code' | 'link', target?: { block: string; from: number; to: number; quote: string }) => {
     const active = target ?? selBar
@@ -1328,26 +1621,29 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       commit([...list.slice(0, i), { ...b, text: before }, nb, ...list.slice(i + 1)], { id: nb.id, offset: 0 })
     }
     const onCompStart = (e: Event) => {
-      if (inSpecial(e.target)) return
+      if (inSpecial(e.target, root.current)) return
       composingRef.current = true
     }
-    const syncActiveBlockText = () => {
-      const s = selection(); if (!s) return
-      const row = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${s.a.id}"]`)
+    const syncActiveBlockText = (target?: EventTarget | null) => {
+      const s = selection()
+      const targetRow = target instanceof Node ? rowOf(target) : null
+      const activeId = s?.a.id ?? (targetRow && root.current?.contains(targetRow) ? targetRow.dataset.id : undefined)
+      if (!activeId) return
+      const row = root.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${activeId}"]`)
       const te = row && textOf(row)
       if (!te) return
       const text = readBlockMarkdown(te)
-      const cur = v.current.find(b => b.id === s.a.id)
+      const cur = v.current.find(b => b.id === activeId)
       if (cur && cur.text !== text) { v.current = updateText(cur.id, text); onChange(v.current) }
       syncSlash()
     }
     const onCompEnd = (e: Event) => {
-      if (inSpecial(e.target)) return
+      if (inSpecial(e.target, root.current)) return
       composingRef.current = false
-      syncActiveBlockText()
+      syncActiveBlockText(e.target)
     }
     const onBefore = (e: InputEvent) => {
-      if (inSpecial(e.target) || composingRef.current || e.isComposing) return
+      if (inSpecial(e.target, root.current) || composingRef.current || e.isComposing) return
       const s = selection()
       if (!s) return
       const list = v.current
@@ -1374,9 +1670,18 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
           }
           split()
           return
-        case 'insertFromPaste': case 'insertFromDrop': case 'insertReplacementText': e.preventDefault()
-          replace(e.dataTransfer?.getData('text/plain') ?? e.data ?? '')
+        case 'insertFromPaste': case 'insertFromDrop': case 'insertReplacementText': {
+          e.preventDefault()
+          const pasted = e.dataTransfer?.getData('text/plain') ?? e.data ?? ''
+          const trimmedPaste = pasted.trim()
+          const startOffset = s.a.offset
+          replace(pasted)
+          if (e.inputType === 'insertFromPaste' && b.type !== 'code' && STANDALONE_HTTP_URL_RE.test(trimmedPaste)) {
+            const pt = caretRect(b.id)
+            setPasteUrlPop({ id: b.id, url: trimmedPaste, start: startOffset, end: startOffset + pasted.length, x: pt.x, y: pt.y })
+          }
           return
+        }
         case 'deleteByCut': e.preventDefault(); replace(''); return
         case 'insertText':
           if (!s.collapsed) { e.preventDefault(); replace(e.data ?? ''); return }
@@ -1434,8 +1739,8 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       }
     }
     const onInput = (e: Event) => {
-      if (inSpecial(e.target) || composingRef.current || (e as InputEvent).isComposing) return
-      syncActiveBlockText()
+      if (inSpecial(e.target, root.current) || composingRef.current || (e as InputEvent).isComposing) return
+      syncActiveBlockText(e.target)
     }
     const onSel = () => {
       const s = selection()
@@ -1445,6 +1750,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       if (pops.slash && (!inEditor || !s.collapsed || s.a.id !== pops.slash.id || s.a.offset <= pops.slash.start)) setSlash(null)
       if (pops.wikiPop && (!inEditor || !s.collapsed || s.a.id !== pops.wikiPop.id || s.a.offset < pops.wikiPop.start + 2)) setWikiPop(null)
       if (pops.mentionPop && (!inEditor || !s.collapsed || s.a.id !== pops.mentionPop.id || s.a.offset <= pops.mentionPop.start)) setMentionPop(null)
+      if (pops.emojiPop && (!inEditor || !s.collapsed || s.a.id !== pops.emojiPop.id || s.a.offset <= pops.emojiPop.start)) setEmojiPop(null)
     }
     el.addEventListener('compositionstart', onCompStart)
     el.addEventListener('compositionend', onCompEnd)
@@ -1461,7 +1767,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   }, [readOnly, commit, onChange, syncSlash, deleteAdjacentChip])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (inSpecial(e.target) || composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (inSpecial(e.target, root.current) || composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return
     if (slash) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlash(null); return }
       if (items.length) {
@@ -1491,6 +1797,36 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
           else chooseMention(mentionMatches[mentionIdx]!)
         }
         return
+      }
+    }
+    if (emojiPop) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEmojiPop(null); return }
+      if (emojiMatches.length > 0) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); lockHoverForKeyboard(); setEmojiPop({ ...emojiPop, i: (emojiIdx + 1) % emojiMatches.length }) }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); lockHoverForKeyboard(); setEmojiPop({ ...emojiPop, i: (emojiIdx - 1 + emojiMatches.length) % emojiMatches.length }) }
+        else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); chooseEmoji(emojiMatches[emojiIdx]!) }
+        return
+      }
+    }
+    if (pasteUrlPop && e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation(); setPasteUrlPop(null); return
+    }
+    if (e.key === 'Tab' && !readOnly && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const s = selection()
+      if (s && s.collapsed) {
+        const cur = v.current.find(x => x.id === s.a.id)
+        if (cur && (cur.type === 'bullet' || cur.type === 'num' || cur.type === 'todo')) {
+          e.preventDefault()
+          const curIndent = cur.indent ?? 0
+          const nextIndent = e.shiftKey ? Math.max(0, curIndent - 1) : Math.min(6, curIndent + 1)
+          if (nextIndent !== curIndent) {
+            commit(
+              v.current.map(x => (x.id === cur.id ? { ...x, indent: nextIndent === 0 ? undefined : nextIndent } : x)),
+              { id: cur.id, offset: s.a.offset },
+            )
+          }
+          return
+        }
       }
     }
     if ((e.key === 'Backspace' || e.key === 'Delete') && !readOnly) {
@@ -1633,7 +1969,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       onDragOver={(e) => { if (!drag) return; e.preventDefault(); const row = rowOf(e.target as Node); if (row) { const r = row.getBoundingClientRect(); setDrop({ id: row.dataset.id!, after: e.clientY > r.top + r.height / 2 }) } }}
       onDrop={(e) => { e.preventDefault(); if (drag && drop) move(drag, drop.id, drop.after); setDrag(null); setDrop(null) }}>
       {value.map((b, i) => (
-        <div key={b.id} data-be-row="" className={css.beRow} data-agent={!!b.agent || undefined} data-id={b.id} data-type={b.type} data-tone={b.type === 'callout' ? (b.tone ?? 'note') : undefined} data-focus={focusId === b.id || undefined} data-empty={b.text === '' || undefined} data-drop={drop?.id === b.id && drag ? (drop.after ? 'after' : 'before') : undefined}>
+        <div key={b.id} data-be-row="" className={css.beRow} data-agent={!!b.agent || undefined} data-id={b.id} data-type={b.type} data-indent={b.indent || undefined} data-tone={b.type === 'callout' ? (b.tone ?? 'note') : undefined} data-focus={focusId === b.id || undefined} data-empty={b.text === '' || undefined} data-drop={drop?.id === b.id && drag ? (drop.after ? 'after' : 'before') : undefined} style={b.indent ? { paddingLeft: b.indent * 24 } : undefined}>
           {!readOnly && <div className={css.beGutter} contentEditable={false} style={{ paddingRight: 10, minHeight: '100%', alignItems: 'flex-start', paddingTop: 2 }}>
             <button type="button" className={css.beG} tabIndex={-1} aria-label={t('insertBelow')} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { const nb: Block = { id: newBlockId(), type: 'p', text: '/' }; commit([...v.current.slice(0, i + 1), nb, ...v.current.slice(i + 1)], { id: nb.id, offset: 1, slash: true }) }}><Plus size={14} /></button>
             <Menu label={t('blockMenu')} trigger={p => <button type="button" {...p} className={cx(css.beG, css.beGrip)} tabIndex={-1} draggable aria-label={t('dragOrOpenBlockMenu')} onDragStart={(e) => { setDrag(b.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id) }} onDragEnd={() => { setDrag(null); setDrop(null) }}><GripVertical size={14} /></button>} items={menuFor(b, i)} />
@@ -1736,36 +2072,35 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         portalRoot,
       )}
       {portalRoot && mentionPop && hasObjects && createPortal(
-        <div
-          ref={mentionListRef}
-          className={cx(css.pop, css.beSlash)}
+        <MenuSurface
           data-popover-portal=""
-          role="listbox"
           contentEditable={false}
           onMouseDown={(e) => { e.preventDefault() }}
           style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 328)), top: mentionPop.y + 300 > innerHeight ? Math.max(8, mentionPop.y - 310) : mentionPop.y, maxHeight: 300, overflowY: 'auto', zIndex: 1100, width: 312 }}
         >
-          {objectGroups.length === 0 ? (
-            <div className={css.menuLabel}>{objectLabels?.empty ?? t('noMatches')}</div>
-          ) : objectGroups.map((group) => {
-            const heading = objectCategoryLabel(group.kind, objectLabels)
-            return (
-              <div key={group.kind}>
-                {heading && <div className={css.menuLabel}>{heading}</div>}
-                {group.items.map((item) => {
-                  const k = flatIdx++
-                  return (
-                    <button key={`${item.kind}:${item.id}`} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseObject(item) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}>
-                      {item.icon ?? <I icon={defaultObjectIcon(item.kind)} size={14} />}
-                      <span className={css.grow}>{item.label}</span>
-                      {item.subtitle && <span className={cx(css.sc, css.c3)}>{item.subtitle}</span>}
-                    </button>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </div>,
+          <div ref={mentionListRef} className={css.beSlash} role="listbox">
+            {objectGroups.length === 0 ? (
+              <div className={css.menuLabel}>{objectLabels?.empty ?? t('noMatches')}</div>
+            ) : objectGroups.map((group) => {
+              const heading = objectCategoryLabel(group.kind, objectLabels)
+              return (
+                <div key={group.kind}>
+                  {heading && <div className={css.menuLabel}>{heading}</div>}
+                  {group.items.map((item) => {
+                    const k = flatIdx++
+                    return (
+                      <button key={`${item.kind}:${item.id}`} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseObject(item) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}>
+                        {item.icon ?? <I icon={defaultObjectIcon(item.kind)} size={14} />}
+                        <span className={css.grow}>{item.label}</span>
+                        {item.subtitle && <span className={cx(css.sc, css.c3)}>{item.subtitle}</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
+        </MenuSurface>,
         portalRoot,
       )}
       {portalRoot && mentionPop && !hasObjects && mentionMatches.length > 0 && createPortal(
@@ -1780,6 +2115,66 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         >
           {mentionMatches.map((m, k) => <button key={m.id} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseMention(m) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}><I icon={User} size={14} /><span className={css.grow}>{m.name}</span></button>)}
         </div>,
+        portalRoot,
+      )}
+      {portalRoot && emojiPop && emojiMatches.length > 0 && createPortal(
+        <MenuSurface
+          data-popover-portal=""
+          data-emoji-picker=""
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(emojiPop.x, innerWidth - 280)), top: emojiPop.y + 260 > innerHeight ? Math.max(8, emojiPop.y - 270) : emojiPop.y, maxHeight: 260, overflowY: 'auto', zIndex: 1100, width: 268 }}
+        >
+          <div ref={emojiListRef} className={css.beSlash} role="listbox" aria-label={t('emojiPickerTitle')}>
+            <div className={css.menuLabel}>{t('emojiPickerTitle')}</div>
+            {emojiMatches.map((em, k) => (
+              <button
+                key={em.name}
+                type="button"
+                role="option"
+                aria-selected={k === emojiIdx}
+                className={css.menuItem}
+                data-active={k === emojiIdx}
+                onMouseDown={(e) => { e.preventDefault(); chooseEmoji(em) }}
+                onMouseMove={(e) => { if (acceptPointerHover(e) && emojiIdx !== k) setEmojiPop({ ...emojiPop, i: k }) }}
+              >
+                <span style={{ fontSize: 16, lineHeight: 1, flex: 'none' }}>{em.emoji}</span>
+                <span className={css.grow}>:{em.name}:</span>
+              </button>
+            ))}
+          </div>
+        </MenuSurface>,
+        portalRoot,
+      )}
+      {portalRoot && pasteUrlPop && !readOnly && createPortal(
+        <MenuSurface
+          data-popover-portal=""
+          data-paste-url-menu=""
+          contentEditable={false}
+          onMouseDown={(e) => { e.preventDefault() }}
+          style={{ position: 'fixed', left: Math.max(8, Math.min(pasteUrlPop.x, innerWidth - 240)), top: pasteUrlPop.y + 200 > innerHeight ? Math.max(8, pasteUrlPop.y - 210) : pasteUrlPop.y, zIndex: 1110, width: 220 }}
+        >
+          <div className={css.beSlash} role="menu" aria-label={t('pasteUrlAs')}>
+            <div className={css.menuLabel}>{t('pasteUrlAs')}</div>
+            {([
+              { mode: 'url', label: t('pasteAsUrl') },
+              { mode: 'mention', label: t('pasteAsMention') },
+              { mode: 'preview', label: t('pasteAsPreview') },
+              { mode: 'bookmark', label: t('pasteAsBookmark') },
+              { mode: 'embed', label: t('pasteAsEmbed') },
+            ] as const).map(opt => (
+              <button
+                key={opt.mode}
+                type="button"
+                role="menuitem"
+                className={css.menuItem}
+                onMouseDown={(e) => { e.preventDefault(); choosePasteUrlMode(opt.mode) }}
+              >
+                <span className={css.grow}>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+        </MenuSurface>,
         portalRoot,
       )}
       {portalRoot && selBar && formatLabels && !readOnly && createPortal(

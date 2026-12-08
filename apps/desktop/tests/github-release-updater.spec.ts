@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppUpdater } from 'electron-updater'
@@ -9,11 +9,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   GitHubReleaseUpdateError,
   GitHubReleaseUpdater,
+  applyDownloadedArtifact,
   normalizeSemver,
   parseSha256Sums,
   resolveGitHubPlatformTarget,
   resolveGitHubReleaseRepo,
   resolveGitHubReleaseUpdaterConfig,
+  resolveMacOsAppBundlePath,
   selectPlatformReleaseAsset,
   verifySha256Digest,
   type DownloadedGitHubRelease,
@@ -392,5 +394,149 @@ describe('GitHubReleaseUpdater check, streaming download, and SHA-256 verificati
       url: 'https://updates.example.com/orsus-desk/0123456789abcdef0123456789abcdef/feeds/linux-arm64/',
       channel: 'nightly',
     }])
+  })
+
+  it('applies macOS .dmg and .zip updates with detached atomic swap and falls back cleanly when unwritable', async () => {
+    const dir = await makeTempDir()
+    expect(resolveMacOsAppBundlePath('/Applications/Orsus.app/Contents/MacOS/Orsus')).toBe('/Applications/Orsus.app')
+    expect(resolveMacOsAppBundlePath('/Volumes/Orsus/Orsus.app/Contents/MacOS/Orsus')).toBeUndefined()
+    expect(resolveMacOsAppBundlePath('/private/var/folders/AppTranslocation/abc/Orsus.app/Contents/MacOS/Orsus')).toBeUndefined()
+
+    const unref = vi.fn()
+    const spawnImpl = vi.fn(() => ({ unref })) as never
+    const dmgArtifact: DownloadedGitHubRelease = {
+      version: '0.2.0',
+      filePath: join(dir, 'orsus-0.2.0-macos-arm64.dmg'),
+      sha256: 'a'.repeat(64),
+      bytes: 1024,
+      assetName: 'orsus-0.2.0-macos-arm64.dmg',
+      platformTarget: 'macos-arm64',
+    }
+
+    const dmgResult = await applyDownloadedArtifact(dmgArtifact, {
+      platform: 'darwin',
+      execPath: '/Applications/Orsus.app/Contents/MacOS/Orsus',
+      pid: 4242,
+      tempDir: dir,
+      checkWritable: async () => true,
+      spawnImpl,
+    })
+    expect(dmgResult.mode).toBe('macos-app-replace')
+    expect(dmgResult.targetPath).toBe('/Applications/Orsus.app')
+    expect(dmgResult.scriptPath).toBeDefined()
+    const dmgScript = await readFile(dmgResult.scriptPath!, 'utf8')
+    expect(dmgScript).toContain('OLD_PID=4242')
+    expect(dmgScript).toContain('hdiutil attach "$ARTIFACT" -nobrowse -quiet -mountpoint "$MOUNT_DIR"')
+    expect(dmgScript).toContain('open -a "$TARGET_APP"')
+    expect(spawnImpl).toHaveBeenCalledWith('/bin/sh', [dmgResult.scriptPath], { detached: true, stdio: 'ignore' })
+    expect(unref).toHaveBeenCalledOnce()
+
+    const zipArtifact: DownloadedGitHubRelease = {
+      ...dmgArtifact,
+      filePath: join(dir, 'orsus-0.2.0-macos-arm64.zip'),
+      assetName: 'orsus-0.2.0-macos-arm64.zip',
+    }
+    const zipResult = await applyDownloadedArtifact(zipArtifact, {
+      platform: 'darwin',
+      execPath: '/Applications/Orsus.app/Contents/MacOS/Orsus',
+      pid: 4243,
+      tempDir: dir,
+      checkWritable: async () => true,
+      spawnImpl,
+    })
+    expect(zipResult.mode).toBe('macos-app-replace')
+    const zipScript = await readFile(zipResult.scriptPath!, 'utf8')
+    expect(zipScript).toContain('ditto -xk "$ARTIFACT" "$STAGE_DIR"')
+    expect(zipScript).toContain('open -a "$TARGET_APP"')
+
+    const openFallback = vi.fn(async () => undefined)
+    const fallbackResult = await applyDownloadedArtifact(dmgArtifact, {
+      platform: 'darwin',
+      execPath: '/Applications/Orsus.app/Contents/MacOS/Orsus',
+      pid: 4244,
+      tempDir: dir,
+      checkWritable: async () => false,
+      openFallback,
+      spawnImpl,
+    })
+    expect(fallbackResult.mode).toBe('fallback-open')
+    expect(openFallback).toHaveBeenCalledExactlyOnceWith(dmgArtifact.filePath)
+  })
+
+  it('applies Windows NSIS .exe silently when writable and falls back when elevation is required', async () => {
+    const dir = await makeTempDir()
+    const unref = vi.fn()
+    const spawnImpl = vi.fn(() => ({ unref })) as never
+    const exeArtifact: DownloadedGitHubRelease = {
+      version: '0.2.0',
+      filePath: 'C:\\Users\\Alice\\AppData\\Local\\Temp\\orsus-0.2.0-windows-x64.exe',
+      sha256: 'b'.repeat(64),
+      bytes: 2048,
+      assetName: 'orsus-0.2.0-windows-x64.exe',
+      platformTarget: 'windows-x64',
+    }
+
+    const silentResult = await applyDownloadedArtifact(exeArtifact, {
+      platform: 'win32',
+      execPath: 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Orsus\\Orsus.exe',
+      pid: 5150,
+      env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+      tempDir: dir,
+      checkWritable: async () => true,
+      spawnImpl,
+    })
+    expect(silentResult.mode).toBe('windows-silent-nsis')
+    expect(silentResult.scriptPath).toBeDefined()
+    const winScript = await readFile(silentResult.scriptPath!, 'utf8')
+    expect(winScript).toContain('set "OLD_PID=5150"')
+    expect(winScript).toContain('/S')
+    expect(winScript).toContain('--updated')
+    expect(spawnImpl).toHaveBeenCalledWith(
+      'C:\\Windows\\System32\\cmd.exe',
+      ['/d', '/c', silentResult.scriptPath],
+      { detached: true, stdio: 'ignore', windowsHide: true },
+    )
+    expect(unref).toHaveBeenCalledOnce()
+
+    const openFallback = vi.fn(async () => undefined)
+    const elevatedResult = await applyDownloadedArtifact(exeArtifact, {
+      platform: 'win32',
+      execPath: 'C:\\Program Files\\Orsus\\Orsus.exe',
+      pid: 5151,
+      tempDir: dir,
+      checkWritable: async () => false,
+      openFallback,
+      spawnImpl,
+    })
+    expect(elevatedResult.mode).toBe('fallback-open')
+    expect(openFallback).toHaveBeenCalledExactlyOnceWith(exeArtifact.filePath)
+  })
+
+  it('keeps Linux AppImage atomic swap and detached relaunch', async () => {
+    const dir = await makeTempDir()
+    const currentAppImage = join(dir, 'Orsus.AppImage')
+    const downloadedAppImage = join(dir, 'orsus-0.2.0-linux-x64.AppImage')
+    await writeFile(currentAppImage, 'old-appimage')
+    await writeFile(downloadedAppImage, 'new-appimage')
+
+    const unref = vi.fn()
+    const spawnImpl = vi.fn(() => ({ unref })) as never
+    const result = await applyDownloadedArtifact({
+      version: '0.2.0',
+      filePath: downloadedAppImage,
+      sha256: 'c'.repeat(64),
+      bytes: 12,
+      assetName: 'orsus-0.2.0-linux-x64.AppImage',
+      platformTarget: 'linux-x64',
+    }, {
+      platform: 'linux',
+      env: { APPIMAGE: currentAppImage },
+      pid: 6161,
+      spawnImpl,
+    })
+    expect(result).toEqual({ mode: 'linux-appimage-swap', targetPath: currentAppImage })
+    expect(await readFile(currentAppImage, 'utf8')).toBe('new-appimage')
+    expect(spawnImpl).toHaveBeenCalledWith(currentAppImage, [], { detached: true, stdio: 'ignore' })
+    expect(unref).toHaveBeenCalledOnce()
   })
 })

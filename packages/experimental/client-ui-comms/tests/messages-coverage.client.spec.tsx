@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Comprehensive branch and interaction tests for the Messages page components and helpers. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -222,10 +222,8 @@ describe('Flows and NewSheet', () => {
       <AddMember t={t} dir={dir} group={group('g1', { members: ['me', 'h2', 'a1', 'a2', 'a3', 'a4'] })}
         note="Invite failed" onInvite={vi.fn()} onClose={onClose} />,
     )
-    const addSearch = screen.getByRole('textbox', { name: 'Search' })
-    fireEvent.change(addSearch, { target: { value: 'zzzz' } })
-    fireEvent.keyDown(addSearch, { key: 'a' })
-    fireEvent.keyDown(addSearch, { key: 'Escape' })
+    expect(screen.getByText('Invite failed')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
 
     rerender(<RemoveDialog t={t} dir={dir} group={group('g1', { members: ['me', 'a1'] })} who="a1" onConfirm={onConfirm} onClose={vi.fn()} />)
@@ -250,7 +248,7 @@ describe('Flows and NewSheet', () => {
     fireEvent.change(nameInput, { target: { value: 'Group g1' } })
     // Change lead only and save
     fireEvent.click(screen.getByRole('button', { name: /Lead agent/i }))
-    fireEvent.click(screen.getByRole('option', { name: 'Nova' }))
+    fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(onSave).toHaveBeenCalledWith({ lead: 'a2' })
 
@@ -275,38 +273,30 @@ describe('Flows and NewSheet', () => {
     expect(onSearchClose).toHaveBeenCalledTimes(2)
   })
 
-  it('covers NewSheet keyboard navigation, max members, validation, token removal, and empty directory', () => {
+  it('covers NewSheet PersonPicker selection, max members, validation, token removal, and empty directory', () => {
     const onCreate = vi.fn()
     const { rerender } = render(
       <NewSheet t={t} dir={dir} self="me" groups={[group('ex', { name: 'Taken' })]} onCreate={onCreate} onClose={vi.fn()} />,
     )
-    // Click toField wrapper and submit while not ready
-    fireEvent.click(screen.getByText('To:'))
+    // Submit while no recipients are picked does not fire onCreate
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', metaKey: true })
     expect(onCreate).not.toHaveBeenCalled()
 
-    const toInput = screen.getByRole('textbox', { name: 'To' })
-    // Keyboard navigation and hover
-    const options = screen.getAllByRole('option')
-    fireEvent.mouseEnter(options[1] as HTMLElement)
-    fireEvent.keyDown(toInput, { key: 'ArrowDown' })
-    fireEvent.keyDown(toInput, { key: 'ArrowUp' })
-    fireEvent.keyDown(toInput, { key: 'Enter' }) // adds active suggestion
-    fireEvent.keyDown(toInput, { key: 'Backspace' }) // removes it
-    fireEvent.keyDown(toInput, { key: 'Backspace' }) // empty to, no-op
-    fireEvent.keyDown(toInput, { key: 'a' })
-
-    // Query filtering + non-matching query
-    fireEvent.change(toInput, { target: { value: 'zzzz' } })
-    expect(screen.getByText(/No agent named/)).toBeTruthy()
-    fireEvent.keyDown(toInput, { key: 'Backspace' }) // query not empty
-    fireEvent.change(toInput, { target: { value: '' } })
+    // Open PersonPicker listbox and filter query
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
+    const searchInput = screen.getByRole('textbox')
+    fireEvent.change(searchInput, { target: { value: 'zzzz' } })
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.change(searchInput, { target: { value: '' } })
 
     // Add 6 members (MAX_MEMBERS) then attempt 7th
-    for (let i = 0; i < 6; i++) {
-      fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement)
+    const allOptions = screen.getAllByRole('option')
+    for (let i = 0; i < Math.min(6, allOptions.length); i++) {
+      fireEvent.click(allOptions[i] as HTMLElement)
     }
-    fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement) // hits to.length < MAX_MEMBERS false
+    if (allOptions[6] !== undefined) fireEvent.click(allOptions[6]) // clamped to MAX_MEMBERS
+    // Close picker popover
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
 
     // Group name validation: empty and taken
     const gName = screen.getByRole('textbox', { name: 'Group name' })
@@ -320,13 +310,17 @@ describe('Flows and NewSheet', () => {
 
     // Empty directory -> noMatchingAgents
     rerender(<NewSheet t={t} dir={createDirectory([])} self="me" groups={[]} onCreate={onCreate} onClose={vi.fn()} />)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
     expect(screen.getByText('No matching agents')).toBeTruthy()
   })
 
   it('keeps recipients and focus intact when pressing Backspace or Enter inside Group name or Shared goal', () => {
     render(<NewSheet t={t} dir={dir} self="me" groups={[]} onCreate={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement)
-    fireEvent.click(screen.getAllByRole('option')[0] as HTMLElement)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
+    const opts = screen.getAllByRole('option')
+    fireEvent.click(opts[0] as HTMLElement)
+    fireEvent.click(opts[1] as HTMLElement)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
 
     const groupName = screen.getByRole('textbox', { name: 'Group name' })
     const sharedGoal = screen.getByRole('textbox', { name: 'Shared goal' })
@@ -387,7 +381,8 @@ describe('Thread components and MessagesPage interactions', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
     expect(onOpenConv).toHaveBeenCalledWith('dm1')
-    expect(screen.getByText('Steps (1)')).toBeTruthy()
+    // Human messages never render ExecutionTraceBar ("Steps (1)") above triggering prompts.
+    expect(screen.queryByRole('button', { name: en['trace.toggleAria'] })).toBeNull()
     expect(screen.getByText('delegate')).toBeTruthy()
     expect(screen.getAllByText(/README\.md/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByRole('button', { name: /👍/ })[0] as HTMLElement)
@@ -651,8 +646,10 @@ describe('Thread components and MessagesPage interactions', () => {
       fireEvent.click(screen.getByRole('button', { name: 'New' }))
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       fireEvent.click(screen.getByRole('button', { name: 'New' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
       fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
       fireEvent.click(screen.getByRole('option', { name: /Atlas/ }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
       fireEvent.click(screen.getByRole('button', { name: 'Remove Atlas' }))
       failNext = true
       fireEvent.click(screen.getByRole('button', { name: 'Open DM' }))
@@ -677,7 +674,7 @@ describe('Thread components and MessagesPage interactions', () => {
 
       // GroupSettings: save lead only, then fail rename, then click Leave
       fireEvent.click(screen.getByRole('button', { name: /Lead agent/i }))
-      fireEvent.click(screen.getByRole('option', { name: 'Nova' }))
+      fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => { expect(actFn).toHaveBeenCalledWith('setGroupLead', { id: 'g1', lead: 'a2' }) })
 
@@ -739,8 +736,10 @@ describe('Thread components and MessagesPage interactions', () => {
           usePeople={hookOf(twoHumans)} act={actFn} reload={vi.fn()} />,
       )
       fireEvent.click(screen.getByRole('button', { name: 'New' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
       fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
       fireEvent.click(screen.getByRole('option', { name: /Sam/ }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
       fireEvent.change(screen.getByRole('textbox', { name: 'Shared goal' }), { target: { value: 'Plan' } })
       fireEvent.click(screen.getByRole('button', { name: 'Create group' }))
       await act(async () => { await Promise.resolve() })
@@ -960,14 +959,14 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
     return { actFn, view }
   }
 
-  it('opens the new-conversation sheet with Ctrl+N and focuses the rail search with Ctrl+F', () => {
+  it('opens the new-conversation sheet with Ctrl+N and opens conversation SearchBar with Cmd/Ctrl+F', () => {
     renderPage()
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.keyDown(window, { key: 'f', metaKey: true })
-    expect(document.activeElement).toBe(screen.getByPlaceholderText(en.searchAgentsAndChats))
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(en.searchThisConversation))
   })
 
   it('toggles the conversation rail with Ctrl+Shift+\\ and ignores keys without a modifier', () => {

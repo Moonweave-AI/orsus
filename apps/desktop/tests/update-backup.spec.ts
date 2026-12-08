@@ -161,4 +161,60 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
 
     await expect(pruneUpdateBackups(home, 0)).rejects.toThrow(/positive integer/u)
   })
+
+  it('backs up and atomically restores credentials, root configs, storage JSON, skills metadata, and session manifests', async () => {
+    const home = await makeHome()
+    await mkdir(join(home, 'skills', 'code-review'), { recursive: true })
+    await mkdir(join(home, 'sessions', 'session-1'), { recursive: true })
+    await writeFile(join(home, '.credentials.yaml'), 'openai: sk-secret\n')
+    await writeFile(join(home, 'settings.json'), '{"locale":"zh"}\n')
+    await writeFile(join(home, 'cordis.patch.yml'), '- id: root-patch\n')
+    await writeFile(join(home, 'cordis.yml'), 'plugins: []\n')
+    await writeFile(join(home, 'auth.json'), '{"token":"abc"}\n')
+    await writeFile(join(home, 'config.json'), '{"channel":"beta"}\n')
+    await writeFile(join(home, 'storages', 'workspace-index.json'), '{"items":1}\n')
+    await writeFile(join(home, 'skills', 'code-review', 'SKILL.md'), '# Code Review\n')
+    await writeFile(join(home, 'sessions', 'index.json'), '{"sessions":["session-1"]}\n')
+    await writeFile(join(home, 'sessions', 'session-1', 'manifest.json'), '{"id":"session-1"}\n')
+
+    const created = await createPreUpdateBackup({
+      dshHome: home,
+      fromVersion: '0.1.0-beta.1',
+      toVersion: '0.2.0',
+    })
+    const paths = created.manifest.files.map(file => file.relativePath)
+    expect(paths).toEqual(expect.arrayContaining([
+      'storages/orsus.sqlite',
+      'storages/orsus.sqlite-wal',
+      'memory/memory.sqlite',
+      '.credentials.yaml',
+      'settings.json',
+      'cordis.patch.yml',
+      'cordis.yml',
+      'auth.json',
+      'config.json',
+      'profiles/desktop/package.json',
+      'profiles/desktop/cordis.patch.yml',
+      'storages/workspace-index.json',
+      'skills/code-review/SKILL.md',
+      'sessions/index.json',
+      'sessions/session-1/manifest.json',
+    ]))
+
+    // Simulate corruption across all extended targets and trigger rollback.
+    await writeFile(join(home, '.credentials.yaml'), 'corrupted')
+    await writeFile(join(home, 'settings.json'), '{}')
+    await writeFile(join(home, 'storages', 'workspace-index.json'), '{}')
+    await writeFile(join(home, 'skills', 'code-review', 'SKILL.md'), 'broken')
+    await writeFile(join(home, 'sessions', 'index.json'), '{}')
+    await markPendingUpdateFailed(home, 'schema error')
+
+    const recovery = await beginPendingUpdateVerification(home)
+    expect(recovery.status).toBe('restored')
+    expect(await readFile(join(home, '.credentials.yaml'), 'utf8')).toBe('openai: sk-secret\n')
+    expect(await readFile(join(home, 'settings.json'), 'utf8')).toBe('{"locale":"zh"}\n')
+    expect(await readFile(join(home, 'storages', 'workspace-index.json'), 'utf8')).toBe('{"items":1}\n')
+    expect(await readFile(join(home, 'skills', 'code-review', 'SKILL.md'), 'utf8')).toBe('# Code Review\n')
+    expect(await readFile(join(home, 'sessions', 'index.json'), 'utf8')).toBe('{"sessions":["session-1"]}\n')
+  })
 })

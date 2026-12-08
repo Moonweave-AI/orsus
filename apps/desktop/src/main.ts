@@ -5,7 +5,7 @@ import { serveYangshipinWidget } from './yangshipin-widget.ts'
 import { serveBeRealWidget } from './bereal-widget.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -28,7 +28,16 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
-import { assertUserDataDecoupledFromRuntime } from '@moonweaveai/orsus-home-paths'
+import {
+  LEGACY_ORSUS_HOME_ENV,
+  ORSUS_HOME_ENV,
+  assertUserDataDecoupledFromRuntime,
+  defaultOrsusHome,
+  hasOrsusUserData,
+  legacyCantiluneHome,
+  legacyDshHome,
+  mergeLegacyHomeIntoOrsusHome,
+} from '@moonweaveai/orsus-home-paths'
 import { DesktopProjectManager } from './project-manager.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -44,9 +53,10 @@ import { desktopUpdateChannel } from './update-channel.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import {
   GitHubReleaseUpdater,
-  defaultLaunchGitHubInstaller,
+  applyDownloadedArtifact,
   resolveGitHubReleaseUpdaterConfig,
 } from './github-release-updater.ts'
+import { readForegroundWindowState, readSystemIdleTime } from './presence.ts'
 import {
   beginPendingUpdateVerification,
   completePendingUpdateVerification,
@@ -378,6 +388,22 @@ async function main(): Promise<void> {
   const journalDirectory = process.env.ORSUS_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
+  const hasExplicitHomeOverride = Boolean(process.env[ORSUS_HOME_ENV]?.trim() || process.env[LEGACY_ORSUS_HOME_ENV]?.trim())
+  if (!hasExplicitHomeOverride) {
+    const primaryOrsusHome = defaultOrsusHome()
+    if (existsSync(primaryOrsusHome)) {
+      for (const legacyHome of [legacyDshHome(), legacyCantiluneHome()]) {
+        if (!hasOrsusUserData(legacyHome)) continue
+        const merged = await mergeLegacyHomeIntoOrsusHome(primaryOrsusHome, legacyHome).catch((error: unknown) => {
+          console.warn(`desktop home migration: failed merging ${legacyHome} into ${primaryOrsusHome}`, error)
+          return undefined
+        })
+        if (merged?.merged === true) {
+          console.info(`desktop home migration: copied ${String(merged.copiedFiles.length)} missing file(s) from ${legacyHome} into ${primaryOrsusHome}`)
+        }
+      }
+    }
+  }
   const paths = resolveDesktopPaths()
   const backupHome = paths.home
   if (backupHome !== undefined) {
@@ -745,13 +771,15 @@ async function main(): Promise<void> {
   const githubUpdater = new GitHubReleaseUpdater(resolveGitHubReleaseUpdaterConfig(process.env, manifest, {
     allowPrerelease: updateChannel === 'nightly',
     launchInstaller: async (artifact) => {
-      if (artifact.platformTarget.startsWith('linux-') && artifact.filePath.toLowerCase().endsWith('.appimage')) {
-        await defaultLaunchGitHubInstaller(artifact)
-        quitWithoutConfirmation()
-        return
-      }
-      const openError = await shell.openPath(artifact.filePath)
-      if (openError !== '') throw new Error(openError)
+      await applyDownloadedArtifact(artifact, {
+        unattended: true,
+        execPath: process.execPath,
+        pid: process.pid,
+        openFallback: async (filePath) => {
+          const openError = await shell.openPath(filePath)
+          if (openError !== '') throw new Error(openError)
+        },
+      })
       quitWithoutConfirmation()
     },
   }))
@@ -981,6 +1009,17 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
     assertProductSender(event)
     return readDeviceInfo()
+  })
+  ipcMain.handle(DESKTOP_IPC.systemIdleTime, (event) => {
+    assertProductSender(event)
+    return readSystemIdleTime(() => powerMonitor.getSystemIdleTime())
+  })
+  ipcMain.handle(DESKTOP_IPC.foregroundWindowState, (event) => {
+    assertProductSender(event)
+    return readForegroundWindowState({
+      focusedWindow: BrowserWindow.getFocusedWindow(),
+      appName: app.name,
+    })
   })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)

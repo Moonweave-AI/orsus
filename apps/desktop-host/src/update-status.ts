@@ -1,5 +1,6 @@
 /** Optional Host HTTP endpoints exposing release update status for Web and CLI clients. */
 
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-connection'
@@ -146,11 +147,29 @@ interface RawReleaseItem {
  * @param ctx - Booted Host Cordis context providing `webServer` and `connection`.
  * @param options - Optional version, repository, timeout, and fetch overrides.
  */
+function readDefaultHostVersion(): string {
+  const fromEnv = process.env.ORSUS_CLIENT_VERSION?.trim()
+  if (fromEnv !== undefined && fromEnv !== '') return fromEnv
+  const fromNpm = process.env.npm_package_version?.trim()
+  if (fromNpm !== undefined && fromNpm !== '') return fromNpm
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    if (typeof manifest === 'object' && manifest !== null && 'version' in manifest
+      && typeof (manifest as { version?: unknown }).version === 'string') {
+      const version = (manifest as { version: string }).version.trim()
+      if (version !== '') return version
+    }
+  } catch (_error) {
+    // Package manifest is optional in stripped runtimes; fall back to sentinel version.
+  }
+  return '0.0.0'
+}
+
 export function installDesktopUpdateStatusEndpoint(
   ctx: Context,
   options: DesktopUpdateStatusOptions = {},
 ): void {
-  const currentVersion = (options.currentVersion ?? process.env.ORSUS_CLIENT_VERSION ?? '0.0.0').trim()
+  const currentVersion = (options.currentVersion ?? readDefaultHostVersion()).trim()
   const repository = normalizeRepo(options.repository ?? process.env.ORSUS_DESKTOP_GITHUB_RELEASES_REPO ?? DEFAULT_HOST_UPDATE_REPO)
   const apiBase = (options.apiBaseUrl ?? process.env.ORSUS_DESKTOP_GITHUB_API_BASE_URL ?? DEFAULT_HOST_GITHUB_API_BASE).replace(/\/+$/u, '')
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS
@@ -190,7 +209,7 @@ export function installDesktopUpdateStatusEndpoint(
     try {
       const candidates: RawReleaseItem[] = []
       const latest = await fetchJson(`${apiBase}/repos/${repository}/releases/latest`, true)
-      if (latest !== null && typeof latest === 'object') candidates.push(latest as RawReleaseItem)
+      if (latest !== null && typeof latest === 'object') candidates.push(latest)
       if (includePrerelease || latest === null) {
         const list = await fetchJson(`${apiBase}/repos/${repository}/releases?per_page=20`, false)
         if (Array.isArray(list)) {

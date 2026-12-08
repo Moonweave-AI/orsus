@@ -35,6 +35,7 @@ export {
   isHeadlessShellExecutable,
   residentProfileDir,
   resolveChromiumCommand,
+  resolveElectronChromium,
   resolvePathChromium,
   resolvePlaywrightChromium,
   sleep,

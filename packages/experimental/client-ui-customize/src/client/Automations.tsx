@@ -14,7 +14,7 @@ import css from './Customize.module.css'
 
 const {
   Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PageHeader, PeekFrame,
-  PersonAvatar, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
+  PersonAvatar, PersonPicker, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
 } = lab
 
 type AutoFilter = 'all' | 'scheduled' | 'event' | 'manual'
@@ -747,11 +747,16 @@ export function AutomationEditor({
               label={t('owner')}
               control={(
                 <div className={css.editorControl}>
-                  <SelectMenu
+                  <PersonPicker
                     ariaLabel={t('owner')}
-                    value={owner}
-                    options={model.agents.map(agent => ({ id: agent.id, label: agent.name }))}
-                    onChange={setOwner}
+                    people={model.agents.map(agent => ({
+                      id: agent.id,
+                      name: agent.name,
+                      kind: 'agent' as const,
+                      ...(agent.avatar === undefined ? {} : { avatar: agent.avatar }),
+                    }))}
+                    value={owner || null}
+                    onChange={(picked) => { if (picked !== null) setOwner(picked) }}
                   />
                 </div>
               )}

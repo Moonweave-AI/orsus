@@ -131,7 +131,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     if (typeof window === 'undefined') return () => {}
     const onOpenProjectEvent = (event: Event): void => {
-      const detail = (event as CustomEvent<{ readonly projectId?: unknown }>).detail
+      const detail = (event as CustomEvent<{ readonly projectId?: unknown } | null | undefined>).detail
       if (typeof detail?.projectId === 'string' && detail.projectId.trim() !== '') {
         focusProject(detail.projectId.trim())
       }
@@ -251,6 +251,7 @@ export function apply(ctx: ClientContext): void {
         readonly runId?: string | undefined
         readonly blockId?: string | undefined
         readonly sessionId?: string | undefined
+        readonly turnSeq?: number | undefined
         readonly originChannelId?: string | undefined
         readonly originMessageId?: string | undefined
         readonly createIfMissing?: boolean | undefined
@@ -267,19 +268,57 @@ export function apply(ctx: ClientContext): void {
         const explicitChannel = request.originChannelId?.trim() || undefined
         const chatPrefixedChannel = rawSessionId?.startsWith('chat:') ? rawSessionId.slice('chat:'.length).trim() || undefined : undefined
         const taskOriginChannel = taskRow?.originChannelId?.trim() || undefined
+        const groups = kindsRecord['group']?.items ?? []
+        const messages = kindsRecord['message']?.items ?? []
         const matchedChannel = rawSessionId !== undefined
-          && (kindsRecord['channel']?.items ?? []).some(row => row['id'] === rawSessionId)
+          && groups.some(row => row['id'] === rawSessionId)
           ? rawSessionId
           : undefined
         const matchedMessage = rawSessionId === undefined
           ? undefined
-          : (kindsRecord['message']?.items ?? []).find(row => row['id'] === rawSessionId)
-        const messageChannel = matchedMessage !== undefined && typeof matchedMessage['channel'] === 'string' && matchedMessage['channel'].trim() !== ''
-          ? matchedMessage['channel'].trim()
+          : messages.find(row => row['id'] === rawSessionId)
+        const messageConvOf = (row: Record<string, unknown> | undefined): string | undefined => {
+          if (row === undefined) return undefined
+          const conv = typeof row['conv'] === 'string' ? row['conv'].trim() : ''
+          return conv !== '' ? conv : undefined
+        }
+        const messageChannel = messageConvOf(matchedMessage)
+
+        const isResidentThread = rawSessionId?.startsWith('resident-') === true
+        const residentThreadId = isResidentThread ? rawSessionId.slice('resident-'.length).trim() : undefined
+
+        // Find a Comms message referencing this task (`orsus://task/<id>` or task key like `CAN-5`) or resident thread.
+        const taskKeyPattern = request.task === ''
+          ? undefined
+          : new RegExp(`(?:(?:orsus|cantilune|dsh):\\/\\/task\\/${request.task.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}|\\b${request.task.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b)`, 'u')
+        const residentMatchedMessage = isResidentThread
+          ? messages.find((row) => {
+            if (row['sessionId'] === rawSessionId || row['threadId'] === rawSessionId || (residentThreadId !== undefined && row['threadId'] === residentThreadId)) {
+              return messageConvOf(row) !== undefined
+            }
+            return false
+          })
           : undefined
+        const residentMatchedGroup = isResidentThread
+          ? groups.find(row => row['sessionId'] === rawSessionId || row['threadId'] === rawSessionId || (residentThreadId !== undefined && (row['id'] === residentThreadId || row['threadId'] === residentThreadId)))
+          : undefined
+        const taskRefMessage = taskKeyPattern === undefined
+          ? undefined
+          : messages.find((row) => {
+            if (messageConvOf(row) === undefined) return false
+            const text = typeof row['text'] === 'string'
+              ? row['text']
+              : typeof row['body'] === 'string'
+                ? row['body']
+                : ''
+            return text !== '' && taskKeyPattern.test(text)
+          })
+
         const messageAnchor = request.originMessageId?.trim()
           || (matchedMessage !== undefined && typeof matchedMessage['id'] === 'string' ? matchedMessage['id'].trim() : undefined)
+          || (residentMatchedMessage !== undefined && typeof residentMatchedMessage['id'] === 'string' ? residentMatchedMessage['id'].trim() : undefined)
           || taskRow?.originMessageId?.trim()
+          || (taskRefMessage !== undefined && typeof taskRefMessage['id'] === 'string' ? taskRefMessage['id'].trim() : undefined)
           || undefined
 
         // Resolve workspace-comms work session entity id -> real productSessionId.
@@ -292,12 +331,15 @@ export function apply(ctx: ClientContext): void {
           return candidate
         }
 
-        // Route to Comms channel/message when explicitly linked (or chat:-prefixed / channel/message ref)
+        // Route to Comms channel/message when explicitly linked (or chat:-prefixed / resident-* / group/message ref / task mention)
         // and not explicitly starting a new agent run.
+        const residentChannelId = messageConvOf(residentMatchedMessage)
+          ?? (residentMatchedGroup !== undefined && typeof residentMatchedGroup['id'] === 'string' ? residentMatchedGroup['id'].trim() || undefined : undefined)
         const commsChannelId = chatPrefixedChannel
           ?? matchedChannel
           ?? messageChannel
-          ?? (rawSessionId === undefined ? (explicitChannel ?? taskOriginChannel) : undefined)
+          ?? (isResidentThread ? (explicitChannel ?? taskOriginChannel ?? residentChannelId ?? messageConvOf(taskRefMessage)) : undefined)
+          ?? (rawSessionId === undefined ? (explicitChannel ?? taskOriginChannel ?? messageConvOf(taskRefMessage)) : undefined)
         if (commsChannelId !== undefined && request.createIfMissing !== true) {
           const openChannel = ctx.get('uiCommsOpenChannel')
           if (openChannel !== undefined) {
@@ -308,7 +350,7 @@ export function apply(ctx: ClientContext): void {
           return
         }
 
-        const resolvedSessionId = resolveWorkSessionId(rawSessionId)
+        const resolvedSessionId = isResidentThread ? undefined : resolveWorkSessionId(rawSessionId)
         const { agent } = request
 
         // Opening an existing linked session MUST navigate directly and NEVER silently create a
@@ -322,7 +364,7 @@ export function apply(ctx: ClientContext): void {
             readonly refresh?: () => Promise<unknown>
             readonly selectSession?: (id: string) => void
           } | undefined
-          const byId = sessions?.list?.getSnapshot?.()?.byId
+          const byId = sessions?.list?.getSnapshot?.().byId
           if (byId !== undefined && !(resolvedSessionId in byId) && typeof sessions?.refresh === 'function') {
             try { await sessions.refresh() } catch (_err: unknown) {
               // Refresh failure still attempts direct navigation to the linked session id.
@@ -330,10 +372,24 @@ export function apply(ctx: ClientContext): void {
           }
           ctx.get('layout')?.selectPanel(null)
           sessions?.selectSession?.(resolvedSessionId)
-          const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (id: string) => void } | undefined
-          uiWorkspace?.openSession?.(resolvedSessionId)
+          const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as {
+            readonly openSession?: (id: string, options?: { readonly turnSeq?: number; readonly highlightText?: string }) => void
+          } | undefined
+          const turnSeq = request.turnSeq ?? (typeof taskRow?.sessionTurnSeq === 'number' ? taskRow.sessionTurnSeq : undefined)
+          const navOptions = {
+            ...(turnSeq === undefined ? {} : { turnSeq }),
+            ...(request.task === '' ? {} : { highlightText: request.task }),
+          }
+          if (Object.keys(navOptions).length > 0) {
+            uiWorkspace?.openSession?.(resolvedSessionId, navOptions)
+          } else {
+            uiWorkspace?.openSession?.(resolvedSessionId)
+          }
           return
         }
+
+        // P0 guard: when caller explicitly forbids creating a new session, NEVER fall through to openSessionWithPrompt.
+        if (request.createIfMissing === false) return
 
         const buildTaskPrompt = (): string => {
           const projectRow = snapshot.kinds.project?.items.find(item => item.id === request.project)

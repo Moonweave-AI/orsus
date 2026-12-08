@@ -12,7 +12,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PeopleKey, PeopleT } from './locales.ts'
-import type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
 type EntityView<K extends 'person' | 'team' | 'role' | 'allowance'> = KindView<EntityOf<K>>
 
@@ -378,15 +378,21 @@ export class OrgController {
   }
 
   /**
-   * Create a vacant role in a team (or in the Space's default team when `team` is omitted).
-   * @param role - name, optional team id, and optional description.
+   * Create a role in a team (or in the Space's default team when `team` is omitted), optionally assigning `holder`.
+   * @param role - name, optional team id, optional description, and optional initial holder id.
    * @returns the outcome.
    */
-  async createRole(role: { readonly name: string; readonly team?: string | undefined; readonly desc?: string }): Promise<Outcome> {
+  async createRole(role: {
+    readonly name: string
+    readonly team?: string | undefined
+    readonly desc?: string
+    readonly holder?: string | undefined
+  }): Promise<Outcome> {
     return outcomeOf(await this.store.act('createRole', {
       name: role.name,
       ...role.team === undefined || role.team === '' ? {} : { team: role.team },
       ...role.desc === undefined ? {} : { desc: role.desc },
+      ...role.holder === undefined || role.holder === '' ? {} : { holder: role.holder },
     }))
   }
 
@@ -457,6 +463,49 @@ export class OrgController {
    */
   async setAccess(agent: string, plugin: string, level: 'off' | 'read' | 'ask' | 'write'): Promise<Outcome> {
     return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAccess', { agent, plugin, level })))
+  }
+
+  /**
+   * Set or clear an agent's execution environment charter override.
+   * @param agent - agent id.
+   * @param environment - charter environment section or null to clear.
+   * @returns the outcome.
+   */
+  async setAgentEnvironment(agent: string, environment: AgentEnvironment | null): Promise<Outcome> {
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAgentEnvironment', {
+      agent,
+      environment: environment === null ? null : { ...environment },
+    })))
+  }
+
+  /**
+   * Atomically save an agent's full profile draft in a single workspace action.
+   * @param input - agent id plus changed profile, role, skills, autonomy, and environment fields.
+   * @returns the outcome.
+   */
+  async saveAgentProfile(input: {
+    readonly id: string
+    readonly name?: string
+    readonly about?: string
+    readonly avatar?: string
+    readonly model?: string
+    readonly prompt?: string
+    readonly role?: string
+    readonly roleId?: string | null
+    readonly reportsTo?: string | null
+    readonly skills?: readonly string[]
+    readonly duties?: readonly Duty[]
+    readonly autonomy?: 'ask' | 'auto' | 'full' | null
+    readonly environment?: AgentEnvironment | null
+    readonly paused?: boolean
+  }): Promise<Outcome> {
+    const { duties, skills, environment, ...rest } = input
+    return await this.serializeAgent(input.id, async () => outcomeOf(await this.store.act('saveAgentProfile', {
+      ...rest,
+      ...(duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) }),
+      ...(skills === undefined ? {} : { skills: [...skills] }),
+      ...(environment === undefined ? {} : { environment: environment === null ? null : { ...environment } }),
+    })))
   }
 
   /**

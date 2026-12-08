@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-client-file-upload'
 import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@moonweaveai/orsus-native-command'
-import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
 import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
 import type {} from '@moonweaveai/orsus-session-projection-cache'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
@@ -326,7 +326,7 @@ export class SessionController extends TypertRemoteService {
     const visible = await visibleSessionIds(this.ctx, listed.map(record => record.header.id))
     return collectUsage(this.ctx.sessionQuery, _request.now, signal, {
       visible: id => Promise.resolve(visible.has(id)),
-      resolveTitle: sessionId => resolveUsageSessionTitle(this.ctx, sessionId as SessionId),
+      resolveTitle: (sessionId, header, events) => resolveUsageSessionTitle(this.ctx, sessionId as SessionId, header, events),
     })
   }
 
@@ -853,20 +853,203 @@ interface ResidentSummaryLike {
   readonly charter?: { readonly role?: { readonly title?: string } }
 }
 
+interface ResidentThreadLike {
+  readonly sessionId: string
+  readonly residentId: string
+  readonly topicKey: string
+  readonly kind?: string
+}
+
 interface ResidentRegistryLike {
   get?(id: string): ResidentSummaryLike | undefined
   list?(): readonly ResidentSummaryLike[]
+  threads?(id: string): readonly ResidentThreadLike[]
 }
 
 interface ResidentBindingLike {
   boundResidentId?(sessionId: SessionId): string | undefined
 }
 
-function resolveUsageSessionTitle(ctx: Context, sessionId: SessionId): string | undefined {
+interface SpaceChatChannelLike {
+  readonly id: string
+  readonly scope?: { readonly kind?: string; readonly ref?: string }
+  readonly group?: { readonly name?: string }
+  readonly topic?: string
+}
+
+interface SpaceChatLookupLike {
+  channel?(id: string): SpaceChatChannelLike | undefined
+  channels?(member: unknown): readonly SpaceChatChannelLike[]
+}
+
+const GENERIC_RESIDENT_LABELS = new Set(['智能体会话', 'agent session', 'resident session', 'standard'])
+
+function readableNonGeneric(value: string | undefined): string {
+  const clean = formatReadableSessionTitle(value)
+  if (clean === '') return ''
+  return GENERIC_RESIDENT_LABELS.has(clean.toLowerCase()) ? '' : clean
+}
+
+function findResidentThreadRecord(
+  residents: ResidentRegistryLike | undefined,
+  sessionId: SessionId,
+  boundId: string | undefined,
+): ResidentThreadLike | undefined {
+  if (residents?.threads === undefined) return undefined
+  if (boundId !== undefined) {
+    const direct = residents.threads(boundId).find(thread => thread.sessionId === sessionId)
+    if (direct !== undefined) return direct
+  }
+  const allResidents = residents.list?.() ?? []
+  for (const candidate of allResidents) {
+    if (candidate.id === boundId) continue
+    const hit = residents.threads(candidate.id).find(thread => thread.sessionId === sessionId)
+    if (hit !== undefined) return hit
+  }
+  return undefined
+}
+
+function resolveTopicContextLabel(
+  ctx: Context,
+  thread: ResidentThreadLike | undefined,
+  topicSuffix: string | undefined,
+  resident: ResidentSummaryLike | undefined,
+): string {
+  const topicKey = thread?.topicKey
+  if (topicKey !== undefined) {
+    if (topicKey.startsWith('chat:')) {
+      const channelId = topicKey.slice('chat:'.length)
+      const spaceChat = ctx.get('spaceChat' as string) as SpaceChatLookupLike | undefined
+      const channel = spaceChat?.channel?.(channelId)
+      const groupName = readableNonGeneric(channel?.group?.name)
+      if (groupName !== '') return groupName
+      if (channel?.scope?.kind === 'dm') return '私信'
+      const topic = readableNonGeneric(channel?.topic)
+      if (topic !== '') return topic
+      const fallbackChannel = readableNonGeneric(channelId)
+      return fallbackChannel !== '' ? fallbackChannel : '私信'
+    }
+    if (
+      thread?.kind === 'triage'
+      || thread?.kind === 'maintenance'
+      || topicKey.startsWith('triage:')
+      || topicKey.startsWith('maintenance:')
+      || /^(?:heartbeat|patrol|duty)/iu.test(topicKey)
+    ) {
+      return '例行巡检'
+    }
+    if (topicKey === 'main' || thread?.kind === 'main') {
+      return readableNonGeneric(resident?.charter?.role?.title) || '主会话'
+    }
+    const readableTopic = readableNonGeneric(topicKey)
+    if (readableTopic !== '') return readableTopic
+  }
+  const suffixLabel = readableNonGeneric(topicSuffix)
+  if (suffixLabel !== '') return suffixLabel
+  return readableNonGeneric(resident?.charter?.role?.title)
+}
+
+function extractTextFromEvents(events: readonly SessionEvent[] | undefined): {
+  readonly systemTexts: readonly string[]
+  readonly userTexts: readonly string[]
+} {
+  if (events === undefined || events.length === 0) return { systemTexts: [], userTexts: [] }
+  const systemTexts: string[] = []
+  const userTexts: string[] = []
+  for (const event of events) {
+    if (event.type === 'request/header') {
+      const headerData = event.data as { readonly header?: { readonly system?: unknown } }
+      if (typeof headerData.header?.system === 'string' && headerData.header.system.trim() !== '') {
+        systemTexts.push(headerData.header.system)
+      }
+    } else if (event.type === 'user/message') {
+      const content = event.data.content
+      if (Array.isArray(content)) {
+        const blocks: readonly unknown[] = content
+        for (const block of blocks) {
+          if (
+            typeof block === 'object'
+            && block !== null
+            && 'type' in block
+            && block.type === 'text'
+            && 'text' in block
+            && typeof block.text === 'string'
+            && block.text.trim() !== ''
+          ) {
+            userTexts.push(block.text)
+            break
+          }
+        }
+      }
+    }
+    if (systemTexts.length >= 2 && userTexts.length >= 3) break
+  }
+  return { systemTexts, userTexts }
+}
+
+function inferEvictedResidentIdentity(
+  residents: ResidentRegistryLike | undefined,
+  header: SessionHeader | undefined,
+  events: readonly SessionEvent[] | undefined,
+): { readonly resident?: ResidentSummaryLike; readonly fallbackName?: string; readonly inferredContext?: string } {
+  const { systemTexts, userTexts } = extractTextFromEvents(events)
+  const combined = [...systemTexts, ...userTexts].join('\n')
+  const allResidents = residents?.list?.() ?? []
+  let matchedResident: ResidentSummaryLike | undefined
+  for (const candidate of allResidents) {
+    if (candidate.id !== '' && combined.includes(candidate.id)) {
+      matchedResident = candidate
+      break
+    }
+    const cleanName = readableNonGeneric(candidate.name)
+    if (cleanName !== '' && systemTexts.some(text => text.includes(cleanName))) {
+      matchedResident = candidate
+      break
+    }
+  }
+  let fallbackName: string | undefined
+  if (matchedResident === undefined) {
+    for (const sys of systemTexts) {
+      const match = /(?:You are|你是|Resident[:：]|Agent[:：])\s*[「"']?([^\n「」"'，,。.()（）]{2,40})/iu.exec(sys)
+      const extracted = readableNonGeneric(match?.[1])
+      if (extracted !== '') {
+        fallbackName = extracted
+        break
+      }
+    }
+    if (fallbackName === undefined) {
+      const preset = readableNonGeneric(header?.agentPreset)
+      if (preset !== '') fallbackName = preset
+    }
+  }
+  let inferredContext: string | undefined
+  if (/(?:triage|maintenance|heartbeat|patrol|例行巡检|定期巡检)/iu.test(combined)) {
+    inferredContext = '例行巡检'
+  } else {
+    const channelMatch = /(?:channel|群聊|频道)[:：\s]+[「"']?([^\n「」"'，,。.]{2,40})/iu.exec(combined)
+    const channelName = readableNonGeneric(channelMatch?.[1])
+    if (channelName !== '') inferredContext = channelName
+    else if (/(?:\bDM\b|私信|direct message)/iu.test(combined)) inferredContext = '私信'
+  }
+  return {
+    ...(matchedResident === undefined ? {} : { resident: matchedResident }),
+    ...(fallbackName === undefined ? {} : { fallbackName }),
+    ...(inferredContext === undefined ? {} : { inferredContext }),
+  }
+}
+
+function resolveUsageSessionTitle(
+  ctx: Context,
+  sessionId: SessionId,
+  header?: SessionHeader,
+  events?: readonly SessionEvent[],
+): string | undefined {
   const bindings = ctx.get('residentBindings' as string) as ResidentBindingLike | undefined
   const comms = ctx.get('workspaceComms' as string) as ResidentBindingLike | undefined
   const residents = ctx.get('residents' as string) as ResidentRegistryLike | undefined
-  const boundId = bindings?.boundResidentId?.(sessionId) ?? comms?.boundResidentId?.(sessionId)
+  const directBoundId = bindings?.boundResidentId?.(sessionId) ?? comms?.boundResidentId?.(sessionId)
+  const threadRecord = findResidentThreadRecord(residents, sessionId, directBoundId)
+  const boundId = directBoundId ?? threadRecord?.residentId
   let resident: ResidentSummaryLike | undefined
   let topicSuffix: string | undefined
   if (boundId !== undefined && residents?.get !== undefined) {
@@ -889,12 +1072,22 @@ function resolveUsageSessionTitle(ctx: Context, sessionId: SessionId): string | 
       }
     }
   }
-  if (resident === undefined) return undefined
-  const displayName = formatReadableSessionTitle(resident.name)
-  if (displayName === '') return undefined
-  const detail = formatReadableSessionTitle(topicSuffix)
-    || formatReadableSessionTitle(resident.charter?.role?.title)
-  return detail !== '' ? `${displayName} · ${detail}` : displayName
+  let fallbackName: string | undefined
+  let inferredContext: string | undefined
+  if (resident === undefined || threadRecord === undefined) {
+    const inferred = inferEvictedResidentIdentity(residents, header, events)
+    resident ??= inferred.resident
+    fallbackName = inferred.fallbackName
+    inferredContext = inferred.inferredContext
+  }
+  const displayName = readableNonGeneric(resident?.name) || readableNonGeneric(fallbackName)
+  const contextLabel = resolveTopicContextLabel(ctx, threadRecord, topicSuffix, resident) || inferredContext || ''
+  if (displayName === '') {
+    return contextLabel !== '' ? contextLabel : undefined
+  }
+  return contextLabel !== '' && contextLabel !== displayName
+    ? `${displayName} · ${contextLabel}`
+    : displayName
 }
 
 export { buildModelCatalog, formatReadableSessionTitle, formatReadableWorkspaceName, isOpaqueIdentifier }

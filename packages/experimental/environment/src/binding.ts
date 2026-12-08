@@ -244,7 +244,7 @@ export class EnvironmentBindings extends Service {
   static Config = EnvironmentBindingConfig
 
   private readonly bindings = new Map<Agent, EnvironmentBinding>()
-  private readonly unmounts = new Map<Agent, () => Promise<void>>()
+  private readonly unmounts = new Map<Agent, { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> }>()
   private readonly chains = new Map<Agent, Promise<unknown>>()
   private readonly pending = new Map<Agent, Pending>()
   private readonly declined = new WeakSet<Agent>()
@@ -305,7 +305,9 @@ export class EnvironmentBindings extends Service {
     ctx.on('tools/pre-execute', async (exec, next) => {
       if ((exec.name === 'cua' || exec.name.startsWith('computer_')) && exec.agent !== undefined) {
         const current = this.bindings.get(exec.agent)
-        if (current !== undefined && current.data.isolation === 'same-world' && current.data.source !== 'charter') {
+        const computerUse = this.ctx.get('computerUse' as string) as { readonly hasHostProvider?: () => boolean } | undefined
+        const hasHostCua = typeof computerUse?.hasHostProvider === 'function' && computerUse.hasHostProvider()
+        if (!hasHostCua && current !== undefined && current.data.isolation === 'same-world' && current.data.source !== 'charter') {
           try {
             await this.ctx.environments.resolve({ profile: 'isolated' }, exec.signal)
             this.pending.set(exec.agent, {
@@ -381,10 +383,11 @@ export class EnvironmentBindings extends Service {
       if (this.bindings.has(agent)) {
         throw new EnvironmentError(`Agent ${agent.id} is already bound; use rebind to change its environment.`, 'ENVIRONMENT_INVALID_STATE')
       }
-      const binding = await this.acquire(agent, section, options)
-      this.bindings.set(agent, binding)
-      this.publish(agent.session, 'environment/bound', binding.data)
-      return binding
+      const acquired = await this.acquire(agent, section, options)
+      this.bindings.set(agent, acquired.binding)
+      if (acquired.unmount !== undefined) this.unmounts.set(agent, acquired.unmount)
+      this.publish(agent.session, 'environment/bound', acquired.binding.data)
+      return acquired.binding
     })
   }
 
@@ -560,21 +563,94 @@ export class EnvironmentBindings extends Service {
       const previous = this.bindings.get(agent)
       // The same ephemeral binding keeps its environment; any other change ends it.
       const keep = previous !== undefined && next.section !== undefined && isDeepStrictEqual(previous.section, next.section)
-      await this.drop(agent, !keep)
-      if (previous !== undefined) await this.runMaintenance(agent, previous.data.environmentId)
-      let binding: EnvironmentBinding | undefined
-      try {
-        binding = next.section === undefined ? undefined : await this.acquire(agent, next.section, next.options)
-      } catch (error) {
-        if (previous !== undefined) this.publish(agent.session, 'environment/changed', { reason: 'failed', previous: previous.data })
-        throw error
-      }
-      if (binding !== undefined) this.bindings.set(agent, binding)
-      if (previous === undefined) {
-        if (binding !== undefined) this.publish(agent.session, 'environment/bound', binding.data)
+      const hasMaintenance = (this.queue.get(agent)?.length ?? 0) > 0
+      if (next.section === undefined || hasMaintenance) {
+        await this.drop(agent, !keep)
+        if (previous !== undefined) await this.runMaintenance(agent, previous.data.environmentId)
+        let acquired:
+          | {
+            readonly binding: EnvironmentBinding
+            readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
+          }
+          | undefined
+        try {
+          acquired = next.section === undefined ? undefined : await this.acquire(agent, next.section, next.options)
+        } catch (error) {
+          if (previous !== undefined) this.publish(agent.session, 'environment/changed', { reason: 'failed', previous: previous.data })
+          throw error
+        }
+        if (acquired !== undefined) {
+          this.bindings.set(agent, acquired.binding)
+          if (acquired.unmount !== undefined) this.unmounts.set(agent, acquired.unmount)
+          else this.unmounts.delete(agent)
+        }
+        if (previous === undefined) {
+          if (acquired !== undefined) this.publish(agent.session, 'environment/bound', acquired.binding.data)
+          return
+        }
+        this.publish(agent.session, 'environment/changed', {
+          reason: next.reason,
+          previous: previous.data,
+          ...(acquired === undefined ? {} : { current: acquired.binding.data }),
+        })
         return
       }
-      this.publish(agent.session, 'environment/changed', { reason: next.reason, previous: previous.data, ...(binding === undefined ? {} : { current: binding.data }) })
+      // Acquire the new lease before dropping the previous binding so a failed start never leaves the Agent unbound.
+      const excludeEnvironmentId = !keep && previous?.data.mode === 'ephemeral' ? previous.data.environmentId : undefined
+      const leased = await this.acquireLease(agent, next.section, next.options, excludeEnvironmentId)
+      const prevUnmount = this.unmounts.get(agent)
+      let mounted: {
+        readonly mounted: boolean
+        readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
+      }
+      try {
+        await prevUnmount?.unmount()
+        mounted = await this.mount(agent, leased.lease)
+      } catch (error) {
+        await leased.lease.release().catch(() => {})
+        await leased.cleanup()
+        if (previous !== undefined) {
+          try {
+            const restored = await this.mount(agent, previous.lease)
+            if (restored.unmount !== undefined) this.unmounts.set(agent, restored.unmount)
+            else this.unmounts.delete(agent)
+          } catch (_restoreFailed) {
+            // Best-effort restore of previous mount; original mount error still propagates.
+          }
+        }
+        throw error
+      }
+      const binding: EnvironmentBinding = {
+        data: {
+          ...leased.facts,
+          mode: next.section.mode,
+          source: next.options.source,
+          owner: leased.owner,
+          ...(next.options.degradedReason === undefined ? {} : { degradedReason: next.options.degradedReason }),
+        },
+        lease: leased.lease,
+        section: next.section,
+        residentId: next.options.residentId,
+        mounted: mounted.mounted,
+        ...(next.options.degradedReason === undefined ? {} : { degradedReason: next.options.degradedReason }),
+        ...(next.options.desiredSection === undefined ? {} : { desiredSection: next.options.desiredSection }),
+      }
+      this.bindings.set(agent, binding)
+      if (mounted.unmount !== undefined) this.unmounts.set(agent, mounted.unmount)
+      else this.unmounts.delete(agent)
+      if (previous !== undefined) {
+        await previous.lease.release()
+        if (!keep) await this.destroyEphemeral(agent, previous)
+      }
+      if (previous === undefined) {
+        this.publish(agent.session, 'environment/bound', binding.data)
+        return
+      }
+      this.publish(agent.session, 'environment/changed', {
+        reason: next.reason,
+        previous: previous.data,
+        current: binding.data,
+      })
     })
   }
 
@@ -597,10 +673,10 @@ export class EnvironmentBindings extends Service {
     const binding = this.bindings.get(agent)
     if (binding === undefined) return
     this.bindings.delete(agent)
-    const unmount = this.unmounts.get(agent)
+    const handle = this.unmounts.get(agent)
     this.unmounts.delete(agent)
     try {
-      await unmount?.()
+      await handle?.unmount()
     } finally {
       await binding.lease.release()
       if (ending) await this.destroyEphemeral(agent, binding)
@@ -626,7 +702,17 @@ export class EnvironmentBindings extends Service {
     }
   }
 
-  private async acquire(agent: Agent, section: EnvironmentBindingSection, options: EnvironmentBindOptions): Promise<EnvironmentBinding> {
+  private async acquireLease(
+    agent: Agent,
+    section: EnvironmentBindingSection,
+    options: EnvironmentBindOptions,
+    excludeEnvironmentId?: EnvironmentId,
+  ): Promise<{
+    readonly lease: EnvironmentLease
+    readonly facts: EnvironmentFacts
+    readonly owner: EnvironmentOwner
+    readonly cleanup: () => Promise<void>
+  }> {
     const { environments } = this.ctx
     const owner = options.owner ?? this.ownerOf(agent, section.mode, options)
     const wantsHost = section.mode === 'host'
@@ -635,6 +721,7 @@ export class EnvironmentBindings extends Service {
       ? { ...section.request, provider: 'host', providers: undefined }
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
     const existing = environments.list({ owner }).find((record) => {
+      if (excludeEnvironmentId !== undefined && record.id === excludeEnvironmentId) return false
       if (!OPEN_RECORD_STATES.has(record.state)) return false
       if (wantsHost) return record.provider === 'host'
       if (request.provider !== undefined) {
@@ -662,22 +749,7 @@ export class EnvironmentBindings extends Service {
     }
     try {
       const facts = await this.describe(lease, workingDirectory(agent))
-      const mounted = await this.mount(agent, lease)
-      return {
-        data: {
-          ...facts,
-          mode: section.mode,
-          source: options.source,
-          owner,
-          ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
-        },
-        lease,
-        section,
-        residentId: options.residentId,
-        mounted,
-        ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
-        ...(options.desiredSection === undefined ? {} : { desiredSection: options.desiredSection }),
-      }
+      return { lease, facts, owner, cleanup }
     } catch (error) {
       await lease.release()
       await cleanup()
@@ -685,17 +757,59 @@ export class EnvironmentBindings extends Service {
     }
   }
 
+  private async acquire(
+    agent: Agent,
+    section: EnvironmentBindingSection,
+    options: EnvironmentBindOptions,
+  ): Promise<{
+    readonly binding: EnvironmentBinding
+    readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
+  }> {
+    const leased = await this.acquireLease(agent, section, options)
+    try {
+      const mounted = await this.mount(agent, leased.lease)
+      return {
+        binding: {
+          data: {
+            ...leased.facts,
+            mode: section.mode,
+            source: options.source,
+            owner: leased.owner,
+            ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
+          },
+          lease: leased.lease,
+          section,
+          residentId: options.residentId,
+          mounted: mounted.mounted,
+          ...(options.degradedReason === undefined ? {} : { degradedReason: options.degradedReason }),
+          ...(options.desiredSection === undefined ? {} : { desiredSection: options.desiredSection }),
+        },
+        unmount: mounted.unmount,
+      }
+    } catch (error) {
+      await leased.lease.release()
+      await leased.cleanup()
+      throw error
+    }
+  }
+
   /**
    * Mount the Agent's providers on the lease's helper connection, or clear a mount left by an inherited composition
    * when the lease is the Host world.
-   * @returns whether the providers now run in the environment.
+   * @returns whether the providers now run in the environment and the corresponding cleanup handle.
    */
-  private async mount(agent: Agent, lease: EnvironmentLease): Promise<boolean> {
+  private async mount(
+    agent: Agent,
+    lease: EnvironmentLease,
+  ): Promise<{
+    readonly mounted: boolean
+    readonly unmount?: { readonly unmount: () => Promise<void>; readonly unregisterOnly: () => Promise<void> } | undefined
+  }> {
     const presets = this.ctx.get('agentPresets')
     const { connection } = lease
     if (connection.kind === 'host') {
       if (presets?.composedPreset(agent.ctx) !== undefined) await presets.overlay(agent.ctx, undefined)
-      return false
+      return { mounted: false }
     }
     const helper = this.ctx.get('remoteHelper')
     if (presets === undefined || helper === undefined) {
@@ -718,17 +832,24 @@ export class EnvironmentBindings extends Service {
       await unregister()
       throw error
     }
-    this.unmounts.set(agent, async () => {
-      try {
-        await presets.overlay(agent.ctx, undefined)
-      } catch (error: unknown) {
-        // The Agent's composition is already gone when the Agent is disposed, and nothing is left to unmount.
-        this.ctx.logger.debug(`Environment providers of Agent '${agent.id}' were not unmounted: ${String(error)}`)
-      } finally {
-        await unregister()
-      }
-    })
-    return true
+    return {
+      mounted: true,
+      unmount: {
+        unmount: async () => {
+          try {
+            await presets.overlay(agent.ctx, undefined)
+          } catch (error: unknown) {
+            // The Agent's composition is already gone when the Agent is disposed, and nothing is left to unmount.
+            this.ctx.logger.debug(`Environment providers of Agent '${agent.id}' were not unmounted: ${String(error)}`)
+          } finally {
+            await unregister()
+          }
+        },
+        unregisterOnly: async () => {
+          await unregister()
+        },
+      },
+    }
   }
 
   /**

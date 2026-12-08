@@ -14,9 +14,14 @@ export interface InputLimits {
 const MAX_COORDINATE = 100_000
 /** Largest DOM key or code name accepted. */
 const MAX_KEY_NAME_CHARS = 64
+/** Largest navigation URL accepted from the omnibox. */
+const MAX_URL_CHARS = 4096
+/** Largest CDP page target id accepted. */
+const MAX_TARGET_ID_CHARS = 256
 /** All CDP modifier bits: Alt, Ctrl, Meta, Shift. */
 const MAX_MODIFIERS = 15
 const MAX_CLICKS = 3
+const BROWSER_NAV_ACTIONS: ReadonlySet<string> = new Set(['back', 'forward', 'reload'])
 
 const inRange = (value: number, limit: number): boolean => Number.isFinite(value) && Math.abs(value) <= limit
 
@@ -44,5 +49,13 @@ export function isAcceptableInput(input: ViewInput, limits: InputLimits): boolea
       return input.text.length <= limits.maxTextChars
     case 'vnc':
       return input.data.length <= Math.ceil(limits.maxVncChunkBytes / 3) * 4
+    case 'navigate': {
+      const trimmed = input.url.trim()
+      return trimmed.length > 0 && trimmed.length <= MAX_URL_CHARS && !/[\r\n\0]/u.test(trimmed)
+    }
+    case 'browser-nav':
+      return BROWSER_NAV_ACTIONS.has(input.action)
+    case 'select-tab':
+      return input.targetId.length > 0 && input.targetId.length <= MAX_TARGET_ID_CHARS && !/[\r\n\0]/u.test(input.targetId)
   }
 }

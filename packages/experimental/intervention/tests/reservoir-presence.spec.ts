@@ -179,6 +179,53 @@ describe('presence sensing, active hours, busy probes, and digest promotion', ()
       typing: false,
     })
     expect(rig.service.canInterruptNow(human).allowed).toBe(true)
+
+    rig.service.reportPresence({
+      human,
+      state: 'focus',
+      idleSeconds: 0,
+      windowVisible: true,
+      windowFocused: false,
+      typing: false,
+      fullscreen: true,
+      activeApp: 'Keynote',
+      source: 'electron',
+    })
+    expect(rig.service.canInterruptNow(human)).toMatchObject({ allowed: false, reason: 'fullscreen-window' })
+  })
+
+  it('enforces hourly caps, dedupeKey deduplication, and exponential backoff after rejections', async () => {
+    const rig = await createRig({
+      config: {
+        dailyInterruptions: 20,
+        hourlyInterruptions: 2,
+        dedupeWindowMs: 60_000,
+        backoffBaseMs: 30_000,
+        backoffMaxMs: 120_000,
+        sentCost: 0,
+      },
+    })
+
+    const first = await rig.service.notify({ ...strong, dedupeKey: 'ci:main' })
+    expect(first.outcome).toBe('delivered')
+
+    const dup = await rig.service.notify({ ...strong, dedupeKey: 'ci:main' })
+    expect(dup).toMatchObject({ outcome: 'dropped', reason: 'duplicate' })
+
+    const second = await rig.service.notify({ ...strong, dedupeKey: 'ci:release' })
+    expect(second.outcome).toBe('delivered')
+
+    const capped = await rig.service.notify({ ...strong, dedupeKey: 'ci:third' })
+    expect(capped).toMatchObject({ outcome: 'digest', reason: 'hourly-cap' })
+
+    await rig.clock.advance(3_600_000)
+    await rig.service.feedback(first.id, 'dismiss')
+    const backedOff = await rig.service.notify({ ...strong, urgency: 0.7, dedupeKey: 'ci:after-dismiss' })
+    expect(backedOff).toMatchObject({ outcome: 'digest', reason: 'backoff' })
+
+    await rig.clock.advance(35_000)
+    const afterBackoff = await rig.service.notify({ ...strong, urgency: 0.7, dedupeKey: 'ci:after-wait' })
+    expect(afterBackoff.outcome).toBe('delivered')
   })
 
   it('promotes and dismisses held digest notifications and emits onChange events', async () => {

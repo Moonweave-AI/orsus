@@ -190,7 +190,7 @@ describe('work client entry', () => {
     await injected?.openTaskSession({ agent: 'scout', task: 'CAN-9', project: 'p1', title: 'Fix auth', sessionId: 'ses-exact-7' })
     expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-exact-7', agent: 'scout', title: 'Fix auth' })
     expect(selectSession).toHaveBeenCalledWith('ses-exact-7')
-    expect(openSession).toHaveBeenCalledWith('ses-exact-7')
+    expect(openSession).toHaveBeenCalledWith('ses-exact-7', { highlightText: 'CAN-9' })
     expect(selectPanel).toHaveBeenCalledWith(null)
     expect(createSession).not.toHaveBeenCalled()
 
@@ -262,7 +262,7 @@ describe('work client entry', () => {
     await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', sessionId: 'ses-existing-live' })
     expect(create).not.toHaveBeenCalled()
     expect(prompt).not.toHaveBeenCalled()
-    expect(openSession).toHaveBeenCalledWith('ses-existing-live')
+    expect(openSession).toHaveBeenCalledWith('ses-existing-live', { highlightText: 'CAN-1' })
     expect(selectPanel).toHaveBeenCalledWith(null)
 
     // 2. Starting execution without a sessionId resolves workspaceId from workspaces.list (with .path),
@@ -290,7 +290,7 @@ describe('work client entry', () => {
     expect(create).not.toHaveBeenCalled()
     expect(prompt).not.toHaveBeenCalled()
     expect(store.act).not.toHaveBeenCalledWith('updateRun', expect.anything())
-    expect(openSession).toHaveBeenCalledWith('ses-hidden-thread-gone')
+    expect(openSession).toHaveBeenCalledWith('ses-hidden-thread-gone', { highlightText: 'CAN-1' })
 
     // 4. Explicit Start Run (`createIfMissing: true`) refreshes and creates a visible session when absent.
     create.mockClear()
@@ -359,7 +359,7 @@ describe('work client entry', () => {
     // 3. workspace-comms work session entity id resolves to real productSessionId before calling uiWorkspace.openSession.
     openSession.mockClear()
     await injected?.openTaskSession({ task: 'CAN-10', project: 'p1', title: 'From chat', sessionId: 'ws-ses-entity-1', createIfMissing: false })
-    expect(openSession).toHaveBeenCalledWith('prod-ses-real-9')
+    expect(openSession).toHaveBeenCalledWith('prod-ses-real-9', { highlightText: 'CAN-10' })
     expect(selectPanel).toHaveBeenCalledWith(null)
     expect(store.act).not.toHaveBeenCalledWith('createSession', expect.anything())
   })

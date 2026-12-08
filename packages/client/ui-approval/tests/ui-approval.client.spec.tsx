@@ -436,9 +436,13 @@ function panelProps(
     'key.escape': 'Esc',
     'key.enter': '↵',
     'key.commandEnter': '⌘↵',
+    'risk.critical': 'Critical risk',
     'risk.high': 'High risk',
     'risk.medium': 'Medium risk',
     'risk.low': 'Low risk',
+    riskTier: 'T{tier}',
+    impactScope: 'Impact scope',
+    matchedRule: 'Matched rule',
     'what.commands': 'Runs a command.',
     'what.files': 'Changes files.',
     'what.network': 'Reads the internet.',
@@ -739,4 +743,115 @@ describe('resolved approval row', () => {
       expect(seen).toHaveLength(2)
     },
   )
+
+  it('preserves server riskTier/riskLevel/riskReason/impactScope/matchedRule/agentId, renders PersonAvatar, and submits Work Session scopes atomically', async () => {
+    const pending = new PendingApproval(id('s-work'), {
+      requestId: 'req-work-1',
+      toolName: 'bash',
+      capability: 'bash',
+      actorName: 'Ada',
+      agentId: 'resident-ada',
+      riskTier: 2,
+      riskLevel: 'medium',
+      riskReason: 'Installs external dependency lodash',
+      impactScope: 'package-install',
+      matchedRule: 'tier2:package-install',
+    })
+    const props = panelProps(pending)
+    const view = render(<ApprovalPanel {...props} />)
+
+    // Uses server-provided riskLevel (`medium`) instead of fallback `classifyApproval('bash')` (`high`).
+    const card = view.container.querySelector('section[data-risk]')
+    expect(card?.getAttribute('data-risk')).toBe('medium')
+    expect(screen.getByText('T2')).toBeTruthy()
+    expect(screen.getByText('Medium risk')).toBeTruthy()
+    expect(screen.getByText('Installs external dependency lodash')).toBeTruthy()
+
+    // Details expand to show impactScope and matchedRule.
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText('package-install')).toBeTruthy()
+    expect(screen.getByText('tier2:package-install')).toBeTruthy()
+
+    // Clicking "Allow for session" resolves decision with atomic `'session'` scope even without workspaceStore!
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    await expect(pending.decision).resolves.toEqual({ outcome: 'allowed-once', scope: 'session' })
+    expect(pending.scope).toBe('session')
+  })
+
+  it('forwards session and always scopes through resolvePendingApproval on Work Sessions without agentId', async () => {
+    const ctx = new Context()
+    const pending = new Map<PendingApproval, () => Promise<void>>()
+    const resolvePendingApproval = vi.fn(async () => ({ ok: true as const, value: true }))
+    const pendingApprovals = vi.fn(async () => ({
+      ok: true as const,
+      value: [{
+        requestId: 'req-work-always',
+        sessionId: id('s-work-2'),
+        rootSessionId: id('s-work-2'),
+        toolName: 'bash',
+        capability: 'bash',
+        riskTier: 2 as const,
+        riskLevel: 'medium' as const,
+        riskReason: 'Installs package',
+        impactScope: 'package-install',
+        matchedRule: 'tier2:package-install',
+      }],
+    }))
+    ctx.provide('remote', {
+      $on: () => () => {},
+      permissionPresets: { pendingApprovals, resolvePendingApproval },
+    } as never)
+    ctx.provide('shortcuts', { registerFixed: vi.fn(() => () => {}), describeBinding: () => ({ keys: ['Mod', 'Enter'] }) } as never)
+    ctx.provide('sessions', {
+      scopeOf: () => undefined,
+      list: {
+        getSnapshot: () => ({ byId: { 's-work-2': { id: id('s-work-2') } } }),
+        subscribe: () => () => {},
+      },
+      binding: () => ({
+        session: {
+          projections: {
+            faceOf: () => ({
+              getSnapshot: () => ({ openApprovals: 1 }),
+              subscribe: () => () => {},
+            }),
+          },
+        },
+      }),
+    } as never)
+    ctx.provide('uiSession', {
+      registerPendingInteraction: () => (value: PendingApproval, delegate: () => Promise<void>) => {
+        pending.set(value, delegate)
+        return () => { pending.delete(value) }
+      },
+    } as never)
+    ctx.provide('slots', {
+      inject: () => () => {},
+      register: () => () => {},
+    } as never)
+    ctx.provide('locale', {
+      register: () => () => {},
+      bind: () => (key: string) => key,
+      resolveText: (reason: { readonly en: string }) => reason.en,
+    } as never)
+
+    await ctx.plugin({ name: 'ui-approval-work-scope-test', apply })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const active = [...pending.keys()]
+    expect(active).toHaveLength(1)
+    const recovered = active[0]!
+    expect(recovered.riskTier).toBe(2)
+    expect(recovered.riskLevel).toBe('medium')
+    expect(recovered.impactScope).toBe('package-install')
+    expect(recovered.matchedRule).toBe('tier2:package-install')
+    expect(recovered.agentId).toBeUndefined()
+
+    await recovered.answer('allowed-once', 'always')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(resolvePendingApproval).toHaveBeenCalledWith('req-work-always', 'allowed-once', 'always')
+    await ctx.fiber.dispose()
+  })
 })

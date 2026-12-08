@@ -20,7 +20,7 @@ import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespa
 import type { ViewTab } from './contract/views.ts'
 import type {
   ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected,
-  ConversationSessionInjected, DraftFileUploads, UserTextInjected,
+  ConversationSessionInjected, ConversationSpaceTitleScope, DraftFileUploads, UserTextInjected,
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
@@ -111,7 +111,17 @@ function hostPathBridge(): HostPathBridge | undefined {
   return (globalThis as { __ORSUS_HOST_PATHS__?: HostPathBridge }).__ORSUS_HOST_PATHS__
 }
 
+const EMPTY_SPACE_SCOPE: ConversationSpaceTitleScope = {}
+const ABSENT_SPACE_SCOPE = {
+  getSnapshot: (): ConversationSpaceTitleScope => EMPTY_SPACE_SCOPE,
+  subscribe: () => () => {},
+}
+
 interface WorkspaceNavigation {
+  readonly spaceScope?: {
+    getSnapshot(): ConversationSpaceTitleScope
+    subscribe(listener: () => void): () => void
+  }
   openSession(sessionId: SessionId): void
   openWorkspace(
     workspaceId: Parameters<ConversationInjected['selectWorkspace']>[0],
@@ -467,7 +477,10 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     },
     store: conversationStore,
     inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
-      hooks: { conversationViews },
+      hooks: {
+        conversationViews,
+        spaceScope: workspaceNavigation.spaceScope ?? ABSENT_SPACE_SCOPE,
+      },
       open: (id) => { workspaceNavigation.openSession(id) },
       selectView: (view) => {
         activateView(sessionId, view)

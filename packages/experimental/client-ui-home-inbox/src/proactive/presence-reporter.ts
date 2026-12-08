@@ -7,13 +7,24 @@
 
 import type { ProactivePresenceState, ReportPresenceInput } from './types.ts'
 
-/** Optional Electron desktop preload bridge exposing `powerMonitor.getSystemIdleTime()`. */
+/** Foreground OS window state exposed by Desktop preload (`window.orsusDesktop.getForegroundWindowState`). */
+export interface ForegroundWindowState {
+  readonly fullscreen: boolean
+  readonly appName?: string | undefined
+}
+
+/** Optional Electron desktop preload bridge exposing `powerMonitor.getSystemIdleTime()` and foreground window state. */
 export interface DesktopIdleBridge {
   /**
    * Read OS-level system idle time in seconds.
    * @returns non-negative idle seconds.
    */
-  getSystemIdleTime(): number | Promise<number>
+  getSystemIdleTime?(): number | Promise<number>
+  /**
+   * Read whether the foreground OS window is fullscreen and its application name.
+   * @returns foreground window state or `undefined`.
+   */
+  getForegroundWindowState?(): ForegroundWindowState | undefined | Promise<ForegroundWindowState | undefined>
   /** Optional focused application name from desktop shell. */
   getActiveApp?(): string | undefined
 }
@@ -47,7 +58,11 @@ export interface PresenceReporterHandle {
 }
 
 interface GlobalDesktopShell {
-  readonly orsusDesktop?: { readonly getSystemIdleTime?: () => number | Promise<number>; readonly getActiveApp?: () => string | undefined }
+  readonly orsusDesktop?: {
+    readonly getSystemIdleTime?: () => number | Promise<number>
+    readonly getForegroundWindowState?: () => ForegroundWindowState | undefined | Promise<ForegroundWindowState | undefined>
+    readonly getActiveApp?: () => string | undefined
+  }
   readonly electron?: { readonly powerMonitor?: { readonly getSystemIdleTime?: () => number | Promise<number> } }
 }
 
@@ -55,11 +70,20 @@ function detectDesktopBridge(): DesktopIdleBridge | undefined {
   if (typeof globalThis === 'undefined') return undefined
   const host = globalThis as GlobalDesktopShell
   const orsus = host.orsusDesktop
-  if (orsus !== undefined && typeof orsus.getSystemIdleTime === 'function') {
-    const getSystemIdleTime = orsus.getSystemIdleTime.bind(orsus)
+  if (orsus !== undefined && (
+    typeof orsus.getSystemIdleTime === 'function'
+    || typeof orsus.getForegroundWindowState === 'function'
+  )) {
+    const getSystemIdleTime = typeof orsus.getSystemIdleTime === 'function'
+      ? orsus.getSystemIdleTime.bind(orsus)
+      : undefined
+    const getForegroundWindowState = typeof orsus.getForegroundWindowState === 'function'
+      ? orsus.getForegroundWindowState.bind(orsus)
+      : undefined
     const getActiveApp = typeof orsus.getActiveApp === 'function' ? orsus.getActiveApp.bind(orsus) : undefined
     return {
-      getSystemIdleTime,
+      ...(getSystemIdleTime === undefined ? {} : { getSystemIdleTime }),
+      ...(getForegroundWindowState === undefined ? {} : { getForegroundWindowState }),
       ...(getActiveApp === undefined ? {} : { getActiveApp }),
     }
   }
@@ -109,15 +133,27 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
     let idleSeconds = Math.max(0, Math.floor((currentNow - lastActivityAt) / 1000))
     let source: 'browser' | 'electron-power-monitor' = 'browser'
     let activeApp: string | undefined
+    let fullscreen = false
 
     if (desktop !== undefined) {
       try {
-        const osIdle = await desktop.getSystemIdleTime()
-        if (typeof osIdle === 'number' && Number.isFinite(osIdle) && osIdle >= 0) {
-          idleSeconds = Math.floor(osIdle)
-          source = 'electron-power-monitor'
+        if (typeof desktop.getSystemIdleTime === 'function') {
+          const osIdle = await desktop.getSystemIdleTime()
+          if (typeof osIdle === 'number' && Number.isFinite(osIdle) && osIdle >= 0) {
+            idleSeconds = Math.floor(osIdle)
+            source = 'electron-power-monitor'
+          }
         }
-        activeApp = desktop.getActiveApp?.()
+        if (typeof desktop.getForegroundWindowState === 'function') {
+          const fg = await desktop.getForegroundWindowState()
+          if (fg !== undefined && typeof fg === 'object') {
+            fullscreen =  fg.fullscreen
+            if (typeof fg.appName === 'string' && fg.appName.trim() !== '') {
+              activeApp = fg.appName.trim()
+            }
+          }
+        }
+        activeApp ??= desktop.getActiveApp?.()
       } catch (_error: unknown) {
         // Fall back to browser-local activity clock when the desktop idle bridge is unavailable.
       }
@@ -125,6 +161,7 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
 
     let state: ProactivePresenceState
     if (typing) state = 'active'
+    else if (fullscreen) state = 'focus'
     else if (!windowVisible) state = idleSeconds >= idleThresholdSeconds ? 'away' : 'idle'
     else if (idleSeconds >= idleThresholdSeconds) state = 'idle'
     else state = 'active'
@@ -135,17 +172,19 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
       windowVisible,
       windowFocused,
       typing,
+      fullscreen,
       source,
       ...(activeApp === undefined || activeApp === '' ? {} : { activeApp }),
     }
   }
 
+  const isDisposed = (): boolean => disposed
   const emit = async (force: boolean): Promise<void> => {
-    if (disposed || !options.isEnabled()) return
+    if (isDisposed() || !options.isEnabled()) return
     const sample = await buildSample()
-    if (disposed || !options.isEnabled()) return
+    if (isDisposed() || !options.isEnabled()) return
     const currentNow = now()
-    const stateKey = `${sample.state}:${sample.windowVisible}:${sample.windowFocused}:${sample.typing}`
+    const stateKey = `${sample.state}:${sample.windowVisible}:${sample.windowFocused}:${sample.typing}:${sample.fullscreen === true}`
     const changed = stateKey !== lastStateKey
     if (!force && !changed && currentNow - lastEmitAt < minEmitGapMs) return
     lastStateKey = stateKey

@@ -48,6 +48,7 @@ import {
   snapshotImageRepoTag,
   snapshotLabelsOf,
   snapshotTransferContainerBody,
+  supportsStorageQuota,
   tunnelRelayCommand,
   volumeLabelsOf,
   volumeNameOf,
@@ -190,6 +191,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly host: HostFacts | undefined
   private readonly socketCandidates: (() => readonly string[]) | undefined
   private readonly warn: (message: string) => void
+  private storageQuotaSupported = false
   private disposed = false
 
   /**
@@ -254,7 +256,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   ): Promise<{ readonly ok: boolean; readonly unreachable: boolean; readonly result: ProbeResult }> {
     let described: EngineDescription
     try {
-      described = describeEngine(...(await Promise.all([this.engine.version(signal), this.engine.info(signal)])))
+      const [version, info] = await Promise.all([this.engine.version(signal), this.engine.info(signal)])
+      this.storageQuotaSupported = supportsStorageQuota(info.Driver, info.DriverStatus)
+      described = describeEngine(version, info)
     } catch (error: unknown) {
       if (error instanceof EngineError) {
         const isUnreachable = error.kind === 'unreachable' || error.kind === 'timeout'
@@ -311,6 +315,30 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
+   * Check whether `imageRef` (or its local `:local` build tag, for example `orsus/env-gui:local`) is present
+   * on the Docker Engine so dynamic runtime probes can degrade cleanly before attempting a failing container start.
+   * @param imageRef - digest-pinned OCI image reference.
+   * @param signal - cancels the inspection.
+   * @returns `true` when either the exact digest ref or its `:local` tag exists on the Engine.
+   */
+  async hasImage(imageRef: string, signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    if (this.docker.socketPath === '' && this.engine.socketPath === '') {
+      const probed = await this.probe(signal)
+      if (!probed.available) return false
+    }
+    try {
+      if (await this.engine.hasImage(imageRef, signal)) return true
+      const localTag = localBuildImageTag(imageRef)
+      if (localTag !== undefined && await this.engine.hasImage(localTag, signal)) return true
+      return false
+    } catch (_error: unknown) {
+      if (signal?.aborted) throw abortErrorOf(signal)
+      return false
+    }
+  }
+
+  /**
    * Create the environment's network, volumes, socket directory, and stopped container. Objects created
    * before a failure are removed again; a cleanup failure is reported with the creation failure.
    * @param spec - resolved specification.
@@ -333,7 +361,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const undo: (() => Promise<void>)[] = []
     try {
       await this.guard(id, 'be created', async () => {
-        await this.ensureImage(spec.image, signal)
+        const resolvedImage = await this.ensureImage(spec.image, signal)
         if (this.docker.dataStreams === 'sockets') {
           await prepareSocketDirectory(this.docker.socketRoot, id)
           undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
@@ -348,7 +376,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
           // An owner volume may already hold another environment's data, so a failed creation never removes it.
           if (volume.scope !== 'owner') undo.push(() => this.engine.removeVolume(name))
         }
-        await this.buildContainer(instance, spec, egress, signal, { networkModeOverride: fallbackNetwork })
+        await this.buildContainer(instance, spec, egress, signal, {
+          networkModeOverride: fallbackNetwork,
+          ...(resolvedImage === spec.image ? {} : { imageOverride: resolvedImage }),
+        })
       })
     } catch (error: unknown) {
       throw await this.afterFailedCreate(error, undo, id)
@@ -850,8 +881,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     )
   }
 
-  private async ensureImage(ref: string, signal?: AbortSignal): Promise<void> {
-    if (await this.engine.hasImage(ref, signal)) return
+  private async ensureImage(ref: string, signal?: AbortSignal): Promise<string> {
+    if (await this.engine.hasImage(ref, signal)) return ref
+    const localTag = localBuildImageTag(ref)
+    if (localTag !== undefined && await this.engine.hasImage(localTag, signal)) return localTag
     if (this.docker.pull === 'never') {
       throw new EnvironmentError(
         `Image '${ref}' is not present on the container engine and \`pull\` is \`never\`; load it first.`,
@@ -860,6 +893,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       )
     }
     await this.engine.pullImage(ref, this.docker.platform, this.docker.pullTimeoutMs, signal)
+    return ref
   }
 
   private currentEgress(): EgressSeam | undefined {
@@ -912,6 +946,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         egress,
         imageOverride: overrides?.imageOverride,
         networkModeOverride: overrides?.networkModeOverride,
+        storageQuotaSupported: this.storageQuotaSupported,
       })
       await this.engine.createContainer(names.container, body, this.docker.platform, signal)
     } catch (error: unknown) {
@@ -1240,6 +1275,13 @@ function socketsProblem(engine: EngineDescription): string | undefined {
 
 function unavailable(reason: string): ProbeResult {
   return { available: false, isolation: 'container', reason }
+}
+
+function localBuildImageTag(ref: string): string | undefined {
+  const atIndex = ref.indexOf('@')
+  if (atIndex <= 0) return undefined
+  const repo = ref.slice(0, atIndex)
+  return `${repo}:local`
 }
 
 function isWindowsPipe(path: string): boolean {

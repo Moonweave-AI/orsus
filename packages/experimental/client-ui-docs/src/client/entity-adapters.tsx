@@ -11,6 +11,7 @@ import {
   EntityRichText,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type {
   EntityRegistryService,
   EntityRenderProps,
@@ -91,15 +92,7 @@ function stripMarkdownExcerpt(body: string | undefined): string | undefined {
     .trim()
     .replace(/\u0000ENT(\d+)\u0000/g, (_m, i: string) => entityTokens[Number(i)] ?? '')
   if (plain === '') return undefined
-  if (plain.length <= MAX_EXCERPT_CHARS) return plain
-  const clipped = plain.slice(0, MAX_EXCERPT_CHARS - 1)
-  const openBracket = clipped.lastIndexOf('[')
-  const closeParen = clipped.lastIndexOf(')')
-  if (openBracket > closeParen && plain.slice(openBracket).includes('orsus://')) {
-    const safeEnd = clipped.slice(0, openBracket).trimEnd()
-    if (safeEnd.length > 0) return `${safeEnd}…`
-  }
-  return `${clipped}…`
+  return truncateEntitySafeText(plain, MAX_EXCERPT_CHARS)
 }
 
 function docStatusTone(status: DocEntity['status']): EntityStatusTone | undefined {

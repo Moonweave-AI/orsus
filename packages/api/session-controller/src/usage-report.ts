@@ -108,6 +108,14 @@ export function foldUsage(sessionId: string, title: string | undefined, events: 
   return { longestTaskMs, days }
 }
 
+const GENERIC_RESIDENT_TITLES = new Set(['智能体会话', 'agent session', 'resident session'])
+
+function normalizeUsageTitle(candidate: string | undefined): string {
+  const readable = formatReadableSessionTitle(candidate)
+  if (readable === '') return ''
+  return GENERIC_RESIDENT_TITLES.has(readable.toLowerCase()) ? '' : readable
+}
+
 /**
  * Read recent sessions and fold their usage.
  * @param query - live-preferred session corpus.
@@ -145,16 +153,27 @@ export async function collectUsage(
       if (signal.aborted) throw error
       continue
     }
+    const isResidentThread = sessionId.startsWith('resident-')
     let title: string | undefined
-    try {
-      const read = formatReadableSessionTitle((await query.readTitle(sessionId, signal))?.title)
-      if (read !== '') title = read
-    } catch (error) {
-      if (signal.aborted) throw error
-    }
-    if (title === undefined && resolveTitle !== undefined) {
+    if (isResidentThread && resolveTitle !== undefined) {
       try {
-        const resolved = formatReadableSessionTitle(await resolveTitle(sessionId, record.header, snapshot.events))
+        const resolved = normalizeUsageTitle(await resolveTitle(sessionId, record.header, snapshot.events))
+        if (resolved !== '') title = resolved
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
+    }
+    if (title === undefined) {
+      try {
+        const read = normalizeUsageTitle((await query.readTitle(sessionId, signal))?.title)
+        if (read !== '') title = read
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
+    }
+    if (title === undefined && !isResidentThread && resolveTitle !== undefined) {
+      try {
+        const resolved = normalizeUsageTitle(await resolveTitle(sessionId, record.header, snapshot.events))
         if (resolved !== '') title = resolved
       } catch (error) {
         if (signal.aborted) throw error

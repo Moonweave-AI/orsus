@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/domain
  */
 
+import { hostname } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-space'
 import {
@@ -14,10 +15,12 @@ import {
 import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
-  PROACTIVE_KIND, type AmbientPhase, type HomeProactiveSummary, type ProactiveAsyncTaskItem,
-  type ProactiveCircuitBreakerItem, type ProactiveDigestItem, type ProactiveDreamNoteItem,
-  type ProactiveEnvironmentItem, type ProactiveFoldedTick, type ProactiveIcebreakerItem,
-  type ProactivePresenceSummary, type ProactiveSnapshot, type ProactiveThoughtItem,
+  PROACTIVE_KIND, type AmbientPhase, type HomeProactiveSummary, type ProactiveAgentChannelPill,
+  type ProactiveAgentPresence, type ProactiveAsyncTaskItem, type ProactiveCircuitBreakerItem,
+  type ProactiveDeliverableEntry, type ProactiveDeviceEntry, type ProactiveDigestItem,
+  type ProactiveDreamNoteItem, type ProactiveEnvironmentItem, type ProactiveFoldedTick,
+  type ProactiveIcebreakerItem, type ProactivePresenceState, type ProactivePresenceSummary,
+  type ProactiveSnapshot, type ProactiveThoughtItem,
 } from './types.ts'
 
 /** Host services required by {@link ProactiveDomain}. */
@@ -144,11 +147,13 @@ interface InterventionThoughtLike {
 }
 
 interface InterventionPresenceLike {
-  readonly state: 'active' | 'idle' | 'away' | 'busy' | 'unknown'
+  readonly state: ProactivePresenceState
   readonly idleSeconds: number
   readonly windowVisible: boolean
   readonly windowFocused: boolean
   readonly typing: boolean
+  readonly fullscreen?: boolean | undefined
+  readonly activeApp?: string | undefined
 }
 
 interface InterventionActiveHoursLike {
@@ -163,7 +168,8 @@ interface InterventionReadinessLike {
   readonly reason: string
   readonly presence: InterventionPresenceLike
   readonly withinActiveHours: boolean
-  readonly busy: { readonly busy: boolean; readonly reasons: readonly string[] }
+  readonly busy: { readonly busy: boolean; readonly reasons: readonly string[] } | boolean
+  readonly busyReasons?: readonly string[] | undefined
 }
 
 interface InterventionServiceLike {
@@ -175,13 +181,14 @@ interface InterventionServiceLike {
   dismissThought(id: string): boolean
   reportPresence(telemetry: {
     readonly human: string
-    readonly state: 'active' | 'idle' | 'away' | 'busy' | 'unknown'
+    readonly state: 'active' | 'idle' | 'away' | 'focus' | 'dnd' | 'unknown'
     readonly idleSeconds?: number | undefined
     readonly windowVisible?: boolean | undefined
     readonly windowFocused?: boolean | undefined
     readonly typing?: boolean | undefined
+    readonly fullscreen?: boolean | undefined
     readonly activeApp?: string | undefined
-    readonly source?: 'browser' | 'electron-power-monitor' | 'manual' | 'os' | undefined
+    readonly source?: 'browser' | 'electron' | 'manual' | 'os' | undefined
   }): InterventionPresenceLike
   getActiveHours(human: string): InterventionActiveHoursLike | undefined
   canInterruptNow(human: string): InterventionReadinessLike
@@ -198,11 +205,67 @@ interface EnvironmentTakeoverLike {
   }[]
 }
 
+interface SshProfileEntryLike {
+  readonly id?: string
+  readonly alias?: string
+  readonly name?: string
+  readonly host?: string
+  readonly hostname?: string
+  readonly connected?: boolean
+  readonly status?: string
+}
+
+interface SshProfilesServiceLike {
+  listProfiles?(): readonly SshProfileEntryLike[] | Promise<readonly SshProfileEntryLike[]>
+}
+
+interface ChannelsServiceLike {
+  listAdapters?(): readonly { readonly id: string; readonly name?: string }[]
+}
+
+interface EnvironmentsServiceLike {
+  list?(): readonly { readonly id: string; readonly name?: string; readonly status?: string; readonly state?: string }[]
+}
+
+interface ResidentsServiceLike {
+  list?(): readonly {
+    readonly id: string
+    readonly name?: string
+    readonly state?: string
+    readonly charter?: { readonly role?: string; readonly displayName?: string }
+  }[]
+}
+
 interface OptionalProactiveHostContext {
   get(name: 'heartbeat'): HeartbeatServiceLike | undefined
   get(name: 'intervention'): InterventionServiceLike | undefined
   get(name: 'environmentTakeover'): EnvironmentTakeoverLike | undefined
+  get(name: 'sshProfiles'): SshProfilesServiceLike | undefined
+  get(name: 'channels'): ChannelsServiceLike | undefined
+  get(name: 'environments'): EnvironmentsServiceLike | undefined
+  get(name: 'residents'): ResidentsServiceLike | undefined
   inject(deps: readonly string[], callback: (scope: OptionalProactiveHostContext & Context) => void): void
+}
+
+function inferDeliverableKind(target: string, kind: string): ProactiveDeliverableEntry['kind'] {
+  const lower = target.toLowerCase()
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'md'
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html'
+  if (lower.endsWith('.pdf')) return 'pdf'
+  if (lower.endsWith('.zip') || lower.endsWith('.tar.gz')) return 'zip'
+  if (kind === 'page' || kind === 'doc' || kind === 'note') return 'page'
+  return 'file'
+}
+
+function normalizePresenceStateForGate(state: ProactivePresenceState): 'active' | 'idle' | 'away' | 'focus' | 'dnd' | 'unknown' {
+  return state === 'busy' ? 'focus' : state
+}
+
+function normalizePresenceSourceForGate(
+  source: 'browser' | 'electron-power-monitor' | 'manual' | 'os' | undefined,
+): 'browser' | 'electron' | 'manual' | 'os' | undefined {
+  if (source === 'electron-power-monitor') return 'electron'
+  return source
 }
 
 function normalizeArtifactKind(kind: string): 'file' | 'note' | 'url' | 'device' | 'other' {
@@ -330,6 +393,8 @@ class ProactiveRevisions {
 export class ProactiveDomain {
   static readonly inject = [...proactiveDomainInject]
   private readonly revisions = new ProactiveRevisions()
+  private readonly deviceAccess = new Map<string, boolean>()
+  private cachedSshProfiles: readonly SshProfileEntryLike[] = []
 
   /**
    * @param ctx - Host context with `spaceRegistry` and `workspaceDomain`.
@@ -339,7 +404,7 @@ export class ProactiveDomain {
   }
 
   private optionalHost(): OptionalProactiveHostContext {
-    return this.ctx as OptionalProactiveHostContext
+    return this.ctx
   }
 
   private heartbeat(): HeartbeatServiceLike | undefined {
@@ -515,9 +580,13 @@ export class ProactiveDomain {
         windowVisible: readiness.presence.windowVisible,
         windowFocused: readiness.presence.windowFocused,
         typing: readiness.presence.typing,
+        ...(readiness.presence.fullscreen === undefined ? {} : { fullscreen: readiness.presence.fullscreen }),
+        ...(readiness.presence.activeApp === undefined ? {} : { activeApp: readiness.presence.activeApp }),
         withinActiveHours: readiness.withinActiveHours,
-        environmentBusy: readiness.busy.busy,
-        busyReasons: [...readiness.busy.reasons],
+        environmentBusy: typeof readiness.busy === 'boolean' ? readiness.busy : readiness.busy.busy,
+        busyReasons: typeof readiness.busy === 'boolean'
+          ? [...(readiness.busyReasons ?? [])]
+          : [...readiness.busy.reasons],
         canInterrupt: readiness.allowed,
         gateReason: readiness.reason,
         ...(activeHours === undefined ? {} : { activeHoursLabel: `${formatHour(activeHours.startHour)}–${formatHour(activeHours.endHour)}` }),
@@ -531,6 +600,10 @@ export class ProactiveDomain {
       surface: item.surface,
       startedAt: item.startedAt,
     }))
+
+    const agents = this.collectAgents(actor, asyncTasks, environments)
+    const devices = this.collectDevices(agents, environments)
+    const deliverables = this.collectDeliverables(actor, asyncTasks, dreamNotes)
 
     const phase = resolveAmbientPhase({
       digestCount: digests.length,
@@ -561,6 +634,220 @@ export class ProactiveDomain {
       asyncTasks,
       environments,
       circuitBreakers,
+      agents,
+      devices,
+      deliverables,
+    }
+  }
+
+  private collectAgents(
+    actor: WorkspaceActor,
+    asyncTasks: readonly ProactiveAsyncTaskItem[],
+    environments: readonly ProactiveEnvironmentItem[],
+  ): ProactiveAgentPresence[] {
+    const host = this.optionalHost()
+    const connectedChannels: ProactiveAgentChannelPill[] = (host.get('channels')?.listAdapters?.() ?? []).map(adapter => ({
+      id: adapter.id,
+      label: adapter.name ?? adapter.id,
+      connected: true,
+    }))
+    const byId = new Map<string, ProactiveAgentPresence>()
+    const groups = this.safeQuery('group', actor)
+    const dmChannelFor = (agentId: string): string | undefined => {
+      const dm = groups.find(group =>
+        group['kind'] === 'dm'
+        && Array.isArray(group['members'])
+        && group['members'].includes(agentId)
+        && group['members'].includes(actor.id))
+      return typeof dm?.['id'] === 'string' ? dm['id'] : undefined
+    }
+    for (const person of this.safeQuery('person', actor)) {
+      if (person['kind'] !== 'agent' || person['status'] === 'retired') continue
+      const id = typeof person['id'] === 'string' ? person['id'] : ''
+      if (id === '') continue
+      const name = typeof person['name'] === 'string' && person['name'].trim() !== '' ? person['name'] : id
+      const task = asyncTasks.find(item => item.residentId === id)
+      const activeEnv = environments[0]
+      const dmChannelId = dmChannelFor(id)
+      const role = typeof person['role'] === 'string' ? person['role'] : undefined
+      const avatar = typeof person['avatar'] === 'string' ? person['avatar'] : undefined
+      byId.set(id, {
+        id,
+        name,
+        ...(role === undefined ? {} : { role }),
+        ...(avatar === undefined ? {} : { avatar }),
+        running: task?.state === 'running' || person['online'] === true,
+        ...(task !== undefined ? { lastActiveAt: task.updatedAt, activeSessionId: task.subSessionId } : {}),
+        ...(dmChannelId === undefined ? {} : { dmChannelId }),
+        ...(activeEnv === undefined ? {} : { browserSessionId: activeEnv.sessionId }),
+        channels: connectedChannels,
+      })
+    }
+    for (const resident of host.get('residents')?.list?.() ?? []) {
+      if (resident.state === 'archived' || byId.has(resident.id)) continue
+      const task = asyncTasks.find(item => item.residentId === resident.id)
+      const dmChannelId = dmChannelFor(resident.id)
+      const activeEnv = environments[0]
+      const role = resident.charter?.role
+      byId.set(resident.id, {
+        id: resident.id,
+        name: resident.charter?.displayName ?? resident.name ?? resident.id,
+        ...(role === undefined ? {} : { role }),
+        running: task?.state === 'running',
+        ...(task !== undefined ? { lastActiveAt: task.updatedAt, activeSessionId: task.subSessionId } : {}),
+        ...(dmChannelId === undefined ? {} : { dmChannelId }),
+        ...(activeEnv === undefined ? {} : { browserSessionId: activeEnv.sessionId }),
+        channels: connectedChannels,
+      })
+    }
+    return [...byId.values()]
+  }
+
+  private collectDevices(
+    agents: readonly ProactiveAgentPresence[],
+    environments: readonly ProactiveEnvironmentItem[],
+  ): ProactiveDeviceEntry[] {
+    const host = this.optionalHost()
+    const ssh = host.get('sshProfiles')
+    if (ssh !== undefined && typeof ssh.listProfiles === 'function') {
+      try {
+        const listed = ssh.listProfiles()
+        if (Array.isArray(listed)) {
+          this.cachedSshProfiles = listed
+        } else if (typeof (listed as Promise<readonly SshProfileEntryLike[]>).then === 'function') {
+          void (listed as Promise<readonly SshProfileEntryLike[]>).then((resolved) => {
+            this.cachedSshProfiles = resolved
+          }).catch(() => undefined)
+        }
+      } catch (_error: unknown) {
+        // Unavailable SSH profile store leaves the last known profile list intact.
+      }
+    }
+    const buildAccess = (deviceId: string, defaultAllowed: boolean): Record<string, boolean> => {
+      const map: Record<string, boolean> = {}
+      for (const agent of agents) {
+        const override = this.deviceAccess.get(`${agent.id}:${deviceId}`)
+        map[agent.id] = override ?? defaultAllowed
+      }
+      for (const [key, allowed] of this.deviceAccess) {
+        const sep = key.indexOf(':')
+        if (sep > 0 && key.slice(sep + 1) === deviceId) {
+          map[key.slice(0, sep)] = allowed
+        }
+      }
+      return map
+    }
+    const localHostName = (() => {
+      try {
+        return hostname() || 'Local Machine'
+      } catch (_error: unknown) {
+        // Restricted host environments fall back to a generic local device label.
+        return 'Local Machine'
+      }
+    })()
+    const containerEnvs = host.get('environments')?.list?.() ?? []
+    const containerOnline = environments.length > 0 || containerEnvs.some(env => env.status !== 'stopped' && env.state !== 'stopped')
+    const devices: ProactiveDeviceEntry[] = [
+      {
+        id: 'local-host',
+        name: localHostName,
+        kind: 'host',
+        online: true,
+        defaultAllowed: true,
+        allowedByAgent: buildAccess('local-host', true),
+      },
+      {
+        id: 'virtual-desktop',
+        name: containerEnvs[0]?.name ?? 'Virtual Desktop',
+        kind: 'container',
+        online: containerOnline,
+        defaultAllowed: true,
+        allowedByAgent: buildAccess('virtual-desktop', true),
+      },
+    ]
+    for (const profile of this.cachedSshProfiles) {
+      const alias = profile.alias ?? profile.name ?? profile.host ?? profile.id
+      if (alias === undefined || alias.trim() === '') continue
+      const deviceId = `ssh:${profile.id ?? alias}`
+      const detail = profile.host ?? profile.hostname
+      devices.push({
+        id: deviceId,
+        name: alias,
+        kind: 'ssh',
+        ...(detail === undefined ? {} : { detail }),
+        online: profile.connected !== false && profile.status !== 'offline',
+        defaultAllowed: false,
+        allowedByAgent: buildAccess(deviceId, false),
+      })
+    }
+    return devices
+  }
+
+  private collectDeliverables(
+    actor: WorkspaceActor,
+    asyncTasks: readonly ProactiveAsyncTaskItem[],
+    dreamNotes: readonly ProactiveDreamNoteItem[],
+  ): ProactiveDeliverableEntry[] {
+    const items: ProactiveDeliverableEntry[] = []
+    const seen = new Set<string>()
+    for (const task of asyncTasks) {
+      for (const art of task.artifacts) {
+        const id = `art:${task.id}:${art.id}`
+        if (seen.has(id)) continue
+        seen.add(id)
+        items.push({
+          id,
+          agentId: task.residentId,
+          title: art.label,
+          kind: inferDeliverableKind(art.target || art.label, art.kind),
+          target: art.target || art.label,
+          updatedAt: task.updatedAt,
+        })
+      }
+    }
+    for (const doc of this.safeQuery('doc', actor)) {
+      if (doc['trashed'] === true) continue
+      const docId = typeof doc['id'] === 'string' ? doc['id'] : ''
+      if (docId === '' || seen.has(`doc:${docId}`)) continue
+      seen.add(`doc:${docId}`)
+      const title = typeof doc['title'] === 'string' && doc['title'].trim() !== '' ? doc['title'] : docId
+      const updatedAt = typeof doc['updatedAt'] === 'number' ? doc['updatedAt'] : Date.now()
+      const authorId = typeof doc['updatedBy'] === 'string'
+        ? doc['updatedBy']
+        : typeof doc['createdBy'] === 'string'
+          ? doc['createdBy']
+          : undefined
+      items.push({
+        id: `doc:${docId}`,
+        ...(authorId === undefined ? {} : { agentId: authorId }),
+        title,
+        kind: 'page',
+        target: `orsus://doc/${encodeURIComponent(docId)}`,
+        updatedAt,
+      })
+    }
+    for (const note of dreamNotes.slice(0, 6)) {
+      const id = `note:${note.id}`
+      if (seen.has(id)) continue
+      seen.add(id)
+      items.push({
+        id,
+        title: `${note.topic}.md`,
+        kind: 'md',
+        target: `dreamer://${note.id}`,
+        updatedAt: note.createdAt,
+      })
+    }
+    return items.sort((left, right) => right.updatedAt - left.updatedAt).slice(0, 24)
+  }
+
+  private safeQuery(kind: string, actor: WorkspaceActor): readonly Record<string, unknown>[] {
+    try {
+      const page = this.ctx.workspaceDomain.query(kind, {}, actor)
+      return page.items
+    } catch (_error: unknown) {
+      // Optional kinds not mounted in minimal test hosts return an empty list.
+      return []
     }
   }
 
@@ -642,13 +929,19 @@ export class ProactiveDomain {
     const sk = this.ctx.workspaceDomain.schemaKit
     const pausedInput = sk.object({ paused: sk.boolean() })
     const presenceInput = sk.object({
-      state: sk.enum(['active', 'idle', 'away', 'busy', 'unknown'] as const),
+      state: sk.enum(['active', 'idle', 'away', 'focus', 'dnd', 'busy', 'unknown'] as const),
       idleSeconds: sk.optional(sk.number({ min: 0 })),
       windowVisible: sk.optional(sk.boolean()),
       windowFocused: sk.optional(sk.boolean()),
       typing: sk.optional(sk.boolean()),
+      fullscreen: sk.optional(sk.boolean()),
       activeApp: sk.optional(sk.string({ max: 200 })),
       source: sk.optional(sk.enum(['browser', 'electron-power-monitor', 'manual', 'os'] as const)),
+    })
+    const deviceAccessInput = sk.object({
+      agentId: sk.string({ trim: true, min: 1, max: 200 }),
+      deviceId: sk.string({ trim: true, min: 1, max: 200 }),
+      allowed: sk.boolean(),
     })
     const idInput = sk.object({ id: sk.string({ trim: true, min: 1, max: 200 }) })
     const taskReasonInput = sk.object({
@@ -669,32 +962,33 @@ export class ProactiveDomain {
       this.define('setProactivePaused', 'Pause or resume proactive background ticks.', pausedInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
         text: { key: input.paused ? 'proactive.paused' : 'proactive.resumed' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const hb = this.heartbeat()
           if (hb === undefined) throw invalid('proactive.unavailable')
           if (input.paused) hb.pauseProactive()
           else hb.resumeProactive()
           return this.patch(actor, { paused: hb.isProactivePaused() })
-        },
+        }),
       })),
       this.define('reportPresence', 'Report live browser or desktop presence telemetry to the interrupt gate.', presenceInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
         text: { key: 'proactive.presence-updated' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const iv = this.intervention()
           if (iv === undefined) return this.patch(actor, { recorded: false })
           const snap = iv.reportPresence({
             human: actor.id,
-            state: input.state,
+            state: normalizePresenceStateForGate(input.state),
             ...(input.idleSeconds === undefined ? {} : { idleSeconds: input.idleSeconds }),
             ...(input.windowVisible === undefined ? {} : { windowVisible: input.windowVisible }),
             ...(input.windowFocused === undefined ? {} : { windowFocused: input.windowFocused }),
             ...(input.typing === undefined ? {} : { typing: input.typing }),
+            ...(input.fullscreen === undefined ? {} : { fullscreen: input.fullscreen }),
             ...(input.activeApp === undefined ? {} : { activeApp: input.activeApp }),
-            ...(input.source === undefined ? {} : { source: input.source }),
+            ...(input.source === undefined ? {} : { source: normalizePresenceSourceForGate(input.source) }),
           })
           return this.patch(actor, { state: snap.state, idleSeconds: snap.idleSeconds })
-        },
+        }),
       })),
       this.define('promoteDigest', 'Promote a held proactive digest item into an immediate inbox alert.', idInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(input.id) },
@@ -729,43 +1023,43 @@ export class ProactiveDomain {
       this.define('dismissThought', 'Dismiss an Inner Thoughts reservoir observation.', idInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(input.id) },
         text: { key: 'proactive.thought-dismissed' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const iv = this.intervention()
           if (iv === undefined) throw invalid('proactive.unavailable')
           const dismissed = iv.dismissThought(input.id)
           if (!dismissed) throw invalid('proactive.not-found')
           return this.patch(actor, { id: input.id, dismissed })
-        },
+        }),
       })),
       this.define('pauseAsyncTask', 'Pause a running isolated background task at its latest checkpoint.', taskReasonInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(input.id) },
         text: { key: 'proactive.task-paused' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const hb = this.heartbeat()
           if (hb === undefined) throw invalid('proactive.unavailable')
           const task = hb.pauseTask(input.id, input.reason)
           return this.patch(actor, { id: task.id, state: task.state, revision: task.revision })
-        },
+        }),
       })),
       this.define('resumeAsyncTask', 'Resume a paused isolated background task from its latest checkpoint.', idInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(input.id) },
         text: { key: 'proactive.task-resumed' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const hb = this.heartbeat()
           if (hb === undefined) throw invalid('proactive.unavailable')
           const task = hb.resumeTask(input.id)
           return this.patch(actor, { id: task.id, state: task.state, revision: task.revision })
-        },
+        }),
       })),
       this.define('cancelAsyncTask', 'Cancel an isolated background task cleanly.', taskReasonInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(input.id) },
         text: { key: 'proactive.task-cancelled' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const hb = this.heartbeat()
           if (hb === undefined) throw invalid('proactive.unavailable')
           const task = hb.cancelTask(input.id, input.reason)
           return this.patch(actor, { id: task.id, state: task.state })
-        },
+        }),
       })),
       this.define('runDreamCycle', 'Run one read-only background Dreamer exploration cycle.', dreamInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
@@ -800,12 +1094,20 @@ export class ProactiveDomain {
       this.define('resetCircuitBreaker', 'Manually reset an open or degraded proactive circuit breaker.', breakerInput, (input, actor) => ({
         target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
         text: { key: 'proactive.breaker-reset' },
-        apply: async () => {
+        apply: () => Promise.resolve().then(() => {
           const hb = this.heartbeat()
           if (hb === undefined) throw invalid('proactive.unavailable')
           const snap = hb.resetCircuitBreaker(input.key)
           return this.patch(actor, { key: snap.key, state: snap.state })
-        },
+        }),
+      })),
+      this.define('setAgentDeviceAccess', 'Toggle per-agent access permission for a local, SSH, or container device.', deviceAccessInput, (input, actor) => ({
+        target: { kind: PROACTIVE_KIND, id: EntityId(actor.id) },
+        text: { key: 'proactive.device-access-updated' },
+        apply: () => Promise.resolve().then(() => {
+          this.deviceAccess.set(`${input.agentId}:${input.deviceId}`, input.allowed)
+          return this.patch(actor, { agentId: input.agentId, deviceId: input.deviceId, allowed: input.allowed })
+        }),
       })),
     ]
   }

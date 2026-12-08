@@ -65,6 +65,9 @@ const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
 const DEFAULT_WATCH_MAX_PROJECTS = 128
 const DEFAULT_THIRD_PARTY_MAX_FILES = 256
 const DEFAULT_THIRD_PARTY_MAX_BYTES = 8 * 1024 * 1024
+const DISABLED_DIR_NAME = '.disabled'
+const DISABLED_OVERRIDES_FILE = '.disabled.json'
+const EMPTY_DISABLED_SET: ReadonlySet<string> = new Set()
 
 export const name = 'skill-filesystem'
 export const inject = ['skills']
@@ -265,12 +268,15 @@ export class FileSystemSkillProvider implements SkillProvider {
       if (this.disposal !== undefined) throw error
       complete = false
     }
+    const disabled = await this.readDisabledOverrides(options.signal)
     const candidates: SkillCandidate[] = []
     const approved = roots.some(root => root.thirdParty === true) ? await this.approvedDigests() : new Map<string, string>()
     for (const root of roots) {
       const third = root.thirdParty === true ? this.discovery(approved) : undefined
       for (const skill of await discoverRoot(root, this.ctx, this.name, third)) {
-        if (skill.state === 'admitted') candidates.push(skill.candidate)
+        if (skill.state === 'admitted' && !disabled.has(skill.candidate.name)) {
+          candidates.push(skill.candidate)
+        }
       }
     }
     return complete ? candidates : { candidates, complete }
@@ -280,9 +286,11 @@ export class FileSystemSkillProvider implements SkillProvider {
    * Load a complete local skill body from the candidate's file locator.
    * @param candidate - the winning candidate returned by this provider.
    * @param options - lookup options whose signal cancels filesystem reads.
-   * @returns the full local skill, or `undefined` if the file disappeared.
+   * @returns the full local skill, or `undefined` if the file disappeared or is disabled.
    */
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
+    const disabled = await this.readDisabledOverrides(options.signal)
+    if (disabled.has(candidate.name)) return undefined
     const locator = candidate.locator as LocalLocator
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
     if (snapshot === 'withheld') return undefined
@@ -439,11 +447,29 @@ export class FileSystemSkillProvider implements SkillProvider {
 
   /**
    * Invalidate cached catalogs immediately after a host-managed skill install or update
-   * (such as normalized skills written into `$ORSUS_HOME/skills`), without waiting for watcher polling.
+   * (such as normalized skills written into `$ORSUS_HOME/skills` or `.disabled.json`), without waiting for watcher polling.
    * @param changedPath - optional changed file or directory path; omitted invalidates unconditionally.
    */
   invalidate(changedPath?: string): void {
+    const overridePath = resolve(join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE))
+    if (changedPath !== undefined && resolve(changedPath) === overridePath) {
+      this.watchManager.invalidateForReload(undefined, this.knownSharedRootPaths())
+      return
+    }
     this.watchManager.invalidateForReload(changedPath, this.knownSharedRootPaths())
+  }
+
+  private async readDisabledOverrides(signal?: AbortSignal): Promise<ReadonlySet<string>> {
+    const filePath = join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE)
+    try {
+      const raw = await readFile(filePath, { encoding: 'utf8', signal })
+      return parseDisabledOverridesJson(raw, filePath, this.ctx)
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (isAbsentPathError(error)) return EMPTY_DISABLED_SET
+      this.ctx.logger.warn(`skill-filesystem: failed to read ${filePath}: ${errorMessage(error)}`)
+      return EMPTY_DISABLED_SET
+    }
   }
 
   private knownSharedRootPaths(): readonly string[] {
@@ -920,7 +946,9 @@ function isRelevantWatchEvent(
   if (segments === undefined) return false
   if (segments.length === 0) return event === 'addDir' || event === 'unlinkDir'
   if (root.skipSystem === true && segments[0] === '.system') return false
+  if (segments[0] === DISABLED_DIR_NAME) return false
   if (segments.length === 1) {
+    if (segments[0] === DISABLED_OVERRIDES_FILE) return true
     if (event === 'addDir' || event === 'unlinkDir') return true
     return segments[0]?.endsWith('.md') === true
   }
@@ -934,8 +962,9 @@ function isPotentialSkillPath(root: SkillRoot, path: string): boolean {
   const segments = containedSegments(root.path, path)
   if (segments === undefined || segments.length === 0 || segments.length > 2) return false
   if (root.skipSystem === true && segments[0] === '.system') return false
+  if (segments[0] === DISABLED_DIR_NAME) return false
   return segments.length === 1
-    ? segments[0]?.endsWith('.md') === true
+    ? (segments[0] === DISABLED_OVERRIDES_FILE || segments[0]?.endsWith('.md') === true)
     : segments[1] === 'SKILL.md'
 }
 
@@ -1060,12 +1089,14 @@ async function discoverRoot(
   const entries = await listSkillRootEntries(root, ctx)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (root.skipSystem && entry.name === '.system') continue
+    if (entry.name === DISABLED_DIR_NAME || entry.name === DISABLED_OVERRIDES_FILE) continue
     const locator: LocalLocator | undefined = entry.type === 'directory'
       ? { path: join(entry.path, 'SKILL.md'), directory: entry.path, bundle: true }
       : entry.type === 'file' && entry.name.endsWith('.md') && third === undefined
         ? { path: entry.path, directory: root.path, bundle: false }
         : undefined
     if (locator === undefined) continue
+    if (isUnderDisabledDir(locator.path)) continue
     const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator))
     if (parsed === undefined) continue
     const publication = third === undefined ? undefined : await publicationOf(parsed, locator.directory, third, ctx)
@@ -1182,6 +1213,14 @@ function parseSkillSource(
     return undefined
   }
   for (const warning of spec.warnings) ctx.logger.warn(`skill file ${path}: ${warning}`)
+  let enabledFlag: boolean | undefined
+  try {
+    enabledFlag = frontmatterBoolean(parsed.data, 'enabled')
+  } catch (error) {
+    ctx.logger.warn(`skill file ${path} ignored: invalid enabled frontmatter: ${errorMessage(error)}`)
+    return undefined
+  }
+  if (enabledFlag === false) return undefined
   let invocation
   try {
     invocation = parseInvocationPolicy(parsed.data)
@@ -1391,6 +1430,31 @@ function frontmatterBoolean(data: Record<string, unknown>, key: string): boolean
     }
   }
   throw new TypeError(`frontmatter field "${key}" must be a boolean`)
+}
+
+function isUnderDisabledDir(filePath: string): boolean {
+  return filePath.split(/[\\/]/).includes(DISABLED_DIR_NAME)
+}
+
+function parseDisabledOverridesJson(raw: string, filePath: string, ctx: Context): ReadonlySet<string> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    ctx.logger.warn(`skill-filesystem: ignoring malformed ${filePath}: ${errorMessage(error)}`)
+    return EMPTY_DISABLED_SET
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)
+      ? parsed.disabled
+      : undefined
+  if (list === undefined) return EMPTY_DISABLED_SET
+  const disabled = new Set<string>()
+  for (const item of list) {
+    if (typeof item === 'string' && item.trim() !== '') disabled.add(item.trim())
+  }
+  return disabled
 }
 
 function errorMessage(error: unknown): string {

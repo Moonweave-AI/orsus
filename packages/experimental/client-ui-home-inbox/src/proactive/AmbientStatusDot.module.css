@@ -1,4 +1,4 @@
-/* Morphing geometric SVG Ambient Status Dot floating cleanly in the ui-layout ambient chrome slot. */
+/* Top-right chrome Activity trigger aligned with SidebarRightChrome 28x28 controls. */
 .anchor {
   position: relative;
   display: inline-flex;
@@ -7,40 +7,29 @@
 
 .trigger {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--dsw-space-2);
-  height: 32px;
-  padding: 0 var(--dsw-space-2);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  background: var(--dsw-bg-elevated);
-  box-shadow: var(--dsw-elevation-soft);
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
   color: var(--dsw-text-2);
-  font: inherit;
-  font-size: var(--dsw-font-size-12);
-  font-weight: var(--dsw-font-weight-medium);
   cursor: pointer;
-  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out), color var(--dsw-dur-color);
+  transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
+  -webkit-app-region: no-drag;
 }
 
-.trigger:hover {
+.trigger:hover,
+.trigger[data-active='true'] {
+  background: var(--dsw-alias-interactive-bg-hover, var(--dsw-bg-surface));
   color: var(--dsw-text-1);
-  transform: translateY(-1px);
-}
-
-.trigger:active {
-  transform: scale(var(--dsw-press-scale));
 }
 
 .trigger:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsx-accent-fill));
-  outline-offset: 2px;
-}
-
-.trigger[data-phase='idle'] {
-  color: var(--dsw-text-3);
+  outline-offset: -2px;
 }
 
 .trigger[data-phase='dreaming'] {
@@ -59,14 +48,10 @@
   color: var(--dsw-warn-fg);
 }
 
-.trigger[data-phase='paused'] {
-  color: var(--dsw-text-3);
-}
-
 .glyph {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   flex: none;
   overflow: visible;
 }
@@ -80,72 +65,32 @@
 .core {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 240ms var(--dsw-ease-out);
 }
 
-.trigger[data-phase='idle'] .ring {
-  animation: ambient-breathe 4.4s ease-in-out infinite;
+.statusDot {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-.trigger[data-phase='dreaming'] .ring {
-  animation: ambient-orbit 7.5s linear infinite;
-}
-
-.trigger[data-phase='dreaming'] .core {
-  animation: ambient-breathe 3.6s ease-in-out infinite;
-}
-
-.trigger[data-phase='heartbeating'] .core {
-  animation: ambient-lubdub 1.8s ease-in-out infinite;
-}
-
-.trigger[data-phase='heartbeating'] .ring {
-  animation: ambient-pulse-ring 1.8s ease-in-out infinite;
-}
-
+.trigger[data-phase='dreaming'] .ring,
 .trigger[data-phase='acting'] .ring {
-  animation: ambient-spin 1.6s linear infinite;
+  animation: ambient-spin 2.4s linear infinite;
 }
 
-.trigger[data-phase='needs-attention'] .ring {
-  animation: ambient-beacon 2.2s ease-in-out infinite;
+.trigger[data-phase='heartbeating'] .statusDot,
+.trigger[data-phase='needs-attention'] .statusDot {
+  animation: ambient-pulse 2s ease-in-out infinite;
 }
 
-.trigger[data-phase='needs-attention'] .core {
-  animation: ambient-lubdub 2.2s ease-in-out infinite;
-}
-
-.label {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-text-2);
-}
-
-.badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+.dotBadge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  font-size: 11px;
-  font-weight: var(--dsw-font-weight-medium);
-  font-variant-numeric: tabular-nums;
-  background: var(--dsw-warn-bg);
-  color: var(--dsw-warn-fg);
-}
-
-@keyframes ambient-breathe {
-  0%, 100% { transform: scale(0.94); }
-  50% { transform: scale(1.05); }
-}
-
-@keyframes ambient-orbit {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  background: var(--dsw-warn-fg);
+  box-shadow: 0 0 0 1.5px var(--dsw-bg-elevated);
 }
 
 @keyframes ambient-spin {
@@ -153,28 +98,14 @@
   100% { transform: rotate(360deg); }
 }
 
-@keyframes ambient-lubdub {
-  0%, 100% { transform: scale(1); }
-  18% { transform: scale(1.22); }
-  34% { transform: scale(0.96); }
-  48% { transform: scale(1.14); }
-  68% { transform: scale(1); }
-}
-
-@keyframes ambient-pulse-ring {
-  0%, 100% { transform: scale(0.95); }
-  25% { transform: scale(1.1); }
-  50% { transform: scale(1.02); }
-}
-
-@keyframes ambient-beacon {
-  0%, 100% { transform: scale(0.96); }
-  50% { transform: scale(1.12); }
+@keyframes ambient-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.85); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .trigger[data-phase] .ring,
-  .trigger[data-phase] .core {
+  .trigger[data-phase] .statusDot {
     animation: none;
   }
 }

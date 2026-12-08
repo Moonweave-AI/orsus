@@ -39,6 +39,7 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
+.card[data-risk='critical'],
 .card[data-risk='high'] {
   --dsw-elevation-stroke-color: var(--dsw-danger-border, var(--dsw-alias-border-l2));
 }
@@ -127,7 +128,32 @@
   color: var(--dsw-warn-fg);
 }
 
+.risk[data-risk='critical'],
 .risk[data-risk='high'] {
+  border-color: var(--dsw-danger-border);
+  color: var(--dsw-danger-fg);
+}
+
+.tierBadge {
+  flex: none;
+  padding: 0 5px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-4);
+  color: var(--dsw-text-2);
+  font-family: var(--dsw-font-family-code);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.tierBadge[data-risk='medium'] {
+  border-color: var(--dsw-warn-border);
+  color: var(--dsw-warn-fg);
+}
+
+.tierBadge[data-risk='critical'],
+.tierBadge[data-risk='high'] {
   border-color: var(--dsw-danger-border);
   color: var(--dsw-danger-fg);
 }

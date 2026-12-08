@@ -5,14 +5,15 @@
  */
 
 import {
-  ACTION_CLASSES, AUTONOMY_VECTORS, MCP_PLUGIN_PREFIX, normalizeAutonomyMode, resolvePluginPermissions,
-  type AgentCapabilityConfig, type AutonomyMode, type PluginPermission, type ResidentView,
+  ACTION_CLASSES, AUTONOMY_VECTORS, MCP_PLUGIN_PREFIX, environmentSectionSchema, normalizeAutonomyMode, resolvePluginPermissions,
+  type AgentCapabilityConfig, type AutonomyMode, type CharterEnvironment, type PluginPermission, type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import {
   agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, type AgentPluginPermission,
 } from '@moonweaveai/orsus-experimental-resident-profile-controller'
-import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { SemanticField, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PeopleContext, PeopleDomain } from './support.ts'
 
 /** Monotonic version of the startup Resident plugin-permission backfill pass. */
@@ -179,6 +180,114 @@ export async function alignCharter(ctx: PeopleContext, agent: ResidentView, want
     autonomy: { ...matrix },
     ...(capabilitiesUnchanged ? {} : { capabilities: nextCapabilities }),
   })
+}
+
+const ENVIRONMENT_SHORTHANDS: Readonly<Record<string, CharterEnvironment | null>> = {
+  none: null,
+  host: { mode: 'host' },
+  own: { mode: 'own' },
+  project: { mode: 'project' },
+  ephemeral: { mode: 'ephemeral' },
+  container: { mode: 'own', profile: 'gui' },
+  ssh: { mode: 'own', request: { provider: 'ssh' } },
+}
+
+/**
+ * Semantic schema field for an agent's charter `environment` section.
+ * Accepts `null` or `'none'` to clear the override, a shorthand mode (`'host'`, `'own'`, `'project'`,
+ * `'ephemeral'`, `'container'`, `'ssh'`), or a strict {@link CharterEnvironment} object validated against
+ * `environmentSectionSchema`.
+ * @returns strict semantic field validating charter environment inputs.
+ */
+export function agentEnvironmentField(): SemanticField<CharterEnvironment | null> {
+  return {
+    meta: {
+      type: 'CharterEnvironment | "own" | "project" | "host" | "ephemeral" | "container" | "ssh" | "none" | null',
+      required: true,
+      description: 'Agent execution environment section or shorthand mode, or null to clear the override.',
+    },
+    parse(raw, fieldName) {
+      if (raw === null) return { ok: true, value: null }
+      if (typeof raw === 'string') {
+        const key = raw.trim().toLowerCase()
+        if (Object.hasOwn(ENVIRONMENT_SHORTHANDS, key)) {
+          return { ok: true, value: ENVIRONMENT_SHORTHANDS[key] ?? null }
+        }
+        return {
+          ok: false,
+          message: `Field '${fieldName}' must be a valid environment object, null, or one of: none, host, own, project, ephemeral, container, ssh.`,
+        }
+      }
+      const parsed = environmentSectionSchema.safeParse(raw)
+      if (!parsed.success) {
+        const detail = parsed.error.issues[0]?.message ?? 'invalid environment section'
+        return { ok: false, message: `Field '${fieldName}' is invalid: ${detail}` }
+      }
+      return { ok: true, value: parsed.data }
+    },
+  }
+}
+
+/**
+ * Serialize a {@link CharterEnvironment} into a plain JSON object for workspace entities and action inverses.
+ * @param env - the charter environment section to serialize.
+ * @returns a plain JSON object preserving all defined environment fields.
+ */
+export function charterEnvironmentToJson(env: CharterEnvironment): Record<string, JsonValue> {
+  const out: Record<string, JsonValue> = { mode: env.mode }
+  if (env.profile !== undefined) out['profile'] = env.profile
+  if (env.persistentVolumes !== undefined) out['persistentVolumes'] = env.persistentVolumes
+  if (env.autoFallbackToHost !== undefined) out['autoFallbackToHost'] = env.autoFallbackToHost
+  if (env.request !== undefined) {
+    const req: Record<string, JsonValue> = {}
+    if (env.request.provider !== undefined) req['provider'] = env.request.provider
+    if (env.request.providers !== undefined) req['providers'] = [...env.request.providers]
+    if (env.request.profile !== undefined) req['profile'] = env.request.profile
+    if (env.request.desktopProfile !== undefined) req['desktopProfile'] = env.request.desktopProfile
+    if (env.request.image !== undefined) req['image'] = env.request.image
+    if (env.request.volumes !== undefined) {
+      req['volumes'] = env.request.volumes.map(v => ({ name: v.name, mountPath: v.mountPath, readOnly: v.readOnly }))
+    }
+    if (env.request.network !== undefined) {
+      const net: Record<string, JsonValue> = { posture: env.request.network.posture }
+      if (env.request.network.policyId !== undefined) net['policyId'] = env.request.network.policyId
+      if (env.request.network.allow !== undefined) net['allow'] = [...env.request.network.allow]
+      if (env.request.network.deny !== undefined) net['deny'] = [...env.request.network.deny]
+      req['network'] = net
+    }
+    if (env.request.resources !== undefined) {
+      const res: Record<string, JsonValue> = {}
+      if (env.request.resources.cpus !== undefined) res['cpus'] = env.request.resources.cpus
+      if (env.request.resources.memoryMiB !== undefined) res['memoryMiB'] = env.request.resources.memoryMiB
+      if (env.request.resources.gpus !== undefined) res['gpus'] = env.request.resources.gpus
+      req['resources'] = res
+    }
+    if (env.request.idleSuspendMinutes !== undefined) req['idleSuspendMinutes'] = env.request.idleSuspendMinutes
+    if (env.request.destroyAfterDays !== undefined) req['destroyAfterDays'] = env.request.destroyAfterDays
+    if (env.request.guiIdleStopMinutes !== undefined) req['guiIdleStopMinutes'] = env.request.guiIdleStopMinutes
+    out['request'] = req
+  }
+  return out
+}
+
+/**
+ * Amend an agent's charter `environment` section on a human manager's behalf.
+ * Passing `null` or `undefined` clears the charter environment override so the agent falls back to the Host world.
+ * @param ctx - Host services.
+ * @param agent - the agent as read now.
+ * @param environment - the desired charter environment section, or `null`/`undefined` to clear it.
+ * @param actor - the human manager authorizing the protected charter field.
+ * @returns after the charter is amended (or skipped when unchanged).
+ */
+export async function amendCharterEnvironment(
+  ctx: PeopleContext,
+  agent: ResidentView,
+  environment: CharterEnvironment | null | undefined,
+  actor: WorkspaceActor,
+): Promise<void> {
+  const nextEnv = environment ?? undefined
+  if (JSON.stringify(agent.charter.environment ?? null) === JSON.stringify(nextEnv ?? null)) return
+  await amendWithApproval(ctx, agent, actor.id, { environment: nextEnv })
 }
 
 /**

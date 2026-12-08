@@ -178,3 +178,27 @@ export interface MarketRanking {
   /** The plugin terms that matched, sorted. */
   readonly matched: readonly string[]
 }
+
+/** Input accepted by `PluginMarket.registerMarketplaceCatalog` and `PluginMarket.addSource`. */
+export interface RegisterMarketplaceCatalogInput {
+  /** GitHub `owner/repo`, GitHub/Git URL, or direct catalog JSON URL. */
+  readonly source: string
+  /** Optional branch or ref (auto-inferred from pasted URLs when omitted). */
+  readonly branch?: string
+  /** Optional subpath inside the repository (auto-inferred from pasted URLs when omitted). */
+  readonly subpath?: string
+}
+
+/** Receipt returned after registering an external marketplace catalog source. */
+export interface RegisteredMarketplaceCatalog {
+  /** Resolved canonical index URL persisted to the market source list. */
+  readonly url: string
+  /** Display title read from the catalog manifest. */
+  readonly title: LocalizedText
+  /** Optional catalog description. */
+  readonly description?: LocalizedText
+  /** Number of entries discovered in the catalog. */
+  readonly entriesCount: number
+  /** Whether this catalog URL was already configured. */
+  readonly alreadyRegistered: boolean
+}

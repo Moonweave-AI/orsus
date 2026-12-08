@@ -13,7 +13,7 @@ import type {
 } from '@moonweaveai/orsus-api-session-controller/client'
 // Type-only: pulls the `agentPreset` Session projection value into this program.
 import type {} from '@moonweaveai/orsus-agent-preset-registry/types'
-import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
@@ -58,12 +58,28 @@ export interface MainConversation {
   readonly label?: string
 }
 
+/** Deep-link anchor targeting one turn or matching text fragment inside a Work Session. */
+export interface SessionDeepLinkAnchor {
+  /** Destination Session identity. */
+  readonly sessionId: SessionId
+  /** Optional durable message sequence or turn index to scroll to. */
+  readonly turnSeq?: number
+  /** Optional text fragment to locate and pulse inside the transcript. */
+  readonly highlightText?: string
+  /** Monotonic request counter distinguishing repeated jumps to the same anchor. */
+  readonly nonce: number
+}
+
 /** Source to return to from a native Conversation opened by a domain. */
 export interface SessionNavigationOptions {
   /** Offer this authorized destination as the Conversation's return control once opening succeeds. */
   readonly source?: NavigationDestination
   /** Localized name of the Conversation's breadcrumb; defaults to the Session's title. */
   readonly label?: string
+  /** Optional durable message sequence or turn number to scroll to on open. */
+  readonly turnSeq?: number
+  /** Optional text fragment to match and highlight pulse on open. */
+  readonly highlightText?: string
 }
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
@@ -72,6 +88,13 @@ export interface UiWorkspace {
   readonly sessionHierarchy: SessionHierarchyRegistry
   /** Active Space isolation scope restricting visible Workspaces and Sessions. */
   readonly spaceScope: WorkspaceSpaceScopeRegistry
+  /** Latest pending deep-link anchor requested via `openSession(id, { turnSeq, highlightText })`. */
+  readonly deepLinkAnchor: ObservableSnapshot<SessionDeepLinkAnchor | null>
+  /**
+   * Acknowledge and clear a handled deep-link anchor without erasing a newer navigation request.
+   * @param anchor - exact anchor instance that completed scrolling and highlighting.
+   */
+  acknowledgeDeepLink(anchor: SessionDeepLinkAnchor): void
   /**
    * Exclude dedicated drafts from automatic blank Session reuse.
    * @param excludes - Predicate over an eligible candidate's catalog row.
@@ -210,6 +233,9 @@ export class DirectoryBrowseError extends Error {
 class UiWorkspaceService extends Service implements UiWorkspace {
   readonly sessionHierarchy: SessionHierarchyRegistry = new SessionHierarchyRegistry()
   readonly spaceScope: WorkspaceSpaceScopeRegistry = new WorkspaceSpaceScopeRegistry()
+  /** Latest pending deep-link anchor consumed by ChatView to scroll and pulse a target turn or message. */
+  readonly deepLinkAnchor = createSnapshotStore<SessionDeepLinkAnchor | null>(null)
+  private deepLinkNonce = 0
   /** Shortcut requests consumed by the workspace browser and shortcut resolver. */
   readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
   /** In-memory source for the visible native Conversation. */
@@ -366,7 +392,24 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
   }
 
+  acknowledgeDeepLink(anchor: SessionDeepLinkAnchor): void {
+    if (this.deepLinkAnchor.getSnapshot() === anchor) this.deepLinkAnchor.set(null)
+  }
+
   openSession(target: SessionTarget, options?: SessionNavigationOptions): void {
+    const targetSessionId = typeof target === 'string' ? target : target.childSessionId
+    if (options?.turnSeq !== undefined || (options?.highlightText !== undefined && options.highlightText.trim() !== '')) {
+      this.deepLinkAnchor.set({
+        sessionId: targetSessionId,
+        ...(options.turnSeq === undefined ? {} : { turnSeq: options.turnSeq }),
+        ...(options.highlightText !== undefined && options.highlightText.trim() !== ''
+          ? { highlightText: options.highlightText.trim() }
+          : {}),
+        nonce: ++this.deepLinkNonce,
+      })
+    } else if (this.deepLinkAnchor.getSnapshot()?.sessionId !== targetSessionId) {
+      this.deepLinkAnchor.set(null)
+    }
     this.replaceMain(target, this.lifetime.signal, 'reveal', undefined, options)
   }
 

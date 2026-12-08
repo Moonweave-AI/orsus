@@ -141,6 +141,13 @@ export interface EnvironmentProvider {
    */
   probe(signal?: AbortSignal): Promise<ProbeResult>
   /**
+   * Optional check whether a digest-pinned image (or its local `:local` build tag) is present locally.
+   * @param imageRef - digest-pinned image reference to check.
+   * @param signal - cancels the inspection.
+   * @returns `true` when the image is available locally on this provider.
+   */
+  hasImage?(imageRef: ImageRef, signal?: AbortSignal): Promise<boolean>
+  /**
    * Allocate a new environment instance for a resolved specification.
    * @param spec - resolved specification.
    * @param id - durable environment id assigned by the service.

@@ -22,11 +22,13 @@ import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { provideBindingServices } from '../../environment/tests/support.ts'
 import {
+  SSH_ALIAS_PATTERN,
   SshEnvironmentProvider,
   SshProfileStore,
   SshProfilesService,
   createEnvironmentSshPlugin,
   importLocalSshConfig,
+  parseSshCommandString,
   parseSshConfig,
   sshImageRef,
   sshProfileSchema,
@@ -136,6 +138,68 @@ describe('~/.ssh/config parser', () => {
     expect(found.sourcePath).toBe(cfgPath)
     expect(found.entries).toEqual([{ alias: 'prod', host: '192.0.2.10', port: 2200, username: 'ops' }])
   })
+
+  it('parses quick-paste SSH CLI commands, ssh:// URIs, and bare user@host:/workdir targets', () => {
+    const cli = parseSshCommandString(
+      'ssh -p 2222 -i ~/.ssh/id_ed25519 -J jump@bastion.internal:2200 -A mlops@gpu-01.example.com:/srv/workspace',
+      '/Users/tester',
+    )
+    expect(cli).toEqual({
+      alias: 'gpu-01.example.com',
+      host: 'gpu-01.example.com',
+      port: 2222,
+      username: 'mlops',
+      authMethod: 'key',
+      identityFile: '/Users/tester/.ssh/id_ed25519',
+      proxyJump: 'jump@bastion.internal:2200',
+      remoteWorkdir: '/srv/workspace',
+      forwardAgent: true,
+    })
+    expect(SSH_ALIAS_PATTERN.test(cli?.alias ?? '')).toBe(true)
+
+    const withLoginFlag = parseSshCommandString('ssh -l deploy -p2202 10.0.0.5:/opt/app', '/Users/tester')
+    expect(withLoginFlag).toEqual({
+      alias: '10.0.0.5',
+      host: '10.0.0.5',
+      port: 2202,
+      username: 'deploy',
+      authMethod: 'agent',
+      remoteWorkdir: '/opt/app',
+    })
+
+    const uri = parseSshCommandString('ssh://alice@dev.internal:2220/home/alice/repo')
+    expect(uri).toEqual({
+      alias: 'dev.internal',
+      host: 'dev.internal',
+      port: 2220,
+      username: 'alice',
+      authMethod: 'agent',
+      remoteWorkdir: '/home/alice/repo',
+    })
+
+    const bare = parseSshCommandString('ubuntu@192.168.1.42:/var/www')
+    expect(bare).toEqual({
+      alias: '192.168.1.42',
+      host: '192.168.1.42',
+      port: 22,
+      username: 'ubuntu',
+      authMethod: 'agent',
+      remoteWorkdir: '/var/www',
+    })
+
+    const bareNoPath = parseSshCommandString('root@buildbox')
+    expect(bareNoPath).toEqual({
+      alias: 'buildbox',
+      host: 'buildbox',
+      port: 22,
+      username: 'root',
+      authMethod: 'agent',
+    })
+
+    expect(parseSshCommandString('')).toBeUndefined()
+    expect(parseSshCommandString('ssh -p 99999 user@host')).toBeUndefined()
+    expect(parseSshCommandString('ssh -i "/unclosed user@host')).toBeUndefined()
+  })
 })
 
 describe('SshProfileStore persistence and secret rejection', () => {
@@ -161,7 +225,7 @@ describe('SshProfileStore persistence and secret rejection', () => {
     const storeA = new SshProfileStore({ jsonPath })
     await storeA.open()
     await storeA.put(sampleProfile)
-    storeA.close()
+    await storeA.close()
 
     const raw = await readFile(jsonPath, 'utf8')
     expect(raw).toContain('devbox')
@@ -173,7 +237,7 @@ describe('SshProfileStore persistence and secret rejection', () => {
     expect(storeB.getByAlias('devbox')).toEqual(sampleProfile)
     expect(await storeB.delete('ssh-001')).toBe(true)
     expect(storeB.list()).toEqual([])
-    storeB.close()
+    await storeB.close()
 
     // Strict schema rejects any plaintext secret keys from ever being stored.
     expect(() => sshProfileSchema.parse({ ...sampleProfile, password: 'leak' })).toThrow()
@@ -188,7 +252,7 @@ describe('SshProfileStore persistence and secret rejection', () => {
     const storeA = new SshProfileStore({ storageDomain: ctxA.storageDomain })
     await storeA.open()
     await storeA.put(sampleProfile)
-    storeA.close()
+    await storeA.close()
     await ctxA.fiber.dispose()
 
     const ctxB = new Context()
@@ -197,7 +261,7 @@ describe('SshProfileStore persistence and secret rejection', () => {
     const storeB = new SshProfileStore({ storageDomain: ctxB.storageDomain })
     await storeB.open()
     expect(storeB.get('ssh-001')).toEqual(sampleProfile)
-    storeB.close()
+    await storeB.close()
   })
 })
 
@@ -360,5 +424,82 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
 
     expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
     expect(await ctx.sshProfiles.listProfiles()).toEqual([])
+  })
+
+  it('browses remote directories via listRemoteDirectories using stored profiles or ad-hoc targets', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-browse-'))
+    const jsonPath = join(dir, 'ssh-profiles.json')
+    const ctx = new Context()
+    const { service: creds } = createFakeCredentials()
+    ctx.provide('credentials', creds)
+    const capturedEnvs: Array<NodeJS.ProcessEnv | undefined> = []
+    const executor = vi.fn(async (
+      _binary: string,
+      args: readonly string[],
+      options: { readonly env?: NodeJS.ProcessEnv | undefined },
+    ) => {
+      capturedEnvs.push(options.env)
+      const cmd = args.at(-1) ?? ''
+      if (cmd.includes('/srv/missing')) {
+        return { stdout: '', stderr: 'sh: cd: /srv/missing: No such file or directory', exitCode: 1 }
+      }
+      if (cmd.includes('/srv/work')) {
+        return {
+          stdout: 'ORSUS_BROWSE_START\n/srv/work\nORSUS_BROWSE_LIST\nzeta\nalpha\n',
+          stderr: '',
+          exitCode: 0,
+        }
+      }
+      return {
+        stdout: 'ORSUS_BROWSE_START\n/home/ml\nORSUS_BROWSE_LIST\nprojects\ndata\n',
+        stderr: '',
+        exitCode: 0,
+      }
+    })
+    const store = new SshProfileStore({ jsonPath })
+    const svc = new SshProfilesService(ctx, { store, executor, platform: 'linux' })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    const saved = await svc.upsertProfile({
+      alias: 'browse-box',
+      host: '10.0.0.22',
+      port: 2222,
+      username: 'ml',
+      authMethod: 'key',
+      identityFile: '/tmp/key',
+      secret: 'key-passphrase',
+    })
+
+    const homeListing = await svc.listRemoteDirectories({ profileId: saved.id })
+    expect(homeListing).toEqual({
+      path: '/home/ml',
+      parentPath: '/home',
+      entries: [
+        { name: 'data', path: '/home/ml/data' },
+        { name: 'projects', path: '/home/ml/projects' },
+      ],
+    })
+    expect(executor).toHaveBeenCalledTimes(1)
+    expect(capturedEnvs[0]?.['SSH_ASKPASS']).toBeTruthy()
+
+    const adHocListing = await svc.listRemoteDirectories({
+      host: '10.0.0.33',
+      username: 'ops',
+      path: '/srv/work',
+    })
+    expect(adHocListing).toEqual({
+      path: '/srv/work',
+      parentPath: '/srv',
+      entries: [
+        { name: 'alpha', path: '/srv/work/alpha' },
+        { name: 'zeta', path: '/srv/work/zeta' },
+      ],
+    })
+
+    await expect(svc.listRemoteDirectories({ host: '10.0.0.33', path: '/srv/missing' }))
+      .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/browse-failed')
   })
 })

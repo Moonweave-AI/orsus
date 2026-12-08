@@ -87,6 +87,10 @@ export const profileSchema = z.object({
   createdBy: z.string().min(1).optional(),
   /** Fallback paused state when the duties service is absent. */
   paused: z.boolean().optional(),
+  /** Optional reporting manager person/agent id. */
+  reportsTo: z.string().min(1).max(120).optional(),
+  /** Optional execution harness identifier (for example `orsus`, `codex`, `claude-code`, `antigravity`, `gemini-cli`, `opencode`). */
+  harnessId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/u).optional(),
 })
 
 /** Stored value of {@link profileSchema}. */

@@ -6,32 +6,28 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/extension-normalizer
  */
 
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { MCP_PLUGIN_PREFIX, ResidentId, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
-import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import {
   EntityId, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
-import { personEntity } from './people.ts'
 import {
   CONNECTOR_PREFIX, EXTENSION_DOMAIN_CATEGORIES, MCP_CLIENT_PLUGIN, SERVER_NAME_PATTERN,
   buildMcpClientConfig, classifyExtensionCategory, deriveExtensionTags, findMcpEntry,
-  mcpEntryId, normalizeExtensionCategory, pluginOutcome, readConfigEditor, stringRecordField,
-  type Catalog, type ExtensionDomainCategory,
+  grantMcpServerToActiveResidents, mcpEntryId, normalizeExtensionCategory, pluginOutcome, readConfigEditor,
+  stringRecordField, type Catalog, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
-  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, slug, syncSkillToResidentCharter,
-  type SkillCatalog, type SkillRegistrarHandle,
+  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, disabledOverridesPath, formatCanonicalSkillMarkdown,
+  resolveOrsusHomeDir, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
+  writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, SKILL_KIND, bump, invalid, putPatch, requireManager, translate,
-  withInFlightPerson, type PeopleEnv,
+  type PeopleEnv,
 } from './support.ts'
 
 /** Canonical installation track produced by {@link inspectInternetExtension}. */
@@ -175,19 +171,6 @@ function splitTokens(line: string): string[] {
   )
 }
 
-/** Resolve the user's Orsus home directory matching `@moonweaveai/orsus-home-paths` precedence. */
-function resolveOrsusHomeDir(configured?: string): string {
-  const explicit = configured?.trim() || process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
-  if (explicit !== undefined && explicit !== '') {
-    if (explicit === '~') return homedir()
-    if (explicit.startsWith('~/') || explicit.startsWith('~\\')) return resolve(join(homedir(), explicit.slice(2)))
-    return resolve(explicit)
-  }
-  const primary = join(homedir(), '.orsus')
-  const legacy = join(homedir(), '.dsh')
-  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
-}
-
 /**
  * Derive a valid `mcp-client` server name matching `[A-Za-z0-9_-]{1,32}`.
  * @param raw - raw package, hostname, or user label.
@@ -210,11 +193,6 @@ export function sanitizeServerName(raw: string): string {
 function sanitizeSkillSlug(raw: string): string {
   const base = slug(raw).slice(0, SKILL_NAME_MAX_LENGTH).replace(/-+$/g, '')
   return base !== '' ? base : 'skill'
-}
-
-function yamlQuote(value: string): string {
-  const singleLine = value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim()
-  return JSON.stringify(singleLine)
 }
 
 /** Extract frontmatter key/values (flat or nested `metadata`) and markdown body without external YAML dependency. */
@@ -341,24 +319,17 @@ export function normalizeSkillMarkdown(
     scope: 'space',
     keywords: ['skill', ...rawTagList],
   })
-  const contentHash = createHash('sha256')
-    .update(`${skillSlug}\0${description}\0${body}`)
-    .digest('hex')
-  const digest = `sha256:${contentHash}`
-  const frontmatterLines = [
-    '---',
-    `name: ${skillSlug}`,
-    `description: ${yamlQuote(description)}`,
-    'metadata:',
-    `  category: ${yamlQuote(category)}`,
-    `  source: ${yamlQuote(hints.source)}`,
-    `  version: ${yamlQuote(version)}`,
-    `  digest: ${yamlQuote(digest)}`,
-    `  approvedBy: ${yamlQuote(hints.approvedBy ?? 'ui-installer')}`,
-    `  tags: ${yamlQuote(tags.join(','))}`,
-    '---',
-  ]
-  const markdown = `${frontmatterLines.join('\n')}\n\n${body}\n`
+  const { markdown, digest } = formatCanonicalSkillMarkdown({
+    slug: skillSlug,
+    description,
+    body,
+    enabled: true,
+    category,
+    tags,
+    source: hints.source,
+    version,
+    approvedBy: hints.approvedBy ?? 'ui-installer',
+  })
   return {
     slug: skillSlug,
     name: skillSlug,
@@ -1465,63 +1436,6 @@ export async function inspectInternetExtension(
   }
 }
 
-async function grantMcpServerToActiveResidents(
-  env: PeopleEnv,
-  actor: WorkspaceActor,
-  serverName: string,
-  catalog: Catalog,
-): Promise<EntityPatch[]> {
-  const { ctx, domain, inFlightPersons } = env
-  if (actor.kind !== 'human' || typeof ctx.residents.amendCharter !== 'function') return []
-  const pluginKey = `${MCP_PLUGIN_PREFIX}${serverName}`
-  const patches: EntityPatch[] = []
-  for (const resident of ctx.residents.list()) {
-    if (resident.state !== 'active' || resident.charter.personaPage.spaceId !== actor.spaceId) continue
-    const caps = resident.charter.capabilities
-    if (caps === undefined) continue
-    await withInFlightPerson(inFlightPersons, actor.spaceId, resident.id, async () => {
-      const current = ctx.residents.get(ResidentId(resident.id))
-      if (current === undefined || current.state !== 'active' || current.charter.capabilities === undefined) return
-      const currentCaps = current.charter.capabilities
-      const currentPerms = resolvePluginPermissions(currentCaps)
-      if (currentCaps.mcpServers.includes(serverName) && currentPerms[pluginKey] !== undefined) return
-      const level: PluginPermission = (current.charter.autonomy['workforce'] ?? 2) >= 3 ? 'write' : 'ask'
-      const nextMcpServers = [...new Set([...currentCaps.mcpServers, serverName])]
-      const nextPluginPermissions: Record<string, PluginPermission> = { ...currentPerms, [pluginKey]: level }
-      const human = { kind: 'human' as const, principal: actor.id }
-      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
-      const item = await ctx.humanInbox.post({
-        kind: 'draft',
-        from: human,
-        to: [actor.id],
-        title: current.name,
-        body: trigger,
-        section: AGENT_APPROVAL_SECTION,
-        basis: { trigger },
-      })
-      await ctx.humanInbox.decide(item.id, 'approved', human)
-      const approvedEntries = ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved')
-      const decided = approvedEntries.length > 0 ? Math.max(...approvedEntries.map(entry => entry.at)) : Date.now()
-      await ctx.residents.amendCharter(
-        current.id,
-        {
-          capabilities: {
-            ...currentCaps,
-            mcpServers: nextMcpServers,
-            pluginPermissions: nextPluginPermissions,
-          },
-        },
-        current.charterRevision,
-        { ...human, at: new Date(decided), requestId: item.id },
-      )
-      await bump(domain, actor.spaceId, PERSON_KIND, current.id)
-      const updated = personEntity(ctx, domain, current.id, actor.spaceId, catalog)
-      if (updated !== undefined) patches.push(putPatch(PERSON_KIND, updated))
-    })
-  }
-  return patches
-}
-
 async function installNormalizedMcpServers(
   env: PeopleEnv,
   actor: WorkspaceActor,
@@ -1678,14 +1592,24 @@ async function installNormalizedSkills(
         approvedBy: actor.id,
       })
 
-    const skillDir = join(orsusHome, 'skills', plan.slug)
-    const skillPath = join(skillDir, 'SKILL.md')
-    await mkdir(skillDir, { recursive: true })
-    await writeFile(skillPath, plan.markdown, 'utf8')
+    const written = await writeCanonicalSkillFile({
+      slug: plan.slug,
+      description: plan.description,
+      body: plan.body,
+      enabled: true,
+      category: plan.category,
+      tags: plan.tags,
+      source: plan.source,
+      version: plan.version,
+      approvedBy: actor.id,
+    }, orsusHome)
+    const skillPath = written.path
+    await writeDisabledSkillOverride(plan.slug, false, orsusHome)
 
     // Notify local filesystem skill providers immediately so both Work Sessions and Residents observe the new skill without waiting.
-    const emit = ctx.emit as (name: string, ...args: unknown[]) => void
-    emit('skill-filesystem/reload', skillPath)
+    const emitter = ctx as { emit(name: string, ...args: unknown[]): void }
+    emitter.emit('skill-filesystem/reload', skillPath)
+    emitter.emit('skill-filesystem/reload', disabledOverridesPath(orsusHome))
 
     const existing = scopedTable(domain.table('skill'), actor.spaceId).get(plan.slug)
     const agents = explicitAgents.length > 0 ? explicitAgents : (existing?.agents ?? [])

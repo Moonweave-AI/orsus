@@ -49,12 +49,35 @@ describe('ThemeRuntime member appearance', () => {
 
   it('follows prefers-color-scheme for the system mode and returns to Host settings on clear', () => {
     const theme = make()
-    theme.applyMember(normalizeAppearance({ mode: 'system', lightThemeId: 'paper', darkThemeId: 'onyx' }), [])
+    theme.applyMember(normalizeAppearance({
+      mode: 'system',
+      lightThemeId: 'paper',
+      darkThemeId: 'onyx',
+      density: 'compact',
+      messageDisplay: 'compact',
+      motion: 'on',
+      translucentSidebar: true,
+      fullWidth: true,
+    }), [])
     expect(theme.getTheme().active.id).toBe('paper')
+    expect(document.body.getAttribute('data-density')).toBe('compact')
+    expect(document.body.getAttribute('data-message-display')).toBe('compact')
+    expect(document.body.getAttribute('data-reduce-motion')).toBe('true')
+    expect(document.body.getAttribute('data-translucent-sidebar')).toBe('true')
+    expect(document.body.getAttribute('data-layout-full-width')).toBe('true')
     theme.clearMember()
     const cleared = theme.getTheme()
     expect(cleared.preference).toBe('system')
     expect(cleared.themes.map(entry => entry.id)).toEqual(['light', 'dark'])
+    for (const attr of [
+      'data-message-display',
+      'data-density',
+      'data-reduce-motion',
+      'data-translucent-sidebar',
+      'data-layout-full-width',
+    ]) {
+      expect(document.body.hasAttribute(attr)).toBe(false)
+    }
     theme.clearMember()
     expect(theme.getTheme()).toBe(cleared)
   })

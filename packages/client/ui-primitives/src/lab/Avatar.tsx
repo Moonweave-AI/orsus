@@ -64,6 +64,7 @@ export function Avatar({ kind = 'human', agentId, avatar, name, size = 24, state
     '--s': `${size}px`,
     '--bg': `oklch(var(--av-l, 0.31) var(--av-c, 0.055) ${hue})`,
     '--fg': `oklch(var(--av-f, 0.86) 0.09 ${hue})`,
+    flexShrink: 0,
     ...(ring === undefined ? {} : { '--ring': ring }),
   } as CSSProperties
   return (

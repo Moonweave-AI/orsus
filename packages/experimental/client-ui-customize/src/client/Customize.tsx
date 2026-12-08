@@ -2,7 +2,7 @@
 /** Customize hub: unified Installed / Marketplace views, category filter pills, 2-column shelf cards, curated MCP templates, and direct full detail pages. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  CheckCircle2, ChevronDown, ChevronRight, Download, Globe, MoreHorizontal, Plug, Plus, Rss, Sparkles, Upload,
+  CheckCircle2, ChevronDown, ChevronRight, Download, Globe, MoreHorizontal, Plug, Plus, Rss, Sparkles, Store, Upload,
 } from 'lucide-react'
 import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
@@ -16,8 +16,8 @@ import type {
 } from './controller.ts'
 import { categoryIconOf, connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
 import {
-  AddFromInternetDialog, EnvVarsEditor, envRowsToRecord, parseMcpServersPreview, seedEnvRowsFromHint,
-  type EnvRow,
+  AddFromInternetDialog, AddMarketplaceDialog, EnvVarsEditor, buildExportedMcpJson, envRowsToRecord,
+  parseMcpServersPreview, seedEnvRowsFromHint, type EnvRow,
 } from './InternetInstallDialog.tsx'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
@@ -93,10 +93,10 @@ type Notice = {
 
 type Dlg =
   | { readonly kind: 'internet' }
+  | { readonly kind: 'marketplace' }
   | { readonly kind: 'skill'; readonly skill?: SkillEntity }
   | { readonly kind: 'remove'; readonly item: PluginEntity }
   | { readonly kind: 'delete'; readonly skill: SkillEntity }
-  | { readonly kind: 'source' }
   | { readonly kind: 'addConnector'; readonly template?: McpConnectorTemplate }
   | { readonly kind: 'exchange'; readonly mode: 'export-plugins' | 'import-plugins' | 'export-mcp' | 'import-mcp'; readonly initial: string }
 
@@ -766,59 +766,6 @@ function SkillEditor({
   )
 }
 
-function SourceDialog({
-  t, onClose, onInstall,
-}: {
-  readonly t: CustomizeT
-  readonly onClose: () => void
-  readonly onInstall: (spec: string) => Promise<Outcome>
-}): ReactNode {
-  const [kind, setKind] = useState<'git' | 'npm' | 'local'>('git')
-  const [spec, setSpec] = useState('')
-  const [trusted, setTrusted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const valid = spec.trim() !== '' && trusted && !busy
-  const placeholder = kind === 'git' ? t('sourceGitPlaceholder') : kind === 'npm' ? t('sourceNpmPlaceholder') : t('sourceLocalPlaceholder')
-  const submit = (): void => {
-    if (!valid) return
-    setBusy(true)
-    setSubmitError(null)
-    void onInstall(spec.trim()).then((outcome) => {
-      setBusy(false)
-      if (outcome.ok) onClose()
-      else setSubmitError(t(outcome.key))
-    })
-  }
-  return (
-    <Dialog title={t('installFromSource')} description={t('sourceWarning')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('install')} disabled={!valid} onClick={submit}>{t('install')}</Button></>}>
-      <div className={css.form}>
-        {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
-        <div className={css.fieldGroup}>
-          <div className={css.fieldLabel}>{t('source')}</div>
-          <Segmented variant="light" value={kind} onChange={setKind} items={[
-            { id: 'git', label: t('sourceGit') },
-            { id: 'npm', label: t('sourceNpm') },
-            { id: 'local', label: t('sourceLocal') },
-          ]} />
-        </div>
-        <lab.Field label={t('sourceUrlLabel')}>
-          <lab.Input
-            value={spec}
-            onChange={(event) => { setSpec(event.target.value) }}
-            placeholder={placeholder}
-          />
-        </lab.Field>
-        <label className={css.checkRow}>
-          <input type="checkbox" checked={trusted} onChange={(event) => { setTrusted(event.target.checked) }} />
-          <span>{t('sourceTrustLabel')}</span>
-        </label>
-      </div>
-    </Dialog>
-  )
-}
-
 type TestState =
   | { readonly status: 'idle' }
   | { readonly status: 'testing' }
@@ -1132,6 +1079,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const [hideInstalled, setHideInstalled] = useState(false)
   const [marketEntries, setMarketEntries] = useState<readonly MarketSearchEntry[]>([])
   const [marketState, setMarketState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [marketRefreshSeq, setMarketRefreshSeq] = useState(0)
   const [page, setPage] = useState<OpenPage | null>(null)
   const [dialog, setDialog] = useState<Dlg | null>(null)
   const { notice, setNotice, report, run } = useOutcomeNotice(t)
@@ -1179,7 +1127,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
       setMarketState('error')
     })
     return () => { cancelled = true }
-  }, [view, market, q])
+  }, [view, market, q, marketRefreshSeq])
 
   const enable = (id: string, on: boolean): void => { void run(commands.setEnabled(id, on), on ? t('enabled') : t('disabled')) }
   const install = (id: string, options?: InstallPluginOptions): Promise<Outcome> =>
@@ -1314,7 +1262,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     { id: 'add-internet', label: t('addFromInternetAction'), icon: Globe, onSelect: () => { setDialog({ kind: 'internet' }) } },
     { id: 'add-connector', label: t('addMcpConnector'), icon: Plug, onSelect: () => { setDialog({ kind: 'addConnector' }) } },
     { id: 'add-skill', label: t('addSkillAction'), icon: Sparkles, onSelect: () => { setDialog({ kind: 'skill' }) } },
-    { id: 'install-plugin', label: t('installPluginAction'), icon: Download, onSelect: () => { setDialog({ kind: 'source' }) } },
+    { id: 'add-marketplace', label: t('addMarketplaceAction'), icon: Store, onSelect: () => { setDialog({ kind: 'marketplace' }) } },
   ]
 
   const moreItems = [
@@ -1325,14 +1273,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
       label: t('exportMcpJson'),
       icon: Download,
       onSelect: () => {
-        const exported = {
-          mcpServers: Object.fromEntries(
-            model.connectors
-              .filter(c => c.installed)
-              .map(c => [c.id.replace(/^mcp:/, ''), { transport: c.transport ?? 'streamable-http', enabled: c.on }]),
-          ),
-        }
-        setDialog({ kind: 'exchange', mode: 'export-mcp', initial: JSON.stringify(exported, null, 2) })
+        setDialog({ kind: 'exchange', mode: 'export-mcp', initial: buildExportedMcpJson(model.connectors) })
       },
     },
     { id: 'import-mcp', label: t('importMcpJson'), icon: Upload, onSelect: () => { setDialog({ kind: 'exchange', mode: 'import-mcp', initial: '' }) } },
@@ -1600,6 +1541,9 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             ]}
           />
           <Chip on={hideInstalled} onClick={() => { setHideInstalled(v => !v) }}>{t('hideInstalled')}</Chip>
+          <Button size="sm" v="secondary" icon={Store} onClick={() => { setDialog({ kind: 'marketplace' }) }}>
+            {t('addMarketplaceAction')}
+          </Button>
         </div>
         {marketState === 'loading' && <div className={css.caption} role="status">{t('marketLoading')}</div>}
         {marketState === 'error' && <div className={css.banner} data-v="warning" role="status">{t('marketError')}</div>}
@@ -1662,7 +1606,22 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
                         installed={entry.installed}
                         t={t}
                         onOpen={() => { setPage({ kind: 'plugin', id: entry.id, marketEntry: entry }) }}
-                        onInstall={() => { void install(entry.id, entry.spec === undefined ? undefined : { spec: entry.spec }) }}
+                        onInstall={() => {
+                          const needsNormalizer = entryKind === 'mcp' || entryKind === 'skill'
+                            || (entry.spec !== undefined && /^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:tree|blob)\//i.test(entry.spec))
+                          if (needsNormalizer && typeof commands.installExtensionFromSource === 'function') {
+                            void run(
+                              commands.installExtensionFromSource({
+                                source: entry.spec ?? entry.id,
+                                name: entry.id,
+                                category: domain,
+                              }),
+                              t('extensionInstalled'),
+                            )
+                            return
+                          }
+                          void install(entry.id, entry.spec === undefined ? undefined : { spec: entry.spec })
+                        }}
                       />
                     )
                   }
@@ -1832,11 +1791,26 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           onInspectSource={typeof commands.inspectExtensionSource === 'function' ? source => commands.inspectExtensionSource(source) : undefined}
         />
       )}
-      {dialog?.kind === 'source' && (
-        <SourceDialog
+      {dialog?.kind === 'marketplace' && (
+        <AddMarketplaceDialog
           t={t}
           onClose={() => { setDialog(null) }}
-          onInstall={spec => install(spec, { spec })}
+          onRegister={async (input) => {
+            if (market?.registerCatalog === undefined) {
+              return { ok: false, message: t('marketplaceUnavailable') }
+            }
+            const res = await market.registerCatalog(input)
+            if (res.ok) {
+              const display = res.title ?? res.url
+              setView('marketplace')
+              setMarketRefreshSeq(seq => seq + 1)
+              setNotice({
+                text: t(res.alreadyRegistered === true ? 'marketplaceAlreadyAdded' : 'marketplaceAdded', { name: display }),
+                tone: 'success',
+              })
+            }
+            return res
+          }}
         />
       )}
       {dialog?.kind === 'addConnector' && (

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { EntityRichText, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, MenuSurface, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
+import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { entryText, useAgo } from './Activity.tsx'
 import { statusLabel } from './cells.tsx'
@@ -23,13 +25,13 @@ interface RunPageEntry { readonly docId?: string; readonly title: string; readon
  * @param props.task - the task.
  * @returns the section.
  */
-export function Subtasks({ task: x }: { task: Task }) {
+export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Partial<Task>) => Promise<StoreResult> | void) | undefined }) {
   const t = useT(); const d = useDo(); const push = lab.useLabToast()
   const subs = x.subs ?? []
   const nDone = subs.filter(s => s.done).length
   const [draft, setDraft] = useState<string | null>(null)
   const [dv, setDv] = useState('')
-  const set = (next: NonNullable<Task['subs']>) => d.patch(x.id, { subs: next })
+  const set = (next: NonNullable<Task['subs']>) => (onPatch !== undefined ? onPatch({ subs: next }) : d.patch(x.id, { subs: next }))
   const move = (i: number, by: -1 | 1) => {
     const n = [...subs]
     const j = i + by
@@ -197,9 +199,11 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     return () => { window.clearInterval(timer) }
   }, [active])
   const hasAgent = assignee?.kind === 'agent' || active !== undefined || latestRun !== undefined
-  const hasCommsOrigin = task.originChannelId !== undefined && task.originChannelId.trim() !== ''
-  if (!hasAgent && resolvedSessionId === undefined && !hasCommsOrigin) return null
-  if (active === undefined && task.status === 'canceled' && latestRun === undefined && resolvedSessionId === undefined && !hasCommsOrigin) return null
+  const hasCommsOrigin = (task.originChannelId !== undefined && task.originChannelId.trim() !== '')
+    || work.commsTaskRefs?.has(task.id) === true
+  const hasGenuineSession = (resolvedSessionId !== undefined && resolvedSessionId.trim() !== '') || hasCommsOrigin
+  if (!hasAgent && !hasGenuineSession) return null
+  if (active === undefined && (task.status === 'done' || task.status === 'canceled') && !hasGenuineSession) return null
   const agentId = active?.agent ?? latestRun?.agent ?? task.assignee
   const agent = personOf(agentId)
   const agentName = name(agent)
@@ -226,12 +230,17 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
       title: task.title[0],
       ...(runId === undefined ? {} : { runId }),
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(task.sessionTurnSeq === undefined ? {} : { turnSeq: task.sessionTurnSeq }),
       ...(task.originChannelId === undefined ? {} : { originChannelId: task.originChannelId }),
       ...(task.originMessageId === undefined ? {} : { originMessageId: task.originMessageId }),
       ...(overrides?.createIfMissing === undefined ? {} : { createIfMissing: overrides.createIfMissing }),
     })
   }
-  const canOpenSession = resolvedSessionId !== undefined || hasCommsOrigin || agentId !== null
+  const canOpenSession = hasGenuineSession
+  const canStartNewRun = active === undefined
+    && latestRun === undefined
+    && task.status !== 'done'
+    && task.status !== 'canceled'
   const start = (): void => {
     const runTitle = `${task.id}: ${task.title[0]}`
     const runInput = { agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle }
@@ -352,7 +361,9 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
             <div className={cx(css['pj-run-note'], css['t-caption'])}><ShieldAlert size={12} strokeWidth={1.75} />{t('sensitiveActionsAskYou')}</div>
           )}
           <div className={css['pj-run-f']}>
-            <lab.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</lab.Button>
+            {canStartNewRun && (
+              <lab.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</lab.Button>
+            )}
             {canOpenSession && (
               <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
             )}
@@ -382,8 +393,11 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
   const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
   const [entry, setEntry] = useState<ActivityEntry | null>(null)
   const dismissedIdRef = useRef<string | null>(null)
+  const isSelf = (id: string | undefined): boolean => (
+    id !== undefined && (id === work.actor || work.selfActors?.has(id) === true)
+  )
   const rev = task.rev ?? 0
-  const foreignEdit = rev > seen && task.lastBy !== undefined && task.lastBy !== work.actor
+  const foreignEdit = rev > seen && task.lastBy !== undefined && !isSelf(task.lastBy)
   useEffect(() => {
     if (!foreignEdit) { setEntry(null); return }
     let live = true
@@ -392,7 +406,7 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
       const newestApplied = res.value.items.find(item => item.result === 'applied')
       if (
         newestApplied === undefined
-        || newestApplied.actor.id === work.actor
+        || isSelf(newestApplied.actor.id)
         || newestApplied.actor.id !== task.lastBy
         || newestApplied.id === dismissedIdRef.current
       ) {
@@ -413,7 +427,9 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
   return (
     <div className={css['pj-notice']} role="status">
       <Who id={entry.actor.id} size={16} />
-      <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
+      <span className={css['pj-noticeBody']}>
+        <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
+      </span>
       <span className={css['grow']} />
       {entry.undoable && <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</lab.Button>}
       <lab.Button size="xs" v="ghost" onClick={acknowledge}>{t('dismiss')}</lab.Button>
@@ -430,12 +446,38 @@ export function TaskComments({ task }: { task: Task }) {
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName(); const ago = useAgo()
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
+  const [mentionIdx, setMentionIdx] = useState(0)
+  const [mentionDismissed, setMentionDismissed] = useState(false)
   const [now] = useState(() => Date.now())
   const items = work.comments.filter(comment => comment.on.kind === 'task' && comment.on.id === task.id)
+  const mentionMatch = mentionDismissed ? null : /(?:^|\s)@([^\s@]*)$/u.exec(draft)
+  const mentionQuery = mentionMatch?.[1]?.trim().toLowerCase() ?? ''
+  const mentionCandidates = mentionMatch === null
+    ? []
+    : work.people.filter((person) => {
+      if (mentionQuery === '') return true
+      const label = name(person).toLowerCase()
+      return label.includes(mentionQuery) || person.id.toLowerCase().includes(mentionQuery)
+    }).slice(0, 8)
+  const activeMentionIdx = mentionCandidates.length === 0 ? 0 : Math.min(mentionIdx, mentionCandidates.length - 1)
+  const formatMention = (personId: string): string => {
+    const person = personOf(personId)
+    const label = person === undefined ? personId : name(person)
+    return `${formatEntityMarkdownLink({ kind: 'person', id: personId, label })} `
+  }
+  const applyInlineMention = (personId: string): void => {
+    if (mentionMatch === null) return
+    const atOffset = draft.lastIndexOf(`@${mentionMatch[1] ?? ''}`)
+    if (atOffset < 0) return
+    setDraft(`${draft.slice(0, atOffset)}${formatMention(personId)}`)
+    setMentionIdx(0)
+    setMentionDismissed(false)
+  }
   const submit = (): void => {
     const text = draft.trim()
     if (text === '') return
     setDraft('')
+    setMentionDismissed(false)
     void d.act(() => actions.createComment({ on: { kind: 'task', id: task.id }, text }))
   }
   return (
@@ -492,15 +534,73 @@ export function TaskComments({ task }: { task: Task }) {
         {items.length === 0 && <li className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</li>}
       </ol>
       <form className={css['pj-compose']} onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() } }}>
-          <QuietField size="sm" value={draft} label={t('addComment')} placeholder={t('leaveACommentToMention')} onChange={setDraft} />
+        {mentionCandidates.length > 0 && (
+          <MenuSurface className={css['pj-mentionMenu']} role="listbox" aria-label={t('mention')}>
+            {mentionCandidates.map((person, idx) => (
+              <button
+                key={person.id}
+                type="button"
+                role="option"
+                aria-selected={idx === activeMentionIdx}
+                data-active={idx === activeMentionIdx || undefined}
+                className={css['pj-mentionItem']}
+                onMouseDown={(e) => { e.preventDefault(); applyInlineMention(person.id) }}
+              >
+                <Who id={person.id} size={18} />
+                <span className={cx(css['trunc'], css['grow'])}>{name(person)}</span>
+                <span className={cx(css['t-caption'], css['c3'])}>{person.kind === 'agent' ? t('agent2') : t('member')}</span>
+              </button>
+            ))}
+          </MenuSurface>
+        )}
+        <span
+          style={{ flex: 1, display: 'flex' }}
+          onKeyDown={(e) => {
+            if (mentionCandidates.length > 0) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setMentionIdx((activeMentionIdx + 1) % mentionCandidates.length)
+                return
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setMentionIdx((activeMentionIdx - 1 + mentionCandidates.length) % mentionCandidates.length)
+                return
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                const chosen = mentionCandidates[activeMentionIdx]
+                if (chosen !== undefined) {
+                  e.preventDefault()
+                  applyInlineMention(chosen.id)
+                  return
+                }
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setMentionDismissed(true)
+                return
+              }
+            }
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() }
+          }}
+        >
+          <QuietField
+            size="sm"
+            value={draft}
+            label={t('addComment')}
+            placeholder={t('leaveACommentToMention')}
+            onChange={(value) => { setDraft(value); setMentionDismissed(false); setMentionIdx(0) }}
+          />
         </span>
         <lab.Picker<string>
           value={[]}
           onChange={(v) => {
             const picked = v[0]
-            const person = picked === undefined ? undefined : personOf(picked)
-            if (person !== undefined) setDraft(prev => `${prev}${prev !== '' && !prev.endsWith(' ') ? ' ' : ''}@${person.name[1]} `)
+            if (picked !== undefined) {
+              const link = formatMention(picked)
+              setDraft(prev => `${prev}${prev !== '' && !prev.endsWith(' ') ? ' ' : ''}${link}`)
+            }
           }}
           width={220}
           ariaLabel={t('mention')}

@@ -48,6 +48,10 @@ export interface BrowserWorld {
   readonly workspace: string
   /** True when running directly on the local Host (`same-world`) instead of an isolated container. */
   readonly hostWorld?: boolean | undefined
+  /** Optional X11 display advertised by the environment (for example `':99'` in `env-gui` containers). */
+  readonly display?: string | undefined
+  /** When `true`, probe and attach to an already-running persistent Chromium on `cdpPort` before spawning. */
+  readonly attachExisting?: boolean | undefined
   /**
    * Release the world after its processes are gone. Idempotent.
    * @returns resolution once the lease and connection name are released.
@@ -319,8 +323,33 @@ export function resolvePlaywrightChromium(options: ChromiumDiscoveryEnv = {}): s
 }
 
 /**
+ * Locate an Electron-bundled Chromium runtime or explicit browser override environment variable
+ * (`ELECTRON_EXEC_PATH`, `ORSUS_CHROMIUM_PATH`, `CHROME_PATH`, or the running Electron binary)
+ * as a last-resort fallback on Host machines without standalone Chrome/Edge/Playwright installs.
+ * @param options - optional environment and filesystem overrides.
+ * @returns resolved executable path, or `undefined` when unavailable.
+ */
+export function resolveElectronChromium(options: ChromiumDiscoveryEnv = {}): string | undefined {
+  const env = options.env ?? process.env
+  const checkExists = options.existsSync ?? existsSync
+  const candidates = dedupeStrings([
+    env['ORSUS_CHROMIUM_PATH']?.trim(),
+    env['CHROME_PATH']?.trim(),
+    env['ELECTRON_EXEC_PATH']?.trim(),
+    typeof process.versions.electron === 'string' && process.versions.electron.length > 0
+      ? process.execPath
+      : undefined,
+  ])
+  for (const candidate of candidates) {
+    if (checkExists(candidate)) return candidate
+  }
+  return undefined
+}
+
+/**
  * Resolve the Chromium executable to spawn for this runtime configuration.
- * In Host mode with default `'chromium'`, checks platform applications, `PATH`, and Playwright cache in order.
+ * In Host mode with default `'chromium'`, checks platform applications, `PATH`, Playwright cache,
+ * and Electron Chromium (`ELECTRON_EXEC_PATH` / running Electron binary) in order.
  * @param config - resolved browser environment settings.
  * @param hostWorld - `true` when launching directly on the local Host instead of inside a container.
  * @param options - optional platform, environment, and filesystem overrides.
@@ -336,7 +365,10 @@ export function resolveChromiumCommand(
   for (const candidate of hostChromiumCandidates(options)) {
     if (checkExists(candidate)) return candidate
   }
-  return resolvePathChromium(options) ?? resolvePlaywrightChromium(options) ?? config.chromiumCommand
+  return resolvePathChromium(options)
+    ?? resolvePlaywrightChromium(options)
+    ?? resolveElectronChromium(options)
+    ?? config.chromiumCommand
 }
 
 /**
@@ -497,6 +529,7 @@ export function chromiumArgv(
       'about:blank',
     ]
   }
+  const useHeadless = hostWorld || config.display === undefined
   return [
     command,
     '--remote-debugging-address=127.0.0.1',
@@ -505,7 +538,7 @@ export function chromiumArgv(
     '--no-first-run',
     '--no-default-browser-check',
     ...hostWorld ? ['--disable-save-password-bubble', '--window-size=1280,900'] : [],
-    ...config.display === undefined ? ['--headless=new'] : [],
+    ...useHeadless ? ['--headless=new'] : [],
     ...config.chromiumSandbox ? [] : ['--no-sandbox'],
     'about:blank',
   ]
@@ -554,7 +587,7 @@ export class EnvironmentBrowser {
 
   private constructor(
     private readonly world: BrowserWorld,
-    private readonly handle: SubprocessHandle,
+    private readonly handle: SubprocessHandle | undefined,
     private readonly relays: Relays,
     private readonly config: Readonly<Config>,
     private readonly clock: Clock,
@@ -569,13 +602,16 @@ export class EnvironmentBrowser {
     /** Owning principal scoping this browser instance, when present. */
     readonly owner: EnvironmentOwner | undefined,
     private readonly releaseHostProfile?: () => void,
+    private readonly effectiveDisplay?: string,
   ) {
-    void handle.done.then(() => { this.exited = true }, () => { this.exited = true })
+    if (handle !== undefined) {
+      void handle.done.then(() => { this.exited = true }, () => { this.exited = true })
+    }
   }
 
   /** X display (`:99`) when running headed; `undefined` when headless. */
   get display(): string | undefined {
-    return this.config.display
+    return this.effectiveDisplay ?? this.config.display
   }
 
   /** Whether the Chromium process is still running. */
@@ -585,11 +621,26 @@ export class EnvironmentBrowser {
 
   /** Settles when the Chromium process has exited. */
   get ended(): Promise<unknown> {
-    return this.handle.done.catch(() => undefined)
+    return this.handle === undefined ? new Promise(() => {}) : this.handle.done.catch(() => undefined)
+  }
+
+  private static async probeExistingVersion(relays: Relays, clock: Clock, signal: AbortSignal): Promise<BrowserVersion | undefined> {
+    const budget = new AbortController()
+    const timer = clock.setTimeout(() => { budget.abort() }, 1000)
+    try {
+      const version = await relays.getJson('/json/version', AbortSignal.any([signal, budget.signal]))
+      return isVersion(version) ? version : undefined
+    } catch (_notRunning) {
+      // No existing Chromium instance is listening on the debugging port yet.
+      return undefined
+    } finally {
+      clock.clearTimeout(timer)
+    }
   }
 
   /**
-   * Verify the profile policy, start Chromium, and wait until it answers on its debugging port.
+   * Verify the profile policy, start Chromium (or attach to the container's persistent Chromium instance),
+   * and wait until it answers on its debugging port.
    * @param world - execution world of the environment; closed again when startup fails.
    * @param config - resolved settings.
    * @param clock - clock owning the readiness timers.
@@ -606,33 +657,63 @@ export class EnvironmentBrowser {
     options: BrowserStartOptions = {},
   ): Promise<EnvironmentBrowser> {
     const hostWorld = world.hostWorld === true
-    const baseProfileDir = hostWorld ? join(tmpdir(), 'orsus-browser-env') : config.profileDir
+    const effectiveDisplay = hostWorld ? undefined : (world.display ?? config.display)
+    const effectiveConfig: Readonly<Config> = effectiveDisplay === config.display
+      ? config
+      : Object.freeze({ ...config, display: effectiveDisplay })
+    const baseProfileDir = hostWorld ? join(tmpdir(), 'orsus-browser-env') : effectiveConfig.profileDir
     const desiredProfileDir = options.profileDir ?? residentProfileDir(baseProfileDir, options.owner)
     const maxAttempts = hostWorld && options.cdpPort === undefined ? HOST_START_MAX_ATTEMPTS : 1
     let forceIsolatedProfile = false
     try {
       if (!hostWorld) {
-        await verifyProfilePolicy(world.subprocess, world.workspace, config.policyFileName, config.stopGraceMs, signal)
+        await verifyProfilePolicy(world.subprocess, world.workspace, effectiveConfig.policyFileName, effectiveConfig.stopGraceMs, signal)
       }
-      const command = resolveChromiumCommand(config, hostWorld)
+      const command = resolveChromiumCommand(effectiveConfig, hostWorld)
+      if (hostWorld && effectiveConfig.chromiumCommand === 'chromium' && command === 'chromium') {
+        throw new BrowserEnvironmentError(
+          'No Chromium-compatible browser was found on this Host (checked Chrome/Edge/Chromium/Brave/Arc applications, PATH, Playwright cache, and ELECTRON_EXEC_PATH). Install Chrome or Playwright Chromium, or set ELECTRON_EXEC_PATH.',
+          'BROWSER_ENV_START',
+        )
+      }
+      if (!hostWorld && world.attachExisting === true) {
+        const attachPort = options.cdpPort ?? effectiveConfig.cdpPort
+        const attachRelays = new Relays({
+          runtime: world.subprocess, relayCommand: effectiveConfig.relayCommand, cwd: world.workspace,
+          port: attachPort, graceMs: effectiveConfig.stopGraceMs, maxRelays: effectiveConfig.maxRelays,
+          directLoopback: false,
+        })
+        const existingVersion = await EnvironmentBrowser.probeExistingVersion(attachRelays, clock, signal)
+        if (existingVersion !== undefined) {
+          return new EnvironmentBrowser(
+            world, undefined, attachRelays, effectiveConfig, clock,
+            new URL(existingVersion.webSocketDebuggerUrl).pathname, existingVersion,
+            desiredProfileDir, attachPort, options.owner, undefined, effectiveDisplay,
+          )
+        }
+        await attachRelays.close()
+      }
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
         signal.throwIfAborted()
         const claimed = hostWorld ? claimHostProfileDir(desiredProfileDir, forceIsolatedProfile) : undefined
         const profileDir = claimed?.profileDir ?? desiredProfileDir
-        const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : config.cdpPort)
+        const cdpPort = options.cdpPort ?? (hostWorld ? await allocateLoopbackPort() : effectiveConfig.cdpPort)
         const relays = new Relays({
-          runtime: world.subprocess, relayCommand: config.relayCommand, cwd: world.workspace,
-          port: cdpPort, graceMs: config.stopGraceMs, maxRelays: config.maxRelays,
+          runtime: world.subprocess, relayCommand: effectiveConfig.relayCommand, cwd: world.workspace,
+          port: cdpPort, graceMs: effectiveConfig.stopGraceMs, maxRelays: effectiveConfig.maxRelays,
           directLoopback: hostWorld,
         })
         let handle: SubprocessHandle | undefined
         try {
           signal.throwIfAborted()
-          const argv = chromiumArgv(config, profileDir, cdpPort, hostWorld, command)
+          const argv = chromiumArgv(effectiveConfig, profileDir, cdpPort, hostWorld, command)
+          const spawnEnv = hostWorld
+            ? (command === process.execPath ? { ...process.env, ELECTRON_RUN_AS_NODE: '' } : undefined)
+            : chromiumEnv(effectiveConfig, profileDir)
           try {
             handle = world.subprocess.spawn({
-              argv, cwd: world.workspace, graceMs: config.stopGraceMs,
-              env: hostWorld ? undefined : chromiumEnv(config, profileDir),
+              argv, cwd: world.workspace, graceMs: effectiveConfig.stopGraceMs,
+              env: spawnEnv,
               stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
             })
           } catch (spawnError) {
@@ -645,14 +726,30 @@ export class EnvironmentBrowser {
           let diagnostic = ''
           handle.stderr?.on('data', (chunk: Buffer) => { diagnostic = (diagnostic + chunk.toString('utf8')).slice(-MAX_DIAGNOSTIC_CHARS) })
           handle.stdout?.resume()
-          const version = await EnvironmentBrowser.awaitReady(relays, handle, config, clock, signal, () => diagnostic)
+          const version = await EnvironmentBrowser.awaitReady(relays, handle, effectiveConfig, clock, signal, () => diagnostic)
           return new EnvironmentBrowser(
-            world, handle, relays, config, clock, new URL(version.webSocketDebuggerUrl).pathname, version,
-            profileDir, cdpPort, options.owner, claimed?.release,
+            world, handle, relays, effectiveConfig, clock, new URL(version.webSocketDebuggerUrl).pathname, version,
+            profileDir, cdpPort, options.owner, claimed?.release, effectiveDisplay,
           )
         } catch (error) {
+          // Inside a GUI container, a singleton or port-9222 collision means the container's persistent Chromium
+          // is already running on :99 — attach cleanly to it instead of failing with a port conflict.
+          if (!hostWorld && !signal.aborted && isRetryableHostLaunchFailure(error).retry) {
+            await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, effectiveConfig.stopGraceMs)])
+            const existingVersion = await EnvironmentBrowser.probeExistingVersion(relays, clock, signal)
+            if (existingVersion !== undefined) {
+              return new EnvironmentBrowser(
+                world, undefined, relays, effectiveConfig, clock,
+                new URL(existingVersion.webSocketDebuggerUrl).pathname, existingVersion,
+                profileDir, cdpPort, options.owner, undefined, effectiveDisplay,
+              )
+            }
+          }
           // Cleanup failures must not hide why the start failed.
-          await Promise.allSettled([handle === undefined ? undefined : stopProcess(handle, clock, config.stopGraceMs), relays.close()])
+          await Promise.allSettled([
+            handle === undefined ? undefined : stopProcess(handle, clock, effectiveConfig.stopGraceMs),
+            relays.close(),
+          ])
           claimed?.release()
           const decision = attempt < maxAttempts && !signal.aborted
             ? isRetryableHostLaunchFailure(error)
@@ -824,7 +921,11 @@ export class EnvironmentBrowser {
   stop(): Promise<void> {
     return this.stopping ??= (async () => {
       try {
-        await stopProcess(this.handle, this.clock, this.config.stopGraceMs)
+        if (this.handle !== undefined) {
+          await stopProcess(this.handle, this.clock, this.config.stopGraceMs)
+        } else {
+          this.exited = true
+        }
       } finally {
         try {
           await this.relays.close()

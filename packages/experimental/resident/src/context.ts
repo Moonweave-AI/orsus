@@ -1,6 +1,7 @@
 /** Required, literal runtime identity for the Agent of a resident thread. */
 
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { formatCompiledMemoryPrompt } from '@moonweaveai/orsus-experimental-memory'
 import type { UserMessage } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import type { MemberRef, PageRef, ResidentId, ResidentView } from './types.ts'
@@ -134,12 +135,97 @@ export function registerResidentIdentity(
       return latest
     },
   })
+  const removeLayeredMemory = agent.ctx.on('system-prompt/assemble', async (assembly, request, next) => {
+    if (request.agent === agent && !assembly.contexts.some(entry => entry.name === 'memory:layered')) {
+      const memory = agent.ctx.get('memory')
+      const view = current()
+      if (memory !== undefined && view !== undefined) {
+        const turnQuery = latestResidentTurnQuery(agent)
+        if (turnQuery.query !== '' && !turnQuery.isConsolidation) {
+          try {
+            const meta = (agent.session as { readonly meta?: { readonly cwd?: string } }).meta
+            const bundle = await memory.compileLayered({
+              principalId: turnQuery.principalId,
+              spaceId: view.charter.personaPage.spaceId,
+              residentId: view.id,
+              sessionId: String(agent.session.id),
+              cwd: typeof meta?.cwd === 'string' ? meta.cwd : undefined,
+              query: turnQuery.query,
+              limit: 12,
+              tokenBudget: 1200,
+              recordUse: false,
+              includeProcedures: true,
+            })
+            const memoryText = formatCompiledMemoryPrompt(bundle)
+            if (memoryText !== '') {
+              assembly.contexts.push({
+                name: 'memory:layered',
+                text: memoryText,
+                interpolate: false,
+              })
+            }
+          } catch {
+            // Layered memory lookup during resident prompt assembly is best-effort; self-summary still renders.
+          }
+        }
+      }
+    }
+    return next()
+  })
   return () => {
+    removeLayeredMemory()
     removeInstructions()
     removeContext()
     removeClaimed()
     removeEnded()
   }
+}
+
+function extractMessageText(content: readonly { readonly type: string; readonly text?: string }[]): string {
+  return content.flatMap(part => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim()
+}
+
+function latestResidentTurnQuery(agent: Agent): {
+  readonly query: string
+  readonly principalId?: string | undefined
+  readonly isConsolidation: boolean
+} {
+  for (let i = agent.inbox.nextTurn.length - 1; i >= 0; i -= 1) {
+    const msg = agent.inbox.nextTurn[i]
+    if (msg === undefined) continue
+    const source = msg.source as { readonly kind?: string; readonly principal?: string } | undefined
+    if (source?.kind === 'runtime-context') continue
+    if (source?.kind === 'resident-consolidation' || source?.kind === 'resident-extraction') {
+      return { query: '', isConsolidation: true }
+    }
+    const text = extractMessageText(msg.content)
+    if (text !== '') {
+      return {
+        query: text,
+        ...(typeof source?.principal === 'string' ? { principalId: source.principal } : {}),
+        isConsolidation: false,
+      }
+    }
+  }
+  const messages = agent.session.deriveMessages()
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]
+    if (message === undefined || message.role !== 'user') continue
+    const source = message.source as { readonly kind?: string; readonly principal?: string } | undefined
+    if (source?.kind === 'runtime-context') continue
+    if (source?.kind === 'resident-consolidation' || source?.kind === 'resident-extraction') {
+      return { query: '', isConsolidation: true }
+    }
+    const text = extractMessageText(message.content)
+    if (text !== '') {
+      return {
+        query: text,
+        ...(typeof source?.principal === 'string' ? { principalId: source.principal } : {}),
+        isConsolidation: false,
+      }
+    }
+  }
+  return { query: '', isConsolidation: false }
 }
 
 function queuedIdentity(

@@ -8,6 +8,8 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/markdown
  */
 
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
+
 /** Special Notion-style directive block kinds serialized as `:::<kind> <json>` lines. */
 export const DIRECTIVE_BLOCK_TYPES = [
   'subpage', 'page_link', 'image', 'video', 'audio', 'file', 'bookmark', 'embed', 'mermaid',
@@ -60,9 +62,6 @@ const INLINE_FORMAT = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|~~[^~\n]+~~|`[^`\n]+`)/
 /** Table marker indicating the header row styling is disabled. */
 export const TABLE_NO_HEADER_MARKER = '<!-- table-no-header -->'
 
-const ENTITY_URI_SCHEMES = ['orsus://', 'cantilune://', 'dsh://'] as const
-const ENTITY_KIND_RE = /^[a-z][a-z0-9_-]*$/u
-
 /** Parsed components of a canonical `orsus://<kind>/<id>[?space=...][#<anchor>]` URI. */
 export interface ParsedDocEntityUri {
   readonly kind: string
@@ -72,56 +71,21 @@ export interface ParsedDocEntityUri {
   readonly raw: string
 }
 
-function safeDecodeComponent(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch (err) {
-    void err
-    return value
-  }
-}
-
 /**
- * Parse an `orsus://` (or legacy `cantilune://` / `dsh://`) URI into its entity kind, id, optional spaceId, and anchor.
+ * Parse an `orsus://` (or legacy `cantilune://` / `dsh://` / `workspace/<kind>/<id>`) URI into its entity kind, id,
+ * optional spaceId, and anchor by delegating to `@moonweaveai/orsus-entity-ref/types`.
  * @param raw - candidate URI string.
  * @returns parsed entity URI fields, or undefined if not a valid entity URI.
  */
 export function parseDocEntityUri(raw: string): ParsedDocEntityUri | undefined {
-  const trimmed = raw.trim()
-  const scheme = ENTITY_URI_SCHEMES.find(prefix => trimmed.startsWith(prefix))
-  if (scheme === undefined) return undefined
-  let main = trimmed.slice(scheme.length)
-  if (main === '') return undefined
-
-  let anchor: string | undefined
-  const hashIdx = main.indexOf('#')
-  if (hashIdx >= 0) {
-    const rawAnchor = main.slice(hashIdx + 1).trim()
-    if (rawAnchor !== '') anchor = safeDecodeComponent(rawAnchor)
-    main = main.slice(0, hashIdx)
-  }
-
-  let spaceId: string | undefined
-  const queryIdx = main.indexOf('?')
-  if (queryIdx >= 0) {
-    const qs = new URLSearchParams(main.slice(queryIdx + 1))
-    const sp = qs.get('space')?.trim()
-    if (sp !== undefined && sp !== '') spaceId = sp
-    main = main.slice(0, queryIdx)
-  }
-
-  const slashIdx = main.indexOf('/')
-  if (slashIdx <= 0) return undefined
-  const kind = main.slice(0, slashIdx).toLowerCase()
-  const rawId = main.slice(slashIdx + 1).trim()
-  if (!ENTITY_KIND_RE.test(kind) || rawId === '') return undefined
-  const id = safeDecodeComponent(rawId)
+  const parsed = parseEntityUri(raw)
+  if (parsed === undefined) return undefined
   return {
-    kind,
-    id,
-    ...(spaceId === undefined ? {} : { spaceId }),
-    ...(anchor === undefined ? {} : { anchor }),
-    raw: trimmed,
+    kind: parsed.kind,
+    id: parsed.id,
+    ...(parsed.spaceId === undefined ? {} : { spaceId: parsed.spaceId }),
+    ...(parsed.anchor === undefined ? {} : { anchor: parsed.anchor }),
+    raw: raw.trim(),
   }
 }
 
@@ -314,6 +278,8 @@ export interface Block {
   readonly body?: string | undefined
   /** Optional initial open state for `toggle` blocks. */
   readonly open?: boolean | undefined
+  /** Optional list nesting depth (0..6). */
+  readonly indent?: number | undefined
 }
 
 const PREFIX: Readonly<Record<'h1' | 'h2' | 'h3' | 'h4' | 'bullet' | 'quote', string>> = {

@@ -51,19 +51,32 @@ const PRODUCT_ONBOARDING: readonly { id: string; order: number }[] = [
 describe('ui-settings-general shell', () => {
   it('shares one carrier subscription between both update locations and releases it on unload', async ({ start }) => {
     const initial = Promise.withResolvers<DesktopUpdatePresentation>()
-    let publish: ((state: DesktopUpdatePresentation) => void) | undefined
+    const listeners = new Set<(state: DesktopUpdatePresentation) => void>()
+    const publish = (state: DesktopUpdatePresentation): void => {
+      for (const listener of [...listeners]) listener(state)
+    }
     const off = vi.fn()
-    const subscribe = vi.fn((listener: typeof publish) => { publish = listener; return off })
+    const subscribe = vi.fn((listener: (state: DesktopUpdatePresentation) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        off()
+      }
+    })
     const open = vi.fn(async () => {})
     vi.stubGlobal('orsusDesktop', { protocolVersion: 1, updates: { status: () => initial.promise, subscribe, open } })
     onTestFinished(() => { vi.unstubAllGlobals(); initial.resolve({ phase: 'idle' }) })
     const c = await start()
     const row = injectedOf(c)
     const badge = (c.ctx.slots.entries('sidebar.toggle.badge')[0]!.inject as () => Pick<SettingsRootInjected, 'hooks'>)()
+    const versionEntry = c.ctx.slots.entries('settings.general.item').find(entry => entry.options.id === 'current-version')!
+    const versionInjected = (versionEntry.inject as () => { hooks: { currentUpdate: SettingsRootInjected['hooks']['desktopUpdate'] } })()
     expect(badge.hooks.desktopUpdate).toBe(row.hooks.desktopUpdate)
-    expect(subscribe).toHaveBeenCalledOnce()
+    expect(versionInjected.hooks.currentUpdate).toBe(row.hooks.desktopUpdate)
+    const subscriptionsBeforeUnload = listeners.size
+    expect(subscriptionsBeforeUnload).toBeGreaterThanOrEqual(1)
     const status = { phase: 'available' as const, version: '1.0.1' }
-    publish!(status)
+    publish(status)
     expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
     row.openDesktopUpdate()
     await c.flush()
@@ -71,8 +84,9 @@ describe('ui-settings-general shell', () => {
     await c.unload(SELF)
     await c.flush()
     expect(off).toHaveBeenCalledOnce()
+    expect(listeners.size).toBe(subscriptionsBeforeUnload - 1)
     expect(c.ctx.slots.entries('sidebar.toggle.badge')).toHaveLength(0)
-    publish!({ phase: 'error', version: status.version, failure: 'install' })
+    publish({ phase: 'error', version: status.version, failure: 'install' })
     expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
   }, COLD_BOOT_TIMEOUT_MS)
 

@@ -102,14 +102,14 @@ describe('PersonPeek', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
     const dlg = await screen.findByRole('dialog')
     expect(screen.getByText('All changes synced')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(true)
 
     const about = await screen.findByLabelText('About', { exact: false })
     fireEvent.change(about, { target: { value: 'New about' } })
     fireEvent.blur(about)
     expect(commands.updateAgent).not.toHaveBeenCalled()
     expect(screen.getByText('Unsaved changes')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(false)
 
     // Discard reverts without calling RPCs
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
@@ -131,8 +131,7 @@ describe('PersonPeek', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', { about: 'Updated brief', model: 'p/opus' })
-      expect(commands.setAutonomy).toHaveBeenCalledWith('scout', 'ask')
+      expect(commands.saveAgentProfile).toHaveBeenCalledWith({ id: 'scout', about: 'Updated brief', model: 'p/opus', autonomy: 'ask' })
     })
     expect(await screen.findByText('All changes synced')).toBeTruthy()
 
@@ -156,7 +155,8 @@ describe('PersonPeek', () => {
     expect(commands.updateAgent).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', {
+      expect(commands.saveAgentProfile).toHaveBeenCalledWith({
+        id: 'scout',
         duties: [
           { id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: false },
           expect.objectContaining({ text: 'Daily scan', cadence: 'monthly', on: true }),
@@ -216,10 +216,10 @@ describe('PersonPeek', () => {
     vi.useFakeTimers()
     try {
       fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-2)!)
-      expect(commands.updateAgent).not.toHaveBeenCalled()
+      expect(commands.saveAgentProfile).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
       await act(async () => { await Promise.resolve() })
-      expect(commands.updateAgent).toHaveBeenCalled()
+      expect(commands.saveAgentProfile).toHaveBeenCalled()
       act(() => { vi.advanceTimersByTime(10_000) })
     } finally {
       vi.useRealTimers()
@@ -279,15 +279,19 @@ describe('PersonPeek', () => {
     // Save commits all changed fields atomically
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
-      expect(commands.renameAgent).toHaveBeenCalledWith('scout', 'Scout X')
       const crownAvatar: unknown = expect.stringMatching(/^crown:/)
-      expect(commands.updateAgent).toHaveBeenCalledWith('scout', expect.objectContaining({ avatar: crownAvatar, roleId: 'r-release' }))
+      expect(commands.saveAgentProfile).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'scout',
+        name: 'Scout X',
+        avatar: crownAvatar,
+        roleId: 'r-release',
+      }))
     })
     cleanup()
 
     // Failure shows inline error alert and retains unsaved draft
     const failCommands = controller({
-      updateAgent: vi.fn(async () => ({ ok: false as const, key: 'reason.generic' as const, message: 'Save rejected' })),
+      saveAgentProfile: vi.fn(async () => ({ ok: false as const, key: 'reason.generic' as const, message: 'Save rejected' })),
     })
     peek('scout', failCommands)
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))

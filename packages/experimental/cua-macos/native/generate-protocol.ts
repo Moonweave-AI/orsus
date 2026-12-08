@@ -27,15 +27,20 @@ export function renderNativeProtocol(): { json: string; swift: string } {
     if (typeof method !== 'string') throw new Error('CUA method must be one string literal')
     const nativeVariants = variants(object(schema.properties?.params)).filter((variant) => {
       const relative = variant.properties?.relative
-      return relative === undefined || typeof relative === 'boolean' || relative.const !== true
+      if (relative !== undefined && typeof relative !== 'boolean' && relative.const === true) return false
+      if (variant.properties?.targetId !== undefined) return false
+      return true
     })
     const params = nativeVariants.length === 1 ? object(nativeVariants[0]) : { anyOf: nativeVariants }
     schema.properties = { ...schema.properties, params }
     const extension = resources.get(method)
     for (const variant of variants(params)) {
-      // The Host resolves image pixels and relative coordinates before native dispatch.
-      if (variant.properties) delete variant.properties.relative
-      if (variant.required) variant.required = variant.required.filter(name => name !== 'relative')
+      // The Host resolves image pixels, relative coordinates, short IDs, and tree compression before native dispatch.
+      if (variant.properties) {
+        delete variant.properties.relative
+        delete variant.properties.compressed
+      }
+      if (variant.required) variant.required = variant.required.filter(name => name !== 'relative' && name !== 'compressed')
       if (extension !== undefined) {
         const extra = z.toJSONSchema(extension)
         if (variant.type !== 'object') throw new Error(`Host fields require object parameters: ${method}`)

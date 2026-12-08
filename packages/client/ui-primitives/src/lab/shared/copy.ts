@@ -220,6 +220,13 @@ export const en = {
   personGroupAgents: 'Agents',
   unassigned: 'Unassigned',
   searchPeople: 'Search people…',
+  pasteUrlAs: 'Paste link as',
+  pasteAsUrl: 'URL',
+  pasteAsMention: 'Mention',
+  pasteAsPreview: 'Preview',
+  pasteAsBookmark: 'Bookmark',
+  pasteAsEmbed: 'Embed',
+  emojiPickerTitle: 'Emoji',
 } as const
 
 /** Dictionary key. */
@@ -443,6 +450,13 @@ export const zh: LabCopy = {
   personGroupAgents: '智能体',
   unassigned: '未分配',
   searchPeople: '搜索成员或智能体…',
+  pasteUrlAs: '粘贴链接为',
+  pasteAsUrl: '链接',
+  pasteAsMention: '提及',
+  pasteAsPreview: '预览',
+  pasteAsBookmark: '网页书签',
+  pasteAsEmbed: '内嵌',
+  emojiPickerTitle: '表情符号',
 }
 
 /** Supplies the active locale's dictionary to the lab kit. */

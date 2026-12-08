@@ -2,6 +2,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
@@ -10,9 +11,22 @@ import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protoco
 import { PluginArtworkTerminal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ViewSurface } from '../types.ts'
 import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
+import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
 import { resolveSshProfilesRemote } from './ssh-profiles.ts'
 import { en, NS, zh } from './locales.ts'
+
+interface CommandPaletteEntry {
+  readonly id: string
+  readonly title: string
+  readonly section: 'commands'
+  readonly keywords: readonly string[]
+  readonly onSelect: () => void
+}
+
+interface CommandPaletteLike {
+  registerProvider(provider: () => readonly CommandPaletteEntry[]): () => void
+}
 
 /** Tab kind opened by the Overview popover and by approval cards. */
 export const ENVIRONMENT_KIND = 'environment'
@@ -54,23 +68,21 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     let surface: ViewSurface = 'browser'
     const remote: EnvironmentViewRemote = scope.remote.environmentView
     const models = new Map<SessionId, EnvironmentViewModel>()
+    const sshModalOpen = createSnapshotStore(false)
+    const getOrCreateModel = (sessionId: SessionId): EnvironmentViewModel => {
+      let model = models.get(sessionId)
+      if (model === undefined) {
+        model = new EnvironmentViewModel(sessionId, remote, surface, (next) => { surface = next })
+        models.set(sessionId, model)
+      }
+      return model
+    }
     scope.effect(() => () => { for (const model of models.values()) model.dispose(); models.clear() }, 'environment-view: models')
     scope.effect(() => scope.locale.register(NS, { en, zh }), 'environment-view: copy')
     scope.effect(() => scope.sidebarRightTabs.register({
       id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin', title: () => t('title'),
       guide: [{ id: 'open', order: 40, title: () => t('title'), description: () => t('guide.description'), icon: PluginArtworkTerminal }],
     }), 'environment-view: type')
-    scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
-      name: 'sidebar.right.pane.tab', key: ENVIRONMENT_ID, locale: NS,
-      inject: (sessionId): EnvironmentTabInjected => {
-        let model = models.get(sessionId)
-        if (model === undefined) {
-          model = new EnvironmentViewModel(sessionId, remote, surface, (next) => { surface = next })
-          models.set(sessionId, model)
-        }
-        return { model, hooks: { view: model.state }, sshProfiles: resolveSshProfilesRemote(scope) }
-      },
-    }, EnvironmentTab)), 'environment-view: body')
     const opener: EnvironmentViewOpener = {
       open: async (options) => {
         const mounted = scope.sidebarRight.mounted.getSnapshot()
@@ -87,6 +99,61 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         scope.sidebarRight.openTabIn(sessionId, ENVIRONMENT_KIND)
       },
     }
+    scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
+      name: 'sidebar.right.pane.tab', key: ENVIRONMENT_ID, locale: NS,
+      inject: (sessionId): EnvironmentTabInjected => {
+        const model = getOrCreateModel(sessionId)
+        return {
+          model,
+          hooks: { view: model.state },
+          sshProfiles: resolveSshProfilesRemote(scope),
+          onOpenSidebarTab: (kind) => { scope.sidebarRight.openTabIn(sessionId, kind) },
+        }
+      },
+    }, EnvironmentTab)), 'environment-view: body')
+    scope.effect(() => {
+      const dynamicSlots = scope.slots as {
+        inject(key: never, callback: () => () => void): () => void
+        register(options: never, component: typeof EnvironmentTargetPill): () => void
+      }
+      return dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
+        name: 'conversation.session.header.actions',
+        id: 'environment-target-pill',
+        order: -10,
+        locale: NS,
+        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => {
+          const model = getOrCreateModel(sessionId)
+          return {
+            model,
+            sshProfiles: resolveSshProfilesRemote(scope),
+            onOpenWorkstation: () => { void opener.open({ sessionId }) },
+            setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
+            hooks: { view: model.state, sshModalOpen },
+          }
+        },
+      } as never, EnvironmentTargetPill))
+    }, 'environment-view: header target pill')
+    scope.inject(['commandPalette' as never], (paletteScope) => {
+      const raw: unknown = paletteScope.get('commandPalette' as string)
+      if (typeof raw !== 'object' || raw === null || !('registerProvider' in raw) || typeof raw.registerProvider !== 'function') return
+      const palette = raw as CommandPaletteLike
+      paletteScope.effect(() => palette.registerProvider(() => [
+        {
+          id: 'command:connect-ssh',
+          title: t('palette.connectSsh'),
+          section: 'commands',
+          keywords: ['ssh', 'remote', 'host', 'connect', 'server', '远程'],
+          onSelect: () => { sshModalOpen.set(true) },
+        },
+        {
+          id: 'command:open-workstation',
+          title: t('palette.openWorkstation'),
+          section: 'commands',
+          keywords: ['workstation', 'environment', 'browser', 'desktop', 'cua', '工作站', '环境'],
+          onSelect: () => { void opener.open() },
+        },
+      ]), 'environment-view: command palette')
+    })
     scope.effect(() => scope.reflect.provide('environmentViewTab', opener), 'environment-view: opener')
   })
   try { await ui } catch (error) { await ui.dispose(); await unmountRemote(); throw error }

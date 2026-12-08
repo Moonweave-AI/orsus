@@ -108,6 +108,11 @@ export interface Config {
   gpuCapabilities: string[]
   /** Maximum processes per container. Defaults to 768. */
   pidsLimit: number
+  /**
+   * Optional container writable-layer disk quota in bytes (`0` disables quotas); applied only when
+   * the Engine storage driver supports it.
+   */
+  storageLimitBytes: number
   /** Writable tmpfs paths over the read-only root. */
   tmpfs: string[]
   /** Size of each tmpfs in MiB. */
@@ -157,6 +162,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   gpuDriver: z.string().default('nvidia'),
   gpuCapabilities: z.array(z.string()).default([]),
   pidsLimit: z.number().step(1).default(768),
+  storageLimitBytes: z.number().step(1).min(0).default(0),
   tmpfs: z.array(z.string()).default(['/tmp', '/var/tmp']),
   tmpfsSizeMiB: z.number().step(1).default(256),
   requestTimeoutMs: z.number().step(1).default(30_000),
@@ -195,6 +201,7 @@ export const CONFIG_KEYS: readonly string[] = [
   'gpuDriver',
   'gpuCapabilities',
   'pidsLimit',
+  'storageLimitBytes',
   'tmpfs',
   'tmpfsSizeMiB',
   'requestTimeoutMs',
@@ -342,6 +349,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     gpuDriver: config.gpuDriver,
     gpuCapabilities,
     pidsLimit: integer('pidsLimit', config.pidsLimit, 16, 1_000_000),
+    ...(config.storageLimitBytes > 0 ? { storageLimitBytes: integer('storageLimitBytes', config.storageLimitBytes, 1024 * 1024, Number.MAX_SAFE_INTEGER) } : {}),
     tmpfs,
     tmpfsSizeMiB: integer('tmpfsSizeMiB', config.tmpfsSizeMiB, 1, 65_536),
     requestTimeoutMs: integer('requestTimeoutMs', config.requestTimeoutMs, 1, MAX_TIMER_MS),

@@ -8,7 +8,7 @@ import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVe
 import type { BundleInfo } from '@moonweaveai/orsus-plugin-manager/types'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
-import { normalizeIndexUrl } from './index-url.ts'
+import { normalizeIndexUrl, parseMarketplaceCatalogSource } from './index-url.ts'
 import { parseIndexInWorker } from './parse-thread.ts'
 import { MarketSearch } from './search.ts'
 import { rankPlugins } from './rank.ts'
@@ -20,10 +20,12 @@ import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import type {
   MarketCharter, MarketCompatibility, MarketExtensionKind, MarketIndexSummary, MarketInstallation, MarketListingEntry,
-  MarketListingVersion, MarketQuery, MarketRanking, MarketSearchResult,
+  MarketListingVersion, MarketQuery, MarketRanking, MarketSearchResult, RegisterMarketplaceCatalogInput,
+  RegisteredMarketplaceCatalog,
 } from './types.ts'
 
 export type * from './types.ts'
+export { parseMarketplaceCatalogSource, type MarketplaceCatalogSourceInput, type ResolvedMarketplaceSource } from './index-url.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -93,6 +95,7 @@ export default class PluginMarket extends TypertRemoteService {
   private readonly cache = new Map<string, CachedIndex>()
   private readonly pending = new Map<string, Promise<IndexDocument>>()
   private readonly errors = new Map<string, string>()
+  private readonly runtimeIndexes: string[] = []
   private readonly entryId: string | undefined
   private readonly publishers: PublisherKeys
 
@@ -156,6 +159,67 @@ export default class PluginMarket extends TypertRemoteService {
       throw new RemoteError('plugin-market/settings-unavailable', 'Index sources require the settings service and a profile entry', {})
     }
     await settings.update(this.entryId, { indexes: normalized })
+  }
+
+  /**
+   * Register an external plugin/skill/MCP marketplace catalog from a GitHub `owner/repo`, Git URL,
+   * optional branch/subpath, or direct catalog JSON URL so its entries appear browsable in Customize.
+   * @param input - source shorthand/URL plus optional branch and subpath overrides.
+   * @returns resolved catalog URL, title, and discovered entry count.
+   * @throws {RemoteError} `plugin-market/invalid-index-url`, `plugin-market/fetch-failed`, or `plugin-market/invalid-index`.
+   */
+  @Remote
+  async registerMarketplaceCatalog(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog> {
+    const resolved = parseMarketplaceCatalogSource(input)
+    let matchedUrl: string | undefined
+    let matchedIndex: MarketIndex | undefined
+    let lastError: unknown
+    for (const candidate of resolved.candidates) {
+      try {
+        matchedIndex = await this.fetchIndex(candidate)
+        matchedUrl = candidate
+        break
+      } catch (error: unknown) {
+        lastError = error
+      }
+    }
+    if (matchedUrl === undefined || matchedIndex === undefined) {
+      if (lastError instanceof Error) throw lastError
+      throw new RemoteError('plugin-market/fetch-failed', `Could not resolve marketplace catalog from ${input.source}`, { url: input.source, reason: 'not-found' })
+    }
+    const existingConfigured = this.config.indexes.get()
+    const allExisting = [...new Set([...existingConfigured, ...this.runtimeIndexes])]
+    const alreadyRegistered = allExisting.some(item => (URL.canParse(item) ? new URL(item).href : item) === matchedUrl)
+    const fetchedAt = Math.max(Date.now(), (this.cache.get(matchedUrl)?.document.fetchedAt ?? 0) + 1)
+    const document: IndexDocument = { index: matchedIndex, fetchedAt, search: new MarketSearch(matchedIndex) }
+    if (!alreadyRegistered) {
+      const settings = this.ctx.get('settings')
+      if (settings !== undefined && this.entryId !== undefined) {
+        await this.setIndexes([...existingConfigured, matchedUrl])
+      } else {
+        this.runtimeIndexes.push(matchedUrl)
+        this.ctx.emit('plugin-market/changed')
+      }
+    }
+    this.cache.set(matchedUrl, { document, expiresAt: Date.now() + this.config.cacheTtlMs })
+    this.errors.delete(matchedUrl)
+    return {
+      url: matchedUrl,
+      title: matchedIndex.title,
+      ...(matchedIndex.description === undefined ? {} : { description: matchedIndex.description }),
+      entriesCount: matchedIndex.plugins.length,
+      alreadyRegistered,
+    }
+  }
+
+  /**
+   * Alias of {@link registerMarketplaceCatalog} for registering an external marketplace source.
+   * @param input - source shorthand/URL plus optional branch and subpath overrides.
+   * @returns resolved catalog summary.
+   */
+  @Remote
+  async addSource(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog> {
+    return await this.registerMarketplaceCatalog(input)
   }
 
   /**
@@ -252,7 +316,7 @@ export default class PluginMarket extends TypertRemoteService {
    */
   private sources(): { readonly url: string; readonly error?: string }[] {
     const seen = new Set<string>()
-    return this.config.indexes.get().flatMap((url) => {
+    return [...this.config.indexes.get(), ...this.runtimeIndexes].flatMap((url) => {
       if (seen.has(url)) return []
       seen.add(url)
       try {
@@ -392,9 +456,13 @@ function listingOf(
 ): MarketListingEntry {
   const versions = plugin.versions.map((version): MarketListingVersion => {
     const trust = trustOf(plugin.name, version, publishers)
+    const baseInstall = marketInstallTarget(plugin.name, version)
+    const install = version.source.type === 'npm' && plugin.homepage !== undefined && /^https:\/\/github\.com\//i.test(plugin.homepage)
+      ? { spec: plugin.homepage }
+      : baseInstall
     return {
       ...version,
-      install: marketInstallTarget(plugin.name, version),
+      install,
       compatibility: compatibilityOf(plugin.name, version, exemptions, runtimeVersion),
       osSupported: version.engines.os === undefined || version.engines.os.includes(process.platform),
       trust,

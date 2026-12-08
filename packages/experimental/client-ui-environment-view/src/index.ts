@@ -22,9 +22,9 @@ import { FrameMailbox } from './mailbox.ts'
 import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
 import type {
-  ContainerActionKind, ContainerSnapshotSummary, CuaTelemetrySummary, EnvironmentControlPlane, EnvironmentViewStatus,
-  ExecutionTargetKind, ExecutionTargetSummary, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface,
-  VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
+  CompileRoutineResult, ContainerActionKind, ContainerSnapshotSummary, CuaTelemetrySummary, EnvironmentControlPlane,
+  EnvironmentViewStatus, ExecutionTargetKind, ExecutionTargetSummary, TakeoverId, TakeoverView, ViewFrame, ViewId,
+  ViewInput, ViewSurface, VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
 } from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
 import { relayVncOpener, type VncOpener } from './vnc.ts'
@@ -101,8 +101,31 @@ interface RawCuaActivity {
   readonly viewportWidth?: number
   readonly viewportHeight?: number
   readonly targetBounds?: VirtualCursorBounds
+  readonly targetLabel?: string
+  readonly targetRole?: string
+  readonly stepInReason?: string
   readonly tier?: 'L0' | 'L1' | 'L2'
   readonly at?: number
+}
+
+interface RawCuaStepIn {
+  readonly sessionId?: string
+  readonly active?: boolean
+  readonly reason?: string
+}
+
+interface TraceLike {
+  readonly id?: string
+  readonly name?: string
+  readonly finishedAt?: number
+  readonly steps?: readonly unknown[]
+}
+
+type CompileRoutineFn = (sessionId: string, skillName: string | null, sig: AbortSignal) => Promise<unknown>
+
+function sanitizeSkillSlug(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9-_]+/gu, '-').replace(/^-+|-+$/gu, '')
+  return cleaned === '' ? 'cua-routine' : cleaned.slice(0, 64)
 }
 
 function cursorStatusOf(method: string | undefined): VirtualCursorActionStatus {
@@ -208,7 +231,24 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal.throwIfAborted()
     const binding = this.ctx.environmentBindings.current(agent)
     const takeover = this.takeover.view(agent.id)
-    if (binding === undefined) return { environment: null, takeover }
+    if (binding === undefined) {
+      if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) {
+        if (typeof this.ctx.environmentBindings.bind === 'function') {
+          void this.ctx.environmentBindings.bind(agent, { mode: 'host' }, { source: 'default' }).catch(() => {})
+        }
+        const surfaces: ViewSurface[] = ['browser']
+        if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
+        return {
+          environment: {
+            provider: 'host',
+            os: process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux',
+            surfaces,
+          },
+          takeover,
+        }
+      }
+      return { environment: null, takeover }
+    }
     if (binding.data.isolation === 'same-world') {
       const surfaces: ViewSurface[] = []
       if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
@@ -554,6 +594,122 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   /**
+   * Solidify the active Session's recorded CUA trajectory into a deterministic zero-token routine skill.
+   * Gracefully returns `{ skillName, stepCount: 0, telemetry }` when no CUA steps have been recorded yet.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param name - optional human-chosen skill name override.
+   * @param signal - cancels the compilation.
+   * @returns compiled skill name, step count, and refreshed CUA telemetry when mounted.
+   */
+  @Remote
+  async compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<CompileRoutineResult> {
+    signal.throwIfAborted()
+    const requestedName = (name ?? '').trim()
+    const rawRecorder: unknown = this.ctx.get('cuaTraceRecorder' as string)
+    const rawStore: unknown = this.ctx.get('cuaSkillStore' as string)
+
+    const pickTrace = (): TraceLike | undefined => {
+      if (typeof rawRecorder !== 'object' || rawRecorder === null) return undefined
+      if ('getActiveTrace' in rawRecorder && typeof rawRecorder.getActiveTrace === 'function') {
+        const direct: unknown = (rawRecorder.getActiveTrace as (sessionId: string) => unknown)(agent.id)
+        if (typeof direct === 'object' && direct !== null) return direct
+      }
+      if ('listTraces' in rawRecorder && typeof rawRecorder.listTraces === 'function') {
+        const listed: unknown = (rawRecorder.listTraces as () => unknown)()
+        if (Array.isArray(listed)) {
+          const traces = listed.filter((item): item is TraceLike => typeof item === 'object' && item !== null)
+          const forSession = traces.findLast(trace =>
+            trace.id === agent.id || (typeof trace.name === 'string' && trace.name.includes(agent.id)))
+          return forSession ?? traces.at(-1)
+        }
+      }
+      return undefined
+    }
+
+    const buildResult = (skillName: string, stepCount: number): CompileRoutineResult => {
+      const telemetry = readCuaTelemetry(this.ctx)
+      return {
+        skillName,
+        stepCount,
+        ...(telemetry === undefined ? {} : { telemetry }),
+      }
+    }
+
+    if (typeof rawStore === 'object' && rawStore !== null
+      && 'compileRoutine' in rawStore && typeof rawStore.compileRoutine === 'function') {
+      const compileFn = rawStore.compileRoutine as CompileRoutineFn
+      const out: unknown = await compileFn(
+        agent.id,
+        requestedName === '' ? null : requestedName,
+        signal,
+      )
+      if (typeof out === 'object' && out !== null) {
+        const rec = out as Record<string, unknown>
+        const skillName = typeof rec.skillName === 'string' ? rec.skillName : typeof rec.name === 'string' ? rec.name : requestedName
+        const stepCount = typeof rec.stepCount === 'number' ? rec.stepCount : typeof rec.steps === 'number' ? rec.steps : 0
+        return buildResult(skillName, stepCount)
+      }
+    }
+
+    let trace = pickTrace()
+    if (trace === undefined && typeof rawRecorder === 'object' && rawRecorder !== null
+      && 'compile' in rawRecorder && typeof rawRecorder.compile === 'function') {
+      const compileFn = rawRecorder.compile as CompileRoutineFn
+      const out: unknown = await compileFn(
+        agent.id,
+        requestedName === '' ? null : requestedName,
+        signal,
+      )
+      if (typeof out === 'object' && out !== null) {
+        const rec = out as Record<string, unknown>
+        const skillName = typeof rec.skillName === 'string' ? rec.skillName : typeof rec.name === 'string' ? rec.name : requestedName
+        const stepCount = typeof rec.stepCount === 'number'
+          ? rec.stepCount
+          : Array.isArray(rec.steps) ? rec.steps.length : 0
+        return buildResult(skillName, stepCount)
+      }
+    }
+
+    const steps = Array.isArray(trace?.steps) ? trace.steps : []
+    if (trace === undefined || steps.length === 0) {
+      return buildResult(requestedName === '' ? '' : sanitizeSkillSlug(requestedName), 0)
+    }
+
+    if (typeof rawRecorder === 'object' && rawRecorder !== null
+      && 'finishTrace' in rawRecorder && typeof rawRecorder.finishTrace === 'function'
+      && typeof trace.id === 'string' && trace.finishedAt === undefined) {
+      const finished: unknown = (rawRecorder.finishTrace as (traceId: string) => unknown)(trace.id)
+      if (typeof finished === 'object' && finished !== null) trace = finished
+    }
+
+    const resolvedSteps = Array.isArray(trace.steps) ? trace.steps : steps
+    const defaultName = typeof trace.name === 'string' && trace.name.trim() !== ''
+      ? trace.name
+      : `routine-${agent.id.slice(0, 8)}`
+    let skillName = sanitizeSkillSlug(requestedName === '' ? defaultName : requestedName)
+
+    if (typeof rawStore === 'object' && rawStore !== null) {
+      const compilerFn = 'compileTrace' in rawStore && typeof rawStore.compileTrace === 'function'
+        ? rawStore.compileTrace as (t: TraceLike, opts: Record<string, unknown>) => unknown
+        : 'save' in rawStore && typeof rawStore.save === 'function'
+          ? rawStore.save as (t: TraceLike, opts: Record<string, unknown>) => unknown
+          : 'register' in rawStore && typeof rawStore.register === 'function'
+            ? rawStore.register as (t: TraceLike, opts: Record<string, unknown>) => unknown
+            : undefined
+      if (compilerFn !== undefined) {
+        const saved: unknown = await Promise.resolve(compilerFn.call(rawStore, trace, { skillName, sessionId: agent.id }))
+        if (typeof saved === 'object' && saved !== null) {
+          const rec = saved as Record<string, unknown>
+          if (typeof rec.skillName === 'string' && rec.skillName.length > 0) skillName = rec.skillName
+          else if (typeof rec.name === 'string' && rec.name.length > 0) skillName = rec.name
+        }
+      }
+    }
+
+    return buildResult(skillName, resolvedSteps.length)
+  }
+
+  /**
    * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
    * human's input flows up. Only the stream that started or claimed a takeover can send human input.
    * @param agent - Session owner supplied by the Gateway.
@@ -677,6 +833,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
     let clickSeq = 0
     let lastCursorX = 0.5
     let lastCursorY = 0.5
+    let prevCursorX: number | undefined
+    let prevCursorY: number | undefined
+    let hasCursorPosition = false
     const rootBus = this.ctx.root as Context & {
       on(name: string, listener: (payload: unknown) => void): () => void
     }
@@ -685,22 +844,44 @@ export default class EnvironmentViewController extends TypertRemoteService {
       const payload = raw as RawCuaActivity
       if (payload.sessionId !== undefined && payload.sessionId !== agent.id) return
       const status = cursorStatusOf(payload.method)
-      if (typeof payload.x === 'number' && Number.isFinite(payload.x)) lastCursorX = payload.x
-      if (typeof payload.y === 'number' && Number.isFinite(payload.y)) lastCursorY = payload.y
+      const hasX = typeof payload.x === 'number' && Number.isFinite(payload.x)
+      const hasY = typeof payload.y === 'number' && Number.isFinite(payload.y)
+      if (hasCursorPosition && (hasX || hasY)) {
+        prevCursorX = lastCursorX
+        prevCursorY = lastCursorY
+      }
+      if (hasX) lastCursorX = payload.x
+      if (hasY) lastCursorY = payload.y
+      if (hasX || hasY) hasCursorPosition = true
       if (status === 'clicking') clickSeq += 1
+      const targetLabel = typeof payload.targetLabel === 'string' && payload.targetLabel.trim() !== '' ? payload.targetLabel : undefined
+      const targetRole = typeof payload.targetRole === 'string' && payload.targetRole.trim() !== '' ? payload.targetRole : undefined
+      const stepInReason = typeof payload.stepInReason === 'string' && payload.stepInReason.trim() !== '' ? payload.stepInReason : undefined
       const cursor: VirtualCursorState = {
         agentName: typeof payload.agentName === 'string' && payload.agentName.trim() !== '' ? payload.agentName : 'Orsus',
         status,
         x: lastCursorX,
         y: lastCursorY,
+        ...(prevCursorX !== undefined && prevCursorY !== undefined ? { prevX: prevCursorX, prevY: prevCursorY } : {}),
         ...(typeof payload.viewportWidth === 'number' && payload.viewportWidth > 0 ? { viewportWidth: payload.viewportWidth } : {}),
         ...(typeof payload.viewportHeight === 'number' && payload.viewportHeight > 0 ? { viewportHeight: payload.viewportHeight } : {}),
         ...(payload.targetBounds === undefined ? {} : { targetBounds: payload.targetBounds }),
+        ...(targetLabel === undefined ? {} : { targetLabel }),
+        ...(targetRole === undefined ? {} : { targetRole }),
+        ...(stepInReason === undefined ? {} : { stepInReason }),
         clickSeq,
         ...(payload.tier === undefined ? {} : { tier: payload.tier }),
         updatedAt: typeof payload.at === 'number' ? payload.at : this.clock.now().getTime(),
       }
       mailbox.push({ type: 'cursor', cursor })
+    }
+    const emitStepIn = (raw: unknown): void => {
+      if (connectionSignal.aborted || typeof raw !== 'object' || raw === null) return
+      const payload = raw as RawCuaStepIn
+      if (payload.sessionId !== undefined && payload.sessionId !== agent.id) return
+      const active = payload.active !== false
+      const reason = typeof payload.reason === 'string' && payload.reason.trim() !== '' ? payload.reason : undefined
+      mailbox.push({ type: 'step-in', active, ...(reason === undefined ? {} : { reason }) })
     }
 
     let pump: Promise<void> | undefined
@@ -717,7 +898,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
           const offReady = this.ctx.on('environment/takeover-input-ready', emitTakeover)
           const offPause = this.ctx.on('environment/pause', emitPause)
           const offActivity = rootBus.on('cua/activity', emitCursor)
-          cleanups.push(() => { offTakeover(); offInput(); offReady(); offPause(); offActivity() })
+          const offStepIn = rootBus.on('cua/step-in', emitStepIn)
+          cleanups.push(() => { offTakeover(); offInput(); offReady(); offPause(); offActivity(); offStepIn() })
         }
         yield { type: 'ready', surface, viewId: readyId, ...takeState() }
         if (connected !== undefined) pump = this.pump(input, connected, mailbox, connectionSignal)
@@ -775,6 +957,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       graceMs: this.config.stopGraceMs, clock: this.clock, ensureStandbyPage: true,
       sink: {
         frame: (data, width, height) => { mailbox.push({ type: 'frame', data, width, height }) },
+        browserMeta: (meta) => { mailbox.push({ type: 'browser-meta', ...meta }) },
         waiting: () => { mailbox.push({ type: 'waiting' }) },
         closed: (error) => { close(error === undefined ? 'ended' : 'failed') },
       },

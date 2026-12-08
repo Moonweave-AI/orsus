@@ -110,6 +110,20 @@ function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
       sessionId: run.sessionId,
       via: run.via,
     }))),
+    traceSteps: message.traceSteps === undefined || message.traceSteps.length === 0
+      ? undefined
+      : plain(message.traceSteps.map(step => ({
+        tool: step.tool,
+        ...(step.summary === undefined ? {} : { summary: step.summary }),
+        ...(step.entityUris === undefined || step.entityUris.length === 0 ? {} : { entityUris: [...step.entityUris] }),
+        ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
+        ...(step.collaboratingResidents === undefined || step.collaboratingResidents.length === 0
+          ? {}
+          : { collaboratingResidents: [...step.collaboratingResidents] }),
+        ...(step.workSessionId === undefined ? {} : { workSessionId: step.workSessionId }),
+        ...(step.turnSeq === undefined ? {} : { turnSeq: step.turnSeq }),
+        ...(step.status === undefined ? {} : { status: step.status }),
+      }))),
     handoff,
     refs: plain(message.refs.map(ref => ({ kind: ref.kind, id: ref.id }))),
     referenceUrls: message.referenceUrls === undefined ? undefined : plain([...message.referenceUrls]),

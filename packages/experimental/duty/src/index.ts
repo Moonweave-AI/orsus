@@ -21,6 +21,7 @@ import { DutyTriage } from './triage.ts'
 import { flushScheduledTrigger } from './schedule-persistence.ts'
 import type { DutyService, TriggerLimitBinding, TriggerPrincipalId } from './types.ts'
 import { registerDutySchedules, type DutyScheduleEntry } from './sources/schedule.ts'
+import { createDutySpaceEventSource, type SpaceChangeReason, type SpaceEventHost } from './sources/space-event.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -280,6 +281,21 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       await service.drain()
     }
     yield ctx.on('session/event', (session, event) => { void service.observeUsage(session, event) })
+    const defaultSpaceReasons: readonly SpaceChangeReason[] = [
+      'task-transition', 'task-agreement', 'task-reopened',
+      'page-created', 'page-updated', 'project', 'comment-added',
+      'run-submitted', 'run-accepted',
+    ]
+    const spaceHost: SpaceEventHost = ctx
+    const spaceSource = createDutySpaceEventSource(spaceHost, {
+      clock: options.clock,
+      reasons: defaultSpaceReasons,
+      residentFor: (agentId) => {
+        const found = residents.list().find(view => view.state !== 'archived' && String(view.id) === agentId)
+        return found?.id
+      },
+    })
+    yield service.registerSource(spaceSource)
     let dispatchReady = Promise.resolve()
     if (ctx.get('scheduleDispatch') === undefined) {
       const scheduler = ctx.plugin(ScheduleDispatchService)

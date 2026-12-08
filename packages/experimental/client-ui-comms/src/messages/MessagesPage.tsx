@@ -44,8 +44,12 @@ export interface MessagesPageProps {
   readonly useSpaceDefaultAutonomy?: (<T>(select: (mode: UnifiedPermissionMode | undefined) => T) => T) | undefined
   /** Optional Session namespace translator passed to the unified GrantsPopover. */
   readonly sessionT?: SessionTranslate | undefined
-  /** Optional navigation callback to open Org & Agents permissions. */
-  readonly onOpenAgentPermissions?: (() => void) | undefined
+  /** Optional navigation callback to open Org & Agents permissions for the chosen agent. */
+  readonly onOpenAgentPermissions?: ((agentId?: string) => void) | undefined
+  /** Optional navigation callback to jump to a user-visible Work Session at an optional turn sequence. */
+  readonly onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void) | undefined
+  /** Optional handler opening a local file path referenced inside Comms Markdown. */
+  readonly onOpenLocalFile?: ((path: string) => void) | undefined
   /** Subscribe to an external request to open a specific channel id (and optional message anchor). */
   readonly onFocusChannel?: (
     (listener: (channelId: string, options?: { readonly messageId?: string | undefined }) => void) => () => void
@@ -122,7 +126,7 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
  */
 export function MessagesPage({
   t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
-  sessionT, onOpenAgentPermissions, onFocusChannel, act, reload, externalSources, cards,
+  sessionT, onOpenAgentPermissions, onOpenWorkSession, onOpenLocalFile, onFocusChannel, act, reload, externalSources, cards,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -169,6 +173,14 @@ export function MessagesPage({
   const [threadOf, setThreadOf] = useState<string | undefined>(undefined)
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
   const [notice, setNotice] = useState('')
+  const [draftPrompt, setDraftPrompt] = useState<{ readonly text: string; readonly nonce: number } | null>(null)
+  const draftPromptNonceRef = useRef(0)
+  const handleActionPrompt = useCallback((prompt: string): void => {
+    const trimmed = prompt.trim()
+    if (trimmed === '') return
+    draftPromptNonceRef.current += 1
+    setDraftPrompt({ text: trimmed, nonce: draftPromptNonceRef.current })
+  }, [])
   const [width, setWidth] = useState(296)
   const [narrow, setNarrow] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -283,7 +295,7 @@ export function MessagesPage({
     if (el === null || el === undefined) return
     const activeAnchor = pendingAnchorRef.current
     if (activeAnchor !== null && activeAnchor.channelId === live?.id) {
-      lastConvIdRef.current = live?.id
+      lastConvIdRef.current = live.id
       stickToBottomRef.current = false
       return
     }
@@ -311,7 +323,14 @@ export function MessagesPage({
       const key = event.key.toLowerCase()
       const current = keydownStateRef.current
       if (key === 'n') { event.preventDefault(); setSheet(true) }
-      else if (key === 'f') { event.preventDefault(); searchRef.current?.focus() }
+      else if (key === 'f') {
+        event.preventDefault()
+        if (current.live !== undefined) {
+          setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' })
+        } else {
+          searchRef.current?.focus()
+        }
+      }
       else if (event.shiftKey && event.key === '\\') { event.preventDefault(); setRailOff(v => !v) }
       else if (event.key === '.' && current.live !== undefined) {
         const active = (current.live.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
@@ -498,9 +517,12 @@ export function MessagesPage({
         hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
       <section className={css.thread} aria-label={peer === undefined ? live.name : dir.name(peer)}>
         <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
-          pinned={pins.length} onPins={() => { setDetails(true) }} onSearch={() => { setDialog({ kind: 'search' }) }}
+          pinned={pins.length} onPins={() => { setDetails(true) }}
+          searchOpen={dialog?.kind === 'search'}
+          onSearch={() => { setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' }) }}
           onSettings={() => { setDialog({ kind: 'settings' }) }} onOpenRail={() => { setDrawerOpen(true) }}
           permissionControl={permissionControl} />
+        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
         {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}
         {notice !== '' && <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">{notice}</div>}
         <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing}
@@ -511,6 +533,9 @@ export function MessagesPage({
           onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
           onThread={setThreadOf}
           onStopHandoff={(threadId) => { void run('stopHandoff', { id: live.id, threadId }) }}
+          onOpenWorkSession={onOpenWorkSession}
+          onActionPrompt={handleActionPrompt}
+          onOpenLocalFile={onOpenLocalFile}
           onRespondCollabStep={({ waveId, stepId, verdict, note }) =>
             run('respondCollabStep', {
               waveId,
@@ -518,8 +543,8 @@ export function MessagesPage({
               verdict,
               ...(note === undefined ? {} : { note }),
             })} />
-        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
         <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
+          draftPrompt={draftPrompt}
           floatingControl={showScrollToLatest ? (
             <div className={css.toBottomSlot} data-comms-to-bottom="">
               <button

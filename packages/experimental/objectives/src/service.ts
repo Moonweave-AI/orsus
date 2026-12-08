@@ -314,6 +314,53 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
+  async linkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective> {
+    this.assertOpen()
+    const now = this.now()
+    const { before, after, changed } = await this.domain.transaction((tx) => {
+      const table = tx.table('objectives')
+      const current = table.get(id)
+      if (current === undefined) throw new ObjectiveNotFound(id)
+      authorize?.(current)
+      const previousProjects = current.projects ?? []
+      const projects = this.checkProjects(distinctProjects([...previousProjects, projectId]))
+      const same = projects.length === previousProjects.length
+        && projects.every((entry, idx) => entry === previousProjects[idx])
+      if (same) return { before: current, after: current, changed: false }
+      const next: Objective = { ...current, projects, updatedAt: now }
+      table.put(id, next)
+      return { before: current, after: next, changed: true }
+    })
+    if (changed) this.emitChange({ type: 'updated', before, after })
+    return after
+  }
+
+  /** @inheritDoc */
+  async unlinkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective> {
+    this.assertOpen()
+    const now = this.now()
+    const { before, after, changed } = await this.domain.transaction((tx) => {
+      const table = tx.table('objectives')
+      const current = table.get(id)
+      if (current === undefined) throw new ObjectiveNotFound(id)
+      authorize?.(current)
+      const previousProjects = current.projects ?? []
+      const projects = previousProjects.filter(entry => entry !== projectId)
+      if (projects.length === previousProjects.length) return { before: current, after: current, changed: false }
+      const { projects: _prev, ...rest } = current
+      const next: Objective = {
+        ...rest,
+        ...(projects.length === 0 ? {} : { projects }),
+        updatedAt: now,
+      }
+      table.put(id, next)
+      return { before: current, after: next, changed: true }
+    })
+    if (changed) this.emitChange({ type: 'updated', before, after })
+    return after
+  }
+
+  /** @inheritDoc */
   async removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void> {
     this.assertOpen()
     const removed = await this.domain.transaction((tx) => {

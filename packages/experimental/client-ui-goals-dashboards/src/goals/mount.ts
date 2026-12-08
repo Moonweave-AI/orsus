@@ -84,10 +84,12 @@ function parseProjects(state: WorkspaceState): GoalProjectInfo[] {
   const tasksReady = taskView !== undefined && (taskView.status === 'ready' || (taskView.items?.length ?? 0) > 0)
   const tasks = (taskView?.items ?? []).filter(isActiveTaskItem)
   const out: GoalProjectInfo[] = []
+  const seenIds = new Set<string>()
   for (const row of readKindItems(state, 'project')) {
     const id = row['id']
     const name = row['name']
     if (typeof id !== 'string' || typeof name !== 'string' || row['status'] === 'trashed') continue
+    seenIds.add(id)
     const active = row['status'] === 'active'
     const owned = tasks.filter(task => task['project'] === id)
     const fallbackTotal = typeof row['taskCount'] === 'number' ? row['taskCount'] : 0
@@ -107,6 +109,36 @@ function parseProjects(state: WorkspaceState): GoalProjectInfo[] {
       name,
       active,
       ...typeof row['lead'] === 'string' ? { lead: row['lead'] } : {},
+      done,
+      total,
+      state: projectState,
+    })
+  }
+  // Include Space `organization` project pages so goals linked to Space project pages render stats & names.
+  for (const row of readKindItems(state, 'doc')) {
+    const id = row['id']
+    if (typeof id !== 'string' || seenIds.has(id)) continue
+    if (row['trashed'] === true || row['lifecycle'] === 'trashed' || row['lifecycle'] === 'deleted') continue
+    const orgRole = row['organizationRole']
+    const pageKind = row['pageKind'] ?? row['kind']
+    if (orgRole !== 'project' && !(pageKind === 'organization' && orgRole === 'project')) continue
+    const title = typeof row['title'] === 'string' && row['title'].trim() !== ''
+      ? row['title'].trim()
+      : typeof row['name'] === 'string' && row['name'].trim() !== ''
+        ? row['name'].trim()
+        : id
+    const active = row['archived'] !== true && row['lifecycle'] !== 'archived'
+    const owned = tasks.filter(task => task['project'] === id)
+    const done = owned.filter(task => task['status'] === 'done').length
+    const total = owned.length
+    const projectState: GoalProjectInfo['state'] = !active || (total > 0 && done === total) ? 'done' : 'running'
+    const lead = typeof row['owner'] === 'string' ? row['owner'] : typeof row['lead'] === 'string' ? row['lead'] : undefined
+    seenIds.add(id)
+    out.push({
+      id,
+      name: title,
+      active,
+      ...(lead === undefined ? {} : { lead }),
       done,
       total,
       state: projectState,

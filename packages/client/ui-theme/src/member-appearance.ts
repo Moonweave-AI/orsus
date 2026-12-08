@@ -67,6 +67,10 @@ export interface AppearancePrefs {
   motion: typeof MOTIONS[number]
   /** Translucent sidebar on desktop platforms with vibrancy. */
   translucentSidebar: boolean
+  /** Reading and chat pages use full width by default. */
+  fullWidthByDefault: boolean
+  /** Optional shorthand alias for {@link fullWidthByDefault} accepted on updates and normalized into `fullWidthByDefault`. */
+  fullWidth?: boolean
 }
 
 const DEFAULT_TYPOGRAPHY = Object.freeze({ uiFont: 'sans' as const, codeFont: '', baseSize: 14, lineSpacing: 'comfortable' as const })
@@ -82,6 +86,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = Object.freeze({
   shape: 'default',
   motion: 'system',
   translucentSidebar: false,
+  fullWidthByDefault: false,
 })
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.some(entry => entry === value)
@@ -114,6 +119,11 @@ export function normalizeAppearance(value: unknown): AppearancePrefs {
     shape: oneOf(SHAPES, input.shape) ? input.shape : d.shape,
     motion: oneOf(MOTIONS, input.motion) ? input.motion : d.motion,
     translucentSidebar: typeof input.translucentSidebar === 'boolean' ? input.translucentSidebar : d.translucentSidebar,
+    fullWidthByDefault: typeof input.fullWidth === 'boolean'
+      ? input.fullWidth
+      : typeof input.fullWidthByDefault === 'boolean'
+        ? input.fullWidthByDefault
+        : d.fullWidthByDefault,
   }
 }
 
@@ -172,6 +182,7 @@ export function appearancePresentation(prefs: AppearancePrefs, systemReducesMoti
     tokens['--dsw-enter-offset'] = '0px'
     tokens['--dsw-menu-scale-from'] = '1'
   }
+  const fullWidth = typeof prefs.fullWidth === 'boolean' ? prefs.fullWidth :  prefs.fullWidthByDefault
   return {
     tokens,
     attributes: {
@@ -179,6 +190,7 @@ export function appearancePresentation(prefs: AppearancePrefs, systemReducesMoti
       'data-message-display': prefs.messageDisplay,
       'data-reduce-motion': reduce ? 'true' : 'false',
       'data-translucent-sidebar': prefs.translucentSidebar ? 'true' : 'false',
+      'data-layout-full-width': fullWidth ? 'true' : 'false',
     },
   }
 }

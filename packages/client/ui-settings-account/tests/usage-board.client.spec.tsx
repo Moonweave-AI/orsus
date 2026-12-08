@@ -109,4 +109,41 @@ describe('UsageBoard', () => {
       expect(screen.queryByRole('button', { name: en.usageShowAll })).toBeNull()
     })
   })
+
+  it('supports keyboard Enter/Space toggle and Shift+Enter solo/reset on legend pills', async () => {
+    const now = Date.now()
+    const report: UsageReport = {
+      points: [{
+        time: now, sessionId: 'chat-1', parentId: '', title: 'Build fix', model: 'orsus',
+        output: 10, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0,
+      }],
+      calls: [
+        { time: now, name: 'bash', kind: 'plugin' },
+        { time: now, name: 'read', kind: 'plugin' },
+        { time: now, name: 'edit', kind: 'plugin' },
+      ],
+      messages: [],
+    }
+    render(<UsageBoard loadUsage={async () => report} t={makeT(en)} />)
+    const bashBtn = await screen.findByRole('button', { name: 'bash' })
+    const readBtn = screen.getByRole('button', { name: 'read' })
+    const editBtn = screen.getByRole('button', { name: 'edit' })
+
+    // Enter toggles the focused series off, Space toggles it back on.
+    fireEvent.keyDown(bashBtn, { key: 'Enter' })
+    expect(bashBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.keyDown(bashBtn, { key: ' ' })
+    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
+
+    // Shift+Enter solos the focused series; pressing Shift+Enter again restores all.
+    fireEvent.keyDown(readBtn, { key: 'Enter', shiftKey: true })
+    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(bashBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(editBtn.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.keyDown(readBtn, { key: 'Enter', shiftKey: true })
+    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
+  })
 })

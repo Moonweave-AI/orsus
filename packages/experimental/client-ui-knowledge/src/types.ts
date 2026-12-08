@@ -82,6 +82,8 @@ export interface MemoryExplorerFact {
   readonly kind: MemoryExplorerKind
   readonly trust: MemoryExplorerTrust
   readonly pinned: boolean
+  readonly paused?: boolean | undefined
+  readonly pausedAt?: string | undefined
   readonly accessCount: number
   readonly validFrom: string
   readonly invalidAt?: string | undefined
@@ -162,6 +164,80 @@ export interface MemoryExplorerListRequest {
   readonly limit?: number | undefined
 }
 
+/** Isolation policy badge for one Sovereign Vault card. */
+export type MemoryExplorerVaultIsolationMode = 'strict-space' | 'inheritable'
+
+/** Summary metrics for one of the five Sovereign Vaults (`global`, `space`, `project`, `agent`, `session`). */
+export interface MemoryExplorerVault {
+  readonly layer: MemoryExplorerLayer
+  readonly activeCount: number
+  readonly pausedCount: number
+  readonly protectedCount: number
+  readonly usedTokens: number
+  readonly budgetTokens: number
+  readonly isolationMode: MemoryExplorerVaultIsolationMode
+}
+
+/** Zep / Graphiti entity community cluster surfaced in the Control Room graph view. */
+export interface MemoryExplorerCommunity {
+  readonly id: string
+  readonly label: string
+  readonly summary: string
+  readonly colorIndex: number
+  readonly memberEntities: readonly string[]
+  readonly factCount: number
+  readonly activeEdgeCount: number
+}
+
+/** Governance queue item unifying live contradictions and pending protected-fact proposals. */
+export interface MemoryExplorerGovernanceItem {
+  readonly id: string
+  readonly kind: 'contradiction' | 'protected-update' | 'deletion-request'
+  readonly status: 'pending' | 'approved' | 'kept-existing' | 'rejected'
+  readonly scopeLayer?: MemoryExplorerLayer | undefined
+  readonly scopeId?: string | undefined
+  readonly entity?: string | undefined
+  readonly predicate?: string | undefined
+  readonly targetFactId?: string | undefined
+  readonly existingStatement?: string | undefined
+  readonly candidateStatement?: string | undefined
+  readonly preferredFactId?: string | undefined
+  readonly factIds?: readonly string[] | undefined
+  readonly reason?: string | undefined
+  readonly createdAt: string
+}
+
+/** Lifecycle operation tag surfaced in the Operations & Access audit log. */
+export type MemoryExplorerLifecycleOperation = 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP' | 'PAUSE' | 'RESUME' | 'RECALL'
+
+/** Serialized lifecycle event row for the Operations & Access tab. */
+export interface MemoryExplorerLifecycleEvent {
+  readonly id: string
+  readonly spaceId?: string | undefined
+  readonly scopeLayer?: MemoryExplorerLayer | undefined
+  readonly scopeId?: string | undefined
+  readonly factId?: string | undefined
+  readonly operation: MemoryExplorerLifecycleOperation
+  readonly clientId: string
+  readonly previousStatement?: string | undefined
+  readonly newStatement?: string | undefined
+  readonly reason?: string | undefined
+  readonly recordedAt: string
+}
+
+/** Per-harness / client access analytics summary row. */
+export interface MemoryExplorerClientAnalytics {
+  readonly clientId: string
+  readonly totalEvents: number
+  readonly adds: number
+  readonly updates: number
+  readonly deletes: number
+  readonly noops: number
+  readonly pauses: number
+  readonly recalls: number
+  readonly lastActivityAt: string
+}
+
 /** Complete Memory Explorer payload for the authenticated Space member. */
 export interface MemoryExplorerSnapshot {
   readonly spaceId: Branded<'SpaceId'>
@@ -171,6 +247,11 @@ export interface MemoryExplorerSnapshot {
   readonly edges: readonly MemoryExplorerEdge[]
   readonly contradictions: readonly MemoryExplorerContradiction[]
   readonly consolidationRuns: readonly MemoryExplorerConsolidationRun[]
+  readonly vaults?: readonly MemoryExplorerVault[] | undefined
+  readonly communities?: readonly MemoryExplorerCommunity[] | undefined
+  readonly governanceQueue?: readonly MemoryExplorerGovernanceItem[] | undefined
+  readonly lifecycleEvents?: readonly MemoryExplorerLifecycleEvent[] | undefined
+  readonly clientAnalytics?: readonly MemoryExplorerClientAnalytics[] | undefined
 }
 
 /** Request to create a new memory record from the Memory Explorer UI. */
@@ -206,6 +287,18 @@ export interface MemoryExplorerPinRequest {
   readonly pinned: boolean
 }
 
+/** Request to pause or resume prompt injection and recall on one fact. */
+export interface MemoryExplorerPauseRequest {
+  readonly factId: string
+  readonly paused: boolean
+}
+
+/** Request to resolve one Governance Queue item (`approve`, `keep-existing`, or `reject`). */
+export interface MemoryExplorerResolveGovernanceRequest {
+  readonly itemId: string
+  readonly action: 'approve' | 'keep-existing' | 'reject'
+}
+
 /** Request to forget / soft-archive a fact with an optional reason. */
 export interface MemoryExplorerForgetRequest {
   readonly factId: string
@@ -239,6 +332,60 @@ export interface MemoryExplorerConsolidateResult {
   readonly decayed: number
   readonly contradictions: readonly MemoryExplorerContradiction[]
   readonly summary: string
+}
+
+/** Query parameters for the interactive Retrieval & Scoring Trace sandbox. */
+export interface MemoryExplorerTraceRequest {
+  readonly query: string
+  readonly layer?: MemoryExplorerLayerFilter | undefined
+  readonly entities?: readonly string[] | undefined
+  readonly tokenBudget?: number | undefined
+  readonly limit?: number | undefined
+}
+
+/** One HippoRAG multi-hop entity activation path illuminated during retrieval. */
+export interface MemoryExplorerPprPath {
+  readonly entities: readonly string[]
+  readonly hops: number
+  readonly score: number
+}
+
+/** Per-candidate hybrid scoring breakdown `[PPR | FTS5 | Vector | Recency | Trust -> Total]`. */
+export interface MemoryExplorerScoreBreakdown {
+  readonly factId: string
+  readonly statement: string
+  readonly scopeLayer: MemoryExplorerLayer
+  readonly scopeId: string
+  readonly trust: MemoryExplorerTrust
+  readonly ppr: number
+  readonly fts: number
+  readonly vector: number
+  readonly recency: number
+  readonly entityBonus: number
+  readonly trustWeight: number
+  readonly total: number
+  /** True when the candidate fit within the compiled token budget. */
+  readonly packed: boolean
+}
+
+/** Complete diagnostic trace returned by `knowledgePage/traceRecall`. */
+export interface MemoryExplorerTraceResult {
+  readonly query: string
+  readonly scopesSearched: readonly { readonly layer: MemoryExplorerLayer; readonly id: string }[]
+  readonly seedEntities: readonly string[]
+  readonly pprHops: number
+  readonly pprPaths: readonly MemoryExplorerPprPath[]
+  readonly candidatesEvaluated: number
+  readonly scoreBreakdown: readonly MemoryExplorerScoreBreakdown[]
+  readonly contradictions: readonly MemoryExplorerContradiction[]
+  readonly tokenBudgetUsed: number
+  readonly tokenBudgetMax: number
+  readonly layerTokenUsage: Readonly<Partial<Record<MemoryExplorerLayer, number>>>
+  readonly durationMs: number
+  readonly compiledFactsCount: number
+  readonly compiledEpisodesCount: number
+  readonly compiledProceduresCount: number
+  readonly recentConsolidations: readonly MemoryExplorerConsolidationRun[]
 }
 
 declare module '@moonweaveai/orsus-typert-protocol' {

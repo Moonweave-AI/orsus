@@ -56,8 +56,9 @@ describe('sidebar shell update pill', () => {
       percent: 12,
       notes: ['Faster startup', 'Atomic rollback'],
     }))
+    const status = vi.fn(async (): Promise<ShellUpdatePresentation> => ({ phase: 'idle' }))
     const bridge: ShellUpdateBridge = {
-      status: vi.fn(async (): Promise<ShellUpdatePresentation> => ({ phase: 'idle' })),
+      status,
       open: vi.fn(async () => undefined),
       updateAndRestart,
       subscribe(cb) {
@@ -69,7 +70,7 @@ describe('sidebar shell update pill', () => {
     const runtime = await mountSidebarWithBridge(bridge)
     try {
       runtime.renderSlot('sidebar', { collapsed: false, width: 280 })
-      await waitFor(() => { expect(bridge.status).toHaveBeenCalledOnce() })
+      await waitFor(() => { expect(status).toHaveBeenCalledOnce() })
       // Completely hidden when phase is idle.
       expect(document.querySelector('[data-update-pill]')).toBeNull()
 
@@ -207,6 +208,8 @@ describe('sidebar shell update pill', () => {
       presentation: {
         phase: 'available',
         version: '0.2.0',
+        publishedAt: '2026-12-08T00:00:00Z',
+        releaseUrl: 'https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0',
         notes: ['Lossless migration'],
       },
       currentVersion: '0.1.0-beta.1',
@@ -215,12 +218,14 @@ describe('sidebar shell update pill', () => {
       busy: false,
     }
     rerender(<UpdateStatusCard view={availableView} t={enTranslate} onUpdate={onUpdate} onCheck={onCheck} />)
+    expect(screen.getByText('Release notes for v0.2.0')).toBeTruthy()
+    expect(screen.getByText('2026-12-08')).toBeTruthy()
     expect(screen.getByText('Lossless migration')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Update and restart' }))
     expect(onUpdate).toHaveBeenCalledOnce()
 
     const downloadingView: ShellUpdateView = {
-      presentation: { phase: 'downloading', version: '0.2.0', percent: 45 },
+      presentation: { phase: 'downloading', version: '0.2.0', percent: 45, bytesPerSecond: 2_621_440 },
       currentVersion: '0.1.0-beta.1',
       canOneClickUpdate: true,
       failed: false,
@@ -228,5 +233,7 @@ describe('sidebar shell update pill', () => {
     }
     rerender(<UpdateStatusCard view={downloadingView} t={enTranslate} onUpdate={onUpdate} onCheck={onCheck} />)
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('45')
+    expect(screen.getByText('45%')).toBeTruthy()
+    expect(screen.getByText('2.5 MB/s')).toBeTruthy()
   })
 })

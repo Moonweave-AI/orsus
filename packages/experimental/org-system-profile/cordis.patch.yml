@@ -248,15 +248,17 @@
     - id: browser-use-env
       name: '@moonweaveai/orsus-experimental-browser-use-env'
       config:
+        requireBearerAuth: true
         allowHostWorld: true
         registerTools: true
+        display: ':99'
 
     - id: computer-use-env
       name: '@moonweaveai/orsus-experimental-computer-use-env'
 
     - id: cua-macos
       name: '@moonweaveai/orsus-experimental-cua-macos'
-      disabled: !!js "process.platform !== 'darwin' || !(process.getBuiltinModule?.('node:fs')?.existsSync?.(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/orsus-experimental-cua-macos/package.json')), 'native', 'bin', 'darwin-' + process.arch, 'dsh-cua-native')) ?? false)"
+      disabled: !!js "!['darwin', 'win32', 'linux'].includes(process.platform)"
 
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'

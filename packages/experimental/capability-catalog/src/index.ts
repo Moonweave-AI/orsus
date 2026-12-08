@@ -4,7 +4,8 @@
  * @module @moonweaveai/orsus-experimental-capability-catalog
  */
 
-import { isAbsolute } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import z from '@moonweaveai/schemastery'
@@ -21,7 +22,11 @@ import type {} from '@moonweaveai/orsus-skill'
 import { ApprovalLedger } from './approvals.ts'
 import { CapabilityInstallations } from './install-service.ts'
 import type { CapabilityInstallService } from './install-types.ts'
-import { createPluginInstaller } from './plugin-installer.ts'
+import { createPackInstaller, type ResolvedPackOverlay } from './pack-installer.ts'
+import {
+  createMcpInstaller, createPluginInstaller, createResidentGrantBridge, createSkillInstaller,
+  type CanonicalInstallerPorts, type ConfigEditorPort, type WorkspaceDomainInstallPort,
+} from './plugin-installer.ts'
 import { CapabilityCatalog } from './service.ts'
 import { createFindTool, createRequestTool, registerRequestGate } from './tools.ts'
 import { benchEvaluator } from './sources/evaluator.ts'
@@ -383,10 +388,19 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       approvals.clear()
     }
     yield ctx.provide('capabilityInstalls', installs)
-    yield installs.registerInstaller(createPluginInstaller({
+    const residentGrants = createResidentGrantBridge(ctx)
+    const canonicalPorts = createCanonicalPorts(ctx, residentGrants)
+    yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
+      grantResidents: (targets, request) => residentGrants.grantPlugins(targets, request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId()),
     }))
+    yield installs.registerDefaultInstaller(createPackInstaller({
+      presets: () => ctx.get('agentPresets'),
+      resolvePack: entry => resolveConfiguredPackOverlay(config.packs, entry.name, entry.digest),
+    }))
+    yield installs.registerDefaultInstaller(createMcpInstaller(canonicalPorts))
+    yield installs.registerDefaultInstaller(createSkillInstaller(canonicalPorts))
     if (config.registry !== undefined) {
       yield catalog.registerSource(registrySource({ ...config.registry, transport: options.transport }))
     }
@@ -397,4 +411,74 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       for (const handle of handles) void handle.dispose()
     }
   }, 'capability-catalog.service')
+}
+
+function createCanonicalPorts(ctx: Context, residentGrants: ReturnType<typeof createResidentGrantBridge>): CanonicalInstallerPorts {
+  const readWorkspaceDomain = (): WorkspaceDomainInstallPort | undefined => {
+    const raw: unknown = ctx.get('workspaceDomain' as string)
+    if (typeof raw !== 'object' || raw === null || !('act' in raw) || typeof raw.act !== 'function') return undefined
+    return raw as WorkspaceDomainInstallPort
+  }
+  const readConfigEditor = (): ConfigEditorPort | undefined => {
+    const raw: unknown = ctx.get('configEditor' as string)
+    if (typeof raw !== 'object' || raw === null || !('entries' in raw) || !('addEntry' in raw) || !('removeEntry' in raw)) return undefined
+    return raw as ConfigEditorPort
+  }
+  const defaultSpaceId = (): string | undefined => {
+    const raw: unknown = ctx.get('spaceRegistry' as string)
+    if (typeof raw !== 'object' || raw === null || !('listSpaces' in raw) || typeof raw.listSpaces !== 'function') return undefined
+    const spaces = (raw as { listSpaces(): readonly { readonly id: string; readonly deleted?: unknown }[] }).listSpaces()
+    return spaces.find(space => space.deleted == null)?.id ?? spaces[0]?.id
+  }
+  const defaultApproverId = (): string | undefined => {
+    const spaceId = defaultSpaceId()
+    if (spaceId === undefined) return undefined
+    const raw: unknown = ctx.get('spaceRegistry' as string)
+    if (typeof raw !== 'object' || raw === null || !('listMembers' in raw) || typeof raw.listMembers !== 'function') return undefined
+    const registry = raw as {
+      listMembers(id: string): readonly { readonly principalId: string; readonly role: string; readonly status: string }[]
+    }
+    const members = registry.listMembers(spaceId)
+    const active = members.filter(member => member.status === 'active')
+    return active.find(member => member.role === 'owner')?.principalId
+      ?? active.find(member => member.role === 'admin')?.principalId
+  }
+  return {
+    workspaceDomain: readWorkspaceDomain,
+    configEditor: readConfigEditor,
+    skills: () => ctx.get('skills'),
+    emitSkillReload: (changedPath?: string) => {
+      ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit('skill-filesystem/reload', changedPath)
+    },
+    defaultSpaceId,
+    defaultApproverId,
+    residentGrants: () => residentGrants,
+  }
+}
+
+function resolveConfiguredPackOverlay(
+  packDirs: readonly string[],
+  packName: string,
+  expectedDigest: string | undefined,
+): ResolvedPackOverlay | undefined {
+  if (expectedDigest === undefined) return undefined
+  for (const directory of packDirs) {
+    const pkgPath = join(directory, 'package.json')
+    if (!existsSync(pkgPath)) continue
+    try {
+      const pkg: unknown = JSON.parse(readFileSync(pkgPath, 'utf8'))
+      if (typeof pkg !== 'object' || pkg === null || !('name' in pkg) || pkg.name !== packName) continue
+      const patchJsonPath = join(directory, 'cordis.patch.json')
+      if (existsSync(patchJsonPath)) {
+        const parsed: unknown = JSON.parse(readFileSync(patchJsonPath, 'utf8'))
+        if (Array.isArray(parsed)) {
+          return { digest: expectedDigest, rows: parsed as ResolvedPackOverlay['rows'] }
+        }
+      }
+      return { digest: expectedDigest, rows: [] }
+    } catch (_err) {
+      // Unreadable or malformed pack directory is skipped cleanly.
+    }
+  }
+  return undefined
 }

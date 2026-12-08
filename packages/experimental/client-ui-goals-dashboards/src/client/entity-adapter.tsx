@@ -17,6 +17,7 @@ import {
   EntityRichText,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GoalFields, GoalKeyResultEntity } from '../goals/entity.ts'
 import type { GoalCardHealth, GoalProjectTaskCounts, GoalsTranslate } from '../goals/model.ts'
@@ -196,7 +197,8 @@ function buildGoalSnapshot(store: WorkspaceStore, goal: GoalEntity, t: GoalsTran
     t(`health.${health}`),
     ownerName,
   ].filter((part): part is string => part !== undefined && part !== '')
-  const excerpt = goal.desc?.trim()
+  const rawExcerpt = goal.desc === undefined ? '' : truncateEntitySafeText(goal.desc, 160)
+  const excerpt = rawExcerpt === '' ? undefined : rawExcerpt
   return {
     status: goal.trashedAt !== undefined ? 'deleted' : 'ready',
     kind: 'goal',

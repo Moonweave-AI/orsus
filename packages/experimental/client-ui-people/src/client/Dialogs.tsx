@@ -11,6 +11,76 @@ const { AgentAvatarPicker, Button, IconButton, InlineText, PersonPicker, SelectM
 
 const NAME_MAX = 40
 
+/** Canonical harness engine identifiers offered in Agent creation and profile editors. */
+export const AGENT_HARNESS_IDS = [
+  'orsus',
+  'codex',
+  'antigravity',
+  'opencode',
+  'claude-code',
+  'gemini-cli',
+] as const
+
+const HARNESS_DIRECTIVE_RE = /^\[orsus:harness=([a-z0-9][a-z0-9_-]{0,47})\]\s*/iu
+
+/**
+ * Read the bound execution harness id from an agent entity (explicit `harnessId` field or prompt directive).
+ * @param agent - agent entity or partial prompt/harness fields.
+ * @returns canonical harness id (defaults to `'orsus'`).
+ */
+export function readAgentHarnessId(agent: {
+  readonly harnessId?: string | undefined
+  readonly prompt?: string | undefined
+}): string {
+  const direct = agent.harnessId?.trim().toLowerCase()
+  if (direct !== undefined && direct.length > 0) return direct
+  const match = HARNESS_DIRECTIVE_RE.exec((agent.prompt ?? '').trimStart())
+  return match?.[1]?.toLowerCase() ?? 'orsus'
+}
+
+/**
+ * Strip any leading `[orsus:harness=<id>]` directive from a persona prompt for clean UI editing.
+ * @param prompt - stored persona prompt string.
+ * @returns user-visible persona prompt text.
+ */
+export function stripHarnessDirective(prompt: string | undefined): string {
+  if (prompt === undefined) return ''
+  return prompt.replace(HARNESS_DIRECTIVE_RE, '')
+}
+
+/**
+ * Encode a selected `harnessId` alongside user persona prompt text so non-Orsus bindings persist cleanly.
+ * @param prompt - user-edited persona prompt text.
+ * @param harnessId - selected execution harness id (`'orsus'` omits the directive).
+ * @returns persisted prompt string carrying the binding directive when non-Orsus.
+ */
+export function encodeHarnessDirective(prompt: string, harnessId: string): string {
+  const cleanPrompt = stripHarnessDirective(prompt).trim()
+  const normalized = harnessId.trim().toLowerCase()
+  if (normalized === '' || normalized === 'orsus') return cleanPrompt
+  return cleanPrompt === ''
+    ? `[orsus:harness=${normalized}]`
+    : `[orsus:harness=${normalized}]\n${cleanPrompt}`
+}
+
+/**
+ * Build localized `SelectMenu` options for the Agent Execution Engine (Harness) picker.
+ * @param t - People locale translator.
+ * @param current - currently selected harness id (preserved if custom).
+ * @returns ordered harness option list.
+ */
+export function harnessSelectOptions(
+  t: PeopleT,
+  current?: string  ,
+): readonly { readonly id: string; readonly label: string }[] {
+  const base = AGENT_HARNESS_IDS.map(id => ({ id, label: t(`harness.${id}`) }))
+  const normalized = current?.trim().toLowerCase()
+  if (normalized !== undefined && normalized !== '' && !base.some(item => item.id === normalized)) {
+    return [...base, { id: normalized, label: normalized }]
+  }
+  return base
+}
+
 function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
   return people.map(person => ({
     id: person.id,
@@ -53,6 +123,7 @@ export function NewAgentDialog({
   const [about, setAbout] = useState('')
   const [prompt, setPrompt] = useState('')
   const [route, setRoute] = useState<string>(defaultModel !== undefined && defaultModel !== '' ? '' : (modelOptions[0]?.id ?? ''))
+  const [harnessId, setHarnessId] = useState<string>('orsus')
   const [roleId, setRoleId] = useState('')
   const [autonomy, setAutonomy] = useState<'ask' | 'auto' | 'full'>('auto')
   const [missing, setMissing] = useState(false)
@@ -74,7 +145,7 @@ export function NewAgentDialog({
     if (name.trim() === '' || resolvedModel.trim() === '') { setMissing(true); return }
     setSubmitError(null)
     setBusy(true)
-    const trimmedPrompt = prompt.trim()
+    const encodedPrompt = encodeHarnessDirective(prompt, harnessId)
     const trimmedAvatar = avatar.trim()
     void commands.createAgent({
       name: name.trim(),
@@ -82,7 +153,7 @@ export function NewAgentDialog({
       about: about.trim(),
       duties: [],
       ...trimmedAvatar === '' ? {} : { avatar: trimmedAvatar },
-      ...trimmedPrompt === '' ? {} : { prompt: trimmedPrompt },
+      ...encodedPrompt === '' ? {} : { prompt: encodedPrompt },
       ...roleId === '' ? {} : { roleId },
       autonomy,
     }).then((outcome) => {
@@ -113,6 +184,8 @@ export function NewAgentDialog({
           <SettingRow layout="stacked" label={t('newagent.model')} control={
             <SelectMenu<string> value={effectiveRoute} ariaLabel={t('newagent.model')} options={selectOptions} onChange={setRoute} />} />
         )}
+        <SettingRow layout="stacked" label={t('newagent.harness')} control={
+          <SelectMenu<string> value={harnessId} ariaLabel={t('newagent.harness')} options={[...harnessSelectOptions(t, harnessId)]} onChange={setHarnessId} />} />
         <SettingRow layout="stacked" label={t('newagent.role')} control={
           <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
             { id: '', label: t('newagent.role.none') },
@@ -289,12 +362,71 @@ export interface QuickDialogProps {
 }
 
 /**
+ * Synchronize a team's assigned members by assigning vacant roles or creating member roles for additions
+ * and vacating roles held by removed members.
+ * @param params - team, current roles, people, desired member ids, fallback role name, and controller commands.
+ * @returns the last action outcome, or undefined when no membership change was needed.
+ */
+export async function syncTeamMembers(params: {
+  readonly team: TeamEntity
+  readonly roles: readonly RoleEntity[]
+  readonly people: readonly PersonEntity[]
+  readonly nextMemberIds: readonly string[]
+  readonly defaultRoleName: string
+  readonly commands: OrgController
+}): Promise<Outcome | undefined> {
+  const { team, roles, people, nextMemberIds, defaultRoleName, commands } = params
+  const teamRoles = roles.filter(role => role.team === team.id)
+  const currentIds = new Set<string>()
+  for (const role of teamRoles) {
+    if (role.holder !== undefined) currentIds.add(role.holder)
+  }
+  const desiredIds = new Set(nextMemberIds)
+  const toRemove = [...currentIds].filter(id => !desiredIds.has(id))
+  const toAdd = [...desiredIds].filter(id => !currentIds.has(id))
+  let lastOutcome: Outcome | undefined
+  for (const personId of toRemove) {
+    for (const role of teamRoles) {
+      if (role.holder !== personId) continue
+      const res = await commands.assign(role.id, null)
+      if (!res.ok) return res
+      lastOutcome = res
+    }
+  }
+  const reusableVacant = teamRoles.filter(role => role.holder === undefined || toRemove.includes(role.holder))
+  const usedNames = new Set(teamRoles.map(role => role.name.toLowerCase()))
+  for (const personId of toAdd) {
+    const vacant = reusableVacant.shift()
+    if (vacant !== undefined) {
+      const res = await commands.assign(vacant.id, personId)
+      if (!res.ok) return res
+      lastOutcome = res
+      continue
+    }
+    const person = people.find(item => item.id === personId)
+    const baseName = (person?.title?.trim() || person?.name.trim() || defaultRoleName).slice(0, NAME_MAX)
+    let roleName = baseName
+    let suffix = 2
+    while (usedNames.has(roleName.toLowerCase())) {
+      const tag = ` ${String(suffix)}`
+      roleName = `${baseName.slice(0, Math.max(1, NAME_MAX - tag.length))}${tag}`
+      suffix += 1
+    }
+    usedNames.add(roleName.toLowerCase())
+    const res = await commands.createRole({ name: roleName, team: team.id, holder: personId })
+    if (!res.ok) return res
+    lastOutcome = res
+  }
+  return lastOutcome
+}
+
+/**
  * Create a role in a team, or a team with a coordinator.
  * @param props - copy, the kind, the existing teams, roles, and people, and the callbacks.
  * @returns the dialog.
  */
 export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, commands, onClose, onDone }: QuickDialogProps): ReactNode {
-  const defaultTeamId = defaultTeam ?? teams.find(item => item.isDefault === true)?.id ?? teams[0]?.id ?? ''
+  const defaultTeamId = defaultTeam || teams.find(item => item.isDefault === true)?.id || teams[0]?.id || ''
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [team, setTeam] = useState(defaultTeamId)
@@ -540,22 +672,26 @@ export interface TeamEditDialogProps {
 export function TeamEditDialog({ t, team, teams, roles, people, commands, onClose, onDone }: TeamEditDialogProps): ReactNode {
   const [name, setName] = useState(team.name)
   const [owner, setOwner] = useState<string | null>(team.owner ?? null)
+  const teamRoles = roles.filter(role => role.team === team.id)
+  const initialMemberIds = [...new Set(teamRoles.flatMap(role => role.holder === undefined ? [] : [role.holder]))]
+  const [memberIds, setMemberIds] = useState<readonly string[]>(initialMemberIds)
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const otherTeams = teams.filter(item => item.id !== team.id)
-  const teamRoles = roles.filter(role => role.team === team.id)
   const [mergeInto, setMergeInto] = useState<string>(otherTeams.find(item => item.isDefault === true)?.id ?? otherTeams[0]?.id ?? '')
   const lower = name.trim().toLowerCase()
   const taken = teams.some(item => item.id !== team.id && item.name.toLowerCase() === lower)
   const problem = lower === '' ? t('quick.required') : taken ? t('quick.team.dup') : undefined
+  const membersChanged = memberIds.length !== initialMemberIds.length
+    || memberIds.some(id => !initialMemberIds.includes(id))
 
   const submit = (): void => {
     if (problem !== undefined) { setShown(true); return }
     const trimmed = name.trim()
     const renamed = trimmed !== team.name
     const ownerChanged = owner !== (team.owner ?? null)
-    if (!renamed && !ownerChanged) { onClose(); return }
+    if (!renamed && !ownerChanged && !membersChanged) { onClose(); return }
     setBusy(true)
     void (async () => {
       let lastOutcome: Outcome | undefined
@@ -576,6 +712,24 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
           return
         }
         lastOutcome = res
+      }
+      if (membersChanged) {
+        const res = await syncTeamMembers({
+          team,
+          roles,
+          people,
+          nextMemberIds: memberIds,
+          defaultRoleName: t('teams.members.roleName'),
+          commands,
+        })
+        if (res !== undefined) {
+          if (!res.ok) {
+            setBusy(false)
+            onDone(res, t('team.updated', { name: trimmed }))
+            return
+          }
+          lastOutcome = res
+        }
       }
       setBusy(false)
       if (lastOutcome !== undefined) onDone(lastOutcome, t('team.updated', { name: trimmed }))
@@ -660,6 +814,21 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
               ariaLabel={t('quick.team.coordinator')}
               agentBadgeLabel={t('agent')}
               onChange={setOwner}
+            />
+          )}
+        />
+        <SettingRow
+          layout="stacked"
+          label={t('teams.members.assign')}
+          control={(
+            <PersonPicker
+              multiple
+              people={toPickerItems(people)}
+              value={memberIds}
+              placeholder={t('teams.members.placeholder')}
+              ariaLabel={t('teams.members.assign')}
+              agentBadgeLabel={t('agent')}
+              onChange={setMemberIds}
             />
           )}
         />

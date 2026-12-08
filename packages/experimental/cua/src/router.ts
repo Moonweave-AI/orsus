@@ -535,6 +535,37 @@ export class DeterministicActionRouter {
   }
 
   /**
+   * Execute an action through the L0 -> L1 -> L2 ladder using per-call adapter overrides without mutating
+   * shared router adapters, while aggregating winning tier and latency into this router's telemetry.
+   * @param request - structured action request.
+   * @param overrides - optional per-invocation L0/L1/L2 adapters layered over this router's registered adapters.
+   * @param signal - optional cancellation signal.
+   * @returns routed result carrying tier, escalation history, latency, and structural diff verification.
+   */
+  async executeWithAdapters(
+    request: RouterActionRequest,
+    overrides: {
+      readonly l0Adapters?: readonly L0ProtocolAdapter[] | undefined
+      readonly l1Adapter?: L1AccessibilityAdapter | undefined
+      readonly l2Adapter?: L2VisualAdapter | undefined
+    },
+    signal?: AbortSignal,
+  ): Promise<RouterActionResult> {
+    const scoped = new DeterministicActionRouter({
+      l0Adapters: [...this.l0Adapters, ...(overrides.l0Adapters ?? [])],
+      l1Adapter: overrides.l1Adapter ?? this.l1Adapter,
+      l2Adapter: overrides.l2Adapter ?? this.l2Adapter,
+      now: this.now,
+      sleep: this.sleepFn,
+    })
+    const result = await scoped.execute(request, signal)
+    if (result.ok) {
+      this.recordHit(result.tier, result.latencyMs)
+    }
+    return result
+  }
+
+  /**
    * Execute an action strictly following the deterministic-first L0 -> L1 -> L2 ladder.
    * @param request - structured action request.
    * @param signal - optional cancellation signal.
@@ -740,21 +771,19 @@ export class DeterministicActionRouter {
       if (node === undefined) {
         return { handled: false, reason: `Target ${request.shortId ?? request.intent ?? 'node'} not exposed in L1 A11y tree` }
       }
-      if (request.kind === 'click') {
-        await adapter.clickNode(node, signal)
-        return { handled: true, node }
+      switch (request.kind) {
+        case 'click':
+          await adapter.clickNode(node, signal)
+          return { handled: true, node }
+        case 'setValue':
+          if (request.value === undefined) return { handled: false, reason: 'setValue requires a string value' }
+          await adapter.setValue(node, request.value, signal)
+          return { handled: true, node }
+        case 'hover':
+          if (adapter.hoverNode === undefined) return { handled: false, reason: 'L1 hoverNode not implemented' }
+          await adapter.hoverNode(node, signal)
+          return { handled: true, node }
       }
-      if (request.kind === 'setValue') {
-        if (request.value === undefined) return { handled: false, reason: 'setValue requires a string value' }
-        await adapter.setValue(node, request.value, signal)
-        return { handled: true, node }
-      }
-      if (request.kind === 'hover') {
-        if (adapter.hoverNode === undefined) return { handled: false, reason: 'L1 hoverNode not implemented' }
-        await adapter.hoverNode(node, signal)
-        return { handled: true, node }
-      }
-      return { handled: false, reason: `Unsupported L1 kind: ${request.kind}` }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return { handled: false, reason: message }

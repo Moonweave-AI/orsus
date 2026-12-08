@@ -9480,6 +9480,9 @@ importers:
       '@moonweaveai/orsus-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
@@ -9700,6 +9703,9 @@ importers:
       '@moonweaveai/orsus-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
@@ -9963,6 +9969,9 @@ importers:
       '@moonweaveai/orsus-client-ui-workspace':
         specifier: workspace:*
         version: link:../../client/ui-workspace
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-experimental-automations':
         specifier: workspace:*
         version: link:../automations
@@ -10636,6 +10645,9 @@ importers:
       '@moonweaveai/orsus-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store

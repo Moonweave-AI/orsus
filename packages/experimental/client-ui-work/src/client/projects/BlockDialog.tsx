@@ -209,9 +209,22 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
         <SettingRow label={t('cal.type')} control={<Segmented variant="light" aria-label={t('cal.type')} value={b.kind} onChange={(k) => { if (!history) setB({ kind: k, who: k === 'run' ? (agents.find(a => a.id === b.who)?.id ?? agents[0]?.id ?? null) : me, state: k === 'run' ? 'planned' : undefined }) }} items={KINDS.map(k => ({ id: k, label: kindL[k] }))} />} />
         {b.kind === 'run' && (
           <SettingRow label={t('cal.agent')} control={(
-            <Picker<string> value={b.who === null ? [] : [b.who]} onChange={(v) => { setB({ who: v[0] ?? null }) }} ariaLabel={t('cal.agent')} width={240}
-              options={agents.map(a => ({ id: a.id, label: nm(a), art: <Who id={a.id} size={16} /> }))}
-              trigger={({ ref, onClick, open: isOpen }) => <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick}><Who id={b.who} size={16} />{nm(personOf(b.who))}</Button>} />
+            <lab.PersonPicker
+              people={agents.map(a => ({
+                id: a.id,
+                name: nm(a),
+                kind: a.kind,
+                ...(a.avatar === undefined ? {} : { avatar: a.avatar }),
+                ...(a.online === true ? { online: true } : {}),
+              }))}
+              value={b.who}
+              onChange={(nextId) => { setB({ who: nextId }) }}
+              groupByKind={false}
+              ariaLabel={t('cal.agent')}
+              width={240}
+              disabled={history}
+              trigger={({ ref, onClick, open: isOpen }) => <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick}><Who id={b.who} size={16} />{nm(personOf(b.who))}</Button>}
+            />
           )} />
         )}
         <SettingRow label={t('cal.task')} control={pickTask} />

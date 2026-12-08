@@ -354,7 +354,7 @@ function fingerprintValue(value: unknown): string {
   if (typeof value === 'number') return `d:${String(value)}`
   if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
   if (typeof value !== 'object') return ''
-  const target = value as object
+  const target = value
   const cached = valueFingerprintCache.get(target)
   if (cached !== undefined) return cached
   let out: string

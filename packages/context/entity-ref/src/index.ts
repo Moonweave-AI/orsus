@@ -30,6 +30,8 @@ export {
   parseEntityUri,
   replaceEntityRefs,
   scanEntityRefs,
+  stripEntityRefLinksToText,
+  truncateEntitySafeText,
 } from './types.ts'
 export type {
   EntityPrefixRule,

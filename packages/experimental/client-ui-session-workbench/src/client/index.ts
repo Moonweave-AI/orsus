@@ -253,6 +253,36 @@ export function apply(ctx: Context): void {
         if (!res.ok) throw new Error(res.error.message)
         return res.value
       },
+      writeFile: async (sessionId, path, content, options, signal) => {
+        const res = await workspaceFiles.writeFile(sessionId, path, content, { ...options, sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
+      createDirectory: async (sessionId, path, signal) => {
+        const res = await workspaceFiles.createDirectory(sessionId, path, { recursive: true, sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
+      renameEntry: async (sessionId, fromPath, toPath, signal) => {
+        const res = await workspaceFiles.renameEntry(sessionId, fromPath, toPath, { sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
+      deleteEntry: async (sessionId, path, recursive, signal) => {
+        const res = await workspaceFiles.deleteEntry(sessionId, path, { recursive, sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
+      uploadBytes: async (sessionId, path, base64, signal) => {
+        const res = await workspaceFiles.uploadBytes(sessionId, path, { base64, sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
+      downloadBytes: async (sessionId, path, signal) => {
+        const res = await workspaceFiles.downloadBytes(sessionId, path, { sessionId }, signal)
+        if (!res.ok) throw new Error(res.error.message)
+        return res.value
+      },
     }),
   }, WorkspaceFilesTab)), 'session-workbench: files body')
 
@@ -270,16 +300,15 @@ export function apply(ctx: Context): void {
     inject: (): SideChatInjected => ({
       openParallelSession: async (parentSessionId, signal) => {
         const allWorkspaces = ctx.workspaces.list.getSnapshot().items
-        const scope = ctx.uiWorkspace.spaceScope?.getSnapshot()
+        const scope = ctx.uiWorkspace.spaceScope.getSnapshot()
         const parentWorkspaceId = allWorkspaces
           .find(workspace => workspace.sessionIds.includes(parentSessionId))?.workspaceId
         const parentAdmitted = parentWorkspaceId !== undefined && (
-          scope === undefined
-          || scope.activeSpaceId === null
+          scope.activeSpaceId === null
           || (scope.allowedWorkspaceIds.has(parentWorkspaceId) && !scope.foreignWorkspaceIds.has(parentWorkspaceId))
         )
-        const scopedFallback = scope !== undefined && scope.activeSpaceId !== null
-          ? (scope.defaultWorkspaceId ?? ctx.uiWorkspace.spaceScope?.filterWorkspaces?.(allWorkspaces)[0]?.workspaceId)
+        const scopedFallback = scope.activeSpaceId !== null
+          ? (scope.defaultWorkspaceId ?? ctx.uiWorkspace.spaceScope.filterWorkspaces(allWorkspaces)[0]?.workspaceId)
           : undefined
         const workspaceId = parentAdmitted ? parentWorkspaceId : scopedFallback
         const childId = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })

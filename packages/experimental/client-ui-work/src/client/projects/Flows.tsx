@@ -216,8 +216,8 @@ export interface TaskDrawerMenuOps {
 }
 
 /**
- * Entries of the task detail drawer more menu: omits "Open details" and all inline-editable properties,
- * keeping only non-inline lifecycle actions.
+ * Entries of the task detail drawer more menu: omits "Open details", "Copy link" (in header),
+ * "Start agent run" (in TaskRunCard), and all inline-editable properties, keeping only non-inline lifecycle actions.
  * @param task - target task.
  * @param ops - lifecycle action handlers.
  * @param ctx - translator and person resolver.
@@ -229,22 +229,8 @@ export function taskDrawerMenuItems(
   ctx: { readonly t: Translate; readonly personOf: (id: string | null) => Person | undefined },
 ): lab.MenuEntry[] {
   const { t } = ctx
-  const isAgent = ctx.personOf(task.assignee)?.kind === 'agent'
   return [
-    {
-      id: 'link',
-      label: t('copyLink'),
-      icon: G.link,
-      shortcut: '⌘L',
-      onSelect: () => {
-        void navigator.clipboard.writeText(`#/projects/${task.id}`)
-        ops.onCopy?.()
-      },
-    },
     { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
-    ...(isAgent && task.status !== 'done' && task.status !== 'canceled' && ops.run !== undefined
-      ? [{ id: 'run', label: t('startAgentRun'), icon: G.play, onSelect: ops.run }]
-      : []),
     { type: 'sep' },
     ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined
       ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }]

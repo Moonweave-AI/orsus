@@ -4,7 +4,7 @@ import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
 import { useLabT } from './copy.ts'
 import css from '../lab.module.css'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, ChevronRight, Loader2, Search } from 'lucide-react'
 import { Popover } from './Popover.tsx'
 import type { Opt } from './SelectMenu.tsx'
@@ -39,10 +39,10 @@ function MenuList({ items, onDone }: { items: MenuEntry[]; onDone: () => void })
 /**
  * Menu with sections (`label`, `sep`), shortcuts, destructive items, checked items and submenus (hover or ArrowRight opens, ArrowLeft closes). `trigger` can render any element: spread `ref`, `onClick` and `aria-*` onto it.
  */
-export function Menu({ trigger, items, align, width = 220, label, numberKeys }: { trigger: (p: { ref: RefObject<HTMLButtonElement>; onClick: () => void; open: boolean; 'aria-haspopup': 'menu'; 'aria-expanded': boolean }) => ReactNode; items: MenuEntry[]; align?: 'start' | 'end' | undefined; width?: number | undefined; label?: string | undefined; numberKeys?: boolean | undefined }) {
+export function Menu({ trigger, items, align, width = 220, label, numberKeys }: { trigger: (p: { ref: RefObject<HTMLButtonElement>; onClick: (event?: ReactMouseEvent) => void; open: boolean; 'aria-haspopup': 'menu'; 'aria-expanded': boolean }) => ReactNode; items: MenuEntry[]; align?: 'start' | 'end' | undefined; width?: number | undefined; label?: string | undefined; numberKeys?: boolean | undefined }) {
   const ref = useRef<HTMLButtonElement>(null); const [open, setOpen] = useState(false)
   return <>
-    {trigger({ ref: ref, onClick: () =>{  setOpen(o => !o) }, open, 'aria-haspopup': 'menu', 'aria-expanded': open })}
+    {trigger({ ref: ref, onClick: (event) =>{ event?.stopPropagation(); setOpen(o => !o) }, open, 'aria-haspopup': 'menu', 'aria-expanded': open })}
     <Popover anchor={ref} open={open} onClose={() =>{  setOpen(false) }} align={align} width={width} label={label} numberKeys={numberKeys}><MenuList items={items} onDone={() =>{  setOpen(false) }} /></Popover>
   </>
 }
@@ -78,7 +78,7 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
   placeholder?: string | undefined
   searchPlaceholder?: string | undefined
   summary?: ((selected: Opt<T>[]) => ReactNode) | undefined
-  trigger?: ((p: { ref: RefObject<HTMLButtonElement>; onClick: () => void; open: boolean; count: number }) => ReactNode) | undefined
+  trigger?: ((p: { ref: RefObject<HTMLButtonElement>; onClick: (event?: ReactMouseEvent) => void; open: boolean; count: number }) => ReactNode) | undefined
   matchWidth?: boolean | undefined
   width?: number | undefined
   size?: 'sm' | undefined
@@ -107,8 +107,8 @@ export function Picker<T extends string>({ value, onChange, options, multiple, s
   const close = () => { setOpen(false); setQ('') }
   const toggle = (o: Opt<T>) => { if (o.disabled) return; if (multiple) onChange(value.includes(o.id) ? value.filter(x => x !== o.id) : [...value, o.id]); else { onChange([o.id]); close(); ref.current?.focus() } }
   let last: string | undefined
-  const node = trigger ? trigger({ ref: ref, onClick: () =>{ disabled ? undefined : open ? close() : setOpen(true) }, open, count: value.length }) : (
-    <button ref={ref} type="button" className={cx(css.input, css.selectTrigger)} data-size={size} data-s={open ? 'focus' : undefined} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={() =>{ open ? close() : setOpen(true) }}>
+  const node = trigger ? trigger({ ref: ref, onClick: (event) =>{ event?.stopPropagation(); disabled ? undefined : open ? close() : setOpen(true) }, open, count: value.length }) : (
+    <button ref={ref} type="button" className={cx(css.input, css.selectTrigger)} data-size={size} data-s={open ? 'focus' : undefined} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={(event) =>{ event.stopPropagation(); open ? close() : setOpen(true) }}>
       <span className={cx(css.grow, css.trunc, css.tUiReg)} style={{ textAlign: 'left', color: selected.length ? 'var(--dsw-text-1)' : 'var(--dsw-text-3)' }}>{selected.length ? (summary ? summary(selected) : multiple && selected.length > 1 ? t('selected', { length: selected.length }) : selected[0]!.label) : placeholder}</span><I icon={ChevronDown} size={14} />
     </button>
   )

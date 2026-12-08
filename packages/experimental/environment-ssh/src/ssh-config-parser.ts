@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { SSH_ALIAS_PATTERN } from './alias.ts'
-import type { ParsedSshConfigEntry, SshHostKeyPolicy } from './types.ts'
+import type { ParsedSshCommand, ParsedSshConfigEntry, SshHostKeyPolicy } from './types.ts'
 
 interface MutableDirectives {
   hostName?: string | undefined
@@ -298,5 +298,313 @@ export async function importLocalSshConfig(options: LocalSshConfigOptions = {}):
       return { sourcePath, entries: [] }
     }
     throw error
+  }
+}
+
+const VALID_HOST_CHARS = /^[a-zA-Z0-9][a-zA-Z0-9_.:[\]-]*$/u
+const SSH_FLAGS_WITH_ARG = new Set(['B', 'b', 'c', 'D', 'E', 'e', 'F', 'I', 'i', 'J', 'L', 'l', 'm', 'O', 'o', 'P', 'p', 'Q', 'R', 'S', 'W', 'w'])
+
+/** Tokenize a pasted shell command respecting single/double quotes and backslash escapes. */
+function tokenizeShellCommand(raw: string): string[] | undefined {
+  const tokens: string[] = []
+  let current = ''
+  let quote: '"' | "'" | undefined
+  let hasToken = false
+
+  for (let index = 0; index < raw.length; index++) {
+    const ch = raw[index] ?? ''
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = undefined
+      } else {
+        current += ch
+      }
+      continue
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = undefined
+      } else if (ch === '\\' && index + 1 < raw.length) {
+        const next = raw[index + 1] ?? ''
+        if (next === '"' || next === '\\' || next === '$' || next === '`') {
+          current += next
+          index++
+        } else {
+          current += ch
+        }
+      } else {
+        current += ch
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      hasToken = true
+      continue
+    }
+    if (ch === '\\' && index + 1 < raw.length) {
+      current += raw[index + 1] ?? ''
+      hasToken = true
+      index++
+      continue
+    }
+    if (/\s/u.test(ch)) {
+      if (hasToken) {
+        tokens.push(current)
+        current = ''
+        hasToken = false
+      }
+      continue
+    }
+    current += ch
+    hasToken = true
+  }
+  if (quote !== undefined) return undefined
+  if (hasToken) tokens.push(current)
+  return tokens
+}
+
+function sanitizeSshAlias(rawHost: string): string {
+  const cleaned = rawHost
+    .replace(/[^a-zA-Z0-9_.-]+/gu, '-')
+    .replace(/^[^a-zA-Z0-9]+/u, '')
+    .replace(/-{2,}/gu, '-')
+    .replace(/-+$/u, '')
+  if (cleaned.length > 0 && SSH_ALIAS_PATTERN.test(cleaned)) {
+    return cleaned
+  }
+  return 'ssh-host'
+}
+
+function parsePortNumber(rawPort: string): number | undefined {
+  if (!/^\d+$/u.test(rawPort)) return undefined
+  const port = Number(rawPort)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return undefined
+  return port
+}
+
+interface ParsedDestination {
+  readonly host: string
+  readonly username?: string | undefined
+  readonly port?: number | undefined
+  readonly remoteWorkdir?: string | undefined
+}
+
+function parseSshUri(uri: string): ParsedDestination | undefined {
+  let parsed: URL
+  try {
+    parsed = new URL(uri)
+  } catch (_parseError: unknown) {
+    // Malformed URIs are rejected as non-SSH inputs.
+    return undefined
+  }
+  if (parsed.protocol !== 'ssh:') return undefined
+  const rawHost = parsed.hostname
+  if (rawHost.length === 0) return undefined
+  const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
+  if (host.length === 0 || !VALID_HOST_CHARS.test(host)) return undefined
+  let port: number | undefined
+  if (parsed.port.length > 0) {
+    port = parsePortNumber(parsed.port)
+    if (port === undefined) return undefined
+  }
+  let username: string | undefined
+  if (parsed.username.length > 0) {
+    try {
+      username = decodeURIComponent(parsed.username)
+    } catch (_decodeUserError: unknown) {
+      // Keep raw percent sequences when the pasted username is not valid UTF-8 percent-encoding.
+      username = parsed.username
+    }
+  }
+  // Preserve explicit path segments (`ssh://user@host/srv/app`), ignoring empty implicit root.
+  const afterScheme = uri.slice('ssh://'.length)
+  const slashIndex = afterScheme.indexOf('/')
+  let remoteWorkdir: string | undefined
+  if (slashIndex !== -1) {
+    let decodedPath: string
+    try {
+      decodedPath = decodeURIComponent(parsed.pathname)
+    } catch (_decodePathError: unknown) {
+      // Keep raw percent sequences when the pasted path is not valid UTF-8 percent-encoding.
+      decodedPath = parsed.pathname
+    }
+    if (decodedPath.startsWith('/') && !/[\r\n\0]/u.test(decodedPath)) {
+      remoteWorkdir = decodedPath
+    }
+  }
+  return {
+    host,
+    ...(username === undefined ? {} : { username }),
+    ...(port === undefined ? {} : { port }),
+    ...(remoteWorkdir === undefined ? {} : { remoteWorkdir }),
+  }
+}
+
+function parseDestinationToken(token: string): ParsedDestination | undefined {
+  if (token.length === 0 || token.startsWith('-')) return undefined
+  if (/^ssh:\/\//iu.test(token)) return parseSshUri(token)
+
+  let username: string | undefined
+  let remainder = token
+  const atIndex = remainder.lastIndexOf('@')
+  if (atIndex !== -1) {
+    username = remainder.slice(0, atIndex)
+    remainder = remainder.slice(atIndex + 1)
+    if (username.length === 0 || /[\s\0]/u.test(username)) return undefined
+  }
+
+  let host = remainder
+  let port: number | undefined
+  let remoteWorkdir: string | undefined
+
+  const colonSlashIndex = remainder.indexOf(':/')
+  if (colonSlashIndex !== -1) {
+    host = remainder.slice(0, colonSlashIndex)
+    const candidatePath = remainder.slice(colonSlashIndex + 1)
+    if (candidatePath.startsWith('/') && !/[\r\n\0]/u.test(candidatePath)) {
+      remoteWorkdir = candidatePath
+    }
+  }
+
+  if (host.startsWith('[')) {
+    const closeBracket = host.indexOf(']')
+    if (closeBracket === -1) return undefined
+    const innerHost = host.slice(1, closeBracket)
+    const trailing = host.slice(closeBracket + 1)
+    if (trailing.startsWith(':')) {
+      port = parsePortNumber(trailing.slice(1))
+      if (port === undefined) return undefined
+    } else if (trailing.length > 0) {
+      return undefined
+    }
+    host = innerHost
+  } else {
+    const firstColon = host.indexOf(':')
+    const lastColon = host.lastIndexOf(':')
+    if (firstColon !== -1 && firstColon === lastColon) {
+      const candidatePort = parsePortNumber(host.slice(firstColon + 1))
+      if (candidatePort === undefined) return undefined
+      port = candidatePort
+      host = host.slice(0, firstColon)
+    }
+  }
+
+  if (host.length === 0 || !VALID_HOST_CHARS.test(host)) return undefined
+  return {
+    host,
+    ...(username === undefined ? {} : { username }),
+    ...(port === undefined ? {} : { port }),
+    ...(remoteWorkdir === undefined ? {} : { remoteWorkdir }),
+  }
+}
+
+/**
+ * Parse a quick-pasted SSH command line, `ssh://` URI, or bare `user@host[:/remote/workdir]` target
+ * into sanitized SSH profile fields suitable for populating profile creation forms.
+ * Supports:
+ * - `ssh [-p 2222] [-i ~/.ssh/id_ed25519] [-J jump@bastion] [-l user] [-A] [user@]host[:/remote/workdir]`
+ * - `ssh://[user@]host[:port][/remote/workdir]`
+ * - `[user@]host[:/remote/workdir]`
+ * @param raw - user-pasted SSH command string or URI.
+ * @param homeDir - home directory used to expand `~/` in `-i` identity paths; defaults to `os.homedir()`.
+ * @returns sanitized parsed fields, or `undefined` when the input is not a valid SSH target.
+ */
+export function parseSshCommandString(raw: string, homeDir: string = homedir()): ParsedSshCommand | undefined {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return undefined
+
+  const tokens = tokenizeShellCommand(trimmed)
+  if (tokens === undefined || tokens.length === 0) return undefined
+
+  let index = 0
+  const first = tokens[0] ?? ''
+  const isSshInvocation = /^(?:(?:\/[^\s/]+)*\/)?ssh(?:\.exe)?$/iu.test(first)
+  if (isSshInvocation) {
+    index = 1
+  } else if (tokens.length > 1) {
+    return undefined
+  }
+
+  let port: number | undefined
+  let username: string | undefined
+  let identityFile: string | undefined
+  let proxyJump: string | undefined
+  let forwardAgent: boolean | undefined
+  let destinationToken: string | undefined
+
+  while (index < tokens.length) {
+    const token = tokens[index] ?? ''
+    if (token === '--') {
+      index++
+      destinationToken = tokens[index]
+      break
+    }
+    if (isSshInvocation && token.startsWith('-') && token.length > 1) {
+      const flag = token[1] ?? ''
+      if (SSH_FLAGS_WITH_ARG.has(flag)) {
+        const inlineValue = token.slice(2)
+        const value = inlineValue.length > 0 ? inlineValue : tokens[++index]
+        if (value === undefined || value.length === 0) return undefined
+        if (flag === 'p' || flag === 'P') {
+          const parsedPort = parsePortNumber(value)
+          if (parsedPort === undefined) return undefined
+          port = parsedPort
+        } else if (flag === 'i') {
+          identityFile = expandTilde(value, homeDir)
+        } else if (flag === 'J') {
+          proxyJump = value
+        } else if (flag === 'l') {
+          username = value
+        }
+      } else {
+        for (let charIndex = 1; charIndex < token.length; charIndex++) {
+          const shortFlag = token[charIndex] ?? ''
+          if (shortFlag === 'A') {
+            forwardAgent = true
+          } else if (shortFlag === 'a') {
+            forwardAgent = false
+          } else if (SSH_FLAGS_WITH_ARG.has(shortFlag)) {
+            const rest = token.slice(charIndex + 1)
+            const value = rest.length > 0 ? rest : tokens[++index]
+            if (value === undefined || value.length === 0) return undefined
+            if (shortFlag === 'p' || shortFlag === 'P') {
+              const parsedPort = parsePortNumber(value)
+              if (parsedPort === undefined) return undefined
+              port = parsedPort
+            } else if (shortFlag === 'i') {
+              identityFile = expandTilde(value, homeDir)
+            } else if (shortFlag === 'J') {
+              proxyJump = value
+            } else if (shortFlag === 'l') {
+              username = value
+            }
+            break
+          }
+        }
+      }
+      index++
+      continue
+    }
+    destinationToken = token
+    break
+  }
+
+  if (destinationToken === undefined) return undefined
+  const destination = parseDestinationToken(destinationToken)
+  if (destination === undefined) return undefined
+
+  const resolvedPort = port ?? destination.port ?? 22
+  const resolvedUsername = username ?? destination.username ?? ''
+  return {
+    alias: sanitizeSshAlias(destination.host),
+    host: destination.host,
+    port: resolvedPort,
+    username: resolvedUsername,
+    authMethod: identityFile !== undefined ? 'key' : 'agent',
+    ...(identityFile === undefined ? {} : { identityFile }),
+    ...(proxyJump === undefined ? {} : { proxyJump }),
+    ...(destination.remoteWorkdir === undefined ? {} : { remoteWorkdir: destination.remoteWorkdir }),
+    ...(forwardAgent === undefined ? {} : { forwardAgent }),
   }
 }

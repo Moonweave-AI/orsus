@@ -178,20 +178,25 @@ export function normalizeUiRole(rawRole: string): string {
   return 'element'
 }
 
+function isBoundsTuple(
+  bounds: UiBounds | readonly [number, number, number, number],
+): bounds is readonly [number, number, number, number] {
+  return Array.isArray(bounds)
+}
+
 function normalizeBounds(bounds: RawUiNode['bounds']): UiBounds | undefined {
   if (bounds === null || bounds === undefined) return undefined
-  if (Array.isArray(bounds)) {
+  if (isBoundsTuple(bounds)) {
     const [x, y, width, height] = bounds
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height)) return undefined
     if (width <= 0 || height <= 0) return undefined
     return { x, y, width, height }
   }
-  const rect = bounds as UiBounds
-  if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+  if (!Number.isFinite(bounds.x) || !Number.isFinite(bounds.y) || !Number.isFinite(bounds.width) || !Number.isFinite(bounds.height)) {
     return undefined
   }
-  if (rect.width <= 0 || rect.height <= 0) return undefined
-  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  if (bounds.width <= 0 || bounds.height <= 0) return undefined
+  return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
 }
 
 interface FlatRawNode {
@@ -263,7 +268,7 @@ export function assignStableShortIds(
     const role = normalizeUiRole(node.role)
     const name = (node.name ?? '').trim()
     const rawValue = node.value ?? node.text ?? undefined
-    const value = rawValue !== undefined && rawValue !== null && rawValue !== '' ? rawValue : undefined
+    const value = rawValue !== undefined && rawValue !== '' ? rawValue : undefined
     const states = [...new Set((node.states ?? []).map(state => state.trim().toLowerCase()).filter(Boolean))].sort()
     const actions = [...new Set((node.actions ?? []).map(action => action.trim()).filter(Boolean))].sort()
     const interactive = isInteractiveNode(role, actions, states)
@@ -442,7 +447,7 @@ export function verifyPostActionDiff(
 
 const AX_LINE_PATTERN = new RegExp(
   [
-    '^(\\s*)\\[(\\d+)\\]\\s+([^\\s"]+(?:\\s+[^\\s"]+)*?)',
+    '^(\\s*)(?:-\\s+)?\\[(\\d+)\\]\\s+([^\\s"]+(?:\\s+[^\\s"]+)*?)',
     '(?:\\s+"((?:\\\\.|[^"\\\\])*)")?',
     '(?:\\s*=\\s*"((?:\\\\.|[^"\\\\])*)")?',
     '(?:\\s+\\{([^}]*)\\})?',

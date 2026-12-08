@@ -1,8 +1,9 @@
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import { randomUUID } from 'node:crypto'
 import { startExternalActivation, externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
@@ -390,12 +391,26 @@ describe('task admission and package contracts', () => {
         `npm:@openai/codex@${CODEX_VERSION}-${packageName.slice('@openai/codex-'.length)}`,
       ]),
     ))
-    expect(codexAppServerArgv()).toEqual([
+    expect(codexAppServerArgv({ PATH: '' })).toEqual([
       process.execPath,
       resolve(dirname(codexPackageJson), codexManifest.bin.codex),
       'app-server',
       '--stdio',
     ])
+
+    const pathCodexDir = mkdtempSync(join(tmpdir(), 'dsh-codex-path-pref-'))
+    const pathCodexBin = join(pathCodexDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
+    writeFileSync(pathCodexBin, '#!/bin/sh\necho ok\n')
+    chmodSync(pathCodexBin, 0o755)
+    try {
+      expect(codexAppServerArgv({ PATH: pathCodexDir })).toEqual([
+        pathCodexBin,
+        'app-server',
+        '--stdio',
+      ])
+    } finally {
+      rmSync(pathCodexDir, { recursive: true, force: true })
+    }
 
     const lockfile = readFileSync(resolve(root, '../../../pnpm-lock.yaml'), 'utf8')
     for (const packageName of CODEX_PLATFORM_PACKAGES) {

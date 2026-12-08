@@ -37,7 +37,7 @@ import type { ResidentTriageRequest } from './service.ts'
 import { ResidentTriageOwned } from './threads-errors.ts'
 import { threadKindOf } from './threads-schema.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
-import { SKILL_PLUGIN_ID, TopicKey } from './types.ts'
+import { SKILL_PLUGIN_ID, TopicKey, resolveResidentHarnessId } from './types.ts'
 import type { AgentCapabilityConfig, ResidentId, ResidentView } from './types.ts'
 import { latestSessionModelSelectionEvent, primeResidentModelCache, resolveResidentCallConfig, resolveResidentModel, resolveResidentModelAsync } from './model-resolution.ts'
 
@@ -509,6 +509,75 @@ export class ResidentThreads {
     return () => {
       const index = this.roleTitleSources.indexOf(source)
       if (index !== -1) this.roleTitleSources.splice(index, 1)
+    }
+  }
+
+  /**
+   * Delegate a turn for a resident bound to an external execution harness (`harnessId !== 'orsus'`)
+   * cleanly through `ctx.harnessScheduler`, returning the settled run record (or `undefined` when
+   * the resident uses the native `'orsus'` runtime).
+   * @param residentId - resident whose charter specifies the bound harness.
+   * @param prompt - task prompt to execute on the bound harness.
+   * @param options - optional working directory, priority, and permission mode overrides.
+   * @returns settled harness run record, or `undefined` if the resident is bound to `'orsus'`.
+   */
+  async delegateExternalHarnessTurn(
+    residentId: ResidentId,
+    prompt: string,
+    options: {
+      readonly cwd?: string | undefined
+      readonly priority?: 'urgent' | 'high' | 'normal' | 'low' | undefined
+      readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
+      readonly isolateWorktree?: boolean | undefined
+    } = {},
+  ): Promise<{
+    readonly runId: string
+    readonly harnessId: string
+    readonly status: string
+    readonly output: string
+    readonly diagnostic?: string | undefined
+  } | undefined> {
+    const view = this.activeResident(residentId)
+    const harnessId = resolveResidentHarnessId(view.charter)
+    if (harnessId === 'orsus') return undefined
+    const host: {
+      get(key: 'harnessScheduler'): {
+        dispatch(request: {
+          readonly prompt: string
+          readonly label?: string | undefined
+          readonly preferredHarness?: string | undefined
+          readonly cwd?: string | undefined
+          readonly priority?: 'urgent' | 'high' | 'normal' | 'low' | undefined
+          readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
+          readonly isolateWorktree?: boolean | undefined
+        }): { readonly runId: string }
+        waitForRun(runId: string): Promise<{
+          readonly runId: string
+          readonly harnessId: string
+          readonly status: string
+          readonly output: string
+          readonly diagnostic?: string | undefined
+        }>
+      } | undefined
+    } = this.options.ctx
+    const scheduler = host.get('harnessScheduler')
+    if (scheduler === undefined) {
+      throw new Error(`resident "${residentId}" is bound to harness "${harnessId}", but ctx.harnessScheduler is not mounted`)
+    }
+    const cwd = options.cwd ?? resolveResidentWorkspaceDir(view.charter.personaPage.spaceId)
+    const dispatched = scheduler.dispatch({
+      prompt,
+      label: view.name,
+      preferredHarness: harnessId,
+      cwd,
+      priority: options.priority ?? 'normal',
+      permissionMode: options.permissionMode ?? 'auto',
+      isolateWorktree: options.isolateWorktree ?? false,
+    })
+    const settled = await scheduler.waitForRun(dispatched.runId)
+    return {
+      ...settled,
+      harnessId: settled.harnessId || harnessId,
     }
   }
 

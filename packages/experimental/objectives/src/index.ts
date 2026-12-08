@@ -213,7 +213,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     engine.arm()
     yield bus.on('workspace/changed', (change) => {
       if (disposed) return
-      if (change.patches === undefined || !change.patches.some(patch => patch.kind === 'task')) return
+      if (change.patches === undefined || !change.patches.some(patch => patch.kind === 'task' || patch.kind === 'project')) return
       const spaceId = typeof change.spaceId === 'string' && change.spaceId.trim() !== '' ? change.spaceId.trim() : undefined
       void engine.refreshTaskRates(spaceId).then((outcomes) => {
         if (disposed) return

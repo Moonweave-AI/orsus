@@ -4,10 +4,11 @@
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/WorkspaceFilesTab
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ChevronDown,
   ChevronRight,
+  Download,
   FileCode2,
   FilePlus2,
   Folder,
@@ -17,8 +18,19 @@ import {
   RefreshCw,
   Save,
   Trash2,
+  Upload,
 } from 'lucide-react'
-import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
+import type {
+  WorkspaceCreateDirectoryResult,
+  WorkspaceDeleteEntryResult,
+  WorkspaceDirectoryListing,
+  WorkspaceFileBytes,
+  WorkspaceFileText,
+  WorkspaceRenameEntryResult,
+  WorkspaceUploadBytesResult,
+  WorkspaceWriteFileOptions,
+  WorkspaceWriteFileResult,
+} from '@moonweaveai/orsus-api-workspace-files/types'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { fetchEnvironmentList, fetchEnvironmentRead, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
@@ -40,6 +52,47 @@ export interface WorkspaceFilesInjected {
   readonly listDirectory: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<WorkspaceDirectoryListing>
   /** Read UTF-8 file text via Host `workspaceFiles.read`. */
   readonly readFileText: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<WorkspaceFileText>
+  /** Write or create a UTF-8 file via Host `workspaceFiles.writeFile` (works across Host, SSH, and Container). */
+  readonly writeFile?: (
+    sessionId: SessionId,
+    path: string,
+    content: string,
+    options: WorkspaceWriteFileOptions,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceWriteFileResult>
+  /** Create a directory via Host `workspaceFiles.createDirectory`. */
+  readonly createDirectory?: (
+    sessionId: SessionId,
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceCreateDirectoryResult>
+  /** Rename or move an entry via Host `workspaceFiles.renameEntry`. */
+  readonly renameEntry?: (
+    sessionId: SessionId,
+    fromPath: string,
+    toPath: string,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceRenameEntryResult>
+  /** Delete an entry via Host `workspaceFiles.deleteEntry`. */
+  readonly deleteEntry?: (
+    sessionId: SessionId,
+    path: string,
+    recursive: boolean,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceDeleteEntryResult>
+  /** Upload binary bytes via Host `workspaceFiles.uploadBytes`. */
+  readonly uploadBytes?: (
+    sessionId: SessionId,
+    path: string,
+    base64: string,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceUploadBytesResult>
+  /** Download binary bytes via Host `workspaceFiles.downloadBytes`. */
+  readonly downloadBytes?: (
+    sessionId: SessionId,
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<WorkspaceFileBytes>
   /** Optional HTTP carrier override for unit tests. */
   readonly fetcher?: WorkbenchFetch
 }
@@ -73,13 +126,34 @@ function readFilesNavParams(params: unknown): { readonly query?: string; readonl
   }
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i] ?? 0)
+  }
+  return btoa(binary)
+}
+
 /**
  * Render the Workspace Files tree and integrated UTF-8 editor tab.
- * @param props - Session scope, tab metadata, localized copy, and file read/list services.
- * @returns workspace explorer and editor with `⌘S` save.
+ * @param props - Session scope, tab metadata, localized copy, and file read/list/mutation services.
+ * @returns workspace explorer and editor with `⌘S` save, mkdir, rename, delete, upload, and download.
  */
 export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
-  const { sessionId, useTabInfo, listDirectory, readFileText, fetcher, t } = props
+  const {
+    sessionId,
+    useTabInfo,
+    listDirectory,
+    readFileText,
+    writeFile,
+    createDirectory,
+    renameEntry,
+    deleteEntry,
+    uploadBytes,
+    downloadBytes,
+    fetcher,
+    t,
+  } = props
   const { tab } = useTabInfo()
   const navParams = readFilesNavParams(tab.navigation.params)
 
@@ -96,7 +170,10 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const [error, setError] = useState<string | null>(null)
   const [createMode, setCreateMode] = useState<'file' | 'folder' | null>(null)
   const [createPath, setCreatePath] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameTarget, setRenameTarget] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const uploadInputRef = useRef<HTMLInputElement | null>(null)
   const environmentState = useSessionEnvironment(sessionId, `${reloadTick}:${tab.visible}`, fetcher)
   const environment = environmentState.status === 'environment' ? environmentState.environment : undefined
   // Nothing is listed until the lookup answers, so a bound Session never flashes Host files.
@@ -106,8 +183,11 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     : environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
   const worldKey = environment !== undefined ? environment.environmentId : environmentState.status === 'host' ? 'host' : undefined
   const previousWorld = useRef<string | undefined>(undefined)
-  const canMakeFolders = environment === undefined || environment.capabilities.mkdir
-  const canDelete = environment === undefined || environment.capabilities.delete
+  const canMakeFolders = environment === undefined || environment.capabilities.mkdir || createDirectory !== undefined
+  const canDelete = environment === undefined || environment.capabilities.delete || deleteEntry !== undefined
+  const canRename = renameEntry !== undefined
+  const canUpload = uploadBytes !== undefined
+  const canDownload = downloadBytes !== undefined
 
   const isDirty = selectedPath !== null && draftContent !== savedContent
 
@@ -203,15 +283,19 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     setError(null)
     setSavedNotice(false)
     try {
-      const res = await postWorkbenchFile({
-        sessionId,
-        op: 'write',
-        path: selectedPath,
-        content: draftContent,
-      }, undefined, fetcher)
-      if (!res.ok) {
-        setError(res.error || t('files.error.save'))
-        return
+      if (writeFile !== undefined) {
+        await writeFile(sessionId, selectedPath, draftContent, {}, new AbortController().signal)
+      } else {
+        const res = await postWorkbenchFile({
+          sessionId,
+          op: 'write',
+          path: selectedPath,
+          content: draftContent,
+        }, undefined, fetcher)
+        if (!res.ok) {
+          setError(res.error || t('files.error.save'))
+          return
+        }
       }
       setSavedContent(draftContent)
       setSavedNotice(true)
@@ -220,7 +304,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     } finally {
       setSaving(false)
     }
-  }, [draftContent, fetcher, saving, selectedPath, sessionId, t])
+  }, [draftContent, fetcher, saving, selectedPath, sessionId, t, writeFile])
 
   const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -235,22 +319,87 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     if (target.length === 0 || createMode === null) return
     setError(null)
     try {
-      const res = await postWorkbenchFile({
-        sessionId,
-        op: createMode === 'file' ? 'create' : 'mkdir',
-        path: target,
-        ...(createMode === 'file' ? { content: '' } : {}),
-      }, undefined, fetcher)
-      if (!res.ok) {
-        setError(res.error || t('files.error.create'))
-        return
+      let createdPath = target
+      if (createMode === 'file' && writeFile !== undefined) {
+        await writeFile(sessionId, target, '', { createIfAbsent: true }, new AbortController().signal)
+      } else if (createMode === 'folder' && createDirectory !== undefined) {
+        const created = await createDirectory(sessionId, target, new AbortController().signal)
+        createdPath = created.path || target
+      } else {
+        const res = await postWorkbenchFile({
+          sessionId,
+          op: createMode === 'file' ? 'create' : 'mkdir',
+          path: target,
+          ...(createMode === 'file' ? { content: '' } : {}),
+        }, undefined, fetcher)
+        if (!res.ok) {
+          setError(res.error || t('files.error.create'))
+          return
+        }
+        createdPath = res.path
       }
       setCreateMode(null)
       setCreatePath('')
       setReloadTick(tick => tick + 1)
-      if (createMode === 'file') setSelectedPath(res.path)
+      if (createMode === 'file') setSelectedPath(createdPath)
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : t('files.error.create'))
+    }
+  }
+
+  const handleRenameSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (selectedPath === null || renameEntry === undefined) return
+    const nextPath = renameTarget.trim()
+    if (nextPath.length === 0 || nextPath === selectedPath) {
+      setRenaming(false)
+      return
+    }
+    setError(null)
+    try {
+      const renamed = await renameEntry(sessionId, selectedPath, nextPath, new AbortController().signal)
+      setRenaming(false)
+      setRenameTarget('')
+      setSelectedPath(renamed.path || nextPath)
+      setReloadTick(tick => tick + 1)
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : t('files.error.rename'))
+    }
+  }
+
+  const handleUploadChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined || uploadBytes === undefined) return
+    setError(null)
+    try {
+      const buffer = await file.arrayBuffer()
+      const base64 = bytesToBase64(new Uint8Array(buffer))
+      const parentDir = selectedPath !== null && selectedPath.includes('/')
+        ? selectedPath.slice(0, selectedPath.lastIndexOf('/'))
+        : ''
+      const destination = parentDir.length > 0 ? `${parentDir}/${file.name}` : file.name
+      await uploadBytes(sessionId, destination, base64, new AbortController().signal)
+      setReloadTick(tick => tick + 1)
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : t('files.error.upload'))
+    }
+  }
+
+  const handleDownload = async (): Promise<void> => {
+    if (selectedPath === null || downloadBytes === undefined) return
+    setError(null)
+    try {
+      const downloaded = await downloadBytes(sessionId, selectedPath, new AbortController().signal)
+      const blob = new Blob([new Uint8Array(downloaded.data)], { type: 'application/octet-stream' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = selectedPath.split('/').at(-1) || 'download'
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : t('files.error.download'))
     }
   }
 
@@ -258,14 +407,18 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     if (selectedPath === null) return
     setError(null)
     try {
-      const res = await postWorkbenchFile({
-        sessionId,
-        op: 'delete',
-        path: selectedPath,
-      }, undefined, fetcher)
-      if (!res.ok) {
-        setError(res.error || t('files.error.delete'))
-        return
+      if (deleteEntry !== undefined) {
+        await deleteEntry(sessionId, selectedPath, false, new AbortController().signal)
+      } else {
+        const res = await postWorkbenchFile({
+          sessionId,
+          op: 'delete',
+          path: selectedPath,
+        }, undefined, fetcher)
+        if (!res.ok) {
+          setError(res.error || t('files.error.delete'))
+          return
+        }
       }
       setSelectedPath(null)
       setSavedContent('')
@@ -331,6 +484,25 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
             >
               <FolderPlus size={14} />
             </button>
+          )}
+          {canUpload && (
+            <>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                hidden
+                onChange={(event) => { void handleUploadChange(event) }}
+              />
+              <button
+                type="button"
+                className={css.iconBtn}
+                title={t('files.upload')}
+                aria-label={t('files.upload')}
+                onClick={() => { uploadInputRef.current?.click() }}
+              >
+                <Upload size={14} />
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -436,6 +608,28 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
                       <Save size={12} aria-hidden="true" />
                       <span>{saving ? t('files.saving') : t('files.save')}</span>
                     </button>
+                    {canRename && (
+                      <button
+                        type="button"
+                        className={css.iconBtn}
+                        title={t('files.rename')}
+                        aria-label={t('files.rename')}
+                        onClick={() => { setRenaming(true); setRenameTarget(selectedPath) }}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                    )}
+                    {canDownload && (
+                      <button
+                        type="button"
+                        className={css.iconBtn}
+                        title={t('files.download')}
+                        aria-label={t('files.download')}
+                        onClick={() => { void handleDownload() }}
+                      >
+                        <Download size={13} />
+                      </button>
+                    )}
                     {canDelete && (
                       <button
                         type="button"
@@ -449,6 +643,26 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
                     )}
                   </div>
                 </div>
+                {renaming && (
+                  <form className={css.createBar} onSubmit={(event) => { void handleRenameSubmit(event) }}>
+                    <input
+                      type="text"
+                      className={css.filterInput}
+                      value={renameTarget}
+                      onChange={(event) => { setRenameTarget(event.target.value) }}
+                      placeholder={t('files.renamePlaceholder')}
+                      aria-label={t('files.rename')}
+                    />
+                    <button type="submit" className={css.toolbarBtn}>{t('files.renameConfirm')}</button>
+                    <button
+                      type="button"
+                      className={css.toolbarBtn}
+                      onClick={() => { setRenaming(false); setRenameTarget('') }}
+                    >
+                      {t('files.createCancel')}
+                    </button>
+                  </form>
+                )}
 
                 {loadingFile
                   ? <div className={css.emptyState}>{t('files.loadingFile')}</div>

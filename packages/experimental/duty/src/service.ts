@@ -371,6 +371,56 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
   }
 
+  private mirrorToProactiveBus(event: TriggerEvent): void {
+    const heartbeat = (this.ctx as {
+      get(key: 'heartbeat'): {
+        enqueueEvent?(input: {
+          readonly source: 'message' | 'heartbeat' | 'cron' | 'hook' | 'webhook'
+          readonly sourceName: string
+          readonly kind: string
+          readonly summary: string
+          readonly priority?: 'low' | 'normal' | 'high' | 'urgent'
+          readonly residentId?: ResidentId
+          readonly dedupeKey?: string
+          readonly occurredAt?: number
+        }): Promise<unknown>
+      } | undefined
+    }).get('heartbeat')
+    if (heartbeat === undefined || typeof heartbeat.enqueueEvent !== 'function') return
+    const sourceMap: Readonly<Record<TriggerEvent['kind'], 'message' | 'heartbeat' | 'cron' | 'hook' | 'webhook'>> = {
+      chat: 'message',
+      owner: 'message',
+      heartbeat: 'heartbeat',
+      schedule: 'cron',
+      'space-event': 'hook',
+      page: 'hook',
+      webhook: 'webhook',
+      feed: 'webhook',
+    }
+    const source = sourceMap[event.kind] ?? 'hook'
+    const firstText = event.payload.find(block => block.type === 'text')
+    const rawSummary = firstText !== undefined ? firstText.text.trim() : ''
+    const summary = (event.topicHint ?? rawSummary.slice(0, 140)).trim() || event.kind
+    const priority = event.kind === 'owner' || event.kind === 'chat'
+      ? 'high'
+      : event.kind === 'heartbeat'
+        ? 'low'
+        : 'normal'
+    const targetResident = event.targets?.length === 1 ? event.targets[0] : undefined
+    void heartbeat.enqueueEvent({
+      source,
+      sourceName: event.origin.source || event.kind,
+      kind: `duty-${event.kind}`,
+      summary,
+      priority,
+      ...(targetResident === undefined ? {} : { residentId: targetResident }),
+      dedupeKey: `duty:${event.id}`,
+      occurredAt: event.occurredAt.getTime(),
+    }).catch(() => {
+      // Proactive event mirroring is best-effort telemetry and must never fail duty admission.
+    })
+  }
+
   async pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void> {
     const key = pauseTargetKey(target)
     const record: StoredPauseRecord = {
@@ -419,6 +469,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     if (this.closed) {
       return { decision: 'dropped', eventId: event.id, reason: 'triage-noop', message: 'Duty admission is shutting down.' }
     }
+    this.mirrorToProactiveBus(event)
     const delivery = this.deliverEvent(event)
     this.deliveries.add(delivery)
     try {

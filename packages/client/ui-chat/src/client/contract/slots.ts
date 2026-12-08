@@ -1,3 +1,4 @@
+import type { SessionDeepLinkAnchor } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { ChatMessageDestination } from '../navigation.ts'
 /** Chat-owned Slot declarations and composed component props. */
 import type { RefObject } from 'react'
@@ -320,6 +321,8 @@ export interface ChatViewInjected {
     presentation: ObservableSnapshot<ChatPresentationPolicy>
     /** Explicit cross-content message destination. */
     messageNavigation: ObservableSnapshot<ChatMessageDestination | null>
+    /** Deep-link anchor targeting a turn or matching message text from `uiWorkspace.openSession`. */
+    deepLinkAnchor: ObservableSnapshot<SessionDeepLinkAnchor | null>
   }
   keyedHooks: {
     /** Resolve the stable source for one Chat Node key. */
@@ -333,6 +336,8 @@ export interface ChatViewInjected {
   }
   /** Retire a completed or visibly refused message navigation request. */
   acknowledgeNavigation: (destination: ChatMessageDestination) => void
+  /** Retire a handled deep-link anchor without consuming a newer navigation request. */
+  acknowledgeDeepLink?: (anchor: SessionDeepLinkAnchor) => void
   /** Open one HTTP(S) message link at the selected destination, using an external tab if Sidebar Browser is unavailable. */
   openExternalLink: (url: string) => void
   /** Route a content-owned fragment without opening an external browser. */

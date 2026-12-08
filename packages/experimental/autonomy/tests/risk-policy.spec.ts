@@ -110,6 +110,36 @@ describe('analyzeShellCommand (AST / compound / pipeline / subshell analyzer)', 
     expect(analyzeShellCommand('./scripts/custom-task.sh', ROOTS)).toMatchObject({ tier: 2, impactScope: 'unknown-command' })
   })
 
+  it('handles arithmetic expansion $((...)) and bare grouping parens/braces without false unknown commands', () => {
+    const arith = analyzeShellCommand('echo $((1 + 2 * 3))', ROOTS)
+    expect(arith.tier).toBe(0)
+    expect(arith.segments.map(s => s.command)).toEqual(['echo'])
+
+    // Nested command substitution inside arithmetic still escalates to Tier 3.
+    const nestedSecret = analyzeShellCommand('echo $(( $(cat ~/.ssh/id_rsa) + 1 ))', ROOTS)
+    expect(nestedSecret.tier).toBe(3)
+    expect(nestedSecret.impactScope).toBe('credentials')
+
+    // Bare grouping parentheses and braces strip cleanly before verb extraction.
+    const grouped = analyzeShellCommand('(cd dir && pytest)', ROOTS)
+    expect(grouped.tier).toBe(1)
+    expect(grouped.impactScope).toBe('dev-command')
+    expect(grouped.segments.map(s => s.command)).toEqual(['cd', 'pytest'])
+
+    const nestedGrouped = analyzeShellCommand('((cd packages/app && pnpm test))', ROOTS)
+    expect(nestedGrouped.tier).toBe(1)
+    expect(nestedGrouped.segments.map(s => s.command)).toEqual(['cd', 'pnpm test'])
+
+    const braced = analyzeShellCommand('{ cd dir && git status; }', ROOTS)
+    expect(braced.tier).toBe(0)
+    expect(braced.segments.map(s => s.command)).toEqual(['cd', 'git status'])
+
+    // Brace expansion inside arguments is preserved; destructive or external-redirect grouped commands stay Tier 3.
+    expect(analyzeShellCommand('echo {a,b}', ROOTS).tier).toBe(0)
+    expect(analyzeShellCommand('(cd dir && rm -rf ./src)', ROOTS)).toMatchObject({ tier: 3, impactScope: 'destructive-shell' })
+    expect(analyzeShellCommand('(cd dir && pytest) > /etc/hosts', ROOTS)).toMatchObject({ tier: 3, impactScope: 'external-file' })
+  })
+
   it('escalates Tier 3 whenever ANY segment, pipe, subshell, backtick, or redirection is high-risk', () => {
     const cases: readonly [string, string][] = [
       ['git status && rm -rf .', 'destructive-shell'],

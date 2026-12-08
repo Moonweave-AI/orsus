@@ -18,6 +18,17 @@ import { createCallSources, createMemoryTools } from './tools.ts'
 export { MemoryToolError } from './errors.ts'
 export type { MemoryToolErrorCode } from './errors.ts'
 export type { MemoryToolLimits } from './limits.ts'
+export { createMemoryMcpServer } from './mcp-bridge.ts'
+export type {
+  MemoryMcpJsonRpcRequest,
+  MemoryMcpJsonRpcResponse,
+  MemoryMcpServer,
+  MemoryMcpServerOptions,
+  MemoryMcpTextContent,
+  MemoryMcpToolCallResult,
+  MemoryMcpToolDescriptor,
+  MemoryMcpToolName,
+} from './mcp-bridge.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-memory'

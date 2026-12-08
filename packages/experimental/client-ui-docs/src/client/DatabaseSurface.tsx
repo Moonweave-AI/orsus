@@ -10,10 +10,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, ArrowRight, ArrowUpDown, BarChart3, CalendarDays, CheckSquare, ChevronDown, ChevronLeft, ChevronRight,
-  CircleDot, Columns3, Copy, Download, ExternalLink, Eye, EyeOff, FileSpreadsheet, FileText, GanttChart, Gauge, Hash,
-  Layers, LayoutGrid, Link2, List, ListFilter, MoreHorizontal, Newspaper, Pencil, PieChart, Plus, Rows3, Search,
-  Table2, Tags, Trash2, TrendingUp, Type, Upload, User, X,
+  ArrowLeft, ArrowRight, ArrowUpDown, BarChart3, CalendarDays, CheckSquare, ChevronLeft, ChevronRight,
+  CircleDot, Clock, Columns3, Copy, Download, ExternalLink, Eye, EyeOff, FileSpreadsheet, FileText, FunctionSquare,
+  GanttChart, Gauge, Hash, Layers, LayoutGrid, Link2, List, ListFilter, MoreHorizontal, Newspaper, Paperclip, Pencil,
+  PieChart, Plus, Rows3, Search, Sigma, Table2, Tags, Trash2, TrendingUp, Type, Upload, User, X,
 } from 'lucide-react'
 import { ConfirmDialog, Dialog, EntityRichText, MenuSurface, QuietArea, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -41,7 +41,10 @@ export type OpenMode = 'side' | 'center' | 'page'
 export type CalcMode = 'count' | 'sum' | 'avg' | 'percent_checked'
 
 /** Per-view persisted query/layout configuration shared by full-page views and linked database blocks. */
-export type DbViewConfig = Pick<DbViewEntity, 'filters' | 'sorts' | 'groupBy' | 'hiddenProperties' | 'chartConfig'>
+export type DbViewConfig = Pick<
+  DbViewEntity,
+  'filters' | 'filterLogic' | 'sorts' | 'groupBy' | 'hiddenProperties' | 'chartConfig' | 'colWidths' | 'colCalcs'
+>
 
 /** All supported database view kinds in menu order (including Bar/Line/Donut/Pie charts and Form). */
 export const ALL_DB_VIEW_KINDS: readonly DbViewKind[] = [
@@ -50,7 +53,10 @@ export const ALL_DB_VIEW_KINDS: readonly DbViewKind[] = [
 ]
 
 /** Filter operators exposed in the interactive Filter Builder UI. */
-export const FILTER_UI_OPS = ['eq', 'neq', 'contains', 'is_empty', 'is_not_empty'] as const
+export const FILTER_UI_OPS = [
+  'eq', 'neq', 'contains', 'not_contains', 'starts_with', 'ends_with',
+  'gt', 'gte', 'lt', 'lte', 'is_empty', 'is_not_empty',
+] as const
 
 /** Props of {@link DatabaseSurface}. */
 export interface DatabaseSurfaceProps {
@@ -76,8 +82,10 @@ export interface DatabaseSurfaceProps {
   readonly onViewConfigChange?: (config: DbViewConfig) => void
 }
 
+const FALLBACK_VIEW: DbViewEntity = { id: 'v-table', name: 'Table', kind: 'table' }
+
 const DEFAULT_VIEWS: readonly DbViewEntity[] = [
-  { id: 'v-table', name: 'Table', kind: 'table' },
+  FALLBACK_VIEW,
   { id: 'v-board', name: 'Board', kind: 'board' },
   { id: 'v-gallery', name: 'Gallery', kind: 'gallery' },
   { id: 'v-calendar', name: 'Calendar', kind: 'calendar' },
@@ -96,6 +104,7 @@ const BUILTIN_COL_IDS = new Set(['name', 'status', 'owner', 'date', 'area', 'ris
 
 const DB_PROP_TYPES: readonly DbPropertyType[] = [
   'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
+  'files', 'rollup', 'formula', 'created_time', 'last_edited_time',
 ]
 
 const DEFAULT_COL_NAMES: Readonly<Record<string, { readonly raw: string; readonly key: DocsKey }>> = {
@@ -172,6 +181,11 @@ function propTypeIcon(type: DbPropertyType) {
     case 'checkbox': return CheckSquare
     case 'url':
     case 'relation': return Link2
+    case 'files': return Paperclip
+    case 'rollup': return Sigma
+    case 'formula': return FunctionSquare
+    case 'created_time':
+    case 'last_edited_time': return Clock
   }
 }
 
@@ -186,9 +200,34 @@ function defaultColPx(col: DbPropertyEntity): number {
     case 'multi':
     case 'multi_select': return 158
     case 'url':
-    case 'relation': return 172
+    case 'relation':
+    case 'files': return 172
+    case 'rollup':
+    case 'formula': return 140
+    case 'created_time':
+    case 'last_edited_time': return 148
     case 'text': return 152
   }
+}
+
+type WeekStartDay = 'sunday' | 'monday' | 'saturday'
+
+function readDocumentWeekStart(): WeekStartDay {
+  if (typeof document === 'undefined') return 'monday'
+  const raw = (document.documentElement.dataset.weekStart ?? document.body.dataset.weekStart ?? 'monday').toLowerCase()
+  if (raw === 'sunday' || raw === 'saturday' || raw === 'monday') return raw
+  return 'monday'
+}
+
+function evaluateRowFormula(expr: string, row: DbRowEntity): string {
+  const trimmed = expr.trim()
+  if (trimmed === '') return ''
+  return trimmed
+    .replaceAll('{title}', row.title)
+    .replaceAll('{status}', row.status)
+    .replaceAll('{risk}', row.risk)
+    .replaceAll('{date}', row.date)
+    .replaceAll('{owner}', row.owner)
 }
 
 function colLabel(col: DbPropertyEntity, t: DocsT): string {
@@ -271,12 +310,12 @@ export function matchesDbFilter(row: DbRowEntity, filter: DbViewFilterEntity, pe
     case 'ends_with':
       return rawLower.endsWith(needleLower) || (personLower !== '' && personLower.endsWith(needleLower))
     case 'in': {
-      const list = Array.isArray(needle) ? needle.map(v => v.toLowerCase()) : [needleLower]
+      const list = Array.isArray(needle) ? (needle as readonly string[]).map(v => v.toLowerCase()) : [needleLower]
       if (Array.isArray(raw)) return raw.some(item => list.includes(String(item).toLowerCase()))
       return list.includes(rawLower) || (personLower !== '' && list.includes(personLower))
     }
     case 'not_in': {
-      const list = Array.isArray(needle) ? needle.map(v => v.toLowerCase()) : [needleLower]
+      const list = Array.isArray(needle) ? (needle as readonly string[]).map(v => v.toLowerCase()) : [needleLower]
       if (Array.isArray(raw)) return !raw.some(item => list.includes(String(item).toLowerCase()))
       return !list.includes(rawLower) && (personLower === '' || !list.includes(personLower))
     }
@@ -505,12 +544,28 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     return out
   }, [rawRows, docById])
 
-  const [activeViewId, setActiveViewId] = useState<string>(views[0]?.id ?? 'v-table')
+  const [activeViewId, setActiveViewId] = useState<string>(() => {
+    if (embedded && initialViewKind !== undefined) {
+      return views.find(v => v.kind === initialViewKind)?.id ?? views[0]?.id ?? 'v-table'
+    }
+    return views[0]?.id ?? 'v-table'
+  })
   const [embeddedKind, setEmbeddedKind] = useState<DbViewKind>(initialViewKind ?? views[0]?.kind ?? 'table')
   const [embeddedConfig, setEmbeddedConfig] = useState<DbViewConfig>(() => viewConfig ?? {})
   useEffect(() => {
     if (viewConfig !== undefined) setEmbeddedConfig(viewConfig)
   }, [viewConfig])
+
+  const [weekStart, setWeekStart] = useState<WeekStartDay>(() => readDocumentWeekStart())
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
+    const sync = (): void => { setWeekStart(readDocumentWeekStart()) }
+    sync()
+    const obs = new MutationObserver(sync)
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-week-start'] })
+    obs.observe(document.body, { attributes: true, attributeFilter: ['data-week-start'] })
+    return () => { obs.disconnect() }
+  }, [])
 
   const [rowId, setRowId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -532,18 +587,26 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const [newPropType, setNewPropType] = useState<DbPropertyType>('text')
   const [newPropOptions, setNewPropOptions] = useState('')
   const [renamingProp, setRenamingProp] = useState<{ readonly id: string; readonly name: string } | null>(null)
-  const [colWidths, setColWidths] = useState<Readonly<Record<string, number>>>({})
-  const [colCalcs, setColCalcs] = useState<Readonly<Record<string, CalcMode>>>({})
+  const [liveColWidths, setLiveColWidths] = useState<Readonly<Record<string, number>> | null>(null)
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null)
 
+  const matchedStoredView: DbViewEntity = views.find(v => v.id === activeViewId) ?? views[0] ?? FALLBACK_VIEW
   const currentView: DbViewEntity = embedded
-    ? { id: `emb-${embeddedKind}`, name: t(`db.${embeddedKind}`), kind: embeddedKind, ...embeddedConfig }
-    : (views.find(v => v.id === activeViewId) ?? views[0] ?? DEFAULT_VIEWS[0] as DbViewEntity)
+    ? {
+      ...matchedStoredView,
+      id: matchedStoredView.id,
+      kind: embeddedKind,
+      ...embeddedConfig,
+    }
+    : matchedStoredView
 
   const activeFilters: readonly DbViewFilterEntity[] = currentView.filters ?? []
+  const activeFilterLogic: 'and' | 'or' = currentView.filterLogic === 'or' ? 'or' : 'and'
   const activeSorts: readonly DbViewSortEntity[] = currentView.sorts ?? []
   const activeGroupBy: string = currentView.groupBy ?? 'status'
   const activeHiddenSet = useMemo(() => new Set(currentView.hiddenProperties ?? []), [currentView.hiddenProperties])
+  const colWidths: Readonly<Record<string, number>> = liveColWidths ?? currentView.colWidths ?? {}
+  const colCalcs: Readonly<Record<string, CalcMode>> = currentView.colCalcs ?? {}
 
   const tabsRef = useIndicator<HTMLDivElement>('[aria-selected="true"]', currentView.id)
   const dateLocale = lang.startsWith('zh') ? 'zh-CN' : 'en-US'
@@ -558,15 +621,19 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const filtered = rows.filter(r =>
-      (q === ''
+    const filtered = rows.filter((r) => {
+      const matchesQuery = q === ''
         || r.title.toLowerCase().includes(q)
         || (r.note ?? '').toLowerCase().includes(q)
-        || nonNameSchema.some(col => cellToString(r, col).toLowerCase().includes(q)))
-      && activeFilters.every(rule => matchesDbFilter(r, rule, people)),
-    )
+        || nonNameSchema.some(col => cellToString(r, col).toLowerCase().includes(q))
+      if (!matchesQuery) return false
+      if (activeFilters.length === 0) return true
+      return activeFilterLogic === 'or'
+        ? activeFilters.some(rule => matchesDbFilter(r, rule, people))
+        : activeFilters.every(rule => matchesDbFilter(r, rule, people))
+    })
     return sortDbRows(filtered, activeSorts, schema)
-  }, [rows, query, activeFilters, activeSorts, schema, nonNameSchema, people])
+  }, [rows, query, activeFilters, activeFilterLogic, activeSorts, schema, nonNameSchema, people])
 
   const selectedRow = rowId === null ? null : rows.find(r => r.id === rowId) ?? null
 
@@ -698,10 +765,13 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const updateCurrentViewConfig = (patch: Partial<DbViewConfig>): void => {
     const merged: DbViewConfig = {
       ...(currentView.filters === undefined ? {} : { filters: currentView.filters }),
+      ...(currentView.filterLogic === undefined ? {} : { filterLogic: currentView.filterLogic }),
       ...(currentView.sorts === undefined ? {} : { sorts: currentView.sorts }),
       ...(currentView.groupBy === undefined ? {} : { groupBy: currentView.groupBy }),
       ...(currentView.hiddenProperties === undefined ? {} : { hiddenProperties: currentView.hiddenProperties }),
       ...(currentView.chartConfig === undefined ? {} : { chartConfig: currentView.chartConfig }),
+      ...(currentView.colWidths === undefined ? {} : { colWidths: currentView.colWidths }),
+      ...(currentView.colCalcs === undefined ? {} : { colCalcs: currentView.colCalcs }),
       ...patch,
     }
     if (embedded) {
@@ -759,11 +829,6 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   }
 
   const addView = (kind: DbViewKind): void => {
-    if (embedded) {
-      setEmbeddedKind(kind)
-      onViewKindChange?.(kind)
-      return
-    }
     const base = t(`db.${kind}`)
     let n = 2
     let name = views.some(v => v.name === base) ? `${base} ${n}` : base
@@ -772,6 +837,10 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     const next: readonly DbViewEntity[] = [...views, { id, name, kind }]
     void saveViews(next)
     setActiveViewId(id)
+    if (embedded) {
+      setEmbeddedKind(kind)
+      onViewKindChange?.(kind)
+    }
   }
 
   const exportCsv = (subset: readonly DbRowEntity[]): void => {
@@ -825,13 +894,17 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     e.preventDefault()
     e.stopPropagation()
     const startX = e.clientX
+    let latestWidths: Record<string, number> = { ...colWidths }
     const onMove = (ev: MouseEvent): void => {
       const next = Math.max(76, Math.min(420, startPx + (ev.clientX - startX)))
-      setColWidths(prev => ({ ...prev, [colId]: next }))
+      latestWidths = { ...latestWidths, [colId]: next }
+      setLiveColWidths(latestWidths)
     }
     const onUp = (): void => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      setLiveColWidths(null)
+      updateCurrentViewConfig({ colWidths: latestWidths })
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
@@ -1115,6 +1188,65 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           </span>
         )
       }
+      case 'files': {
+        const list: string[] = Array.isArray(raw)
+          ? raw.map(item => String(item))
+          : typeof raw === 'string' && raw.trim() !== ''
+            ? [raw]
+            : []
+        return (
+          <InlineProperty
+            key={col.id}
+            hideLabel={hideLabel}
+            kind="text"
+            label={label}
+            value={list.join(', ')}
+            onChange={(next) => {
+              const items = next.split(',').map(s => s.trim()).filter(Boolean)
+              void patchValue(row.id, col.id, items.length === 0 ? null : items)
+            }}
+            display={list.length === 0
+              ? <span className={css.dim}>{t('prop.empty')}</span>
+              : <span className={css.row}>{list.map(file => <Badge key={file}><Paperclip size={11} />{file}</Badge>)}</span>}
+          />
+        )
+      }
+      case 'rollup': {
+        const relationCols = schema.filter(c => c.type === 'relation')
+        const linkedIds = relationCols
+          .map(c => row.values?.[c.id])
+          .filter((v): v is string => typeof v === 'string' && v !== '')
+        const rollupText = typeof raw === 'string' || typeof raw === 'number'
+          ? String(raw)
+          : linkedIds.length > 0
+            ? String(linkedIds.length)
+            : String(row.area.length)
+        return wrapRow(<Badge>{rollupText}</Badge>)
+      }
+      case 'formula': {
+        const expr = typeof raw === 'string' ? raw : (col.options?.[0] ?? '')
+        const computed = expr !== '' ? evaluateRowFormula(expr, row) : ''
+        return (
+          <InlineProperty
+            key={col.id}
+            hideLabel={hideLabel}
+            kind="text"
+            label={label}
+            value={expr}
+            onChange={(next) => { void patchValue(row.id, col.id, next === '' ? null : next) }}
+            display={computed === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.trunc}>{computed}</span>}
+          />
+        )
+      }
+      case 'created_time':
+      case 'last_edited_time': {
+        const ts = typeof raw === 'string' && raw !== ''
+          ? raw
+          : new Intl.DateTimeFormat(dateLocale, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(
+            col.type === 'created_time' ? (doc.created ?? doc.updated) : doc.updated,
+          )
+        return wrapRow(<span className={`${css.dbDate} ${css.trunc}`}>{ts}</span>)
+      }
       case 'select':
       case 'status': {
         const val = typeof raw === 'string' ? raw : ''
@@ -1235,14 +1367,6 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const renderRowDetail = (row: DbRowEntity): ReactNode => (
     <div className={css.rowPeek}>
       <div className={css.row}>
-        <button
-          type="button"
-          className={css.link}
-          onClick={() => { void openRowPage(row) }}
-        >
-          <ExternalLink size={13} />
-          <span>{t('db.openFullPage')}</span>
-        </button>
         <span className={css.grow} />
         <IconButton icon={X} size="xs" label={t('close')} onClick={() => { setRowId(null) }} />
       </div>
@@ -1256,6 +1380,15 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       />
       <PropertyGrid>
         {nonNameSchema.map(col => renderPropertyControl(row, col, false))}
+        <InlineProperty
+          key="endDate"
+          kind="date"
+          locale={dateLocale}
+          label={t('db.col.endDate')}
+          value={row.endDate || null}
+          onChange={(next) => { void patchRow(row.id, { endDate: next ?? '' }) }}
+          display={<span className={css.dbDate}>{row.endDate ? formatDbDate(row.endDate, lang, 'long') : t('prop.empty')}</span>}
+        />
         {row.task !== undefined && (
           <PropertyRow label={t('db.linkedTask')}>
             <EntityRichText text={`[${row.task}](orsus://task/${row.task})`} size="sm" />
@@ -1357,9 +1490,12 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
   const calBase = new Date(now)
   const calFirst = new Date(calBase.getFullYear(), calBase.getMonth() + calMonthOffset, 1)
-  const calStartOffset = (calFirst.getDay() + 6) % 7
+  const weekStartDow = weekStart === 'sunday' ? 0 : weekStart === 'saturday' ? 6 : 1
+  const calStartOffset = (calFirst.getDay() - weekStartDow + 7) % 7
+  const daysInMonth = new Date(calFirst.getFullYear(), calFirst.getMonth() + 1, 0).getDate()
+  const calTotalCells = calStartOffset + daysInMonth > 35 ? 42 : 35
   const calStart = new Date(calFirst.getFullYear(), calFirst.getMonth(), 1 - calStartOffset)
-  const calDays = Array.from({ length: 35 }, (_, idx) => new Date(calStart.getFullYear(), calStart.getMonth(), calStart.getDate() + idx))
+  const calDays = Array.from({ length: calTotalCells }, (_, idx) => new Date(calStart.getFullYear(), calStart.getMonth(), calStart.getDate() + idx))
   const calWeekdays = Array.from({ length: 7 }, (_, idx) =>
     new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(calStart.getFullYear(), calStart.getMonth(), calStart.getDate() + idx)),
   )
@@ -1446,6 +1582,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     onSelectRow: (id: string) => { setRowId(id) },
     onOpenRowPage: (row: DbRowEntity) => { void openRowPage(row) },
     onAddRow: (init?: Partial<DbRowEntity>) => { void addRow(init) },
+    onPatchRow: (id: string, patch: Partial<DbRowEntity>) => { void patchRow(id, patch) },
   }
 
   const showEmptyWhenNoRows = currentView.kind !== 'calendar' && currentView.kind !== 'form' && currentView.kind !== 'dashboard'
@@ -1509,89 +1646,75 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
       <div className={css.dbBar}>
         <div ref={tabsRef} className={css.dbTabs} role="tablist" aria-label={t('db.views')}>
-          {embedded ? (
-            <Menu
-              align="start"
-              label={t('db.views')}
-              trigger={p => (
-                <button ref={p.ref} type="button" role="tab" aria-selected="true" className={css.dbTab} onClick={p.onClick}>
-                  <I icon={viewIcon(currentView.kind)} size={14} />
-                  {t(`db.${currentView.kind}`)}
-                  <ChevronDown size={12} />
-                </button>
-              )}
-              items={ALL_DB_VIEW_KINDS.map(kind => ({
-                id: `emb-${kind}`,
+          {views.map((view) => {
+            const Ic = viewIcon(view.kind)
+            const isSelected = currentView.id === view.id
+            if (!embedded && renamingView?.id === view.id) {
+              return (
+                <QuietField
+                  key={view.id}
+                  autoFocus
+                  value={renamingView.name}
+                  label={t('db.viewName')}
+                  width={140}
+                  onChange={(name) => { setRenamingView({ id: view.id, name }) }}
+                  onBlur={() => {
+                    const trimmed = renamingView.name.trim()
+                    if (trimmed !== '') void saveViews(views.map(v => v.id === view.id ? { ...v, name: trimmed } : v))
+                    setRenamingView(null)
+                  }}
+                />
+              )
+            }
+            return (
+              <button
+                key={view.id}
+                type="button"
+                role="tab"
+                className={css.dbTab}
+                aria-selected={isSelected}
+                onClick={() => {
+                  setActiveViewId(view.id)
+                  if (embedded) {
+                    setEmbeddedKind(view.kind)
+                    onViewKindChange?.(view.kind)
+                  }
+                }}
+                onDoubleClick={() => { if (!embedded) setRenamingView({ id: view.id, name: view.name }) }}
+              >
+                <I icon={Ic} size={14} />{view.name}
+              </button>
+            )
+          })}
+          <Menu
+            align="start"
+            label={t('db.addView')}
+            trigger={p => <IconButton ref={p.ref} icon={Plus} size="xs" label={t('db.addView')} aria-expanded={p.open} onClick={p.onClick} />}
+            items={[
+              { type: 'label', label: t('db.newView') },
+              ...ALL_DB_VIEW_KINDS.map(kind => ({
+                id: `add-${kind}`,
                 label: t(`db.${kind}`),
                 icon: viewIcon(kind),
-                checked: currentView.kind === kind,
                 onSelect: () => { addView(kind) },
-              }))}
-            />
-          ) : (
-            <>
-              {views.map((view) => {
-                const Ic = viewIcon(view.kind)
-                if (renamingView?.id === view.id) {
-                  return (
-                    <QuietField
-                      key={view.id}
-                      autoFocus
-                      value={renamingView.name}
-                      label={t('db.viewName')}
-                      width={140}
-                      onChange={(name) => { setRenamingView({ id: view.id, name }) }}
-                      onBlur={() => {
-                        const trimmed = renamingView.name.trim()
-                        if (trimmed !== '') void saveViews(views.map(v => v.id === view.id ? { ...v, name: trimmed } : v))
-                        setRenamingView(null)
-                      }}
-                    />
-                  )
-                }
-                return (
-                  <button
-                    key={view.id}
-                    type="button"
-                    role="tab"
-                    className={css.dbTab}
-                    aria-selected={currentView.id === view.id}
-                    onClick={() => { setActiveViewId(view.id) }}
-                    onDoubleClick={() => { setRenamingView({ id: view.id, name: view.name }) }}
-                  >
-                    <I icon={Ic} size={14} />{view.name}
-                  </button>
-                )
-              })}
-              <Menu
-                align="start"
-                label={t('db.addView')}
-                trigger={p => <IconButton ref={p.ref} icon={Plus} size="xs" label={t('db.addView')} aria-expanded={p.open} onClick={p.onClick} />}
-                items={[
-                  { type: 'label', label: t('db.newView') },
-                  ...ALL_DB_VIEW_KINDS.map(kind => ({
-                    id: `add-${kind}`,
-                    label: t(`db.${kind}`),
-                    icon: viewIcon(kind),
-                    onSelect: () => { addView(kind) },
-                  })),
-                  { type: 'sep' },
-                  { id: 'ren', label: t('db.renameView'), icon: Pencil, onSelect: () => { setRenamingView({ id: currentView.id, name: currentView.name }) } },
-                  {
-                    id: 'dup',
-                    label: t('db.dupView'),
-                    icon: Copy,
-                    onSelect: () => {
-                      const id = `${currentView.id}-c${Date.now()}`
-                      void saveViews([...views, { ...currentView, id, name: `${currentView.name} ${t('menu.copySuffix')}` }])
-                      setActiveViewId(id)
-                    },
+              })),
+              ...(!embedded ? [
+                { type: 'sep' as const },
+                { id: 'ren', label: t('db.renameView'), icon: Pencil, onSelect: () => { setRenamingView({ id: currentView.id, name: currentView.name }) } },
+                {
+                  id: 'dup',
+                  label: t('db.dupView'),
+                  icon: Copy,
+                  onSelect: () => {
+                    const id = `${currentView.id}-c${Date.now()}`
+                    void saveViews([...views, { ...currentView, id, name: `${currentView.name} ${t('menu.copySuffix')}` }])
+                    setActiveViewId(id)
                   },
-                  { id: 'del', label: t('db.delView'), icon: Trash2, danger: true, disabled: views.length < 2, onSelect: () => { setDeletingView(currentView.id) } },
-                ]}
-              />
-            </>
-          )}
+                },
+                { id: 'del', label: t('db.delView'), icon: Trash2, danger: true, disabled: views.length < 2, onSelect: () => { setDeletingView(currentView.id) } },
+              ] : []),
+            ]}
+          />
         </div>
 
         <span className={css.grow} />
@@ -1681,6 +1804,17 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
               })}
               <div className={css.dbRuleFoot}>
                 <Button v="ghost" size="xs" icon={Plus} onClick={addFilterRule}>{t('db.addFilter')}</Button>
+                {activeFilters.length > 1 && (
+                  <select
+                    className={css.dbChartSelect}
+                    aria-label={t('db.filterLogic')}
+                    value={activeFilterLogic}
+                    onChange={(e) => { updateCurrentViewConfig({ filterLogic: e.target.value as 'and' | 'or' }) }}
+                  >
+                    <option value="and">{t('db.filterLogic.and')}</option>
+                    <option value="or">{t('db.filterLogic.or')}</option>
+                  </select>
+                )}
                 <span className={css.grow} />
                 {nFilters > 0 && (
                   <Button v="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ filters: [] }) }}>{t('db.clearFilters')}</Button>
@@ -2009,7 +2143,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                             id: `calc-${col.id}-${m}`,
                             label: t(`db.calc.${m}`),
                             checked: mode === m,
-                            onSelect: () => { setColCalcs(prev => ({ ...prev, [col.id]: m })) },
+                            onSelect: () => { updateCurrentViewConfig({ colCalcs: { ...colCalcs, [col.id]: m } }) },
                           }))}
                         />
                       </span>
@@ -2147,7 +2281,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             {isChartKind && (
               <ChartDbView
                 {...sharedViewProps}
-                kind={currentView.kind as 'chart' | 'chart_bar' | 'chart_line' | 'chart_donut' | 'chart_pie'}
+                kind={currentView.kind}
                 {...(currentView.chartConfig === undefined ? {} : { chartConfig: currentView.chartConfig })}
                 onChartConfigChange={(nextChartConfig: DbChartConfigEntity) => {
                   updateCurrentViewConfig({ chartConfig: nextChartConfig })
@@ -2183,7 +2317,15 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                       <div
                         key={iso}
                         className={css.dbCalCell}
+                        data-cal-date={iso}
                         data-out={day.getMonth() !== calFirst.getMonth() || undefined}
+                        onDragOver={(e) => { e.preventDefault() }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          const droppedId = draggingRowId ?? e.dataTransfer.getData('text/plain')
+                          if (droppedId) void patchRow(droppedId, { date: iso })
+                          setDraggingRowId(null)
+                        }}
                         onClick={() => { void addRow({ date: iso }) }}
                       >
                         <div className={css.dbCalDayRow}>
@@ -2201,7 +2343,10 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                           <button
                             key={r.id}
                             type="button"
+                            draggable
                             className={`${css.dbCalEvent} ${css.trunc}`}
+                            onDragStart={(e) => { setDraggingRowId(r.id); e.dataTransfer.setData('text/plain', r.id) }}
+                            onDragEnd={() => { setDraggingRowId(null) }}
                             onClick={(e) => { e.stopPropagation(); setRowId(r.id) }}
                           >
                             {r.title}

@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ApprovalComposerProps, ApprovalGrantScope, PendingApproval } from './contract/slots.ts'
-import { classifyApproval } from './risk.ts'
+import { resolveApprovalRisk } from './risk.ts'
 import css from './ApprovalPanel.module.css'
 
 /**
@@ -44,7 +44,10 @@ function ApprovalFlow({ pending, reason, detail, queueTotal, t, guard, applyScop
   const [expanded, setExpanded] = useState(false)
   const [failure, setFailure] = useState<'denied' | 'failed' | null>(null)
   const titleId = useId()
-  const { action, risk } = classifyApproval(pending.toolName)
+  const { action, risk, tier } = resolveApprovalRisk(pending.toolName, {
+    riskLevel: pending.riskLevel,
+    riskTier: pending.riskTier,
+  })
   const detailRegion = useRef<HTMLDivElement>(null)
   const waiting = useRef(false)
   const active = useRef(true)
@@ -82,7 +85,7 @@ function ApprovalFlow({ pending, reason, detail, queueTotal, t, guard, applyScop
         await applyScopeGrant(pending, scope).catch(() => undefined)
       }
       if (!stillAnswerable()) return
-      await pending.answer(outcome)
+      await (scope === 'once' ? pending.answer(outcome) : pending.answer(outcome, scope))
     }
     void submit().catch(() => {
       if (!active.current || !pending.answerable) return
@@ -108,13 +111,31 @@ function ApprovalFlow({ pending, reason, detail, queueTotal, t, guard, applyScop
   const actorName = pending.actorName !== undefined && pending.actorName.trim() !== ''
     ? pending.actorName.trim()
     : t('agentActor')
-  const consequence = reason ?? t(`what.${action}`, { toolName: pending.toolName })
+  const consequence = reason ?? pending.riskReason ?? t(`what.${action}`, { toolName: pending.toolName })
   const rows: [string, ReactNode][] = [[t('scope'), t('scope.once')]]
+  if (pending.impactScope !== undefined && pending.impactScope !== '') {
+    rows.push([t('impactScope'), <span key="impactScope" className={css.command}>{pending.impactScope}</span>])
+  }
+  if (pending.matchedRule !== undefined && pending.matchedRule !== '') {
+    rows.push([t('matchedRule'), <span key="matchedRule" className={css.command}>{pending.matchedRule}</span>])
+  }
   if (pending.pluginId !== undefined && pending.pluginId !== '') {
     rows.push([t('plugin'), <span key="plugin" className={css.command}>{pending.pluginId}</span>])
   }
-  const hasDetails = detail !== null || pending.pluginId !== undefined || consequence.includes('\n') || consequence.length > 72
-  const riskLabel = risk === 'high' ? t('risk.high') : risk === 'medium' ? t('risk.medium') : t('risk.low')
+  const hasDetails = detail !== null
+    || pending.pluginId !== undefined
+    || pending.impactScope !== undefined
+    || pending.matchedRule !== undefined
+    || pending.riskReason !== undefined
+    || consequence.includes('\n')
+    || consequence.length > 72
+  const riskLabel = risk === 'critical'
+    ? t('risk.critical')
+    : risk === 'high'
+      ? t('risk.high')
+      : risk === 'medium'
+        ? t('risk.medium')
+        : t('risk.low')
   const compactReason = consequence.replace(/\s+/gu, ' ').trim()
   return (
     <div className={css.root} data-approval-key={pending.key} aria-busy={answered}
@@ -135,13 +156,16 @@ function ApprovalFlow({ pending, reason, detail, queueTotal, t, guard, applyScop
           <div className={css.body}>
             <div className={css.headerRow}>
               <span className={css.tile} aria-hidden="true">
-                <lab.Bot name={actorName} size={18} />
+                <lab.PersonAvatar id={pending.agentId} name={actorName} kind="agent" size={24} />
               </span>
               <div className={css.headerMain}>
                 <span className={css.actorName}>{actorName}</span>
                 <h3 id={titleId} className={css.headline}>{t('escalation', { toolName: pending.toolName })}</h3>
               </div>
               <div className={css.headerMeta}>
+                {tier !== undefined && (
+                  <span className={css.tierBadge} data-risk={risk}>{t('riskTier', { tier })}</span>
+                )}
                 <span className={css.risk} data-risk={risk}>{riskLabel}</span>
                 {queueTotal > 1 && (
                   <span className={css.queueBadge}>{t('queueCount', { current: 1, total: queueTotal })}</span>

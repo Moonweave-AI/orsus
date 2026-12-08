@@ -1,0 +1,516 @@
+/**
+ * Mandatory real on-disk SQLite multi-turn E2E test synthesizing Zep (Graphiti), Mem0 (OpenMemory),
+ * and Mnemosyne-OS across extraction, reconciliation, bi-temporal time travel, protected governance,
+ * paused lifecycle, strict Space isolation, prompt injection, and the Memory MCP Bridge.
+ */
+
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  ResidentId,
+  compileLayeredMemory,
+  detectMemoryCommunities,
+  formatCompiledMemoryPrompt,
+} from '@moonweaveai/orsus-experimental-memory'
+import { SessionId } from '@moonweaveai/orsus-session'
+import { createMemoryMcpServer } from '../../tool-memory/src/mcp-bridge.ts'
+import { LOCAL_SEMANTIC_DIMENSIONS, LOCAL_SEMANTIC_MODEL } from '../src/index.ts'
+import { alice, day, inspect, mount, owner, source, tempHome, write } from './support.ts'
+
+describe('Real on-disk SQLite Zep + Mem0 + Mnemosyne-OS multi-turn E2E', () => {
+  it('executes full lifecycle: ADD -> NOOP -> UPDATE + asOf time travel -> Protected Governance -> Pause/Resume -> Space Isolation -> Prompt Injection + MCP Bridge', async () => {
+    const home = await tempHome()
+    const dbPath = join(home, 'zep-mem0-mnemosyne.sqlite')
+    const { ctx, memory, clock } = await mount({ dshHome: home, path: 'zep-mem0-mnemosyne.sqlite' })
+
+    const spaceA = 'space-alpha'
+    const spaceB = 'space-beta'
+    const t1 = day(1)
+    const t1Dup = day(1, 1)
+    const t2 = day(5)
+    const t3 = day(7)
+    clock.set(t1)
+
+    // -------------------------------------------------------------------------
+    // 1. Turn 1 extraction -> ADD facts + Graphiti edges + Community cluster
+    // -------------------------------------------------------------------------
+    const turn1Input = {
+      resident: alice,
+      scope: { layer: 'project' as const, id: spaceA },
+      session: SessionId('ses-turn-1'),
+      seq: 1,
+      principalId: 'user-e2e',
+      spaceId: spaceA,
+      projectId: spaceA,
+      userText: 'My preferred database is PostgreSQL. Atlas depends on MercuryAuth. MercuryAuth uses PostgreSQL.',
+      assistantText: 'Recorded your PostgreSQL preference and the Atlas -> MercuryAuth -> PostgreSQL service topology.',
+      at: t1,
+      clientId: 'orsus',
+    }
+
+    const turn1 = await memory.extractFromTurn(turn1Input)
+    expect(turn1.factIds.length).toBeGreaterThanOrEqual(3)
+    expect(turn1.edgeIds.length).toBeGreaterThanOrEqual(3)
+    expect(turn1.operations?.some(op => op.operation === 'ADD')).toBe(true)
+
+    const turn1Edges = await memory.listEdges(alice, {
+      scopes: [{ layer: 'project', id: spaceA }, { layer: 'global', id: 'user-e2e' }],
+      includeInvalidated: true,
+      limit: 50,
+    })
+    const turn1Facts = (await memory.listFacts({
+      resident: alice,
+      scopes: [{ layer: 'project', id: spaceA }, { layer: 'global', id: 'user-e2e' }],
+      limit: 50,
+    })).items
+
+    const communities = detectMemoryCommunities(turn1Edges, turn1Facts)
+    expect(communities.length).toBeGreaterThanOrEqual(1)
+    const atlasCluster = communities.find(c =>
+      c.memberEntities.includes('Atlas')
+      && c.memberEntities.includes('MercuryAuth')
+      && c.memberEntities.includes('PostgreSQL'),
+    )
+    expect(atlasCluster).toBeDefined()
+    expect(atlasCluster?.activeEdgeCount).toBeGreaterThanOrEqual(2)
+    expect(atlasCluster?.factCount).toBeGreaterThanOrEqual(2)
+
+    const countActiveFacts = (): number => {
+      using db = inspect(dbPath)
+      return Number(db.prepare('SELECT COUNT(*) AS n FROM facts WHERE invalid_at IS NULL').get()?.['n'] ?? 0)
+    }
+    const activeAfterTurn1 = countActiveFacts()
+
+    // -------------------------------------------------------------------------
+    // 2. Turn 1 duplicate -> NOOP reinforcement (0 duplicate rows + NOOP logged)
+    // -------------------------------------------------------------------------
+    clock.set(t1Dup)
+    const turn1Dup = await memory.extractFromTurn({
+      ...turn1Input,
+      seq: 2,
+      userText: '  my PREFERRED database is PostgreSQL.   Atlas depends on MercuryAuth.  MercuryAuth uses PostgreSQL. ',
+      at: t1Dup,
+    })
+    expect(turn1Dup.factIds).toHaveLength(0)
+    expect(turn1Dup.skippedDuplicates).toBeGreaterThanOrEqual(3)
+    expect(turn1Dup.operations?.every(op => op.operation === 'NOOP')).toBe(true)
+    expect(countActiveFacts()).toBe(activeAfterTurn1)
+
+    {
+      using db = inspect(dbPath)
+      const noopRows = db.prepare("SELECT * FROM memory_lifecycle_events WHERE operation = 'NOOP'").all()
+      expect(noopRows.length).toBeGreaterThanOrEqual(3)
+      const reinforced = db.prepare("SELECT access_count FROM facts WHERE statement LIKE '%MercuryAuth uses PostgreSQL%' AND invalid_at IS NULL").get()
+      expect(Number(reinforced?.['access_count'] ?? 0)).toBeGreaterThanOrEqual(1)
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Turn 2 preference & topology change -> UPDATE bi-temporal edge invalidation
+    //    + asOf time-travel returning Turn-1 truth at T1 and Turn-2 truth at T2
+    // -------------------------------------------------------------------------
+    clock.set(t2)
+    const turn2 = await memory.extractFromTurn({
+      ...turn1Input,
+      seq: 3,
+      userText: 'My preferred database is ClickHouse. MercuryAuth uses ClickHouse.',
+      assistantText: 'Updated your preferred database and MercuryAuth storage backend to ClickHouse.',
+      at: t2,
+    })
+    expect(turn2.operations?.some(op => op.operation === 'UPDATE')).toBe(true)
+
+    const allEdges = await memory.listEdges(alice, {
+      scopes: [{ layer: 'project', id: spaceA }, { layer: 'global', id: 'user-e2e' }],
+      includeInvalidated: true,
+      limit: 50,
+    })
+    const oldPgEdge = allEdges.find(e => e.sourceEntity === 'MercuryAuth' && e.relation === 'uses' && e.targetEntity === 'PostgreSQL')
+    const newChEdge = allEdges.find(e => e.sourceEntity === 'MercuryAuth' && e.relation === 'uses' && e.targetEntity === 'ClickHouse')
+    expect(oldPgEdge).toBeDefined()
+    expect(newChEdge).toBeDefined()
+    expect(oldPgEdge?.invalidatedAt).toEqual(t2)
+    expect(oldPgEdge?.supersededByEdgeId).toBe(newChEdge?.id)
+    expect(newChEdge?.invalidatedAt).toBeUndefined()
+
+    // Bi-temporal asOf edge time-travel: T1 sees PostgreSQL, T2 sees ClickHouse
+    const edgesAtT1 = await memory.listEdges(alice, {
+      scopes: [{ layer: 'project', id: spaceA }],
+      asOf: t1.toISOString(),
+      limit: 50,
+    })
+    expect(edgesAtT1.some(e => e.sourceEntity === 'MercuryAuth' && e.targetEntity === 'PostgreSQL')).toBe(true)
+    expect(edgesAtT1.some(e => e.sourceEntity === 'MercuryAuth' && e.targetEntity === 'ClickHouse')).toBe(false)
+
+    const edgesAtT2 = await memory.listEdges(alice, {
+      scopes: [{ layer: 'project', id: spaceA }],
+      asOf: t2.toISOString(),
+      limit: 50,
+    })
+    expect(edgesAtT2.some(e => e.sourceEntity === 'MercuryAuth' && e.targetEntity === 'ClickHouse')).toBe(true)
+    expect(edgesAtT2.some(e => e.sourceEntity === 'MercuryAuth' && e.targetEntity === 'PostgreSQL')).toBe(false)
+
+    // Bi-temporal fact recall time-travel: T1 returns PostgreSQL, T2 returns ClickHouse
+    const recallAtT1 = await memory.recall({
+      resident: alice,
+      scopes: [{ layer: 'global', id: 'user-e2e' }],
+      text: 'preferred database',
+      asOf: t1,
+      recordedBy: t2,
+      limit: 10,
+      recordUse: false,
+    })
+    expect(recallAtT1.some(f => f.statement.includes('PostgreSQL'))).toBe(true)
+    expect(recallAtT1.some(f => f.statement.includes('ClickHouse'))).toBe(false)
+
+    const recallAtT2 = await memory.recall({
+      resident: alice,
+      scopes: [{ layer: 'global', id: 'user-e2e' }],
+      text: 'preferred database',
+      asOf: t2,
+      recordedBy: t2,
+      limit: 10,
+      recordUse: false,
+    })
+    expect(recallAtT2.some(f => f.statement.includes('ClickHouse'))).toBe(true)
+    expect(recallAtT2.some(f => f.statement.includes('PostgreSQL'))).toBe(false)
+
+    {
+      using db = inspect(dbPath)
+      const updateEvents = db.prepare("SELECT previous_statement, new_statement FROM memory_lifecycle_events WHERE operation = 'UPDATE'").all()
+      expect(updateEvents.length).toBeGreaterThanOrEqual(2)
+      expect(updateEvents.some(ev => String(ev['previous_statement']).includes('PostgreSQL') && String(ev['new_statement']).includes('ClickHouse'))).toBe(true)
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Protected (pinned) fact conflict -> Mnemosyne Governance proposal queued
+    //    without silently overwriting, then approved by human -> updated & resolved
+    // -------------------------------------------------------------------------
+    clock.set(t3)
+    const protectedAdd = await memory.recordFact(write('Cluster primary region is us-west-2', {
+      scope: { layer: 'space', id: spaceA },
+      entities: ['Cluster', 'us-west-2'],
+      entity: 'Cluster',
+      predicate: 'region',
+      validFrom: t1,
+      trust: 'verified',
+      pinned: true,
+      spaceId: spaceA,
+    }))
+    expect(protectedAdd.operation).toBe('ADD')
+    const protectedFactId = protectedAdd.factId!
+
+    const conflictingCandidate = await memory.recordFact(write('Cluster primary region is eu-central-1', {
+      scope: { layer: 'space', id: spaceA },
+      entities: ['Cluster', 'eu-central-1'],
+      entity: 'Cluster',
+      predicate: 'region',
+      validFrom: t3,
+      trust: 'verified',
+      spaceId: spaceA,
+      clientId: 'codex',
+    }))
+    expect(conflictingCandidate.operation).toBe('NOOP')
+    expect(conflictingCandidate.governanceProposalId).toBeDefined()
+    const proposalId = conflictingCandidate.governanceProposalId!
+
+    // Protected fact MUST remain active and NOT silently overwritten
+    const beforeApproval = await memory.listFacts({
+      resident: alice,
+      scope: { layer: 'space', id: spaceA },
+      limit: 20,
+    })
+    expect(beforeApproval.items.some(f => f.id === protectedFactId && f.statement.includes('us-west-2'))).toBe(true)
+    expect(beforeApproval.items.some(f => f.statement.includes('eu-central-1'))).toBe(false)
+
+    const pendingProposals = await memory.listGovernanceProposals({ spaceId: spaceA, status: 'pending', limit: 10 })
+    expect(pendingProposals.some(p => p.id === proposalId && p.kind === 'protected-update')).toBe(true)
+
+    // Human approves governance proposal -> fact updated & proposal resolved
+    const approvedFactId = await memory.resolveGovernanceProposal(alice, proposalId, 'approve', owner, t3)
+    expect(approvedFactId).toBeDefined()
+    const afterApproval = await memory.listFacts({
+      resident: alice,
+      scope: { layer: 'space', id: spaceA },
+      limit: 20,
+    })
+    expect(afterApproval.items.some(f => f.id === approvedFactId && f.statement.includes('eu-central-1') && f.pinned === true)).toBe(true)
+    expect(afterApproval.items.some(f => f.id === protectedFactId)).toBe(false)
+
+    {
+      using db = inspect(dbPath)
+      const propRow = db.prepare('SELECT status, resolved_at FROM memory_governance_proposals WHERE id = ?').get(proposalId)
+      expect(propRow?.['status']).toBe('approved')
+      expect(propRow?.['resolved_at']).toBeTruthy()
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. OpenMemory Paused toggle -> persists in Vault, excluded from
+    //    compileLayeredMemory & recall, reappears immediately upon Resume
+    // -------------------------------------------------------------------------
+    const pauseTarget = approvedFactId!
+    await memory.pauseFact(alice, pauseTarget, true, 'orsus')
+
+    {
+      using db = inspect(dbPath)
+      const pausedRow = db.prepare('SELECT paused_at FROM facts WHERE id = ?').get(pauseTarget)
+      expect(typeof pausedRow?.['paused_at']).toBe('string')
+    }
+
+    // Vault listing still shows the paused fact with paused=true
+    const listedWhilePaused = await memory.listFacts({
+      resident: alice,
+      scope: { layer: 'space', id: spaceA },
+      limit: 20,
+    })
+    expect(listedWhilePaused.items.find(f => f.id === pauseTarget)?.paused).toBe(true)
+
+    // Strictly excluded from recall AND compileLayeredMemory
+    const recalledWhilePaused = await memory.recall({
+      resident: alice,
+      scopes: [{ layer: 'space', id: spaceA }],
+      text: 'Cluster primary region eu-central-1',
+      limit: 10,
+      recordUse: false,
+    })
+    expect(recalledWhilePaused.some(f => f.id === pauseTarget)).toBe(false)
+
+    const compiledWhilePaused = await compileLayeredMemory(memory, {
+      principalId: 'user-e2e',
+      spaceId: spaceA,
+      residentId: alice,
+      query: 'Cluster primary region eu-central-1',
+      limit: 10,
+      tokenBudget: 1200,
+    })
+    expect(compiledWhilePaused.facts.some(f => f.id === pauseTarget)).toBe(false)
+    expect(formatCompiledMemoryPrompt(compiledWhilePaused)).not.toContain('eu-central-1')
+
+    // Resume -> immediately reappears in recall and compileLayeredMemory
+    await memory.pauseFact(alice, pauseTarget, false, 'orsus')
+    const recalledAfterResume = await memory.recall({
+      resident: alice,
+      scopes: [{ layer: 'space', id: spaceA }],
+      text: 'Cluster primary region eu-central-1',
+      limit: 10,
+      recordUse: false,
+    })
+    expect(recalledAfterResume.some(f => f.id === pauseTarget)).toBe(true)
+
+    const compiledAfterResume = await compileLayeredMemory(memory, {
+      principalId: 'user-e2e',
+      spaceId: spaceA,
+      residentId: alice,
+      query: 'Cluster primary region eu-central-1',
+      limit: 10,
+      tokenBudget: 1200,
+    })
+    expect(compiledAfterResume.facts.some(f => f.id === pauseTarget)).toBe(true)
+    expect(formatCompiledMemoryPrompt(compiledAfterResume)).toContain('eu-central-1')
+
+    // -------------------------------------------------------------------------
+    // 6. Strict Space A vs Space B Vault isolation -> 0 cross-Space hits across
+    //    FTS5, 384-dim vector cosine, HippoRAG PPR, and compileLayeredMemory
+    // -------------------------------------------------------------------------
+    await memory.recordFact(write('AlphaGateway routes to AlphaKms for deployment rollout schedule', {
+      scope: { layer: 'space', id: spaceA },
+      entities: ['AlphaGateway', 'AlphaKms'],
+      relations: [{ sourceEntity: 'AlphaGateway', relation: 'calls', targetEntity: 'AlphaKms' }],
+      validFrom: t3,
+      spaceId: spaceA,
+    }))
+    await memory.recordFact(write('AlphaKms enforces AlphaSecret rotation every 30 days', {
+      scope: { layer: 'space', id: spaceA },
+      entities: ['AlphaKms', 'AlphaSecret'],
+      relations: [{ sourceEntity: 'AlphaKms', relation: 'protects', targetEntity: 'AlphaSecret' }],
+      validFrom: t3,
+      spaceId: spaceA,
+    }))
+    await memory.recordFact(write('BetaGateway routes to BetaKms for deployment rollout schedule', {
+      scope: { layer: 'space', id: spaceB },
+      entities: ['BetaGateway', 'BetaKms'],
+      relations: [{ sourceEntity: 'BetaGateway', relation: 'calls', targetEntity: 'BetaKms' }],
+      validFrom: t3,
+      spaceId: spaceB,
+    }))
+    await memory.recordFact(write('BetaKms enforces BetaSecret rotation every 14 days', {
+      scope: { layer: 'space', id: spaceB },
+      entities: ['BetaKms', 'BetaSecret'],
+      relations: [{ sourceEntity: 'BetaKms', relation: 'protects', targetEntity: 'BetaSecret' }],
+      validFrom: t3,
+      spaceId: spaceB,
+    }))
+
+    // Verify 384-dim local semantic vectors are stored in SQLite
+    {
+      using db = inspect(dbPath)
+      const vecRow = db.prepare('SELECT model, dimensions FROM fact_vectors LIMIT 1').get()
+      expect(vecRow).toMatchObject({ model: LOCAL_SEMANTIC_MODEL, dimensions: LOCAL_SEMANTIC_DIMENSIONS })
+    }
+
+    // Space A query (FTS5 + 384-dim vector synonym "publish release calendar" + HippoRAG PPR "AlphaGateway")
+    const spaceARecall = await memory.recallWithTrace({
+      resident: alice,
+      scopes: [{ layer: 'space', id: spaceA }, { layer: 'project', id: spaceA }],
+      text: 'AlphaGateway deployment rollout release publish calendar',
+      limit: 20,
+      recordUse: false,
+    })
+    expect(spaceARecall.items.some(f => f.statement.includes('AlphaGateway'))).toBe(true)
+    expect(spaceARecall.items.some(f => f.statement.includes('AlphaSecret'))).toBe(true)
+    expect(spaceARecall.items.some(f => f.statement.includes('Beta'))).toBe(false)
+
+    const spaceACompiled = await compileLayeredMemory(memory, {
+      principalId: 'user-e2e',
+      spaceId: spaceA,
+      query: 'deployment rollout schedule AlphaGateway BetaGateway',
+      limit: 20,
+      tokenBudget: 1200,
+    })
+    expect(spaceACompiled.facts.some(f => f.statement.includes('AlphaGateway'))).toBe(true)
+    expect(spaceACompiled.facts.some(f => f.statement.includes('Beta'))).toBe(false)
+
+    // Space B query -> 0 Space A hits
+    const spaceBCompiled = await compileLayeredMemory(memory, {
+      principalId: 'user-e2e',
+      spaceId: spaceB,
+      query: 'deployment rollout schedule BetaGateway AlphaGateway',
+      limit: 20,
+      tokenBudget: 1200,
+    })
+    expect(spaceBCompiled.facts.some(f => f.statement.includes('BetaGateway'))).toBe(true)
+    expect(spaceBCompiled.facts.some(f => f.statement.includes('Alpha'))).toBe(false)
+
+    // -------------------------------------------------------------------------
+    // 7. Real prompt-time <layered_memory> injection on BOTH a Work Session turn
+    //    and a Space Resident turn + createMemoryMcpServer round-trip logging clientId='mcp'
+    // -------------------------------------------------------------------------
+    // 7a. Work Session turn (unbound session inferring space-alpha from cwd)
+    const workSession = {
+      id: SessionId('ses-work-turn'),
+      meta: { cwd: `/srv/workspaces/${spaceA}/repo` },
+      snapshotEvents: () => [
+        {
+          type: 'user/message',
+          seq: 1,
+          data: {
+            source: { kind: 'user', principal: 'user-e2e' },
+            content: [{ type: 'text', text: 'Summarize our Cluster primary region and AlphaGateway rollout policy' }],
+          },
+        },
+      ],
+    }
+    const workAssembly: {
+      sections: Record<string, never>[]
+      contexts: { name: string; text: string; interpolate?: boolean }[]
+      tools: Record<string, never>[]
+      variables: Record<string, never>
+    } = { sections: [], contexts: [], tools: [], variables: {} }
+
+    const promptCtx = ctx as {
+      waterfall(
+        event: string,
+        target: typeof workAssembly,
+        req: { readonly session: object },
+        fallback: () => Promise<typeof workAssembly>,
+      ): Promise<typeof workAssembly>
+    }
+    await promptCtx.waterfall('system-prompt/assemble', workAssembly, { session: workSession }, () => Promise.resolve(workAssembly))
+    const workInjected = workAssembly.contexts.find(entry => entry.name === 'memory:layered')
+    expect(workInjected).toBeDefined()
+    expect(workInjected?.text).toContain('<layered_memory>')
+    expect(workInjected?.text).toContain('</layered_memory>')
+    expect(workInjected?.text).toContain('eu-central-1')
+    expect(workInjected?.text).toContain('AlphaGateway')
+    expect(workInjected?.text).not.toContain('BetaGateway')
+
+    // 7b. Space Resident turn (resident-bound session with agent-layer + space-layer memory)
+    const residentId = ResidentId('res-space-alpha-lead')
+    await memory.recordFact(write('Resident lead owns AlphaGateway release signoff', {
+      resident: residentId,
+      scope: { layer: 'agent', id: residentId },
+      entities: ['AlphaGateway', 'Resident'],
+      validFrom: t3,
+      spaceId: spaceA,
+    }))
+    ctx.provide('residentMemory' as never, {
+      residentOf: async (sid: SessionId) => (sid === SessionId('ses-resident-turn') ? residentId : undefined),
+    } as never)
+
+    const residentSession = {
+      id: SessionId('ses-resident-turn'),
+      meta: { spaceId: spaceA },
+      snapshotEvents: () => [
+        {
+          type: 'user/message',
+          seq: 1,
+          data: {
+            source: { kind: 'user', principal: 'user-e2e' },
+            content: [{ type: 'text', text: 'Prepare AlphaGateway release signoff and check Cluster region' }],
+          },
+        },
+      ],
+    }
+    const residentAssembly: {
+      sections: Record<string, never>[]
+      contexts: { name: string; text: string; interpolate?: boolean }[]
+      tools: Record<string, never>[]
+      variables: Record<string, never>
+    } = { sections: [], contexts: [], tools: [], variables: {} }
+
+    await promptCtx.waterfall('system-prompt/assemble', residentAssembly, { session: residentSession }, () => Promise.resolve(residentAssembly))
+    const residentInjected = residentAssembly.contexts.find(entry => entry.name === 'memory:layered')
+    expect(residentInjected).toBeDefined()
+    expect(residentInjected?.text).toContain('<layered_memory>')
+    expect(residentInjected?.text).toContain('</layered_memory>')
+    expect(residentInjected?.text).toContain('Resident lead owns AlphaGateway release signoff')
+    expect(residentInjected?.text).toContain('eu-central-1')
+    expect(residentInjected?.text).not.toContain('BetaGateway')
+
+    // 7c. Zero-dependency Memory MCP Bridge round-trip logging clientId='mcp'
+    const mcpServer = createMemoryMcpServer({
+      memory,
+      defaultScope: { spaceId: spaceA, projectId: spaceA, principalId: 'user-e2e', residentId: alice },
+      now: () => t3,
+    })
+    const rpcAdd = await mcpServer.handleJsonRpc({
+      jsonrpc: '2.0',
+      id: 101,
+      method: 'tools/call',
+      params: {
+        name: 'add_memory',
+        arguments: {
+          statement: 'MCP runbook enforces canary deploy validation before full traffic shift.',
+          layer: 'project',
+          entities: ['CanaryDeploy'],
+        },
+      },
+    })
+    const mcpAdded = (rpcAdd.result as { structuredContent: { operation: string; factId: string; clientId: string } }).structuredContent
+    expect(mcpAdded.operation).toBe('ADD')
+    expect(mcpAdded.clientId).toBe('mcp')
+
+    const mcpSearch = await mcpServer.callTool('search_memory', { query: 'canary deploy validation' })
+    expect(mcpSearch.isError).toBeUndefined()
+    expect((mcpSearch.structuredContent as { count: number }).count).toBeGreaterThanOrEqual(1)
+
+    const mcpPause = await mcpServer.callTool('pause_memory', { factId: mcpAdded.factId, paused: true })
+    expect(mcpPause.structuredContent).toMatchObject({ ok: true, paused: true, clientId: 'mcp' })
+
+    const mcpTrace = await mcpServer.callTool('trace_memory', { query: 'AlphaGateway', tokenBudget: 1200 })
+    expect((mcpTrace.structuredContent as { compiledFactsCount: number }).compiledFactsCount).toBeGreaterThanOrEqual(1)
+
+    // Verify per-client analytics and lifecycle events persisted for 'mcp', 'orsus', and 'codex'
+    const analytics = await memory.getClientAccessAnalytics({ spaceId: spaceA })
+    const mcpStats = analytics.find(entry => entry.clientId === 'mcp')
+    expect(mcpStats).toBeDefined()
+    expect(mcpStats?.adds).toBeGreaterThanOrEqual(1)
+    expect(mcpStats?.recalls).toBeGreaterThanOrEqual(2)
+    expect(mcpStats?.pauses).toBeGreaterThanOrEqual(1)
+
+    const mcpEvents = await memory.listLifecycleEvents({ clientId: 'mcp', limit: 20 })
+    expect(mcpEvents.some(ev => ev.operation === 'ADD' && ev.clientId === 'mcp')).toBe(true)
+    expect(mcpEvents.some(ev => ev.operation === 'RECALL' && ev.clientId === 'mcp')).toBe(true)
+    expect(mcpEvents.some(ev => ev.operation === 'PAUSE' && ev.clientId === 'mcp')).toBe(true)
+
+    expect(source).toBeDefined()
+  })
+})

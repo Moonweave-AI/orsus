@@ -122,10 +122,45 @@ it('renders the optional Space member profile card with rename and sign-out', as
   expect(onSignOut).toHaveBeenCalledOnce()
 })
 
-it('inverts heatmap contrast levels between light and dark theme tokens in CSS', () => {
+it('uses perceptual OKLCH color-mix ramp across all heatmap levels in CSS', () => {
   const css = readFileSync(resolve(import.meta.dirname, '../src/client/ProfileHome.module.css'), 'utf8')
-  expect(css).toContain(".cell[data-level='1'] { background: var(--dsw-static-orsus-100); }")
-  expect(css).toContain(".cell[data-level='5'] { background: var(--dsw-static-orsus-600); }")
-  expect(css).toContain(":global([data-theme='dark']) .cell[data-level='1'] { background: var(--dsw-static-orsus-800); }")
-  expect(css).toContain(":global([data-theme='dark']) .cell[data-level='5'] { background: var(--dsw-static-orsus-200); }")
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 0%, var(--dsw-bg-surface))')
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 22%, var(--dsw-bg-surface))')
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 42%, var(--dsw-bg-surface))')
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 62%, var(--dsw-bg-surface))')
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 82%, var(--dsw-bg-surface))')
+  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 100%, var(--dsw-bg-surface))')
+})
+
+it('renders compact heatmap legend and aligns week columns to data-week-start', async () => {
+  cleanup()
+  document.documentElement.dataset.weekStart = 'monday'
+  try {
+    render(<ProfileHome loadUsage={async () => report} name="Ada" contact="ada@example.com" avatar={undefined}
+      avatarFailed={() => {}} t={t(en)} />)
+    expect(await screen.findByText(en.usageHeatLess)).toBeTruthy()
+    expect(screen.getByText(en.usageHeatMore)).toBeTruthy()
+    const legendSwatches = [...document.querySelectorAll('i[data-level]')]
+    expect(legendSwatches.map(el => el.getAttribute('data-level'))).toEqual(['0', '1', '2', '3', '4', '5'])
+
+    const firstDayOfWeekInGrid = () => {
+      const firstCell = document.querySelector('button[data-level]') as HTMLButtonElement | null
+      expect(firstCell).toBeTruthy()
+      fireEvent.focus(firstCell!)
+      const datePart = screen.getByRole('status').firstChild?.textContent?.trim() ?? ''
+      const parsed = new Date(datePart)
+      expect(Number.isNaN(parsed.getTime())).toBe(false)
+      return parsed.getDay()
+    }
+    expect(firstDayOfWeekInGrid()).toBe(1)
+
+    await act(async () => {
+      document.documentElement.dataset.weekStart = 'sunday'
+      await Promise.resolve()
+    })
+    expect(firstDayOfWeekInGrid()).toBe(0)
+    expect(document.querySelector('[data-week-start="sunday"]')).toBeTruthy()
+  } finally {
+    delete document.documentElement.dataset.weekStart
+  }
 })

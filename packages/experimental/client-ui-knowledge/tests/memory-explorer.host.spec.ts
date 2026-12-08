@@ -22,7 +22,11 @@ import {
   type ConsolidationReport,
   type ConsolidationRunRecord,
   type ConsolidationWindow,
+  type CompileOptions,
+  type CompileQuery,
+  type MemoryBundle,
   type MemoryActor,
+  type MemoryClientAnalytics,
   type MemoryEdge,
   type MemoryEdgeQuery,
   type MemoryEdgeWrite,
@@ -31,8 +35,14 @@ import {
   type MemoryEpisodeQuery,
   type MemoryFact,
   type MemoryFactUpdate,
+  type MemoryGovernanceProposal,
+  type MemoryGovernanceQuery,
+  type MemoryGovernanceResolutionAction,
   type MemoryItem,
+  type MemoryLifecycleEvent,
+  type MemoryLifecycleQuery,
   type MemoryListQuery,
+  type RecallWithTraceResult,
   type MemoryPage,
   type MemoryPageRequest,
   type MemoryProcedure,
@@ -90,6 +100,8 @@ class InMemoryLayeredMemory extends MemoryService {
   private readonly procedures: MemoryProcedure[] = []
   private readonly edges: MemoryEdge[] = []
   private readonly runs: { readonly resident: ResidentId; readonly record: ConsolidationRunRecord }[] = []
+  private readonly lifecycle: MemoryLifecycleEvent[] = []
+  readonly proposals: MemoryGovernanceProposal[] = []
 
   override async recall(_query: RecallQuery): Promise<readonly MemoryItem[]> {
     return []
@@ -204,6 +216,81 @@ class InMemoryLayeredMemory extends MemoryService {
     entry.fact = { ...entry.fact, pinned }
   }
 
+  override async pauseFact(resident: ResidentId, fact: FactId, paused: boolean, clientId = 'orsus'): Promise<void> {
+    const entry = this.facts.get(fact)
+    if (entry === undefined || entry.resident !== resident) {
+      throw new MemoryError('missing', 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+    entry.fact = { ...entry.fact, paused, ...(paused ? { pausedAt: new Date() } : { pausedAt: undefined }) }
+    this.lifecycle.unshift({
+      id: `ev-${++this.seq}`,
+      scopeLayer: entry.fact.scope?.layer ?? 'agent',
+      scopeId: entry.fact.scope?.id ?? resident,
+      factId: fact,
+      operation: paused ? 'PAUSE' : 'RESUME',
+      clientId,
+      previousStatement: entry.fact.statement,
+      newStatement: entry.fact.statement,
+      recordedAt: new Date().toISOString(),
+    })
+  }
+
+  override async listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]> {
+    return this.lifecycle.slice(0, query.limit)
+  }
+
+  override async getClientAccessAnalytics(): Promise<readonly MemoryClientAnalytics[]> {
+    const map = new Map<string, MemoryClientAnalytics>()
+    for (const ev of this.lifecycle) {
+      const cur = map.get(ev.clientId) ?? {
+        clientId: ev.clientId,
+        totalEvents: 0,
+        adds: 0,
+        updates: 0,
+        deletes: 0,
+        noops: 0,
+        pauses: 0,
+        recalls: 0,
+        lastActivityAt: ev.recordedAt,
+      }
+      map.set(ev.clientId, {
+        ...cur,
+        totalEvents: cur.totalEvents + 1,
+        pauses: cur.pauses + (ev.operation === 'PAUSE' || ev.operation === 'RESUME' ? 1 : 0),
+      })
+    }
+    return [...map.values()]
+  }
+
+  override async listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]> {
+    return this.proposals
+      .filter(item => query.status === undefined || query.status === 'all' || item.status === query.status)
+      .slice(0, query.limit)
+  }
+
+  override async resolveGovernanceProposal(
+    resident: ResidentId,
+    proposalId: string,
+    action: MemoryGovernanceResolutionAction,
+    _actor: MemoryActor,
+    at: Date,
+  ): Promise<FactId | undefined> {
+    const idx = this.proposals.findIndex(item => item.id === proposalId)
+    if (idx === -1) throw new MemoryError('missing', 'MEMORY_FACT_NOT_FOUND')
+    const proposal = this.proposals[idx]!
+    if (action === 'approve' && proposal.targetFactId !== undefined && proposal.candidateStatement !== undefined) {
+      const nextId = await this.updateFact(resident, proposal.targetFactId, { statement: proposal.candidateStatement, at })
+      this.proposals[idx] = { ...proposal, status: 'approved', resolvedAt: at.toISOString() }
+      return nextId
+    }
+    this.proposals[idx] = {
+      ...proposal,
+      status: action === 'keep-existing' ? 'kept-existing' : 'rejected',
+      resolvedAt: at.toISOString(),
+    }
+    return undefined
+  }
+
   override async restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
     const entry = this.facts.get(fact)
     if (entry === undefined || entry.resident !== resident) {
@@ -309,7 +396,7 @@ class InMemoryLayeredMemory extends MemoryService {
   }
 
   override async consolidate(
-    resident: ResidentId, window: ConsolidationWindow, options?: ConsolidationOptions | undefined,
+    resident: ResidentId, window: ConsolidationWindow, options?: ConsolidationOptions,
   ): Promise<ConsolidationReport> {
     const runId = ConsolidationRunId(`run-${++this.seq}`)
     const targetScope = options?.scope ?? defaultScopeForResident(resident)
@@ -342,8 +429,81 @@ class InMemoryLayeredMemory extends MemoryService {
     }
   }
 
+  override async recallWithTrace(query: RecallQuery): Promise<RecallWithTraceResult> {
+    const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
+    const scopeKeys = new Set(scopes.map(scopeKey))
+    const needle = (query.text ?? '').toLowerCase()
+    const matched = [...this.facts.values()]
+      .map(entry => entry.fact)
+      .filter((fact) => {
+        const s = fact.scope ?? defaultScopeForResident(query.resident)
+        if (!scopeKeys.has(scopeKey(s)) || fact.invalidAt !== undefined) return false
+        return needle === '' || fact.statement.toLowerCase().includes(needle)
+          || fact.entities.some(entity => needle.includes(entity.toLowerCase()))
+      })
+      .slice(0, query.limit ?? 10)
+    return {
+      items: matched.map(fact => ({
+        ...fact,
+        score: 0.85,
+        untrustedMarker: fact.trust === 'untrusted',
+      })),
+      trace: {
+        query: query.text ?? '',
+        scopesSearched: scopes,
+        seedEntities: matched.flatMap(fact => fact.entities).slice(0, 4),
+        pprHops: 1,
+        pprPaths: matched.length > 0 && matched[0]!.entities.length >= 2
+          ? [{
+            entities: [matched[0]!.entities[0]!, matched[0]!.entities[1]!],
+            hops: 1,
+            score: 0.42,
+          }]
+          : [],
+        candidatesEvaluated: matched.length,
+        scoreBreakdown: matched.map(fact => ({
+          factId: fact.id,
+          statement: fact.statement,
+          scopeLayer: (fact.scope ?? defaultScopeForResident(query.resident)).layer,
+          scopeId: (fact.scope ?? defaultScopeForResident(query.resident)).id,
+          trust: fact.trust,
+          fts: 0.5,
+          vector: 0.2,
+          ppr: 0.1,
+          recency: 0.05,
+          entityBonus: 1,
+          trustWeight: 1,
+          total: 0.85,
+        })),
+        contradictionsDetected: 0,
+        tokenBudgetUsed: 24,
+        tokenBudgetMax: 1200,
+        layerTokenUsage: { session: 24 },
+        durationMs: 1.5,
+      },
+    }
+  }
+
+  override async compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle> {
+    const recalled = await this.recallWithTrace(query)
+    return {
+      facts: recalled.items,
+      episodes: [],
+      procedures: [],
+      contradictions: [],
+      tokens: recalled.items.length * 12,
+      trustFloor: 'untrusted',
+      omitted: 0,
+      trace: {
+        ...recalled.trace,
+        tokenBudgetUsed: recalled.items.length * 12,
+        tokenBudgetMax: options.tokenBudget,
+      },
+    }
+  }
+
   override async listConsolidationRuns(
-    resident: ResidentId, limit: number, _scope?: MemoryScope | undefined,
+    resident: ResidentId, limit: number, _scope?: MemoryScope,
   ): Promise<readonly ConsolidationRunRecord[]> {
     return this.runs.filter(entry => entry.resident === resident).map(entry => entry.record).slice(0, limit)
   }
@@ -588,6 +748,40 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(finalSnap.consolidationRuns[0]?.id).toBe(consolidated.runId)
   })
 
+  it('runs traceRecall returning PPR paths, score breakdown, and layer token packing, and includes unbound local sessions', async () => {
+    const { ctx, controller, memory, resident, asAlice } = await createHostFixture()
+    ctx.provide('sessions', {
+      list: () => [{ id: brandString<SessionId>('ses-unbound-local') }],
+    } as never)
+
+    await memory.remember({
+      resident: resident.id,
+      scope: { layer: 'session', id: 'ses-unbound-local' },
+      statement: 'Unbound local session tracks Atlas Redis cache.',
+      entities: ['Atlas', 'Redis'],
+      validFrom: new Date('2026-11-03T00:00:00Z'),
+      source: { session: brandString<SessionId>('ses-unbound-local'), seq: 1 },
+      trust: 'internal',
+    })
+
+    const snap = await asAlice(signal => controller.listMemories({ layer: 'all' }, signal))
+    expect(snap.facts.some(f => f.statement.includes('Unbound local session tracks Atlas Redis cache.'))).toBe(true)
+
+    const trace = await asAlice(signal => controller.traceRecall({
+      query: 'Atlas Redis',
+      layer: 'all',
+      limit: 10,
+      tokenBudget: 1200,
+    }, signal))
+
+    expect(trace.query).toBe('Atlas Redis')
+    expect(trace.seedEntities).toContain('Atlas')
+    expect(trace.pprPaths.length).toBeGreaterThanOrEqual(1)
+    expect(trace.scoreBreakdown.length).toBeGreaterThanOrEqual(1)
+    expect(trace.scoreBreakdown[0]?.total).toBeGreaterThan(0)
+    expect(trace.tokenBudgetUsed).toBeGreaterThan(0)
+  })
+
   it('rejects malformed requests with knowledge/bad-request', async () => {
     const { controller, asAlice } = await createHostFixture()
     await expect(asAlice(signal => controller.createMemory({
@@ -596,5 +790,53 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       kind: 'fact',
       entities: [],
     }, signal))).rejects.toBeInstanceOf(RemoteError)
+  })
+
+  it('populates 5 Sovereign Vaults, communities, pauseMemory, resolveGovernance, and lifecycle analytics', async () => {
+    const { controller, memory, resident, spaceId, asAlice } = await createHostFixture()
+    const created = await asAlice(signal => controller.createMemory({
+      statement: 'Atlas runs on PostgreSQL 16.',
+      layer: 'project',
+      kind: 'fact',
+      entities: ['Atlas', 'PostgreSQL'],
+      entity: 'Atlas',
+      predicate: 'database',
+      relationSource: 'Atlas',
+      relationName: 'uses',
+      relationTarget: 'PostgreSQL',
+    }, signal))
+    const factId = created.factId ?? ''
+    await asAlice(signal => controller.pinMemory({ factId, pinned: true }, signal))
+    await asAlice(signal => controller.pauseMemory({ factId, paused: true }, signal))
+
+    memory.proposals.push({
+      id: 'gov-1',
+      spaceId,
+      scopeLayer: 'project',
+      scopeId: spaceId,
+      kind: 'protected-update',
+      targetFactId: FactId(factId),
+      candidateStatement: 'Atlas runs on PostgreSQL 17.',
+      entity: 'Atlas',
+      predicate: 'database',
+      reason: 'Protected fact conflict',
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    })
+
+    const snap = await asAlice(signal => controller.listMemories({ layer: 'all' }, signal))
+    expect(snap.vaults).toHaveLength(5)
+    expect(snap.vaults?.find(v => v.layer === 'global')?.isolationMode).toBe('inheritable')
+    expect(snap.vaults?.find(v => v.layer === 'project')?.pausedCount).toBe(1)
+    expect(snap.vaults?.find(v => v.layer === 'project')?.protectedCount).toBe(1)
+    expect(snap.communities?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(snap.governanceQueue?.some(item => item.id === 'gov-1')).toBe(true)
+    expect(snap.lifecycleEvents?.some(ev => ev.operation === 'PAUSE')).toBe(true)
+    expect(snap.clientAnalytics?.some(c => c.clientId === 'orsus')).toBe(true)
+
+    const resolved = await asAlice(signal => controller.resolveGovernance({ itemId: 'gov-1', action: 'approve' }, signal))
+    expect(resolved.ok).toBe(true)
+    expect(resolved.factId).toBeDefined()
+    expect(resident.id).toBeDefined()
   })
 })

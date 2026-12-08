@@ -94,9 +94,12 @@ export {
 export {
   registerSwarmHistoryActions, swarmHandoffRecordSchema, swarmHistoryDomainSpec, SwarmHistoryStore,
   swarmSpanRecordSchema, swarmStateTransitionRecordSchema, swarmTaskEventRecordSchema, swarmWaveRecordSchema,
-  type SwarmHandoffRecord, type SwarmHistoryService, type SwarmSpanRecord, type SwarmStateTransitionRecord,
-  type SwarmTaskEventRecord, type SwarmTeamEventInput, type SwarmTeamEventType, type SwarmTimelineBucket,
-  type SwarmTimelineQuery, type SwarmTimelineResult, type SwarmWaveRecord,
+  type SqliteReadOnlyFace, type SwarmBackfillChatMessage, type SwarmBackfillCommsSession,
+  type SwarmBackfillProjCacheSession, type SwarmBackfillSources, type SwarmBackfillStats,
+  type SwarmBusEnvelopeInput, type SwarmHandoffRecord, type SwarmHarnessRunInput, type SwarmHistoryService,
+  type SwarmSpanRecord,
+  type SwarmStateTransitionRecord, type SwarmTaskEventRecord, type SwarmTeamEventInput, type SwarmTeamEventType,
+  type SwarmTimelineBucket, type SwarmTimelineQuery, type SwarmTimelineResult, type SwarmWaveRecord,
 } from './swarm-history.ts'
 
 /** Host lookup of Work Session to Resident bindings owned by `workspace-comms`. */
@@ -302,12 +305,63 @@ function formatBoundIdentity(
   ].join('\n')
 }
 
+interface SessionPersistenceListFace {
+  list?(): Promise<readonly { readonly id: SessionId; readonly cwd?: string; readonly createdAt?: string; readonly spaceId?: string }[]>
+}
+
+interface SessionProjectionCacheReadFace {
+  cachedSnapshot?(meta: unknown, keys?: readonly string[]): { readonly values: Record<string, unknown> } | undefined
+}
+
+interface HarnessSchedulerObserveFace {
+  listRuns?(): readonly {
+    readonly runId: string
+    readonly fanOutId?: string
+    readonly harnessId: string
+    readonly family?: string
+    readonly label: string
+    readonly prompt?: string
+    readonly status: string
+    readonly createdAt: number
+    readonly startedAt?: number
+    readonly endedAt?: number
+    readonly cwd?: string
+    readonly telemetry?: {
+      readonly inputTokens?: number
+      readonly outputTokens?: number
+      readonly totalTokens?: number
+      readonly durationMs?: number
+    }
+  }[]
+  getRun?(runId: string): {
+    readonly runId: string
+    readonly fanOutId?: string
+    readonly harnessId: string
+    readonly family?: string
+    readonly label: string
+    readonly prompt?: string
+    readonly status: string
+    readonly createdAt: number
+    readonly startedAt?: number
+    readonly endedAt?: number
+    readonly cwd?: string
+    readonly telemetry?: {
+      readonly inputTokens?: number
+      readonly outputTokens?: number
+      readonly totalTokens?: number
+      readonly durationMs?: number
+    }
+  } | undefined
+  onEvent?(listener: (event: { readonly runId: string; readonly harnessId: string }) => void): () => void
+}
+
 const SWARM_TEAM_EVENT_TYPES: ReadonlySet<string> = new Set<SwarmTeamEventType>([
   'team/wave',
   'team/span',
   'team/handoff',
   'team/state',
   'team/task',
+  'team/insight',
 ])
 
 function isSwarmTeamEventType(type: string): type is SwarmTeamEventType {
@@ -950,10 +1004,144 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       }
     })
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
+
+    // Idempotent startup backfill from existing workspace-comms sessions, space-chat message runs,
+    // and workspace work runs so existing databases populate full historical Swarm timelines immediately.
+    const channelSpaceMap = new Map<string, string>()
+    const resolveBackfillSpaceId = (hint: {
+      readonly sessionId?: string | undefined
+      readonly cwd?: string | undefined
+      readonly agentId?: string | undefined
+      readonly channelId?: string | undefined
+    }): string | undefined => {
+      if (hint.agentId !== undefined) {
+        const residentSpace = ctx.residents.get(hint.agentId as ResidentId)?.charter.personaPage.spaceId
+        if (residentSpace !== undefined) return residentSpace
+      }
+      if (hint.sessionId !== undefined) {
+        const bound = resolveResidentForSession(hint.sessionId)
+          ?? ctx.get('residentBindings')?.boundResidentId(SessionId(hint.sessionId))
+        if (bound !== undefined) {
+          const residentSpace = ctx.residents.get(bound)?.charter.personaPage.spaceId
+          if (residentSpace !== undefined) return residentSpace
+        }
+        for (const [, row] of domain.table('session').entries()) {
+          if (row.sessionId === hint.sessionId || row.id === hint.sessionId) return row.spaceId
+        }
+      }
+      if (hint.channelId !== undefined) {
+        const mappedSpace = channelSpaceMap.get(hint.channelId)
+        if (mappedSpace !== undefined) return mappedSpace
+      }
+      if (hint.cwd !== undefined) {
+        const normalized = hint.cwd.replace(/\\/gu, '/')
+        for (const space of ctx.spaceRegistry.listSpaces()) {
+          if (space.deleted) continue
+          if (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`)) {
+            return space.id
+          }
+        }
+      }
+      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
+      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+    }
+
+    const commsSessionRows = [...domain.table('session').entries()].map(([, row]) => ({
+      id: row.id,
+      spaceId: row.spaceId,
+      title: row.title,
+      agent: row.agent,
+      sessionId: row.sessionId,
+      created: row.created,
+      closedAt: row.closedAt,
+      teamId: row.swarmMode?.teamId,
+    }))
+    const seenChannelIds = new Set<string>()
+    const chatMessages: Array<{
+      readonly id: string
+      readonly channelId: string
+      readonly spaceId?: string | undefined
+      readonly authorId?: string | undefined
+      readonly authorKind?: 'human' | 'agent' | undefined
+      readonly content: string
+      readonly createdAt: number
+      readonly runs?: readonly { readonly resident: string; readonly sessionId: string; readonly via?: string }[] | undefined
+      readonly traceSteps?: readonly {
+        readonly tool: string
+        readonly summary?: string | undefined
+        readonly durationMs?: number | undefined
+        readonly workSessionId?: string | undefined
+        readonly status?: 'done' | 'error' | undefined
+      }[] | undefined
+    }> = []
+    const collectChannelsFor = (member: { readonly kind: 'agent'; readonly resident: ResidentId } | { readonly kind: 'human'; readonly principal: string }): void => {
+      for (const channel of c.chat.channels(member)) {
+        if (seenChannelIds.has(channel.id)) continue
+        seenChannelIds.add(channel.id)
+        const channelSpaces = spacesOf(c, channel.members)
+        const channelSpaceId = channelSpaces.length === 1 ? channelSpaces[0] : undefined
+        if (channelSpaceId !== undefined) channelSpaceMap.set(channel.id, channelSpaceId)
+        const messages = c.chat.messages(channel.id, member)
+        for (const msg of messages) {
+          if ((msg.runs?.length ?? 0) === 0 && (msg.traceSteps?.length ?? 0) === 0) continue
+          chatMessages.push({
+            id: msg.id,
+            channelId: msg.channelId,
+            spaceId: channelSpaceId,
+            authorKind: msg.author.kind,
+            authorId: msg.author.kind === 'agent' ? msg.author.resident : msg.author.principal,
+            content: msg.content,
+            createdAt: msg.createdAt,
+            runs: msg.runs,
+            traceSteps: msg.traceSteps,
+          })
+        }
+      }
+    }
+    for (const resident of ctx.residents.list()) {
+      collectChannelsFor({ kind: 'agent', resident: resident.id })
+    }
+    for (const space of ctx.spaceRegistry.listSpaces()) {
+      if (space.deleted) continue
+      for (const member of ctx.spaceRegistry.listMembers(space.id)) {
+        if (member.status === 'active') collectChannelsFor({ kind: 'human', principal: member.principalId })
+      }
+    }
+    swarmHistory.backfillFromRecords({
+      commsSessions: commsSessionRows,
+      chatMessages,
+      resolveName: id => nameOf(c, id),
+      resolveSpaceId: resolveBackfillSpaceId,
+    })
+
+    // Backfill existing workspace `run` entities after sibling plugins finish registering kinds.
+    queueMicrotask(() => {
+      if (closed) return
+      const workRuns: Array<{ readonly spaceId: string; readonly entity: import('@moonweaveai/orsus-experimental-workspace-domain').WorkspaceEntity }> = []
+      for (const space of ctx.spaceRegistry.listSpaces()) {
+        if (space.deleted) continue
+        const manager = managerActorFor(space.id)
+        if (manager === undefined) continue
+        try {
+          const page = c.workspace.query('run', {}, manager)
+          for (const entity of page.items) {
+            workRuns.push({ spaceId: space.id, entity })
+          }
+        } catch {
+          // `run` kind may not be mounted in minimal unit tests; skip cleanly.
+        }
+      }
+      if (workRuns.length > 0) {
+        swarmHistory.backfillFromRecords({
+          workRuns,
+          resolveName: id => nameOf(c, id),
+          resolveSpaceId: resolveBackfillSpaceId,
+        })
+      }
+    })
   }, 'workspace-comms')
   ctx.inject(['agentBus'], (scope) => {
-    scope.effect(() => scope.agentBus.onEnvelope((envelope) => {
-      if (closed) return
+    const resolveEnvelopeSpace = (envelope: import('@moonweaveai/orsus-experimental-agent-bus').BusEnvelope): string | undefined => {
       const candidateSpaces = new Set<string>()
       const addAgentSpace = (residentId: ResidentId): void => {
         const spaceId = ctx.residents.get(residentId)?.charter.personaPage.spaceId
@@ -964,17 +1152,147 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       for (const receipt of envelope.delivery.receipts) {
         if (receipt.recipient.kind === 'agent') addAgentSpace(receipt.recipient.resident)
       }
-      let targetSpaceId: string | undefined
-      if (candidateSpaces.size === 1) {
-        targetSpaceId = [...candidateSpaces][0]
-      } else if (candidateSpaces.size === 0) {
+      if (candidateSpaces.size === 1) return [...candidateSpaces][0]
+      if (candidateSpaces.size === 0) {
         const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-        if (activeSpaces.length === 1) targetSpaceId = activeSpaces[0]?.id
+        if (activeSpaces.length === 1) return activeSpaces[0]?.id
       }
+      return undefined
+    }
+    // Idempotent startup backfill of persisted agent-bus envelopes.
+    const seenThreads = new Set<string>()
+    const busEnvelopes: Array<{ readonly spaceId?: string | undefined; readonly envelope: import('@moonweaveai/orsus-experimental-agent-bus').BusEnvelope }> = []
+    const collectThreadsFor = (member: { readonly kind: 'agent'; readonly resident: ResidentId } | { readonly kind: 'human'; readonly principal: string }): void => {
+      for (const thread of scope.agentBus.threads(member)) {
+        if (seenThreads.has(thread.id)) continue
+        seenThreads.add(thread.id)
+        try {
+          const transcript = scope.agentBus.read(thread.id, member)
+          for (const envelope of transcript.envelopes) {
+            busEnvelopes.push({ spaceId: resolveEnvelopeSpace(envelope), envelope })
+          }
+        } catch {
+          // Skip threads unreadable by this member.
+        }
+      }
+    }
+    for (const resident of ctx.residents.list()) {
+      collectThreadsFor({ kind: 'agent', resident: resident.id })
+    }
+    for (const space of ctx.spaceRegistry.listSpaces()) {
+      if (space.deleted) continue
+      for (const member of ctx.spaceRegistry.listMembers(space.id)) {
+        if (member.status === 'active') collectThreadsFor({ kind: 'human', principal: member.principalId })
+      }
+    }
+    if (busEnvelopes.length > 0) {
+      swarmHistory.backfillFromRecords({
+        busEnvelopes,
+        resolveName: id => nameOf(c, id),
+      })
+    }
+    scope.effect(() => scope.agentBus.onEnvelope((envelope) => {
+      if (closed) return
+      const targetSpaceId = resolveEnvelopeSpace(envelope)
       if (targetSpaceId !== undefined) {
         swarmHistory.recordBusEnvelope(targetSpaceId, envelope, id => nameOf(c, id))
       }
     }), 'workspace-comms:swarm-history-bus')
+  })
+  ctx.inject(['sessionPersistence', 'sessionProjectionCache'], (scope) => {
+    const persistence = scope.get('sessionPersistence' as string) as SessionPersistenceListFace | undefined
+    const projCache = scope.get('sessionProjectionCache' as string) as SessionProjectionCacheReadFace | undefined
+    if (persistence === undefined || projCache === undefined) return
+    if (typeof persistence.list !== 'function' || typeof projCache.cachedSnapshot !== 'function') return
+    void persistence.list().then((headers) => {
+      if (closed) return
+      const projcacheSessions: Array<{
+        readonly sessionId: string
+        readonly spaceId?: string | undefined
+        readonly cwd?: string | undefined
+        readonly createdAt?: number | undefined
+        readonly agentTeam?: unknown
+        readonly subagents?: unknown
+      }> = []
+      for (const header of headers) {
+        const snapshot = projCache.cachedSnapshot?.(header)
+        if (snapshot === undefined) continue
+        const agentTeam = snapshot.values['agentTeam']
+        const subagents = snapshot.values['subagents'] ?? snapshot.values['subagent']
+        if (agentTeam === undefined && subagents === undefined) continue
+        const parsedCreated = header.createdAt !== undefined ? Date.parse(header.createdAt) : NaN
+        projcacheSessions.push({
+          sessionId: header.id,
+          spaceId: header.spaceId,
+          cwd: header.cwd,
+          createdAt: Number.isFinite(parsedCreated) && parsedCreated >= 0 ? parsedCreated : undefined,
+          agentTeam,
+          subagents,
+        })
+      }
+      if (projcacheSessions.length > 0) {
+        swarmHistory.backfillFromRecords({
+          projcacheSessions,
+          resolveName: id => nameOf(c, id),
+          resolveSpaceId: (hint) => {
+            if (hint.sessionId !== undefined) {
+              const bound = resolveResidentForSession(hint.sessionId)
+                ?? ctx.get('residentBindings')?.boundResidentId(SessionId(hint.sessionId))
+              if (bound !== undefined) {
+                const spaceId = ctx.residents.get(bound)?.charter.personaPage.spaceId
+                if (spaceId !== undefined) return spaceId
+              }
+              for (const [, row] of domain.table('session').entries()) {
+                if (row.sessionId === hint.sessionId || row.id === hint.sessionId) return row.spaceId
+              }
+            }
+            if (hint.cwd !== undefined) {
+              const normalized = hint.cwd.replace(/\\/gu, '/')
+              for (const space of ctx.spaceRegistry.listSpaces()) {
+                if (!space.deleted && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`))) {
+                  return space.id
+                }
+              }
+            }
+            const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
+            return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+          },
+        })
+      }
+    }).catch((error: unknown) => {
+      if (!closed) ctx.logger.warn(`workspace-comms: swarm history projcache backfill failed: ${String(error)}`)
+    })
+  })
+  ctx.inject(['harnessScheduler'], (scope) => {
+    const scheduler = scope.get('harnessScheduler' as string) as HarnessSchedulerObserveFace | undefined
+    if (scheduler === undefined) return
+    const resolveHarnessSpaceId = (cwd: string | undefined): string | undefined => {
+      if (cwd !== undefined) {
+        const normalized = cwd.replace(/\\/gu, '/')
+        for (const space of ctx.spaceRegistry.listSpaces()) {
+          if (!space.deleted && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`))) {
+            return space.id
+          }
+        }
+      }
+      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
+      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+    }
+    const recordRun = (run: NonNullable<ReturnType<NonNullable<HarnessSchedulerObserveFace['getRun']>>>): void => {
+      const spaceId = resolveHarnessSpaceId(run.cwd)
+      if (spaceId === undefined) return
+      swarmHistory.recordHarnessRun(spaceId, run)
+    }
+    for (const run of scheduler.listRuns?.() ?? []) {
+      recordRun(run)
+    }
+    if (typeof scheduler.onEvent === 'function') {
+      scope.effect(() => scheduler.onEvent?.((event) => {
+        if (closed) return
+        const run = scheduler.getRun?.(event.runId)
+        if (run !== undefined) recordRun(run)
+      }) ?? (() => {}), 'workspace-comms:swarm-history-harness')
+    }
   })
   registerScheduleReminderPolicy(ctx)
   ctx.inject(['autonomy'], (scope) => {

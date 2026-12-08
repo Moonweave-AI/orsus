@@ -5,8 +5,8 @@ import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
-  ContainerActionKind, EnvironmentControlPlane, EnvironmentViewStatus, TakeoverView, ViewFrame, ViewId, ViewInput,
-  ViewSurface, VirtualCursorState,
+  BrowserMetaState, CompileRoutineResult, ContainerActionKind, EnvironmentControlPlane, EnvironmentViewStatus,
+  StepInState, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface, VirtualCursorState,
 } from '../types.ts'
 
 /** The generated Client namespace of the Host's `environmentView` service, as the model uses it. */
@@ -33,6 +33,22 @@ export interface EnvironmentViewRemote {
     label: string | null,
     signal: AbortSignal,
   ): Promise<RemoteResult<EnvironmentControlPlane>>
+  /** Optional routine compiler solidifying recorded CUA actions into a deterministic zero-token skill. */
+  compileRoutine?(
+    sessionId: SessionId,
+    name: string | null,
+    signal: AbortSignal,
+  ): Promise<RemoteResult<CompileRoutineResult>>
+}
+
+/** Feedback state from the last routine solidification request. */
+export interface RoutineCompileStatus {
+  /** Result status of the compilation request. */
+  readonly kind: 'compiled' | 'empty' | 'failed'
+  /** Compiled skill name when `kind === 'compiled'`. */
+  readonly skillName?: string | undefined
+  /** Number of steps compiled when `kind === 'compiled'`. */
+  readonly stepCount?: number | undefined
 }
 
 /** How the attached surface is doing. */
@@ -77,8 +93,14 @@ export interface EnvironmentViewState {
   readonly vnc: VncPipe | undefined
   /** Latest browser frame. */
   readonly screen: ViewScreen | undefined
+  /** Latest browser omnibox metadata (URL, title, history flags, open tabs). */
+  readonly browserMeta: BrowserMetaState | undefined
+  /** Active human step-in verification prompt state when requested by the Agent. */
+  readonly stepIn: StepInState | undefined
   /** Latest live synthetic cursor overlay state driven by `cua/activity`. */
   readonly cursor: VirtualCursorState | undefined
+  /** Outcome of the most recent routine solidification attempt. */
+  readonly routineResult: RoutineCompileStatus | undefined
   /** Whether the Agent is paused independently of surface takeover. */
   readonly paused: boolean
   /** Unified Control Plane snapshot when the Host exposes control-plane RPCs. */
@@ -157,7 +179,8 @@ export class EnvironmentViewModel {
   ) {
     this.state = createSnapshotStore<EnvironmentViewState>({
       phase: 'loading', status: undefined, surface, connection: 'idle', takeover: null, controlling: false, vnc: undefined,
-      screen: undefined, cursor: undefined, paused: false, controlPlane: undefined, controlBusy: false, busy: false, notice: undefined,
+      screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined, routineResult: undefined,
+      paused: false, controlPlane: undefined, controlBusy: false, busy: false, notice: undefined,
     })
   }
 
@@ -225,7 +248,11 @@ export class EnvironmentViewModel {
   async giveBack(): Promise<void> {
     const id = this.state.getSnapshot().takeover?.id
     await this.change(signal => this.remote.returnTakeover(this.sessionId, signal), () => {
-      if (this.state.getSnapshot().takeover?.id === id) this.patch({ takeover: null, controlling: false })
+      if (this.state.getSnapshot().takeover?.id === id) {
+        this.patch({ takeover: null, controlling: false, stepIn: undefined })
+      } else {
+        this.patch({ stepIn: undefined })
+      }
     })
   }
 
@@ -320,6 +347,61 @@ export class EnvironmentViewModel {
   }
 
   /**
+   * Solidify the Session's recorded CUA actions into a deterministic zero-token routine skill.
+   * @param name - optional skill name override.
+   */
+  async compileRoutine(name?: string): Promise<void> {
+    const lifetime = this.lifetime
+    if (lifetime === undefined || this.remote.compileRoutine === undefined || this.state.getSnapshot().controlBusy) return
+    this.patch({ controlBusy: true, routineResult: undefined })
+    try {
+      const result = await this.remote.compileRoutine(this.sessionId, name ?? null, lifetime.signal)
+      if (this.lifetime !== lifetime) return
+      if (result.ok) {
+        const plane = this.state.getSnapshot().controlPlane
+        const nextPlane = plane !== undefined && result.value.telemetry !== undefined
+          ? { ...plane, cuaTelemetry: result.value.telemetry }
+          : plane
+        this.patch({
+          controlBusy: false,
+          ...(nextPlane === undefined ? {} : { controlPlane: nextPlane }),
+          routineResult: result.value.stepCount > 0
+            ? { kind: 'compiled', skillName: result.value.skillName, stepCount: result.value.stepCount }
+            : { kind: 'empty' },
+        })
+      } else {
+        this.patch({ controlBusy: false, routineResult: { kind: 'failed' } })
+      }
+    } catch {
+      if (this.lifetime === lifetime) this.patch({ controlBusy: false, routineResult: { kind: 'failed' } })
+    }
+  }
+
+  /**
+   * Navigate the attached browser surface to a URL via the omnibox.
+   * @param url - raw URL or hostname entered by the human.
+   */
+  navigate(url: string): void {
+    this.send({ type: 'navigate', url })
+  }
+
+  /**
+   * Trigger a browser history or reload command from the omnibox toolbar.
+   * @param action - `'back'`, `'forward'`, or `'reload'`.
+   */
+  browserNav(action: 'back' | 'forward' | 'reload'): void {
+    this.send({ type: 'browser-nav', action })
+  }
+
+  /**
+   * Switch the active browser tab on the attached browser surface.
+   * @param targetId - CDP page target identifier.
+   */
+  selectTab(targetId: string): void {
+    this.send({ type: 'select-tab', targetId })
+  }
+
+  /**
    * Send one input item to the surface. The Host applies it only while the human controls the surface.
    * @param input - pointer, wheel, key, or text input.
    */
@@ -408,7 +490,7 @@ export class EnvironmentViewModel {
     this.attachment = undefined
     attachment?.abort.abort()
     attachment?.handle.dispose()
-    this.patch({ vnc: undefined, screen: undefined, cursor: undefined, controlling: false })
+    this.patch({ vnc: undefined, screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined, controlling: false })
   }
 
   /** Mark the current desktop live after its viewer completes the RFB handshake. */
@@ -484,6 +566,25 @@ export class EnvironmentViewModel {
         })
         return
       }
+      case 'browser-meta':
+        this.patch({
+          browserMeta: {
+            url: frame.url,
+            title: frame.title,
+            canGoBack: frame.canGoBack,
+            canGoForward: frame.canGoForward,
+            tabs: frame.tabs,
+          },
+        })
+        return
+      case 'step-in':
+        this.patch({
+          stepIn: {
+            active: frame.active,
+            ...(frame.reason === undefined ? {} : { reason: frame.reason }),
+          },
+        })
+        return
       case 'closed':
         if (frame.reason === 'unbound') this.bindingChanged = true
         this.connectionEnded(frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended')

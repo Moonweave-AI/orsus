@@ -67,8 +67,17 @@ interface MinimalSessionRef {
 }
 
 interface MinimalSessionsService {
-  create?(opts?: { readonly workspaceId?: string }): Promise<string>
+  create?(opts?: {
+    readonly workspaceId?: string
+    readonly ephemeral?: boolean
+    readonly hidden?: boolean
+    readonly purpose?: string
+  }): Promise<string>
   retain?(target: string, opts: { readonly source: string; readonly signal?: AbortSignal }): MinimalSessionRef
+  delete?(sessionId: string): Promise<unknown>
+  remove?(sessionId: string): Promise<unknown>
+  archive?(sessionId: string): Promise<unknown>
+  close?(sessionId: string): Promise<unknown>
 }
 
 interface MinimalWorkspaceScope {
@@ -201,7 +210,8 @@ function extractStreamText(entries: readonly MinimalEventEntry[], startIndex: nu
  */
 export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
   return async (request: DocsAiRequest): Promise<DocsAiResult> => {
-    if (request.signal.aborted) return { ok: false, reason: 'aborted' }
+    const isAborted = (): boolean => request.signal.aborted
+    if (isAborted()) return { ok: false, reason: 'aborted' }
     const prompt = buildDocsAiPrompt(request)
 
     const sessions = typeof ctx.get === 'function'
@@ -215,13 +225,35 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
       const scope = uiWorkspace?.spaceScope?.getSnapshot?.()
       const workspaceId = scope?.defaultWorkspaceId ?? (scope?.allowedWorkspaceIds ? [...scope.allowedWorkspaceIds][0] : undefined)
       let ref: MinimalSessionRef | undefined
+      let createdSessionId: string | undefined
+      const cleanupEphemeralSession = async (sessionId: string | undefined): Promise<void> => {
+        if (sessionId === undefined) return
+        try {
+          if (typeof sessions.delete === 'function') { await sessions.delete(sessionId); return }
+          if (typeof sessions.remove === 'function') { await sessions.remove(sessionId); return }
+          if (typeof sessions.archive === 'function') { await sessions.archive(sessionId); return }
+          if (typeof sessions.close === 'function') { await sessions.close(sessionId) }
+        } catch (cleanupErr: unknown) {
+          void cleanupErr
+        }
+      }
       try {
-        const sessionId = await sessions.create(workspaceId ? { workspaceId } : undefined)
-        if (request.signal.aborted) return { ok: false, reason: 'aborted' }
+        const sessionId = await sessions.create({
+          ...(workspaceId ? { workspaceId } : {}),
+          ephemeral: true,
+          hidden: true,
+          purpose: 'docs-ai-block',
+        })
+        createdSessionId = sessionId
+        if (isAborted()) {
+          await cleanupEphemeralSession(createdSessionId)
+          return { ok: false, reason: 'aborted' }
+        }
         ref = sessions.retain(sessionId, { source: 'controllerOperation', signal: request.signal })
         const binding = await ref.ready
-        if (request.signal.aborted) {
+        if (isAborted()) {
           ref.release()
+          await cleanupEphemeralSession(createdSessionId)
           return { ok: false, reason: 'aborted' }
         }
         const events = binding.events
@@ -299,10 +331,12 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
           return await completion
         } finally {
           ref.release()
+          await cleanupEphemeralSession(createdSessionId)
         }
       } catch (err: unknown) {
         ref?.release()
-        if (request.signal.aborted) return { ok: false, reason: 'aborted' }
+        await cleanupEphemeralSession(createdSessionId)
+        if (isAborted()) return { ok: false, reason: 'aborted' }
         const msg = err instanceof Error ? err.message : String(err)
         return { ok: false, reason: classifyErrorReason(undefined, msg), detail: msg }
       }
@@ -315,7 +349,7 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
     if (knowledge !== undefined && typeof knowledge.ask === 'function') {
       try {
         const res = await knowledge.ask({ question: prompt.slice(0, 1000) }, request.signal)
-        if (request.signal.aborted) return { ok: false, reason: 'aborted' }
+        if (isAborted()) return { ok: false, reason: 'aborted' }
         if (res.ok && res.value?.answer && res.value.answer.trim() !== '') {
           request.onChunk?.(res.value.answer.trim())
           return { ok: true, text: res.value.answer.trim() }
@@ -326,7 +360,7 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
           ...(res.error?.message === undefined ? {} : { detail: res.error.message }),
         }
       } catch (err: unknown) {
-        if (request.signal.aborted) return { ok: false, reason: 'aborted' }
+        if (isAborted()) return { ok: false, reason: 'aborted' }
         const msg = err instanceof Error ? err.message : String(err)
         return { ok: false, reason: classifyErrorReason(undefined, msg), detail: msg }
       }

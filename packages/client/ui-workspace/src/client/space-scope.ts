@@ -13,8 +13,16 @@ const OPAQUE_ID_RE = new RegExp(
   + '|[0-9a-f]{32}'
   + '|(?:resident|session|ses|sess|local-owner|account)-.+'
   + '|chat:.+'
-  + '|default-workspace'
+  + '|default-workspace|default|workspace'
   + ')$',
+  'iu',
+)
+
+const SPACE_SCOPED_CWD_RE = new RegExp(
+  '(?:^|[/\\\\])(?:workspaces|spaces)[/\\\\]('
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}'
+  + ')(?:[/\\\\]|$)',
   'iu',
 )
 
@@ -68,6 +76,8 @@ export interface WorkspaceSpaceScope {
   readonly activeSpaceId: string | null
   /** Optional display title of the active Space for internal workspace labeling. */
   readonly activeSpaceTitle?: string | null
+  /** Map of known Space identifiers to their readable display titles. */
+  readonly spaceTitlesById?: Readonly<Record<string, string>>
   /** Primary/first Space id (legacy unowned sessions outside any Space workspace only appear here). */
   readonly primarySpaceId?: string | null
   /** Workspace IDs mounted to the active Space. */
@@ -86,6 +96,7 @@ export interface WorkspaceSpaceScope {
 export const UNSCOPED_WORKSPACE_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({
   activeSpaceId: null,
   activeSpaceTitle: null,
+  spaceTitlesById: Object.freeze({}),
   primarySpaceId: null,
   allowedWorkspaceIds: new Set<WorkspaceId>(),
   foreignWorkspaceIds: new Set<WorkspaceId>(),
@@ -178,6 +189,7 @@ export class WorkspaceSpaceScopeRegistry {
     let activeSpaceTitle: string | null = null
     let primarySpaceId: string | null = null
     let defaultWorkspaceId: WorkspaceId | null = null
+    const spaceTitlesById: Record<string, string> = {}
     const allowedWorkspaceIds = new Set<WorkspaceId>()
     const foreignWorkspaceIds = new Set<WorkspaceId>()
     const boundSessionIds = new Set<SessionId>()
@@ -188,6 +200,11 @@ export class WorkspaceSpaceScopeRegistry {
       activeSpaceTitle ??= value.activeSpaceTitle ?? null
       primarySpaceId ??= value.primarySpaceId ?? null
       defaultWorkspaceId ??= value.defaultWorkspaceId
+      if (value.spaceTitlesById !== undefined) {
+        for (const [id, title] of Object.entries(value.spaceTitlesById)) {
+          if (title.trim() !== '') spaceTitlesById[id] = title
+        }
+      }
       for (const wsId of value.allowedWorkspaceIds) allowedWorkspaceIds.add(wsId)
       for (const wsId of value.foreignWorkspaceIds) foreignWorkspaceIds.add(wsId)
       for (const sid of value.boundSessionIds) boundSessionIds.add(sid)
@@ -198,6 +215,7 @@ export class WorkspaceSpaceScopeRegistry {
     this.state.set({
       activeSpaceId,
       activeSpaceTitle,
+      spaceTitlesById,
       primarySpaceId,
       allowedWorkspaceIds,
       foreignWorkspaceIds,
@@ -314,12 +332,30 @@ function classifySessionForSpace(
   if (index.allowedWorkspaceSessionIds.has(sessionId)) return 'admitted'
   if (index.foreignWorkspaceSessionIds.has(sessionId)) return 'foreign'
 
+  if (cwd !== undefined && cwd.trim() !== '') {
+    const cwdSpaceMatch = SPACE_SCOPED_CWD_RE.exec(cwd)
+    if (
+      cwdSpaceMatch?.[1] !== undefined
+      && scope.activeSpaceId !== null
+      && cwdSpaceMatch[1].toLowerCase() !== scope.activeSpaceId.toLowerCase()
+    ) {
+      return 'foreign'
+    }
+  }
+
   if (summary?.parentId !== undefined) {
     const parentStatus = classifySessionForSpace(summary.parentId, list, index, scope, visited)
     if (parentStatus !== 'legacy') return parentStatus
   }
 
   return 'legacy'
+}
+
+function isZeroTurnBlankStub(summary: SessionSummary | undefined): boolean {
+  if (summary === undefined) return false
+  if ((summary.retainedBy.mainView ?? 0) > 0) return false
+  if (summary.running) return false
+  return  summary.blank
 }
 
 function isLegacyStubSession(summary: SessionSummary | undefined): boolean {
@@ -331,14 +367,15 @@ function isLegacyStubSession(summary: SessionSummary | undefined): boolean {
 }
 
 /**
- * Determine whether one Session is visible in the active Space.
- * Internal `resident-*` sessions are always excluded. Blank or untitled
- * unowned legacy stubs are excluded from flooding the primary Space.
+ * Determine whether one Session is admitted in the active Space.
+ * Internal `resident-*` sessions and unowned legacy blank stubs are excluded.
+ * Space-owned blank sessions remain admitted for direct open/reuse while
+ * {@link filterSessionsForSpace} suppresses zero-turn blank stubs from listings.
  * @param sessionId - Session identifier to test.
  * @param list - complete Session catalog snapshot.
  * @param allWorkspaces - unfiltered Host Workspaces (needed to match foreign and allowed root paths).
  * @param scope - active Space isolation scope.
- * @returns true when the Session may appear in the active Space.
+ * @returns true when the Session is admitted in the active Space.
  */
 export function isSessionAdmittedInSpace(
   sessionId: SessionId,
@@ -348,17 +385,19 @@ export function isSessionAdmittedInSpace(
 ): boolean {
   if (sessionId.startsWith('resident-')) return false
   if (scope.activeSpaceId === null) return true
+  const summary = list.byId[sessionId]
   const index = buildSpaceScopeIndex(allWorkspaces, scope)
   const classification = classifySessionForSpace(sessionId, list, index, scope, new Set())
   if (classification === 'admitted') return true
   if (classification === 'foreign') return false
   if (scope.primarySpaceId == null || scope.primarySpaceId !== scope.activeSpaceId) return false
-  return !isLegacyStubSession(list.byId[sessionId])
+  return !isLegacyStubSession(summary)
 }
 
 /**
  * Filter a {@link SessionListState} to Sessions admitted in the active Space.
- * Excludes internal `resident-*` sessions and blank/untitled unowned legacy stubs.
+ * Excludes internal `resident-*` sessions and zero-turn blank stubs across both
+ * admitted and legacy scopes.
  * @param list - Session catalog snapshot to filter.
  * @param allWorkspaces - unfiltered Host Workspaces (needed to match foreign and allowed root paths).
  * @param scope - active Space isolation scope.
@@ -389,9 +428,14 @@ export function filterSessionsForSpace(
       cache.set(id, false)
       return false
     }
+    const summary = list.byId[id]
+    if (isZeroTurnBlankStub(summary)) {
+      cache.set(id, false)
+      return false
+    }
     const classification = classifySessionForSpace(id, list, index, scope, new Set())
     const ok = classification === 'admitted'
-      || (classification === 'legacy' && allowLegacy && !isLegacyStubSession(list.byId[id]))
+      || (classification === 'legacy' && allowLegacy && !isLegacyStubSession(summary))
     cache.set(id, ok)
     return ok
   }

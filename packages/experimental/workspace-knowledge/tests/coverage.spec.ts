@@ -33,7 +33,7 @@ describe('doc references and projection fields', () => {
     const other = await registry.createPage({ spaceId: space.id, title: 'Bot', kind: 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: '', actorId: owner })
     const view = (toPageId: string) => ({ fromPageId: a, toPageId })
     vi.spyOn(registry, 'listReferences').mockReturnValue([view(b), view(b), view(task.page.id), view(trashed), view('missing'), view(other.page.id)] as never)
-    expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ mentions: { docs: [b], tasks: [task.page.id], files: [] } })
+    expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ mentions: { docs: [b, other.page.id], tasks: [task.page.id], files: [] } })
   })
 
   it('shows agent grants, assignees, and creators, and tolerates a missing trash marker', async () => {

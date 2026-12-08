@@ -73,18 +73,72 @@ export interface VirtualCursorState {
   readonly x: number
   /** Cursor Y coordinate in viewport pixels (or normalized 0..1 when viewport dimensions are omitted). */
   readonly y: number
+  /** Previous cursor X coordinate used to render predictive motion trajectories. */
+  readonly prevX?: number | undefined
+  /** Previous cursor Y coordinate used to render predictive motion trajectories. */
+  readonly prevY?: number | undefined
   /** Reference viewport width in pixels for scaling onto the rendered surface. */
   readonly viewportWidth?: number | undefined
   /** Reference viewport height in pixels for scaling onto the rendered surface. */
   readonly viewportHeight?: number | undefined
   /** Optional target element bounding box highlighted beneath the cursor. */
   readonly targetBounds?: VirtualCursorBounds | undefined
+  /** Optional accessible label of the hovered or acted-upon target element. */
+  readonly targetLabel?: string | undefined
+  /** Optional accessible role of the hovered or acted-upon target element. */
+  readonly targetRole?: string | undefined
+  /** Optional human step-in verification reason associated with this activity. */
+  readonly stepInReason?: string | undefined
   /** Monotonic click counter used to trigger fresh ripple animations. */
   readonly clickSeq: number
   /** Optional CUA escalation tier (`L0`, `L1`, or `L2`). */
   readonly tier?: 'L0' | 'L1' | 'L2' | undefined
   /** Epoch milliseconds when this cursor update was emitted. */
   readonly updatedAt: number
+}
+
+/** Summary of one open browser page tab reported over CDP. */
+export interface BrowserTabMeta {
+  /** CDP page target identifier. */
+  readonly targetId: string
+  /** Current document title of the tab. */
+  readonly title: string
+  /** Current URL of the tab. */
+  readonly url: string
+  /** Whether this tab is the currently followed page. */
+  readonly active: boolean
+}
+
+/** Browser navigation bar metadata streamed alongside the screencast. */
+export interface BrowserMetaState {
+  /** Active page URL. */
+  readonly url: string
+  /** Active page document title. */
+  readonly title: string
+  /** Whether the active page can navigate back in session history. */
+  readonly canGoBack: boolean
+  /** Whether the active page can navigate forward in session history. */
+  readonly canGoForward: boolean
+  /** All open page targets in the browser context. */
+  readonly tabs: readonly BrowserTabMeta[]
+}
+
+/** Live step-in verification prompt state when the Agent requests human assistance. */
+export interface StepInState {
+  /** Whether human step-in verification is currently active. */
+  readonly active: boolean
+  /** Optional localized or model-provided explanation of the requested verification. */
+  readonly reason?: string | undefined
+}
+
+/** Outcome of compiling the active Session's recorded CUA trajectory into a deterministic zero-token routine. */
+export interface CompileRoutineResult {
+  /** Compiled skill name, or an empty string when no steps were recorded. */
+  readonly skillName: string
+  /** Number of compiled steps; `0` when no recorded trajectory steps exist. */
+  readonly stepCount: number
+  /** Refreshed CUA telemetry snapshot when available. */
+  readonly telemetry?: CuaTelemetrySummary | undefined
 }
 
 /** Category of an execution target selectable in the Environment Control Plane. */
@@ -226,6 +280,28 @@ export type ViewFrame =
     readonly paused: boolean
   }
   | {
+    /** Browser omnibox URL, title, history navigation state, and open tabs updated. */
+    readonly type: 'browser-meta'
+    /** Active page URL. */
+    readonly url: string
+    /** Active page document title. */
+    readonly title: string
+    /** Whether back navigation is available. */
+    readonly canGoBack: boolean
+    /** Whether forward navigation is available. */
+    readonly canGoForward: boolean
+    /** Open browser tabs. */
+    readonly tabs: readonly BrowserTabMeta[]
+  }
+  | {
+    /** Agent requested or cleared human step-in verification. */
+    readonly type: 'step-in'
+    /** Whether step-in verification is active. */
+    readonly active: boolean
+    /** Optional explanation shown in the step-in verification card. */
+    readonly reason?: string | undefined
+  }
+  | {
     /** The stream ends after this frame. */
     readonly type: 'closed'
     /** Why it ended. */
@@ -292,6 +368,24 @@ export type ViewInput =
     readonly type: 'vnc'
     /** Base64 bytes of the RFB stream. */
     readonly data: string
+  }
+  | {
+    /** Navigate the active browser page to a URL entered in the omnibox. */
+    readonly type: 'navigate'
+    /** Raw URL or host entered by the human. */
+    readonly url: string
+  }
+  | {
+    /** Browser history or reload action triggered from the omnibox toolbar. */
+    readonly type: 'browser-nav'
+    /** Navigation action to execute. */
+    readonly action: 'back' | 'forward' | 'reload'
+  }
+  | {
+    /** Switch the followed browser tab to another open page target. */
+    readonly type: 'select-tab'
+    /** CDP page target identifier. */
+    readonly targetId: string
   }
 
 declare module '@moonweaveai/orsus-typert-protocol' {

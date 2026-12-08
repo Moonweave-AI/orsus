@@ -15,6 +15,7 @@ export const profileInputShape = {
   avatar: z.string().max(32).optional(),
   title: z.string().max(80).optional(),
   duties: z.array(dutySchema).max(50).optional(),
+  harnessId: z.string().max(48).optional(),
 }
 
 /** Same as {@link profileInputShape} plus the email, which only a member profile edits. */
@@ -27,9 +28,11 @@ export interface ProfilePatch {
   readonly title?: string | undefined
   readonly email?: string | undefined
   readonly duties?: readonly DutyRecord[] | undefined
+  readonly reportsTo?: string | undefined
+  readonly harnessId?: string | undefined
 }
 
-const KEYS = ['about', 'avatar', 'title', 'email', 'duties'] as const
+const KEYS = ['about', 'avatar', 'title', 'email', 'duties', 'reportsTo', 'harnessId'] as const
 
 /**
  * Pick the profile fields out of an action input.

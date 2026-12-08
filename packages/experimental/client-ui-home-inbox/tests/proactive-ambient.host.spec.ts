@@ -273,6 +273,12 @@ describe('proactive host domain and folding helpers', () => {
     applied(await h.act('resetCircuitBreaker', { key: 'scout:check' }, h.human(h.owner)))
     applied(await h.act('promoteDigest', { id: 'ntf-1' }, h.human(h.owner)))
     applied(await h.act('dismissThought', { id: 'th-1' }, h.human(h.owner)))
+    applied(await h.act('setAgentDeviceAccess', { agentId: 'scout', deviceId: 'local-host', allowed: false }, h.human(h.owner)))
+
+    const updatedSnap = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
+    const localDevice = updatedSnap?.devices?.find(item => item.id === 'local-host')
+    expect(localDevice?.allowedByAgent['scout']).toBe(false)
+    expect(updatedSnap?.deliverables?.some(item => item.title === 'audit.md')).toBe(true)
 
     expect(announcements).toContain('proactive')
     stopWatch()

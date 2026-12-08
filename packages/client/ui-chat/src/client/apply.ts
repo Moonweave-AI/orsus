@@ -20,7 +20,7 @@ import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
-import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
+import type { SessionDeepLinkAnchor } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type {
   ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected,
   QuotaNoticeInjected, QuotaNoticeState, TurnTailOwnerProps,
@@ -48,6 +48,11 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+
+const ABSENT_DEEP_LINK: ObservableSnapshot<SessionDeepLinkAnchor | null> = {
+  getSnapshot: () => null,
+  subscribe: () => () => {},
+}
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -244,8 +249,15 @@ export function apply(ctx: Context): void {
         const chat = chatSource(binding)
         return {
           ...nodeSources(binding),
-          hooks: { ...nodeSources(binding).hooks, messageNavigation: navigation.source(sessionId) },
+          hooks: {
+            ...nodeSources(binding).hooks,
+            messageNavigation: navigation.source(sessionId),
+            deepLinkAnchor: (
+              ctx.uiWorkspace as { readonly deepLinkAnchor?: ObservableSnapshot<SessionDeepLinkAnchor | null> }
+            ).deepLinkAnchor ?? ABSENT_DEEP_LINK,
+          },
           acknowledgeNavigation: (destination) => { navigation.acknowledge(sessionId, destination) },
+          acknowledgeDeepLink: (anchor) => { ctx.uiWorkspace.acknowledgeDeepLink(anchor) },
           fileMentions: (owner: TurnTailOwnerProps) => ctx.get('chatFileMentions')?.forClosing(owner, sessionId),
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced

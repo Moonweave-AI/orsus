@@ -332,3 +332,30 @@
 :global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
   --dsh-chat-flow-gap: var(--dsh-message-turn-gap, 8px);
 }
+
+@keyframes deepLinkPulse {
+  0% {
+    background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+  }
+  70% {
+    background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.column :global([data-deep-link-highlight="true"]) {
+  border-radius: var(--dsw-radius-md);
+  animation: deepLinkPulse 2.2s var(--dsw-ease-out, ease-out) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column :global([data-deep-link-highlight="true"]) {
+    animation: none;
+    outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+  }
+}

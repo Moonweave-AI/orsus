@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-memory-sqlite/src/ppr
  */
 
-import type { FactId } from '@moonweaveai/orsus-experimental-memory'
+import type { FactId, RetrievalPprPath } from '@moonweaveai/orsus-experimental-memory'
 
 /** Default damping factor for power-iteration Personalized PageRank. */
 export const DEFAULT_PPR_DAMPING = 0.85
@@ -44,7 +44,7 @@ export interface PprOptions {
   readonly maxHops?: number | undefined
 }
 
-/** Output of {@link runPersonalizedPageRank}: normalized fact scores and hop depth reached. */
+/** Output of {@link runPersonalizedPageRank}: normalized fact scores, hop depth, and activation paths. */
 export interface PprResult {
   /** Normalized PPR score in (0, 1] keyed by fact id. */
   readonly factScores: ReadonlyMap<FactId, number>
@@ -52,6 +52,8 @@ export interface PprResult {
   readonly factHops: ReadonlyMap<FactId, number>
   /** Maximum entity-hop distance among scored facts (0 when no multi-hop path was traversed). */
   readonly maxHopReached: number
+  /** Multi-hop entity activation paths from seed entities ordered by descending PageRank mass. */
+  readonly activatedPaths: readonly RetrievalPprPath[]
 }
 
 const MIN_RAW_MASS = 1e-4
@@ -72,7 +74,7 @@ export function runPersonalizedPageRank(
   seedEntities: readonly string[],
   options: PprOptions = {},
 ): PprResult {
-  const empty: PprResult = { factScores: new Map(), factHops: new Map(), maxHopReached: 0 }
+  const empty: PprResult = { factScores: new Map(), factHops: new Map(), maxHopReached: 0, activatedPaths: [] }
   if (seedEntities.length === 0 || graph.entityEdges.length === 0) return empty
 
   const damping = options.damping ?? DEFAULT_PPR_DAMPING
@@ -114,8 +116,9 @@ export function runPersonalizedPageRank(
   const validSeeds = [...new Set(seedEntities)].filter(entity => entityAdj.has(entity))
   if (validSeeds.length === 0) return empty
 
-  // Compute exact BFS hop distances from seed entities within maxHops.
+  // Compute exact BFS hop distances and shortest parent pointers from seed entities within maxHops.
   const entityHops = new Map<string, number>()
+  const entityParent = new Map<string, string>()
   const queue: string[] = []
   for (const seed of validSeeds) {
     entityHops.set(seed, 0)
@@ -131,6 +134,7 @@ export function runPersonalizedPageRank(
     for (const neighbor of neighbors.keys()) {
       if (!entityHops.has(neighbor)) {
         entityHops.set(neighbor, depth + 1)
+        entityParent.set(neighbor, current)
         queue.push(neighbor)
       }
     }
@@ -225,5 +229,35 @@ export function runPersonalizedPageRank(
     const hop = factHops.get(factId) ?? 0
     if (hop > maxHopReached) maxHopReached = hop
   }
-  return { factScores, factHops, maxHopReached }
+
+  // Reconstruct shortest multi-hop entity activation paths for diagnostic trace & graph highlighting.
+  let maxEntityMass = Number.MIN_VALUE
+  for (let i = 0; i < n; i += 1) {
+    const m = rank[i] ?? 0
+    if (m > maxEntityMass) maxEntityMass = m
+  }
+  const activatedPaths: RetrievalPprPath[] = []
+  for (let i = 0; i < n; i += 1) {
+    const entity = nodes[i]
+    if (entity === undefined) continue
+    const mass = rank[i] ?? 0
+    if (mass < MIN_RAW_MASS) continue
+    const hops = entityHops.get(entity) ?? 0
+    const chain: string[] = [entity]
+    let cursor = entity
+    while (entityParent.has(cursor) && chain.length <= maxHops + 1) {
+      const parent = entityParent.get(cursor)
+      if (parent === undefined) break
+      chain.unshift(parent)
+      cursor = parent
+    }
+    activatedPaths.push({
+      entities: chain,
+      hops,
+      score: Math.round(Math.min(1, mass / maxEntityMass) * 10_000) / 10_000,
+    })
+  }
+  activatedPaths.sort((a, b) => b.score - a.score || a.hops - b.hops)
+
+  return { factScores, factHops, maxHopReached, activatedPaths: activatedPaths.slice(0, 24) }
 }

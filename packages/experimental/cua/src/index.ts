@@ -1,7 +1,7 @@
 /** Shared CUA tool execution, application consent, and object-runtime integration. */
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { withFileLock } from '@moonweaveai/orsus-atomic-write'
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import Schema from '@moonweaveai/schemastery'
@@ -18,12 +18,37 @@ import type { CuaApplicationGrant, CuaApplicationId } from './application-types.
 import type { CuaAppHandle, CuaOperation } from './types.ts'
 import { AppResult, cuaToolParameters, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
 import { CuaCoordinates } from './coordinates.ts'
-import { ensureCuaRouter } from './router.ts'
-import { assignStableShortIds, parseAxTreeText, type CompressedUiNode } from './tree-diff.ts'
+import {
+  ensureCuaRouter,
+  type ActionTier,
+  type L1AccessibilityAdapter,
+  type L2VisualAdapter,
+  type RouterActionKind,
+  type RouterActionRequest,
+} from './router.ts'
+import {
+  assignStableShortIds,
+  computeTreeStateHash,
+  parseAxTreeText,
+  renderCompressedTree,
+  verifyPostActionDiff,
+  type CompressedUiNode,
+} from './tree-diff.ts'
+import {
+  compileTraceToSkill,
+  CuaTraceRecorder,
+  registerCompiledSkill,
+  replayCompiledSkill,
+  type CompiledCuaSkill,
+  type CuaTraceStep,
+  type ReplayObservedState,
+  type SkillReplayRuntime,
+} from './skill-compiler.ts'
 export { CuaCoordinates } from './coordinates.ts'
 export * from './tree-diff.ts'
 export * from './router.ts'
 export * from './skill-compiler.ts'
+export * from './mcp-server.ts'
 export * from './drivers/windows-driver.ts'
 export * from './drivers/linux-driver.ts'
 import type {} from '@moonweaveai/orsus-system-prompt'
@@ -201,10 +226,20 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       }
     },
   })
+  interface CachedAppTree {
+    readonly snapshotId: string
+    readonly nodes: readonly CompressedUiNode[]
+    readonly stateHash: string
+  }
   const clients = new Map<Agent, NativeClient>()
-  const lastTrees = new WeakMap<Agent, Map<string, readonly CompressedUiNode[]>>()
+  const lastTrees = new WeakMap<Agent, Map<string, CachedAppTree>>()
+  const lastAppHandles = new WeakMap<Agent, string>()
+  const traceRecorder = new CuaTraceRecorder()
+  const activeTraces = new WeakMap<Agent, string>()
+  const compiledSkills = new Map<string, CompiledCuaSkill>()
+  const compiledSkillDisposers = new Map<string, () => void>()
   const lifetime = new AbortController()
-  ensureCuaRouter(ctx)
+  const router = ensureCuaRouter(ctx)
   const pending = new Map<Promise<unknown>, Agent>()
   const ownerCleanups = new Map<Agent, {
     close: () => Promise<void>
@@ -241,12 +276,38 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
   ctx.effect(function* () {
     const providerScope = backend.scope ?? 'host'
     const providerName = ComputerUseProviderName('dsh-cua')
-    const callNative = async (request: CuaOperation, execution: Readonly<CuaExecution>) => {
-      const { method, params: parsedParams } = request
-      const params = execution.coordinates.parameters(request)
+    const routedActionMethods = new Set<RouterActionKind>(['click', 'setValue', 'hover', 'scroll', 'pressKey', 'typeText'])
+    const resolveShortTarget = (
+      agent: Agent,
+      request: CuaOperation,
+    ): { readonly resolved: CuaOperation; readonly targetNode?: CompressedUiNode | undefined } => {
+      const raw = request.params as Record<string, unknown>
+      if (typeof raw.targetId !== 'string' || typeof raw.appHandle !== 'string') {
+        return { resolved: request }
+      }
+      const cached = lastTrees.get(agent)?.get(raw.appHandle)
+      const matched = cached?.nodes.find(node => node.shortId === raw.targetId)
+      if (cached === undefined || matched === undefined || matched.elementIndex === undefined) {
+        throw new NativeError('STALE_SNAPSHOT', `Unknown or stale short ID "${raw.targetId}"; call getState before targeting it`)
+      }
+      const { targetId: _targetId, snapshotId, ...rest } = raw
+      const nextParams = {
+        ...rest,
+        snapshotId: typeof snapshotId === 'string' && snapshotId.length > 0 ? snapshotId : cached.snapshotId,
+        elementIndex: matched.elementIndex,
+      }
+      return {
+        resolved: Request.parse({ method: request.method, params: nextParams }),
+        targetNode: matched,
+      }
+    }
+    const callNative = async (rawRequest: CuaOperation, execution: Readonly<CuaExecution>) => {
       const agent = execution.agent
       const signal = execution.signal
       signal.throwIfAborted()
+      const { resolved: request, targetNode } = resolveShortTarget(agent, rawRequest)
+      const { method, params: parsedParams } = request
+      const params = execution.coordinates.parameters(request)
       const client = execution.nativeClient
       const nativeParams = method === 'findApps'
         ? { ...params, maxAppMatches: config.maxAppMatches }
@@ -254,7 +315,10 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ? { ...params, maxClipboardBytes: config.maxClipboardBytes, pasteReadTimeoutMs: config.pasteReadTimeoutMs,
             maxElements: config.maxElements, maxDepth: config.maxDepth }
           : method === 'getState'
-            ? { ...params, maxElements: config.maxElements, maxDepth: config.maxDepth }
+            ? (() => {
+              const { compressed: _compressed, ...rest } = params
+              return { ...rest, maxElements: config.maxElements, maxDepth: config.maxDepth }
+            })()
             : method === 'drag' ? { ...params, durationMs: config.dragDurationMs, steps: config.dragSteps }
               : params
       const requestNative = () => client.request(method, nativeParams, signal, execution.callId)
@@ -284,9 +348,142 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         return { ...screenshot, mimeType: image.mediaType, data: base64Data,
           pixelWidth: image.width, pixelHeight: image.height, coordinateSpace: 'screenshot-pixels', attachment }
       }
-      const result = method === 'paste'
-        ? await withFileLock(join(tmpdir(), 'dsh-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
-        : await requestNative()
+      const rawParams = parsedParams as Record<string, unknown>
+      const appKey = typeof rawParams.appHandle === 'string' ? rawParams.appHandle : undefined
+      if (appKey !== undefined) lastAppHandles.set(agent, appKey)
+      const cachedBefore = appKey !== undefined ? lastTrees.get(agent)?.get(appKey) : undefined
+      const matchedNode = targetNode ?? (
+        typeof rawParams.elementIndex === 'number'
+          ? cachedBefore?.nodes.find(node => node.elementIndex === rawParams.elementIndex)
+          : undefined
+      )
+
+      let result: JsonValue
+      let winningTier: ActionTier = typeof rawParams.elementIndex === 'number' ? 'L1' : 'L2'
+      let actionLatencyMs = 0
+
+      if (routedActionMethods.has(method as RouterActionKind)) {
+        const actionKind = method as RouterActionKind
+        const startedAt = performance.now()
+        let capturedResult: JsonValue | undefined
+        let capturedError: Error | undefined
+        let dispatchedNative = false
+        const invokeNative = async (): Promise<void> => {
+          dispatchedNative = true
+          try {
+            capturedResult = await requestNative()
+          } catch (error) {
+            const err = error instanceof Error
+              ? error
+              : new Error(typeof error === 'string' ? error : 'CUA action failed', { cause: error })
+            capturedError = err
+            throw err
+          }
+        }
+        const fallbackCoords: readonly [number, number] | undefined =
+          typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
+            ? [rawParams.x, rawParams.y]
+            : matchedNode?.bounds !== undefined
+              ? [
+                Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2),
+                Math.round(matchedNode.bounds.y + matchedNode.bounds.height / 2),
+              ]
+              : undefined
+        const l1Adapter: L1AccessibilityAdapter | undefined =
+          typeof rawParams.elementIndex === 'number' || actionKind === 'pressKey' || actionKind === 'typeText'
+            ? {
+              getTree: () => Promise.resolve(cachedBefore?.nodes ?? []),
+              clickNode: async () => { await invokeNative() },
+              setValue: async () => { await invokeNative() },
+              hoverNode: async () => { await invokeNative() },
+              pressKey: async () => { await invokeNative() },
+              typeText: async () => { await invokeNative() },
+            }
+            : undefined
+        const l2Adapter: L2VisualAdapter = {
+          groundAndExecute: async () => {
+            if (dispatchedNative && capturedError !== undefined) {
+              return { handled: false, reason: capturedError.message }
+            }
+            await invokeNative()
+            return { handled: true, coords: fallbackCoords ?? [0, 0] }
+          },
+        }
+        const routerRequest: RouterActionRequest = {
+          kind: actionKind,
+          intent: `${actionKind} ${matchedNode?.name || matchedNode?.shortId || appKey || 'target'}`,
+          ...(matchedNode === undefined ? {} : {
+            shortId: matchedNode.shortId,
+            semanticAnchor: { role: matchedNode.role, name: matchedNode.name, semanticPath: matchedNode.semanticPath },
+          }),
+          ...(typeof rawParams.value === 'string' ? { value: rawParams.value } : {}),
+          ...(typeof rawParams.text === 'string' ? { value: rawParams.text } : {}),
+          ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
+          ...(typeof rawParams.deltaLinesX === 'number' ? { deltaX: rawParams.deltaLinesX } : {}),
+          ...(typeof rawParams.deltaLinesY === 'number' ? { deltaY: rawParams.deltaLinesY } : {}),
+          ...(fallbackCoords === undefined ? {} : { fallbackCoords }),
+          minTier: l1Adapter === undefined && typeof rawParams.x === 'number' ? 'L2' : 'L0',
+          verify: false,
+        }
+        const routed = await router.executeWithAdapters(routerRequest, { l1Adapter, l2Adapter }, signal)
+        actionLatencyMs = Math.max(0, Math.round(performance.now() - startedAt))
+        if (capturedError !== undefined) throw capturedError
+        if (!routed.ok) {
+          throw new NativeError('ACTION_FAILED', routed.error ?? `Action ${method} failed across L0/L1/L2`)
+        }
+        winningTier = routed.tier
+        result = capturedResult ?? {
+          dispatched: true,
+          verified: routed.verified,
+          ...(routed.verified
+            ? {
+              stateChanged: routed.stateChanged,
+              diffSummary: routed.diffSummary,
+              ...(routed.postStateHash === undefined ? {} : { stateHash: routed.postStateHash }),
+            }
+            : {}),
+        }
+        // Record trajectory step for L5 deterministic skill compilation.
+        let traceId = activeTraces.get(agent)
+        if (traceId === undefined) {
+          traceId = traceRecorder.startTrace({
+            name: `cua-session-${agent.id}`,
+            description: `Recorded GUI workflow for agent ${agent.id}`,
+            ...(appKey === undefined ? {} : { appSelector: appKey }),
+          })
+          activeTraces.set(agent, traceId)
+        }
+        const preStateHash = cachedBefore?.stateHash ?? 'unobserved'
+        const postHash = typeof result === 'object' && !Array.isArray(result) && typeof result.stateHash === 'string'
+          ? result.stateHash
+          : preStateHash
+        traceRecorder.recordStep(traceId, {
+          preStateHash,
+          postStateHash: postHash,
+          intent: routerRequest.intent ?? actionKind,
+          action: actionKind,
+          tier: winningTier,
+          semanticAnchor: {
+            ...(matchedNode === undefined ? {} : {
+              shortId: matchedNode.shortId,
+              role: matchedNode.role,
+              name: matchedNode.name,
+              semanticPath: matchedNode.semanticPath,
+            }),
+          },
+          ...(fallbackCoords === undefined ? {} : { fallbackCoords }),
+          ...(typeof rawParams.value === 'string' ? { inputValue: rawParams.value } : {}),
+          ...(typeof rawParams.text === 'string' ? { inputValue: rawParams.text } : {}),
+          ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
+          postAssertion: { requireStateChange: false },
+          latencyMs: actionLatencyMs,
+          verified: true,
+        })
+      } else {
+        result = method === 'paste'
+          ? await withFileLock(join(tmpdir(), 'dsh-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
+          : await requestNative()
+      }
       if (method === 'getApp') {
         const prepared = AppResult.extend({ pid: AppResult.shape.pid.nullable() }).parse(result)
         const { authorization } = z.object({ authorization: ApplicationAuthorizationResult }).parse(result)
@@ -297,6 +494,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             signal => client.request('launchApp', { appHandle: prepared.appHandle }, signal, execution.callId)))
           : AppResult.parse(prepared)
         if (selected.appHandle !== prepared.appHandle) throw new NativeError('NATIVE_PROTOCOL', 'Launched application has another handle')
+        lastAppHandles.set(agent, selected.appHandle)
         return selected
       }
       signal.throwIfAborted()
@@ -305,21 +503,31 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const state = StateResult.parse(result)
         execution.coordinates.observe(state.appHandle, state.windows, state.windowId ?? undefined)
         const compressed = assignStableShortIds(parseAxTreeText(state.tree))
+        const stateHash = computeTreeStateHash(compressed)
         let byApp = lastTrees.get(agent)
         if (byApp === undefined) {
           byApp = new Map()
           lastTrees.set(agent, byApp)
         }
-        byApp.set(state.appHandle, compressed)
+        const prior = byApp.get(state.appHandle)
+        if (prior !== undefined && prior.nodes.length > 0 && compressed.length > 0) {
+          verifyPostActionDiff(prior.nodes, compressed)
+        }
+        byApp.set(state.appHandle, { snapshotId: state.snapshotId, nodes: compressed, stateHash })
+        if (compressed.length > 0) {
+          const compressedTree = renderCompressedTree(compressed)
+          const wantCompressed = (parsedParams as { readonly compressed?: boolean }).compressed === true
+          return {
+            ...state,
+            ...(wantCompressed ? { tree: compressedTree } : {}),
+            compressedTree,
+            stateHash,
+          }
+        }
         return state
       }
       if (method === 'listWindows') execution.coordinates.observe(parsedParams.appHandle as CuaAppHandle, WindowsResult.parse(result))
       const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
-      const rawParams = parsedParams as Record<string, unknown>
-      const appKey = typeof rawParams.appHandle === 'string' ? rawParams.appHandle : undefined
-      const matchedNode = appKey !== undefined && typeof rawParams.elementIndex === 'number'
-        ? lastTrees.get(agent)?.get(appKey)?.find(node => node.elementIndex === rawParams.elementIndex)
-        : undefined
       const cursorX = typeof rawParams.x === 'number'
         ? rawParams.x
         : matchedNode?.bounds !== undefined ? Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2) : undefined
@@ -334,7 +542,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         ...(cursorX === undefined ? {} : { x: cursorX }),
         ...(cursorY === undefined ? {} : { y: cursorY }),
         ...(matchedNode?.bounds === undefined ? {} : { targetBounds: matchedNode.bounds }),
-        tier: typeof rawParams.elementIndex === 'number' ? 'L1' : 'L2',
+        tier: winningTier,
         at: Date.now(),
       })
       return result
@@ -391,6 +599,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     })
     yield async () => {
       lifetime.abort()
+      for (const disposeSkill of compiledSkillDisposers.values()) {
+        try { disposeSkill() } catch (_disposeError) { /* keep teardown draining remaining resources */ }
+      }
+      compiledSkillDisposers.clear()
+      compiledSkills.clear()
       const permissions = Promise.allSettled([access.dispose()])
       await Promise.allSettled(pending.keys())
       const owners = [...ownerCleanups.values()]
@@ -418,14 +631,183 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         return await executeNative(args, execution)
       },
     }
+    const compileSkillTool = {
+      name: 'cua_compile_skill',
+      description: 'Compile the Agent’s recorded verified CUA GUI trajectory into a parameterized zero-token deterministic verify_and_retry skill persisted to ~/.orsus/skills and registered in ctx.skills.',
+      parameters: {
+        type: 'object',
+        properties: {
+          traceId: { type: 'string', description: 'Optional trace identifier; defaults to the active or latest recorded CUA trace.' },
+          skillName: { type: 'string', description: 'Optional kebab-case skill name override.' },
+          description: { type: 'string', description: 'Optional workflow description override.' },
+          maxRetries: { type: 'integer', minimum: 0, maximum: 10, description: 'Retry budget per step on assertion drift.' },
+          persistDir: { type: 'string', description: 'Optional persistence directory; defaults to ~/.orsus/skills.' },
+        },
+        additionalProperties: false,
+      } satisfies Record<string, JsonValue>,
+      output: { schema: {}, render: (_args: unknown, value: JsonValue): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }] },
+      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]): Promise<JsonValue> {
+        const agent = executionAgent(execution)
+        const requestedTraceId = typeof args.traceId === 'string' && args.traceId.length > 0
+          ? args.traceId
+          : activeTraces.get(agent) ?? traceRecorder.listTraces().at(-1)?.id
+        if (requestedTraceId === undefined) {
+          throw new Error('No recorded CUA trajectory is available to compile; execute CUA actions first')
+        }
+        const trace = traceRecorder.finishTrace(requestedTraceId)
+        if (activeTraces.get(agent) === requestedTraceId) activeTraces.delete(agent)
+        const skill = compileTraceToSkill(trace, {
+          skillName: typeof args.skillName === 'string' ? args.skillName : undefined,
+          description: typeof args.description === 'string' ? args.description : undefined,
+          maxRetries: typeof args.maxRetries === 'number' ? args.maxRetries : undefined,
+        })
+        const persistDir = typeof args.persistDir === 'string' && args.persistDir.length > 0
+          ? args.persistDir
+          : join(homedir(), '.orsus', 'skills')
+        compiledSkillDisposers.get(skill.name)?.()
+        const registered = await registerCompiledSkill(ctx, skill, { persistDir })
+        compiledSkills.set(skill.name, skill)
+        compiledSkillDisposers.set(skill.name, registered.dispose)
+        return {
+          name: skill.name,
+          description: skill.description,
+          traceId: skill.traceId,
+          steps: skill.steps.length,
+          parameters: skill.parameters.map(param => ({
+            name: param.name,
+            description: param.description,
+            ...(param.defaultValue === undefined ? {} : { defaultValue: param.defaultValue }),
+            required: param.required,
+          })),
+          registeredInCatalog: registered.registeredInCatalog,
+          ...(registered.persistedSkillPath === undefined ? {} : { persistedSkillPath: registered.persistedSkillPath }),
+          ...(registered.persistedSourcePath === undefined ? {} : { persistedSourcePath: registered.persistedSourcePath }),
+        }
+      },
+    }
+    const replaySkillTool = {
+      name: 'cua_replay_skill',
+      description: 'Deterministically replay a compiled CUA skill at 0 reasoning tokens with L0 -> L1 -> L2 anchor fallback and verify_and_retry assertions.',
+      parameters: {
+        type: 'object',
+        properties: {
+          skillName: { type: 'string', description: 'Name of the compiled CUA skill.' },
+          appHandle: { type: 'string', description: 'Optional target application handle; defaults to the Agent’s last selected app.' },
+          params: {
+            type: 'object',
+            additionalProperties: { type: 'string' },
+            description: 'Optional parameter values overriding recorded defaults.',
+          },
+        },
+        required: ['skillName'],
+        additionalProperties: false,
+      } satisfies Record<string, JsonValue>,
+      output: { schema: {}, render: (_args: unknown, value: JsonValue): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }] },
+      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]): Promise<JsonValue> {
+        const agent = executionAgent(execution)
+        const skillName = typeof args.skillName === 'string' ? args.skillName : ''
+        const skill = compiledSkills.get(skillName)
+        if (skill === undefined) {
+          throw new Error(`Unknown compiled CUA skill "${skillName}"`)
+        }
+        const appHandle = typeof args.appHandle === 'string' && args.appHandle.length > 0
+          ? args.appHandle
+          : lastAppHandles.get(agent)
+        if (appHandle === undefined) {
+          throw new NativeError('APP_ACCESS_REQUIRED', 'Select an application with getApp or pass appHandle before replaying a CUA skill')
+        }
+        const rawParams = typeof args.params === 'object' && args.params !== null && !Array.isArray(args.params)
+          ? Object.fromEntries(Object.entries(args.params).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+          : {}
+        let latestWindowId: number | undefined
+        const runtime: SkillReplayRuntime = {
+          async observeState(signal): Promise<ReplayObservedState> {
+            const stateResult = await executeNative(
+              { method: 'getState', params: { appHandle } },
+              { ...execution, signal: signal ?? execution.signal },
+            )
+            const parsed = StateResult.parse(stateResult)
+            latestWindowId = parsed.focusedWindowId ?? parsed.windowId ?? parsed.windows[0]?.windowId
+            const cached = lastTrees.get(agent)?.get(appHandle)
+            const nodes = cached?.nodes ?? assignStableShortIds(parseAxTreeText(parsed.tree))
+            return {
+              nodes,
+              stateHash: cached?.stateHash ?? computeTreeStateHash(nodes),
+              windowTitle: parsed.windows.find(win => win.windowId === latestWindowId)?.title,
+            }
+          },
+          async executeStep(step: CuaTraceStep, tier: ActionTier, resolvedValue: string | undefined, signal): Promise<void> {
+            const scopedExec = { ...execution, signal: signal ?? execution.signal }
+            if (step.action === 'pressKey' && step.key !== undefined) {
+              await executeNative({ method: 'pressKey', params: { appHandle, key: step.key } }, scopedExec)
+              return
+            }
+            if (step.action === 'typeText' && resolvedValue !== undefined) {
+              await executeNative({ method: 'typeText', params: { appHandle, text: resolvedValue } }, scopedExec)
+              return
+            }
+            if (step.action === 'waitForNode') {
+              await runtime.observeState(signal)
+              return
+            }
+            if (tier !== 'L2' && step.semanticAnchor.shortId !== undefined) {
+              if (step.action === 'click') {
+                await executeNative({ method: 'click', params: { appHandle, targetId: step.semanticAnchor.shortId } }, scopedExec)
+                return
+              }
+              if (step.action === 'setValue' && resolvedValue !== undefined) {
+                await executeNative({ method: 'setValue', params: { appHandle, targetId: step.semanticAnchor.shortId, value: resolvedValue } }, scopedExec)
+                return
+              }
+              if (step.action === 'hover') {
+                await executeNative({ method: 'hover', params: { appHandle, targetId: step.semanticAnchor.shortId } }, scopedExec)
+                return
+              }
+            }
+            if (step.fallbackCoords !== undefined && latestWindowId !== undefined) {
+              const [x, y] = step.fallbackCoords
+              if (step.action === 'click') {
+                await executeNative({ method: 'click', params: { appHandle, windowId: latestWindowId, x, y } }, scopedExec)
+                return
+              }
+              if (step.action === 'hover') {
+                await executeNative({ method: 'hover', params: { appHandle, windowId: latestWindowId, x, y } }, scopedExec)
+                return
+              }
+              if (step.action === 'scroll') {
+                await executeNative({ method: 'scroll', params: { appHandle, windowId: latestWindowId, x, y, deltaLinesX: 0, deltaLinesY: -3 } }, scopedExec)
+                return
+              }
+            }
+            throw new Error(`No executable anchor or coordinates available for replay step ${step.index} (${step.intent})`)
+          },
+        }
+        const replay = await replayCompiledSkill(skill, runtime, rawParams, { signal: execution.signal })
+        return JSON.parse(JSON.stringify(replay)) as JsonValue
+      },
+    }
     yield ctx.computerUse.claimToolSlot(() => {
       const disposeTool = ctx.tools.register(cuaTool)
+      const disposeCompile = ctx.tools.register(compileSkillTool)
+      const disposeReplay = ctx.tools.register(replaySkillTool)
       const disposeAttest = ctx.tools.attestEffect(cuaTool, {
         plugin: '@moonweaveai/orsus-cua',
         effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
       })
+      const disposeCompileAttest = ctx.tools.attestEffect(compileSkillTool, {
+        plugin: '@moonweaveai/orsus-cua',
+        effect: () => 'write',
+      })
+      const disposeReplayAttest = ctx.tools.attestEffect(replaySkillTool, {
+        plugin: '@moonweaveai/orsus-cua',
+        effect: () => 'write',
+      })
       return () => {
+        disposeReplayAttest()
+        disposeCompileAttest()
         disposeAttest()
+        disposeReplay()
+        disposeCompile()
         disposeTool()
       }
     })

@@ -7,7 +7,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { matchConnectorBrand, type ConnectorBrand } from './mcp-templates.ts'
-import { normalizeExtensionCategory, type ExtensionDomainCategory, type PluginCategory, type PluginEntity } from './types.ts'
+import { normalizeExtensionCategory, type ExtensionDomainCategory, type PluginEntity } from './types.ts'
 
 /** Semantic color tint token for the unified squircle icon badge. */
 export type IconTone =
@@ -164,7 +164,7 @@ export function iconToneOf(item: {
   readonly id: string
   readonly name?: string | undefined
   readonly kind: PluginEntity['kind']
-  readonly category?: PluginCategory | string | undefined
+  readonly category?: string | undefined
 }): IconTone {
   const brand = connectorBrandOf(item)
   if (brand !== undefined) return brand

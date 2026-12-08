@@ -11,6 +11,7 @@ import { scopedKey } from '@moonweaveai/orsus-storage-domain'
 import { dayOf, opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { RUN_STATUS, type AutomationRecord, type BlockRecord, type ProjectRecord, type RunRecord, type ScheduleRecord, type TaskRecord } from './schema.ts'
+import type { ResolveCallerOriginPort, ResolvePersonIdPort } from './tasks.ts'
 
 /** Kind name of agent runs. */
 export const RUN_KIND = 'run'
@@ -185,6 +186,14 @@ export function buildTaskRunPrompt(request: TaskSessionLaunchRequest): string {
   return lines.join('\n')
 }
 
+/** Optional extra host ports for {@link registerRuns}. */
+export interface RegisterRunsOptions {
+  /** Resolve the caller's active session or Comms origin when `startRun` omits `session`. */
+  readonly resolveCallerOrigin?: ResolveCallerOriginPort | undefined
+  /** Resolve a person/resident display name in `agent` to its canonical id. */
+  readonly resolvePersonId?: ResolvePersonIdPort | undefined
+}
+
 /**
  * Register the `run` kind and its `startRun`, `updateRun`, `stopRun`, and `resumeRun` actions.
  * @param workspace - workspace domain service.
@@ -193,6 +202,7 @@ export function buildTaskRunPrompt(request: TaskSessionLaunchRequest): string {
  * @param getLaunchTaskSession - optional host port getter to provision and dispatch live agent Sessions.
  * @param resolveRunTitle - optional host port resolving human-readable run and block titles.
  * @param onRunStarted - optional host hook notified after a run record commits durably.
+ * @param options - optional caller origin and person id resolvers.
  * @returns one disposer that removes every registration.
  */
 export function registerRuns(
@@ -202,7 +212,10 @@ export function registerRuns(
   getLaunchTaskSession?: () => LaunchTaskSessionPort | undefined,
   resolveRunTitle?: ResolveRunTitlePort,
   onRunStarted?: OnRunStartedPort,
+  options?: RegisterRunsOptions,
 ): () => void {
+  const resolveCallerOrigin = options?.resolveCallerOrigin
+  const resolvePersonId = options?.resolvePersonId
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
   const runIdField = sk.entityRef(RUN_KIND, { aliases: ['runId'] })
@@ -257,12 +270,15 @@ export function registerRuns(
       input: startRunInput,
       plan(input, actor) {
         const task = input.task === undefined ? undefined : ownRow(domain, ACCESS.task, input.task, actor, 'task.not-found')
-        const agent = input.agent ?? task?.assignee ?? actor.id
+        const rawAgent = input.agent ?? task?.assignee ?? actor.id
+        const resolvedAgent = resolvePersonId?.(actor.spaceId, rawAgent)?.trim()
+        const agent = resolvedAgent !== undefined && resolvedAgent !== '' ? resolvedAgent : rawAgent
         const project = input.project ?? task?.project
+        const inferredOrigin = resolveCallerOrigin?.(actor)
         const hasExplicitTitle = input.title !== undefined
           && !isOpaqueId(input.title)
           && parseUuidPrefixedTitle(input.title) === undefined
-        const title = resolveRunTitle?.(actor.spaceId, agent, task, input.session, input.title)
+        const title = resolveRunTitle?.(actor.spaceId, agent, task, input.session ?? inferredOrigin?.sessionId, input.title)
           ?? fallbackRunTitle(agent, task, input.title)
         const runId = input.id ?? opaqueId('run')
         const startedAt = now()
@@ -296,6 +312,8 @@ export function registerRuns(
                 const resolvedAfterLaunch = cleanHumanTitle(resolveRunTitle?.(actor.spaceId, agent, task, sessionId, input.title))
                 if (resolvedAfterLaunch !== undefined) finalTitle = resolvedAfterLaunch
               }
+            } else if (sessionId === undefined && inferredOrigin?.sessionId !== undefined) {
+              sessionId = inferredOrigin.sessionId
             }
             const run: RunRecord = {
               id: runId,
@@ -329,10 +347,33 @@ export function registerRuns(
             const changes = new Changes(domain)
               .put(RUN_KIND, ACCESS.run, undefined, run)
               .put('block', ACCESS.block, undefined, block)
-            if (task !== undefined && sessionId !== undefined) {
+            if (task !== undefined && (sessionId !== undefined || inferredOrigin !== undefined)) {
               const latestTask = ACCESS.task.get(domain, actor.spaceId, task.id)
               if (latestTask !== undefined && latestTask.spaceId === actor.spaceId) {
-                changes.put('task', ACCESS.task, latestTask, { ...latestTask, sessionId, lastBy: actor.id, rev: latestTask.rev + 1 })
+                const nextSessionId = sessionId ?? latestTask.sessionId
+                const nextTurnSeq = nextSessionId !== undefined && nextSessionId === inferredOrigin?.sessionId
+                  ? (inferredOrigin.sessionTurnSeq ?? latestTask.sessionTurnSeq)
+                  : latestTask.sessionTurnSeq
+                const nextOriginChannelId = latestTask.originChannelId ?? inferredOrigin?.originChannelId
+                const nextOriginMessageId = latestTask.originMessageId
+                  ?? (nextOriginChannelId !== undefined && nextOriginChannelId === inferredOrigin?.originChannelId
+                    ? inferredOrigin.originMessageId
+                    : undefined)
+                const taskChanged = nextSessionId !== latestTask.sessionId
+                  || nextTurnSeq !== latestTask.sessionTurnSeq
+                  || nextOriginChannelId !== latestTask.originChannelId
+                  || nextOriginMessageId !== latestTask.originMessageId
+                if (taskChanged) {
+                  changes.put('task', ACCESS.task, latestTask, {
+                    ...latestTask,
+                    ...(nextSessionId === undefined ? {} : { sessionId: nextSessionId }),
+                    ...(nextTurnSeq === undefined ? {} : { sessionTurnSeq: nextTurnSeq }),
+                    ...(nextOriginChannelId === undefined ? {} : { originChannelId: nextOriginChannelId }),
+                    ...(nextOriginMessageId === undefined ? {} : { originMessageId: nextOriginMessageId }),
+                    lastBy: actor.id,
+                    rev: latestTask.rev + 1,
+                  })
+                }
               }
             }
             const outcome = await changes.apply(entityOf(run))

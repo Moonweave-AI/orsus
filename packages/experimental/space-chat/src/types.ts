@@ -256,10 +256,32 @@ export interface ChatAttachment extends ChatFile {
   readonly id: ChatAttachmentId
 }
 
+/** One persisted execution trace step attached to an Agent's chat reply. */
+export interface ChatTraceStep {
+  /** Tool or action name executed during the turn. */
+  readonly tool: string
+  /** Concise human-readable summary of what the step did or produced. */
+  readonly summary?: string | undefined
+  /** Referenced `orsus://` entity URIs touched or produced in this step. */
+  readonly entityUris?: readonly string[] | undefined
+  /** Step execution duration in milliseconds when measured. */
+  readonly durationMs?: number | undefined
+  /** Collaborating resident ids involved in this step, when applicable. */
+  readonly collaboratingResidents?: readonly string[] | undefined
+  /** Optional user-visible Work Session id (never an internal `resident-*` thread id). */
+  readonly workSessionId?: string | undefined
+  /** Optional durable message sequence or turn index inside `workSessionId`. */
+  readonly turnSeq?: number | undefined
+  /** Outcome status of this trace step. */
+  readonly status?: 'done' | 'error' | undefined
+}
+
 /** One stored chat message. */
 export interface ChatMessage {
   /** Successful deliveries; each Session keeps its own access and turn history. */
   readonly runs?: readonly Pick<ChatDelivered, 'resident' | 'sessionId' | 'via'>[] | undefined
+  /** Structured execution trace steps persisted on an Agent's reply message. */
+  readonly traceSteps?: readonly ChatTraceStep[] | undefined
   readonly id: ChatMessageId
   readonly channelId: ChannelId
   readonly author: MemberRef
@@ -298,6 +320,8 @@ export interface PostMessageRequest {
   readonly attachments?: readonly ChatFile[]
   /** Agent members that answer this message, overriding mentions and the group's reply mode. */
   readonly route?: readonly ResidentId[]
+  /** Structured execution trace steps persisted onto an Agent reply message. */
+  readonly traceSteps?: readonly ChatTraceStep[]
 }
 
 /**

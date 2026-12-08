@@ -22,6 +22,7 @@ import type {
   HarnessDescriptor,
   HarnessFamily,
   HarnessHealthState,
+  HarnessPermissionMode,
   HarnessProtocol,
   HarnessRunEvent,
   HarnessTelemetry,
@@ -127,6 +128,8 @@ export interface HarnessExecutionRequest {
   readonly signal: AbortSignal
   /** Optional live parent Agent when invoked inside a session turn. */
   readonly parent?: Agent | undefined
+  /** Permission mode governing tool approvals for this execution (`ask`, `auto`, `full`). */
+  readonly permissionMode?: HarnessPermissionMode | undefined
   /** Explicit environment overrides configured on custom harnesses. */
   readonly env?: Readonly<Record<string, string>> | undefined
   /** Normalized event sink forwarding live chunks, tool calls, approvals, telemetry, and diffs. */
@@ -174,6 +177,7 @@ interface BuiltinHarnessDefinition {
   readonly args: readonly string[]
   readonly providerName: string
   readonly versionArgs: readonly string[]
+  readonly capabilityCheckArgs?: readonly string[] | undefined
   readonly authEnvVars: readonly string[]
   readonly authCheckArgs?: readonly string[] | undefined
   readonly authConfigPaths?: readonly string[] | undefined
@@ -287,9 +291,9 @@ const BUILTIN_HARNESSES: readonly BuiltinHarnessDefinition[] = [
     args: ['acp'],
     providerName: 'antigravity',
     versionArgs: ['--version'],
+    capabilityCheckArgs: ['acp', '--help'],
     authEnvVars: ['ANTIGRAVITY_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    authCheckArgs: ['auth', 'status'],
-    authConfigPaths: ['.gemini/antigravity/credentials.json'],
+    authConfigPaths: ['.gemini/antigravity', '.gemini/antigravity/credentials.json'],
     capabilities: {
       streaming: true,
       worktree: true,
@@ -330,7 +334,7 @@ const AUTH_OK_PATTERN = /\b(logged in|authenticated|active|valid|signed in)\b/iu
 
 interface DuckStorageDomain {
   get?<T>(domain: string, key: string): Promise<T | undefined> | T | undefined
-  set?<T>(domain: string, key: string, value: T): Promise<void> | void
+  set?(domain: string, key: string, value: unknown): Promise<void> | void
 }
 
 interface InternalHarnessEntry {
@@ -345,6 +349,7 @@ interface InternalHarnessEntry {
   readonly providerName: string
   readonly custom: boolean
   readonly versionArgs: readonly string[]
+  readonly capabilityCheckArgs?: readonly string[] | undefined
   readonly authEnvVars: readonly string[]
   readonly authCheckArgs?: readonly string[] | undefined
   readonly authConfigPaths?: readonly string[] | undefined
@@ -447,11 +452,11 @@ function defaultExecCommand(
       },
       (error, stdout, stderr) => {
         if (error === null) {
-          resolveResult({ exitCode: 0, stdout: String(stdout), stderr: String(stderr) })
+          resolveResult({ exitCode: 0, stdout, stderr })
           return
         }
         const code = typeof error.code === 'number' ? error.code : 1
-        resolveResult({ exitCode: code, stdout: String(stdout), stderr: String(stderr) })
+        resolveResult({ exitCode: code, stdout, stderr })
       },
     )
     child.stdin?.end()
@@ -487,10 +492,11 @@ function normalizeCustomSpec(spec: CustomHarnessSpec): CustomHarnessSpec {
   if (command.length === 0) {
     throw new Error('harness-registry: custom harness command must not be empty')
   }
-  const protocol = spec.protocol ?? 'acp'
-  if (protocol !== 'acp' && protocol !== 'cli') {
-    throw new Error(`harness-registry: unsupported custom harness protocol "${String(protocol)}"`)
+  const rawProtocol: string = spec.protocol ?? 'acp'
+  if (rawProtocol !== 'acp' && rawProtocol !== 'cli') {
+    throw new Error(`harness-registry: unsupported custom harness protocol "${rawProtocol}"`)
   }
+  const protocol: 'acp' | 'cli' = rawProtocol
   if (spec.maxConcurrent !== undefined && (!Number.isSafeInteger(spec.maxConcurrent) || spec.maxConcurrent < 1)) {
     throw new Error('harness-registry: custom harness maxConcurrent must be a positive integer')
   }
@@ -575,6 +581,7 @@ export class HarnessRegistry extends Service {
         providerName: def.providerName,
         custom: false,
         versionArgs: [...def.versionArgs],
+        capabilityCheckArgs: def.capabilityCheckArgs,
         authEnvVars: [...def.authEnvVars],
         authCheckArgs: def.authCheckArgs,
         authConfigPaths: def.authConfigPaths,
@@ -600,7 +607,7 @@ export class HarnessRegistry extends Service {
     const filePath = explicitPath ?? resolveDefaultPersistencePath(env, home)
     return {
       load: async () => {
-        const storageDomain = this.ctx.get('storageDomain' as never) as DuckStorageDomain | undefined
+        const storageDomain = this.ctx.get('storageDomain' as string) as DuckStorageDomain | undefined
         if (typeof storageDomain?.get === 'function') {
           try {
             const loaded = await storageDomain.get<unknown>('harness-registry', 'custom-harnesses')
@@ -617,7 +624,7 @@ export class HarnessRegistry extends Service {
         }
       },
       save: async (specs) => {
-        const storageDomain = this.ctx.get('storageDomain' as never) as DuckStorageDomain | undefined
+        const storageDomain = this.ctx.get('storageDomain' as string) as DuckStorageDomain | undefined
         if (typeof storageDomain?.set === 'function') {
           try {
             await storageDomain.set('harness-registry', 'custom-harnesses', specs)
@@ -801,7 +808,7 @@ export class HarnessRegistry extends Service {
    * @param adapter - Live adapter mounted by Claude Code, Codex, ACP, or native provider.
    * @returns Cordis effect disposer removing the adapter.
    */
-  registerAdapter(adapter: HarnessExecutionAdapter): () => void {
+  registerAdapter(adapter: HarnessExecutionAdapter): () => Promise<void> {
     return this.ctx.effect(() => {
       this.adapters.set(adapter.harnessId, adapter)
       const entry = this.entries.get(adapter.harnessId)
@@ -839,7 +846,7 @@ export class HarnessRegistry extends Service {
    * @param launcher - Dynamic ACP execution launcher.
    * @returns Cordis effect disposer.
    */
-  registerDynamicAcpLauncher(launcher: DynamicAcpLauncher): () => void {
+  registerDynamicAcpLauncher(launcher: DynamicAcpLauncher): () => Promise<void> {
     return this.ctx.effect(() => {
       this.dynamicAcpLauncher = launcher
       return () => {
@@ -953,6 +960,25 @@ export class HarnessRegistry extends Service {
         }
       } catch (error: unknown) {
         degradedReason = `Version probe failed: ${error instanceof Error ? error.message : String(error)}`
+      }
+    }
+
+    if (
+      degradedReason === undefined
+      && resolvedBinary !== undefined
+      && entry.capabilityCheckArgs !== undefined
+      && entry.capabilityCheckArgs.length > 0
+    ) {
+      try {
+        const capResult = await execCommand(resolvedBinary, entry.capabilityCheckArgs, {
+          timeoutMs: this.probeTimeoutMs,
+          signal,
+        })
+        if (capResult.exitCode !== 0) {
+          degradedReason = `Capability probe "${entry.capabilityCheckArgs.join(' ')}" exited with status ${String(capResult.exitCode)}`
+        }
+      } catch (error: unknown) {
+        degradedReason = `Capability probe failed: ${error instanceof Error ? error.message : String(error)}`
       }
     }
 

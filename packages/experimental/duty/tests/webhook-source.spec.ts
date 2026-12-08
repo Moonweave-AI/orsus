@@ -7,7 +7,7 @@ import WebhookRuntime, {
 } from '@moonweaveai/orsus-webhook'
 import { describe, expect, it, vi } from 'vitest'
 import { CloudEventError, clusterKeyOf } from '../src/cloud-event.ts'
-import { createDutyWebhookRule, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'
+import { createDutyWebhookRule, createDutyWebhookSource, DutyWebhookEventTooLargeError } from '../src/sources/webhook.ts'
 import type { AdmissionDecision, TriggerEvent } from '../src/types.ts'
 
 const source = WebhookSourceId('fixture-source')
@@ -178,5 +178,36 @@ describe('duty webhook source', () => {
       await dispose()
       await ctx.fiber.dispose()
     }
+  })
+
+  it('ingests deliveries through createDutyWebhookSource and emits normalized webhook TriggerEvents', () => {
+    const emitted: TriggerEvent[] = []
+    const source = createDutyWebhookSource({
+      kind: 'github',
+      source: 'github-prod',
+      maxEventBytes: 8192,
+    })
+    const stop = source.start((event) => { emitted.push(event) })
+    const trigger = source.ingest({
+      source: 'github-prod',
+      deliveryId: 'dlv-99',
+      event: { action: 'opened', pr: 99 },
+      receivedAt: Date.parse('2026-12-08T10:00:00.000Z'),
+    })
+    expect(trigger?.kind).toBe('webhook')
+    expect(emitted).toHaveLength(1)
+    expect(source.ingest({
+      source: 'other-source',
+      deliveryId: 'dlv-100',
+      event: {},
+      receivedAt: Date.parse('2026-12-08T10:01:00.000Z'),
+    })).toBeUndefined()
+    stop()
+    expect(source.ingest({
+      source: 'github-prod',
+      deliveryId: 'dlv-101',
+      event: {},
+      receivedAt: Date.parse('2026-12-08T10:02:00.000Z'),
+    })).toBeUndefined()
   })
 })

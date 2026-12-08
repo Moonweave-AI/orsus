@@ -259,6 +259,8 @@ export const zh = {
   'noLinkedFolderDesc': '关联本地文件夹后，可以在这里浏览、编辑并让智能体协作处理文件。',
   'entity.trashed': '已在废纸篓',
   'entity.emptyPreview': '暂无文本预览',
+  'chooseLocalFolder': '选择本地文件夹…',
+  'activeFolder': '当前目录：{name}',
 } satisfies Record<string, string>
 
 /** Keys of the `files` namespace. */
@@ -520,4 +522,6 @@ export const en = {
   'noLinkedFolderDesc': 'Link a local folder in Space settings to browse, edit, and collaborate on files here.',
   'entity.trashed': 'Trashed',
   'entity.emptyPreview': 'No text preview',
+  'chooseLocalFolder': 'Choose local folder…',
+  'activeFolder': 'Active folder: {name}',
 } satisfies Record<FilesKey, string>

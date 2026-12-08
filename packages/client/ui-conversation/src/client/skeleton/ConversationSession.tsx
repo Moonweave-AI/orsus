@@ -9,7 +9,7 @@ import {
 import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
-  ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
+  ConversationSessionHeaderSlotProps, ConversationSessionSlotProps, ConversationSpaceTitleScope,
 } from '../contract/slots.ts'
 import { resolveActiveView } from '../view-selection.ts'
 import { ContextMeter } from './ContextMeter.tsx'
@@ -49,9 +49,31 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
   return chain
 }
 
-/** Human-readable workspace name for the session header, never exposing raw UUIDs or `default-workspace`. */
-function workspaceName(cwd: string, defaultName: string): string {
-  return formatReadableWorkspaceName(cwd, { fallback: defaultName })
+const SPACE_PATH_ID_RE = /(?:^|[/\\])(?:workspaces|spaces)[/\\]([^/\\]+)(?:[/\\]|$)/iu
+const OPAQUE_PATH_SEGMENT_RE = new RegExp(
+  '(?:^|[/\\\\])(?:'
+  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  + '|[0-9a-f]{32}|default-workspace|default|workspace'
+  + ')(?:[/\\\\]|$)',
+  'iu',
+)
+
+/** Human-readable workspace name for the session header, mapping Space paths to Space display titles. */
+function workspaceName(cwd: string, defaultName: string, scope?: ConversationSpaceTitleScope): string {
+  const spaceMatch = SPACE_PATH_ID_RE.exec(cwd)
+  const matchedId = spaceMatch?.[1]
+  const matchedTitle = matchedId === undefined
+    ? undefined
+    : scope?.spaceTitlesById?.[matchedId]
+      ?? (scope?.activeSpaceId != null && matchedId.toLowerCase() === scope.activeSpaceId.toLowerCase()
+        ? (scope.activeSpaceTitle ?? undefined)
+        : undefined)
+  const spaceTitle = matchedTitle ?? scope?.activeSpaceTitle ?? undefined
+  return formatReadableWorkspaceName(cwd, { spaceTitle, fallback: defaultName })
+}
+
+function workspaceHoverTitle(cwd: string, readableLabel: string): string {
+  return OPAQUE_PATH_SEGMENT_RE.test(cwd) ? readableLabel : cwd
 }
 
 function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrumb[]): boolean {
@@ -68,10 +90,11 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useStore, useProjection,
+  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useSpaceScope, useStore, useProjection,
   renderSlot, open, selectView, t,
 }: ConversationSessionHeaderProps) {
   const tabs = useConversationViews(value => value)
+  const spaceScope = useSpaceScope(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
@@ -177,15 +200,18 @@ export function ConversationSessionHeader({
                 </div>
                 {((cwd !== undefined && cwd !== '') || headerAgent !== null) && (
                   <div className={css.deckMeta}>
-                    {cwd !== undefined && cwd !== '' && (
-                      <>
-                        <span className={css.metaSep} aria-hidden="true" />
-                        <span className={css.metaWs} data-session-workspace="">
-                          <FolderGitIcon size={13} style={{ flexShrink: 0 }} />
-                          <span className={css.workspaceLabel} title={cwd}>{workspaceName(cwd, t('workspace.defaultName'))}</span>
-                        </span>
-                      </>
-                    )}
+                    {cwd !== undefined && cwd !== '' && (() => {
+                      const label = workspaceName(cwd, t('workspace.defaultName'), spaceScope)
+                      return (
+                        <>
+                          <span className={css.metaSep} aria-hidden="true" />
+                          <span className={css.metaWs} data-session-workspace="">
+                            <FolderGitIcon size={13} style={{ flexShrink: 0 }} />
+                            <span className={css.workspaceLabel} title={workspaceHoverTitle(cwd, label)}>{label}</span>
+                          </span>
+                        </>
+                      )
+                    })()}
                     {headerAgent !== null && (
                       <>
                         <span className={css.metaSep} aria-hidden="true" />

@@ -448,22 +448,34 @@ describe('environment binding', () => {
   })
 
   describe('logged facts follow the live binding', () => {
-    it('logs a failure when the new binding cannot be acquired after the old one dropped', async () => {
+    it('preserves the previous binding atomically when acquiring the new binding fails', async () => {
       const bindings = await mount({ mode: 'own' })
       const { agent, events, setStatus } = fakeAgent('s1')
       await created(agent)
+      const previousBinding = bindings.current(agent)
       const lease = ctx.environments.lease.bind(ctx.environments)
       ctx.environments.lease = () => Promise.reject(new Error('lease refused'))
       setStatus('running')
       await bindings.rebind(agent, { mode: 'project' }, { source: 'command', projectId: 'p1' }, 'command')
       await expect(ctx.waterfall('agent/pre-step', { agent, messages: [], turn: 1, step: 1, signal: new AbortController().signal }, () => Promise.resolve({ kind: 'enter', messages: [] }))).rejects.toThrow('lease refused')
       ctx.environments.lease = lease
-      expect(events.map(event => event.type)).toEqual(['environment/bound', 'environment/changed'])
-      expect(events[1]?.data).toMatchObject({ reason: 'failed', previous: { mode: 'own' } })
-      expect(events[1]?.data).not.toHaveProperty('current')
-      expect(loggedBinding(ctx.sessionProjections, agent.session)).toEqual({ current: null, failed: true })
-      expect(bindings.current(agent)).toBeUndefined()
-      expect(mounts.at(-1)).toMatch(/^unregister:/u)
+      expect(events.map(event => event.type)).toEqual(['environment/bound'])
+      expect(bindings.current(agent)).toBe(previousBinding)
+      expect(bindings.current(agent)?.lease.active).toBe(true)
+    })
+
+    it('keeps a Host session on Host CUA when a Host computer-use provider is registered', async () => {
+      const bindings = await mount({ mode: 'host' })
+      ctx.provide('computerUse' as never, { hasHostProvider: () => true } as never)
+      const { agent } = fakeAgent('s-cua-host')
+      await created(agent)
+      expect(bindings.current(agent)?.data.isolation).toBe('same-world')
+      await ctx.waterfall(
+        'tools/pre-execute',
+        { name: 'cua', agent, callId: 'c1', args: {}, signal: new AbortController().signal } as never,
+        () => Promise.resolve(undefined as never),
+      )
+      expect(bindings.current(agent)?.data.isolation).toBe('same-world')
     })
 
     it('logs the Host world when a resumed Session had a binding and its charter section is gone', async () => {

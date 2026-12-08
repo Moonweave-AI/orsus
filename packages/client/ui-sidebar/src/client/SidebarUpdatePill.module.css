@@ -375,6 +375,43 @@
   flex-wrap: wrap;
 }
 
+.progressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.progressMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsx-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.notesSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dsx-border-subtle);
+}
+
+.notesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notesTitle {
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+  color: var(--dsw-text-1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;

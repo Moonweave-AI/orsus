@@ -81,7 +81,10 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
       descriptor: {
         summary: 'Test task kind',
         searchableFields: ['title'],
-        summarize: entity => ({ title: String(entity['title'] ?? entity.id), href: `orsus://task/${String(entity.id)}` }),
+        summarize: entity => ({
+          title: typeof entity['title'] === 'string' ? entity['title'] : String(entity.id),
+          href: `orsus://task/${String(entity.id)}`,
+        }),
       },
       list: () => ({ items: [...tasks.values()], nextCursor: null }),
       get: id => tasks.get(String(id)),
@@ -286,7 +289,10 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
       descriptor: {
         summary: 'Test run kind',
         searchableFields: ['title'],
-        summarize: entity => ({ title: String(entity['title'] ?? entity.id), href: `orsus://run/${String(entity.id)}` }),
+        summarize: entity => ({
+          title: typeof entity['title'] === 'string' ? entity['title'] : String(entity.id),
+          href: `orsus://run/${String(entity.id)}`,
+        }),
       },
       list: () => ({ items: [...runs.values()], nextCursor: null }),
       get: id => runs.get(String(id)),
@@ -377,5 +383,166 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
     })
     // Must stay far below frame-freeze thresholds even on 100,000 spans.
     expect(elapsedMs).toBeLessThan(1500)
+  })
+
+  it('backfills all 5 legacy SQLite tables idempotently, ingests team/insight & harness runs, filters by sessionId/teamId, and paginates >650 handoffs without truncation', async () => {
+    const ctx = new Context()
+    extraCtxs.push(ctx)
+    await mountMemoryStorageDomain(ctx)
+    const domain = await ctx.storageDomain.open(swarmHistoryDomainSpec)
+    const store = new SwarmHistoryStore(domain)
+
+    // 1. Mock SQLite database carrying all 5 historical tables.
+    const fakeTables: Readonly<Record<string, readonly { readonly key: string; readonly value: string }[]>> = {
+      u_session_projcache_sessions: [{
+        key: 'ses-legacy-team',
+        value: JSON.stringify({
+          identity: { cwd: '/home/.orsus/workspaces/space-hist', createdAt: '2026-01-02T00:00:00.000Z' },
+          rows: {
+            agentTeam: {
+              value: {
+                teamId: 'team-alpha',
+                waves: [{ id: 'w-hist', label: 'Legacy Wave', status: 'completed', startedAt: 1000, endedAt: 2000 }],
+                spans: [{ id: 'sp-hist', agentId: 'a1', agentName: 'Alpha', kind: 'worker', label: 'Scan', startMs: 1100, endMs: 1800, tokenIn: 50, tokenOut: 30, status: 'ok', depth: 1 }],
+                insights: [{ id: 'ins-1', key: 'k1', kind: 'fact', summary: 'Found bottleneck', authorAgent: 'Alpha', timestamp: 1500 }],
+              },
+            },
+            subagents: {
+              value: [{ id: 'sub-1', name: 'SubWorker', status: 'completed', startedAt: 1200, endedAt: 1600 }],
+            },
+          },
+        }),
+      }],
+      u_workspace_comms_session: [{
+        key: 'ws-1',
+        value: JSON.stringify({ id: 'ws-1', spaceId: 'space-hist', title: 'Work Session 1', agent: 'scout', sessionId: 'ses-work-1', created: 2000, closedAt: 3000 }),
+      }],
+      u_chat_message_message: [{
+        key: 'msg-1',
+        value: JSON.stringify({
+          id: 'msg-1',
+          channelId: 'ch-1',
+          author: { kind: 'agent', resident: 'scout' },
+          content: 'Completed analysis',
+          createdAt: 3500,
+          runs: [{ resident: 'scout', sessionId: 'ses-work-1', via: 'direct' }],
+        }),
+      }],
+      u_bus_envelope_envelope: [{
+        key: 'env-1',
+        value: JSON.stringify({
+          id: 'env-1',
+          threadId: 'th-1',
+          from: { kind: 'agent', resident: 'scout' },
+          to: { kind: 'agent', resident: 'maker' },
+          act: 'handoff',
+          content: 'Take over build',
+          refs: [],
+          hop: 1,
+          budgetRef: 'b1',
+          createdAt: 4000,
+          delivery: { receipts: [], charges: [{ sessionId: 's', turn: 1, step: 1, tokens: 42 }] },
+        }),
+      }],
+      u_workspace_work_run: [{
+        key: 'run-1',
+        value: JSON.stringify({ id: 'run-1', spaceId: 'space-hist', agent: 'maker', title: 'CI Run', status: 'done', startedAt: 5000, rev: 1 }),
+      }],
+    }
+    const mockDb = {
+      prepare(sql: string) {
+        return {
+          all() {
+            if (sql.includes('sqlite_master')) {
+              return Object.keys(fakeTables).map(name => ({ name }))
+            }
+            const match = /FROM "([^"]+)"/u.exec(sql)
+            return match?.[1] === undefined ? [] : (fakeTables[match[1]] ?? [])
+          },
+        }
+      },
+    }
+
+    const firstPass = store.backfillFromSqliteDatabase(mockDb, {
+      resolveSpaceId: () => 'space-hist',
+      resolveName: id => `Name(${id})`,
+    })
+    expect(firstPass.wavesAdded).toBe(1)
+    expect(firstPass.spansAdded).toBeGreaterThanOrEqual(7) // sp-hist, ins-1, sub-1, ws-1, chat-run, bus, work-run
+    expect(firstPass.handoffsAdded).toBe(1)
+
+    // Repeated startup backfill is strictly idempotent (zero duplicates added).
+    const secondPass = store.backfillFromSqliteDatabase(mockDb, { resolveSpaceId: () => 'space-hist' })
+    expect(secondPass).toEqual({ wavesAdded: 0, spansAdded: 0, handoffsAdded: 0, transitionsAdded: 0, tasksAdded: 0 })
+
+    // 2. Persist HarnessScheduler run (including fan-out wave) and team/insight event.
+    store.recordHarnessRun('space-hist', {
+      runId: 'hrun-1',
+      fanOutId: 'fan-1',
+      harnessId: 'codex',
+      label: 'Benchmark PR',
+      status: 'completed',
+      createdAt: 6000,
+      startedAt: 6100,
+      endedAt: 6900,
+      sessionId: 'ses-harness-1',
+      teamId: 'team-beta',
+      telemetry: { inputTokens: 100, outputTokens: 50, durationMs: 800 },
+    })
+    store.recordTeamEvent({
+      spaceId: 'space-hist',
+      sessionId: 'ses-legacy-team',
+      teamId: 'team-alpha',
+      type: 'team/insight',
+      data: { teamId: 'team-alpha', insight: { id: 'ins-2', kind: 'decision', summary: 'Use binary search', authorAgent: 'Lead', timestamp: 7000 } },
+    })
+
+    // 3. Filter querySwarmTimeline by sessionId and teamId.
+    const alphaOnly = store.querySwarmTimeline({ spaceId: 'space-hist', teamId: 'team-alpha' })
+    expect(alphaOnly.spans.some(s => s.kind === 'insight' && s.label.includes('Use binary search'))).toBe(true)
+    expect(alphaOnly.spans.every(s => s.teamId === 'team-alpha')).toBe(true)
+
+    const harnessOnly = store.querySwarmTimeline({ spaceId: 'space-hist', sessionId: 'ses-harness-1' })
+    expect(harnessOnly.spans).toHaveLength(1)
+    expect(harnessOnly.spans[0]?.source).toBe('harness')
+    expect(harnessOnly.waves).toHaveLength(1)
+
+    // 4. Cross-table pagination cursor bug regression: 5 spans + 650 handoffs with limit=200 must walk all 650 handoffs!
+    for (let i = 0; i < 650; i += 1) {
+      store.recordTeamEvent({
+        spaceId: 'space-cursor',
+        sessionId: 'ses-cur',
+        type: 'team/handoff',
+        data: { id: `ho-${i}`, fromAgent: 'lead', toAgent: 'worker', timestamp: 10_000 + i, packet: { objective: `Task ${i}` } },
+      })
+    }
+    for (let i = 0; i < 5; i += 1) {
+      store.recordTeamEvent({
+        spaceId: 'space-cursor',
+        sessionId: 'ses-cur',
+        type: 'team/span',
+        data: { id: `sp-${i}`, agentId: 'w', agentName: 'Worker', kind: 'worker', label: `Span ${i}`, startMs: 10_000 + i, endMs: 10_050 + i, tokenIn: 1, tokenOut: 1, status: 'ok', depth: 0 },
+      })
+    }
+    const seenHandoffs = new Set<string>()
+    const seenSpans = new Set<string>()
+    let cursor: string | undefined
+    for (let pages = 0; pages < 10; pages += 1) {
+      const page = store.querySwarmTimeline({ spaceId: 'space-cursor', limit: 200, cursor })
+      for (const ho of page.handoffs) {
+        expect(seenHandoffs.has(ho.id)).toBe(false)
+        seenHandoffs.add(ho.id)
+      }
+      for (const sp of page.spans) {
+        expect(seenSpans.has(sp.id)).toBe(false)
+        seenSpans.add(sp.id)
+      }
+      if (page.nextCursor === null) break
+      cursor = page.nextCursor
+    }
+    expect(seenSpans.size).toBe(5)
+    expect(seenHandoffs.size).toBe(650)
+
+    await store.close()
   })
 })

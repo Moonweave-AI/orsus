@@ -2,9 +2,10 @@
 
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { chmod, copyFile, mkdir, rename, rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { constants as fsConstants, createWriteStream } from 'node:fs'
+import { access, chmod, copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { gt, prerelease, valid } from 'semver'
 import { dshCachePath } from '@moonweaveai/orsus-home-paths'
 
@@ -97,6 +98,42 @@ export interface DownloadedGitHubRelease {
   readonly bytes: number
   readonly assetName: string
   readonly platformTarget: GitHubReleasePlatformTarget
+}
+
+/** Platform handoff strategy chosen by {@link applyDownloadedArtifact}. */
+export type ApplyDownloadedArtifactMode =
+  | 'macos-app-replace'
+  | 'windows-silent-nsis'
+  | 'linux-appimage-swap'
+  | 'fallback-open'
+
+/** Outcome returned after starting installation of a verified artifact. */
+export interface ApplyDownloadedArtifactResult {
+  readonly mode: ApplyDownloadedArtifactMode
+  readonly scriptPath?: string
+  readonly targetPath?: string
+}
+
+/** Runtime overrides and fallback launcher for {@link applyDownloadedArtifact}. */
+export interface ApplyDownloadedArtifactOptions {
+  /** Prefer unattended silent replacement and auto-relaunch when target permissions permit (default `true`). */
+  readonly unattended?: boolean
+  /** Running executable path used to locate the installed bundle or binary (default `process.execPath`). */
+  readonly execPath?: string
+  /** Current process ID that detached updater scripts wait to exit (default `process.pid`). */
+  readonly pid?: number
+  /** Operating system platform override for deterministic testing (default `process.platform`). */
+  readonly platform?: NodeJS.Platform
+  /** Process environment override (default `process.env`). */
+  readonly env?: NodeJS.ProcessEnv
+  /** Directory used to write detached updater helper scripts (default `os.tmpdir()`). */
+  readonly tempDir?: string
+  /** Fallback opener (for example Electron `shell.openPath`) when unattended apply requires elevation or is unsupported. */
+  readonly openFallback?: (filePath: string) => Promise<void>
+  /** Check whether a target path and its parent directory are writable without elevation. */
+  readonly checkWritable?: (targetPath: string) => Promise<boolean>
+  /** Subprocess spawn override for deterministic unit testing. */
+  readonly spawnImpl?: typeof spawn
 }
 
 /** Configuration for {@link GitHubReleaseUpdater}. */
@@ -390,37 +427,264 @@ function sanitizePathSegment(value: string): string {
   return value.replace(/[^A-Za-z0-9._+-]/gu, '_')
 }
 
+function quotePosixShell(value: string): string {
+  return `'${value.replaceAll('\'', '\'\\\'\'')}'`
+}
+
+function escapeWindowsBatchQuoted(value: string): string {
+  if (/[\r\n\0]/u.test(value)) {
+    throw new GitHubReleaseUpdateError('install-error', 'github release updater: path contains invalid control characters')
+  }
+  return value.replaceAll('%', '%%').replaceAll('"', '""')
+}
+
+async function defaultCheckWritable(targetPath: string): Promise<boolean> {
+  try {
+    await access(targetPath, fsConstants.W_OK)
+    const parent = dirname(targetPath)
+    if (parent !== targetPath) {
+      await access(parent, fsConstants.W_OK)
+    }
+    return true
+  } catch (_error) {
+    // Missing write permission or read-only volume requires interactive fallback or elevation.
+    return false
+  }
+}
+
 /**
- * Default platform installer handoff for downloaded GitHub Release assets.
- * On Linux AppImage builds running from `$APPIMAGE`, atomically replaces the
- * running AppImage and spawns the updated binary detached; otherwise opens the
- * installer artifact with the platform launcher.
- * @param artifact - SHA-256 verified downloaded artifact.
- * @returns Resolution once the platform installer handoff has started.
+ * Resolve the enclosing macOS `.app` bundle path from an Electron executable path.
+ * Returns `undefined` for unpackaged development binaries, DMG `/Volumes/` launches,
+ * or macOS App Translocation mounts.
+ * @param execPath - Running Electron binary path (such as `/Applications/Orsus.app/Contents/MacOS/Orsus`).
+ * @returns Absolute `.app` bundle path, or `undefined` when not running from an installed bundle.
  */
-export async function defaultLaunchGitHubInstaller(artifact: DownloadedGitHubRelease): Promise<void> {
-  if (artifact.platformTarget.startsWith('linux-') && artifact.filePath.toLowerCase().endsWith('.appimage')) {
+export function resolveMacOsAppBundlePath(execPath: string): string | undefined {
+  const normalized = execPath.trim()
+  if (normalized === '' || normalized.includes('/AppTranslocation/') || normalized.startsWith('/Volumes/')) {
+    return undefined
+  }
+  const match = /^(.+\.app)\/Contents\/MacOS\/[^/]+$/u.exec(normalized)
+  return match?.[1]
+}
+
+function buildMacOsReplaceScript(params: {
+  readonly pid: number
+  readonly artifactPath: string
+  readonly targetAppPath: string
+  readonly kind: 'zip' | 'dmg'
+}): string {
+  const extractLines = params.kind === 'dmg'
+    ? [
+      'MOUNT_DIR="$STAGE_DIR/mnt"',
+      'mkdir -p "$MOUNT_DIR"',
+      'hdiutil attach "$ARTIFACT" -nobrowse -quiet -mountpoint "$MOUNT_DIR"',
+      'SEARCH_ROOT="$MOUNT_DIR"',
+    ]
+    : [
+      'ditto -xk "$ARTIFACT" "$STAGE_DIR"',
+      'SEARCH_ROOT="$STAGE_DIR"',
+    ]
+
+  return [
+    '#!/bin/sh',
+    'set -eu',
+    `OLD_PID=${String(Math.trunc(params.pid))}`,
+    `ARTIFACT=${quotePosixShell(params.artifactPath)}`,
+    `TARGET_APP=${quotePosixShell(params.targetAppPath)}`,
+    'STAGE_DIR=$(mktemp -d -t orsus-update-stage)',
+    'MOUNT_DIR=""',
+    'NEW_APP="${TARGET_APP}.new.$$"',
+    'BACKUP_APP="${TARGET_APP}.prev.$$"',
+    'cleanup() {',
+    '  if [ -n "$MOUNT_DIR" ]; then hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true; fi',
+    '  rm -rf "$STAGE_DIR" "$NEW_APP" 2>/dev/null || true',
+    '  rm -f "$0" 2>/dev/null || true',
+    '}',
+    'trap cleanup EXIT',
+    'i=0',
+    'while [ "$i" -lt 240 ]; do',
+    '  if ! kill -0 "$OLD_PID" 2>/dev/null; then break; fi',
+    '  sleep 0.25',
+    '  i=$((i + 1))',
+    'done',
+    ...extractLines,
+    'SOURCE_APP=$(find "$SEARCH_ROOT" -maxdepth 2 -name "*.app" -type d | head -n 1)',
+    'if [ -z "$SOURCE_APP" ] || [ ! -d "$SOURCE_APP" ]; then exit 1; fi',
+    'ditto "$SOURCE_APP" "$NEW_APP"',
+    'xattr -dr com.apple.quarantine "$NEW_APP" 2>/dev/null || true',
+    'mv "$TARGET_APP" "$BACKUP_APP"',
+    'if ! mv "$NEW_APP" "$TARGET_APP"; then',
+    '  mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true',
+    '  exit 1',
+    'fi',
+    'rm -rf "$BACKUP_APP" 2>/dev/null || true',
+    'open -a "$TARGET_APP"',
+    '',
+  ].join('\n')
+}
+
+function buildWindowsSilentNsisScript(params: {
+  readonly pid: number
+  readonly artifactPath: string
+  readonly execPath: string
+}): string {
+  const safePid = String(Math.trunc(params.pid))
+  const safeArtifact = escapeWindowsBatchQuoted(params.artifactPath)
+  const safeExec = escapeWindowsBatchQuoted(params.execPath)
+  return [
+    '@echo off',
+    'setlocal',
+    `set "OLD_PID=${safePid}"`,
+    'set /a TRIES=0',
+    ':wait_exit',
+    'tasklist /FI "PID eq %OLD_PID%" 2>nul | find /I "%OLD_PID%" >nul',
+    'if %ERRORLEVEL%==0 (',
+    '  if %TRIES% GEQ 60 goto run_installer',
+    '  set /a TRIES+=1',
+    '  timeout /t 1 /nobreak >nul',
+    '  goto wait_exit',
+    ')',
+    ':run_installer',
+    `start "" /wait "${safeArtifact}" /S`,
+    `if exist "${safeExec}" start "" "${safeExec}" --updated`,
+    'del /f /q "%~f0" >nul 2>&1',
+    '',
+  ].join('\r\n')
+}
+
+async function openArtifactWithFallback(
+  artifactPath: string,
+  platform: NodeJS.Platform,
+  spawnImpl: typeof spawn,
+  openFallback?: (filePath: string) => Promise<void>,
+): Promise<ApplyDownloadedArtifactResult> {
+  if (openFallback !== undefined) {
+    await openFallback(artifactPath)
+    return { mode: 'fallback-open', targetPath: artifactPath }
+  }
+  const command = platform === 'darwin'
+    ? { bin: 'open', args: [artifactPath] }
+    : platform === 'win32'
+      ? { bin: artifactPath, args: [] }
+      : { bin: 'xdg-open', args: [artifactPath] }
+  const child = spawnImpl(command.bin, command.args, { detached: true, stdio: 'ignore' })
+  child.unref()
+  return { mode: 'fallback-open', targetPath: artifactPath }
+}
+
+/**
+ * Apply a SHA-256 verified GitHub Release artifact and trigger automatic relaunch
+ * across macOS, Windows, and Linux:
+ * - **macOS (`.zip` / `.dmg`)**: when updating a writable `.app` bundle, extracts
+ *   `.zip` (`ditto -xk`) or mounts `.dmg` (`hdiutil attach -nobrowse -quiet`),
+ *   waits for the current PID to exit, atomically swaps the `.app` bundle, and
+ *   relaunches `open -a <appPath>`; falls back to `openFallback` when unwritable.
+ * - **Windows (`.exe` NSIS)**: when unattended apply is requested and the install
+ *   directory is writable without elevation, runs the NSIS installer silently
+ *   (`/S`) via a detached helper script and relaunches with `--updated`; falls
+ *   back cleanly when elevation is required.
+ * - **Linux (`.AppImage`)**: atomically replaces `$APPIMAGE` and spawns the
+ *   updated binary detached.
+ * @param artifact - SHA-256 verified downloaded release artifact.
+ * @param options - Optional platform, permission-check, and fallback overrides.
+ * @returns Strategy and target metadata describing how the update handoff started.
+ */
+export async function applyDownloadedArtifact(
+  artifact: DownloadedGitHubRelease,
+  options: ApplyDownloadedArtifactOptions = {},
+): Promise<ApplyDownloadedArtifactResult> {
+  const unattended = options.unattended ?? true
+  const platform = options.platform ?? process.platform
+  const execPath = options.execPath ?? process.execPath
+  const pid = options.pid ?? process.pid
+  const env = options.env ?? process.env
+  const tempDir = options.tempDir ?? tmpdir()
+  const checkWritable = options.checkWritable ?? defaultCheckWritable
+  const spawnImpl = options.spawnImpl ?? spawn
+  const lowerPath = artifact.filePath.toLowerCase()
+
+  if (artifact.platformTarget.startsWith('linux-') && lowerPath.endsWith('.appimage')) {
     await chmod(artifact.filePath, 0o755)
-    const currentAppImage = process.env.APPIMAGE
+    const currentAppImage = env.APPIMAGE
     let targetExecutable = artifact.filePath
     if (currentAppImage !== undefined && currentAppImage !== '') {
-      const stagedPath = `${currentAppImage}.update-${String(process.pid)}-${randomUUID()}`
+      const stagedPath = `${currentAppImage}.update-${String(pid)}-${randomUUID()}`
       await copyFile(artifact.filePath, stagedPath)
       await chmod(stagedPath, 0o755)
       await rename(stagedPath, currentAppImage)
       targetExecutable = currentAppImage
     }
-    const child = spawn(targetExecutable, [], { detached: true, stdio: 'ignore' })
+    const child = spawnImpl(targetExecutable, [], { detached: true, stdio: 'ignore' })
     child.unref()
-    return
+    return { mode: 'linux-appimage-swap', targetPath: targetExecutable }
   }
-  const command = process.platform === 'darwin'
-    ? { bin: 'open', args: [artifact.filePath] }
-    : process.platform === 'win32'
-      ? { bin: artifact.filePath, args: [] }
-      : { bin: 'xdg-open', args: [artifact.filePath] }
-  const child = spawn(command.bin, command.args, { detached: true, stdio: 'ignore' })
-  child.unref()
+
+  if (
+    unattended
+    && platform === 'darwin'
+    && artifact.platformTarget.startsWith('macos-')
+    && (lowerPath.endsWith('.zip') || lowerPath.endsWith('.dmg'))
+  ) {
+    const appBundlePath = resolveMacOsAppBundlePath(execPath)
+    if (appBundlePath !== undefined && await checkWritable(appBundlePath)) {
+      await mkdir(tempDir, { recursive: true, mode: 0o700 })
+      const scriptPath = join(tempDir, `orsus-macos-update-${String(pid)}-${randomUUID()}.sh`)
+      const script = buildMacOsReplaceScript({
+        pid,
+        artifactPath: artifact.filePath,
+        targetAppPath: appBundlePath,
+        kind: lowerPath.endsWith('.dmg') ? 'dmg' : 'zip',
+      })
+      await writeFile(scriptPath, script, { mode: 0o700 })
+      await chmod(scriptPath, 0o700)
+      const child = spawnImpl('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
+      child.unref()
+      return { mode: 'macos-app-replace', scriptPath, targetPath: appBundlePath }
+    }
+    return openArtifactWithFallback(artifact.filePath, platform, spawnImpl, options.openFallback)
+  }
+
+  if (
+    unattended
+    && platform === 'win32'
+    && artifact.platformTarget.startsWith('windows-')
+    && lowerPath.endsWith('.exe')
+  ) {
+    const installDir = dirname(execPath)
+    if (installDir !== '' && await checkWritable(installDir)) {
+      await mkdir(tempDir, { recursive: true })
+      const scriptPath = join(tempDir, `orsus-win-update-${String(pid)}-${randomUUID()}.cmd`)
+      const script = buildWindowsSilentNsisScript({
+        pid,
+        artifactPath: artifact.filePath,
+        execPath,
+      })
+      await writeFile(scriptPath, script, 'utf8')
+      const shellBin = env.ComSpec !== undefined && env.ComSpec !== '' ? env.ComSpec : 'cmd.exe'
+      const child = spawnImpl(shellBin, ['/d', '/c', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      child.unref()
+      return { mode: 'windows-silent-nsis', scriptPath, targetPath: execPath }
+    }
+    return openArtifactWithFallback(artifact.filePath, platform, spawnImpl, options.openFallback)
+  }
+
+  return openArtifactWithFallback(artifact.filePath, platform, spawnImpl, options.openFallback)
+}
+
+/**
+ * Default platform installer handoff for downloaded GitHub Release assets.
+ * Delegates to {@link applyDownloadedArtifact} for smooth one-click apply and
+ * automatic relaunch across macOS, Windows, and Linux.
+ * @param artifact - SHA-256 verified downloaded artifact.
+ * @returns Resolution once the platform installer handoff has started.
+ */
+export async function defaultLaunchGitHubInstaller(artifact: DownloadedGitHubRelease): Promise<void> {
+  await applyDownloadedArtifact(artifact)
 }
 
 /**

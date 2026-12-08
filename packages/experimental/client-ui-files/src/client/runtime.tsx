@@ -46,6 +46,8 @@ export interface FilesRuntime {
   readonly openWithSystemApp?: ((relativePath: string) => Promise<boolean>) | undefined
   /** Check whether the active Space currently has at least one mounted local folder. */
   readonly hasMounts?: (() => Promise<boolean | undefined>) | undefined
+  /** Resolve metadata for the currently mounted local folder of the active Space, or null when unmounted. */
+  readonly getMountedFolder?: (() => Promise<MountedLocalFolder | null>) | undefined
   /** Active space id used to scope remembered browser state. */
   readonly spaceId?: () => string | null
   /** Active locale code of the page, `zh` or `en`. */

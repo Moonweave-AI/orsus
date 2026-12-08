@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { stripEntityRefLinksToText } from '@moonweaveai/orsus-entity-ref/types'
 import {
-  lab, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
+  EntityRichText, lab, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
   IconSearchOutlineRegular, IconChecklistOutlineRegular, IconCheckCheckOutlineRegular, IconFilterOutlineRegular,
   IconEllipsisOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -50,11 +51,19 @@ function searchText(item: InboxEntity, people: ReadonlyMap<string, PersonEntity>
   return `${item.title} ${item.body} ${people.get(item.agent)?.name ?? ''} ${item.consequence ?? ''}`.toLowerCase()
 }
 
-/** Wraps the first case-insensitive match of `needle` in a mark. */
+/** Wraps the first case-insensitive match of `needle` in a mark, or renders rich entity chips when idle. */
 function Highlight({ text, needle }: { readonly text: string; readonly needle: string }) {
-  const at = needle === '' ? -1 : text.toLowerCase().indexOf(needle)
-  if (at < 0) return <>{text}</>
-  return <>{text.slice(0, at)}<mark className={css.mark}>{text.slice(at, at + needle.length)}</mark>{text.slice(at + needle.length)}</>
+  if (needle === '') return <EntityRichText text={text} interactive={false} includeShorthand={false} />
+  const readable = stripEntityRefLinksToText(text)
+  const at = readable.toLowerCase().indexOf(needle)
+  if (at < 0) return <EntityRichText text={text} interactive={false} includeShorthand={false} />
+  return (
+    <>
+      {readable.slice(0, at)}
+      <mark className={css.mark}>{readable.slice(at, at + needle.length)}</mark>
+      {readable.slice(at + needle.length)}
+    </>
+  )
 }
 
 function statusTabOf(item: InboxEntity, now: number): InboxStatusTab {

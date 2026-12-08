@@ -29,7 +29,8 @@ describe('normalizeAppearance', () => {
   })
 
   it('agrees with the Host defaults and domain schema on the shared fields', () => {
-    for (const key of Object.keys(DEFAULT_APPEARANCE) as (keyof typeof DEFAULT_APPEARANCE)[]) {
+    type SharedAppearanceKey = keyof typeof DEFAULT_PROFILE.appearance & keyof typeof DEFAULT_APPEARANCE
+    for (const key of Object.keys(DEFAULT_APPEARANCE) as SharedAppearanceKey[]) {
       expect(DEFAULT_PROFILE.appearance[key]).toEqual(DEFAULT_APPEARANCE[key])
     }
     expect(memberPreferencesDomain.tables.profiles.valueSchema.safeParse({ ...DEFAULT_PROFILE, appearance: { ...DEFAULT_PROFILE.appearance, ...normalizeAppearance({ shape: 'sharp' }) }, revision: 1 }).success).toBe(true)
@@ -40,7 +41,21 @@ describe('appearancePresentation', () => {
   it('leaves defaults to the stylesheets', () => {
     const { tokens, attributes } = appearancePresentation(DEFAULT_APPEARANCE, false)
     expect(Object.keys(tokens)).toEqual(['--dsh-content-font-size'])
-    expect(attributes).toEqual({ 'data-density': 'default', 'data-message-display': 'cozy', 'data-reduce-motion': 'false', 'data-translucent-sidebar': 'false' })
+    expect(attributes).toEqual({
+      'data-density': 'default',
+      'data-message-display': 'cozy',
+      'data-reduce-motion': 'false',
+      'data-translucent-sidebar': 'false',
+      'data-layout-full-width': 'false',
+    })
+  })
+
+  it('normalizes fullWidth alias and flags data-layout-full-width on the body', () => {
+    const fromAlias = normalizeAppearance({ fullWidth: true })
+    expect(fromAlias.fullWidthByDefault).toBe(true)
+    expect(appearancePresentation(fromAlias, false).attributes['data-layout-full-width']).toBe('true')
+    const fromCanonical = normalizeAppearance({ fullWidthByDefault: true })
+    expect(appearancePresentation(fromCanonical, false).attributes['data-layout-full-width']).toBe('true')
   })
 
   it('flags a translucent sidebar on the body', () => {

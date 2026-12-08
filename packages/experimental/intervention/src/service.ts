@@ -80,15 +80,19 @@ function readinessReasonToDecisionReason(reason: string | undefined): DecisionRe
   if (reason === 'outside-active-hours') return 'outside-active-hours'
   if (reason === 'idle-only-active-user') return 'idle-only'
   if (reason === 'do-not-disturb') return 'do-not-disturb'
-  if (reason === 'focus-window') return 'focus-window'
+  if (reason === 'focus-window' || reason === 'fullscreen-window') return 'focus-window'
   return 'environment-busy'
 }
+
+const HOUR_MS = 3_600_000
 
 /** Default implementation of the canonical `ctx.intervention` Social Attention Interrupt Gate. */
 export class InterventionServiceImpl implements InterventionService {
   private readonly sources: HumanContextSource[] = []
   private readonly resolvers: ClassResolver[] = []
   private readonly listeners = new Set<() => void>()
+  private readonly dedupeSeen = new Map<string, number>()
+  private readonly backoffByKey = new Map<string, { consecutiveRejects: number; untilAt: number }>()
   private tail: Promise<unknown> = Promise.resolve()
   private timer: TimerHandle | undefined
   private generation = 0
@@ -464,8 +468,11 @@ export class InterventionServiceImpl implements InterventionService {
       }
     }
     let spentToday = 0
+    let spentLastHour = 0
     for (const [, record] of domain.table('notifications').entries()) {
-      if (record.human === human && record.deliveredDay === local.day) spentToday += 1
+      if (record.human !== human) continue
+      if (record.deliveredDay === local.day) spentToday += 1
+      if (record.outcome === 'delivered' && now - record.decidedAt < HOUR_MS) spentLastHour += 1
     }
     const threshold = this.threshold(request.resident, agendaClass)
     const digestAt = this.nextDigestAt(now)
@@ -478,6 +485,54 @@ export class InterventionServiceImpl implements InterventionService {
     }, config)
     let action = decision.action
     let reason: DecisionReason = decision.reason
+    const dedupeKey = request.dedupeKey?.trim()
+    if (dedupeKey !== undefined && dedupeKey !== '' && config.dedupeWindowMs > 0) {
+      const scopedDedupe = `${request.resident}:${human}:${dedupeKey}`
+      const lastSeen = this.dedupeSeen.get(scopedDedupe)
+      if (lastSeen !== undefined && now - lastSeen < config.dedupeWindowMs) {
+        return {
+          agendaClass,
+          localDay: local.day,
+          inQuietHours,
+          presence,
+          threshold,
+          digestAt,
+          action: 'drop',
+          reason: 'duplicate',
+          score: decision.score,
+        }
+      }
+    }
+    if (action === 'deliver' && config.hourlyInterruptions !== undefined && spentLastHour >= config.hourlyInterruptions) {
+      const expected = request.value * request.urgency * request.confidence
+      if (expected < config.digestMinSignal) {
+        action = 'drop'
+        reason = 'low-signal'
+      } else if (request.deadline !== undefined && request.deadline <= digestAt) {
+        action = 'drop'
+        reason = 'deadline-before-digest'
+      } else {
+        action = 'digest'
+        reason = 'hourly-cap'
+      }
+    }
+    if (action === 'deliver' && config.backoffBaseMs > 0 && request.urgency < config.quietOverrideUrgency) {
+      const backoffKey = `${request.resident}:${human}`
+      const state = this.backoffByKey.get(backoffKey)
+      if (state !== undefined && now < state.untilAt) {
+        const expected = request.value * request.urgency * request.confidence
+        if (expected < config.digestMinSignal) {
+          action = 'drop'
+          reason = 'low-signal'
+        } else if (request.deadline !== undefined && request.deadline <= digestAt) {
+          action = 'drop'
+          reason = 'deadline-before-digest'
+        } else {
+          action = 'digest'
+          reason = 'backoff'
+        }
+      }
+    }
     if (action === 'deliver') {
       const readiness = this.presence.canInterruptNow(human, { urgency: request.urgency, at: now })
       if (!readiness.allowed) {
@@ -547,6 +602,10 @@ export class InterventionServiceImpl implements InterventionService {
       }
     }
     const outcome = evaluated.action === 'deliver' ? 'delivered' : evaluated.action === 'digest' ? 'digest' : 'dropped'
+    const dedupeKey = request.dedupeKey?.trim()
+    if (dedupeKey !== undefined && dedupeKey !== '' && config.dedupeWindowMs > 0 && evaluated.reason !== 'duplicate') {
+      this.dedupeSeen.set(`${request.resident}:${request.human}:${dedupeKey}`, now)
+    }
     await domain.table('notifications').put(id, {
       id, resident: request.resident, agendaClass: evaluated.agendaClass, human: request.human, audience: request.audience,
       title: request.title, body: request.body, evidence,
@@ -632,6 +691,15 @@ export class InterventionServiceImpl implements InterventionService {
     const now = clock.now().getTime()
     const updated = applyVerdict(this.threshold(record.resident, record.agendaClass), verdict, config, now)
     await domain.table('thresholds').put(thresholdKey(record.resident, record.agendaClass), updated)
+    const backoffKey = `${record.resident}:${record.human}`
+    if (verdict === 'accept') {
+      this.backoffByKey.delete(backoffKey)
+    } else if (config.backoffBaseMs > 0 && (verdict === 'dismiss' || verdict === 'not-useful')) {
+      const previous = this.backoffByKey.get(backoffKey)
+      const consecutiveRejects = (previous?.consecutiveRejects ?? 0) + 1
+      const delayMs = Math.min(config.backoffMaxMs, config.backoffBaseMs * 2 ** (consecutiveRejects - 1))
+      this.backoffByKey.set(backoffKey, { consecutiveRejects, untilAt: now + delayMs })
+    }
     await domain.table('notifications').put(id, verdict === 'snooze'
       ? { ...record, outcome: 'digest', digestedAt: undefined, feedback: { verdict, at: now } }
       : { ...record, feedback: { verdict, at: now } })

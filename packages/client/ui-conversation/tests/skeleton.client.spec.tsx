@@ -221,6 +221,7 @@ function mount(
           useSession={useSession}
           useConversation={useConversation}
           useConversationViews={useConversationViews}
+          useSpaceScope={selector => selector({})}
           useChat={useChat}
           useTrajectory={useTrajectory}
           useSessions={props.useSessions}

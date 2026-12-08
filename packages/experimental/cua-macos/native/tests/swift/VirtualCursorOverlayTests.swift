@@ -62,3 +62,41 @@ import Testing
     #expect(overlay.snapshot.action == .idle)
     #expect(overlay.snapshot.highlightRect == nil)
 }
+
+@MainActor @Test func multiAgentIdentityAndColorTrackSeparately() {
+    let overlay = VirtualCursorOverlay(headless: true, autoHideDelay: 0)
+    overlay.present(at: CGPoint(x: 80, y: 90), action: .click, agentName: "Alice", agentId: "agent-a", agentColor: "#10B981")
+    overlay.present(at: CGPoint(x: 240, y: 180), action: .move, agentName: "Bob", agentId: "agent-b", agentColor: "#8B5CF6")
+    #expect(overlay.agentSnapshots["agent-a"]?.agentName == "Alice")
+    #expect(overlay.agentSnapshots["agent-a"]?.agentColor == "#10B981")
+    #expect(overlay.agentSnapshots["agent-b"]?.agentName == "Bob")
+    #expect(overlay.agentSnapshots["agent-b"]?.agentColor == "#8B5CF6")
+}
+
+@Test func sharedMemoryFrameBufferRoundTripsMmapPayload() throws {
+    let path = "/tmp/orsus-cua-shm-test-\(UUID().uuidString).bin"
+    let buffer = SharedMemoryFrameBuffer(path: path, capacity: 4096)
+    defer { buffer.close(unlinkFile: true) }
+    let sample = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    let descriptor = try #require(buffer.publish(bytes: sample, width: 1280, height: 800))
+    #expect(descriptor.sequence == 1)
+    #expect(descriptor.byteLength == sample.count)
+    let readBack = try #require(SharedMemoryFrameBuffer.read(from: path))
+    #expect(readBack.header.sequence == 1)
+    #expect(readBack.header.width == 1280)
+    #expect(readBack.header.height == 800)
+    #expect(readBack.payload == sample)
+}
+
+@Test func axObserverCacheTracksDirtyAndIncrementalEvents() {
+    let cache = AXObserverCache()
+    #expect(cache.isDirty(pid: 42))
+    cache.markClean(pid: 42, treeHash: "abc123")
+    #expect(!cache.isDirty(pid: 42))
+    cache.recordNotification(pid: 42, notification: "AXValueChanged", nowMs: 1000)
+    #expect(cache.isDirty(pid: 42))
+    let events = cache.drainEvents(pid: 42)
+    #expect(events.count == 1)
+    #expect(events[0].notification == "AXValueChanged")
+    #expect(cache.drainEvents(pid: 42).isEmpty)
+}

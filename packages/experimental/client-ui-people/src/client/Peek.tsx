@@ -1,23 +1,70 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Side peek of one person, agent, team, or vacant role of the organization. */
-import { useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { MessageSquare, Plus } from 'lucide-react'
 import {
   ConfirmDialog, IconEllipsisOutlineRegular, IconNetworkOutlineRegular, IconSettingsOutlineRegular,
-  IconTrashOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
+  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext, Toast, lab,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
-import { PurgeDialog, QuickDialog, RestoreDialog, RetireDialog } from './Dialogs.tsx'
+import {
+  AGENT_HARNESS_IDS,
+  PurgeDialog,
+  QuickDialog,
+  RestoreDialog,
+  RetireDialog,
+  readAgentHarnessId,
+  syncTeamMembers,
+} from './Dialogs.tsx'
 import { outcomeErrorText, type OrgController, type OrgModel, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
-import { AgentProfile } from './Profile.tsx'
-import type { Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
+import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Badge, Button, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow, Switch, TextField } = lab
-const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
+const { Badge, Button, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow } = lab
 const MessageIcon: lab.LabIcon = ({ size = 16 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
+
+interface SidePeekEnvWithHeaderActions {
+  readonly body: HTMLElement | null
+  readonly headerActions?: HTMLElement | null
+}
+
+function useSidePeekHeaderActionsHost(): HTMLElement | null {
+  const peekEnv = useContext(SidePeekContext) as SidePeekEnvWithHeaderActions | undefined
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (peekEnv === undefined) {
+      setHost(null)
+      return
+    }
+    if (peekEnv.headerActions !== undefined && peekEnv.headerActions !== null) {
+      setHost(peekEnv.headerActions)
+      return
+    }
+    const header = peekEnv.body?.parentElement?.previousElementSibling
+    if (!(header instanceof HTMLElement)) {
+      setHost(null)
+      return
+    }
+    const slot = document.createElement('span')
+    slot.dataset['peekHeaderActions'] = 'people'
+    slot.style.display = 'inline-flex'
+    slot.style.alignItems = 'center'
+    slot.style.gap = '4px'
+    const closeBtn = header.lastElementChild
+    if (closeBtn !== null) header.insertBefore(slot, closeBtn)
+    else header.appendChild(slot)
+    setHost(slot)
+    return () => {
+      slot.remove()
+      setHost(null)
+    }
+  }, [peekEnv])
+  return host
+}
 
 /** Id prefix that selects a vacant role instead of a person. */
 export const ROLE_PEEK_PREFIX = 'role:'
@@ -101,7 +148,13 @@ type DialogKind = 'profile' | 'retire' | 'restore' | 'purge'
 export function PersonPeek({ t, id, commands, useModel, locale, openMessages, openInbox, openPeek, launchSwarm }: PersonPeekProps): ReactNode {
   const model = useModel(state => state)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
+  const [profileTab, setProfileTab] = useState<AgentProfileTab>('overview')
   const [notice, setNotice] = useState<{ readonly text: string; readonly tone: 'success' | 'danger'; readonly undo?: (() => Promise<Outcome>) | undefined } | null>(null)
+  const headerActionsHost = useSidePeekHeaderActionsHost()
+  const openDialog = (kind: DialogKind, tab?: AgentProfileTab): void => {
+    if (kind === 'profile') setProfileTab(tab ?? 'overview')
+    setDialog(kind)
+  }
   const report = (outcome: Outcome, done: string): void => {
     if (outcome.ok) setNotice({ text: done, tone: 'success', undo: outcome.undo })
     else setNotice({ text: outcomeErrorText(outcome, t), tone: 'danger' })
@@ -114,14 +167,14 @@ export function PersonPeek({ t, id, commands, useModel, locale, openMessages, op
   if (role !== undefined) {
     body = <VacantRole t={t} role={role} model={model} commands={commands} onReport={report} onAssign={(holder) => { void commands.assign(role.id, holder).then((outcome) => { report(outcome, t('peek.assigned')) }) }} />
   } else if (teamTarget !== undefined) {
-    body = <TeamBody t={t} team={teamTarget} model={model} commands={commands} openPeek={openPeek} onReport={report} />
+    body = <TeamBody t={t} team={teamTarget} model={model} commands={commands} openPeek={openPeek} headerActionsHost={headerActionsHost} onReport={report} />
   } else if (person === undefined) {
     body = <p className={css.caption}>{t('peek.gone')}</p>
   } else {
     const mine = model.roles.find(row => row.id === person.roleId)
     const team = model.teams.find(row => row.id === mine?.team)
     body = person.kind === 'agent'
-      ? <AgentBody t={t} agent={person} role={mine} team={team} commands={commands} model={model} locale={locale} openMessages={openMessages} openInbox={openInbox} launchSwarm={launchSwarm} onOpen={setDialog} onReport={report} />
+      ? <AgentBody t={t} agent={person} role={mine} team={team} commands={commands} model={model} locale={locale} openMessages={openMessages} openInbox={openInbox} launchSwarm={launchSwarm} headerActionsHost={headerActionsHost} onOpen={openDialog} onReport={report} />
       : <HumanBody t={t} person={person} role={mine} model={model} openMessages={openMessages} openInbox={openInbox} />
     if (dialog === 'profile' && person.kind === 'agent') {
       body = (
@@ -142,6 +195,7 @@ export function PersonPeek({ t, id, commands, useModel, locale, openMessages, op
             plugins={model.plugins ?? []}
             locale={locale}
             openInbox={openInbox}
+            initialTab={profileTab}
             onRetire={() => { setDialog('retire') }}
             onRestore={() => { setDialog('restore') }}
             onPurge={() => { setDialog('purge') }}
@@ -180,13 +234,14 @@ function agentStateLabel(t: PeopleT, agent: PersonEntity): { readonly label: str
 }
 
 function AgentBody({
-  t, agent, role, team, commands, model, locale, openMessages, openInbox, launchSwarm, onOpen, onReport,
+  t, agent, role, team, commands, model, locale, openMessages, openInbox, launchSwarm, headerActionsHost, onOpen, onReport,
 }: BodyProps & PersonNavigationProps & {
   readonly agent: PersonEntity
   readonly role: RoleEntity | undefined
   readonly team: TeamEntity | undefined
   readonly commands: OrgController
-  readonly onOpen: (dialog: DialogKind) => void
+  readonly headerActionsHost: HTMLElement | null
+  readonly onOpen: (dialog: DialogKind, tab?: AgentProfileTab) => void
   readonly onReport: (outcome: Outcome, done: string) => void
 }): ReactNode {
   const retired = agent.status === 'retired'
@@ -196,9 +251,6 @@ function AgentBody({
   const creatorId = agent.by ?? agent.createdBy
   const creator = creatorId === undefined ? undefined : model.people.find(row => row.id === creatorId)
   const duties = agent.duties ?? []
-  const [dutyText, setDutyText] = useState('')
-  const [dutyCadence, setDutyCadence] = useState<(typeof CADENCES)[number]>('daily')
-  const saveDuties = (next: readonly Duty[]): void => { void commands.updateAgent(agent.id, { duties: next }).then((outcome) => { onReport(outcome, t('duties.saved')) }) }
   const dispatchSwarm = (mode: 'session' | 'observatory'): void => {
     const detail = {
       mode,
@@ -213,8 +265,43 @@ function AgentBody({
       window.dispatchEvent(new CustomEvent('dsh:launch-org-swarm', { detail }))
     }
   }
+  const moreMenu = (
+    <Dropdown align="end" width={220} label={t('more')} trigger={p => <IconButton icon={IconEllipsisOutlineRegular} size="xs" label={t('more')} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']} />}>
+      {close => (retired ? (<>
+        <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); onOpen('restore') }}>{t('restore')}</button>
+        <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('purge') }}>{t('delete.forever')}</button>
+      </>) : (<>
+        <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
+          close()
+          const nextPaused = agent.paused !== true
+          void commands.updateAgent(agent.id, { paused: nextPaused }).then((outcome) => { onReport(outcome, t(nextPaused ? 'peek.paused' : 'peek.resumed', { name: agent.name })) })
+        }}>{agent.paused === true ? t('peek.resume') : t('peek.pause')}</button>
+        <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
+          close()
+          void commands.createAgent({
+            name: `${agent.name} 2`,
+            model: agent.model ?? model.defaultModel ?? model.modelOptions?.[0]?.id ?? '',
+            about: agent.about ?? '',
+            ...(agent.avatar === undefined || agent.avatar === '' ? {} : { avatar: agent.avatar }),
+            ...(agent.prompt === undefined || agent.prompt === '' ? {} : { prompt: agent.prompt }),
+            duties: agent.duties ?? [],
+            ...(agent.autonomy === 'ask' || agent.autonomy === 'auto' || agent.autonomy === 'full' ? { autonomy: agent.autonomy } : {}),
+          }).then((outcome) => { onReport(outcome, t('peek.duplicated', { name: agent.name })) })
+        }}>{t('peek.duplicate')}</button>
+        {role !== undefined && (
+          <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
+            close()
+            void commands.assign(role.id, null).then((outcome) => { onReport(outcome, t('peek.unassigned')) })
+          }}>{t('peek.unassign')}</button>
+        )}
+        <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('retire') }}>{t('retire')}</button>
+        <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('purge') }}>{t('delete.forever')}</button>
+      </>))}
+    </Dropdown>
+  )
   return (
     <>
+      {headerActionsHost !== null && createPortal(moreMenu, headerActionsHost)}
       <div className={css.phead}>
         <PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={40} live />
         <div className={`${css.grow} ${css.col}`}>
@@ -223,38 +310,7 @@ function AgentBody({
         </div>
         <div className={css.pheadActions}>
           {retired && <Badge v="outline">{t('retired.badge')}</Badge>}
-          <Dropdown align="end" width={220} label={t('more')} trigger={p => <IconButton icon={IconEllipsisOutlineRegular} size="xs" label={t('more')} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']} />}>
-            {close => (retired ? (<>
-              <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); onOpen('restore') }}>{t('restore')}</button>
-              <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('purge') }}>{t('delete.forever')}</button>
-            </>) : (<>
-              <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
-                close()
-                const nextPaused = agent.paused !== true
-                void commands.updateAgent(agent.id, { paused: nextPaused }).then((outcome) => { onReport(outcome, t(nextPaused ? 'peek.paused' : 'peek.resumed', { name: agent.name })) })
-              }}>{agent.paused === true ? t('peek.resume') : t('peek.pause')}</button>
-              <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
-                close()
-                void commands.createAgent({
-                  name: `${agent.name} 2`,
-                  model: agent.model ?? model.defaultModel ?? model.modelOptions?.[0]?.id ?? '',
-                  about: agent.about ?? '',
-                  ...(agent.avatar === undefined || agent.avatar === '' ? {} : { avatar: agent.avatar }),
-                  ...(agent.prompt === undefined || agent.prompt === '' ? {} : { prompt: agent.prompt }),
-                  duties: agent.duties ?? [],
-                  ...(agent.autonomy === 'ask' || agent.autonomy === 'auto' || agent.autonomy === 'full' ? { autonomy: agent.autonomy } : {}),
-                }).then((outcome) => { onReport(outcome, t('peek.duplicated', { name: agent.name })) })
-              }}>{t('peek.duplicate')}</button>
-              {role !== undefined && (
-                <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
-                  close()
-                  void commands.assign(role.id, null).then((outcome) => { onReport(outcome, t('peek.unassigned')) })
-                }}>{t('peek.unassign')}</button>
-              )}
-              <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('retire') }}>{t('retire')}</button>
-              <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" onClick={() => { close(); onOpen('purge') }}>{t('delete.forever')}</button>
-            </>))}
-          </Dropdown>
+          {headerActionsHost === null && moreMenu}
         </div>
       </div>
       {agent.about !== undefined && <p className={css.sub}>{agent.about}</p>}
@@ -265,6 +321,13 @@ function AgentBody({
         <PropertyRow label={t('peek.role')}>{role?.name ?? <span className={css.dim}>{t('none')}</span>}</PropertyRow>
         <PropertyRow label={t('peek.team')}>{team === undefined ? <span className={css.dim}>{t('none')}</span> : <span className={css.line}><span className={css.tdot} data-cat={Math.max(0, model.teams.indexOf(team)) % 6} />{team.name}</span>}</PropertyRow>
         <PropertyRow label={t('peek.model')}>{agent.model ?? model.defaultModel ?? <span className={css.dim}>{t('not.set')}</span>}</PropertyRow>
+        <PropertyRow label={t('peek.harness')}>
+          {(() => {
+            const harnessId = readAgentHarnessId(agent)
+            const known = (AGENT_HARNESS_IDS as readonly string[]).includes(harnessId)
+            return known ? t(`harness.${harnessId as (typeof AGENT_HARNESS_IDS)[number]}`) : harnessId
+          })()}
+        </PropertyRow>
         <PropertyRow label={t('peek.autonomy')}>
           {t(`autonomy.${effectiveAutonomy}`)}
           {(agent.autonomy ?? null) === null && <span className={css.dim}> · {t('peek.default')}</span>}
@@ -292,23 +355,20 @@ function AgentBody({
         </section>
       )}
       <section className={css.psec}>
-        <h4 className={css.pheading}>{t('duties')}</h4>
+        <div className={css.line}>
+          <h4 className={`${css.pheading} ${css.grow}`}>{t('duties')}</h4>
+          {!retired && (
+            <Button size="xs" v="ghost" onClick={() => { onOpen('profile', 'duties') }}>{t('duties.editInConfig')}</Button>
+          )}
+        </div>
         {duties.length === 0 && <p className={css.caption}>{t('duties.none')}</p>}
         {duties.map(duty => (
           <div key={duty.id} className={css.duty}>
-            {!retired && <Switch checked={duty.on} label={t('duty.on')} onChange={(on) => { saveDuties(duties.map(row => row.id === duty.id ? { ...row, on } : row)) }} />}
             <span className={`${css.sub} ${css.grow}`}>{duty.text}</span>
             <span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span>
-            {!retired && <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('duty.remove')} onClick={() => { saveDuties(duties.filter(row => row.id !== duty.id)) }} />}
+            {!duty.on && <Badge v="outline">{t('level.off')}</Badge>}
           </div>
         ))}
-        {!retired && (
-          <div className={css.duty}>
-            <TextField value={dutyText} onChange={setDutyText} placeholder={t('duty.placeholder')} size="sm" />
-            <SelectMenu<(typeof CADENCES)[number]> quiet value={dutyCadence} ariaLabel={t('duties')} options={CADENCES.map(id => ({ id, label: t(`cadence.${id}`) }))} onChange={setDutyCadence} />
-            <Button size="sm" disabled={dutyText.trim() === ''} onClick={() => { saveDuties([...duties, { id: `d${Date.now().toString(36)}`, text: dutyText.trim(), cadence: dutyCadence, on: true }]); setDutyText('') }}>{t('duty.add')}</Button>
-          </div>
-        )}
       </section>
       <section className={css.psec}>
         <h4 className={css.pheading}>{t('org.changes')}</h4>
@@ -336,6 +396,7 @@ function HumanBody({
     if (!belongs) return []
     return (agent.waiting ?? []).map(item => ({ ...item, from: agent }))
   })
+  const canMessage = person.self !== true && person.status !== 'invited'
   return (
     <>
       <div className={css.phead}>
@@ -344,15 +405,12 @@ function HumanBody({
           <h3 className={`${css.ptitle} ${css.trunc}`}>{person.name}</h3>
           <span className={`${css.sub} ${css.trunc}`}>{person.title ?? role?.name ?? (person.status === 'invited' ? t('invited.roster') : '')}</span>
         </div>
-        <div className={css.pheadActions}>
-          <Dropdown align="end" width={200} label={t('more')} trigger={p => <IconButton icon={IconEllipsisOutlineRegular} size="xs" label={t('more')} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']} />}>
-            {close => <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); openMessages?.(person.id) }}>{t('peek.message')}</button>}
-          </Dropdown>
+      </div>
+      {canMessage && (
+        <div className={css.actions}>
+          <Button size="sm" v="secondary" icon={MessageIcon} onClick={() => { openMessages?.(person.id) }}>{t('peek.message')}</Button>
         </div>
-      </div>
-      <div className={css.actions}>
-        <Button size="sm" v="secondary" icon={MessageIcon} onClick={() => { openMessages?.(person.id) }}>{t('peek.message')}</Button>
-      </div>
+      )}
       <PropertyGrid>
         {person.email !== undefined && <PropertyRow label={t('peek.email')}>{person.email}</PropertyRow>}
         <PropertyRow label={t('peek.owns')}>{owns.length === 0 ? <span className={css.dim}>{t('none')}</span> : owns.join(t('list.sep'))}</PropertyRow>
@@ -375,11 +433,12 @@ function HumanBody({
 }
 
 function TeamBody({
-  t, team, model, commands, openPeek, onReport,
+  t, team, model, commands, openPeek, headerActionsHost, onReport,
 }: BodyProps & {
   readonly team: TeamEntity
   readonly commands: OrgController
   readonly openPeek?: ((id: string) => void) | undefined
+  readonly headerActionsHost: HTMLElement | null
   readonly onReport: (outcome: Outcome, done: string) => void
 }): ReactNode {
   const [addingRole, setAddingRole] = useState(false)
@@ -388,20 +447,28 @@ function TeamBody({
   const teamRoles = model.roles.filter(role => role.team === team.id)
   const parentTeam = team.parent === undefined ? undefined : model.teams.find(item => item.id === team.parent)
   const activePeople = model.people.filter(item => item.status !== 'retired')
-  const memberIds = new Set<string>()
+  const roleMemberIds = [...new Set(teamRoles.flatMap(role => role.holder === undefined ? [] : [role.holder]))]
+  const memberIds = new Set<string>(roleMemberIds)
   if (team.owner !== undefined) memberIds.add(team.owner)
-  for (const role of teamRoles) {
-    if (role.holder !== undefined) memberIds.add(role.holder)
-  }
   const members = [...memberIds]
     .map(memberId => model.people.find(item => item.id === memberId))
     .filter((item): item is PersonEntity => item !== undefined)
   const otherTeams = model.teams.filter(item => item.id !== team.id)
   const [mergeInto, setMergeInto] = useState<string>(otherTeams.find(item => item.isDefault === true)?.id ?? otherTeams[0]?.id ?? '')
   const deleteBlocked = teamRoles.length > 0 && otherTeams.length === 0
+  const moreMenu = (
+    <Dropdown align="end" width={200} label={t('more')} trigger={p => <IconButton icon={IconEllipsisOutlineRegular} size="xs" label={t('more')} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']} />}>
+      {close => (
+        <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" disabled={deleteBlocked} onClick={() => { close(); setConfirmDelete(true) }}>
+          {t('teams.delete')}
+        </button>
+      )}
+    </Dropdown>
+  )
 
   return (
     <>
+      {headerActionsHost !== null && createPortal(moreMenu, headerActionsHost)}
       <div className={css.phead}>
         <span className={css.teamPeekDot} data-cat={teamIndex % 6} aria-hidden="true" />
         <div className={`${css.grow} ${css.col}`}>
@@ -423,18 +490,7 @@ function TeamBody({
         </div>
         <div className={css.pheadActions}>
           {team.isDefault === true && <Badge v="outline">{t('team.default.badge')}</Badge>}
-          <Dropdown align="end" width={200} label={t('more')} trigger={p => <IconButton icon={IconEllipsisOutlineRegular} size="xs" label={t('more')} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']} />}>
-            {close => (
-              <>
-                <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); setAddingRole(true) }}>
-                  {t('add.role')}
-                </button>
-                <button type="button" className={`${css.menuItem} ${css.danger}`} role="menuitem" disabled={deleteBlocked} onClick={() => { close(); setConfirmDelete(true) }}>
-                  {t('teams.delete')}
-                </button>
-              </>
-            )}
-          </Dropdown>
+          {headerActionsHost === null && moreMenu}
         </div>
       </div>
 
@@ -489,7 +545,30 @@ function TeamBody({
       </section>
 
       <section className={css.psec}>
-        <h4 className={css.pheading}>{t('teams.members')}</h4>
+        <div className={css.line}>
+          <h4 className={`${css.pheading} ${css.grow}`}>{t('teams.members')}</h4>
+          <PersonPicker
+            multiple
+            people={toPickerItems(activePeople)}
+            value={roleMemberIds}
+            placeholder={t('teams.members.placeholder')}
+            ariaLabel={t('teams.members.assign')}
+            agentBadgeLabel={t('agent')}
+            size="sm"
+            onChange={(nextIds) => {
+              void syncTeamMembers({
+                team,
+                roles: model.roles,
+                people: activePeople,
+                nextMemberIds: nextIds,
+                defaultRoleName: t('teams.members.roleName'),
+                commands,
+              }).then((outcome) => {
+                if (outcome !== undefined) onReport(outcome, t('teams.members.updated'))
+              })
+            }}
+          />
+        </div>
         {members.length === 0 && <p className={css.caption}>{t('members.none')}</p>}
         {members.map(member => (
           <button key={member.id} type="button" className={css.escRow} onClick={() => { openPeek?.(member.id) }}>

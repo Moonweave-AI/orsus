@@ -183,7 +183,7 @@ describe('forwardHarnessApproval unified approval seam', () => {
     expect(failClosed.decision).toBe('denied')
 
     // Ask mode with mounted answerer forwards and honors decision.
-    const answerer = vi.fn().mockResolvedValue('allowed-once')
+    const answerer = vi.fn<(req: unknown) => Promise<'allowed-once' | 'rejected'>>().mockResolvedValue('allowed-once')
     const disposeAnswerer = ctx.on('approval/request', req => answerer(req))
     const allowed = await forwardHarnessApproval(ctx, {
       harnessId: 'claude-code',
@@ -490,5 +490,173 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(snapshot.fanOuts[0]?.status).toBe('accepted')
     expect(events.some(event => event.kind === 'steer')).toBe(true)
     expect(events.some(event => event.kind === 'diff')).toBe(true)
+  })
+
+  it('probes Antigravity (agy) via --version + acp --help + ~/.gemini/antigravity without invoking auth status', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const seenCalls: string[] = []
+    const deps = makeProbeDeps({
+      resolveBinary: cmd => Promise.resolve(cmd === 'agy' ? '/Users/test/.local/bin/agy' : undefined),
+      execCommand: async (binary, args) => {
+        seenCalls.push(`${binary} ${args.join(' ')}`)
+        if (args[0] === '--version') return { exitCode: 0, stdout: '1.5.23\n', stderr: '' }
+        if (args[0] === 'acp' && args[1] === '--help') return { exitCode: 0, stdout: 'Usage: agy acp\n', stderr: '' }
+        return { exitCode: 1, stdout: '', stderr: 'unexpected subcommand' }
+      },
+      fileExists: path => path.endsWith('.gemini/antigravity'),
+    })
+    await ctx.plugin(HarnessRegistry, { probeDeps: deps })
+    const agy = await ctx.harnessRegistry.probeHarness('antigravity')
+    expect(agy?.health).toBe('ready')
+    expect(agy?.version).toBe('1.5.23')
+    expect(agy?.auth.ready).toBe(true)
+    expect(seenCalls.some(call => call.includes('auth status'))).toBe(false)
+    expect(seenCalls).toContain('/Users/test/.local/bin/agy acp --help')
+  })
+
+  it('executes UI-dispatched orsus runs via built-in native adapter, handles interactive Fleet approvals, single-run worktree actions, and live watchFleet stream', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+
+    // Mount a minimal agents service so the built-in orsus native adapter runs natively with parent === undefined.
+    const createdAgents: string[] = []
+    ctx.provide('agents' as never, {
+      create: async (opts?: { readonly id?: SessionId }) => {
+        const id = opts?.id ?? SessionId(`native-agent-${createdAgents.length + 1}`)
+        createdAgents.push(String(id))
+        const session = Session.create(id)
+        const emitEvent = (event: unknown) => {
+          ;(ctx as Context & { emit(name: string, ...args: unknown[]): void }).emit('session/event', session, event)
+        }
+        const agent = {
+          id,
+          session,
+          ctx,
+          followup: () => {
+            queueMicrotask(() => {
+              emitEvent({ type: 'turn/start', seq: 1, data: { turn: 1 } })
+              emitEvent({
+                type: 'assistant/message',
+                seq: 2,
+                data: {
+                  turn: 1,
+                  step: 1,
+                  interrupted: false,
+                  message: {
+                    id: 'msg-native-1',
+                    role: 'assistant',
+                    content: [{ type: 'text', text: 'Native Orsus response complete' }],
+                    usage: { inputTokens: 45, outputTokens: 25, totalTokens: 70 },
+                  },
+                },
+              })
+              emitEvent({ type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } })
+            })
+          },
+          whenIdle: async () => {},
+          abort: () => {},
+          dispose: async () => {},
+        }
+        return { agent, dispose: async () => {} }
+      },
+    } as never)
+
+    const worktreeMock = createMockWorktreePool()
+    await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctx.plugin(HarnessScheduler, { worktreePool: worktreeMock.pool })
+    await ctx.plugin(HarnessFleetController)
+
+    const signal = new AbortController().signal
+
+    // 1. UI-dispatched (parent === undefined) orsus run executes natively without throwing "no execution adapter"
+    const nativeRun = await ctx.harnessFleet.dispatchRun({
+      prompt: 'Summarize architecture',
+      label: 'Native Orsus task',
+      preferredHarness: 'orsus',
+      isolateWorktree: true,
+      permissionMode: 'auto',
+    }, signal)
+    const finishedNative = await ctx.harnessScheduler.waitForRun(nativeRun.runId)
+    expect(finishedNative?.status).toBe('completed')
+    expect(finishedNative?.output).toContain('Native Orsus response complete')
+    expect(createdAgents).toHaveLength(1)
+
+    // 2. Single-run worktree accept & discard RPCs
+    const accepted = await ctx.harnessFleet.acceptRunWorktree(nativeRun.runId, signal)
+    expect(accepted.action).toBe('accepted')
+    expect(worktreeMock.merged).toContain(finishedNative?.worktreeBranch)
+
+    const discardRun = await ctx.harnessFleet.dispatchRun({
+      prompt: 'Scratch prototype',
+      preferredHarness: 'orsus',
+      isolateWorktree: true,
+    }, signal)
+    const finishedDiscard = await ctx.harnessScheduler.waitForRun(discardRun.runId)
+    const discarded = await ctx.harnessFleet.discardRunWorktree(discardRun.runId, signal)
+    expect(discarded.action).toBe('discarded')
+    expect(worktreeMock.removed).toContain(finishedDiscard?.worktreePath)
+
+    // 3. Unified Fleet permission routing for parent === undefined
+    const fullDecision = await forwardHarnessApproval(ctx, {
+      harnessId: 'codex',
+      runId: nativeRun.runId,
+      toolName: 'rm_rf',
+      kind: 'execute',
+      permissionMode: 'full',
+    })
+    expect(fullDecision).toMatchObject({ decision: 'allowed', mode: 'full' })
+
+    const autoLowDecision = await forwardHarnessApproval(ctx, {
+      harnessId: 'codex',
+      runId: nativeRun.runId,
+      toolName: 'read_file',
+      kind: 'read',
+      permissionMode: 'auto',
+    })
+    expect(autoLowDecision).toMatchObject({ decision: 'allowed', mode: 'auto' })
+
+    // High-risk action under 'auto' enqueues an interactive Fleet approval resolved via RPC
+    const pendingPromise = forwardHarnessApproval(ctx, {
+      harnessId: 'codex',
+      runId: nativeRun.runId,
+      toolName: 'bash',
+      kind: 'execute',
+      reason: 'Execute database migration',
+      permissionMode: 'auto',
+    })
+    const pending = await ctx.harnessFleet.listPendingApprovals(signal)
+    expect(pending).toHaveLength(1)
+    expect(pending[0]?.toolName).toBe('bash')
+
+    const resolved = await ctx.harnessFleet.resolveFleetApproval(pending[0]!.approvalId, 'allow', signal)
+    expect(resolved.resolved).toBe(true)
+    expect(await pendingPromise).toMatchObject({ decision: 'allowed', mode: 'auto' })
+
+    // 4. Live @Remote({ mode: 'stream' }) watchFleet emits initial snapshot
+    const watchAbort = new AbortController()
+    const stream = ctx.harnessFleet.watchFleet(watchAbort.signal)[Symbol.asyncIterator]()
+    const firstFrame = await stream.next()
+    expect(firstFrame.done).toBe(false)
+    if (firstFrame.done) throw new Error('expected initial snapshot frame')
+    expect(firstFrame.value.kind).toBe('snapshot')
+    watchAbort.abort()
+    await stream.return?.(undefined)
+  })
+
+  it('suspends and resumes a real POSIX child process via SIGSTOP/SIGCONT using createPosixPauseController', async () => {
+    if (process.platform === 'win32') return
+    const { spawn } = await import('node:child_process')
+    const { createPosixPauseController } = await import('../src/out-of-process.ts')
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 50)'], { stdio: 'ignore' })
+    onTestFinished(() => {
+      try { child.kill('SIGCONT') } catch { /* already exited */ }
+      try { child.kill('SIGKILL') } catch { /* already exited */ }
+    })
+    const pauseCtrl = createPosixPauseController(child, 'node')
+    expect(await pauseCtrl.pause()).toBe(true)
+    expect(await pauseCtrl.resume()).toBe(true)
+    pauseCtrl.resumeIfPaused()
+    child.kill('SIGTERM')
   })
 })

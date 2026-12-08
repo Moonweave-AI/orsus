@@ -9,12 +9,14 @@
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
+import { createOrsusNativeAdapter } from './harness-native.ts'
 import type {
   HarnessAcceptWinnerResult,
+  HarnessApprovalDecision,
   HarnessBudgetSummary,
   HarnessCapabilityKey,
   HarnessDescriptor,
@@ -24,11 +26,16 @@ import type {
   HarnessFanOutGroup,
   HarnessFanOutRequest,
   HarnessFleetSnapshot,
+  HarnessPendingApproval,
+  HarnessPermissionMode,
   HarnessRunEvent,
   HarnessRunPriority,
   HarnessRunRecord,
   HarnessRunStatus,
+  HarnessRunToolCallRecord,
+  HarnessRunWorktreeActionResult,
   HarnessTelemetry,
+  HarnessWorkspaceOption,
 } from './harness-types.ts'
 import type {
   HarnessAdapterRunResult,
@@ -164,11 +171,13 @@ interface MutableRunState {
   readonly requiredCapabilities: readonly HarnessCapabilityKey[]
   readonly preferredHarness?: string | undefined
   readonly budgetUsd?: number | undefined
+  readonly permissionMode: HarnessPermissionMode
   readonly parent?: Agent | undefined
   worktreePath?: string | undefined
   worktreeBranch?: string | undefined
   baseCommit?: string | undefined
   repositoryRoot?: string | undefined
+  worktreeResolution?: 'accepted' | 'discarded' | undefined
   output: string
   telemetry: HarnessTelemetry
   diff?: HarnessDiffSummary | undefined
@@ -176,6 +185,7 @@ interface MutableRunState {
   failoverFrom?: string | undefined
   steeredCount: number
   paused: boolean
+  readonly toolCalls: HarnessRunToolCallRecord[]
   readonly triedHarnesses: Set<string>
   readonly pendingSteers: string[]
   controller?: AbortController | undefined
@@ -229,11 +239,11 @@ function runGit(
       },
       (error, stdout, stderr) => {
         if (error === null) {
-          resolveGit({ stdout: String(stdout), stderr: String(stderr), exitCode: 0 })
+          resolveGit({ stdout, stderr, exitCode: 0 })
           return
         }
         const code = typeof error.code === 'number' ? error.code : 1
-        rejectGit(new Error(`git ${args[0] ?? ''} failed (${String(code)}): ${String(stderr).trim() || error.message}`))
+        rejectGit(new Error(`git ${args[0] ?? ''} failed (${String(code)}): ${stderr.trim() || error.message}`))
       },
     )
   })
@@ -393,10 +403,28 @@ function runGenericCliProcess(request: HarnessExecutionRequest): Promise<Harness
   })
   let output = ''
   let stderr = ''
-  const onAbort = (): void => { child.kill('SIGTERM') }
+  let suspended = false
+  const sendPosixSignal = (sig: 'SIGSTOP' | 'SIGCONT'): boolean => {
+    if (process.platform === 'win32' || child.pid === undefined || child.exitCode !== null || child.killed) {
+      return false
+    }
+    try {
+      process.kill(child.pid, sig)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const onAbort = (): void => {
+    if (suspended) {
+      sendPosixSignal('SIGCONT')
+      suspended = false
+    }
+    child.kill('SIGTERM')
+  }
   request.signal.addEventListener('abort', onAbort, { once: true })
 
-  child.stdout?.on('data', (chunk: Buffer | string) => {
+  child.stdout.on('data', (chunk: Buffer | string) => {
     const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
     output += text
     request.onEvent({
@@ -407,13 +435,13 @@ function runGenericCliProcess(request: HarnessExecutionRequest): Promise<Harness
       text,
     })
   })
-  child.stderr?.on('data', (chunk: Buffer | string) => {
+  child.stderr.on('data', (chunk: Buffer | string) => {
     stderr += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
   })
 
   try {
-    child.stdin?.write(`${request.prompt}\n`)
-    child.stdin?.end()
+    child.stdin.write(`${request.prompt}\n`)
+    child.stdin.end()
   } catch {
     // Ignore early stdin close.
   }
@@ -450,11 +478,31 @@ function runGenericCliProcess(request: HarnessExecutionRequest): Promise<Harness
 
   return Promise.resolve({
     result,
+    pause(): Promise<boolean> {
+      if (suspended) return Promise.resolve(true)
+      const ok = sendPosixSignal('SIGSTOP')
+      if (ok) suspended = true
+      return Promise.resolve(ok)
+    },
+    resume(): Promise<boolean> {
+      if (!suspended) return Promise.resolve(true)
+      const ok = sendPosixSignal('SIGCONT')
+      suspended = false
+      return Promise.resolve(ok)
+    },
     interrupt(): void {
+      if (suspended) {
+        sendPosixSignal('SIGCONT')
+        suspended = false
+      }
       child.kill('SIGTERM')
     },
     async dispose(): Promise<void> {
       request.signal.removeEventListener('abort', onAbort)
+      if (suspended) {
+        sendPosixSignal('SIGCONT')
+        suspended = false
+      }
       if (child.exitCode === null && !child.killed) {
         child.kill('SIGTERM')
       }
@@ -495,6 +543,12 @@ export class HarnessScheduler extends Service {
   private readonly queue: MutableRunState[] = []
   private readonly activeByHarness = new Map<string, Set<string>>()
   private readonly listeners = new Set<(event: HarnessRunEvent) => void>()
+  private readonly approvalListeners = new Set<(approvals: readonly HarnessPendingApproval[]) => void>()
+  private readonly pendingApprovals = new Map<string, {
+    readonly record: HarnessPendingApproval
+    readonly deferred: PromiseWithResolvers<'allow' | 'deny' | 'cancelled'>
+    readonly cleanup: () => void
+  }>()
   private sequenceCounter = 0
   private activeTotal = 0
 
@@ -507,13 +561,26 @@ export class HarnessScheduler extends Service {
     super(ctx, 'harnessScheduler')
     this.maxConcurrentPerHarness = Math.max(1, config.maxConcurrentPerHarness ?? 2)
     this.maxTotalConcurrent = Math.max(1, config.maxTotalConcurrent ?? 6)
-    this.defaultCwd = config.defaultCwd ?? process.cwd()
+    this.defaultCwd = this.sanitizeCwd(config.defaultCwd) ?? this.sanitizeCwd(process.cwd()) ?? process.cwd()
     this.explicitWorktreePool = config.worktreePool
     this.now = config.now ?? Date.now
 
     this.syncAllSlotCounts()
 
+    // Register the built-in native Orsus adapter whenever `ctx.agents` is mounted
+    // and no explicit override adapter is already registered for `orsus`.
+    ctx.inject(['agents'], (scope: Context) => {
+      if (scope.harnessRegistry.getAdapter('orsus') === undefined) {
+        scope.harnessRegistry.registerAdapter(createOrsusNativeAdapter(scope))
+      }
+    })
+
     ctx.effect(() => async () => {
+      for (const pending of [...this.pendingApprovals.values()]) {
+        pending.cleanup()
+        pending.deferred.resolve('cancelled')
+      }
+      this.pendingApprovals.clear()
       const running = [...this.runs.values()].filter(
         run => run.status === 'queued' || run.status === 'running' || run.status === 'paused',
       )
@@ -529,6 +596,95 @@ export class HarnessScheduler extends Service {
   onEvent(listener: (event: HarnessRunEvent) => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
+  }
+
+  /**
+   * Subscribe to interactive pending Fleet approval queue changes.
+   * @param listener - Callback receiving the current list of pending approvals.
+   * @returns Disposer detaching the listener.
+   */
+  onApprovalsChanged(listener: (approvals: readonly HarnessPendingApproval[]) => void): () => void {
+    this.approvalListeners.add(listener)
+    return () => { this.approvalListeners.delete(listener) }
+  }
+
+  /**
+   * Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and
+   * await the operator's `allow` or `deny` verdict (or run cancellation).
+   * @param request - Run, harness, tool, risk tier, reason, and cancellation signal.
+   * @returns Operator verdict or `'cancelled'` if aborted.
+   */
+  requestFleetApproval(request: {
+    readonly runId: string
+    readonly harnessId: string
+    readonly toolName: string
+    readonly kind?: string | undefined
+    readonly riskLevel: 'low' | 'medium' | 'high'
+    readonly reason: string
+    readonly signal?: AbortSignal | undefined
+  }): Promise<'allow' | 'deny' | 'cancelled'> {
+    if (request.signal?.aborted) return Promise.resolve('cancelled')
+    const approvalId = `happr-${randomUUID().slice(0, 10)}`
+    const record: HarnessPendingApproval = {
+      approvalId,
+      runId: request.runId,
+      harnessId: request.harnessId,
+      toolName: request.toolName,
+      ...(request.kind === undefined ? {} : { kind: request.kind }),
+      riskLevel: request.riskLevel,
+      reason: request.reason,
+      createdAt: this.now(),
+    }
+    const deferred = Promise.withResolvers<'allow' | 'deny' | 'cancelled'>()
+    const onAbort = (): void => {
+      const removed = this.pendingApprovals.delete(approvalId)
+      if (removed) {
+        this.emitApprovalsChanged()
+        deferred.resolve('cancelled')
+      }
+    }
+    request.signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = (): void => {
+      request.signal?.removeEventListener('abort', onAbort)
+    }
+    this.pendingApprovals.set(approvalId, { record, deferred, cleanup })
+    this.emitApprovalsChanged()
+    return deferred.promise
+  }
+
+  /**
+   * List all currently pending interactive Fleet approval prompts ordered oldest-first.
+   * @returns Pending approval prompts awaiting operator action.
+   */
+  listPendingApprovals(): readonly HarnessPendingApproval[] {
+    return [...this.pendingApprovals.values()]
+      .map(entry => entry.record)
+      .sort((left, right) => left.createdAt - right.createdAt)
+  }
+
+  /**
+   * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+   * @param approvalId - Pending approval identifier.
+   * @param decision - Operator decision (`allow` or `deny`).
+   * @returns `true` if a matching pending approval was resolved, `false` if already settled or unknown.
+   */
+  resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean {
+    const entry = this.pendingApprovals.get(approvalId)
+    if (entry === undefined) return false
+    this.pendingApprovals.delete(approvalId)
+    entry.cleanup()
+    this.emitEvent({
+      kind: 'approval',
+      runId: entry.record.runId,
+      harnessId: entry.record.harnessId,
+      timestamp: this.now(),
+      toolName: entry.record.toolName,
+      decision: decision === 'allow' ? 'allowed' : 'denied',
+      mode: 'fleet-interactive',
+    })
+    this.emitApprovalsChanged()
+    entry.deferred.resolve(decision)
+    return true
   }
 
   /**
@@ -550,7 +706,9 @@ export class HarnessScheduler extends Service {
 
     const chosen = this.selectHarness(request.preferredHarness, requiredCapabilities, new Set())
     const runId = `hrun-${randomUUID().slice(0, 12)}`
-    const cwd = request.cwd?.trim() || context.defaultCwd || this.defaultCwd
+    const cwd = this.sanitizeCwd(request.cwd)
+      ?? this.sanitizeCwd(context.defaultCwd)
+      ?? this.resolveDefaultWorkspaceCwd()
     const createdAt = this.now()
     const run: MutableRunState = {
       runId,
@@ -569,11 +727,13 @@ export class HarnessScheduler extends Service {
       requiredCapabilities,
       preferredHarness: request.preferredHarness,
       budgetUsd: request.budgetUsd,
+      permissionMode: request.permissionMode ?? 'auto',
       parent: context.parent,
       output: '',
       telemetry: emptyTelemetry(),
       steeredCount: 0,
       paused: false,
+      toolCalls: [],
       triedHarnesses: new Set(),
       pendingSteers: [],
       settled: Promise.withResolvers<HarnessRunRecord>(),
@@ -629,7 +789,9 @@ export class HarnessScheduler extends Service {
     }
     this.fanOuts.set(fanOutId, group)
 
-    const cwd = request.cwd?.trim() || context.defaultCwd || this.defaultCwd
+    const cwd = this.sanitizeCwd(request.cwd)
+      ?? this.sanitizeCwd(context.defaultCwd)
+      ?? this.resolveDefaultWorkspaceCwd()
     for (const harnessId of uniqueIds) {
       const descriptor = this.ctx.harnessRegistry.getHarness(harnessId)
       if (descriptor === undefined) continue
@@ -652,11 +814,13 @@ export class HarnessScheduler extends Service {
         requiredCapabilities: isolateWorktree ? ['worktree'] : [],
         preferredHarness: descriptor.id,
         budgetUsd: request.budgetUsd,
+        permissionMode: request.permissionMode ?? 'auto',
         parent: context.parent,
         output: '',
         telemetry: emptyTelemetry(),
         steeredCount: 0,
         paused: false,
+        toolCalls: [],
         triedHarnesses: new Set(),
         pendingSteers: [],
         settled: Promise.withResolvers<HarnessRunRecord>(),
@@ -858,6 +1022,85 @@ export class HarnessScheduler extends Service {
   }
 
   /**
+   * Accept and merge the isolated Git worktree branch of a single run back into
+   * its source repository, then remove the worktree checkout.
+   * @param runId - Target run identifier.
+   * @param signal - Optional cancellation signal.
+   * @returns Merge summary and captured diff.
+   */
+  async acceptRunWorktree(
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<HarnessRunWorktreeActionResult> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (
+      run.worktreePath === undefined
+      || run.worktreeBranch === undefined
+      || run.repositoryRoot === undefined
+    ) {
+      throw new Error(`harness-scheduler: run "${runId}" does not have an active isolated worktree`)
+    }
+    const pool = this.resolveWorktreePool()
+    const diff = await this.getRunDiff(runId, signal)
+    const merged = await pool.merge({
+      repositoryRoot: run.repositoryRoot,
+      worktreePath: run.worktreePath,
+      branch: run.worktreeBranch,
+      commitMessage: `Accept ${run.harnessId} harness run (${run.runId})`,
+    }, signal)
+    const disposedPath = run.worktreePath
+    await pool.remove(disposedPath, {
+      repositoryRoot: run.repositoryRoot,
+      branch: run.worktreeBranch,
+      deleteBranch: true,
+    }, signal).catch(() => undefined)
+    run.worktreePath = undefined
+    run.worktreeResolution = 'accepted'
+    return {
+      runId,
+      action: 'accepted',
+      mergedBranch: merged.mergedBranch,
+      disposedWorktree: disposedPath,
+      diff,
+    }
+  }
+
+  /**
+   * Discard the isolated Git worktree checkout and branch of a single run without merging.
+   * @param runId - Target run identifier.
+   * @param signal - Optional cancellation signal.
+   * @returns Cleanup receipt naming the removed worktree path.
+   */
+  async discardRunWorktree(
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<HarnessRunWorktreeActionResult> {
+    const run = this.runs.get(runId)
+    if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
+    if (run.worktreePath === undefined) {
+      throw new Error(`harness-scheduler: run "${runId}" does not have an active isolated worktree`)
+    }
+    if (run.status === 'queued' || run.status === 'running' || run.status === 'paused') {
+      await this.cancelRun(runId)
+    }
+    const pool = this.resolveWorktreePool()
+    const disposedPath = run.worktreePath
+    await pool.remove(disposedPath, {
+      repositoryRoot: run.repositoryRoot,
+      branch: run.worktreeBranch,
+      deleteBranch: true,
+    }, signal)
+    run.worktreePath = undefined
+    run.worktreeResolution = 'discarded'
+    return {
+      runId,
+      action: 'discarded',
+      disposedWorktree: disposedPath,
+    }
+  }
+
+  /**
    * Accept one winning run in a multi-harness fan-out group: cancel losing runs,
    * cleanly merge the winning worktree branch into the source repository, and
    * dispose losing worktree checkouts.
@@ -1044,20 +1287,71 @@ export class HarnessScheduler extends Service {
 
   /**
    * Build the complete fleet snapshot consumed by Console UI controllers.
-   * @returns Combined harnesses, runs, fan-out groups, and budget accounting.
+   * @returns Combined harnesses, runs, fan-out groups, budget accounting, pending approvals, and workspaces.
    */
   getSnapshot(): HarnessFleetSnapshot {
+    const workspaces = this.listWorkspaces()
     return {
       harnesses: this.ctx.harnessRegistry.listHarnesses(),
       runs: this.listRuns(),
       fanOuts: this.listFanOuts(),
       budget: this.getBudgetSummary(),
+      pendingApprovals: this.listPendingApprovals(),
+      defaultCwd: this.resolveDefaultWorkspaceCwd(),
+      workspaces,
     }
+  }
+
+  private sanitizeCwd(raw: string | undefined): string | undefined {
+    if (raw === undefined) return undefined
+    const trimmed = raw.trim()
+    if (trimmed.length === 0 || trimmed === '/') return undefined
+    return trimmed
+  }
+
+  private listWorkspaces(): readonly HarnessWorkspaceOption[] {
+    const seen = new Set<string>()
+    const options: HarnessWorkspaceOption[] = []
+    const push = (id: string, label: string, cwd: string | undefined): void => {
+      const cleaned = this.sanitizeCwd(cwd)
+      if (cleaned === undefined || seen.has(cleaned)) return
+      seen.add(cleaned)
+      options.push({ id, label, cwd: cleaned })
+    }
+
+    const wd = this.ctx.get('workingDirectory') as { current?: string; defaultDir?: string } | undefined
+    if (wd !== undefined) {
+      const dir = wd.current ?? wd.defaultDir
+      if (dir !== undefined) push('active-workspace', basename(dir) || dir, dir)
+    }
+
+    const spaceRegistry = this.ctx.get('spaceRegistry' as string) as {
+      listSpaces?(): readonly { readonly id: string; readonly title?: string; readonly workspacePath?: string }[]
+    } | undefined
+    if (typeof spaceRegistry?.listSpaces === 'function') {
+      try {
+        for (const space of spaceRegistry.listSpaces()) {
+          if (typeof space.workspacePath === 'string') {
+            push(`space:${space.id}`, space.title?.trim() || space.id, space.workspacePath)
+          }
+        }
+      } catch {
+        // Space workspace listing is advisory.
+      }
+    }
+
+    push('host-default', basename(this.defaultCwd) || this.defaultCwd, this.defaultCwd)
+    return options
+  }
+
+  private resolveDefaultWorkspaceCwd(): string {
+    const workspaces = this.listWorkspaces()
+    return workspaces[0]?.cwd ?? this.defaultCwd
   }
 
   private resolveWorktreePool(): HarnessWorktreePool {
     if (this.explicitWorktreePool !== undefined) return this.explicitWorktreePool
-    const mounted = this.ctx.get('worktrees' as never) as Partial<HarnessWorktreePool> | undefined
+    const mounted = this.ctx.get('worktrees' as string) as Partial<HarnessWorktreePool> | undefined
     if (
       mounted !== undefined
       && typeof mounted.createDetached === 'function'
@@ -1356,6 +1650,14 @@ export class HarnessScheduler extends Service {
     const onEvent = (event: HarnessRunEvent): void => {
       if (event.kind === 'output-chunk') {
         run.output += event.text
+      } else if (event.kind === 'tool-call') {
+        run.toolCalls.push({
+          toolName: event.toolName,
+          ...(event.callId === undefined ? {} : { callId: event.callId }),
+          status: event.status,
+          ...(event.summary === undefined ? {} : { summary: event.summary }),
+          timestamp: event.timestamp,
+        })
       } else if (event.kind === 'telemetry') {
         this.mergeTelemetry(run, event.telemetry)
         if (run.budgetUsd !== undefined && run.telemetry.costUsd > run.budgetUsd) {
@@ -1376,6 +1678,7 @@ export class HarnessScheduler extends Service {
       cwd: run.cwd,
       signal,
       parent: run.parent,
+      permissionMode: run.permissionMode,
       env: this.ctx.harnessRegistry.getHarnessEnv(descriptor.id),
       onEvent,
     }
@@ -1383,6 +1686,10 @@ export class HarnessScheduler extends Service {
     const adapter = this.ctx.harnessRegistry.getAdapter(descriptor.id)
     if (adapter !== undefined) {
       return adapter.start(execRequest)
+    }
+
+    if (descriptor.id === 'orsus' && this.ctx.get('agents') !== undefined) {
+      return createOrsusNativeAdapter(this.ctx).start(execRequest)
     }
 
     if (descriptor.protocol === 'acp') {
@@ -1418,13 +1725,7 @@ export class HarnessScheduler extends Service {
             .join('')
           return {
             output: text,
-            stopReason: res.stopReason === 'completed'
-              || res.stopReason === 'aborted'
-              || res.stopReason === 'error'
-              || res.stopReason === 'max-tokens'
-              || res.stopReason === 'refusal'
-              ? res.stopReason
-              : 'error',
+            stopReason: res.stopReason,
             ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
           }
         }),
@@ -1524,6 +1825,9 @@ export class HarnessScheduler extends Service {
       ...run.failoverFrom === undefined ? {} : { failoverFrom: run.failoverFrom },
       steeredCount: run.steeredCount,
       paused: run.paused,
+      permissionMode: run.permissionMode,
+      ...(run.toolCalls.length > 0 ? { toolCalls: [...run.toolCalls] } : {}),
+      ...(run.worktreeResolution === undefined ? {} : { worktreeResolution: run.worktreeResolution }),
     }
   }
 
@@ -1538,6 +1842,17 @@ export class HarnessScheduler extends Service {
       ...group.winnerRunId === undefined ? {} : { winnerRunId: group.winnerRunId },
       ...group.mergedAt === undefined ? {} : { mergedAt: group.mergedAt },
       status: group.status,
+    }
+  }
+
+  private emitApprovalsChanged(): void {
+    const approvals = this.listPendingApprovals()
+    for (const listener of this.approvalListeners) {
+      try {
+        listener(approvals)
+      } catch {
+        // Observer errors must not destabilize approval transitions.
+      }
     }
   }
 

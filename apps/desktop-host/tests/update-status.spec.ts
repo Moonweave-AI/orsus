@@ -125,4 +125,35 @@ describe('desktop-host update status endpoint', () => {
     await statusRoute?.handler({ method: 'GET' } as IncomingMessage, denied.res)
     expect(denied.status()).toBe(401)
   })
+
+  it('falls back to the host package version when ORSUS_CLIENT_VERSION is unset', async () => {
+    vi.stubEnv('ORSUS_CLIENT_VERSION', '')
+    vi.stubEnv('npm_package_version', '')
+    try {
+      const routes = new Map<string, RegisteredRoute>()
+      const ctx = new Context()
+      contexts.push(ctx)
+      ctx.provide('connection', { requestRejection: () => undefined } as never)
+      ctx.provide('webServer', {
+        register(route: RegisteredRoute) {
+          routes.set(route.path, route)
+          return () => { routes.delete(route.path) }
+        },
+      } as never)
+
+      installDesktopUpdateStatusEndpoint(ctx, {
+        fetchImpl: (async () => Response.json([])),
+      })
+      const statusRoute = routes.get(UPDATE_STATUS_PATH)
+      const res = mockResponse()
+      await statusRoute?.handler({ method: 'GET' } as IncomingMessage, res.res)
+      expect(res.status()).toBe(200)
+      const payload = res.json()
+      expect(typeof payload.currentVersion).toBe('string')
+      expect(payload.currentVersion).not.toBe('0.0.0')
+      expect(parseSimpleSemver(String(payload.currentVersion))).not.toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

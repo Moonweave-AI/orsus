@@ -2,6 +2,7 @@
 import { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { Config } from '../src/config.ts'
@@ -20,7 +21,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
   it('bridges cua/activity into virtual cursor frames, gates tools on standalone pause, and reports controlPlane telemetry', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
-    const places = new Map()
+    const places = new Map<Agent, Place>()
     const fake = agentOf('s-cp')
     const place: Place = { isolation: 'container', display: 'available' }
     places.set(fake.agent, place)
@@ -129,7 +130,7 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
   it('lists saved SSH profiles in controlPlane() and delegates switchTarget() to rebind/bindSessionToSsh', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
-    const places = new Map()
+    const places = new Map<Agent, Place>()
     const fake = agentOf('s-switch')
     places.set(fake.agent, { isolation: 'same-world', display: 'none' } satisfies Place)
     const envCtx = new Context()
@@ -181,5 +182,85 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
       expect.objectContaining({ source: 'command' }),
       'command',
     )
+  })
+
+  it('tracks cursor prevX/prevY, forwards cua/step-in frames, and compiles CUA traces via compileRoutine()', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const places = new Map<Agent, Place>()
+    const fake = agentOf('s-flagship')
+    places.set(fake.agent, { isolation: 'container', display: 'available' } satisfies Place)
+    const uplink = new FakeUplink<ViewInput>()
+    const invocation: RemoteInvocation = invocationOf(uplink)
+
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.root.accessor('invocation', { get: () => invocation })
+    envCtx.provide('environmentBindings', bindingsOf(places))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      ensureGui: () => Promise.resolve({ services: ['vnc'] }),
+    }).service)
+
+    const channel = new Duplex({ read() {}, write(_c, _e, done) { done() } })
+    const controller = new EnvironmentViewController(envCtx, Config({}), {
+      clock,
+      vnc: async () => ({ socket: channel, close: async () => {} }),
+    })
+
+    const abort = new AbortController()
+    const collector = new Collector<ViewFrame>(controller.attach(fake.agent, 'desktop', abort.signal))
+    await vi.waitFor(() => { expect(collector.items.some(f => f.type === 'ready')).toBe(true) })
+
+    const rootBus = envCtx.root as Context & { emit(name: string, payload: unknown): void }
+    rootBus.emit('cua/activity', { sessionId: fake.agent.id, method: 'hover', x: 100, y: 120, viewportWidth: 1000, viewportHeight: 800, at: 10 })
+    rootBus.emit('cua/activity', {
+      sessionId: fake.agent.id,
+      method: 'click',
+      x: 500,
+      y: 420,
+      viewportWidth: 1000,
+      viewportHeight: 800,
+      targetLabel: 'Submit',
+      targetRole: 'button',
+      tier: 'L1',
+      at: 20,
+    })
+    rootBus.emit('cua/step-in', { sessionId: fake.agent.id, active: true, reason: 'Enter OTP' })
+
+    await vi.waitFor(() => {
+      const cursorFrame = collector.items.find(
+        frame => frame.type === 'cursor' && frame.cursor.x === 500 && frame.cursor.y === 420,
+      )
+      expect(cursorFrame).toBeDefined()
+      if (cursorFrame?.type === 'cursor') {
+        expect(cursorFrame.cursor).toMatchObject({
+          x: 500,
+          y: 420,
+          prevX: 100,
+          prevY: 120,
+          targetLabel: 'Submit',
+          targetRole: 'button',
+        })
+      }
+      expect(collector.items).toContainEqual({ type: 'step-in', active: true, reason: 'Enter OTP' })
+    })
+
+    // Without recorded steps, compileRoutine gracefully returns stepCount: 0.
+    const empty = await controller.compileRoutine(fake.agent, 'my-routine', abort.signal)
+    expect(empty).toEqual({ skillName: 'my-routine', stepCount: 0 })
+
+    // With cuaTraceRecorder & cuaSkillStore mounted, compiles the recorded trace.
+    const saveSkill = vi.fn(async (_trace: unknown, opts: { readonly skillName: string }) => ({ skillName: opts.skillName }))
+    envCtx.provide('cuaTraceRecorder' as never, {
+      listTraces: () => [{ id: fake.agent.id, name: 'login-flow', steps: [{ index: 0 }, { index: 1 }, { index: 2 }] }],
+    } as never)
+    envCtx.provide('cuaSkillStore' as never, { save: saveSkill } as never)
+
+    const compiled = await controller.compileRoutine(fake.agent, 'Login Flow!', abort.signal)
+    expect(compiled).toEqual({ skillName: 'login-flow', stepCount: 3 })
+    expect(saveSkill).toHaveBeenCalledOnce()
+
+    abort.abort()
+    await collector.settled()
   })
 })

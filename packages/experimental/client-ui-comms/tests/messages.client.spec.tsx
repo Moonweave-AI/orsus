@@ -142,8 +142,10 @@ describe('Messages page conversations', () => {
   it('creates a direct message from the New sheet', async () => {
     const { act } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.new }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('option', { name: /Relay/ }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.openDm }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: en.to2 }))
+    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
+    fireEvent.click(dialog.getByRole('button', { name: en.openDm }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('createDM', { with: 'relay' }) })
   })
 
@@ -151,8 +153,10 @@ describe('Messages page conversations', () => {
     const { act } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.new }))
     const sheet = within(screen.getByRole('dialog'))
-    fireEvent.click(sheet.getByRole('option', { name: /Relay/ }))
-    fireEvent.click(sheet.getByRole('option', { name: /Scout/ }))
+    fireEvent.click(sheet.getByRole('button', { name: en.to2 }))
+    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Scout/ }))
+    fireEvent.click(sheet.getByRole('button', { name: en.to2 }))
     fireEvent.change(sheet.getByRole('textbox', { name: en.sharedGoal }), { target: { value: 'Ship it' } })
     fireEvent.click(sheet.getByRole('button', { name: en.createGroup }))
     await waitFor(() => {
@@ -226,7 +230,9 @@ describe('Messages page group flows', () => {
     const { act } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.details }))
     fireEvent.click(screen.getByRole('button', { name: en.addMember }))
-    fireEvent.click(within(screen.getByRole('dialog', { name: en.addMember })).getByRole('button', { name: /Relay/ }))
+    const dlg = within(screen.getByRole('dialog', { name: en.addMember }))
+    fireEvent.click(dlg.getByRole('button', { name: en.addMember }))
+    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('inviteToGroup', { id: 'q4', person: 'relay' }) })
   })
 
@@ -367,7 +373,8 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     // Starting a new DM with one person uses createDM even though self prop started as "".
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.new}`) }))
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('option', { name: /Scout/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: en.to2 }))
+    fireEvent.click(screen.getByRole('option', { name: /Scout/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: en.openDm }))
     await waitFor(() => {
       expect(actFn).toHaveBeenCalledWith('createDM', { with: 'scout' })

@@ -58,6 +58,7 @@ function mount({
     { id: 'welcome', order: -100 },
     { id: 'credential', order: 0 },
   ],
+  generalIds,
   page = false,
 }: {
   shortcuts?: readonly ShortcutCatalogEntry[]
@@ -69,6 +70,7 @@ function mount({
   mainView?: boolean
   rows?: Row[]
   steps?: Step[]
+  generalIds?: readonly string[]
   /** Host the settings in the main pane's page node instead of the dialog. */
   page?: boolean
 } = {}) {
@@ -135,6 +137,7 @@ function mount({
       return select(current)
     },
     renderSlot,
+    ...generalIds ? { generalItems: { subscribe: () => () => {}, getSnapshot: () => generalIds } } : {},
     ...page ? { pageHost: { subscribe: () => () => {}, getSnapshot: () => pageNode } } : {},
   }
   const view = render(<SettingsRoot {...props} />)
@@ -546,6 +549,23 @@ describe('SettingsPanel navigation', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     const sectionCalls = renderSlot.mock.calls.filter(c => c[0] === 'settings.section')
     expect(sectionCalls).toHaveLength(0)
+  })
+
+  it('splits Language & region in modal mode too so week-start stays out of General', () => {
+    const { renderSlot } = mount({
+      generalIds: ['language', 'week-start', 'telemetry'],
+      rows: [{ id: 'general', order: 0, label: 'General' }],
+    })
+    openPanel()
+    const languageNav = screen.getByRole('button', { name: en['language.nav'] })
+    expect(languageNav).toBeTruthy()
+    const generalNav = screen.getByRole('button', { name: 'General' })
+    fireEvent.click(generalNav)
+    const generalCall = renderSlot.mock.calls.filter(call => call[0] === 'settings.section' && call[2]?.only === 'general').at(-1)
+    expect(generalCall?.[1]).toMatchObject({ generalItemIds: ['telemetry'] })
+    fireEvent.click(languageNav)
+    const languageCall = renderSlot.mock.calls.filter(call => call[0] === 'settings.section' && call[2]?.only === 'general').at(-1)
+    expect(languageCall?.[1]).toMatchObject({ generalItemIds: ['language', 'week-start'] })
   })
 
   it('drops the ledger subscription on unmount', () => {

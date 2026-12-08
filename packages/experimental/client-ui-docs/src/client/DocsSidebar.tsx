@@ -73,41 +73,127 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
     void commands.run('renameDoc', { id: doc.id, title: trimmed })
   }
 
-  const toggleExpand = (id: string): void => {
-    setExpanded(prev => ({ ...prev, [id]: !(prev[id] ?? true) }))
+  const toggleExpand = (id: string, defaultOpen = true): void => {
+    setExpanded(prev => ({ ...prev, [id]: !(prev[id] ?? defaultOpen) }))
   }
 
-  const renderNode = (node: TreeNode, depth: number): ReactNode => {
+  const nodeById = new Map<string, TreeNode>()
+  const indexNodes = (nodes: readonly TreeNode[]): void => {
+    for (const n of nodes) {
+      nodeById.set(n.doc.id, n)
+      indexNodes(n.children)
+    }
+  }
+  indexNodes(tree)
+
+  const renderRowActions = (doc: DocEntity): ReactNode => (
+    <span className={css.sideActs} onClick={(event) => { event.stopPropagation() }}>
+      {doc.kind !== 'db' && (
+        <button
+          type="button"
+          className={css.sideActBtn}
+          aria-label={t('sidebar.newChild')}
+          title={t('sidebar.newChild')}
+          onClick={() => { openCreate(doc.id) }}
+        >
+          <Plus size={12} />
+        </button>
+      )}
+      <Menu
+        align="end"
+        label={t('sidebar.more')}
+        trigger={p => (
+          <button
+            ref={p.ref}
+            type="button"
+            className={css.sideActBtn}
+            aria-label={t('sidebar.more')}
+            aria-haspopup="menu"
+            aria-expanded={p.open}
+            onClick={p.onClick}
+          >
+            <MoreHorizontal size={12} />
+          </button>
+        )}
+        items={[
+          { id: 'rename', label: t('sidebar.rename'), icon: Pencil, onSelect: () => { setRenaming({ id: doc.id, value: doc.title }) } },
+          {
+            id: 'dup',
+            label: t('sidebar.duplicate'),
+            icon: Copy,
+            onSelect: () => {
+              void commands.duplicate(doc, `${doc.title} ${t('menu.copySuffix')}`).then((outcome) => {
+                if (outcome.ok) openDoc((outcome.value as { readonly id: string }).id)
+              })
+            },
+          },
+          {
+            id: 'fav',
+            label: t(doc.fav === true ? 'sidebar.unfavorite' : 'sidebar.favorite'),
+            icon: Star,
+            onSelect: () => { void commands.run('toggleDocFav', { id: doc.id, fav: doc.fav !== true }) },
+          },
+          { type: 'sep' },
+          {
+            id: 'trash',
+            label: t('sidebar.moveToTrash'),
+            icon: Trash2,
+            danger: true,
+            onSelect: () => { void commands.run('deleteDoc', { id: doc.id }) },
+          },
+        ]}
+      />
+    </span>
+  )
+
+  const renderNode = (node: TreeNode, depth: number, scope: 'tree' | 'fav' = 'tree'): ReactNode => {
     const { doc, children } = node
     const hasKids = children.length > 0
-    const isOpen = expanded[doc.id] ?? (depth < 2)
-    const selected = activeId === doc.id && !(favSelected && doc.fav === true)
-    const isRenaming = renaming?.id === doc.id
+    const expandKey = scope === 'fav' ? `fav:${doc.id}` : doc.id
+    const defaultOpen = scope === 'fav' ? false : depth < 2
+    const isOpen = expanded[expandKey] ?? defaultOpen
+    const selected = scope === 'fav'
+      ? (favSelected && activeId === doc.id)
+      : (activeId === doc.id && !(favSelected && doc.fav === true))
+    const isRenaming = renaming?.id === doc.id && scope === 'tree'
     return (
-      <div key={doc.id} role="treeitem" aria-expanded={hasKids ? isOpen : undefined} aria-selected={selected} data-depth={depth}>
+      <div
+        key={`${scope}:${doc.id}`}
+        {...(scope === 'tree' ? { role: 'treeitem', 'aria-expanded': hasKids ? isOpen : undefined, 'aria-selected': selected } : {})}
+        data-depth={depth}
+      >
         <div
           className={css.sideRow}
+          data-fav-row={scope === 'fav' ? '' : undefined}
+          data-has-kids={hasKids ? 'true' : undefined}
           data-sel={selected || undefined}
           data-depth={depth}
           style={{ paddingLeft: SIDEBAR_BASE_INDENT_PX + depth * SIDEBAR_DEPTH_STEP_PX }}
-          onClick={() => { if (!isRenaming) { setFavSelected(false); openDoc(doc.id) } }}
+          onClick={() => {
+            if (!isRenaming) {
+              setFavSelected(scope === 'fav')
+              openDoc(doc.id)
+            }
+          }}
         >
-          {hasKids ? (
-            <button
-              type="button"
-              className={css.sideChev}
-              data-has="true"
-              data-chev-slot=""
-              aria-label={doc.title}
-              aria-expanded={isOpen}
-              onClick={(event) => { event.stopPropagation(); toggleExpand(doc.id) }}
-            >
-              {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            </button>
-          ) : (
-            <span className={css.sideChev} data-chev-slot="" aria-hidden="true" />
-          )}
-          <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
+          <span className={css.sideIconSlot} data-has-kids={hasKids ? 'true' : undefined}>
+            <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
+            {hasKids ? (
+              <button
+                type="button"
+                className={css.sideChev}
+                data-has="true"
+                data-chev-slot=""
+                aria-label={doc.title}
+                aria-expanded={isOpen}
+                onClick={(event) => { event.stopPropagation(); toggleExpand(expandKey, defaultOpen) }}
+              >
+                {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              </button>
+            ) : (
+              <span className={css.sideChev} data-chev-slot="" aria-hidden="true" />
+            )}
+          </span>
           {isRenaming ? (
             <input
               autoFocus
@@ -127,67 +213,9 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           ) : (
             <span className={`${css.sideLabel} ${css.trunc}`}>{doc.title}</span>
           )}
-          {!isRenaming && (
-            <span className={css.sideActs} onClick={(event) => { event.stopPropagation() }}>
-              {doc.kind !== 'db' && (
-                <button
-                  type="button"
-                  className={css.sideActBtn}
-                  aria-label={t('sidebar.newChild')}
-                  title={t('sidebar.newChild')}
-                  onClick={() => { openCreate(doc.id) }}
-                >
-                  <Plus size={12} />
-                </button>
-              )}
-              <Menu
-                align="end"
-                label={t('sidebar.more')}
-                trigger={p => (
-                  <button
-                    ref={p.ref}
-                    type="button"
-                    className={css.sideActBtn}
-                    aria-label={t('sidebar.more')}
-                    aria-haspopup="menu"
-                    aria-expanded={p.open}
-                    onClick={p.onClick}
-                  >
-                    <MoreHorizontal size={12} />
-                  </button>
-                )}
-                items={[
-                  { id: 'rename', label: t('sidebar.rename'), icon: Pencil, onSelect: () => { setRenaming({ id: doc.id, value: doc.title }) } },
-                  {
-                    id: 'dup',
-                    label: t('sidebar.duplicate'),
-                    icon: Copy,
-                    onSelect: () => {
-                      void commands.duplicate(doc, `${doc.title} ${t('menu.copySuffix')}`).then((outcome) => {
-                        if (outcome.ok) openDoc((outcome.value as { readonly id: string }).id)
-                      })
-                    },
-                  },
-                  {
-                    id: 'fav',
-                    label: t(doc.fav === true ? 'sidebar.unfavorite' : 'sidebar.favorite'),
-                    icon: Star,
-                    onSelect: () => { void commands.run('toggleDocFav', { id: doc.id, fav: doc.fav !== true }) },
-                  },
-                  { type: 'sep' },
-                  {
-                    id: 'trash',
-                    label: t('sidebar.moveToTrash'),
-                    icon: Trash2,
-                    danger: true,
-                    onSelect: () => { void commands.run('deleteDoc', { id: doc.id }) },
-                  },
-                ]}
-              />
-            </span>
-          )}
+          {!isRenaming && renderRowActions(doc)}
         </div>
-        {hasKids && isOpen && <div role="group">{children.map(child => renderNode(child, depth + 1))}</div>}
+        {hasKids && isOpen && <div role={scope === 'tree' ? 'group' : undefined}>{children.map(child => renderNode(child, depth + 1, scope))}</div>}
       </div>
     )
   }
@@ -226,31 +254,34 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           </button>
         </div>
       </div>
-      {sectionOpen && hasContent && (
+      {sectionOpen && (
         <div className={css.sideBody}>
-          {favorites.length > 0 && (
-            <div className={css.sideGroup}>
-              <div className={css.sideSubhead}>{t('sidebar.favorites')}</div>
-              {favorites.map(doc => (
-                <button
-                  key={`fav:${doc.id}`}
-                  type="button"
-                  className={css.sideRow}
-                  data-fav-row=""
-                  data-sel={(favSelected && activeId === doc.id) || undefined}
-                  style={{ paddingLeft: SIDEBAR_BASE_INDENT_PX }}
-                  onClick={() => { setFavSelected(true); openDoc(doc.id) }}
-                >
-                  <span className={css.sideChev} data-chev-slot="" aria-hidden="true" />
-                  <span className={css.sideIcon}>{docIcon(doc, 14)}</span>
-                  <span className={`${css.sideLabel} ${css.trunc}`}>{doc.title}</span>
-                </button>
-              ))}
-            </div>
+          {!hasContent ? (
+            <button
+              type="button"
+              className={css.sideEmptyNewBtn}
+              onClick={() => { openCreate(null) }}
+            >
+              <Plus size={13} />
+              <span>{t('sidebar.newPage')}</span>
+            </button>
+          ) : (
+            <>
+              {favorites.length > 0 && (
+                <div className={css.sideGroup}>
+                  <div className={css.sideSubhead}>{t('sidebar.favorites')}</div>
+                  <div className={css.sideTree}>
+                    {favorites.map(doc => renderNode(nodeById.get(doc.id) ?? { doc, children: [] }, 0, 'fav'))}
+                  </div>
+                </div>
+              )}
+              {tree.length > 0 && (
+                <div role="tree" className={css.sideTree}>
+                  {tree.map(node => renderNode(node, 0, 'tree'))}
+                </div>
+              )}
+            </>
           )}
-          <div role="tree" className={css.sideTree}>
-            {tree.map(node => renderNode(node, 0))}
-          </div>
         </div>
       )}
     </section>

@@ -17,6 +17,7 @@ import type {
   EntitySearchCandidate,
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type { KindName, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Translate } from './locales.ts'
 import { formatDay, isActiveWorkTask } from './model.ts'
@@ -100,9 +101,8 @@ function isKindReady(store: WorkspaceStore, kind: string): boolean {
 
 function trimText(value: string | undefined, max: number): string | undefined {
   if (value === undefined) return undefined
-  const clean = value.replace(/\s+/gu, ' ').trim()
-  if (clean === '') return undefined
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
+  const out = truncateEntitySafeText(value, max)
+  return out === '' ? undefined : out
 }
 
 function formatHour(hour: number): string {

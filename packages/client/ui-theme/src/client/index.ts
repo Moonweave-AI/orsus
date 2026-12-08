@@ -416,12 +416,26 @@ export class ThemeRuntime {
     this.publish()
   }
 
+  /** Body attributes written by {@link applyMember} and cleaned on {@link clearMember}. */
+  private static readonly MEMBER_APPEARANCE_BODY_ATTRIBUTES = [
+    'data-message-display',
+    'data-density',
+    'data-reduce-motion',
+    'data-translucent-sidebar',
+    'data-layout-full-width',
+  ] as const
+
   /** Return to the Host-wide settings: unregister member themes and drop the member's presentation. */
   clearMember(): void {
     if (this.member === undefined) return
     this.themes = this.themes.filter(theme => !this.memberThemeIds.has(theme.id))
     this.memberThemeIds = new Set()
     this.member = undefined
+    if (typeof document !== 'undefined') {
+      for (const attr of ThemeRuntime.MEMBER_APPEARANCE_BODY_ATTRIBUTES) {
+        document.body.removeAttribute(attr)
+      }
+    }
     this.adopt()
     this.publish()
   }
@@ -759,7 +773,13 @@ function installMemberAppearance(ctx: ClientContext, theme: ThemeRuntime, legacy
   const remote = ctx.remote.memberPreferences
   const port: MemberPort = {
     get: () => outcomeOf(() => remote.get(), viewOf),
-    update: (patch, revision) => outcomeOf(() => remote.update(patch, revision), viewOf),
+    update: (patch, revision) => {
+      const { fullWidth, ...rest } = patch.appearance
+      const wireAppearance = fullWidth === undefined
+        ? rest
+        : { ...rest, fullWidthByDefault: fullWidth }
+      return outcomeOf(() => remote.update({ appearance: wireAppearance }, revision), viewOf)
+    },
     reset: revision => outcomeOf(() => remote.reset(revision), viewOf),
     saveTheme: (input, revision) => outcomeOf(() => remote.saveTheme(input, revision), (saved) => {
       const view = viewOf(saved.view)

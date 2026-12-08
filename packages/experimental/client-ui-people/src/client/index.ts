@@ -15,16 +15,20 @@ import { OrgController, type ModelCatalogLoader } from './controller.ts'
 import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
 import { memberPage } from './member-page.ts'
-import { Org, type InviteTrigger } from './Org.tsx'
+import { Org, type InviteTrigger, type ProfileOpenRequest, type ProfileOpenTrigger } from './Org.tsx'
 import { PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
+import type { AgentProfileTab } from './Profile.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
 import './types.ts'
-export type { AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
+export type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
+export type { AgentProfileTab } from './Profile.tsx'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Optional Comms DM opener that locates or creates the exact direct message with `personId`. */
     uiCommsOpenDm?: (personId: string) => void
+    /** Opens Org & agents and shows `Profile.tsx` for `agentId` on the requested `tab`. */
+    uiPeopleOpenAgentProfile?: (agentId: string, tab?: AgentProfileTab) => void
   }
 }
 
@@ -126,6 +130,34 @@ export function apply(ctx: Context): void {
       : undefined) ?? (() => undefined),
     'client-ui-people: adopt space members page',
   )
+  const profileListeners = new Set<(req: ProfileOpenRequest) => void>()
+  let pendingProfile: ProfileOpenRequest | undefined
+  const profileTrigger: ProfileOpenTrigger & { fire(req: ProfileOpenRequest): void } = {
+    fire(req: ProfileOpenRequest): void {
+      if (profileListeners.size === 0) {
+        pendingProfile = req
+        return
+      }
+      for (const listener of profileListeners) listener(req)
+    },
+    subscribe(listener: (req: ProfileOpenRequest) => void): () => void {
+      profileListeners.add(listener)
+      if (pendingProfile !== undefined) {
+        const next = pendingProfile
+        pendingProfile = undefined
+        listener(next)
+      }
+      return () => { profileListeners.delete(listener) }
+    },
+  }
+  const openAgentProfile = (agentId: string, tab?: AgentProfileTab): void => {
+    if (agentId === '') return
+    ctx.layout.selectPanel(PANEL_ID)
+    profileTrigger.fire(tab === undefined ? { agentId } : { agentId, tab })
+  }
+  if (typeof ctx.provide === 'function') {
+    ctx.effect(() => ctx.provide('uiPeopleOpenAgentProfile', openAgentProfile), 'client-ui-people: open agent profile')
+  }
   const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
   const openModelSettings = (): void => {
     const nav = typeof ctx.get === 'function'
@@ -165,6 +197,7 @@ export function apply(ctx: Context): void {
     openInbox,
     launchSwarm,
     inviteTrigger,
+    profileTrigger,
     locale: typeof ctx.locale.getLocale === 'function' ? ctx.locale.getLocale().active : undefined,
   })
   const MemberPeek = memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), { onSignIn: openSignIn })
