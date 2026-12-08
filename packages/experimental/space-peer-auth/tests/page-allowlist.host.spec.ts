@@ -20,11 +20,13 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
     'accountController', 'jobController', 'remoteAccess', 'credentialsController', 'settingsController', 'mcpController',
     'pluginConfigController', 'pluginManager', 'pluginMarket', 'pluginRegistryProbe', 'pluginInventory', 'llm',
     'permissionPresets', 'agentPresets', 'dynamicCordisRunner', 'claudeCodeMods', 'watchdogControl', 'productAnalytics',
+    'sshProfiles',
   ],
   'Local Sessions, terminals, workspaces and files on the owner device': [
     'sessionController', 'sessionFileReferences', 'sessionSkillCatalog', 'sessionReferenceResolver', 'terminalController',
     'directoryPickerController', 'workspaceController', 'workspaceFiles', 'fileUploads', 'officeToPdf', 'sessionFeedback',
     'messageFeedback', 'commands', 'userQuestions', 'goals', 'schedule', 'subagents', 'cotTranslation',
+    'harnessFleet', 'environmentView', 'mcpApps',
   ],
   'Space administration, messaging and data collection driven by the owner session': [
     'spaceController', 'teamController', 'messageController', 'speechController', 'feedController',

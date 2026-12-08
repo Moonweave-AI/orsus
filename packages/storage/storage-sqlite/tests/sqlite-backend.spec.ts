@@ -516,6 +516,30 @@ describe('sqlite backend specifics', () => {
     })
     await gapBackend.close()
   })
+
+  it('migrates a populated sibling cantilune.sqlite (including WAL data) when orsus.sqlite does not yet exist', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-legacy-'))
+    dirs.push(dir)
+    const legacyPath = join(dir, 'cantilune.sqlite')
+    const legacyBackend = new SqliteStorageBackend(new Config({ path: legacyPath }))
+    const legacyUnit = await legacyBackend.kv.open(DESCRIPTOR)
+    await legacyUnit.putRecord('records', 'page-1', { title: 'Preserved from Cantilune' })
+    await legacyBackend.close()
+
+    const orsusPath = join(dir, 'orsus.sqlite')
+    const migratedBackend = new SqliteStorageBackend(new Config({ path: orsusPath }))
+    const migratedUnit = await migratedBackend.kv.open(DESCRIPTOR)
+    expect((await migratedUnit.loadAll()).tables['records']?.['page-1']).toEqual({ title: 'Preserved from Cantilune' })
+    await migratedBackend.close()
+
+    // Legacy database remains intact as a backup.
+    const verifyLegacy = new DatabaseSync(legacyPath)
+    try {
+      expect(verifyLegacy.prepare('SELECT key FROM "u_specimen_records"').all()).toEqual([{ key: 'page-1' }])
+    } finally {
+      verifyLegacy.close()
+    }
+  })
 })
 
 runKvMigrationContract('sqlite', async () => {

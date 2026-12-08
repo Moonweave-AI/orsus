@@ -509,7 +509,18 @@ describe('Space peer authentication', () => {
     const fetch = workerFetch(ctx)
     const proof = await exchange(fetch, login.token)
     expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('knowledgePage/'))).toEqual([
-      'knowledgePage/ask', 'knowledgePage/saveAsPage', 'knowledgePage/makeTask',
+      'knowledgePage/ask',
+      'knowledgePage/saveAsPage',
+      'knowledgePage/makeTask',
+      'knowledgePage/listMemories',
+      'knowledgePage/createMemory',
+      'knowledgePage/updateMemory',
+      'knowledgePage/verifyMemory',
+      'knowledgePage/pinMemory',
+      'knowledgePage/forgetMemory',
+      'knowledgePage/restoreMemory',
+      'knowledgePage/resolveContradiction',
+      'knowledgePage/consolidateMemories',
     ])
     expect(spacePeerUnaryEndpoints).not.toContain('knowledgePage/*')
     expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })

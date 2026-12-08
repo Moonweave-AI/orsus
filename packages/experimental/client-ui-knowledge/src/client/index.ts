@@ -55,6 +55,8 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-knowledge: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.inject(['remote.knowledgePage'], (scope) => {
+    const knowledgePage = scope.remote.knowledgePage
+    let active = true
     let current: { signal: AbortSignal; thread: QuestionThread } | undefined
     const access = ctx.uiSpaceMemberAccess
     const threadListeners = new Set<() => void>()
@@ -63,14 +65,16 @@ export async function apply(ctx: Context): Promise<void> {
       for (const listener of threadListeners) listener()
     }
     const memberChanged = (): void => {
+      if (!active) return
       const { signal } = access.getSnapshot()
-      if (current?.signal === signal) return
+      const liveSignal = signal === undefined || signal.aborted ? undefined : signal
+      if (current?.signal === liveSignal) return
       unsubThread?.()
       unsubThread = undefined
       current?.thread.clear()
-      current = signal === undefined ? undefined : {
-        signal,
-        thread: new QuestionThread(scope.remote.knowledgePage, signal, () => ctx.locale.getLocale().active === 'zh' ? 'zh' : 'en'),
+      current = liveSignal === undefined ? undefined : {
+        signal: liveSignal,
+        thread: new QuestionThread(knowledgePage, liveSignal, () => ctx.locale.getLocale().active === 'zh' ? 'zh' : 'en'),
       }
       if (current !== undefined) {
         unsubThread = current.thread.subscribe(notifyThread)
@@ -107,7 +111,7 @@ export async function apply(ctx: Context): Promise<void> {
         'client-ui-knowledge: entity adapters',
       )
     })
-    return scope.effect(() => {
+    scope.effect(() => {
       memberChanged()
       const stop = access.subscribe(memberChanged)
       const unregister = ctx.commandPalette.registerMode({
@@ -139,7 +143,7 @@ export async function apply(ctx: Context): Promise<void> {
         prefix: '#',
         render: view => createElement(AuthorizedMemoryExplorer, {
           access,
-          port: scope.remote.knowledgePage,
+          port: knowledgePage,
           t,
           initialSearch: view.text,
           onOpenSession: openEpisodeSession,
@@ -147,10 +151,12 @@ export async function apply(ctx: Context): Promise<void> {
         }),
       })
       return () => {
+        active = false
         stop()
         unsubThread?.()
         unsubThread = undefined
         current?.thread.clear()
+        current = undefined
         unregister()
         unregisterExplorer()
       }
@@ -160,6 +166,7 @@ export async function apply(ctx: Context): Promise<void> {
   // Register the optional main panel outside the awaited fiber above: `main` is declared by AppFrame
   // after bootClient's `loader.await()` finishes, so awaiting `slots.inject('main', ...)` would deadlock boot.
   ctx.inject(['remote.knowledgePage'], (panelScope) => {
+    const knowledgePage = panelScope.remote.knowledgePage
     const slots = lab.optionalService(panelScope, 'slots') as OptionalMainSlots | undefined
     if (typeof slots?.inject !== 'function' || typeof slots.register !== 'function') return
     const registerSlot = slots.register.bind(slots)
@@ -173,7 +180,7 @@ export async function apply(ctx: Context): Promise<void> {
     }
     const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
       access,
-      port: panelScope.remote.knowledgePage,
+      port: knowledgePage,
       t,
       onOpenSession: openEpisodeSession,
     })

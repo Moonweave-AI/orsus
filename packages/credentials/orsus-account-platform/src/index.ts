@@ -32,6 +32,12 @@ import {
 const KEY = credentialKey('orsus-account-platform', 'default')
 const DEVICE = credentialKey('orsus-account-platform', 'device')
 const OAUTH_CLIENTS_KEY = credentialKey('orsus-account-platform', 'oauth-clients')
+const LEGACY_CREDENTIAL_SLOTS = [
+  [credentialKey('cantilune-account-platform', 'identity'), credentialKey('orsus-account-platform', 'identity')],
+  [credentialKey('cantilune-account-platform', 'default'), KEY],
+  [credentialKey('cantilune-account-platform', 'device'), DEVICE],
+  [credentialKey('cantilune-account-platform', 'oauth-clients'), OAUTH_CLIENTS_KEY],
+] as const
 const storedOAuthClient = z.object({
   clientId: z.string().min(1),
   clientSecret: z.string().optional(),
@@ -269,7 +275,18 @@ export class PlatformAccount extends OrsusAccount {
     }, 'account: active attempt lifetime')
   }
 
+  private async migrateLegacyCredentialRecords(): Promise<void> {
+    for (const [legacyKey, currentKey] of LEGACY_CREDENTIAL_SLOTS) {
+      const existing = await this.ctx.credentials.readRecord(currentKey)
+      if (existing !== undefined) continue
+      const legacy = await this.ctx.credentials.readRecord(legacyKey)
+      if (legacy === undefined) continue
+      await this.ctx.credentials.modifyRecord(currentKey, current => Promise.resolve(current ?? legacy))
+    }
+  }
+
   async [Service.init](): Promise<void> {
+    await this.migrateLegacyCredentialRecords()
     const record = await this.ctx.credentials.readRecord(KEY)
     if (record !== undefined) {
       if (record.kind !== 'grant') throw new PlatformAuthError('storage')

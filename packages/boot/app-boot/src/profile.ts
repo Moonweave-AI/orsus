@@ -644,17 +644,49 @@ export function writeProfileManifest(dir: string, manifest: ProfileManifest): vo
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, undefined, 2) + '\n')
 }
 
-/** Normalize legacy `@moonweaveai/dsh` / `@moonweaveai/dsh-*` bundle names to `@moonweaveai/orsus*`. */
-function normalizeLegacyBundleName(name: string): string {
+/**
+ * Rewrite legacy `@moonweaveai/dsh` / `@moonweaveai/dsh-*` package specifiers to `@moonweaveai/orsus*`.
+ * @param name - bare package specifier or subpath from a persisted profile or patch file.
+ * @returns canonical `@moonweaveai/orsus*` specifier, or `name` unchanged.
+ */
+export function normalizeLegacyPackageName(name: string): string {
   if (name === '@moonweaveai/dsh') return '@moonweaveai/orsus'
+  if (name.startsWith('@moonweaveai/dsh/')) return `@moonweaveai/orsus/${name.slice('@moonweaveai/dsh/'.length)}`
   if (name.startsWith('@moonweaveai/dsh-')) return `@moonweaveai/orsus-${name.slice('@moonweaveai/dsh-'.length)}`
   return name
 }
 
-/** Read persisted profile bundles from `orsus.profile.bundles` or legacy `dsh.profile.bundles`, normalizing legacy names. */
+/**
+ * Normalize legacy `@moonweaveai/dsh*` plugin names inside a parsed patch list in place.
+ * Ensures pre-rename user `cordis.patch.yml` overrides and inserts match the current `@moonweaveai/orsus*` rows.
+ * @param patches - parsed loader patch list.
+ * @returns the normalized patch list.
+ */
+export function normalizeLegacyPatchNames(patches: PatchOptions[]): PatchOptions[] {
+  const visitEntry = (entry: EntryOptions): void => {
+    if (typeof entry.name === 'string') entry.name = normalizeLegacyPackageName(entry.name)
+    if (entry.group && Array.isArray(entry.config)) entry.config.forEach(visitEntry)
+  }
+  for (const patch of patches) {
+    if (typeof patch.name === 'string') patch.name = normalizeLegacyPackageName(patch.name)
+    patch.insert?.forEach(visitEntry)
+  }
+  return patches
+}
+
+/** Read persisted profile bundles from `orsus.profile.bundles` or legacy `dsh.profile.bundles`, normalizing and deduplicating names. */
 function readProfileBundles(manifest: ProfileManifest): string[] | undefined {
   const bundles = (manifest.orsus ?? manifest.dsh)?.profile?.bundles
-  return bundles?.map(normalizeLegacyBundleName)
+  if (bundles === undefined) return undefined
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const raw of bundles) {
+    const name = normalizeLegacyPackageName(raw)
+    if (seen.has(name)) continue
+    seen.add(name)
+    normalized.push(name)
+  }
+  return normalized
 }
 
 /** Return whether two bundle lists have the same values in the same order. */
@@ -695,14 +727,26 @@ function normalizeShippedProfile(name: string, dir: string, manifest: ProfileMan
 }
 
 /**
- * Remove {@link RETIRED_BUNDLES} from a profile's bundle list, writing the
- * manifest back only when it listed one.
+ * Remove {@link RETIRED_BUNDLES} and deduplicate migrated legacy `@moonweaveai/dsh-*`
+ * bundles in a profile's bundle list, writing the manifest back only when changed.
  */
 function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileManifest {
+  const rawBundles = (manifest.orsus ?? manifest.dsh)?.profile?.bundles ?? []
   const bundles = readProfileBundles(manifest) ?? []
   const kept = bundles.filter(bundle => !RETIRED_BUNDLES.has(bundle))
-  if (kept.length === bundles.length) return manifest
+  const hasDuplicateOrLegacyBundle = kept.length !== rawBundles.length
+    || rawBundles.some((value, index) => value !== kept[index])
+  if (!hasDuplicateOrLegacyBundle) return manifest
   const normalized = withBundles(manifest, kept)
+  if (normalized.dependencies !== undefined) {
+    const cleanedDeps: Record<string, string> = {}
+    for (const [dep, spec] of Object.entries(normalized.dependencies)) {
+      const canonical = normalizeLegacyPackageName(dep)
+      if (canonical !== dep && Object.hasOwn(normalized.dependencies, canonical)) continue
+      cleanedDeps[dep] = spec
+    }
+    normalized.dependencies = cleanedDeps
+  }
   writeProfileManifest(dir, normalized)
   return normalized
 }

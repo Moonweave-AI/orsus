@@ -7,7 +7,14 @@ import { entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-i
 import yaml from 'js-yaml'
 import type { Entry, EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/orsus-hmr'
-import { composeEntries, loadProfileDirectory, readProfilePatches, reconcileProfilePatches } from '@moonweaveai/orsus-app-boot'
+import {
+  composeEntries,
+  loadProfileDirectory,
+  normalizeLegacyPackageName,
+  normalizeLegacyPatchNames,
+  readProfilePatches,
+  reconcileProfilePatches,
+} from '@moonweaveai/orsus-app-boot'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import { isMap, isSeq, parseDocument, Scalar, visit, type YAMLSeq } from 'yaml'
 
@@ -175,7 +182,10 @@ export class ConfigEditor extends Service {
         const { before, document, seq } = await this.readPatchDocument(path)
         change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[], seq)
         const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-        const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
+        const patches = readProfilePatches('dsh', profile, {
+          ...loaded,
+          patches: normalizeLegacyPatchNames(yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[]),
+        })
         await this.writeAndReconcile(path, before, document, beforePatches, patches, id)
       })
     }
@@ -255,9 +265,12 @@ export class ConfigEditor extends Service {
         const resolved: unknown = fiber.ctx.waterfall(fiber, 'internal/config', next, () => next)
         resolveConfig(fiber.runtime as NonNullable<typeof fiber.runtime>, resolved)
         const { before, document, seq } = await this.readPatchDocument(path)
-        const index = seq.items.findLastIndex((item, index) => isMap(item)
-          && document.getIn([index, 'id']) === entry.options.id && !item.has('insert')
-          && (!item.has('name') || document.getIn([index, 'name']) === entry.options.name))
+        const index = seq.items.findLastIndex((item, idx) => {
+          if (!isMap(item) || document.getIn([idx, 'id']) !== entry.options.id || item.has('insert')) return false
+          if (!item.has('name')) return true
+          const declaredName = document.getIn([idx, 'name'])
+          return typeof declaredName === 'string' && normalizeLegacyPackageName(declaredName) === entry.options.name
+        })
         if (isDeepStrictEqual(next, inherited)) {
           for (let index = seq.items.length - 1; index >= 0; index--) {
             const row = seq.items[index]
@@ -266,7 +279,12 @@ export class ConfigEditor extends Service {
             if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) document.delete(index)
           }
         } else if (index < 0) document.add(document.createNode({ id: entry.options.id, name: entry.options.name, config: next }))
-        else document.setIn([index, 'config'], document.createNode(next))
+        else {
+          if (typeof document.getIn([index, 'name']) === 'string' && document.getIn([index, 'name']) !== entry.options.name) {
+            document.setIn([index, 'name'], entry.options.name)
+          }
+          document.setIn([index, 'config'], document.createNode(next))
+        }
         visit(document, { Map(_key, node) {
           if (node.items.length !== 1 || typeof node.get('__jsExpr') !== 'string') return
           const expression = new Scalar(node.get('__jsExpr'))
@@ -275,7 +293,10 @@ export class ConfigEditor extends Service {
         } })
         const profile = this.ownerContext.profileContext
         const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-        const patches = readProfilePatches('dsh', profile, { ...loaded, patches: yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[] })
+        const patches = readProfilePatches('dsh', profile, {
+          ...loaded,
+          patches: normalizeLegacyPatchNames(yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[]),
+        })
         const effective = flatten(composeEntries([patches])).find(row => row.id === entry.options.id)
         if (!isDeepStrictEqual(effective?.config ?? {}, next)) {
           throw new Error(`Configuration for "${entry.options.id}" is overridden by a home patch or command-line overlay`)

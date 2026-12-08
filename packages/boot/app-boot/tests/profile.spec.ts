@@ -214,13 +214,13 @@ describe('initProfile', () => {
     const dir = resolveProfileDir('tui', home)
     initProfile(dir, ['@moonweaveai/orsus-base'])
     const manifest = readProfileManifest('t', dir)
-    expect(manifest.dsh?.profile?.bundles).toEqual(['@moonweaveai/orsus-base'])
+    expect(manifest.orsus?.profile?.bundles).toEqual(['@moonweaveai/orsus-base'])
     expect(readFileSync(join(dir, PROFILE_PATCH_FILENAME), 'utf8')).toContain('[]')
     expect(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8')).toContain('nodeLinker: hoisted')
     // Re-init keeps user edits.
     writeFileSync(join(dir, PROFILE_PATCH_FILENAME), '- id: x\n  config: {}\n')
     initProfile(dir, ['other'])
-    expect(readProfileManifest('t', dir).dsh?.profile?.bundles).toEqual(['@moonweaveai/orsus-base'])
+    expect(readProfileManifest('t', dir).orsus?.profile?.bundles).toEqual(['@moonweaveai/orsus-base'])
     expect(readFileSync(join(dir, PROFILE_PATCH_FILENAME), 'utf8')).toContain('- id: x')
   })
 })
@@ -413,7 +413,7 @@ describe('loadProfile', () => {
       bundles: ['@moonweaveai/orsus-sdk-minimal'],
     })
     loadProfile('t', 'web', anchor, home)
-    expect(readProfileManifest('t', resolveProfileDir('web', home)).dsh?.profile?.bundles)
+    expect(readProfileManifest('t', resolveProfileDir('web', home)).orsus?.profile?.bundles)
       .toEqual([...PROFILE_TEMPLATES.web?.bundles ?? []])
   })
 
@@ -432,7 +432,7 @@ describe('loadProfile', () => {
     const retiredManifest = readProfileManifest('t', stock)
     writeProfileManifest(stock, retiredManifest)
     loadProfile('t', 'headless', anchor, home)
-    expect(readProfileManifest('t', stock).dsh?.profile).toEqual({
+    expect(readProfileManifest('t', stock).orsus?.profile).toEqual({
       bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-headless'],
     })
 
@@ -442,7 +442,7 @@ describe('loadProfile', () => {
       '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/orsus-headless', 'custom-bundle',
     ])
     loadProfile('t', 'headless', anchor, customHome)
-    expect(readProfileManifest('t', custom).dsh?.profile?.bundles).toEqual([
+    expect(readProfileManifest('t', custom).orsus?.profile?.bundles).toEqual([
       '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/orsus-headless', 'custom-bundle',
     ])
   })
@@ -460,8 +460,31 @@ describe('loadProfile', () => {
     expect(profile.layers.map(layer => layer.packageName)).toEqual(['@moonweaveai/orsus-base', 'custom-bundle'])
     expect(readProfileManifest('t', dir)).toMatchObject({
       dependencies: { 'custom-bundle': '^1.0.0' },
-      dsh: { profile: { bundles: ['@moonweaveai/orsus-base', 'custom-bundle'] } },
+      orsus: { profile: { bundles: ['@moonweaveai/orsus-base', 'custom-bundle'] } },
     })
+  })
+
+  it('deduplicates legacy dsh-* bundles and normalizes legacy dsh-* plugin names in cordis.patch.yml', () => {
+    const anchor = stageInstallation({
+      '@moonweaveai/orsus-base': { patch: '- insert:\n  - id: ui-settings-account\n    name: "@moonweaveai/orsus-client-ui-settings-account"\n    config:\n      step: welcome\n' },
+    })
+    const dir = join(tmp(), 'legacy-rebrand-profile')
+    initProfile(dir, ['@moonweaveai/dsh-base', '@moonweaveai/orsus-base'])
+    writeFileSync(
+      join(dir, PROFILE_PATCH_FILENAME),
+      '- id: ui-settings-account\n  name: "@moonweaveai/dsh-client-ui-settings-account"\n  config:\n    step: done\n',
+    )
+    const profile = loadProfileDirectory('t', dir, anchor)
+    expect(profile.layers.map(layer => layer.packageName)).toEqual(['@moonweaveai/orsus-base'])
+    expect(readProfileManifest('t', dir).orsus?.profile?.bundles).toEqual(['@moonweaveai/orsus-base'])
+    const composed = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
+    expect(composed).toEqual([
+      {
+        id: 'ui-settings-account',
+        name: '@moonweaveai/orsus-client-ui-settings-account',
+        config: { step: 'done' },
+      },
+    ])
   })
 
   it.each(['missing package', 'invalid manifest', 'not a bundle', 'missing patch', 'invalid patch'])(
@@ -523,7 +546,7 @@ describe('loadProfile', () => {
     const denied = loadProfileDirectory('dsh', dir, anchor)
     expect(denied.layers.map(layer => layer.packageName)).toEqual(['kept'])
     expect(denied.skippedBundles).toEqual([{ packageName: 'guarded', reason: expect.stringContaining(
-      `Error: Plugin guarded@0.0.0 is incompatible with dsh ${getDshRuntimeVersion()}`,
+      `Error: Plugin guarded@0.0.0 is incompatible with orsus ${getDshRuntimeVersion()}`,
     ) as string }])
     writeFileSync(join(dir, PROFILE_COMPATIBILITY_FILENAME), JSON.stringify({ 'guarded@0.0.0': [getDshRuntimeVersion()] }))
     expect(loadProfileDirectory('dsh', dir, anchor).layers.map(layer => layer.packageName)).toEqual(['guarded', 'kept'])

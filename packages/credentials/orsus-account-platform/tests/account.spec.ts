@@ -1708,3 +1708,45 @@ it('reads credential-free device identity without minting a device', async () =>
   await f.account.getProfile(clientMetadata())
   expect(await f.account.getDeviceIdentity()).toEqual({ deviceId, userId: 'test-user', osVersion: expect.any(String) as string })
 })
+
+it('migrates legacy cantilune-account-platform credentials on startup without overwriting existing orsus records', async () => {
+  const legacyDefault = credentialKey('cantilune-account-platform', 'default')
+  const legacyIdentity = credentialKey('cantilune-account-platform', 'identity')
+  const legacyDevice = credentialKey('cantilune-account-platform', 'device')
+  const userId = '01990000-0000-4000-8000-000000000099'
+  const deviceId = '01990000-0000-4000-8000-000000000088'
+  const f = await fixture(undefined, {}, false, {}, 'https://api.deepseek.com', async (ctx) => {
+    await ctx.credentials.modifyRecord(legacyDefault, async () => ({
+      kind: 'grant',
+      payload: { version: 1, token: 'legacy-identity-token', issuer: 'http://127.0.0.1', kind: 'identity' },
+    }))
+    await ctx.credentials.modifyRecord(legacyIdentity, async () => ({
+      kind: 'grant',
+      payload: {
+        version: 1,
+        activeUserId: userId,
+        legacyOwnerId: userId,
+        users: [{ id: userId, email: 'existing@example.com', name: 'Existing User', providers: {} }],
+        owners: { 'sess-1': userId },
+      },
+    }))
+    await ctx.credentials.modifyRecord(legacyDevice, async () => ({
+      kind: 'grant',
+      payload: { id: deviceId },
+    }))
+  })
+
+  expect((await f.account.getState()).status).toBe('credential-stored')
+  expect(await f.ctx.credentials.readRecord(credentialKey('orsus-account-platform', 'default'))).toMatchObject({
+    kind: 'grant',
+    payload: { token: 'legacy-identity-token', kind: 'identity' },
+  })
+  expect(await f.ctx.credentials.readRecord(credentialKey('orsus-account-platform', 'identity'))).toMatchObject({
+    kind: 'grant',
+    payload: { activeUserId: userId },
+  })
+  expect(await f.ctx.credentials.readRecord(credentialKey('orsus-account-platform', 'device'))).toMatchObject({
+    kind: 'grant',
+    payload: { id: deviceId },
+  })
+})

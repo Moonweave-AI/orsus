@@ -121,11 +121,11 @@ describe('mountEnvironmentView', () => {
     expect(unmount).toHaveBeenCalledOnce()
   })
 
-  it('mounts the generated Remote through the plugin entry point', async () => {
+  it('mounts the generated environmentView and sshProfiles Remotes through the plugin entry point', async () => {
     const b = await fixture(true, false)
     const dispose = await apply(b.ctx)
     expect(b.definitions).toHaveLength(1)
     await dispose()
-    expect(b.unmount).toHaveBeenCalledOnce()
+    expect(b.unmount).toHaveBeenCalledTimes(2)
   })
 })

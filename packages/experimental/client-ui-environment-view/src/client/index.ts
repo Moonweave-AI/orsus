@@ -1,6 +1,7 @@
 /** Browser entry of the Environment tab: live browser or desktop view of the Session's environment with takeover. */
 import type { Context } from '@moonweaveai/cordis'
 import remote from '@moonweaveai/orsus-experimental-client-ui-environment-view/remote'
+import sshProfilesRemote from '@moonweaveai/orsus-experimental-environment-ssh/remote'
 import { mountEnvironmentView } from './mount.ts'
 
 export { inject, ENVIRONMENT_KIND, ENVIRONMENT_ID, type EnvironmentViewOpener } from './mount.ts'
@@ -26,4 +27,16 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
  * @param ctx - browser plugin context.
  * @returns disposer withdrawing the tab and the Remote.
  */
-export async function apply(ctx: Context): Promise<() => Promise<void>> { return await mountEnvironmentView(ctx, remote) }
+export async function apply(ctx: Context): Promise<() => Promise<void>> {
+  const unmountSsh = await ctx.remote.$mount(sshProfilesRemote)
+  try {
+    const unmountView = await mountEnvironmentView(ctx, remote)
+    return async () => {
+      await unmountView()
+      await unmountSsh()
+    }
+  } catch (error) {
+    await unmountSsh()
+    throw error
+  }
+}

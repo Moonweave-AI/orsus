@@ -81,7 +81,7 @@ function upgradeLegacyDesktopProfile(projectDir: string, targetBundles: readonly
   const meta = (record.orsus ?? record.dsh) as { profile?: { bundles?: unknown } } | undefined
   const rawBundles = meta?.profile?.bundles
   if (!Array.isArray(rawBundles) || !rawBundles.every((entry): entry is string => typeof entry === 'string')) return
-  const normalized = rawBundles.map(normalizeLegacyBundleName)
+  const normalized = [...new Set(rawBundles.map(normalizeLegacyBundleName))]
   if (
     normalized.length !== WEB_PROFILE.bundles.length
     || !normalized.every((name, index) => name === WEB_PROFILE.bundles[index])

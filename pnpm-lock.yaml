@@ -9785,6 +9785,9 @@ importers:
       '@moonweaveai/orsus-experimental-environment':
         specifier: workspace:*
         version: link:../environment
+      '@moonweaveai/orsus-experimental-environment-ssh':
+        specifier: workspace:*
+        version: link:../environment-ssh
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox

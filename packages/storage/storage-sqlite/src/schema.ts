@@ -8,9 +8,10 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { chmod, copyFile, mkdir, open, rename, rm } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { chmod, copyFile, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { StorageError } from '@moonweaveai/orsus-storage'
 
 /**
@@ -193,6 +194,37 @@ function recordSchemaMigration(db: DatabaseSync, version: number, description: s
 }
 
 /**
+ * Migrate a populated sibling `cantilune.sqlite` into a missing `orsus.sqlite` before opening it.
+ * Checkpoints any active WAL frames first so all committed data travels intact; preserves the legacy file as backup.
+ */
+async function migrateLegacyCantiluneDatabase(actual: string): Promise<void> {
+  if (basename(actual) !== 'orsus.sqlite' || existsSync(actual)) return
+  const legacyPath = join(dirname(actual), 'cantilune.sqlite')
+  if (!existsSync(legacyPath)) return
+  const legacyStat = await stat(legacyPath)
+  if (legacyStat.size === 0) return
+  let checkpointed = false
+  try {
+    const legacyDb = new DatabaseSync(legacyPath)
+    try {
+      legacyDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      checkpointed = true
+    } finally {
+      legacyDb.close()
+    }
+  } catch (_checkpointError) {
+    // A read-only legacy database still copies intact alongside any sibling WAL file below.
+  }
+  await atomicCopyFile(legacyPath, actual)
+  if (!checkpointed) {
+    const legacyWal = `${legacyPath}-wal`
+    if (existsSync(legacyWal)) {
+      await atomicCopyFile(legacyWal, `${actual}-wal`)
+    }
+  }
+}
+
+/**
  * Open the database and apply its schema, migrations, and pragmas. Missing
  * directories and database files are created owner-only (`:memory:` skips
  * filesystem setup). A zero `user_version` is initialized and stamped with
@@ -216,6 +248,7 @@ export async function openDatabase(
   const actual = path === ':memory:' ? path : resolve(path)
   if (actual !== ':memory:') {
     await mkdir(dirname(actual), { recursive: true, mode: 0o700 })
+    await migrateLegacyCantiluneDatabase(actual)
     await createDatabaseFile(actual)
   }
   let db = new DatabaseSync(actual)

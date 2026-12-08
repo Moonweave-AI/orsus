@@ -83,6 +83,7 @@
     "@moonweaveai/orsus-client-ui-workspace": "workspace:*",
     "@moonweaveai/orsus-experimental-browser-use-env": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment-ssh": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-mcp-client": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",

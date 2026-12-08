@@ -114,11 +114,23 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   } else {
     manifest = { name: 'dsh-profile-desktop', private: true }
   }
+  const normalizeBundleName = (name: string): string => (
+    name === '@moonweaveai/dsh'
+      ? '@moonweaveai/orsus'
+      : name.startsWith('@moonweaveai/dsh-')
+        ? `@moonweaveai/orsus-${name.slice('@moonweaveai/dsh-'.length)}`
+        : name
+  )
   const existingDeps = isRecord(manifest.dependencies) ? manifest.dependencies : {}
-  const linkedDeps: Record<string, unknown> = {
-    ...existingDeps,
-    [ORG_PROFILE_PACKAGE]: `link:${orgProfileDir}`,
+  const linkedDeps: Record<string, unknown> = {}
+  for (const [dep, spec] of Object.entries(existingDeps)) {
+    const canonical = normalizeBundleName(dep)
+    if (canonical !== dep && (canonical === ORG_PROFILE_PACKAGE || STAGE2_DOMAIN_PACK_DIRS.some(d => canonical === `@moonweaveai/orsus-experimental-${d}`))) {
+      continue
+    }
+    linkedDeps[dep] = spec
   }
+  linkedDeps[ORG_PROFILE_PACKAGE] = `link:${orgProfileDir}`
   for (const dirName of STAGE2_DOMAIN_PACK_DIRS) {
     const packDir = resolve(repositoryRoot, 'packages', 'experimental', dirName)
     if (!existsSync(packDir)) continue
@@ -132,10 +144,15 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
   const existingBundles = Array.isArray(existingProfile.bundles)
     ? existingProfile.bundles.filter((entry): entry is string => typeof entry === 'string')
     : []
-  const bundles = [...existingBundles]
-  for (const required of REQUIRED_DEV_BUNDLES) {
-    if (!bundles.includes(required)) bundles.push(required)
+  const seenBundles = new Set<string>()
+  const bundles: string[] = []
+  for (const raw of [...existingBundles, ...REQUIRED_DEV_BUNDLES]) {
+    const normalized = normalizeBundleName(raw)
+    if (seenBundles.has(normalized)) continue
+    seenBundles.add(normalized)
+    bundles.push(normalized)
   }
+  delete manifest.dsh
   manifest.orsus = {
     ...existingOrsus,
     profile: { ...existingProfile, bundles },

@@ -25,7 +25,7 @@ export {
   setProfileVersionExemption, type ProfileCompatibility,
 } from './profile-compatibility.ts'
 import { prepareProfilePatches } from './compatibility-preflight.ts'
-import { ProfileRuntimeResolution, type RuntimeResolution } from './profile.ts'
+import { normalizeLegacyPatchNames, ProfileRuntimeResolution, type RuntimeResolution } from './profile.ts'
 import { ResolutionRestartRequired } from './profile-resolution/resolver.ts'
 export { prepareProfileEntries, prepareProfilePatches } from './compatibility-preflight.ts'
 export { readPluginMeta, resolvePluginResource } from './package-meta.ts'
@@ -69,6 +69,8 @@ export {
   removeLinkProjections,
   loadProfile,
   loadProfileDirectory,
+  normalizeLegacyPackageName,
+  normalizeLegacyPatchNames,
   PROFILE_PATCH_FILENAME,
   PROFILE_TEMPLATES,
   PROFILES_DIR,
@@ -620,7 +622,7 @@ function parsePatchList(
       throw new Error(`${binName}: ${label} entry ${index + 1} in ${file} must be a mapping (a loader patch entry)`)
     }
   })
-  return anchorInsertedPluginNames(parsed as PatchOptions[], file)
+  return normalizeLegacyPatchNames(anchorInsertedPluginNames(parsed as PatchOptions[], file))
 }
 
 /** One overlay patch list with the source label printed in dump comments. */
