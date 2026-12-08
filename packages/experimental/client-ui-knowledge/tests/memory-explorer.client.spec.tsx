@@ -2,10 +2,11 @@
 /** Interactive Client UI tests for the clean 3-view Mem0 + Zep MemoryExplorer and MemoryGraphView. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { brandString } from '@moonweaveai/orsus-brand'
-import type { KnowledgeAnswer, MemoryExplorerSnapshot } from '../src/types.ts'
+import type { KnowledgeAnswer, MemoryExplorerListRequest, MemoryExplorerSnapshot } from '../src/types.ts'
 import { MemoryExplorer } from '../src/client/MemoryExplorer.tsx'
+import { MemoryGraphView } from '../src/client/MemoryGraphView.tsx'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
@@ -54,6 +55,7 @@ const sampleSnapshot: MemoryExplorerSnapshot = {
       accessCount: 6,
       validFrom: '2026-11-02T08:00:00.000Z',
       sourceSessionId: 'ses-1',
+      sourceTitle: 'Release planning',
       sourceSeq: 2,
     },
     {
@@ -108,6 +110,7 @@ const sampleSnapshot: MemoryExplorerSnapshot = {
     {
       id: 'ep-session',
       sessionId: 'ses-1',
+      sourceTitle: 'Release planning',
       fromSeq: 1,
       toSeq: 6,
       summary: '[会话] Discussed release summary formatting preferences.',
@@ -251,7 +254,7 @@ describe('MemoryExplorer 3-view Mem0 + Zep UI', () => {
     expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
 
     // Minimal auto-sync status pill & 4 simple human scope pills
-    expect(document.querySelector('[data-auto-sync-status="true"]')?.textContent).toContain('Auto-synced 3 memories · 2 entities')
+    expect(document.querySelector('[data-auto-sync-status="true"]')?.textContent).toContain('Loaded 3 memories · 6 entities')
     expect(document.querySelectorAll('[data-scope-pill]').length).toBe(4)
 
     // Exactly 3 view tabs (Memories | Knowledge Graph & Entities | Sources)
@@ -271,6 +274,100 @@ describe('MemoryExplorer 3-view Mem0 + Zep UI', () => {
     })
   })
 
+  it('shows conversation titles and appends later fact pages without losing existing rows', async () => {
+    const next = brandString<NonNullable<MemoryExplorerSnapshot['next']>>('fact-archived')
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => ({
+      ok: true as const,
+      value: request.after === undefined ? { ...sampleSnapshot, next } : {
+        ...sampleSnapshot,
+        facts: [{ ...sampleSnapshot.facts[0]!, id: 'fact-next', statement: 'A memory beyond the first page.' }],
+      },
+    })) })
+    const lease = new AbortController()
+    render(<MemoryExplorer port={port} lease={lease.signal} t={t} />)
+    expect(await screen.findByRole('button', { name: 'Release planning' })).toBeTruthy()
+    expect(screen.queryByText('ses-1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.loadMore'] }))
+    expect(await screen.findByText('A memory beyond the first page.')).toBeTruthy()
+    expect(screen.getByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['memory.loadMore'] })).toBeNull()
+    expect(port.listMemories).toHaveBeenLastCalledWith(expect.objectContaining({ after: next }), expect.any(AbortSignal))
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['memory.view.sources']) }))
+    expect(screen.getByText('Release planning')).toBeTruthy()
+  })
+
+  it('keeps loaded records visible and permits retry after a later page fails', async () => {
+    const next = brandString<NonNullable<MemoryExplorerSnapshot['next']>>('fact-archived')
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => request.after === undefined
+      ? { ok: true as const, value: { ...sampleSnapshot, next } }
+      : { ok: false as const, error: { code: 'knowledge/unavailable', message: 'unavailable', details: { stage: 'memory-search' } } }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.loadMore'] }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['memory.loadMore'] }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('discards an in-flight continuation after the scope changes', async () => {
+    const next = brandString<NonNullable<MemoryExplorerSnapshot['next']>>('fact-archived')
+    let finishPage: ((value: { ok: true; value: MemoryExplorerSnapshot }) => void) | undefined
+    const laterPage = new Promise<{ ok: true; value: MemoryExplorerSnapshot }>((resolve) => { finishPage = resolve })
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => {
+      if (request.after !== undefined) return laterPage
+      return { ok: true as const, value: request.layer === 'global' ? {
+        ...sampleSnapshot, facts: [sampleSnapshot.facts[1]!],
+      } : { ...sampleSnapshot, next } }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.loadMore'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['memory.scope.personal'] }))
+    await waitFor(() => { expect(screen.queryByText('Project Atlas deploys on PostgreSQL 16.')).toBeNull() })
+    await act(async () => {
+      finishPage?.({ ok: true, value: { ...sampleSnapshot, facts: [{ ...sampleSnapshot.facts[1]!, statement: 'Obsolete page result' }] } })
+      await laterPage
+    })
+    expect(screen.queryByText('Obsolete page result')).toBeNull()
+    expect(screen.getByText('User prefers concise bilingual release summaries.')).toBeTruthy()
+  })
+
+  it('keeps entities without relationships reachable in the graph', () => {
+    render(<MemoryGraphView edges={[]} facts={sampleSnapshot.facts} t={t} />)
+    expect(screen.getByRole('img', { name: en['memory.aria.graph'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'User' })).toBeTruthy()
+  })
+
+  it('aggregates repeated relationship evidence and keeps entity label cards apart', () => {
+    const edges = Array.from({ length: 180 }, (_, index) => ({
+      ...sampleSnapshot.edges[1]!, id: `edge-${index}`, sourceEntity: 'Release',
+      targetEntity: `Research topic ${String(index % 12 + 1).padStart(2, '0')}`,
+      factId: `fact-${index}`,
+    }))
+    const facts = edges.map((edge, index) => ({
+      ...sampleSnapshot.facts[0]!, id: `fact-${index}`, statement: `Evidence ${index}`,
+      entities: [edge.sourceEntity, edge.targetEntity],
+    }))
+    render(<MemoryGraphView edges={edges} facts={facts} t={t} />)
+    const relationships = [...document.querySelectorAll('[data-edge-id]')]
+    expect(relationships).toHaveLength(12)
+    expect(relationships.every(edge => edge.getAttribute('data-edge-count') === '15')).toBe(true)
+    const cards = [...document.querySelectorAll('[data-graph-node-card]')].map(card => ({
+      x: Number(card.getAttribute('x')), y: Number(card.getAttribute('y')),
+      width: Number(card.getAttribute('width')), height: Number(card.getAttribute('height')),
+    }))
+    expect(cards).toHaveLength(13)
+    for (const [index, card] of cards.entries()) {
+      for (const other of cards.slice(index + 1)) {
+        const overlapX = Math.min(card.x + card.width, other.x + other.width) - Math.max(card.x, other.x)
+        const overlapY = Math.min(card.y + card.height, other.y + other.height) - Math.max(card.y, other.y)
+        expect(overlapX > 0 && overlapY > 0).toBe(false)
+      }
+    }
+    fireEvent.click(relationships[0]!)
+    const inspector = document.querySelector('[data-graph-inspector]')
+    expect(inspector?.textContent).toContain('15 relationship records')
+    expect(inspector?.querySelectorAll('li')).toHaveLength(15)
+  })
+
   it('supports CRUD actions and opens the Bi-Temporal Detail Drawer with superseded history', async () => {
     const port = makePort()
     const lease = new AbortController()
@@ -287,7 +384,8 @@ describe('MemoryExplorer 3-view Mem0 + Zep UI', () => {
     expect(drawer?.textContent).toContain('Atlas Architecture')
 
     // Inline Edit, Pin, Pause Recall, Delete, and Restore
-    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.edit'] })))
+    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.more'] })))
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.fact.edit'] }))
     const statementEditor = screen.getByRole('textbox', { name: en['memory.create.statement'] })
     fireEvent.change(statementEditor, { target: { value: 'Project Atlas deploys on PostgreSQL 17.' } })
     fireEvent.click(screen.getByRole('button', { name: en['memory.fact.save'] }))
@@ -298,16 +396,20 @@ describe('MemoryExplorer 3-view Mem0 + Zep UI', () => {
       )
     })
 
-    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.pin'] })))
+    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.more'] })))
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.fact.pin'] }))
     await waitFor(() => { expect(port.pinMemory).toHaveBeenCalledWith({ factId: 'fact-1', pinned: true }, expect.any(AbortSignal)) })
 
-    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.pause'] })))
+    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.more'] })))
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.fact.pause'] }))
     await waitFor(() => { expect(port.pauseMemory).toHaveBeenCalledWith({ factId: 'fact-1', paused: true }, expect.any(AbortSignal)) })
 
-    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.delete'] })))
+    fireEvent.click(firstElement(screen.getAllByRole('button', { name: en['memory.fact.more'] })))
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.fact.delete'] }))
     await waitFor(() => { expect(port.forgetMemory).toHaveBeenCalledWith({ factId: 'fact-1' }, expect.any(AbortSignal)) })
 
-    fireEvent.click(screen.getByRole('button', { name: en['memory.fact.restore'] }))
+    fireEvent.click(document.querySelector('[data-memory-menu="fact-archived"]')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.fact.restore'] }))
     await waitFor(() => { expect(port.restoreMemory).toHaveBeenCalledWith({ factId: 'fact-archived' }, expect.any(AbortSignal)) })
 
     // Add memory inline form

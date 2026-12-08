@@ -4,8 +4,10 @@
  * and built-in conversational "Ask Memory" assistant powered by RRF + MMR + PPR.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, PointerEvent, ReactElement, WheelEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force'
+import type { SimulationNodeDatum } from 'd3-force'
+import type { FormEvent, PointerEvent, ReactElement } from 'react'
 import type {
   MemoryExplorerCommunity,
   MemoryExplorerEdge,
@@ -48,7 +50,14 @@ interface PositionedNode {
   readonly id: string
   readonly x: number
   readonly y: number
+  readonly width: number
+  readonly label: string
   readonly communityColorIndex?: number | undefined
+}
+
+interface VisualEdge {
+  readonly edge: MemoryExplorerEdge
+  readonly evidence: readonly MemoryExplorerEdge[]
 }
 
 interface CommunityHalo {
@@ -64,20 +73,21 @@ type InspectorTarget =
   | { readonly kind: 'edge'; readonly edgeId: string }
 
 const CANVAS_WIDTH = 680
-const CANVAS_HEIGHT = 360
+const CANVAS_HEIGHT = 480
 const CENTER_X = CANVAS_WIDTH / 2
 const CENTER_Y = CANVAS_HEIGHT / 2
-const MIN_ZOOM = 0.5
-const MAX_ZOOM = 2.5
+const NODE_HEIGHT = 38
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 4
 const ZOOM_STEP = 0.2
 
 const COMMUNITY_HALO_FILLS = [
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#ec4899',
-  '#06b6d4',
+  'var(--dsx-info)',
+  'var(--dsx-success)',
+  'var(--dsx-warn)',
+  'var(--dsx-agent)',
+  'var(--dsw-accent)',
+  'var(--dsx-danger)',
 ] as const
 
 const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
@@ -184,84 +194,83 @@ function deriveFallbackCommunities(
   return communities
 }
 
-function layoutNodes(
-  edges: readonly MemoryExplorerEdge[],
-  communities: readonly MemoryExplorerCommunity[],
-): ReadonlyMap<string, PositionedNode> {
-  const names: string[] = []
-  const seen = new Set<string>()
+function aggregateEdges(edges: readonly MemoryExplorerEdge[]): readonly VisualEdge[] {
+  const groups = new Map<string, [MemoryExplorerEdge, ...MemoryExplorerEdge[]]>()
   for (const edge of edges) {
-    if (!seen.has(edge.sourceEntity)) {
-      seen.add(edge.sourceEntity)
-      names.push(edge.sourceEntity)
-    }
-    if (!seen.has(edge.targetEntity)) {
-      seen.add(edge.targetEntity)
-      names.push(edge.targetEntity)
-    }
+    const key = JSON.stringify([normalizeKey(edge.sourceEntity), normalizeKey(edge.relation), normalizeKey(edge.targetEntity)])
+    const group = groups.get(key)
+    if (group === undefined) groups.set(key, [edge])
+    else group.push(edge)
   }
-  const map = new Map<string, PositionedNode>()
-  const count = names.length
-  if (count === 0) return map
-  if (count === 1 && names[0] !== undefined) {
-    map.set(names[0], { id: names[0], x: CENTER_X, y: CENTER_Y })
-    return map
-  }
-
-  const communityOfKey = new Map<string, { readonly index: number; readonly colorIndex: number }>()
-  communities.forEach((community, index) => {
-    for (const member of community.memberEntities) {
-      const k = normalizeKey(member)
-      if (!communityOfKey.has(k)) communityOfKey.set(k, { index, colorIndex: community.colorIndex })
-    }
-  })
-
-  const buckets = new Map<number, string[]>()
-  for (const name of names) {
-    const info = communityOfKey.get(normalizeKey(name))
-    const bucketKey = info?.index ?? -1
-    const list = buckets.get(bucketKey) ?? []
-    list.push(name)
-    buckets.set(bucketKey, list)
-  }
-
-  const bucketEntries = [...buckets.entries()].sort(([a], [b]) => a - b)
-  if (bucketEntries.length <= 1) {
-    const rx = Math.min(235, 115 + count * 16)
-    const ry = Math.min(125, 72 + count * 8)
-    names.forEach((name, index) => {
-      const angle = (2 * Math.PI * index) / count - Math.PI / 2
-      const info = communityOfKey.get(normalizeKey(name))
-      map.set(name, {
-        id: name,
-        x: Math.round(CENTER_X + rx * Math.cos(angle)),
-        y: Math.round(CENTER_Y + ry * Math.sin(angle)),
-        ...(info === undefined ? {} : { communityColorIndex: info.colorIndex }),
-      })
+  return [...groups.values()].map((evidence) => {
+    evidence.sort((a, b) => {
+      const inactiveA = a.invalidatedAt !== undefined || a.supersededByEdgeId !== undefined
+      const inactiveB = b.invalidatedAt !== undefined || b.supersededByEdgeId !== undefined
+      return Number(inactiveA) - Number(inactiveB) || b.validFrom.localeCompare(a.validFrom) || a.id.localeCompare(b.id)
     })
-    return map
-  }
-
-  const clusterCount = bucketEntries.length
-  const macroRx = Math.min(210, 120 + clusterCount * 22)
-  const macroRy = Math.min(104, 66 + clusterCount * 10)
-  bucketEntries.forEach(([, members], cIdx) => {
-    const clusterAngle = (2 * Math.PI * cIdx) / clusterCount - Math.PI / 2
-    const cx = CENTER_X + macroRx * Math.cos(clusterAngle)
-    const cy = CENTER_Y + macroRy * Math.sin(clusterAngle)
-    const localR = members.length === 1 ? 0 : Math.min(74, 34 + members.length * 8)
-    members.forEach((name, mIdx) => {
-      const angle = (2 * Math.PI * mIdx) / Math.max(1, members.length) - Math.PI / 2
-      const info = communityOfKey.get(normalizeKey(name))
-      map.set(name, {
-        id: name,
-        x: Math.round(cx + localR * Math.cos(angle)),
-        y: Math.round(cy + localR * Math.sin(angle)),
-        ...(info === undefined ? {} : { communityColorIndex: info.colorIndex }),
-      })
-    })
+    return { edge: evidence[0], evidence }
   })
-  return map
+}
+
+function layoutNodes(
+  edges: readonly VisualEdge[],
+  communities: readonly MemoryExplorerCommunity[],
+  entities: readonly string[],
+): ReadonlyMap<string, PositionedNode> {
+  const names = new Map<string, string>()
+  for (const name of [...entities, ...edges.flatMap(({ edge }) => [edge.sourceEntity, edge.targetEntity])]) {
+    const key = normalizeKey(name)
+    if (key !== '' && !names.has(key)) names.set(key, name)
+  }
+  const colors = new Map<string, number>()
+  for (const community of communities) {
+    for (const name of community.memberEntities) colors.set(normalizeKey(name), community.colorIndex)
+  }
+  const points = [...names.keys()].sort().map((id): SimulationNodeDatum & { id: string; width: number; label: string } => {
+    const name = names.get(id) ?? id
+    let label = ''
+    let textWidth = 0
+    for (const character of name) {
+      const characterWidth = /[^\u0000-\u007f]/u.test(character) ? 14 : 7.5
+      if (textWidth + characterWidth > 158) { label += '…'; textWidth += 14; break }
+      label += character
+      textWidth += characterWidth
+    }
+    return { id, label, width: Math.max(90, textWidth + 36) }
+  })
+  const pairs = new Map<string, { source: string; target: string }>()
+  for (const { edge } of edges) {
+    const source = normalizeKey(edge.sourceEntity)
+    const target = normalizeKey(edge.targetEntity)
+    if (source !== target && names.has(source) && names.has(target)) {
+      pairs.set(JSON.stringify([source, target].sort()), { source, target })
+    }
+  }
+  // Collision radii enclose the entire label card, so labels participate in layout.
+  const simulation = forceSimulation(points).stop()
+    .force('link', forceLink([...pairs.values()]).id(node => points[node.index ?? 0]?.id ?? '').distance(210).strength(0.16))
+    .force('charge', forceManyBody().strength(-380))
+    .force('collide', forceCollide<(typeof points)[number]>(point => Math.hypot(point.width, NODE_HEIGHT) / 2 + 12).iterations(4))
+    .force('center', forceCenter(CENTER_X, CENTER_Y))
+    .force('x', forceX(CENTER_X).strength(0.018))
+    .force('y', forceY(CENTER_Y).strength(0.025))
+  simulation.tick(140)
+  return new Map(points.map(point => [point.id, {
+    id: names.get(point.id) ?? point.id,
+    x: point.x ?? CENTER_X,
+    y: point.y ?? CENTER_Y,
+    width: point.width,
+    label: point.label,
+    communityColorIndex: colors.get(point.id),
+  }]))
+}
+
+function fitGraph(nodes: readonly PositionedNode[]): { x: number; y: number; width: number; height: number } {
+  const left = Math.min(0, ...nodes.map(node => node.x - node.width / 2 - 28))
+  const right = Math.max(CANVAS_WIDTH, ...nodes.map(node => node.x + node.width / 2 + 28))
+  const top = Math.min(0, ...nodes.map(node => node.y - NODE_HEIGHT / 2 - 28))
+  const bottom = Math.max(CANVAS_HEIGHT, ...nodes.map(node => node.y + NODE_HEIGHT / 2 + 28))
+  return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
 function buildCommunityHalos(
@@ -281,10 +290,10 @@ function buildCommunityHalos(
     let minY = Number.POSITIVE_INFINITY
     let maxY = Number.NEGATIVE_INFINITY
     for (const pt of coords) {
-      if (pt.x < minX) minX = pt.x
-      if (pt.x > maxX) maxX = pt.x
-      if (pt.y < minY) minY = pt.y
-      if (pt.y > maxY) maxY = pt.y
+      minX = Math.min(minX, pt.x - pt.width / 2)
+      maxX = Math.max(maxX, pt.x + pt.width / 2)
+      minY = Math.min(minY, pt.y - NODE_HEIGHT / 2)
+      maxY = Math.max(maxY, pt.y + NODE_HEIGHT / 2)
     }
     const cx = Math.round((minX + maxX) / 2)
     const cy = Math.round((minY + maxY) / 2)
@@ -315,6 +324,8 @@ export function MemoryGraphView({
   onClearAsk,
 }: MemoryGraphViewProps): ReactElement {
   const [includeHistory, setIncludeHistory] = useState(true)
+  const [showRelations, setShowRelations] = useState(false)
+  const markerId = useId()
   const [focusedEntity, setFocusedEntity] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<InspectorTarget | undefined>(
     initialSelectedEntity !== undefined ? { kind: 'node', entity: initialSelectedEntity } : undefined,
@@ -391,13 +402,22 @@ export function MemoryGraphView({
     return temporal.filter(edge => normalizeKey(edge.sourceEntity) === focusedKey || normalizeKey(edge.targetEntity) === focusedKey)
   }, [edges, activeAsOf, includeHistory, focusedEntity])
 
+  const visualEdges = useMemo(() => aggregateEdges(visibleEdges), [visibleEdges])
+
   const effectiveCommunities = useMemo(
     () => (communities !== undefined && communities.length > 0 ? communities : deriveFallbackCommunities(visibleEdges, t)),
     [communities, visibleEdges, t],
   )
 
-  const nodes = useMemo(() => layoutNodes(visibleEdges, effectiveCommunities), [visibleEdges, effectiveCommunities])
+  const graphEntities = useMemo(() => focusedEntity === undefined
+    ? [...(entitySummaries ?? []).map(entity => entity.entityName), ...(facts ?? []).flatMap(fact => fact.entities)]
+    : [focusedEntity], [focusedEntity, entitySummaries, facts])
+  const nodes = useMemo(
+    () => layoutNodes(visualEdges, effectiveCommunities, graphEntities),
+    [visualEdges, effectiveCommunities, graphEntities],
+  )
   const nodeList = useMemo(() => [...nodes.values()], [nodes])
+  const graphBounds = useMemo(() => fitGraph(nodeList), [nodeList])
   const halos = useMemo(() => buildCommunityHalos(effectiveCommunities, nodes), [effectiveCommunities, nodes])
 
   const summaryByEntityKey = useMemo(() => {
@@ -422,7 +442,6 @@ export function MemoryGraphView({
     }
     return [...counts.values()]
       .sort((a, b) => b.count - a.count)
-      .slice(0, 24)
       .map(item => ({
         entityName: item.name,
         entityType: 'concept',
@@ -434,23 +453,22 @@ export function MemoryGraphView({
 
   const clampZoom = (next: number): number => Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)) * 100) / 100
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>): void => {
-    if (event.deltaY === 0) return
-    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP
-    setZoom(prev => clampZoom(prev + delta))
-  }
-
   const handlePointerDown = (event: PointerEvent<SVGSVGElement>): void => {
     if ((event.target as Element | null)?.closest('[data-graph-interactive="true"]') !== null) return
+    event.currentTarget.setPointerCapture(event.pointerId)
     dragOrigin.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
   }
 
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>): void => {
     const origin = dragOrigin.current
     if (origin === undefined) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const scale = bounds.width > 0 && bounds.height > 0
+      ? Math.max(graphBounds.width / bounds.width, graphBounds.height / bounds.height)
+      : 1
     setPan({
-      x: Math.round(origin.panX + (event.clientX - origin.x)),
-      y: Math.round(origin.panY + (event.clientY - origin.y)),
+      x: Math.round(origin.panX + (event.clientX - origin.x) * scale),
+      y: Math.round(origin.panY + (event.clientY - origin.y) * scale),
     })
   }
 
@@ -470,9 +488,10 @@ export function MemoryGraphView({
     }
   }
 
-  const inspectedEdge = selected?.kind === 'edge'
-    ? edges.find(edge => edge.id === selected.edgeId)
+  const inspectedGroup = selected?.kind === 'edge'
+    ? visualEdges.find(group => group.edge.id === selected.edgeId)
     : undefined
+  const inspectedEdge = inspectedGroup?.edge
 
   const inspectedNode = selected?.kind === 'node' ? selected.entity : undefined
   const inspectedNodeSummary = inspectedNode !== undefined ? summaryByEntityKey.get(normalizeKey(inspectedNode)) : undefined
@@ -486,8 +505,9 @@ export function MemoryGraphView({
   const inspectedFacts = useMemo(() => {
     const sourceFacts = facts ?? []
     if (inspectedEdge !== undefined) {
-      if (inspectedEdge.factId !== undefined) {
-        const direct = sourceFacts.filter(f => f.id === inspectedEdge.factId)
+      if (inspectedGroup !== undefined) {
+        const factIds = new Set(inspectedGroup.evidence.map(edge => edge.factId))
+        const direct = sourceFacts.filter(f => factIds.has(f.id))
         if (direct.length > 0) return direct
       }
       const srcKey = normalizeKey(inspectedEdge.sourceEntity)
@@ -501,7 +521,7 @@ export function MemoryGraphView({
       )
     }
     return []
-  }, [facts, inspectedEdge, inspectedNode])
+  }, [facts, inspectedEdge, inspectedGroup, inspectedNode])
 
   const activeNeighborKeys = useMemo(() => {
     if (inspectedNode === undefined) return undefined
@@ -519,7 +539,7 @@ export function MemoryGraphView({
   return (
     <div className={css.graphLayout}>
       <div className={css.graphMain}>
-        {edges.length === 0 ? (
+        {nodeList.length === 0 ? (
           <div className={css.emptyCard}>
             <p className={css.empty}>{t('memory.graph.empty')}</p>
           </div>
@@ -589,7 +609,7 @@ export function MemoryGraphView({
                   {t('memory.graph.zoomReset')}
                 </button>
                 <span className={css.metaRow}>
-                  {t('memory.graph.nodeCount', { nodes: nodeList.length, edges: visibleEdges.length })}
+                  {t('memory.graph.nodeCount', { nodes: nodeList.length, edges: visualEdges.length })}
                 </span>
               </div>
             </div>
@@ -598,7 +618,7 @@ export function MemoryGraphView({
               <div className={css.badges} data-graph-communities="true">
                 <span className={css.fieldLabel}>{t('memory.graph.communitiesHeading', { count: effectiveCommunities.length })}</span>
                 {effectiveCommunities.slice(0, 8).map((community) => {
-                  const swatch = COMMUNITY_HALO_FILLS[community.colorIndex % COMMUNITY_HALO_FILLS.length] ?? '#3b82f6'
+                  const swatch = COMMUNITY_HALO_FILLS[community.colorIndex % COMMUNITY_HALO_FILLS.length] ?? 'var(--dsx-info)'
                   return (
                     <span key={community.id} className={css.pill} data-community-chip={community.id}>
                       <span className={css.communityDot} style={{ backgroundColor: swatch }} aria-hidden="true" />
@@ -609,10 +629,17 @@ export function MemoryGraphView({
               </div>
             )}
 
-            <div className={css.graphCanvasWrap} onWheel={handleWheel}>
+            <div className={css.graphCanvasWrap} data-memory-graph-canvas="true">
+              <div className={css.graphCanvasHint}>
+                <span>{t('memory.graph.panHint')}</span>
+                <label className={css.checkboxLabel}>
+                  <input type="checkbox" checked={showRelations} onChange={(event) => { setShowRelations(event.target.checked) }} />
+                  {t('memory.graph.relations')}
+                </label>
+              </div>
               <svg
                 className={css.graphSvg}
-                viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+                viewBox={`${graphBounds.x} ${graphBounds.y} ${graphBounds.width} ${graphBounds.height}`}
                 role="img"
                 aria-label={t('memory.aria.graph')}
                 onPointerDown={handlePointerDown}
@@ -621,13 +648,13 @@ export function MemoryGraphView({
                 onPointerLeave={handlePointerUp}
               >
                 <defs>
-                  <marker id="mem-arrow-active" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
                   </marker>
                 </defs>
-                <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`} data-graph-viewport="true">
+                <g transform={`translate(${graphBounds.x + graphBounds.width / 2 + pan.x} ${graphBounds.y + graphBounds.height / 2 + pan.y}) scale(${zoom}) translate(${-graphBounds.x - graphBounds.width / 2} ${-graphBounds.y - graphBounds.height / 2})`} data-graph-viewport="true">
                   {halos.map(({ community, cx, cy, rx, ry }) => {
-                    const fill = COMMUNITY_HALO_FILLS[community.colorIndex % COMMUNITY_HALO_FILLS.length] ?? '#3b82f6'
+                    const fill = COMMUNITY_HALO_FILLS[community.colorIndex % COMMUNITY_HALO_FILLS.length] ?? 'var(--dsx-info)'
                     return (
                       <g key={community.id} data-community-halo={community.id}>
                         <ellipse
@@ -636,22 +663,20 @@ export function MemoryGraphView({
                           rx={rx}
                           ry={ry}
                           fill={fill}
-                          fillOpacity={0.11}
+                          fillOpacity={0.025}
                           stroke={fill}
-                          strokeOpacity={0.38}
+                          strokeOpacity={0.08}
                           strokeWidth={1.2}
-                          strokeDasharray="5 4"
+
                         />
-                        <text x={cx} y={cy - ry + 14} textAnchor="middle" className={css.communityHaloLabel}>
-                          {community.label}
-                        </text>
+
                       </g>
                     )
                   })}
 
-                  {visibleEdges.map((edge, idx) => {
-                    const source = nodes.get(edge.sourceEntity)
-                    const target = nodes.get(edge.targetEntity)
+                  {visualEdges.map(({ edge, evidence }) => {
+                    const source = nodes.get(normalizeKey(edge.sourceEntity))
+                    const target = nodes.get(normalizeKey(edge.targetEntity))
                     if (source === undefined || target === undefined) return null
                     const isSuperseded = activeAsOf === undefined
                       && (edge.invalidatedAt !== undefined || edge.supersededByEdgeId !== undefined)
@@ -662,10 +687,20 @@ export function MemoryGraphView({
                       && activeNeighborKeys.has(normalizeKey(edge.sourceEntity))
                       && activeNeighborKeys.has(normalizeKey(edge.targetEntity))
                     const dimmed = activeNeighborKeys !== undefined && !isNeighborEdge && !isHighlighted
-                    const offset = ((idx % 3) - 1) * 14
+                    const dx = target.x - source.x
+                    const dy = target.y - source.y
+                    const sourceInset = Math.min(
+                      (source.width / 2 + 3) / Math.max(1, Math.abs(dx)), (NODE_HEIGHT / 2 + 3) / Math.max(1, Math.abs(dy)),
+                    )
+                    const targetInset = Math.min(
+                      (target.width / 2 + 3) / Math.max(1, Math.abs(dx)), (NODE_HEIGHT / 2 + 3) / Math.max(1, Math.abs(dy)),
+                    )
                     const midX = (source.x + target.x) / 2
-                    const midY = (source.y + target.y) / 2 + offset
-                    const path = `M ${source.x} ${source.y} Q ${midX} ${midY} ${target.x} ${target.y}`
+                    const midY = (source.y + target.y) / 2
+                    const path = `M ${source.x + dx * sourceInset} ${source.y + dy * sourceInset} L ${target.x - dx * targetInset} ${target.y - dy * targetInset}`
+                    const relationLabel = showRelations || isSelected || isHighlighted || isNeighborEdge
+                      ? `${edge.relation}${evidence.length > 1 ? ` ×${evidence.length}` : ''}`
+                      : evidence.length > 1 ? `×${evidence.length}` : undefined
                     return (
                       <g
                         key={edge.id}
@@ -673,8 +708,18 @@ export function MemoryGraphView({
                         opacity={dimmed ? 0.25 : 1}
                         data-graph-interactive="true"
                         data-edge-id={edge.id}
+                        data-edge-count={evidence.length}
                         data-edge-status={isSuperseded ? 'superseded' : 'active'}
                         data-edge-highlighted={isHighlighted ? 'true' : undefined}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${edge.sourceEntity} ${edge.relation} ${edge.targetEntity}`}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            setSelected({ kind: 'edge', edgeId: edge.id })
+                          }
+                        }}
                         onClick={() => { setSelected({ kind: 'edge', edgeId: edge.id }) }}
                       >
                         <path
@@ -684,11 +729,14 @@ export function MemoryGraphView({
                             : (isHighlighted || isSelected || isNeighborEdge)
                               ? css.graphEdgeHighlighted
                               : css.graphEdgeActive}
-                          markerEnd="url(#mem-arrow-active)"
+                          markerEnd={`url(#${markerId})`}
                         />
-                        <text x={midX} y={midY - 4} textAnchor="middle" className={css.graphEdgeLabel}>
-                          {edge.relation}
-                        </text>
+                        <path d={path} className={css.graphEdgeHit} />
+                        {relationLabel !== undefined && (
+                          <text x={midX} y={midY - 5} textAnchor="middle" className={css.graphEdgeLabel}>
+                            {relationLabel}
+                          </text>
+                        )}
                       </g>
                     )
                   })}
@@ -712,6 +760,7 @@ export function MemoryGraphView({
                         tabIndex={0}
                         aria-label={node.id}
                         data-graph-interactive="true"
+                        data-node-id={node.id}
                         data-node-highlighted={highlighted ? 'true' : undefined}
                         onClick={() => { setSelected({ kind: 'node', entity: node.id }) }}
                         onKeyDown={(event) => {
@@ -721,10 +770,13 @@ export function MemoryGraphView({
                           }
                         }}
                       >
-                        <circle
-                          cx={node.x}
-                          cy={node.y}
-                          r={highlighted || isSelected ? 18 : 15}
+                        <rect
+                          x={node.x - node.width / 2}
+                          y={node.y - NODE_HEIGHT / 2}
+                          width={node.width}
+                          height={NODE_HEIGHT}
+                          rx={9}
+                          data-graph-node-card="true"
                           style={ringColor !== undefined && !highlighted && !isSelected && !focused ? { stroke: ringColor } : undefined}
                           className={(focused || isSelected)
                             ? css.graphNodeCircleFocused
@@ -732,8 +784,10 @@ export function MemoryGraphView({
                               ? css.graphNodeCircleHighlighted
                               : css.graphNodeCircle}
                         />
-                        <text x={node.x} y={node.y + 28} textAnchor="middle" className={css.graphNodeLabel}>
-                          {node.id.length > 22 ? `${node.id.slice(0, 21)}…` : node.id}
+                        <circle cx={node.x - node.width / 2 + 13} cy={node.y} r={3} fill={ringColor ?? 'var(--dsw-accent)'} />
+                        <title>{node.id}</title>
+                        <text x={node.x - node.width / 2 + 24} y={node.y + 4.5} className={css.graphNodeLabel}>
+                          {node.label}
                         </text>
                       </g>
                     )
@@ -865,6 +919,8 @@ export function MemoryGraphView({
               <p className={css.statement}>
                 {`${inspectedEdge.sourceEntity} — ${inspectedEdge.relation} → ${inspectedEdge.targetEntity}`}
               </p>
+              <span className={css.metaRow}>{t('memory.graph.evidenceCount', { count: inspectedGroup?.evidence.length ?? 1 })}</span>
+              <span className={css.fieldLabel}>{t('memory.graph.latestEvidence')}</span>
               <dl className={css.timestampGrid}>
                 <dt className={css.fieldLabel}>{t('memory.graph.tsValidFrom')}</dt>
                 <dd className={css.timestampValue}>{formatShortDate(inspectedEdge.validFrom)}</dd>
@@ -883,7 +939,7 @@ export function MemoryGraphView({
                 <div className={css.inspectorSection}>
                   <span className={css.fieldLabel}>{t('memory.graph.inspectorFacts', { count: inspectedFacts.length })}</span>
                   <ul className={css.inspectorFactList}>
-                    {inspectedFacts.slice(0, 5).map(fact => (
+                    {inspectedFacts.map(fact => (
                       <li key={fact.id} className={css.metaRow}>{fact.statement}</li>
                     ))}
                   </ul>
@@ -935,7 +991,7 @@ export function MemoryGraphView({
                 <div className={css.inspectorSection}>
                   <span className={css.fieldLabel}>{t('memory.graph.inspectorFacts', { count: inspectedFacts.length })}</span>
                   <ul className={css.inspectorFactList}>
-                    {inspectedFacts.slice(0, 6).map(fact => (
+                    {inspectedFacts.map(fact => (
                       <li key={fact.id} className={css.metaRow}>{fact.statement}</li>
                     ))}
                   </ul>
@@ -950,7 +1006,7 @@ export function MemoryGraphView({
               <p className={css.metaRow}>{t('memory.graph.entitiesHint')}</p>
               {directoryEntities.length > 0 && (
                 <div className={css.entityDirList}>
-                  {directoryEntities.slice(0, 14).map(entity => (
+                  {directoryEntities.map(entity => (
                     <button
                       key={entity.entityName}
                       type="button"

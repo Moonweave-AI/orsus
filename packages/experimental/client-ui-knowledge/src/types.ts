@@ -89,6 +89,8 @@ export interface MemoryExplorerFact {
   readonly invalidAt?: string | undefined
   readonly archivedAt?: string | undefined
   readonly sourceSessionId: string
+  /** Latest readable source conversation title; absent for deleted or unnamed sources. */
+  readonly sourceTitle?: string | undefined
   readonly sourceSeq: number
 }
 
@@ -96,6 +98,8 @@ export interface MemoryExplorerFact {
 export interface MemoryExplorerEpisode {
   readonly id: string
   readonly sessionId: string
+  /** Latest readable source conversation title; independent of the historical episode text. */
+  readonly sourceTitle?: string | undefined
   readonly fromSeq: number
   readonly toSeq: number
   readonly summary: string
@@ -158,6 +162,8 @@ export interface MemoryExplorerConsolidationRun {
 
 /** Query parameters for loading the Memory Explorer snapshot. */
 export interface MemoryExplorerListRequest {
+  /** Continue after the last fact in the previous page. */
+  readonly after?: Branded<'FactId'> | undefined
   readonly layer?: MemoryExplorerLayerFilter | undefined
   readonly search?: string | undefined
   readonly includeArchived?: boolean | undefined
@@ -249,6 +255,8 @@ export interface MemoryExplorerEntitySummary {
 
 /** Complete Memory Explorer payload for the authenticated Space member. */
 export interface MemoryExplorerSnapshot {
+  /** Cursor for the next fact page; absent after the last page. */
+  readonly next?: Branded<'FactId'> | undefined
   readonly spaceId: Branded<'SpaceId'>
   readonly facts: readonly MemoryExplorerFact[]
   readonly episodes: readonly MemoryExplorerEpisode[]

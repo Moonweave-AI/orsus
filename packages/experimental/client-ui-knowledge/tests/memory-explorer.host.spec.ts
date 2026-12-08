@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/orsus-session'
+import { SESSION_FORMAT_VERSION, SessionSeq, type SessionId } from '@moonweaveai/orsus-session'
+import type { SessionTitleObservationResult } from '@moonweaveai/orsus-session-query'
 import { brandString } from '@moonweaveai/orsus-brand'
 import {
   ConsolidationRunId,
@@ -574,7 +575,8 @@ async function createHostFixture() {
   const resident = await ctx.residents.provision({ name: 'Knowledge Assistant', charter: draft }, approval)
 
   const memory = new InMemoryLayeredMemory(ctx)
-  ctx.provide('sessionQuery', { searchSessions: vi.fn() } as never)
+  const readTitles = vi.fn<Context['sessionQuery']['readTitleSnapshots']>(async () => [])
+  ctx.provide('sessionQuery', { searchSessions: vi.fn(), readTitleSnapshots: readTitles } as never)
 
   const alicePeer = makePeer(ctx, 'peer-alice')
   const strangerPeer = makePeer(ctx, 'peer-stranger')
@@ -605,7 +607,7 @@ async function createHostFixture() {
     return run(strangerPeer.signal)
   }
 
-  return { ctx, spaceId, resident, memory, controller, asAlice, asStranger }
+  return { ctx, spaceId, resident, memory, controller, asAlice, asStranger, readTitles, revoke: () => verified.delete(alicePeer) }
 }
 
 describe('KnowledgeController Memory Explorer RPCs', () => {
@@ -613,6 +615,76 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const { controller, asStranger } = await createHostFixture()
     await expect(asStranger(signal => controller.listMemories({}, signal)))
       .rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+  })
+
+  it('resolves only readable conversation titles and preserves fact continuation cursors', async () => {
+    const { controller, asAlice, memory, readTitles } = await createHostFixture()
+    await asAlice(signal => controller.createMemory({ statement: 'A named conversation memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    readTitles.mockImplementation(async ids => ids.map(id => ({
+      sessionId: id,
+      status: 'fulfilled' as const,
+      value: {
+        session: { id, version: SESSION_FORMAT_VERSION, createdAt: 0, isSeeded: false },
+        title: { title: 'Release planning', source: { kind: 'user' as const }, messageSeqs: [], eventSeq: SessionSeq(1), updatedAt: 1 },
+      },
+    })))
+    const original = memory.listFacts.bind(memory)
+    const list = vi.spyOn(memory, 'listFacts')
+    list.mockImplementation(async query => ({ ...await original(query), next: FactId('continued-fact') }))
+    const first = await asAlice(signal => controller.listMemories({}, signal))
+    expect(first.facts[0]?.sourceTitle).toBe('Release planning')
+    expect(first.next).toBe('continued-fact')
+    expect(readTitles).toHaveBeenCalledWith(['ses-alice-1'], expect.any(AbortSignal))
+    await asAlice(signal => controller.listMemories({ after: FactId('continued-fact') }, signal))
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ after: 'continued-fact' }))
+  })
+
+  it('does not publish titles after membership is revoked during the batch read', async () => {
+    const { controller, asAlice, readTitles, revoke } = await createHostFixture()
+    await asAlice(signal => controller.createMemory({ statement: 'A private memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<SessionTitleObservationResult[]>()
+    readTitles.mockImplementation(() => { entered.resolve(undefined); return release.promise })
+    const pending = asAlice(signal => controller.listMemories({}, signal))
+    await entered.promise
+    revoke()
+    const denied = expect(pending).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+    release.resolve([])
+    await denied
+  })
+
+  it('removes a source title when its Session becomes hidden while title lookup is pending', async () => {
+    const { ctx, controller, asAlice, readTitles } = await createHostFixture()
+    await asAlice(signal => controller.createMemory({ statement: 'A visible memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    readTitles.mockImplementation(async (ids) => {
+      vi.spyOn(ctx.spaceRegistry, 'sessionBindings').mockReturnValue([])
+      vi.spyOn(ctx.spaceRegistry, 'sessionCatalog').mockReturnValue({ bindings: [], managedSessionIds: ['ses-alice-1'] })
+      return ids.map(id => ({ sessionId: id, status: 'fulfilled' as const, value: {
+        session: { id, version: SESSION_FORMAT_VERSION, createdAt: 0, isSeeded: false },
+        title: { title: 'Now private', source: { kind: 'user' as const }, messageSeqs: [], eventSeq: SessionSeq(1), updatedAt: 1 },
+      } }))
+    })
+    const result = await asAlice(signal => controller.listMemories({}, signal))
+    expect(result.facts[0]?.sourceTitle).toBeUndefined()
+  })
+
+  it('names an actual source beyond the bounded Session-owner discovery window', async () => {
+    const { ctx, controller, asAlice, memory, resident, spaceId, readTitles } = await createHostFixture()
+    const localIds = Array.from({ length: 60 }, (_, index) => brandString<SessionId>(`local-${index}`))
+    ctx.provide('sessions', { list: () => localIds.map(id => ({ id })) } as never)
+    const sourceId = localIds[59]!
+    await memory.remember({
+      resident: resident.id, scope: { layer: 'space', id: spaceId },
+      statement: 'A workspace fact from an older conversation', entities: [], trust: 'internal',
+      validFrom: new Date('2026-11-03T00:00:00Z'), source: { session: sourceId, seq: 1 },
+    })
+    readTitles.mockImplementation(async ids => ids.map(id => ({ sessionId: id, status: 'fulfilled' as const, value: {
+      session: { id, version: SESSION_FORMAT_VERSION, createdAt: 0, isSeeded: false },
+      title: { title: 'Earlier planning', source: { kind: 'user' as const }, messageSeqs: [], eventSeq: SessionSeq(1), updatedAt: 1 },
+    } })))
+    const result = await asAlice(signal => controller.listMemories({}, signal))
+    expect(readTitles).toHaveBeenCalledWith([sourceId], expect.any(AbortSignal))
+    expect(result.facts[0]?.sourceTitle).toBe('Earlier planning')
   })
 
   it('supports 5-layer creation, graph edges, inline edit, verify, pin, forget, restore, conflicts, and consolidation', async () => {

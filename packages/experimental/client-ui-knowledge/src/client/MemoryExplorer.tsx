@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
+import { IconEllipsisOutlineRegular, Menu, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerEpisode,
   MemoryExplorerFact,
@@ -133,6 +134,7 @@ export function MemoryExplorer({
   const [includeArchived, setIncludeArchived] = useState(false)
   const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | undefined>(undefined)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState<string | undefined>(undefined)
   const [busyId, setBusyId] = useState<string | undefined>(undefined)
   const [statusMessage, setStatusMessage] = useState<{ readonly text: string; readonly error: boolean } | undefined>(undefined)
@@ -140,6 +142,7 @@ export function MemoryExplorer({
   const [refreshTick, setRefreshTick] = useState(0)
 
   // Detail slide-over drawer & cross-view navigation state
+  const [menuFactId, setMenuFactId] = useState<string | undefined>(undefined)
   const [selectedFactId, setSelectedFactId] = useState<string | undefined>(undefined)
   const [graphSelectedEntity, setGraphSelectedEntity] = useState<string | undefined>(undefined)
   const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | undefined>(undefined)
@@ -206,6 +209,35 @@ export function MemoryExplorer({
     })
     return () => { controller.abort() }
   }, [port, lease, scopeFilter, search, includeArchived, refreshTick, t])
+
+  const loadMore = async (): Promise<void> => {
+    if (snapshot?.next === undefined || loadingMore || isLeaseAborted()) return
+    const seq = requestSeq.current
+    setLoadingMore(true)
+    try {
+      const result = await port.listMemories({
+        layer: scopeFilter === 'personal' ? 'global' : 'all',
+        ...(search.trim() === '' ? {} : { search: search.trim() }),
+        includeArchived,
+        limit: 150,
+        after: snapshot.next,
+      }, lease)
+      if (!mounted.current || lease.aborted || seq !== requestSeq.current) return
+      if (!result.ok) {
+        setLoadError(t(failureKey(result.error)))
+        return
+      }
+      setSnapshot(previous => previous === undefined ? result.value : {
+        ...result.value,
+        facts: [...new Map([...previous.facts, ...result.value.facts].map(fact => [fact.id, fact])).values()],
+      })
+      setLoadError(undefined)
+    } catch (_error) {
+      if (!lease.aborted && mounted.current && seq === requestSeq.current) setLoadError(t('memory.loadError'))
+    } finally {
+      if (mounted.current) setLoadingMore(false)
+    }
+  }
 
   const isLeaseAborted = (): boolean => lease.aborted
 
@@ -317,8 +349,7 @@ export function MemoryExplorer({
   const archivedHistory = snapshot?.archivedHistory ?? []
 
   const totalEntities = useMemo(() => {
-    if (entitySummaries.length > 0) return entitySummaries.length
-    const set = new Set<string>()
+    const set = new Set(entitySummaries.map(entity => entity.entityName.trim().toLowerCase()))
     for (const fact of allFacts) {
       for (const ent of fact.entities) set.add(ent.trim().toLowerCase())
     }
@@ -379,7 +410,7 @@ export function MemoryExplorer({
   }
 
   return (
-    <section className={css.root} aria-label={t('memory.aria.explorer')}>
+    <section className={css.root} data-memory-explorer="true" aria-label={t('memory.aria.explorer')}>
       <header className={css.header}>
         <div className={css.titleGroup}>
           <h2 className={css.title}>{t('memory.title')}</h2>
@@ -551,7 +582,7 @@ export function MemoryExplorer({
         </p>
       )}
 
-      {loadError !== undefined && snapshot === undefined && (
+      {loadError !== undefined && (
         <div className={css.errorCard} role="alert" data-memory-error-state="true">
           <p className={css.statement}>{loadError}</p>
           <button type="button" className={`${css.actionBtn} ${css.actionBtnPrimary}`} onClick={triggerRefresh}>
@@ -566,7 +597,13 @@ export function MemoryExplorer({
 
       {view === 'memories' && snapshot !== undefined && (
         <div className={selectedFact !== undefined ? css.feedWithDrawer : css.feedOnly} role="tabpanel">
-          <div className={css.list}>
+          <div className={css.list} role="list" aria-label={t('memory.view.memories')}>
+            <div className={css.tableHeader} aria-hidden="true">
+              <span >{t('memory.table.memory')}</span>
+              <span >{t('memory.table.source')}</span>
+              <span >{t('memory.table.updated')}</span>
+              <span >{t('memory.table.actions')}</span>
+            </div>
             {visibleFacts.length === 0 ? (
               <div className={css.emptyCard}>
                 <p className={css.empty}>{t('memory.fact.empty')}</p>
@@ -582,6 +619,7 @@ export function MemoryExplorer({
                 <article
                   key={fact.id}
                   data-memory-card={fact.id}
+                  role="listitem"
                   className={`${css.memoryRow} ${isArchived ? css.cardArchived : ''} ${isPaused ? css.cardPaused : ''} ${isSelected ? css.memoryRowSelected : ''}`}
                   onClick={() => {
                     if (!isEditing) setSelectedFactId(prev => (prev === fact.id ? undefined : fact.id))
@@ -626,77 +664,66 @@ export function MemoryExplorer({
                   ) : (
                     <>
                       <div className={css.memoryRowMain}>
-                        <p className={css.statement}>{fact.statement}</p>
-                        <div
-                          className={css.rowActions}
-                          onClick={(event) => { event.stopPropagation() }}
-                        >
-                          {!isArchived && (
-                            <button
-                              type="button"
-                              className={css.subtleBtn}
-                              disabled={isBusy}
-                              onClick={() => {
-                                void runMutation(`pin:${fact.id}`, signal => port.pinMemory({ factId: fact.id, pinned: !fact.pinned }, signal))
-                              }}
-                            >
-                              {t(fact.pinned ? 'memory.fact.unpin' : 'memory.fact.pin')}
-                            </button>
-                          )}
-                          {!isArchived && (
-                            <button
-                              type="button"
-                              className={css.subtleBtn}
-                              disabled={isBusy}
-                              data-fact-pause-toggle={fact.id}
-                              onClick={() => {
-                                void runMutation(
-                                  `pause:${fact.id}`,
-                                  signal => port.pauseMemory({ factId: fact.id, paused: !isPaused }, signal),
-                                  isPaused ? 'memory.fact.resumedSuccess' : 'memory.fact.pausedSuccess',
-                                )
-                              }}
-                            >
-                              {t(isPaused ? 'memory.fact.resume' : 'memory.fact.pause')}
-                            </button>
-                          )}
-                          {!isArchived && (
-                            <button
-                              type="button"
-                              className={css.subtleBtn}
-                              disabled={isBusy}
-                              onClick={() => {
-                                setEditingFactId(fact.id)
-                                setEditStatement(fact.statement)
-                                setEditEntities(fact.entities.join(', '))
-                              }}
-                            >
-                              {t('memory.fact.edit')}
-                            </button>
-                          )}
-                          {!isArchived ? (
-                            <button
-                              type="button"
-                              className={css.subtleBtn}
-                              disabled={isBusy}
-                              onClick={() => {
-                                void runMutation(`forget:${fact.id}`, signal => port.forgetMemory({ factId: fact.id }, signal))
-                              }}
-                            >
-                              {t('memory.fact.delete')}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${css.subtleBtn} ${css.actionBtnPrimary}`}
-                              disabled={isBusy}
-                              onClick={() => {
-                                void runMutation(`restore:${fact.id}`, signal => port.restoreMemory({ factId: fact.id }, signal))
-                              }}
-                            >
-                              {t('memory.fact.restore')}
-                            </button>
-                          )}
+                        <button
+                          type="button"
+                          className={css.memoryStatement}
+                          aria-expanded={isSelected}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setSelectedFactId(previous => previous === fact.id ? undefined : fact.id)
+                          }}
+                        >{fact.statement}</button>
+                        <div className={css.rowActions} onClick={(event) => { event.stopPropagation() }}>
+                          <Menu
+                            portal compact dense autoFocus align="end"
+                            open={menuFactId === fact.id}
+                            onClose={() => { setMenuFactId(undefined) }}
+                            anchor={(
+                              <Tooltip label={t('memory.fact.more')} portal>
+                                <button
+                                  type="button"
+                                  className={css.subtleBtn}
+                                  aria-label={t('memory.fact.more')}
+                                  aria-haspopup="menu"
+                                  aria-expanded={menuFactId === fact.id}
+                                  data-memory-menu={fact.id}
+                                  disabled={isBusy}
+                                  onClick={() => { setMenuFactId(current => current === fact.id ? undefined : fact.id) }}
+                                ><IconEllipsisOutlineRegular /></button>
+                              </Tooltip>
+                            )}
+                            items={isArchived ? [{ id: 'restore', label: t('memory.fact.restore') }] : [
+                              { id: 'edit', label: t('memory.fact.edit') },
+                              { id: 'pin', label: t(fact.pinned ? 'memory.fact.unpin' : 'memory.fact.pin') },
+                              { id: 'pause', label: t(isPaused ? 'memory.fact.resume' : 'memory.fact.pause') },
+                              { type: 'separator', id: 'separator' },
+                              { id: 'delete', label: t('memory.fact.delete'), danger: true },
+                            ]}
+                            onSelect={(action) => {
+                              setMenuFactId(undefined)
+                              switch (action) {
+                                case 'edit':
+                                  setEditingFactId(fact.id)
+                                  setEditStatement(fact.statement)
+                                  setEditEntities(fact.entities.join(', '))
+                                  break
+                                case 'pin':
+                                  void runMutation(`pin:${fact.id}`, signal => port.pinMemory({ factId: fact.id, pinned: !fact.pinned }, signal))
+                                  break
+                                case 'pause':
+                                  void runMutation(`pause:${fact.id}`,
+                                    signal => port.pauseMemory({ factId: fact.id, paused: !isPaused }, signal),
+                                    isPaused ? 'memory.fact.resumedSuccess' : 'memory.fact.pausedSuccess')
+                                  break
+                                case 'delete':
+                                  void runMutation(`forget:${fact.id}`, signal => port.forgetMemory({ factId: fact.id }, signal))
+                                  break
+                                case 'restore':
+                                  void runMutation(`restore:${fact.id}`, signal => port.restoreMemory({ factId: fact.id }, signal))
+                                  break
+                              }
+                            }}
+                          />
                         </div>
                       </div>
 
@@ -734,7 +761,7 @@ export function MemoryExplorer({
                               }
                             }}
                           >
-                            {t(SOURCE_CHIP_KEY[sourceKind])}
+                            {fact.sourceTitle ?? t(sourceKind === 'session' ? 'memory.untitledConversation' : SOURCE_CHIP_KEY[sourceKind])}
                           </button>
                           <span className={css.timestampText}>{formatRelativeTime(fact.validFrom, t)}</span>
                         </div>
@@ -744,6 +771,13 @@ export function MemoryExplorer({
                 </article>
               )
             })}
+            {snapshot.next !== undefined && (
+              <div className={css.loadMoreRow}>
+                <button type="button" className={css.actionBtn} disabled={loadingMore} onClick={() => { void loadMore() }}>
+                  {t('memory.loadMore')}
+                </button>
+              </div>
+            )}
           </div>
 
           {selectedFact !== undefined && (
@@ -820,6 +854,7 @@ export function MemoryExplorer({
                 <span className={css.fieldLabel}>{t('memory.detail.sourceHeading')}</span>
                 {sourceEpisodeForSelected !== undefined ? (
                   <div className={css.historyItem}>
+                    <strong className={css.sectionHeading}>{sourceEpisodeForSelected.sourceTitle ?? selectedFact.sourceTitle ?? t('memory.untitledConversation')}</strong>
                     <p className={css.metaRow}>{sourceEpisodeForSelected.summary}</p>
                     <span className={css.timestampText}>{formatDateTime(sourceEpisodeForSelected.recordedAt)}</span>
                   </div>
@@ -833,7 +868,7 @@ export function MemoryExplorer({
       )}
 
       {view === 'graph' && snapshot !== undefined && (
-        <div role="tabpanel">
+        <div className={css.graphPanel} role="tabpanel">
           <MemoryGraphView
             edges={edges}
             communities={communities}
@@ -849,7 +884,8 @@ export function MemoryExplorer({
       )}
 
       {view === 'sources' && snapshot !== undefined && (
-        <div role="tabpanel" data-memory-sources-panel="true">
+        <div className={css.sourcesPanel} role="tabpanel" data-memory-sources-panel="true">
+          {episodes.length >= 150 && <p className={css.metaRow}>{t('memory.sources.range', { count: episodes.length })}</p>}
           {episodes.length === 0 ? (
             <div className={css.emptyCard}>
               <p className={css.empty}>{t('memory.sources.empty')}</p>
@@ -878,6 +914,7 @@ export function MemoryExplorer({
                         </button>
                       )}
                     </div>
+                    <strong className={css.sectionHeading}>{episode.sourceTitle ?? t(sourceKind === 'session' ? 'memory.untitledConversation' : SOURCE_CHIP_KEY[sourceKind])}</strong>
                     <p className={css.statement}>{episode.summary}</p>
                     {distilled.length > 0 && (
                       <ul className={css.distilledList}>

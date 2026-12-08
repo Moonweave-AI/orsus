@@ -114,7 +114,7 @@ const UNBOUND_SESSION_CACHE_TTL_MS = 30_000
 
 /** Remote `knowledgePage` controller. */
 export class KnowledgeController extends TypertRemoteService {
-  private readonly unboundSessionCache = new Map<string, { readonly expiresAt: number; readonly ids: readonly string[] }>()
+  private readonly localSessionCache = new Map<string, { readonly expiresAt: number; readonly ids: readonly string[] }>()
   private lazyBackfillAttempted = false
 
   /** @param ctx - Host services.
@@ -258,6 +258,7 @@ export class KnowledgeController extends TypertRemoteService {
           ...(parsed.search === undefined ? {} : { search: parsed.search }),
           includeArchived: parsed.includeArchived,
           limit: parsed.limit,
+          ...(parsed.after === undefined ? {} : { after: parsed.after }),
         }),
         optionalMemoryRead(
           () => this.ctx.memory.listEpisodes(owner, {
@@ -341,6 +342,22 @@ export class KnowledgeController extends TypertRemoteService {
         }
       }
 
+      const sourceIds = [...new Set([
+        ...factPage.items.map(fact => fact.source.session),
+        ...episodesRaw.map(episode => episode.session),
+      ])]
+      const readableSessions = this.readableExplorerSessions(asker, sourceIds)
+      const titles = new Map<string, string>()
+      if (sourceIds.length > 0) {
+        const observations = await this.ctx.sessionQuery.readTitleSnapshots(sourceIds.filter(id => readableSessions.has(id)), signal)
+        for (const observation of observations) {
+          if (observation.status === 'fulfilled' && observation.value.title !== undefined) {
+            titles.set(observation.sessionId, observation.value.title.title)
+          }
+        }
+      }
+      signal.throwIfAborted()
+      this.assertAsker(asker)
       const needle = parsed.search?.toLowerCase()
       const facts = factPage.items.map(fact => serializeFact(fact, owner))
       const episodes = episodesRaw
@@ -447,10 +464,15 @@ export class KnowledgeController extends TypertRemoteService {
         )).items.filter(fact => fact.invalidAt !== undefined || fact.archivedAt !== undefined)
       const archivedHistory = archivedHistoryRaw.slice(0, 100).map(fact => serializeFact(fact, owner))
 
+      signal.throwIfAborted()
+      this.assertAsker(asker)
+      const stillReadable = this.readableExplorerSessions(asker, sourceIds)
+      for (const id of titles.keys()) if (!stillReadable.has(id)) titles.delete(id)
       return {
         spaceId: asker.spaceId,
-        facts,
-        episodes,
+        ...(factPage.next === undefined ? {} : { next: factPage.next }),
+        facts: facts.map(fact => ({ ...fact, sourceTitle: titles.get(fact.sourceSessionId) })),
+        episodes: episodes.map(episode => ({ ...episode, sourceTitle: titles.get(episode.sessionId) })),
         procedures,
         edges,
         contradictions,
@@ -1067,35 +1089,9 @@ export class KnowledgeController extends TypertRemoteService {
   private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
     const cacheKey = `${asker.spaceId}:${asker.principalId}`
     const now = Date.now()
-    const cached = this.unboundSessionCache.get(cacheKey)
+    const cached = this.localSessionCache.get(cacheKey)
     if (cached !== undefined && cached.expiresAt > now) {
-      return cached.ids
-    }
-    const space = this.ctx.spaceRegistry as {
-      sessionBindings(actorId: string): readonly { readonly sessionId: string; readonly spaceId: string }[]
-      sessionBindingIndex?(actorId: string): {
-        readonly bindings: readonly { readonly sessionId: string; readonly spaceId: string }[]
-        readonly managedSessionIds: readonly string[]
-      }
-    }
-    const managed = new Set<string>()
-    const boundElsewhere = new Set<string>()
-    try {
-      const index = typeof space.sessionBindingIndex === 'function'
-        ? space.sessionBindingIndex(asker.principalId)
-        : undefined
-      if (index !== undefined) {
-        for (const id of index.managedSessionIds) managed.add(id)
-        for (const binding of index.bindings) {
-          if (binding.spaceId !== asker.spaceId) boundElsewhere.add(binding.sessionId)
-        }
-      } else {
-        for (const binding of space.sessionBindings(asker.principalId)) {
-          if (binding.spaceId !== asker.spaceId) boundElsewhere.add(binding.sessionId)
-        }
-      }
-    } catch (error: unknown) {
-      this.ctx.logger.warn(`knowledge: session binding lookup failed for space "${asker.spaceId}": ${String(error)}`)
+      return this.unboundExplorerSessions(asker, cached.ids).slice(0, 50)
     }
 
     const candidates = new Set<string>()
@@ -1112,7 +1108,7 @@ export class KnowledgeController extends TypertRemoteService {
     if (typeof this.ctx.sessionQuery.listSessions === 'function') {
       try {
         const records = await this.ctx.sessionQuery.listSessions(signal)
-        for (const item of records.slice(0, 50)) {
+        for (const item of records) {
           if (typeof item.header.id === 'string' && item.header.id.length > 0) candidates.add(item.header.id)
         }
       } catch (error) {
@@ -1121,9 +1117,22 @@ export class KnowledgeController extends TypertRemoteService {
       }
     }
 
-    const result = [...candidates].filter(id => !managed.has(id) && !boundElsewhere.has(id))
-    this.unboundSessionCache.set(cacheKey, { expiresAt: now + UNBOUND_SESSION_CACHE_TTL_MS, ids: result })
-    return result
+    const ids = [...candidates]
+    this.localSessionCache.set(cacheKey, { expiresAt: now + UNBOUND_SESSION_CACHE_TTL_MS, ids })
+    return this.unboundExplorerSessions(asker, ids).slice(0, 50)
+  }
+
+  private unboundExplorerSessions(asker: Asker, ids: readonly string[]): readonly string[] {
+    const catalog = this.ctx.spaceRegistry.sessionCatalog(asker.principalId)
+    const managed = new Set([...catalog.managedSessionIds, ...catalog.bindings.map(binding => binding.sessionId)])
+    return ids.filter(id => !managed.has(id))
+  }
+
+  private readableExplorerSessions(asker: Asker, ids: readonly string[]): ReadonlySet<string> {
+    const allowed = allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)
+    const local = this.localSessionCache.get(`${asker.spaceId}:${asker.principalId}`)?.ids ?? []
+    const unbound = new Set(this.unboundExplorerSessions(asker, local))
+    return new Set(ids.filter(id => allowed.has(id) || unbound.has(id)))
   }
 
   private candidateOwners(
@@ -1561,19 +1570,21 @@ function assertAllowedKeys(record: Record<string, unknown>, allowed: ReadonlySet
 }
 
 function parseListRequest(value: unknown): {
+  readonly after?: FactId | undefined
   readonly layer: MemoryExplorerLayerFilter
   readonly search?: string | undefined
   readonly includeArchived: boolean
   readonly limit: number
 } {
   if (!plain(value)) throw badRequest()
-  assertAllowedKeys(value, new Set(['layer', 'search', 'includeArchived', 'limit']))
+  assertAllowedKeys(value, new Set(['layer', 'search', 'includeArchived', 'limit', 'after']))
   let layer: MemoryExplorerLayerFilter = 'all'
   if (value.layer !== undefined) {
     if (value.layer === 'all' || isLayer(value.layer)) layer = value.layer
     else throw badRequest()
   }
   const search = optionalString(value.search, 500)
+  const after = value.after === undefined ? undefined : FactId(requiredString(value.after, 500))
   if (value.includeArchived !== undefined && typeof value.includeArchived !== 'boolean') throw badRequest()
   let limit = 100
   if (value.limit !== undefined) {
@@ -1585,6 +1596,7 @@ function parseListRequest(value: unknown): {
   return {
     layer,
     ...(search === undefined ? {} : { search }),
+    ...(after === undefined ? {} : { after }),
     includeArchived: value.includeArchived === true,
     limit,
   }

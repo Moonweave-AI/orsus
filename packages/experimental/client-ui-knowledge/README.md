@@ -29,6 +29,12 @@ Mount the Host plugin beside residents, the Space registry, space-peer-auth, ses
 
 An answer requires exactly one active Knowledge Assistant in the asker's Space with read-only scopes and L0 or L1 autonomy. To provision one, create an agent named for the Knowledge Assistant role with read access to the source pages. The assistant's Resident state must be active, and a mounted Workforce admission must not refuse it outside work. Page hits stay inside that charter, ordinary navigation, and `assertPageAction` read. Session hits stay inside `sessionBindings` for the asker's Space. A fact must be current, have at least internal trust, and cite a source Session in that same set.
 
+### Memory Explorer
+
+Open Memory from the sidebar or type `#` in the command palette. The searchable memory table shows the source conversation’s current title; unnamed or deleted conversations use a localized label. Titles are read in one batch for source Sessions readable by the active member, including discovered local Sessions. Source identifiers remain navigation keys and are never used as display-name fallbacks.
+
+The workspace scrolls inside its panel. Counts describe loaded items; the Sources view shows the latest 150 episode records. Load more continues the provider’s fact cursor and retains earlier rows; a failed page keeps the records visible and can be retried. Changing the search or scope discards pending results from the prior query. The graph groups repeated source/relation/target records into one counted connection while retaining every supporting fact in its inspector. A deterministic, stopped force layout spaces complete entity cards and fits their bounds into the canvas. Entity colors, temporal filtering, and optional relationship labels support exploration. Ordinary scrolling moves the page; the graph’s zoom controls and drag gesture operate independently.
+
 ### Configuration
 
 | Field | Default | Meaning |

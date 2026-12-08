@@ -1363,7 +1363,7 @@ export class MemoryStore {
    * List facts across scope layers, kinds, search terms, and optional archived history.
    * @param query - explorer filter request.
    * @param now - current epoch milliseconds.
-   * @returns matching facts ordered pinned-first, newest-first.
+   * @returns matching facts ordered by pinned state, descending valid time, and id, continuing strictly after the scoped cursor.
    */
   listFacts(query: MemoryListQuery, now: number): { facts: MemoryFact[]; next: FactId | undefined } {
     const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
@@ -1373,17 +1373,31 @@ export class MemoryStore {
     const includePaused = query.includePaused !== false
     const kindsJson = query.kinds === undefined || query.kinds.length === 0 ? null : JSON.stringify(query.kinds)
     const needle = query.search === undefined || query.search.trim() === '' ? null : `%${query.search.trim().toLowerCase()}%`
+    let anchorPinned: number | null = null
+    let anchorTime: number | null = null
+    if (query.after !== undefined) {
+      const anchor = this.db.prepare(`SELECT pinned, valid_from FROM facts
+        WHERE id = ? AND json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))`)
+        .get(query.after, scopesJson)
+      if (anchor === undefined) {
+        throw new MemoryError(`memory: unknown fact ${query.after}`, 'MEMORY_FACT_NOT_FOUND', { fact: query.after })
+      }
+      anchorPinned = Number(anchor['pinned'])
+      anchorTime = Number(anchor['valid_from'])
+    }
     const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
       WHERE json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
         AND (? = 1 OR (f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)))
         AND (? = 1 OR f.paused_at IS NULL)
         AND (? IS NULL OR f.kind IN (SELECT value FROM json_each(?)))
         AND (? IS NULL OR lower(f.statement) LIKE ? OR lower(COALESCE(f.entity, '')) LIKE ?)
+        AND (? IS NULL OR f.pinned < ? OR (f.pinned = ?
+          AND (f.valid_from < ? OR (f.valid_from = ? AND f.id > ?))))
       ORDER BY f.pinned DESC, f.valid_from DESC, f.id ASC
       LIMIT ?`)
       .all(
         scopesJson, includeArchived ? 1 : 0, now, now, includePaused ? 1 : 0, kindsJson, kindsJson,
-        needle, needle, needle, query.limit + 1,
+        needle, needle, needle, anchorPinned, anchorPinned, anchorPinned, anchorTime, anchorTime, query.after ?? null, query.limit + 1,
       )
     const facts = rows.slice(0, query.limit).map(row => toFact(row))
     const last = facts.at(-1)

@@ -23,6 +23,7 @@
   // this client-registered project must not also hold them (one program
   // cannot see both sides of the cordis Context merges).
   "exclude": [
+    "tests/memory-explorer.e2e.ts",
     "tests/project-map.e2e.ts",
     "tests/project-workbench-showcase.e2e.ts",
     "tests/feed.e2e.ts",
