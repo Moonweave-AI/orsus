@@ -218,13 +218,14 @@ export function AppFrame({
     let raf: number | null = null
     let disposed = false
     let observedChrome: Element | null = null
-    const observer = new ResizeObserver(() => {
+    const scheduleMeasure = (): void => {
       if (disposed) return
       raf ??= requestAnimationFrame(() => {
         raf = null
         measure()
       })
-    })
+    }
+    const observer = new ResizeObserver(scheduleMeasure)
     const measureChrome = (): void => {
       const chrome = el.querySelector<HTMLElement>('[data-sidebar-right-chrome]')
       if (chrome !== observedChrome) {
@@ -252,8 +253,12 @@ export function AppFrame({
     observer.observe(el)
     measure()
     const mutations = typeof MutationObserver === 'function'
-      ? new MutationObserver(() => {
-        if (!disposed) measureChrome()
+      ? new MutationObserver((records) => {
+        if (disposed || (observedChrome !== null && el.contains(observedChrome))) return
+        const chromeInserted = records.some(record => [...record.addedNodes].some(node =>
+          node instanceof Element && (node.matches('[data-sidebar-right-chrome]')
+            || node.querySelector('[data-sidebar-right-chrome]') !== null)))
+        if (observedChrome !== null || chromeInserted) scheduleMeasure()
       })
       : null
     mutations?.observe(el, { childList: true, subtree: true })

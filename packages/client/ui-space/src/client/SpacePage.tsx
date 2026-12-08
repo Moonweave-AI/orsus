@@ -345,7 +345,6 @@ export function SpacePage({
     if (next === 'mounts') { store.show('settings-folders'); setPanel(null); return }
     if (next === 'project-management') { setProjectManagement(true); return }
     store.show(next)
-    if (next === 'home' || next === 'tasks') void store.refresh()
     setPanel(null)
   }
   const createLandingItem = async (kind: SpaceLandingCreate): Promise<void> => {

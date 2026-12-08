@@ -6,6 +6,10 @@
 
 [头像裁剪场景](profile-home.e2e.ts) 将生产账户组件编译到持有本地个人资料状态的浏览器 fixture。Chromium 实际执行文件读取、图片解码、拖动、缩放和 JPEG 编码；断言检查保存图片的尺寸和像素，不替换 Canvas API。
 
+手动[窗口导航测量](window-navigation.perf.ts) 使用 25 份合成文档和 12 张不同头像。它报告真实点击到导航选中、目标内容就绪的耗时，分别记录首次 Space 目录显示与共享快照页数可见的时间，并测量文档提交到该页数刷新的耗时。每个样本包含 API 请求路径。构建后运行 `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/window-navigation.perf.ts`，不要同时运行构建或其他基准任务。测量排除首次引导、外部网络延迟、模型调用和内存占用，不设 CI 时间阈值。
+
+独立的 `remaining visible` 用例枚举全局导航，跳过上述已测的三个面板，逐一打开其他入口，并通过文档树检查 Docs。就绪条件必须是数据已加载、指定空态或明确记录的错误状态，不能仅凭导航选中判定。点击到观察完成的时间包含浏览器驱动的观察开销。通过 `ORSUS_WINDOW_PANELS=Inbox,Swarm` 配合 `-t 'remaining visible'` 可复查指定入口；`Docs` 选择文档树用例。
+
 安装工作区依赖后，在仓库根目录安装浏览器及其系统依赖：
 
 ```sh

@@ -297,9 +297,10 @@ export class SpaceScreenStore {
       const selected = snapshot.value.pages.find(page => page.id === pageId)
       const body = selected === undefined ? null : await this.read(selected.id, selected.headRevisionId)
       if (generation !== this.refreshGeneration) return
-      const resources = await this.resourcesFor(body)
-      if (generation !== this.refreshGeneration) return
-      const avatars = await this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals)
+      const [resources, avatars] = await Promise.all([
+        this.resourcesFor(body),
+        this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals),
+      ])
       if (generation !== this.refreshGeneration) return
       this.memberAccessPending = false
       const lostPage = this.heldPageId !== null && this.screen.pageId === this.heldPageId
@@ -428,7 +429,6 @@ export class SpaceScreenStore {
     const serial = ++this.contentNavigationGeneration
     this.replace({ ...this.screen, contentNavigation: { serial, destination },
       ...destination === 'search' || destination === 'project-management' || destination === 'mounts' ? {} : { surface: destination } })
-    if (destination === 'home' || destination === 'tasks') void this.refresh()
   }
 
   /**
@@ -3586,11 +3586,13 @@ export class SpaceScreenStore {
       if (avatar.kind === 'image') ids.add(avatar.blobId)
     }
     const avatars: Record<string, string> = {}
-    for (const blobId of ids) {
+    await Promise.all([...ids].map(async (blobId) => {
+      const cached = this.screen.avatars[blobId]
+      if (cached !== undefined) { avatars[blobId] = cached; return }
       const blob = await this.api.blob({ blobId })
       if (blob.ok && blob.value !== null)
         avatars[blobId] = `data:${blob.value.mediaType};base64,${blob.value.data}`
-    }
+    }))
     return avatars
   }
 

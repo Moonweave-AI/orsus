@@ -65,6 +65,8 @@ Windows Electron 的 `data-windows-titlebar` 标记在所有列上方预留顶�
 
 Host 连接断开或正在恢复时，中央面板显示连接横幅。通过横幅操作可以立即重试连接。当前面板保持挂载，连接恢复时横幅消失。
 
+框架与右上角控件的尺寸变化通知在每个动画帧内合并测量。页面内容更新不会重新测量右上角控件；插入或移除该元素才安排新测量。卸载时取消待执行帧并断开两个观察器。
+
 ### 主题呈现
 
 呈现器消费解析后的主题快照，并投影到 document：`html { color-scheme }` 驱动原生 UA 控件，依据当前配色方案设置 `body[data-ds-dark-theme]`，把主题的别名 token、`--dsh-content-font-size`、`--dsh-code-font-size`、`--dsh-terminal-font-size` 以及每个非空的 `--dsh-font-family-<role>` 列表设为 body 上的内联变量，并持有一个 `<meta name="theme-color">`，其内容随计算后的 body 背景色更新。对呈现器执行 dispose（资源释放）时，它会连同其他全局写入一起移除自己的元数据节点。

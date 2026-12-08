@@ -6,6 +6,10 @@ These tests boot the real web composition in-process and drive it with real brow
 
 The [avatar crop scenario](profile-home.e2e.ts) compiles the production account component into a browser fixture with local profile state. Chromium performs file reading, image decoding, pointer dragging, zooming, and JPEG encoding; assertions inspect the saved image dimensions and pixels without replacing Canvas APIs.
 
+The manual [window navigation measurement](window-navigation.perf.ts) uses 25 synthetic documents and 12 distinct portraits. It reports real clicks to navigation selection and destination content, first Space directory display separately from the shared snapshot's visible page count, and committed document changes to that count's refresh. Each sample includes API request paths. Run `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/window-navigation.perf.ts` after building, without concurrent build or benchmark jobs. It excludes onboarding, external network latency, model calls, and memory measurement; timings have no CI threshold.
+
+Its separate `remaining visible` case inventories the global navigation, skips the three previously measured panels, and visits every other entry plus Docs through the document tree. Readiness requires loaded data, a named empty state, or an explicitly reported error; selection alone is insufficient. Its click-to-observation values include browser-driver observation overhead. Set `ORSUS_WINDOW_PANELS=Inbox,Swarm` with `-t 'remaining visible'` to revisit selected entries; `Docs` selects the document-tree case.
+
 After installing workspace dependencies, install the browsers and their system dependencies from the repository root:
 
 ```sh

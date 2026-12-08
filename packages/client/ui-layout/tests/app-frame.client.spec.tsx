@@ -848,6 +848,48 @@ describe('AppFrame pointer resizing', () => {
 })
 
 describe('AppFrame frame measurement lifecycle', () => {
+  it('leaves chrome geometry untouched while a page updates its rows', async () => {
+    const { frame } = mountFrame(undefined, undefined, <>
+      <div data-sidebar-right-chrome="" />
+      <div data-row-stream="" />
+    </>)
+    const chrome = frame.querySelector<HTMLElement>('[data-sidebar-right-chrome]')!
+    const rows = frame.querySelector<HTMLElement>('[data-row-stream]')!
+    const rect = chrome.getBoundingClientRect()
+    const measure = vi.fn(() => rect)
+    replaceProperty(chrome, 'getBoundingClientRect', measure)
+    for (let batch = 0; batch < 100; batch += 1) {
+      await act(async () => { rows.append(document.createElement('div')) })
+      act(flushFrames)
+    }
+    expect(rows.childElementCount).toBe(100)
+    expect(measure).not.toHaveBeenCalled()
+    expect(animationFrames.size).toBe(0)
+  })
+
+  it('measures inserted chrome once per frame and releases removed chrome', async () => {
+    const { frame, unmount } = mountFrame()
+    const host = frame.querySelector<HTMLElement>('[data-testid="main-content"]')!
+    const chrome = document.createElement('div')
+    chrome.dataset.sidebarRightChrome = ''
+    const rect = chrome.getBoundingClientRect()
+    const measure = vi.fn(() => rect)
+    replaceProperty(chrome, 'getBoundingClientRect', measure)
+    await act(async () => { host.append(chrome) })
+    expect(measure).not.toHaveBeenCalled()
+    expect(animationFrames.size).toBe(1)
+    act(flushFrames)
+    expect(measure).toHaveBeenCalledTimes(1)
+    expect(frame.style.getPropertyValue('--dsh-right-chrome-measured')).toBe('1920px')
+    await act(async () => { chrome.remove() })
+    act(flushFrames)
+    expect(frame.style.getPropertyValue('--dsh-right-chrome-measured')).toBe('')
+    await act(async () => { host.append(chrome) })
+    expect(animationFrames.size).toBe(1)
+    unmount()
+    expect(animationFrames.size).toBe(0)
+  })
+
   it('coalesces observer reports and publishes the latest frame measurement', () => {
     const { instance, rightOwner } = mountFrame()
     const observer = observers.at(-1)!
