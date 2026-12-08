@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import remote from '@moonweaveai/orsus-experimental-client-ui-knowledge/remote'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconDatabaseOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PaletteModeView } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { registerKnowledgeEntityAdapters, type KnowledgeEntityDestination } from './entity-adapters.tsx'
@@ -31,11 +31,14 @@ interface OptionalMainSlots {
   readonly register?: (
     descriptor: {
       readonly name: string
-      readonly key: string
+      readonly key?: string | undefined
+      readonly id?: string | undefined
+      readonly order?: number | undefined
       readonly locale: string
-      readonly inject: () => Record<string, never>
+      readonly label?: (() => string) | undefined
+      readonly inject?: (() => Record<string, never>) | undefined
     },
-    component: ComponentType<Record<string, never>>,
+    component: ComponentType<{ readonly size?: number | undefined }>,
   ) => () => void
 }
 
@@ -51,7 +54,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => unmount, 'client-ui-knowledge: Remote contribution')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-knowledge: dictionaries')
   const t = ctx.locale.bind(NS)
-  await ctx.inject(['remote.knowledgePage'], (scope) => {
+  ctx.inject(['remote.knowledgePage'], (scope) => {
     let current: { signal: AbortSignal; thread: QuestionThread } | undefined
     const access = ctx.uiSpaceMemberAccess
     const threadListeners = new Set<() => void>()
@@ -143,29 +146,6 @@ export async function apply(ctx: Context): Promise<void> {
           onClose: view.close,
         }),
       })
-      const slots = lab.optionalService(scope, 'slots') as OptionalMainSlots | undefined
-      let unregisterPanel: (() => void) | undefined
-      if (typeof slots?.inject === 'function' && typeof slots.register === 'function') {
-        const registerSlot = slots.register.bind(slots)
-        const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
-          access,
-          port: scope.remote.knowledgePage,
-          t,
-          onOpenSession: openEpisodeSession,
-        })
-        slots.inject('main', () => {
-          unregisterPanel = registerSlot({
-            name: 'main',
-            key: MEMORY_EXPLORER_PANEL_ID,
-            locale: NS,
-            inject: () => ({}),
-          }, PanelView)
-          return () => {
-            unregisterPanel?.()
-            unregisterPanel = undefined
-          }
-        })
-      }
       return () => {
         stop()
         unsubThread?.()
@@ -173,11 +153,44 @@ export async function apply(ctx: Context): Promise<void> {
         current?.thread.clear()
         unregister()
         unregisterExplorer()
-        unregisterPanel?.()
-        unregisterPanel = undefined
       }
     }, 'client-ui-knowledge: question tab')
-  }).await()
+  })
+
+  // Register the optional main panel outside the awaited fiber above: `main` is declared by AppFrame
+  // after bootClient's `loader.await()` finishes, so awaiting `slots.inject('main', ...)` would deadlock boot.
+  ctx.inject(['remote.knowledgePage'], (panelScope) => {
+    const slots = lab.optionalService(panelScope, 'slots') as OptionalMainSlots | undefined
+    if (typeof slots?.inject !== 'function' || typeof slots.register !== 'function') return
+    const registerSlot = slots.register.bind(slots)
+    const access = ctx.uiSpaceMemberAccess
+    const openEpisodeSession = async (sessionId: string, seq: number, navigation: AbortSignal): Promise<void> => {
+      const { signal: memberSignal } = access.getSnapshot()
+      if (memberSignal === undefined || memberSignal.aborted) throw new Error(t('error.unauthenticated'))
+      const signal = AbortSignal.any([memberSignal, navigation])
+      signal.throwIfAborted()
+      await ctx.uiSpaceOpenSession(SessionId(sessionId), SessionSeq(seq), signal)
+    }
+    const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
+      access,
+      port: panelScope.remote.knowledgePage,
+      t,
+      onOpenSession: openEpisodeSession,
+    })
+    slots.inject('main', () => registerSlot({
+      name: 'main',
+      key: MEMORY_EXPLORER_PANEL_ID,
+      locale: NS,
+      inject: () => ({}),
+    }, PanelView))
+    slots.inject('sidebar.panellist', () => registerSlot({
+      name: 'sidebar.panellist',
+      id: MEMORY_EXPLORER_PANEL_ID,
+      order: 28,
+      locale: NS,
+      label: () => t('entity.memory'),
+    }, ({ size }) => createElement(IconDatabaseOutlineRegular, { size: size ?? 16 })))
+  })
 }
 
 function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSession, onClose }: {
