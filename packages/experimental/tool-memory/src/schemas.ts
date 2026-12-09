@@ -107,6 +107,8 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
   readonly tokenBudget: { readonly type: 'integer'; readonly description: string }
   readonly entities: { readonly type: 'array'; readonly items: { readonly type: 'string' }; readonly description: string }
   readonly layers: { readonly type: 'array'; readonly items: { readonly type: 'string'; readonly enum: typeof SCOPE_LAYER_ENUM }; readonly description: string }
+  readonly kinds: { readonly type: 'array'; readonly items: { readonly type: 'string'; readonly enum: typeof MEMORY_KIND_ENUM }; readonly description: string }
+  readonly minTrust: { readonly type: 'string'; readonly enum: readonly ['verified', 'internal', 'untrusted']; readonly description: string }
   readonly projectId: { readonly type: 'string'; readonly description: string }
   readonly spaceId: { readonly type: 'string'; readonly description: string }
 } {
@@ -130,6 +132,16 @@ export function recallParameters(limits: Pick<MemoryToolLimits, 'defaultRecallLi
       type: 'array',
       items: { type: 'string', enum: SCOPE_LAYER_ENUM },
       description: 'Optional scope layers to search (session, agent, project, space, global). Omit to search the full inherited hierarchy.',
+    },
+    kinds: {
+      type: 'array',
+      items: { type: 'string', enum: MEMORY_KIND_ENUM },
+      description: 'Optional record kinds to include (fact, preference, procedure, episode).',
+    },
+    minTrust: {
+      type: 'string',
+      enum: ['verified', 'internal', 'untrusted'] as const,
+      description: 'Least trusted level admitted (verified, internal, or untrusted). Omit to include all trust tiers.',
     },
     projectId: {
       type: 'string',
@@ -270,6 +282,19 @@ export const REMEMBER_PARAMETERS = {
     items: { type: 'string' },
     description: 'Ids of the earlier tool calls whose results this fact relies on. A fact that relies on fetched or received content is stored untrusted.',
   },
+  tags: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Optional custom categorization tags attached to the memory.',
+  },
+  pinned: {
+    type: 'boolean',
+    description: 'Protect this memory against automatic decay and silent overwrites.',
+  },
+  retract: {
+    type: 'boolean',
+    description: 'When true, treat this write as a retraction of matching active facts in the scope.',
+  },
   requestVerified: {
     type: 'boolean',
     description: 'Ask a human to confirm the fact as verified. Until a human approves the request, it is stored at its computed trust (internal or untrusted).',
@@ -282,6 +307,8 @@ export const REMEMBER_OUTPUT = {
   additionalProperties: false,
   properties: {
     ...FACT_PROPERTIES,
+    operation: { type: 'string', enum: ['ADD', 'UPDATE', 'DELETE', 'NOOP'] as const },
+    governanceProposalId: { type: 'string' },
     confirmation: { type: 'string', description: 'Id of the pending confirmation item; present only when verified storage was requested.' },
     procedureId: { type: 'string', description: 'Id of the stored procedure when kind is procedure.' },
     relationsCount: { type: 'integer', description: 'Number of entity-relation edges recorded with this write.' },

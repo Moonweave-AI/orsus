@@ -6,7 +6,7 @@
  * - Clear conversation distinction: "私聊" opens 1:1 DM in `#/chat/dm-<id>`, "发起工作会话" opens native DSH Work Session.
  */
 import { useEffect, useState } from 'react'
-import { Avatar, Button, Card, EmptyState, Field, IconChevronRight, IconMore, IconPause, IconPlay, ListRow, Menu, Notice, Select, Skeleton, StatusChip, Tabs, toast } from '../../ds/index.ts'
+import { Avatar, Button, Card, EmptyState, Field, IconChevronRight, IconMemory, IconMore, IconPause, IconPlay, ListRow, Menu, Notice, Select, Skeleton, StatusChip, Tabs, toast } from '../../ds/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
@@ -241,6 +241,7 @@ export function ResidentProfile({ id, tab }: { id: Id; tab: string | null }) {
     <Page title={name} subtitle={r ? roleSubtitle : undefined}
       breadcrumb={[{ label: zh ? '组织与智能体' : 'Organization', onClick: () => { navigate(ROUTES.org) } }, { label: name }]}
       actions={r && r.state !== 'archived' ? <>
+        <Button icon={<IconMemory size={14} />} onClick={() => { navigate(`/memory?scope=agent&agent=${r.id}`) }}>{zh ? '记忆' : 'Memory'}</Button>
         <Button icon={r.paused ? <IconPlay size={14} /> : <IconPause size={14} />} loading={busy} onClick={() => { void togglePause() }}>{r.paused ? t('resident.resume') : t('resident.pause')}</Button>
         <Button variant="secondary" onClick={() => { navigate(`/session/new?creator=agent&resident=${r.id}`) }}>{zh ? '发起工作会话' : 'Start work session'}</Button>
         <Button variant="accent" onClick={() => { openDirectMessage(r.id) }}>{zh ? '去私聊' : 'Message'}</Button>

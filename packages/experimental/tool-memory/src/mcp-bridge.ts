@@ -24,6 +24,10 @@ export type MemoryMcpToolName =
   | 'list_memories'
   | 'pause_memory'
   | 'trace_memory'
+  | 'forget_memory'
+  | 'consolidate_memory'
+  | 'get_entity'
+  | 'get_fact_history'
 
 /** JSON Schema descriptor for one Memory MCP tool. */
 export interface MemoryMcpToolDescriptor {
@@ -155,6 +159,7 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
         },
         pinned: { type: 'boolean' },
         retract: { type: 'boolean' },
+        tags: { type: 'array', items: { type: 'string' } },
         trust: { type: 'string', enum: ['verified', 'internal', 'untrusted'] },
         spaceId: { type: 'string' },
         projectId: { type: 'string' },
@@ -218,6 +223,66 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
         principalId: { type: 'string' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'forget_memory',
+    description: 'Soft-archive one fact by factId or selectively forget active facts matching an entity/session filter.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        factId: { type: 'string' },
+        entity: { type: 'string' },
+        reason: { type: 'string' },
+        spaceId: { type: 'string' },
+        residentId: { type: 'string' },
+        sessionId: { type: 'string' },
+        principalId: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'consolidate_memory',
+    description: 'Run sleep-time consolidation to merge duplicates, resolve predicate conflicts, refresh communities, and promote high-utility memories.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        layer: { type: 'string', enum: ['session', 'agent', 'project', 'space', 'global'] },
+        promoteToLayer: { type: 'string', enum: ['agent', 'project', 'space', 'global'] },
+        spaceId: { type: 'string' },
+        residentId: { type: 'string' },
+        sessionId: { type: 'string' },
+        principalId: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'get_entity',
+    description: 'Inspect an entity narrative summary, aliases, connected facts, and bi-temporal knowledge graph edges.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entity: { type: 'string' },
+        asOf: { type: 'string' },
+        spaceId: { type: 'string' },
+        residentId: { type: 'string' },
+        principalId: { type: 'string' },
+      },
+      required: ['entity'],
+    },
+  },
+  {
+    name: 'get_fact_history',
+    description: 'Read the exact bi-temporal version chain and lifecycle audit events for one fact.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        factId: { type: 'string' },
+        spaceId: { type: 'string' },
+        residentId: { type: 'string' },
+        principalId: { type: 'string' },
+      },
+      required: ['factId'],
     },
   },
 ]
@@ -387,6 +452,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const relations = optRelations(rawArgs['relations'])
         const pinned = rawArgs['pinned'] === true
         const retract = rawArgs['retract'] === true
+        const tags = optStringArray(rawArgs['tags'])
         const sessionId = SessionId(canonical.sessionId ?? `mcp:${canonical.spaceId ?? 'default'}`)
         const outcome = await memory.recordFact({
           resident: canonical.ownerId,
@@ -397,6 +463,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
           ...(entity === undefined ? {} : { entity }),
           ...(predicate === undefined ? {} : { predicate }),
           ...(relations === undefined ? {} : { relations }),
+          ...(tags === undefined ? {} : { tags }),
           validFrom: now(),
           source: { session: sessionId, seq: 0 },
           trust,
@@ -505,6 +572,114 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
             scope: fact.scope,
             score: fact.score,
           })),
+        })
+      }
+
+      if (toolName === 'forget_memory') {
+        const factId = optString(rawArgs['factId'])
+        const entity = optString(rawArgs['entity'])
+        const reason = optString(rawArgs['reason']) ?? `Archived via MCP (${clientId})`
+        if (factId !== undefined) {
+          await memory.correctFact(canonical.ownerId, FactId(factId), now(), reason, { kind: 'agent', resident: canonical.ownerId })
+          return okResult({ ok: true, clientId, factId, archivedCount: 1 })
+        }
+        if (entity !== undefined) {
+          const archivedCount = await memory.forgetByFilter(
+            canonical.ownerId,
+            { scopes: canonical.readScopes, entity, reason },
+            { kind: 'agent', resident: canonical.ownerId },
+            now(),
+          )
+          return okResult({ ok: true, clientId, entity, archivedCount })
+        }
+        return errorResult('forget_memory requires either factId or entity')
+      }
+
+      if (toolName === 'consolidate_memory') {
+        const rawLayer = optString(rawArgs['layer'])
+        const layer = rawLayer !== undefined && VALID_LAYERS.has(rawLayer as MemoryScopeLayer)
+          ? (rawLayer as MemoryScopeLayer)
+          : undefined
+        const rawPromote = optString(rawArgs['promoteToLayer'])
+        const promoteToLayer = rawPromote !== undefined && rawPromote !== 'session' && VALID_LAYERS.has(rawPromote as MemoryScopeLayer)
+          ? (rawPromote as Exclude<MemoryScopeLayer, 'session'>)
+          : undefined
+        const report = await memory.consolidate(canonical.ownerId, { from: new Date(0), to: now() }, {
+          scope: layer === undefined ? canonical.defaultWriteScope : canonical.writeScopes[layer],
+          ...(promoteToLayer === undefined ? {} : { promoteToScope: canonical.writeScopes[promoteToLayer] }),
+        })
+        return okResult({
+          ok: true,
+          clientId,
+          promoted: report.promoted ?? 0,
+          merged: report.merged,
+          invalidatedCount: report.invalidated.length,
+          decayed: report.decayed,
+          summary: report.summary ?? '',
+        })
+      }
+
+      if (toolName === 'get_entity') {
+        const entity = optString(rawArgs['entity'])
+        if (entity === undefined) return errorResult('get_entity requires a non-empty entity string')
+        const asOf = optString(rawArgs['asOf'])
+        const scopeId = canonical.spaceId ?? 'default'
+        const [summaries, aliases, edges, factsPage] = await Promise.all([
+          memory.listEntitySummaries({ scopes: canonical.readScopes, scopeIds: [scopeId], limit: 200 }),
+          memory.listEntityAliases(scopeId),
+          memory.listEdges(canonical.ownerId, {
+            scopes: canonical.readScopes,
+            entity,
+            ...(asOf === undefined ? { includeInvalidated: false } : { asOf }),
+            limit: 60,
+          }).catch(() => []),
+          memory.listFacts({
+            resident: canonical.ownerId,
+            scopes: canonical.readScopes,
+            entity,
+            includeArchived: false,
+            limit: 40,
+          }),
+        ])
+        const normalized = entity.toLowerCase()
+        const profile = summaries.find(item => item.entityName.toLowerCase() === normalized)
+        return okResult({
+          clientId,
+          entity,
+          ...(profile === undefined ? {} : { profile }),
+          aliases: aliases.filter(a => a.canonicalName.toLowerCase() === normalized || a.alias.toLowerCase() === normalized),
+          edges: edges.map(edge => ({
+            id: edge.id,
+            sourceEntity: edge.sourceEntity,
+            relation: edge.relation,
+            targetEntity: edge.targetEntity,
+            validFrom: edge.validFrom.toISOString(),
+            ...(edge.invalidatedAt === undefined ? {} : { invalidatedAt: edge.invalidatedAt.toISOString() }),
+          })),
+          facts: factsPage.items.map(fact => ({
+            id: fact.id,
+            statement: fact.statement,
+            kind: fact.kind ?? 'fact',
+            validFrom: fact.validFrom.toISOString(),
+          })),
+        })
+      }
+
+      if (toolName === 'get_fact_history') {
+        const factId = optString(rawArgs['factId'])
+        if (factId === undefined) return errorResult('get_fact_history requires a non-empty factId string')
+        const history = await memory.getFactHistory(canonical.ownerId, FactId(factId))
+        return okResult({
+          clientId,
+          factId,
+          versions: history.versions.map(v => ({
+            id: v.id,
+            statement: v.statement,
+            validFrom: v.validFrom.toISOString(),
+            ...(v.invalidAt === undefined ? {} : { invalidAt: v.invalidAt.toISOString() }),
+            ...(v.supersedesFactId === undefined ? {} : { supersedesFactId: v.supersedesFactId }),
+          })),
+          lifecycleEvents: history.lifecycleEvents,
         })
       }
 

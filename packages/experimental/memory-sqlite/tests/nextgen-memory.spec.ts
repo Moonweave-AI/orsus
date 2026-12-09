@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { LOCAL_SEMANTIC_MODEL } from '../src/index.ts'
-import { alice, day, inspect, mount, owner, source, tempHome, write } from './support.ts'
+import { alice, day, inspect, mount, owner, provideMockLlm, source, tempHome, write } from './support.ts'
 
 describe('5-layer scope hierarchy and isolation', () => {
   it('inherits across session -> agent -> project -> space -> global while isolating foreign scopes', async () => {
@@ -55,8 +55,8 @@ describe('5-layer scope hierarchy and isolation', () => {
   })
 })
 
-describe('active zero-dependency local semantic embedder', () => {
-  it('embeds facts automatically without external config and recalls synonym matches via vector cosine', async () => {
+describe('active zero-dependency dictionary-free local lexical embedder', () => {
+  it('embeds facts automatically without external config and recalls morphological subword variations via vector cosine', async () => {
     const home = await tempHome()
     const { memory } = await mount({ dshHome: home, path: 'local-vec.sqlite' })
     await memory.remember(write('Production deployment rollout schedule runs every Tuesday'))
@@ -68,11 +68,11 @@ describe('active zero-dependency local semantic embedder', () => {
     expect(vectorRows).toHaveLength(2)
     expect(vectorRows[0]).toMatchObject({ model: LOCAL_SEMANTIC_MODEL, dimensions: 384 })
 
-    // Query shares semantic cluster ("publish"/"release" -> cluster_deploy, "calendar"/"cron" -> cluster_schedule)
-    // with ZERO exact FTS words from "Production deployment rollout schedule runs every Tuesday".
+    // Query shares subword character n-grams ("deploying"/"deployment", "scheduled"/"schedule")
+    // without exact FTS5 trigram substring matches on whole words.
     const { items, trace } = await memory.recallWithTrace({
       resident: alice,
-      text: 'release publish calendar',
+      text: 'deploying scheduled',
       limit: 5,
     })
     expect(items).toHaveLength(1)
@@ -161,9 +161,55 @@ describe('procedures in compile() and transparent RetrievalTrace', () => {
   })
 })
 
-describe('automatic turn-end extraction and sleep-time consolidation', () => {
-  it('extracts preferences, decisions, entity triples, procedures, and episodes without duplicating', async () => {
-    const { memory } = await mount()
+describe('automatic LLM-first turn-end extraction and sleep-time consolidation', () => {
+  it('distills preferences, decisions, entity triples, procedures, and episodes via lightweight LLM without duplicating', async () => {
+    const { ctx, memory } = await mount()
+    const llmCalls = provideMockLlm(ctx, (call) => {
+      if (call.system.includes('profile summary')) {
+        return 'Gateway handles external traffic and relies on AuthService.'
+      }
+      return JSON.stringify({
+        facts: [
+          {
+            action: 'ADD',
+            statement: 'User always prefers strict TypeScript configurations.',
+            kind: 'preference',
+            layer: 'global',
+            entities: ['TypeScript'],
+            relations: [],
+          },
+          {
+            action: 'ADD',
+            statement: 'Team standardized on pnpm workspaces for repository management.',
+            kind: 'fact',
+            layer: 'project',
+            entities: ['pnpm'],
+            relations: [],
+          },
+          {
+            action: 'ADD',
+            statement: 'Gateway depends on AuthService for authentication.',
+            kind: 'fact',
+            layer: 'project',
+            entities: ['Gateway', 'AuthService'],
+            relations: [{ sourceEntity: 'Gateway', relation: 'depends_on', targetEntity: 'AuthService', multiValued: true }],
+          },
+        ],
+        entityMentions: [
+          { name: 'Gateway', type: 'technology', context: 'Gateway depends on AuthService.' },
+          { name: 'AuthService', type: 'technology', context: 'Provides authentication for Gateway.' },
+        ],
+        procedures: [
+          {
+            name: 'Deploy checklist',
+            skill: 'deploy-checklist',
+            description: 'Run typecheck across packages, execute focused vitest suites, and publish build artifacts.',
+          },
+        ],
+        commitments: [],
+        episodeSummary: 'Recorded TypeScript preference, pnpm decision, Gateway topology, and deploy checklist.',
+      })
+    })
     const input = {
       resident: alice,
       scope: { layer: 'project' as const, id: 'proj-orsus' },
@@ -175,8 +221,10 @@ describe('automatic turn-end extraction and sleep-time consolidation', () => {
     }
 
     const first = await memory.extractFromTurn(input)
-    expect(first.factIds.length).toBeGreaterThanOrEqual(3)
-    expect(first.edgeIds.length).toBeGreaterThanOrEqual(1)
+    expect(llmCalls[0]?.model).toBe('fast-flash-v2')
+    expect(llmCalls[0]?.reasoningEffort).toBe('off')
+    expect(first.factIds.length).toBe(3)
+    expect(first.edgeIds.length).toBe(1)
     expect(first.procedureIds).toHaveLength(1)
     expect(first.episodeRecorded).toBe(true)
     expect(first.skippedDuplicates).toBe(0)
@@ -185,6 +233,23 @@ describe('automatic turn-end extraction and sleep-time consolidation', () => {
     expect(second.factIds).toHaveLength(0)
     expect(second.procedureIds).toHaveLength(0)
     expect(second.skippedDuplicates).toBeGreaterThanOrEqual(4)
+  })
+
+  it('degrades cleanly without fabricating regex facts when ctx.llm is unavailable', async () => {
+    const { memory } = await mount()
+    const result = await memory.extractFromTurn({
+      resident: alice,
+      scope: { layer: 'project' as const, id: 'proj-offline' },
+      session: SessionId('sess-offline'),
+      seq: 1,
+      userText: 'I always prefer strict TypeScript configs. Gateway depends on AuthService.',
+      assistantText: 'Noted.',
+      at: day(10),
+    })
+    expect(result.factIds).toHaveLength(0)
+    expect(result.edgeIds).toHaveLength(0)
+    expect(result.procedureIds).toHaveLength(0)
+    expect(result.episodeRecorded).toBe(true)
   })
 
   it('promotes high-utility facts across layers, logs consolidation runs, and supports explorer CRUD', async () => {
@@ -294,8 +359,65 @@ describe('live 5-layer prompt injection, multilingual extraction, PPR paths, and
     expect(injected?.text).toContain('strict ESM imports')
   })
 
-  it('extracts Chinese & English multi-layer facts, orsus:// links, triples, and procedures into canonical scopes', async () => {
-    const { memory } = await mount()
+  it('distills Chinese & English multi-layer facts, triples, and procedures into canonical scopes via LLM', async () => {
+    const { ctx, memory } = await mount()
+    provideMockLlm(ctx, () => JSON.stringify({
+      facts: [
+        {
+          action: 'ADD',
+          statement: '用户偏好简洁的中文回复，并使用 pnpm 管理依赖。',
+          kind: 'preference',
+          layer: 'global',
+          entities: ['pnpm'],
+          relations: [],
+        },
+        {
+          action: 'ADD',
+          statement: '团队约定所有代码提交前必须运行单元测试。',
+          kind: 'fact',
+          layer: 'space',
+          entities: ['单元测试'],
+          relations: [],
+        },
+        {
+          action: 'ADD',
+          statement: '项目决定采用 SQLite WAL 作为本地知识存储引擎。',
+          kind: 'fact',
+          layer: 'project',
+          entities: ['SQLite WAL'],
+          relations: [],
+        },
+        {
+          action: 'ADD',
+          statement: 'OrderService 依赖 PostgresCluster。',
+          kind: 'fact',
+          layer: 'project',
+          entities: ['OrderService', 'PostgresCluster'],
+          relations: [{ sourceEntity: 'OrderService', relation: 'depends_on', targetEntity: 'PostgresCluster', multiValued: true }],
+        },
+        {
+          action: 'ADD',
+          statement: '智能体负责核心架构评审与发布检查。',
+          kind: 'fact',
+          layer: 'agent',
+          entities: ['架构评审'],
+          relations: [],
+        },
+      ],
+      entityMentions: [
+        { name: 'OrderService', type: 'technology', context: '订单服务，依赖 PostgresCluster。' },
+        { name: 'PostgresCluster', type: 'technology', context: '订单服务的底层数据库集群。' },
+      ],
+      procedures: [
+        {
+          name: '发布检查流程',
+          skill: 'release-check',
+          description: '1. 运行全量单测 2. 检查类型错误 3. 推送分支并创建 PR',
+        },
+      ],
+      commitments: [],
+      episodeSummary: '记录了中文回复偏好、提交前单测规范、SQLite WAL 存储决策及发布检查流程。',
+    }))
     const result = await memory.extractFromTurn({
       resident: alice,
       session: SessionId('ses-zh-1'),
@@ -309,7 +431,6 @@ describe('live 5-layer prompt injection, multilingual extraction, PPR paths, and
         '项目决定使用 SQLite WAL 作为本地知识存储引擎。',
         '你的职责是负责核心架构评审与发布检查。',
         '本次任务仅修改记忆模块不改动网络层。',
-        '请关联 orsus://space/space-zh/page/arch 和 orsus://space/space-zh/page/memory 。',
         'OrderService 依赖 PostgresCluster。',
         '发布检查流程：1. 运行全量单测 2. 检查类型错误 3. 推送分支并创建 PR',
       ].join('\n'),
@@ -317,15 +438,15 @@ describe('live 5-layer prompt injection, multilingual extraction, PPR paths, and
       at: day(5),
     })
 
-    expect(result.factIds.length).toBeGreaterThanOrEqual(5)
-    expect(result.procedureIds.length).toBeGreaterThanOrEqual(1)
+    expect(result.factIds.length).toBe(5)
+    expect(result.procedureIds.length).toBe(1)
     expect(result.episodeRecorded).toBe(true)
 
     const globalFacts = await memory.listFacts({ resident: alice, scope: { layer: 'global', id: 'principal-zh' }, limit: 20 })
     const spaceFacts = await memory.listFacts({ resident: alice, scope: { layer: 'space', id: 'space-zh' }, limit: 20 })
     const projectFacts = await memory.listFacts({ resident: alice, scope: { layer: 'project', id: 'proj-zh' }, limit: 20 })
-    expect(globalFacts.items.some(f => f.statement.includes('我偏好'))).toBe(true)
-    expect(spaceFacts.items.some(f => f.statement.includes('团队约定') || f.entities.includes('orsus://space/space-zh/page/arch'))).toBe(true)
+    expect(globalFacts.items.some(f => f.statement.includes('中文回复'))).toBe(true)
+    expect(spaceFacts.items.some(f => f.statement.includes('团队约定'))).toBe(true)
     expect(projectFacts.items.some(f => f.statement.includes('SQLite WAL'))).toBe(true)
   })
 

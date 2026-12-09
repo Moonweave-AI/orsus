@@ -4,7 +4,7 @@
  * workspace picker in `ui-workspace`).
  */
 import type { ReactNode } from 'react'
-import { CantiluneMark } from '@prim/CantiluneMark.tsx'
+import { OrsusMark } from '@prim/OrsusMark.tsx'
 import { Button, IconChevronLeft, IconSparkle, Select, StatusChip } from '../../ds/index.ts'
 import { IconFolder } from './icons.tsx'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
@@ -37,7 +37,7 @@ export function EmptyHero({ workspaceId, onWorkspace, preset, onPreset, onSugges
           </div>
         )}
         <div className={css.brand}>
-          <span className={css.mark}><CantiluneMark size={36} /></span>
+          <span className={css.mark}><OrsusMark size={36} /></span>
           <h1>{t(creator ? `conv.hero.${creator}.title` : 'conv.hero.title')}</h1>
           <p>{t(creator ? `conv.hero.${creator}.sub` : 'conv.hero.sub')}</p>
         </div>

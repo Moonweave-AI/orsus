@@ -128,6 +128,10 @@ describe('createMemoryMcpServer', () => {
       'list_memories',
       'pause_memory',
       'trace_memory',
+      'forget_memory',
+      'consolidate_memory',
+      'get_entity',
+      'get_fact_history',
     ])
 
     const init = await server.handleJsonRpc({ jsonrpc: '2.0', id: 1, method: 'initialize' })
@@ -135,7 +139,7 @@ describe('createMemoryMcpServer', () => {
     expect(init.result).toMatchObject({ serverInfo: { name: 'orsus-memory-mcp' } })
 
     const listRpc = await server.handleJsonRpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
-    expect((listRpc.result as { tools: unknown[] }).tools).toHaveLength(5)
+    expect((listRpc.result as { tools: unknown[] }).tools).toHaveLength(9)
 
     const added = await server.handleJsonRpc({
       jsonrpc: '2.0',

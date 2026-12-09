@@ -393,7 +393,21 @@ class InMemoryLayeredMemory extends MemoryService {
 
   override async listEdges(resident: ResidentId, query: MemoryEdgeQuery): Promise<readonly MemoryEdge[]> {
     const scopes = new Set(resolveScopeChain(resident, query.scope, query.scopes, query.layers).map(scopeKey))
-    return this.edges.filter(edge => scopes.has(scopeKey(edge.scope))).slice(0, query.limit)
+    return this.edges
+      .filter((edge) => {
+        if (!scopes.has(scopeKey(edge.scope))) return false
+        if (!query.includeInvalidated && edge.invalidatedAt !== undefined) return false
+        if (query.entity !== undefined && edge.sourceEntity !== query.entity && edge.targetEntity !== query.entity) return false
+        return true
+      })
+      .slice(0, query.limit)
+  }
+
+  override async invalidateEdge(_resident: ResidentId, edgeId: MemoryEdgeId, at: Date): Promise<void> {
+    const idx = this.edges.findIndex(edge => edge.id === edgeId)
+    if (idx === -1) throw new MemoryError('missing', 'MEMORY_FACT_NOT_FOUND')
+    const current = this.edges[idx]!
+    this.edges[idx] = { ...current, invalidatedAt: at }
   }
 
   override async consolidate(
@@ -910,5 +924,124 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(resolved.ok).toBe(true)
     expect(resolved.factId).toBeDefined()
     expect(resident.id).toBeDefined()
+  })
+
+  it('supports batch mutations, edge lifecycle, entity profile/merge, export, ACLs, history, graph queries, and unbound session mutations', async () => {
+    const { ctx, controller, memory, asAlice } = await createHostFixture()
+    ctx.provide('sessions', {
+      list: () => [{ id: brandString<SessionId>('ses-unbound-mutate') }],
+    } as never)
+
+    const unboundFactId = await memory.remember({
+      resident: brandString<ResidentId>('session:ses-unbound-mutate'),
+      scope: { layer: 'session', id: 'ses-unbound-mutate' },
+      statement: 'Unbound session uses VitePress for documentation.',
+      entities: ['VitePress'],
+      validFrom: new Date('2026-11-04T00:00:00Z'),
+      source: { session: brandString<SessionId>('ses-unbound-mutate'), seq: 1 },
+      trust: 'internal',
+    })
+
+    // Pinning an unbound session fact succeeds via candidateOwners unbound session discovery.
+    const pinnedUnbound = await asAlice(signal => controller.pinMemory({ factId: unboundFactId, pinned: true }, signal))
+    expect(pinnedUnbound.ok).toBe(true)
+
+    const c1 = await asAlice(signal => controller.createMemory({
+      statement: 'Atlas deploys on Cloudflare Workers.',
+      layer: 'project',
+      kind: 'fact',
+      entities: ['Atlas', 'Cloudflare'],
+      pinned: true,
+      tags: ['infra', 'deploy'],
+    }, signal))
+    const c2 = await asAlice(signal => controller.createMemory({
+      statement: 'Atlas monitors traces in OpenTelemetry.',
+      layer: 'space',
+      kind: 'fact',
+      entities: ['Atlas', 'OpenTelemetry'],
+    }, signal))
+    const id1 = c1.factId ?? ''
+    const id2 = c2.factId ?? ''
+
+    // Batch pause across multiple facts
+    const batch = await asAlice(signal => controller.batchMutateMemories({
+      factIds: [id1, id2],
+      action: 'pause',
+    }, signal))
+    expect(batch.succeeded).toHaveLength(2)
+    expect(batch.failed).toHaveLength(0)
+
+    // Direct edge creation, graph query, and non-destructive edge invalidation
+    const createdEdge = await asAlice(signal => controller.createEdge({
+      sourceEntity: 'Atlas',
+      relation: 'deploys_on',
+      targetEntity: 'Cloudflare',
+      layer: 'project',
+      factId: id1,
+    }, signal))
+    expect(createdEdge.ok).toBe(true)
+    expect(createdEdge.edgeId).toBeDefined()
+
+    const graphActive = await asAlice(signal => controller.queryGraph({
+      entity: 'Atlas',
+      includeInvalidated: false,
+    }, signal))
+    expect(graphActive.edges.some(e => e.id === createdEdge.edgeId)).toBe(true)
+
+    await asAlice(signal => controller.invalidateEdge({ edgeId: createdEdge.edgeId ?? '' }, signal))
+    const graphAfterInv = await asAlice(signal => controller.queryGraph({
+      entity: 'Atlas',
+      includeInvalidated: false,
+    }, signal))
+    expect(graphAfterInv.edges.some(e => e.id === createdEdge.edgeId)).toBe(false)
+
+    // Entity profile update, merge, backfill, history, export, and client ACL
+    const profile = await asAlice(signal => controller.updateEntityProfile({
+      entityName: 'Atlas',
+      entityType: 'project',
+      summary: 'Core orchestration platform.',
+    }, signal))
+    expect(profile.entityName).toBe('Atlas')
+    expect(profile.summary).toBe('Core orchestration platform.')
+
+    const merged = await asAlice(signal => controller.mergeEntities({
+      canonicalName: 'Atlas',
+      aliasNames: ['Atlas Platform'],
+    }, signal))
+    expect(merged.ok).toBe(true)
+
+    const backfill = await asAlice(signal => controller.triggerBackfill({ force: false }, signal))
+    expect(backfill.processedSources).toBeGreaterThanOrEqual(0)
+
+    const history = await asAlice(signal => controller.getFactHistory({ factId: id1 }, signal))
+    expect(history.factId).toBe(id1)
+
+    const exportedJson = await asAlice(signal => controller.exportMemories({ format: 'json' }, signal))
+    expect(exportedJson.format).toBe('json')
+    expect(exportedJson.factCount).toBeGreaterThanOrEqual(2)
+    expect(exportedJson.content).toContain('Atlas deploys on Cloudflare Workers.')
+
+    const exportedMd = await asAlice(signal => controller.exportMemories({ format: 'markdown' }, signal))
+    expect(exportedMd.format).toBe('markdown')
+    expect(exportedMd.content).toContain('# Memory Export')
+
+    const acl = await asAlice(signal => controller.setClientAcl({
+      clientId: 'cursor',
+      paused: true,
+      canRead: true,
+      canWrite: false,
+    }, signal))
+    expect(acl.clientId).toBe('cursor')
+    expect(acl.paused).toBe(true)
+    expect(acl.canWrite).toBe(false)
+
+    // Lite pagination call skips heavy analytics/vaults while returning facts
+    const lite = await asAlice(signal => controller.listMemories({
+      layers: ['project', 'space'],
+      lite: true,
+      limit: 10,
+    }, signal))
+    expect(lite.vaults).toBeUndefined()
+    expect(lite.facts.length).toBeGreaterThanOrEqual(2)
   })
 })

@@ -9,6 +9,7 @@ import { entryActions } from './domains/entry.ts'
 import { personalDomain } from './domains/personal.ts'
 import { orgActions } from './domains/org.ts'
 import { spaceDomain } from './domains/space.ts'
+import { memoryDomain } from './domains/memory.ts'
 import { RemoteError, type Account, type Accent, type Assignment, type Automation, type AutomationRun, type Block, type Channel, type ChannelMessage, type Circle, type Comment, type Dashboard, type Id, type InboxItem, type KeyResult, type Member, type MemberRole, type Objective, type Offboarding, type Page, type Plugin, type PlanItem, type Priority, type Project, type RehireProposal, type Requisition, type Resident, type Role, type Run, type Session, type Settings, type Space, type Task, type TaskStatus, type Text, type Workspace } from './types.ts'
 
 const now = (): number => Date.now()
@@ -288,6 +289,7 @@ export const actions = {
   ...personalDomain,
   ...orgActions,
   ...spaceDomain,
+  ...memoryDomain,
 
   /** Lab-only controls. */
   dev: {

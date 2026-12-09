@@ -154,6 +154,9 @@ export function scoreFact(fact: MemoryFact, relevance: number, untrustedWeight: 
     validFrom: fact.validFrom,
     ...(fact.invalidAt === undefined ? {} : { invalidAt: fact.invalidAt }),
     ...(fact.archivedAt === undefined ? {} : { archivedAt: fact.archivedAt }),
+    ...(fact.supersedesFactId === undefined ? {} : { supersedesFactId: fact.supersedesFactId }),
+    ...(fact.tags === undefined ? {} : { tags: fact.tags }),
+    ...(fact.metadata === undefined ? {} : { metadata: fact.metadata }),
     source: fact.source,
     trust: fact.trust,
     score: untrusted ? relevance * untrustedWeight : relevance,
@@ -255,6 +258,37 @@ export interface RrfFusionOptions {
     readonly sem: number
     readonly graph: number
   } | undefined
+}
+
+/**
+ * Compute bounded Ebbinghaus-style reinforcement multiplier from recall access count.
+ * Returns `1` for unused facts and grows logarithmically up to `1.45` for frequently validated facts.
+ * @param accessCount - recorded recall uses.
+ * @returns reinforcement multiplier in `[1, 1.45]`.
+ */
+export function ebbinghausBoost(accessCount: number | undefined): number {
+  const count = accessCount !== undefined && Number.isFinite(accessCount) && accessCount > 0 ? accessCount : 0
+  if (count === 0) return 1
+  return Math.min(1.45, 1 + 0.12 * Math.log1p(count))
+}
+
+const MULTI_VALUED_RELATION_EXACT = new Set([
+  'depends_on', 'blocked_by', 'references', 'includes', 'integrates_with', 'mentions',
+  'relates_to', 'documents', 'discusses', 'supports', 'collaborates_with', 'targets',
+  'part_of', 'member_of', 'tags', 'built_with', 'contains', 'links_to', 'cites',
+])
+
+/**
+ * Determine whether a knowledge-graph edge relation is single-valued (functional 1:1) and should automatically
+ * supersede older edges from the same source entity when a newer target is recorded.
+ * Associative many-to-many relations (`depends_on`, `blocked_by`, `references`, `includes`, `integrates_with`,
+ * `mentions`, `relates_to`, `documents`, `discusses`, etc.) return `false` so multiple simultaneous targets remain valid.
+ * @param relation - normalized or raw edge relation label.
+ * @returns true when at most one active target should hold for `(scope, sourceEntity, relation)`.
+ */
+export function isSingleValuedRelation(relation: string): boolean {
+  const normalized = relation.normalize('NFC').trim().toLowerCase().replace(/[\s-]+/gu, '_')
+  return !MULTI_VALUED_RELATION_EXACT.has(normalized)
 }
 
 /**

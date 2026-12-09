@@ -114,6 +114,9 @@ export function buildHierarchyCrumbs(
   if (path.startsWith('/org')) {
     return [wsGroup, { label: zh ? '组织与智能体' : 'Org & agents', to: '/org' }]
   }
+  if (path.startsWith('/memory')) {
+    return [wsGroup, { label: zh ? '记忆' : 'Memory', to: '/memory' }]
+  }
   if (path.startsWith('/resident/')) {
     const rid = path.slice('/resident/'.length)
     const rName = lookup.residentName(rid) ?? rid

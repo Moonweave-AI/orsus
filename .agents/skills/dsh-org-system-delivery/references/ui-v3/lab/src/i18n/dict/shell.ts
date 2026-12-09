@@ -27,7 +27,7 @@ defineDict('common', {
 defineDict('shell', {
   brand: 'Cantilune', search: 'Search or jump to…', searchHint: 'Search', collapse: 'Collapse sidebar', expand: 'Expand sidebar', openMenu: 'Open navigation', closeMenu: 'Close navigation', mainContent: 'Main content',
   'group.personal': 'Workspace', 'group.organization': 'Organization', 'group.work': 'Team features', 'group.automation': 'Automation', 'group.insights': 'Insights',
-  'nav.home': 'Home', 'nav.inbox': 'Inbox', 'nav.planner': 'Calendar & plan', 'nav.chat': 'Messages', 'nav.org': 'Org & agents', 'nav.members': 'Members & agents', 'nav.workforce': 'Workforce', 'nav.work': 'Projects & tasks',
+  'nav.home': 'Home', 'nav.inbox': 'Inbox', 'nav.planner': 'Calendar & plan', 'nav.chat': 'Messages', 'nav.org': 'Org & agents', 'nav.memory': 'Memory', 'nav.members': 'Members & agents', 'nav.workforce': 'Workforce', 'nav.work': 'Projects & tasks',
   'nav.goals': 'Goals', 'nav.automations': 'Automations', 'nav.signals': 'Signals & insights', 'nav.dashboards': 'Dashboards', 'nav.plugins': 'Plugins', 'nav.settings': 'Settings', 'nav.more': 'More',
   'nav.needsYou': '{n} need you', recent: 'Recent work sessions & workspaces', recentEmpty: 'No work sessions yet', newSession: 'New work session', pinned: 'Pinned', workspaces: 'Workspaces', sessions: 'Work sessions', running: 'Running', needsYou: 'Needs you',
   spaces: 'Spaces', switchSpace: 'Switch Space', createSpace: 'Create Space', spaceSettings: 'Space settings', spaceMeta: '{plan} · {n} members',
@@ -45,7 +45,7 @@ defineDict('shell', {
 }, {
   brand: 'Cantilune', search: '搜索或跳转…', searchHint: '搜索', collapse: '收起侧边栏', expand: '展开侧边栏', openMenu: '打开导航', closeMenu: '关闭导航', mainContent: '主内容',
   'group.personal': '协作与组织', 'group.organization': '组织', 'group.work': '团队功能', 'group.automation': '自动化', 'group.insights': '洞察',
-  'nav.home': '首页', 'nav.inbox': '收件箱', 'nav.planner': '日历与排期', 'nav.chat': '消息（频道与私聊）', 'nav.org': '组织与智能体', 'nav.members': '成员与智能体', 'nav.workforce': '编制', 'nav.work': '项目与任务',
+  'nav.home': '首页', 'nav.inbox': '收件箱', 'nav.planner': '日历与排期', 'nav.chat': '消息（频道与私聊）', 'nav.org': '组织与智能体', 'nav.memory': '记忆', 'nav.members': '成员与智能体', 'nav.workforce': '编制', 'nav.work': '项目与任务',
   'nav.goals': '目标', 'nav.automations': '自动化', 'nav.signals': '信号与洞察', 'nav.dashboards': '仪表盘', 'nav.plugins': '插件中心', 'nav.settings': '设置', 'nav.more': '更多',
   'nav.needsYou': '{n} 项待你处理', recent: '最近工作会话与工作区', recentEmpty: '还没有工作会话', newSession: '新建工作会话', pinned: '已置顶', workspaces: '工作区', sessions: '工作会话', running: '运行中', needsYou: '待你处理',
   spaces: 'Space', switchSpace: '切换 Space', createSpace: '创建 Space', spaceSettings: 'Space 设置', spaceMeta: '{plan} · {n} 位成员',

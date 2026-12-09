@@ -1,0 +1,124 @@
+/* Unified Memory Workspace Design Tokens (Dark & Light).
+ * Monochrome-first warm neutrals + single restrained low-saturation violet accent.
+ * Scoped on [data-memory-workspace] so dark (`body[data-ds-dark-theme]`) and light (`body`)
+ * both meet WCAG AA text contrast (>= 4.5:1) without leaking outside Memory. */
+
+[data-memory-workspace] {
+  /* ---- Spacing scale (4px grid) ---- */
+  --mem-space-1: 4px;
+  --mem-space-2: 8px;
+  --mem-space-3: 12px;
+  --mem-space-4: 16px;
+  --mem-space-5: 20px;
+  --mem-space-6: 24px;
+
+  /* ---- Radius scale ---- */
+  --mem-radius-sm: 4px;
+  --mem-radius-md: 6px;
+  --mem-radius-lg: 8px;
+  --mem-radius-xl: 12px;
+
+  /* ---- Layout geometry ---- */
+  --mem-sidebar-w: 216px;
+  --mem-sidebar-collapsed-w: 48px;
+  --mem-toolbar-h: 48px;
+  --mem-inspector-w: 320px;
+  --mem-row-h: 56px;
+  --mem-prop-row-h: 30px;
+  --mem-control-h: 32px;
+
+  /* ---- Motion durations & easing ---- */
+  --mem-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mem-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --mem-dur-hover: 100ms;
+  --mem-dur-dropdown: 140ms;
+  --mem-dur-view: 170ms;
+  --mem-dur-inspector: 190ms;
+
+  /* ---- Light palette (crisp monochrome + restrained violet accent) ---- */
+  --mem-canvas: #f7f7f9;
+  --mem-sidebar: #f2f2f5;
+  --mem-surface: #ffffff;
+  --mem-elevated: #ffffff;
+  --mem-hover: #ececf0;
+  --mem-selected: #e6e5ec;
+  --mem-border: #e3e3e8;
+  --mem-border-strong: #d0d0d8;
+  --mem-primary: #18181b;
+  --mem-secondary: #52525b;
+  --mem-tertiary: #71717a;
+  --mem-accent: #7458b8;
+  --mem-accent-fg: #5e449e;
+  --mem-accent-soft: rgb(116 88 184 / 10%);
+  --mem-accent-ring: rgb(116 88 184 / 32%);
+  --mem-danger: #be123c;
+  --mem-danger-soft: rgb(190 18 60 / 9%);
+  --mem-warn: #92400e;
+  --mem-warn-soft: rgb(217 119 6 / 11%);
+  --mem-popover-shadow: 0 0 0 1px var(--mem-border), 0 8px 24px -6px rgb(16 18 24 / 12%), 0 2px 6px -1px rgb(16 18 24 / 6%);
+  --mem-scrim: rgb(15 15 20 / 34%);
+  --mem-focus-ring: 0 0 0 2px var(--mem-accent-ring);
+
+  /* ---- Graph surface & restrained community tints (Light) ---- */
+  --mem-graph-bg: #f6f6f8;
+  --mem-graph-node-neutral: #6b6b76;
+  --mem-graph-edge: rgb(24 24 27 / 15%);
+  --mem-graph-edge-hover: rgb(116 88 184 / 72%);
+  --mem-graph-label: #27272a;
+  --mem-graph-label-sub: #71717a;
+  --mem-graph-label-halo: rgb(246 246 248 / 90%);
+  --mem-graph-comm-0: #6f629c;
+  --mem-graph-comm-1: #5a7a8c;
+  --mem-graph-comm-2: #5b7e72;
+  --mem-graph-comm-3: #8c7658;
+  --mem-graph-comm-4: #7b667c;
+}
+
+body[data-ds-dark-theme] [data-memory-workspace] {
+  /* ---- Dark palette (exact Section 08.2 specification) ---- */
+  --mem-canvas: #141416;
+  --mem-sidebar: #19191b;
+  --mem-surface: #222225;
+  --mem-elevated: #222225;
+  --mem-hover: #2b2b30;
+  --mem-selected: #2f2f36;
+  --mem-border: #35353b;
+  --mem-border-strong: #46464f;
+  --mem-primary: #ebebef;
+  --mem-secondary: #a1a1aa;
+  --mem-tertiary: #7e7e88;
+  --mem-accent: #b6a0e3;
+  --mem-accent-fg: #c9b7ed;
+  --mem-accent-soft: rgb(182 160 227 / 14%);
+  --mem-accent-ring: rgb(182 160 227 / 36%);
+  --mem-danger: #f87171;
+  --mem-danger-soft: rgb(248 113 113 / 12%);
+  --mem-warn: #fbbf24;
+  --mem-warn-soft: rgb(251 191 36 / 12%);
+  --mem-popover-shadow: 0 0 0 1px var(--mem-border), 0 12px 32px -6px rgb(0 0 0 / 56%), 0 2px 8px -2px rgb(0 0 0 / 38%);
+  --mem-scrim: rgb(0 0 0 / 54%);
+  --mem-focus-ring: 0 0 0 2px var(--mem-accent-ring);
+
+  /* ---- Graph surface & restrained low-saturation community tints (Dark) ---- */
+  --mem-graph-bg: #141416;
+  --mem-graph-node-neutral: #9898a3;
+  --mem-graph-edge: rgb(235 235 239 / 14%);
+  --mem-graph-edge-hover: rgb(182 160 227 / 78%);
+  --mem-graph-label: #e4e4e9;
+  --mem-graph-label-sub: #8e8e98;
+  --mem-graph-label-halo: rgb(20 20 22 / 88%);
+  --mem-graph-comm-0: #a695ce;
+  --mem-graph-comm-1: #82a4b8;
+  --mem-graph-comm-2: #7fa89a;
+  --mem-graph-comm-3: #b89f7d;
+  --mem-graph-comm-4: #a88ca8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-memory-workspace] {
+    --mem-dur-hover: 1ms;
+    --mem-dur-dropdown: 1ms;
+    --mem-dur-view: 1ms;
+    --mem-dur-inspector: 1ms;
+  }
+}

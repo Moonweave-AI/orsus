@@ -290,6 +290,7 @@ export interface State {
   seq: number
   org?: import('./domains/org.ts').OrgState
   sp?: import('./domains/space.ts').SpState
+  mem?: import('./domains/memory.ts').MemState
 }
 
 export type ScreenState = 'normal' | 'loading' | 'empty' | 'error' | 'offline' | 'forbidden' | 'conflict'

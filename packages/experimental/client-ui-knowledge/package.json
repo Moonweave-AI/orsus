@@ -92,9 +92,7 @@
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
     "@moonweaveai/orsus-storage-json": "workspace:*",
-    "@moonweaveai/orsus-brand": "workspace:*",
-    "d3-force": "^3.0.0",
-    "@types/d3-force": "^3.0.10"
+    "@moonweaveai/orsus-brand": "workspace:*"
   },
   "files": [
     "locale/*.json",

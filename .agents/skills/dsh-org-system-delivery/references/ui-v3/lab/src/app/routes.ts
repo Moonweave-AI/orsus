@@ -5,6 +5,7 @@ export const ROUTES = {
   planner: '/planner',
   chat: '/chat',
   org: '/org',
+  memory: '/memory',
   work: '/work',
   goals: '/goals',
   automations: '/automations',

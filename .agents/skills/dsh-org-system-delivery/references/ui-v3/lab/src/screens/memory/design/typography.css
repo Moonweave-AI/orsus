@@ -1,0 +1,23 @@
+/* Unified Typography Tokens for Memory Workspace (Section 08.1).
+ * Enforces a strict 7-role type scale across Sidebar, Toolbar, List, Graph, and Inspector. */
+
+[data-memory-workspace] {
+  --mem-font-sans: 'Inter', 'Geist', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', system-ui, -apple-system, sans-serif;
+  --mem-font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  /* 7 strict typography tokens */
+  --mem-text-page: 600 20px/28px var(--mem-font-sans);
+  --mem-text-object: 600 18px/26px var(--mem-font-sans);
+  --mem-text-section: 600 13px/20px var(--mem-font-sans);
+  --mem-text-ui: 400 13px/20px var(--mem-font-sans);
+  --mem-text-ui-medium: 500 13px/20px var(--mem-font-sans);
+  --mem-text-body: 400 14px/22px var(--mem-font-sans);
+  --mem-text-meta: 400 12px/18px var(--mem-font-sans);
+  --mem-text-graph: 400 12px/16px var(--mem-font-sans);
+  --mem-text-graph-medium: 500 12px/16px var(--mem-font-sans);
+  --mem-text-mono: 400 12px/18px var(--mem-font-mono);
+
+  font-family: var(--mem-font-sans);
+  font-feature-settings: 'cv11', 'ss03';
+  -webkit-font-smoothing: antialiased;
+}

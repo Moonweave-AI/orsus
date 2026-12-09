@@ -1,17 +1,18 @@
 /**
- * Clean, automated 3-view Mem0 + Zep Memory workspace:
- * 1. Memories Feed + Bi-Temporal Slide-Over Detail Sheet
- * 2. Knowledge Graph & Entities + Conversational "Ask Memory" Assistant
- * 3. Sources (Automatically Ingested Episodes Stream)
+ * Production Memory Workspace (`MemoryExplorer`).
+ * Implements the unified Linear/Raycast List + Cosmograph/Capacities/InfraNodus Force-Directed Graph
+ * + Figma/Capacities Resizable Contextual Inspector + ⌘K Command Palette & Ask Memory experience,
+ * backed directly by the upgraded bi-temporal Zep/Mem0 `knowledgePage` Remote service.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, ReactElement } from 'react'
-import { IconEllipsisOutlineRegular, Menu, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ReactElement } from 'react'
+import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
-  MemoryExplorerEpisode,
-  MemoryExplorerFact,
-  MemoryExplorerKind,
+  MemoryExplorerBatchAction,
+  MemoryExplorerCreateRequest,
+  MemoryExplorerFactHistoryResult,
+  MemoryExplorerGraphQueryResult,
   MemoryExplorerLayer,
   MemoryExplorerSnapshot,
   MemoryExplorerTraceResult,
@@ -20,13 +21,37 @@ import { failureKey } from './failure.ts'
 import type { KnowledgeKey } from './locales.ts'
 import type { KnowledgePort } from './port.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
-import { MemoryGraphView } from './MemoryGraphView.tsx'
-import css from './MemoryExplorer.module.css'
+import { MemoryIcon } from './memory/design/icons.tsx'
+import {
+  DEFAULT_GRAPH_APPEARANCE,
+  DEFAULT_GRAPH_PHYSICS,
+  deriveWorkspaceView,
+  hasActiveWorkspaceFilters,
+  normalizeEntityKey,
+  projectMemoryModel,
+  type CameraSnapshot,
+  type GraphAppearancePrefs,
+  type GraphPhysicsPrefs,
+  type GraphScopeMode,
+  type MemoryNavSection,
+  type MemorySelection,
+  type MemoryViewMode,
+  type MemoryWorkspaceFilters,
+} from './memory/state/model.ts'
+import { MemorySidebar } from './memory/components/MemorySidebar.tsx'
+import { MemoryToolbar } from './memory/components/MemoryToolbar.tsx'
+import { MemoryList } from './memory/components/MemoryList.tsx'
+import { MemoryInspector } from './memory/components/MemoryInspector.tsx'
+import { MemoryCommandPalette } from './memory/components/MemoryCommandPalette.tsx'
+import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
+import { MemorySettingsDialog } from './memory/components/MemorySettingsDialog.tsx'
+import { GraphCanvas, type GraphCommand } from './memory/graph/GraphCanvas.tsx'
+import css from './memory/components/MemoryWorkspace.module.css'
 
-/** Clean 3-view tabs offered by {@link MemoryExplorer}. */
-export type MemoryExplorerView = 'memories' | 'graph' | 'sources'
+/** Primary workspace view mode exported for callers. */
+export type MemoryExplorerView = MemoryViewMode
 
-/** Human-friendly scope filter pills shown in the header. */
+/** Legacy scope alias retained for public type stability. */
 export type MemoryScopeFilter = 'all' | 'personal' | 'workspace' | 'agent'
 
 /** Props for {@link MemoryExplorer}. */
@@ -45,80 +70,25 @@ export interface MemoryExplorerProps {
   readonly onClose?: (() => void) | undefined
 }
 
-const SCOPE_FILTERS: readonly MemoryScopeFilter[] = ['all', 'personal', 'workspace', 'agent']
-const WRITE_LAYERS: readonly MemoryExplorerLayer[] = ['global', 'space', 'project', 'agent']
-const WRITE_KINDS: readonly MemoryExplorerKind[] = ['fact', 'preference', 'procedure']
-
-type SourceBadgeKind = 'page' | 'comms' | 'project' | 'task' | 'goal' | 'session' | 'manual'
-
-function inferSourceKind(sourceSessionId: string, summaryHint = ''): SourceBadgeKind {
-  if (sourceSessionId.startsWith('page:') || summaryHint.startsWith('[文档]')) return 'page'
-  if (sourceSessionId.startsWith('comms:') || summaryHint.startsWith('[对话]')) return 'comms'
-  if (sourceSessionId.startsWith('project:') || summaryHint.startsWith('[项目]')) return 'project'
-  if (sourceSessionId.startsWith('task:') || summaryHint.startsWith('[任务]')) return 'task'
-  if (sourceSessionId.startsWith('goal:') || summaryHint.startsWith('[目标]')) return 'goal'
-  if (sourceSessionId.startsWith('explorer:')) return 'manual'
-  return 'session'
+const LAYER_TITLE_KEYS: Readonly<Record<MemoryExplorerLayer, KnowledgeKey>> = {
+  global: 'memory.layer.global',
+  space: 'memory.layer.space',
+  project: 'memory.layer.project',
+  agent: 'memory.layer.agent',
+  session: 'memory.layer.session',
 }
 
-const SOURCE_CHIP_KEY: Readonly<Record<SourceBadgeKind, KnowledgeKey>> = {
-  page: 'memory.sourceChip.page',
-  comms: 'memory.sourceChip.comms',
-  project: 'memory.sourceChip.project',
-  task: 'memory.sourceChip.task',
-  goal: 'memory.sourceChip.goal',
-  session: 'memory.sourceChip.session',
-  manual: 'memory.sourceChip.manual',
-}
-
-function matchesScopeFilter(layer: MemoryExplorerLayer, scopeFilter: MemoryScopeFilter): boolean {
-  switch (scopeFilter) {
-    case 'all': return true
-    case 'personal': return layer === 'global'
-    case 'workspace': return layer === 'space' || layer === 'project'
-    case 'agent': return layer === 'agent' || layer === 'session'
-  }
-}
-
-function formatDateTime(iso: string): string {
-  return iso.length >= 16 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso
-}
-
-function formatRelativeTime(iso: string, t: KnowledgeTranslate): string {
-  const ts = Date.parse(iso)
-  if (Number.isNaN(ts)) return formatDateTime(iso)
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return t('memory.time.justNow')
-  const diffMin = Math.floor(diffSec / 60)
-  if (diffMin < 60) return t('memory.time.minutesAgo', { count: diffMin })
-  const diffHours = Math.floor(diffMin / 60)
-  if (diffHours < 24) return t('memory.time.hoursAgo', { count: diffHours })
-  const diffDays = Math.floor(diffHours / 24)
-  if (diffDays < 30) return t('memory.time.daysAgo', { count: diffDays })
-  return iso.slice(0, 10)
-}
-
-function splitEntities(raw: string): readonly string[] {
-  return raw
-    .split(',')
-    .map(part => part.trim())
-    .filter(part => part.length > 0)
-}
-
-function isRealSessionId(sessionId: string): boolean {
-  return !sessionId.startsWith('page:')
-    && !sessionId.startsWith('comms:')
-    && !sessionId.startsWith('project:')
-    && !sessionId.startsWith('task:')
-    && !sessionId.startsWith('goal:')
-    && !sessionId.startsWith('explorer:')
+interface ToastNotice {
+  readonly seq: number
+  readonly text: string
+  readonly tone?: 'success' | undefined
 }
 
 /**
- * Clean 3-view Mem0 + Zep Memory Explorer for browsing auto-synced memories, exploring the
- * temporal entity knowledge graph with Ask Memory, and reviewing automatically ingested sources.
+ * Render the full-featured Memory Workspace with List, Force-Directed Graph (Global & Local),
+ * Review Queue, Entities, Sources, Resizable Contextual Inspector, ⌘K Ask Memory, and Settings.
  * @param props - Remote port, member lease, translator, and optional session navigation hooks.
- * @returns the rendered Memory Explorer panel.
+ * @returns memory workspace region element.
  */
 export function MemoryExplorer({
   port,
@@ -128,807 +98,905 @@ export function MemoryExplorer({
   onOpenSession,
   onClose,
 }: MemoryExplorerProps): ReactElement {
-  const [scopeFilter, setScopeFilter] = useState<MemoryScopeFilter>('all')
-  const [view, setView] = useState<MemoryExplorerView>('memories')
-  const [search, setSearch] = useState(initialSearch ?? '')
-  const [includeArchived, setIncludeArchived] = useState(false)
-  const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | undefined>(undefined)
+  // Server data & pagination state
+  const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [loadError, setLoadError] = useState<string | undefined>(undefined)
-  const [busyId, setBusyId] = useState<string | undefined>(undefined)
-  const [statusMessage, setStatusMessage] = useState<{ readonly text: string; readonly error: boolean } | undefined>(undefined)
-  const [showCreate, setShowCreate] = useState(false)
-  const [refreshTick, setRefreshTick] = useState(0)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
 
-  // Detail slide-over drawer & cross-view navigation state
-  const [menuFactId, setMenuFactId] = useState<string | undefined>(undefined)
-  const [selectedFactId, setSelectedFactId] = useState<string | undefined>(undefined)
-  const [graphSelectedEntity, setGraphSelectedEntity] = useState<string | undefined>(undefined)
-  const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | undefined>(undefined)
+  // Instance-scoped UI state (zero module-level singletons)
+  const [view, setView] = useState<MemoryViewMode>('list')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [inspectorWidth, setInspectorWidth] = useState(320)
+  const [selection, setSelection] = useState<MemorySelection>({ kind: 'none' })
+  const [editingFactId, setEditingFactId] = useState<string | null>(null)
+  const [filters, setFilters] = useState<MemoryWorkspaceFilters>({
+    section: 'all',
+    search: initialSearch ?? '',
+    kinds: [],
+    layers: [],
+    trust: 'all',
+    status: 'all',
+    includeArchived: false,
+    sortBy: 'updated',
+    groupBy: 'date',
+  })
 
-  // Create form fields
-  const [createStatement, setCreateStatement] = useState('')
-  const [createLayer, setCreateLayer] = useState<MemoryExplorerLayer>('project')
-  const [createKind, setCreateKind] = useState<MemoryExplorerKind>('fact')
-  const [createEntities, setCreateEntities] = useState('')
-  const [createRelSource, setCreateRelSource] = useState('')
-  const [createRelName, setCreateRelName] = useState('')
-  const [createRelTarget, setCreateRelTarget] = useState('')
+  // Graph state (Global | Local, hops, cameras, appearance, physics, time-travel)
+  const [graphScope, setGraphScope] = useState<GraphScopeMode>('global')
+  const [localFocusId, setLocalFocusId] = useState<string | null>(null)
+  const [localHops, setLocalHops] = useState<1 | 2 | 3>(1)
+  const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set())
+  const [savedGlobalCam, setSavedGlobalCam] = useState<CameraSnapshot | null>(null)
+  const [savedLocalCam, setSavedLocalCam] = useState<CameraSnapshot | null>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [appearance, setAppearance] = useState<GraphAppearancePrefs>(DEFAULT_GRAPH_APPEARANCE)
+  const [physics, setPhysics] = useState<GraphPhysicsPrefs>(DEFAULT_GRAPH_PHYSICS)
+  const [graphCmd, setGraphCmd] = useState<GraphCommand | null>(null)
+  const [timeTravelOpen, setTimeTravelOpen] = useState(false)
+  const [timeTravelIndex, setTimeTravelIndex] = useState(Number.MAX_SAFE_INTEGER)
+  const [graphOverride, setGraphOverride] = useState<MemoryExplorerGraphQueryResult | null>(null)
 
-  // Inline fact editor state
-  const [editingFactId, setEditingFactId] = useState<string | undefined>(undefined)
-  const [editStatement, setEditStatement] = useState('')
-  const [editEntities, setEditEntities] = useState('')
+  // Dialogs, Ask Memory & Fact History
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteInitialTab, setPaletteInitialTab] = useState<'jump' | 'ask'>('jump')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [factHistory, setFactHistory] = useState<MemoryExplorerFactHistoryResult | null>(null)
+  const [factHistoryLoading, setFactHistoryLoading] = useState(false)
+  const [notice, setNotice] = useState<ToastNotice | null>(null)
 
-  const mounted = useRef(true)
-  const requestSeq = useRef(0)
+  const requestSeqRef = useRef(0)
+  const toastSeqRef = useRef(0)
+  const loadMoreAbortRef = useRef<AbortController | null>(null)
+  const fetchAbortRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
+  const showToast = useCallback((text: string, tone?: 'success'): void => {
+    toastSeqRef.current += 1
+    setNotice({ seq: toastSeqRef.current, text, ...(tone === undefined ? {} : { tone }) })
   }, [])
 
+  // Auto-collapse sidebar on narrow screens (< 1080px)
   useEffect(() => {
-    if (initialSearch !== undefined) setSearch(initialSearch)
-  }, [initialSearch])
-
-  const triggerRefresh = useCallback(() => {
-    setRefreshTick(tick => tick + 1)
-  }, [])
-
-  useEffect(() => {
-    if (lease.aborted) {
-      setLoading(false)
-      return
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 1080px)')
+    const sync = (): void => {
+      if (mq.matches) setSidebarCollapsed(true)
     }
-    const seq = ++requestSeq.current
-    const controller = new AbortController()
-    const signal = AbortSignal.any([lease, controller.signal])
-    setLoading(true)
-    setLoadError(undefined)
-    const query = search.trim()
-    void port.listMemories({
-      layer: scopeFilter === 'personal' ? 'global' : 'all',
-      ...(query.length > 0 ? { search: query } : {}),
-      includeArchived,
-      limit: 150,
-    }, signal).then((result) => {
-      if (signal.aborted || !mounted.current || seq !== requestSeq.current) return
-      setLoading(false)
-      if (result.ok) {
-        setSnapshot(result.value)
-        setLoadError(undefined)
-      } else {
-        setLoadError(t(failureKey(result.error)))
-      }
-    }).catch(() => {
-      if (signal.aborted || !mounted.current || seq !== requestSeq.current) return
-      setLoading(false)
-      setLoadError(t('memory.loadError'))
-    })
-    return () => { controller.abort() }
-  }, [port, lease, scopeFilter, search, includeArchived, refreshTick, t])
+    sync()
+    mq.addEventListener('change', sync)
+    return () => { mq.removeEventListener('change', sync) }
+  }, [])
 
-  const loadMore = async (): Promise<void> => {
-    if (snapshot?.next === undefined || loadingMore || isLeaseAborted()) return
-    const seq = requestSeq.current
-    setLoadingMore(true)
+  // Workspace keyboard shortcuts: ⌘K (Palette), ] (Inspector), Escape (Exit fullscreen)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        e.stopPropagation()
+        setPaletteInitialTab('jump')
+        setPaletteOpen(open => !open)
+        return
+      }
+      const tag = (document.activeElement?.tagName ?? '').toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+      if (e.key === ']') {
+        e.preventDefault()
+        setInspectorOpen(open => !open)
+      } else if (e.key === 'Escape' && fullscreen) {
+        e.preventDefault()
+        setFullscreen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => { window.removeEventListener('keydown', onKey, true) }
+  }, [fullscreen])
+
+  // Determine server-side layer filter from sidebar section or filter checkboxes
+  const serverLayerParam = useMemo((): {
+    readonly layer: 'all' | MemoryExplorerLayer
+    readonly layers?: readonly MemoryExplorerLayer[] | undefined
+  } => {
+    if (filters.section.startsWith('layer:')) {
+      return { layer: filters.section.slice(6) as MemoryExplorerLayer }
+    }
+    if (filters.layers.length === 1 && filters.layers[0] !== undefined) {
+      return { layer: filters.layers[0] }
+    }
+    if (filters.layers.length > 1) {
+      return { layer: 'all', layers: filters.layers }
+    }
+    return { layer: 'all' }
+  }, [filters.section, filters.layers])
+
+  const fetchSnapshot = useCallback(async (opts?: { readonly silent?: boolean }): Promise<void> => {
+    fetchAbortRef.current?.abort()
+    loadMoreAbortRef.current?.abort()
+    const controller = new AbortController()
+    fetchAbortRef.current = controller
+    const seq = ++requestSeqRef.current
+    if (opts?.silent !== true) setLoading(true)
+    setLoadError(null)
+    setLoadMoreError(null)
+    const signal = AbortSignal.any([lease, controller.signal])
     try {
       const result = await port.listMemories({
-        layer: scopeFilter === 'personal' ? 'global' : 'all',
-        ...(search.trim() === '' ? {} : { search: search.trim() }),
-        includeArchived,
+        layer: serverLayerParam.layer,
+        ...(serverLayerParam.layers === undefined ? {} : { layers: serverLayerParam.layers }),
+        ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
+        includeArchived: filters.includeArchived,
         limit: 150,
-        after: snapshot.next,
-      }, lease)
-      if (!mounted.current || lease.aborted || seq !== requestSeq.current) return
+      }, signal)
+      if (seq !== requestSeqRef.current || signal.aborted) return
       if (!result.ok) {
         setLoadError(t(failureKey(result.error)))
         return
       }
-      setSnapshot(previous => previous === undefined ? result.value : {
-        ...result.value,
-        facts: [...new Map([...previous.facts, ...result.value.facts].map(fact => [fact.id, fact])).values()],
+      setSnapshot(result.value)
+    } catch (_err: unknown) {
+      if (seq !== requestSeqRef.current || signal.aborted) return
+      setLoadError(t('memory.loadError'))
+    } finally {
+      if (seq === requestSeqRef.current) setLoading(false)
+    }
+  }, [port, lease, serverLayerParam, filters.search, filters.includeArchived, t])
+
+  useEffect(() => {
+    void fetchSnapshot()
+    return () => {
+      fetchAbortRef.current?.abort()
+      loadMoreAbortRef.current?.abort()
+    }
+  }, [fetchSnapshot])
+
+  const handleLoadMore = useCallback(async (): Promise<void> => {
+    const cursor = snapshot?.next
+    if (cursor === undefined || loadingMore) return
+    loadMoreAbortRef.current?.abort()
+    const controller = new AbortController()
+    loadMoreAbortRef.current = controller
+    const seq = requestSeqRef.current
+    setLoadingMore(true)
+    setLoadMoreError(null)
+    const signal = AbortSignal.any([lease, controller.signal])
+    try {
+      const result = await port.listMemories({
+        after: cursor,
+        layer: serverLayerParam.layer,
+        ...(serverLayerParam.layers === undefined ? {} : { layers: serverLayerParam.layers }),
+        ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
+        includeArchived: filters.includeArchived,
+        limit: 150,
+        lite: true,
+      }, signal)
+      if (seq !== requestSeqRef.current || signal.aborted) return
+      if (!result.ok) {
+        setLoadMoreError(t('memory.list.loadMoreFailed'))
+        return
+      }
+      setSnapshot((prev) => {
+        if (prev === null) return result.value
+        const seen = new Set(prev.facts.map(f => f.id))
+        const appended = result.value.facts.filter(f => !seen.has(f.id))
+        return {
+          ...prev,
+          next: result.value.next,
+          facts: [...prev.facts, ...appended],
+        }
       })
-      setLoadError(undefined)
-    } catch (_error) {
-      if (!lease.aborted && mounted.current && seq === requestSeq.current) setLoadError(t('memory.loadError'))
+    } catch (_err: unknown) {
+      if (seq !== requestSeqRef.current || signal.aborted) return
+      setLoadMoreError(t('memory.list.loadMoreFailed'))
     } finally {
-      if (mounted.current) setLoadingMore(false)
+      if (seq === requestSeqRef.current) setLoadingMore(false)
     }
-  }
+  }, [snapshot?.next, loadingMore, lease, port, serverLayerParam, filters.search, filters.includeArchived, t])
 
-  const isLeaseAborted = (): boolean => lease.aborted
-
-  const runMutation = async (
-    key: string,
-    action: (signal: AbortSignal) => Promise<{ readonly ok: true } | { readonly ok: false; readonly error: { readonly code: string } }>,
-    successKey?: KnowledgeKey,
-  ): Promise<boolean> => {
-    if (isLeaseAborted()) return false
-    setBusyId(key)
-    setStatusMessage(undefined)
-    try {
-      const result = await action(lease)
-      if (!mounted.current || isLeaseAborted()) return false
-      if (result.ok) {
-        if (successKey !== undefined) setStatusMessage({ text: t(successKey), error: false })
-        triggerRefresh()
-        return true
-      }
-      setStatusMessage({ text: t(failureKey(result.error)), error: true })
-      return false
-    } catch {
-      if (mounted.current && !isLeaseAborted()) setStatusMessage({ text: t('error.generic'), error: true })
-      return false
-    } finally {
-      if (mounted.current) setBusyId(undefined)
+  // Fetch exact bi-temporal history whenever a fact is inspected
+  const inspectedFactId = selection.kind === 'fact' ? selection.id : null
+  useEffect(() => {
+    if (inspectedFactId === null || typeof port.getFactHistory !== 'function') {
+      setFactHistory(null)
+      setFactHistoryLoading(false)
+      return
     }
-  }
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    setFactHistoryLoading(true)
+    void port.getFactHistory({ factId: inspectedFactId }, signal).then((res) => {
+      if (signal.aborted) return
+      if (res.ok) setFactHistory(res.value)
+      else setFactHistory(null)
+    }).catch(() => {
+      if (!signal.aborted) setFactHistory(null)
+    }).finally(() => {
+      if (!signal.aborted) setFactHistoryLoading(false)
+    })
+    return () => { controller.abort() }
+  }, [inspectedFactId, port, lease])
 
-  const handleCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault()
-    const trimmed = createStatement.trim()
-    if (trimmed.length === 0) return
-    const ok = await runMutation('create', signal => port.createMemory({
-      statement: trimmed,
-      layer: createLayer,
-      kind: createKind,
-      entities: splitEntities(createEntities),
-      ...(createRelSource.trim() !== '' ? { relationSource: createRelSource.trim() } : {}),
-      ...(createRelName.trim() !== '' ? { relationName: createRelName.trim() } : {}),
-      ...(createRelTarget.trim() !== '' ? { relationTarget: createRelTarget.trim() } : {}),
-    }, signal), 'memory.create.created')
-    if (ok) {
-      setCreateStatement('')
-      setCreateEntities('')
-      setCreateRelSource('')
-      setCreateRelName('')
-      setCreateRelTarget('')
-      setShowCreate(false)
-    }
-  }
-
-  const handleSaveEdit = async (factId: string): Promise<void> => {
-    const trimmed = editStatement.trim()
-    if (trimmed.length === 0) return
-    const ok = await runMutation(`edit:${factId}`, signal => port.updateMemory({
-      factId,
-      statement: trimmed,
-      entities: splitEntities(editEntities),
-    }, signal))
-    if (ok) setEditingFactId(undefined)
-  }
-
-  const handleOpenEpisodeSession = async (sessionId: string, seq: number): Promise<void> => {
-    if (onOpenSession === undefined || isLeaseAborted() || !isRealSessionId(sessionId)) return
-    try {
-      await onOpenSession(sessionId, seq, lease)
-      onClose?.()
-    } catch {
-      if (mounted.current && !isLeaseAborted()) setStatusMessage({ text: t('error.open'), error: true })
-    }
-  }
-
-  const handleAskMemory = useCallback(async (query: string): Promise<MemoryExplorerTraceResult | undefined> => {
-    if (isLeaseAborted()) return undefined
-    setStatusMessage(undefined)
-    try {
-      const result = await port.traceRecall({
-        query,
-        layer: scopeFilter === 'personal' ? 'global' : 'all',
-        tokenBudget: 1200,
-        limit: 16,
-      }, lease)
-      if (!mounted.current || isLeaseAborted()) return undefined
-      if (result.ok) {
-        setAskResult(result.value)
-        return result.value
-      }
-      setStatusMessage({ text: t(failureKey(result.error)), error: true })
-      return undefined
-    } catch {
-      if (mounted.current && !isLeaseAborted()) setStatusMessage({ text: t('error.generic'), error: true })
-      return undefined
-    }
-  }, [lease, port, scopeFilter, t])
-
-  const allFacts = snapshot?.facts ?? []
-  const visibleFacts = useMemo(
-    () => allFacts.filter(fact => matchesScopeFilter(fact.scopeLayer, scopeFilter)),
-    [allFacts, scopeFilter],
-  )
-  const episodes = snapshot?.episodes ?? []
-  const edges = useMemo(
-    () => (snapshot?.edges ?? []).filter(edge => matchesScopeFilter(edge.scopeLayer, scopeFilter)),
-    [snapshot?.edges, scopeFilter],
-  )
-  const communities = snapshot?.communities ?? []
-  const entitySummaries = snapshot?.entitySummaries ?? []
-  const archivedHistory = snapshot?.archivedHistory ?? []
-
-  const totalEntities = useMemo(() => {
-    const set = new Set(entitySummaries.map(entity => entity.entityName.trim().toLowerCase()))
-    for (const fact of allFacts) {
-      for (const ent of fact.entities) set.add(ent.trim().toLowerCase())
-    }
+  // Distinct sorted timestamps for bi-temporal graph time-travel
+  const timeTravelTimestamps = useMemo(() => {
+    const stamps = new Set<string>()
     for (const edge of snapshot?.edges ?? []) {
-      set.add(edge.sourceEntity.trim().toLowerCase())
-      set.add(edge.targetEntity.trim().toLowerCase())
+      if (edge.validFrom.length >= 10) stamps.add(edge.validFrom)
+      if (edge.invalidatedAt !== undefined && edge.invalidatedAt.length >= 10) stamps.add(edge.invalidatedAt)
     }
-    return set.size
-  }, [entitySummaries, allFacts, snapshot?.edges])
+    return [...stamps].sort()
+  }, [snapshot?.edges])
 
-  const selectedFact = useMemo(
-    () => allFacts.find(f => f.id === selectedFactId),
-    [allFacts, selectedFactId],
+  const handleChangeTimeTravelIndex = useCallback((idx: number): void => {
+    setTimeTravelIndex(idx)
+    if (idx >= timeTravelTimestamps.length) {
+      setGraphOverride(null)
+      return
+    }
+    const asOf = timeTravelTimestamps[idx]
+    if (asOf === undefined || typeof port.queryGraph !== 'function') return
+    void port.queryGraph({ asOf, includeInvalidated: true, limit: 300 }, lease).then((res) => {
+      if (res.ok) setGraphOverride(res.value)
+    })
+  }, [timeTravelTimestamps, port, lease])
+
+  // Project live model & derived filtered views
+  const model = useMemo(
+    () => projectMemoryModel(snapshot, graphOverride, timeTravelOpen && timeTravelIndex < timeTravelTimestamps.length),
+    [snapshot, graphOverride, timeTravelOpen, timeTravelIndex, timeTravelTimestamps.length],
   )
 
-  const priorVersionsForSelected = useMemo((): readonly MemoryExplorerFact[] => {
-    if (selectedFact === undefined) return []
-    const archivedFromFeed = allFacts.filter(
-      f => f.id !== selectedFact.id && (f.invalidAt !== undefined || f.archivedAt !== undefined),
-    )
-    const pool = [...archivedHistory, ...archivedFromFeed]
-    const seen = new Set<string>()
-    const matches: MemoryExplorerFact[] = []
-    const selectedEntities = new Set(selectedFact.entities.map(e => e.trim().toLowerCase()))
-    for (const candidate of pool) {
-      if (candidate.id === selectedFact.id || seen.has(candidate.id)) continue
-      const sameSlot = selectedFact.entity !== undefined
-        && selectedFact.predicate !== undefined
-        && candidate.entity?.toLowerCase() === selectedFact.entity.toLowerCase()
-        && candidate.predicate?.toLowerCase() === selectedFact.predicate.toLowerCase()
-      const sharedEntity = candidate.entities.some(e => selectedEntities.has(e.trim().toLowerCase()))
-      if (sameSlot || (selectedFact.entity === undefined && sharedEntity && candidate.invalidAt !== undefined)) {
-        seen.add(candidate.id)
-        matches.push(candidate)
+  const highlightedEntities = useMemo(() => askResult?.seedEntities ?? [], [askResult])
+  const highlightedPaths = useMemo(() => askResult?.pprPaths ?? [], [askResult])
+
+  const derived = useMemo(
+    () => deriveWorkspaceView(
+      model,
+      filters,
+      graphScope,
+      localFocusId,
+      localHops,
+      expandedNodeIds,
+      highlightedEntities,
+      highlightedPaths,
+    ),
+    [model, filters, graphScope, localFocusId, localHops, expandedNodeIds, highlightedEntities, highlightedPaths],
+  )
+
+  // Mutation helpers
+  const runMutation = useCallback(async <T,>(
+    work: () => Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string } }>,
+    onSuccess: (value: T) => void,
+    refreshAfter = true,
+  ): Promise<boolean> => {
+    try {
+      const res = await work()
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return false
       }
+      onSuccess(res.value)
+      if (refreshAfter) await fetchSnapshot({ silent: true })
+      return true
+    } catch (_err: unknown) {
+      showToast(t('error.generic'))
+      return false
     }
-    return matches.sort((a, b) => Date.parse(b.validFrom) - Date.parse(a.validFrom)).slice(0, 6)
-  }, [selectedFact, archivedHistory, allFacts])
+  }, [fetchSnapshot, showToast, t])
 
-  const sourceEpisodeForSelected = useMemo((): MemoryExplorerEpisode | undefined => {
-    if (selectedFact === undefined) return undefined
-    return episodes.find(ep => ep.sessionId === selectedFact.sourceSessionId)
-  }, [selectedFact, episodes])
+  const handleCreate = useCallback((req: MemoryExplorerCreateRequest): Promise<boolean> =>
+    runMutation(
+      () => port.createMemory(req, lease),
+      () => { showToast(t('memory.create.created'), 'success') },
+    ), [port, lease, runMutation, showToast, t])
 
-  const factsBySourceSession = useMemo(() => {
-    const map = new Map<string, MemoryExplorerFact[]>()
-    for (const fact of allFacts) {
-      const list = map.get(fact.sourceSessionId) ?? []
-      list.push(fact)
-      map.set(fact.sourceSessionId, list)
+  const handleUpdateFact = useCallback(async (factId: string, statement: string, tags: readonly string[]): Promise<void> => {
+    await runMutation(
+      () => port.updateMemory({ factId, statement, ...(tags.length > 0 ? { tags } : {}) }, lease),
+      (val) => {
+        if (val.factId !== undefined) setSelection({ kind: 'fact', id: val.factId })
+        showToast(t('memory.toast.saved'), 'success')
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handlePinFact = useCallback((factId: string, pinned: boolean): void => {
+    void runMutation(
+      () => port.pinMemory({ factId, pinned }, lease),
+      () => { showToast(pinned ? t('memory.toast.pinned') : t('memory.toast.unpinned'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handlePauseFact = useCallback((factId: string, paused: boolean): void => {
+    void runMutation(
+      () => port.pauseMemory({ factId, paused }, lease),
+      () => { showToast(paused ? t('memory.fact.pausedSuccess') : t('memory.fact.resumedSuccess'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleVerifyFact = useCallback((factId: string): void => {
+    void runMutation(
+      () => port.verifyMemory({ factId }, lease),
+      (val) => {
+        if (val.factId !== undefined && selection.kind === 'fact' && selection.id === factId) {
+          setSelection({ kind: 'fact', id: val.factId })
+        }
+        showToast(t('memory.toast.verified'), 'success')
+      },
+    )
+  }, [port, lease, runMutation, selection, showToast, t])
+
+  const handleForgetFact = useCallback((factId: string): void => {
+    void runMutation(
+      () => port.forgetMemory({ factId }, lease),
+      () => {
+        if (selection.kind === 'fact' && selection.id === factId) setSelection({ kind: 'none' })
+        showToast(t('memory.toast.archived'), 'success')
+      },
+    )
+  }, [port, lease, runMutation, selection, showToast, t])
+
+  const handleRestoreFact = useCallback((factId: string): void => {
+    void runMutation(
+      () => port.restoreMemory({ factId }, lease),
+      (val) => {
+        if (val.factId !== undefined) setSelection({ kind: 'fact', id: val.factId })
+        showToast(t('memory.toast.restored'), 'success')
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleBatchAction = useCallback((factIds: readonly string[], action: MemoryExplorerBatchAction): void => {
+    const fn = port.batchMutateMemories
+    if (factIds.length === 0 || typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ factIds, action }, lease),
+      (res) => {
+        setSelection({ kind: 'none' })
+        showToast(t('memory.toast.batchDone', { count: res.succeeded.length }), 'success')
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleResolveGovernance = useCallback((itemId: string, action: 'approve' | 'keep-existing' | 'reject'): void => {
+    void runMutation(
+      () => port.resolveGovernance({ itemId, action }, lease),
+      () => { showToast(t('memory.toast.resolved'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleUpdateEntityProfile = useCallback(async (entityName: string, summary: string, entityType: string): Promise<void> => {
+    const fn = port.updateEntityProfile
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn({ entityName, summary, entityType }, lease),
+      () => { showToast(t('memory.toast.entityUpdated'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleMergeEntities = useCallback(async (canonicalName: string, aliasName: string): Promise<void> => {
+    const fn = port.mergeEntities
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn({ canonicalName, aliasNames: [aliasName] }, lease),
+      (res) => { showToast(t('memory.toast.entityMerged', { count: res.updatedReferences }), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleCreateEdge = useCallback(async (sourceEntity: string, relation: string, targetEntity: string): Promise<void> => {
+    const fn = port.createEdge
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn({ sourceEntity, relation, targetEntity, layer: 'space' }, lease),
+      () => { showToast(t('memory.toast.edgeCreated'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleInvalidateEdge = useCallback((edgeId: string): void => {
+    const fn = port.invalidateEdge
+    if (typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ edgeId }, lease),
+      () => {
+        if (selection.kind === 'edge' && selection.id === edgeId) setSelection({ kind: 'none' })
+        showToast(t('memory.toast.edgeInvalidated'), 'success')
+      },
+    )
+  }, [port, lease, runMutation, selection, showToast, t])
+
+  const handleSyncWorkspace = useCallback((force = false): void => {
+    const fn = port.triggerBackfill
+    if (typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ force }, lease),
+      (res) => {
+        showToast(t('memory.toast.synced', { facts: res.ingestedFacts, edges: res.ingestedEdges }), 'success')
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleConsolidate = useCallback((): void => {
+    void runMutation(
+      () => port.consolidateMemories({}, lease),
+      (res) => { showToast(t('memory.toast.consolidated', { summary: res.summary }), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleExport = useCallback((format: 'json' | 'markdown'): void => {
+    const fn = port.exportMemories
+    if (typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ format, includeArchived: filters.includeArchived }, lease),
+      (res) => {
+        try {
+          const mime = res.format === 'json' ? 'application/json' : 'text/markdown'
+          const blob = new Blob([res.content], { type: mime })
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = res.filename
+          a.click()
+          URL.revokeObjectURL(url)
+        } catch (_blobErr: unknown) {
+          // Blob downloads are unavailable in non-DOM test runtimes; toast still confirms export.
+        }
+        showToast(t('memory.toast.exported', { count: res.factCount }), 'success')
+      },
+      false,
+    )
+  }, [port, lease, filters.includeArchived, runMutation, showToast, t])
+
+  const handleSetClientAcl = useCallback((clientId: string, patch: { paused?: boolean; canRead?: boolean; canWrite?: boolean }): void => {
+    const fn = port.setClientAcl
+    if (typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ clientId, ...patch }, lease),
+      () => { showToast(t('memory.toast.aclUpdated'), 'success') },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleAskMemory = useCallback(async (query: string): Promise<void> => {
+    setAsking(true)
+    try {
+      const res = await port.traceRecall({ query, layer: serverLayerParam.layer, limit: 20, tokenBudget: 1200 }, lease)
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return
+      }
+      setAskResult(res.value)
+    } catch (_err: unknown) {
+      showToast(t('error.generic'))
+    } finally {
+      setAsking(false)
     }
-    return map
-  }, [allFacts])
+  }, [port, lease, serverLayerParam.layer, showToast, t])
 
-  const jumpToEntityInGraph = (entityName: string): void => {
-    setGraphSelectedEntity(entityName)
+  const handleOpenSession = useCallback((sessionId: string, seq: number): void => {
+    if (onOpenSession === undefined) return
+    void onOpenSession(sessionId, seq, lease).then(() => {
+      onClose?.()
+    }).catch(() => {
+      showToast(t('error.open'))
+    })
+  }, [onOpenSession, lease, onClose, showToast, t])
+
+  // Selection & Graph navigation handlers
+  const handleSelectFact = useCallback((factId: string, multiToggle: boolean): void => {
+    setEditingFactId(null)
+    if (multiToggle) {
+      setSelection((prev) => {
+        const cur = prev.kind === 'multi-facts'
+          ? [...prev.ids]
+          : prev.kind === 'fact'
+            ? [prev.id]
+            : []
+        const next = cur.includes(factId) ? cur.filter(id => id !== factId) : [...cur, factId]
+        if (next.length === 0) return { kind: 'none' }
+        if (next.length === 1 && next[0] !== undefined) return { kind: 'fact', id: next[0] }
+        return { kind: 'multi-facts', ids: next }
+      })
+    } else {
+      setSelection({ kind: 'fact', id: factId })
+    }
+    setInspectorOpen(true)
+  }, [])
+
+  const handleSelectNode = useCallback((nodeId: string, multiToggle = false): void => {
+    if (multiToggle) {
+      setSelection((prev) => {
+        const cur = prev.kind === 'multi-nodes'
+          ? [...prev.ids]
+          : prev.kind === 'node'
+            ? [prev.id]
+            : []
+        const next = cur.includes(nodeId) ? cur.filter(id => id !== nodeId) : [...cur, nodeId]
+        if (next.length === 0) return { kind: 'none' }
+        if (next.length === 1 && next[0] !== undefined) return { kind: 'node', id: next[0] }
+        return { kind: 'multi-nodes', ids: next }
+      })
+    } else {
+      setSelection({ kind: 'node', id: nodeId })
+    }
+    setInspectorOpen(true)
+  }, [])
+
+  const handleExploreNodeLocal = useCallback((nodeId: string): void => {
+    const targetId = model.nodeById.has(nodeId)
+      ? nodeId
+      : `ent:${normalizeEntityKey(nodeId)}`
+    if (!model.nodeById.has(targetId)) return
     setView('graph')
-  }
+    setFilters(prev => (prev.section === 'review' || prev.section === 'sources' ? { ...prev, section: 'all' } : prev))
+    setGraphScope('local')
+    setLocalFocusId(targetId)
+    setExpandedNodeIds(new Set())
+    setSelection({ kind: 'node', id: targetId })
+    setInspectorOpen(true)
+  }, [model.nodeById])
+
+  const handleSetGraphScope = useCallback((nextScope: GraphScopeMode, focusId: string | null, cam?: CameraSnapshot): void => {
+    if (cam !== undefined) {
+      if (graphScope === 'global') setSavedGlobalCam(cam)
+      else setSavedLocalCam(cam)
+    }
+    if (nextScope === 'local') {
+      const target = focusId ?? localFocusId ?? derived.graphNodes[0]?.id ?? null
+      if (target === null) return
+      setGraphScope('local')
+      setLocalFocusId(target)
+      setExpandedNodeIds(new Set())
+    } else {
+      setGraphScope('global')
+    }
+  }, [graphScope, localFocusId, derived.graphNodes])
+
+  const handleExpandNeighbors = useCallback((nodeId: string, neighborIds: readonly string[], cam?: CameraSnapshot): void => {
+    if (graphScope !== 'local') {
+      if (cam !== undefined) setSavedGlobalCam(cam)
+      setGraphScope('local')
+      setLocalFocusId(nodeId)
+    }
+    setExpandedNodeIds((prev) => {
+      const next = new Set(prev)
+      for (const id of neighborIds) next.add(id)
+      return next
+    })
+  }, [graphScope])
+
+  // Sidebar & Toolbar derived metadata
+  const recentCount = useMemo(() => {
+    const cutoff = Date.now() - 7 * 86_400_000
+    return model.facts.filter(f => (Date.parse(f.validFrom) || 0) >= cutoff && f.invalidAt === undefined).length
+  }, [model.facts])
+  const pinnedCount = useMemo(
+    () => model.facts.filter(f => f.pinned && f.invalidAt === undefined).length,
+    [model.facts],
+  )
+  const pendingReviewCount = useMemo(
+    () => model.governanceQueue.filter(item => item.status === 'pending').length,
+    [model.governanceQueue],
+  )
+
+  const toolbarTitle = useMemo((): string => {
+    const sec = filters.section
+    if (sec === 'all') return t('memory.nav.all')
+    if (sec === 'recent') return t('memory.nav.recent')
+    if (sec === 'pinned') return t('memory.nav.pinned')
+    if (sec === 'review') return t('memory.nav.review')
+    if (sec === 'entities') return t('memory.nav.entities')
+    if (sec === 'sources') return t('memory.nav.sources')
+    if (sec.startsWith('layer:')) {
+      const layer = sec.slice(6) as MemoryExplorerLayer
+      return t(LAYER_TITLE_KEYS[layer])
+    }
+    if (sec.startsWith('comm:')) {
+      return model.communityById.get(sec.slice(5))?.label ?? t('memory.nav.clusters')
+    }
+    return t('memory.nav.all')
+  }, [filters.section, model.communityById, t])
+
+  const toolbarCount = filters.section === 'review'
+    ? pendingReviewCount
+    : filters.section === 'sources'
+      ? model.episodes.length
+      : filters.section === 'entities' || view === 'graph'
+        ? derived.graphNodes.length
+        : derived.listFacts.length
+
+  const selectedNodeIds = useMemo(() => {
+    if (selection.kind === 'node') return new Set([selection.id])
+    if (selection.kind === 'multi-nodes') return new Set(selection.ids)
+    return new Set<string>()
+  }, [selection])
+
+  const selectedEdgeId = selection.kind === 'edge' ? selection.id : null
+  const isSpecialListSection = filters.section === 'review' || filters.section === 'sources'
+
+  const resetFilters = useCallback((): void => {
+    setFilters(prev => ({
+      ...prev,
+      search: '',
+      kinds: [],
+      layers: [],
+      trust: 'all',
+      status: 'all',
+      includeArchived: false,
+    }))
+  }, [])
 
   return (
-    <section className={css.root} data-memory-explorer="true" aria-label={t('memory.aria.explorer')}>
-      <header className={css.header}>
-        <div className={css.titleGroup}>
-          <h2 className={css.title}>{t('memory.title')}</h2>
-          <span className={css.syncStatusPill} data-auto-sync-status="true">
-            <span className={css.syncDot} aria-hidden="true" />
-            {t('memory.autoSyncStatus', { facts: allFacts.length, entities: totalEntities })}
-          </span>
-        </div>
-        <div className={css.headerActions}>
-          <button
-            type="button"
-            className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-            onClick={() => { setShowCreate(open => !open) }}
-          >
-            {t('memory.addMemory')}
-          </button>
-        </div>
-      </header>
+    <section
+      role="region"
+      aria-label={t('memory.aria.explorer')}
+      data-memory-explorer=""
+      data-fullscreen={fullscreen || undefined}
+      className={css.workspace}
+    >
+      <MemorySidebar
+        t={t}
+        collapsed={sidebarCollapsed}
+        section={filters.section}
+        allCount={model.facts.length}
+        recentCount={recentCount}
+        pinnedCount={pinnedCount}
+        reviewCount={pendingReviewCount}
+        entityCount={model.nodes.length}
+        sourceCount={model.episodes.length}
+        layerCounts={derived.layerCounts}
+        communities={model.communities}
+        onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
+        onSelectSection={(nextSection: MemoryNavSection) => {
+          setFilters(prev => ({ ...prev, section: nextSection }))
+          if (nextSection === 'review' || nextSection === 'sources') setView('list')
+        }}
+        onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
+        onOpenSettings={() => { setSettingsOpen(true) }}
+      />
 
-      <div className={css.controlsRow}>
-        <input
-          type="search"
-          className={css.searchInput}
-          placeholder={t('memory.searchPlaceholder')}
-          aria-label={t('memory.searchPlaceholder')}
-          value={search}
-          onChange={(event) => { setSearch(event.target.value) }}
+      <div className={css.main}>
+        <MemoryToolbar
+          t={t}
+          title={toolbarTitle}
+          itemCount={toolbarCount}
+          view={view}
+          filters={filters}
+          inspectorOpen={inspectorOpen}
+          kindCounts={derived.kindCounts}
+          layerCounts={derived.layerCounts}
+          onSetView={setView}
+          onUpdateFilters={(patch) => { setFilters(prev => ({ ...prev, ...patch })) }}
+          onResetFilters={resetFilters}
+          onToggleInspector={() => { setInspectorOpen(o => !o) }}
+          onOpenCreate={() => { setCreateOpen(true) }}
+          onOpenPalette={() => { setPaletteInitialTab('ask'); setPaletteOpen(true) }}
+          onOpenSettings={() => { setSettingsOpen(true) }}
+          onSyncWorkspace={() => { handleSyncWorkspace(false) }}
+          onConsolidate={handleConsolidate}
+          onExport={handleExport}
         />
-        <div className={css.scopeBar} role="group" aria-label={t('memory.aria.scopes')}>
-          {SCOPE_FILTERS.map(candidate => (
-            <button
-              key={candidate}
-              type="button"
-              aria-pressed={scopeFilter === candidate}
-              data-scope-pill={candidate}
-              className={`${css.scopePill} ${scopeFilter === candidate ? css.scopePillActive : ''}`}
-              onClick={() => { setScopeFilter(candidate) }}
-            >
-              {t(`memory.scope.${candidate}`)}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      {showCreate && (
-        <form className={css.createForm} onSubmit={(event) => { void handleCreate(event) }}>
-          <label className={css.field}>
-            <span className={css.fieldLabel}>{t('memory.create.statement')}</span>
-            <textarea
-              className={css.fieldTextarea}
-              required
-              placeholder={t('memory.create.statementPlaceholder')}
-              value={createStatement}
-              onChange={(event) => { setCreateStatement(event.target.value) }}
-            />
-          </label>
-          <div className={css.formGrid}>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.layer')}</span>
-              <select
-                className={css.fieldSelect}
-                value={createLayer}
-                onChange={(event) => { setCreateLayer(event.target.value as MemoryExplorerLayer) }}
-              >
-                {WRITE_LAYERS.map(option => (
-                  <option key={option} value={option}>{t(`memory.layer.${option}`)}</option>
-                ))}
-              </select>
-            </label>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.kind')}</span>
-              <select
-                className={css.fieldSelect}
-                value={createKind}
-                onChange={(event) => { setCreateKind(event.target.value as MemoryExplorerKind) }}
-              >
-                {WRITE_KINDS.map(option => (
-                  <option key={option} value={option}>{t(`memory.kind.${option}`)}</option>
-                ))}
-              </select>
-            </label>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.entities')}</span>
-              <input
-                type="text"
-                className={css.fieldInput}
-                placeholder={t('memory.create.entitiesPlaceholder')}
-                value={createEntities}
-                onChange={(event) => { setCreateEntities(event.target.value) }}
-              />
-            </label>
-          </div>
-          <div className={css.formGrid}>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.relationSource')}</span>
-              <input
-                type="text"
-                className={css.fieldInput}
-                value={createRelSource}
-                onChange={(event) => { setCreateRelSource(event.target.value) }}
-              />
-            </label>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.relationName')}</span>
-              <input
-                type="text"
-                className={css.fieldInput}
-                value={createRelName}
-                onChange={(event) => { setCreateRelName(event.target.value) }}
-              />
-            </label>
-            <label className={css.field}>
-              <span className={css.fieldLabel}>{t('memory.create.relationTarget')}</span>
-              <input
-                type="text"
-                className={css.fieldInput}
-                value={createRelTarget}
-                onChange={(event) => { setCreateRelTarget(event.target.value) }}
-              />
-            </label>
-          </div>
-          <div className={css.formFooter}>
-            <button type="button" className={css.actionBtn} onClick={() => { setShowCreate(false) }}>
-              {t('memory.fact.cancel')}
-            </button>
-            <button type="submit" className={`${css.actionBtn} ${css.actionBtnPrimary}`} disabled={busyId === 'create'}>
-              {t('memory.create.submit')}
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className={css.navRow}>
-        <div className={css.viewTabs} role="tablist" aria-label={t('memory.aria.views')}>
-          {([
-            ['memories', 'memory.view.memories', visibleFacts.length],
-            ['graph', 'memory.view.graph', totalEntities],
-            ['sources', 'memory.view.sources', episodes.length],
-          ] as const).map(([id, labelKey, count]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={view === id}
-              data-memory-view-tab={id}
-              className={`${css.viewTab} ${view === id ? css.viewTabActive : ''}`}
-              onClick={() => { setView(id) }}
-            >
-              <span>{t(labelKey)}</span>
-              <span className={css.tabCount}>{count}</span>
-            </button>
-          ))}
-        </div>
-        {view === 'memories' && (
-          <label className={css.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={includeArchived}
-              onChange={(event) => { setIncludeArchived(event.target.checked) }}
-            />
-            <span>{t('memory.showArchived')}</span>
-          </label>
-        )}
-      </div>
-
-      {statusMessage !== undefined && (
-        <p className={`${css.banner} ${statusMessage.error ? css.bannerError : ''}`} role={statusMessage.error ? 'alert' : 'status'}>
-          {statusMessage.text}
-        </p>
-      )}
-
-      {loadError !== undefined && (
-        <div className={css.errorCard} role="alert" data-memory-error-state="true">
-          <p className={css.statement}>{loadError}</p>
-          <button type="button" className={`${css.actionBtn} ${css.actionBtnPrimary}`} onClick={triggerRefresh}>
-            {t('retry')}
-          </button>
-        </div>
-      )}
-
-      {loading && snapshot === undefined && loadError === undefined && (
-        <p className={css.empty} role="status">{t('memory.loading')}</p>
-      )}
-
-      {view === 'memories' && snapshot !== undefined && (
-        <div className={selectedFact !== undefined ? css.feedWithDrawer : css.feedOnly} role="tabpanel">
-          <div className={css.list} role="list" aria-label={t('memory.view.memories')}>
-            <div className={css.tableHeader} aria-hidden="true">
-              <span >{t('memory.table.memory')}</span>
-              <span >{t('memory.table.source')}</span>
-              <span >{t('memory.table.updated')}</span>
-              <span >{t('memory.table.actions')}</span>
+        <div className={css.stage}>
+          {loading && snapshot === null ? (
+            <div className={css.emptyCenter} role="status">
+              <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
+              <p className={css.emptyBody}>{t('memory.loading')}</p>
             </div>
-            {visibleFacts.length === 0 ? (
-              <div className={css.emptyCard}>
-                <p className={css.empty}>{t('memory.fact.empty')}</p>
-              </div>
-            ) : visibleFacts.map((fact) => {
-              const isArchived = fact.invalidAt !== undefined || fact.archivedAt !== undefined
-              const isPaused = fact.paused === true
-              const isEditing = editingFactId === fact.id
-              const isBusy = busyId !== undefined && busyId.endsWith(`:${fact.id}`)
-              const isSelected = selectedFactId === fact.id
-              const sourceKind = inferSourceKind(fact.sourceSessionId)
-              return (
-                <article
-                  key={fact.id}
-                  data-memory-card={fact.id}
-                  role="listitem"
-                  className={`${css.memoryRow} ${isArchived ? css.cardArchived : ''} ${isPaused ? css.cardPaused : ''} ${isSelected ? css.memoryRowSelected : ''}`}
-                  onClick={() => {
-                    if (!isEditing) setSelectedFactId(prev => (prev === fact.id ? undefined : fact.id))
-                  }}
-                >
-                  {isEditing ? (
-                    <div
-                      className={css.editBox}
-                      onClick={(event) => { event.stopPropagation() }}
-                    >
-                      <textarea
-                        className={css.fieldTextarea}
-                        aria-label={t('memory.create.statement')}
-                        value={editStatement}
-                        onChange={(event) => { setEditStatement(event.target.value) }}
-                      />
-                      <input
-                        type="text"
-                        className={css.fieldInput}
-                        aria-label={t('memory.create.entities')}
-                        value={editEntities}
-                        onChange={(event) => { setEditEntities(event.target.value) }}
-                      />
-                      <div className={css.actionsRow}>
-                        <button
-                          type="button"
-                          className={`${css.actionBtn} ${css.actionBtnPrimary}`}
-                          disabled={isBusy}
-                          onClick={() => { void handleSaveEdit(fact.id) }}
-                        >
-                          {t('memory.fact.save')}
-                        </button>
-                        <button
-                          type="button"
-                          className={css.actionBtn}
-                          onClick={() => { setEditingFactId(undefined) }}
-                        >
-                          {t('memory.fact.cancel')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className={css.memoryRowMain}>
-                        <button
-                          type="button"
-                          className={css.memoryStatement}
-                          aria-expanded={isSelected}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setSelectedFactId(previous => previous === fact.id ? undefined : fact.id)
-                          }}
-                        >{fact.statement}</button>
-                        <div className={css.rowActions} onClick={(event) => { event.stopPropagation() }}>
-                          <Menu
-                            portal compact dense autoFocus align="end"
-                            open={menuFactId === fact.id}
-                            onClose={() => { setMenuFactId(undefined) }}
-                            anchor={(
-                              <Tooltip label={t('memory.fact.more')} portal>
-                                <button
-                                  type="button"
-                                  className={css.subtleBtn}
-                                  aria-label={t('memory.fact.more')}
-                                  aria-haspopup="menu"
-                                  aria-expanded={menuFactId === fact.id}
-                                  data-memory-menu={fact.id}
-                                  disabled={isBusy}
-                                  onClick={() => { setMenuFactId(current => current === fact.id ? undefined : fact.id) }}
-                                ><IconEllipsisOutlineRegular /></button>
-                              </Tooltip>
-                            )}
-                            items={isArchived ? [{ id: 'restore', label: t('memory.fact.restore') }] : [
-                              { id: 'edit', label: t('memory.fact.edit') },
-                              { id: 'pin', label: t(fact.pinned ? 'memory.fact.unpin' : 'memory.fact.pin') },
-                              { id: 'pause', label: t(isPaused ? 'memory.fact.resume' : 'memory.fact.pause') },
-                              { type: 'separator', id: 'separator' },
-                              { id: 'delete', label: t('memory.fact.delete'), danger: true },
-                            ]}
-                            onSelect={(action) => {
-                              setMenuFactId(undefined)
-                              switch (action) {
-                                case 'edit':
-                                  setEditingFactId(fact.id)
-                                  setEditStatement(fact.statement)
-                                  setEditEntities(fact.entities.join(', '))
-                                  break
-                                case 'pin':
-                                  void runMutation(`pin:${fact.id}`, signal => port.pinMemory({ factId: fact.id, pinned: !fact.pinned }, signal))
-                                  break
-                                case 'pause':
-                                  void runMutation(`pause:${fact.id}`,
-                                    signal => port.pauseMemory({ factId: fact.id, paused: !isPaused }, signal),
-                                    isPaused ? 'memory.fact.resumedSuccess' : 'memory.fact.pausedSuccess')
-                                  break
-                                case 'delete':
-                                  void runMutation(`forget:${fact.id}`, signal => port.forgetMemory({ factId: fact.id }, signal))
-                                  break
-                                case 'restore':
-                                  void runMutation(`restore:${fact.id}`, signal => port.restoreMemory({ factId: fact.id }, signal))
-                                  break
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className={css.memoryRowMeta}>
-                        <div className={css.badges}>
-                          <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.kind.${fact.kind}`)}</span>
-                          {fact.pinned && <span className={`${css.pill} ${css.pillShield}`}>{t('memory.fact.pinned')}</span>}
-                          {isPaused && <span className={`${css.pill} ${css.pillWarn}`}>{t('memory.fact.paused')}</span>}
-                          {isArchived && <span className={`${css.pill} ${css.pillDanger}`}>{t('memory.fact.archived')}</span>}
-                          {fact.entities.slice(0, 4).map(entity => (
-                            <button
-                              key={entity}
-                              type="button"
-                              className={`${css.pill} ${css.pillButton}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                jumpToEntityInGraph(entity)
-                              }}
-                            >
-                              {entity}
-                            </button>
-                          ))}
-                        </div>
-                        <div className={css.metaRight}>
-                          <button
-                            type="button"
-                            className={css.sourceChip}
-                            data-source-chip={sourceKind}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              if (sourceKind === 'session' && onOpenSession !== undefined && isRealSessionId(fact.sourceSessionId)) {
-                                void handleOpenEpisodeSession(fact.sourceSessionId, fact.sourceSeq)
-                              } else {
-                                setView('sources')
-                              }
-                            }}
-                          >
-                            {fact.sourceTitle ?? t(sourceKind === 'session' ? 'memory.untitledConversation' : SOURCE_CHIP_KEY[sourceKind])}
-                          </button>
-                          <span className={css.timestampText}>{formatRelativeTime(fact.validFrom, t)}</span>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </article>
-              )
-            })}
-            {snapshot.next !== undefined && (
-              <div className={css.loadMoreRow}>
-                <button type="button" className={css.actionBtn} disabled={loadingMore} onClick={() => { void loadMore() }}>
-                  {t('memory.loadMore')}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {selectedFact !== undefined && (
-            <aside className={css.detailDrawer} aria-label={t('memory.aria.detail')} data-memory-detail-drawer="true">
-              <div className={css.cardHeader}>
-                <strong className={css.sectionHeading}>{t('memory.detail.title')}</strong>
-                <button
-                  type="button"
-                  className={css.subtleBtn}
-                  onClick={() => { setSelectedFactId(undefined) }}
-                >
-                  {t('memory.detail.close')}
-                </button>
-              </div>
-
-              <div className={css.badges}>
-                <span className={`${css.pill} ${css.pillAccent}`}>{t(`memory.layer.${selectedFact.scopeLayer}`)}</span>
-                <span className={css.pill}>{t(`memory.kind.${selectedFact.kind}`)}</span>
-                <span className={css.pill}>{t(`memory.trust.${selectedFact.trust}`)}</span>
-              </div>
-
-              <p className={css.statement}>{selectedFact.statement}</p>
-
-              <div className={css.drawerSection}>
-                <span className={css.fieldLabel}>{t('memory.detail.historyHeading')}</span>
-                <div className={css.historyItem}>
-                  <span className={`${css.pill} ${css.pillAccent}`}>{t('memory.detail.currentBadge')}</span>
-                  <span className={css.metaRow}>
-                    {t('memory.fact.validFrom', { time: formatDateTime(selectedFact.validFrom) })}
-                  </span>
-                  {selectedFact.invalidAt !== undefined && (
-                    <span className={css.metaRow}>
-                      {t('memory.fact.invalidAt', { time: formatDateTime(selectedFact.invalidAt) })}
-                    </span>
-                  )}
-                </div>
-                {priorVersionsForSelected.length === 0 ? (
-                  <span className={css.metaRow}>{t('memory.detail.noPriorVersions')}</span>
-                ) : priorVersionsForSelected.map(prior => (
-                  <div key={prior.id} className={css.historyItem} data-prior-version={prior.id}>
-                    <div className={css.badges}>
-                      <span className={css.pill}>{t('memory.detail.supersededBadge')}</span>
-                      <span className={css.timestampText}>{formatDateTime(prior.validFrom)}</span>
-                    </div>
-                    <p className={css.metaRow}>{prior.statement}</p>
-                    {prior.invalidAt !== undefined && (
-                      <span className={css.timestampText}>
-                        {t('memory.fact.invalidAt', { time: formatDateTime(prior.invalidAt) })}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {selectedFact.entities.length > 0 && (
-                <div className={css.drawerSection}>
-                  <span className={css.fieldLabel}>{t('memory.detail.entitiesHeading')}</span>
-                  <div className={css.badges}>
-                    {selectedFact.entities.map(entity => (
-                      <button
-                        key={entity}
-                        type="button"
-                        className={`${css.pill} ${css.pillAccent} ${css.pillButton}`}
-                        onClick={() => { jumpToEntityInGraph(entity) }}
-                      >
-                        {entity}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className={css.drawerSection}>
-                <span className={css.fieldLabel}>{t('memory.detail.sourceHeading')}</span>
-                {sourceEpisodeForSelected !== undefined ? (
-                  <div className={css.historyItem}>
-                    <strong className={css.sectionHeading}>{sourceEpisodeForSelected.sourceTitle ?? selectedFact.sourceTitle ?? t('memory.untitledConversation')}</strong>
-                    <p className={css.metaRow}>{sourceEpisodeForSelected.summary}</p>
-                    <span className={css.timestampText}>{formatDateTime(sourceEpisodeForSelected.recordedAt)}</span>
-                  </div>
-                ) : (
-                  <span className={css.metaRow}>{t('memory.detail.noSourceEpisode')}</span>
-                )}
-              </div>
-            </aside>
-          )}
-        </div>
-      )}
-
-      {view === 'graph' && snapshot !== undefined && (
-        <div className={css.graphPanel} role="tabpanel">
-          <MemoryGraphView
-            edges={edges}
-            communities={communities}
-            facts={visibleFacts}
-            entitySummaries={entitySummaries}
-            initialSelectedEntity={graphSelectedEntity}
-            t={t}
-            askResult={askResult}
-            onAskMemory={handleAskMemory}
-            onClearAsk={() => { setAskResult(undefined) }}
-          />
-        </div>
-      )}
-
-      {view === 'sources' && snapshot !== undefined && (
-        <div className={css.sourcesPanel} role="tabpanel" data-memory-sources-panel="true">
-          {episodes.length >= 150 && <p className={css.metaRow}>{t('memory.sources.range', { count: episodes.length })}</p>}
-          {episodes.length === 0 ? (
-            <div className={css.emptyCard}>
-              <p className={css.empty}>{t('memory.sources.empty')}</p>
+          ) : loadError !== null && snapshot === null ? (
+            <div className={css.emptyCenter} role="alert">
+              <p className={css.emptyTitle}>{loadError}</p>
+              <button type="button" className={css.actionBtn} onClick={() => { void fetchSnapshot() }}>
+                {t('retry')}
+              </button>
             </div>
+          ) : isSpecialListSection || view === 'list' ? (
+            <MemoryList
+              t={t}
+              section={filters.section}
+              facts={derived.listFacts}
+              nodes={derived.graphNodes}
+              episodes={model.episodes}
+              governanceQueue={model.governanceQueue}
+              groupBy={filters.groupBy}
+              selection={selection}
+              filtering={hasActiveWorkspaceFilters(filters)}
+              hasNextPage={snapshot?.next !== undefined}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              onSelectFact={handleSelectFact}
+              onEditFact={(id) => {
+                setSelection({ kind: 'fact', id })
+                setEditingFactId(id)
+                setInspectorOpen(true)
+              }}
+              onSelectNode={(id) => { handleSelectNode(id, false) }}
+              onExploreNodeLocal={handleExploreNodeLocal}
+              onClearSelection={() => { setSelection({ kind: 'none' }) }}
+              onPinFact={handlePinFact}
+              onPauseFact={handlePauseFact}
+              onVerifyFact={handleVerifyFact}
+              onForgetFact={handleForgetFact}
+              onRestoreFact={handleRestoreFact}
+              onBatchAction={handleBatchAction}
+              onResolveGovernance={handleResolveGovernance}
+              onLoadMore={() => { void handleLoadMore() }}
+              onClearFilters={resetFilters}
+              onOpenCreate={() => { setCreateOpen(true) }}
+              onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
+            />
           ) : (
-            <div className={css.timeline}>
-              {episodes.map((episode) => {
-                const sourceKind = inferSourceKind(episode.sessionId, episode.summary)
-                const distilled = factsBySourceSession.get(episode.sessionId) ?? []
-                return (
-                  <article key={episode.id} className={css.timelineItem} data-source-episode={episode.id}>
-                    <span className={css.timelineDot} aria-hidden="true" />
-                    <div className={css.cardHeader}>
-                      <div className={css.badges}>
-                        <span className={`${css.pill} ${css.pillAccent}`}>{t(SOURCE_CHIP_KEY[sourceKind])}</span>
-                        <span className={css.pill}>{t('memory.sources.distilledCount', { count: distilled.length })}</span>
-                        <span className={css.timestampText}>{formatRelativeTime(episode.recordedAt, t)}</span>
-                      </div>
-                      {onOpenSession !== undefined && isRealSessionId(episode.sessionId) && (
-                        <button
-                          type="button"
-                          className={css.subtleBtn}
-                          onClick={() => { void handleOpenEpisodeSession(episode.sessionId, episode.fromSeq) }}
-                        >
-                          {t('memory.sources.openSession')}
-                        </button>
-                      )}
-                    </div>
-                    <strong className={css.sectionHeading}>{episode.sourceTitle ?? t(sourceKind === 'session' ? 'memory.untitledConversation' : SOURCE_CHIP_KEY[sourceKind])}</strong>
-                    <p className={css.statement}>{episode.summary}</p>
-                    {distilled.length > 0 && (
-                      <ul className={css.distilledList}>
-                        {distilled.slice(0, 3).map(fact => (
-                          <li key={fact.id} className={css.metaRow}>{fact.statement}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </article>
-                )
-              })}
-            </div>
+            <GraphCanvas
+              t={t}
+              model={model}
+              nodes={derived.graphNodes}
+              edges={derived.graphEdges}
+              scope={graphScope}
+              localFocusId={localFocusId}
+              localHops={localHops}
+              fullscreen={fullscreen}
+              savedCamera={graphScope === 'global' ? savedGlobalCam : savedLocalCam}
+              selectedNodeIds={selectedNodeIds}
+              selectedEdgeId={selectedEdgeId}
+              matchedNodeIds={derived.matchedNodeIds}
+              highlightedEdgeIds={derived.highlightedEdgeIds}
+              appearance={appearance}
+              physics={physics}
+              filtering={hasActiveWorkspaceFilters(filters)}
+              command={graphCmd}
+              timeTravelOpen={timeTravelOpen}
+              timeTravelTimestamps={timeTravelTimestamps}
+              timeTravelIndex={Math.min(timeTravelIndex, timeTravelTimestamps.length)}
+              onSelectNode={handleSelectNode}
+              onSelectMultipleNodes={(ids) => {
+                setSelection({ kind: 'multi-nodes', ids })
+                setInspectorOpen(true)
+              }}
+              onSelectEdge={(edgeId) => {
+                setSelection({ kind: 'edge', id: edgeId })
+                setInspectorOpen(true)
+              }}
+              onSelectCommunity={(commId) => {
+                setSelection({ kind: 'community', id: commId })
+                setInspectorOpen(true)
+              }}
+              onClearSelection={() => { setSelection({ kind: 'none' }) }}
+              onSetScope={handleSetGraphScope}
+              onReturnGlobal={() => { setGraphScope('global') }}
+              onSetLocalHops={setLocalHops}
+              onExpandNeighbors={handleExpandNeighbors}
+              onSaveCamera={(sc, snap) => {
+                if (sc === 'global') setSavedGlobalCam(snap)
+                else setSavedLocalCam(snap)
+              }}
+              onToggleFullscreen={() => { setFullscreen(f => !f) }}
+              onToggleTimeTravel={() => {
+                setTimeTravelOpen((open) => {
+                  if (open) {
+                    setGraphOverride(null)
+                    setTimeTravelIndex(Number.MAX_SAFE_INTEGER)
+                  } else {
+                    setTimeTravelIndex(timeTravelTimestamps.length)
+                  }
+                  return !open
+                })
+              }}
+              onChangeTimeTravelIndex={handleChangeTimeTravelIndex}
+              onJumpLiveTime={() => {
+                setTimeTravelIndex(timeTravelTimestamps.length)
+                setGraphOverride(null)
+              }}
+              onClearFilters={resetFilters}
+              onInvalidateEdge={handleInvalidateEdge}
+            />
           )}
         </div>
+      </div>
+
+      <MemoryInspector
+        t={t}
+        open={inspectorOpen}
+        width={inspectorWidth}
+        selection={selection}
+        editingFactId={editingFactId}
+        model={model}
+        visibleNodeCount={derived.graphNodes.length}
+        visibleEdgeCount={derived.graphEdges.length}
+        factHistory={factHistory}
+        factHistoryLoading={factHistoryLoading}
+        onClose={() => { setInspectorOpen(false) }}
+        onResize={setInspectorWidth}
+        onSelectFact={(id) => { handleSelectFact(id, false) }}
+        onSelectNode={(id) => { handleSelectNode(id, false) }}
+        onSelectEdge={(id) => { setSelection({ kind: 'edge', id }); setInspectorOpen(true) }}
+        onSelectCommunity={(id) => { setSelection({ kind: 'community', id }); setInspectorOpen(true) }}
+        onExploreNodeLocal={handleExploreNodeLocal}
+        onFocusCommunity={(commId) => {
+          setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
+          setView('graph')
+          setGraphScope('global')
+        }}
+        onStartEditFact={setEditingFactId}
+        onUpdateFact={handleUpdateFact}
+        onPinFact={handlePinFact}
+        onPauseFact={handlePauseFact}
+        onVerifyFact={handleVerifyFact}
+        onForgetFact={handleForgetFact}
+        onRestoreFact={handleRestoreFact}
+        onBatchAction={handleBatchAction}
+        onUpdateEntityProfile={handleUpdateEntityProfile}
+        onMergeEntities={handleMergeEntities}
+        onCreateEdge={handleCreateEdge}
+        onInvalidateEdge={handleInvalidateEdge}
+        onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
+      />
+
+      <MemoryCommandPalette
+        t={t}
+        open={paletteOpen}
+        initialTab={paletteInitialTab}
+        model={model}
+        askResult={askResult}
+        asking={asking}
+        onClose={() => { setPaletteOpen(false) }}
+        onJumpFact={(factId) => {
+          setView('list')
+          setFilters(prev => ({ ...prev, section: 'all' }))
+          setSelection({ kind: 'fact', id: factId })
+          setInspectorOpen(true)
+        }}
+        onJumpNode={(nodeId) => {
+          setView('graph')
+          setSelection({ kind: 'node', id: nodeId })
+          setInspectorOpen(true)
+          setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'focus-node', nodeId }))
+        }}
+        onJumpCommunity={(commId) => {
+          setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
+          setSelection({ kind: 'community', id: commId })
+          setInspectorOpen(true)
+        }}
+        onAskMemory={handleAskMemory}
+        onClearAsk={() => { setAskResult(null) }}
+        onIlluminateInGraph={() => {
+          setView('graph')
+          setFilters(prev => (prev.section === 'review' || prev.section === 'sources' ? { ...prev, section: 'all' } : prev))
+          setGraphScope('global')
+          setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'fit' }))
+        }}
+      />
+
+      <MemoryCreateDialog
+        t={t}
+        open={createOpen}
+        onClose={() => { setCreateOpen(false) }}
+        onSubmit={handleCreate}
+      />
+
+      <MemorySettingsDialog
+        t={t}
+        open={settingsOpen}
+        appearance={appearance}
+        physics={physics}
+        clientAcls={model.clientAcls}
+        clientAnalytics={model.clientAnalytics}
+        onClose={() => { setSettingsOpen(false) }}
+        onUpdateAppearance={(patch) => { setAppearance(prev => ({ ...prev, ...patch })) }}
+        onUpdatePhysics={(patch) => { setPhysics(prev => ({ ...prev, ...patch })) }}
+        onReheatGraph={() => { setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'reheat' })) }}
+        onSyncWorkspace={handleSyncWorkspace}
+        onConsolidate={handleConsolidate}
+        onExport={handleExport}
+        onSetClientAcl={handleSetClientAcl}
+      />
+
+      {notice !== null && (
+        <Toast
+          key={notice.seq}
+          text={notice.text}
+          {...(notice.tone === undefined ? {} : { tone: notice.tone })}
+          onDone={() => { setNotice(null) }}
+        />
       )}
     </section>
   )

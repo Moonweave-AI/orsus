@@ -1,6 +1,6 @@
 /** Sidebar navigation model: Workspace + Team Features + Plugins + Space / Files / Work Sessions. */
 import type { ComponentType } from 'react'
-import { IconCalendar, IconChart, IconChat, IconHome, IconInbox, IconKanban, IconOrg, IconPuzzle, IconSettings, IconTarget, IconZap, type IconProps } from '../ds/index.ts'
+import { IconCalendar, IconChart, IconChat, IconHome, IconInbox, IconKanban, IconMemory, IconOrg, IconPuzzle, IconSettings, IconTarget, IconZap, type IconProps } from '../ds/index.ts'
 import { ROUTES } from './routes.ts'
 
 export type BadgeKind = 'needs' | 'chat'
@@ -13,6 +13,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { id: 'inbox', route: ROUTES.inbox, icon: IconInbox, labelKey: 'shell.nav.inbox', badge: 'needs', shortcut: 'i' },
     { id: 'chat', route: ROUTES.chat, icon: IconChat, labelKey: 'shell.nav.chat', badge: 'chat', shortcut: 'c' },
     { id: 'org', route: ROUTES.org, icon: IconOrg, labelKey: 'shell.nav.org', shortcut: 'o' },
+    { id: 'memory', route: ROUTES.memory, icon: IconMemory, labelKey: 'shell.nav.memory', shortcut: 'm' },
   ] },
   { id: 'work', labelKey: 'shell.group.work', items: [
     { id: 'work', route: ROUTES.work, icon: IconKanban, labelKey: 'shell.nav.work', shortcut: 't' },

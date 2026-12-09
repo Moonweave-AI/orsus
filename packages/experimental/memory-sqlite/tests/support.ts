@@ -8,6 +8,7 @@ import { SessionId } from '@moonweaveai/orsus-session'
 import { ResidentId, type MemoryWrite } from '@moonweaveai/orsus-experimental-memory'
 import { afterEach } from 'vitest'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { ReasoningEffortId } from '@moonweaveai/orsus-llm'
 import SqliteMemory, { type Config, type MemorySqliteOptions } from '../src/index.ts'
 
 /** A clock whose time moves only when a test says so; timers fire in order during {@link FakeClock.advance}. */
@@ -137,4 +138,101 @@ export async function failure(run: () => Promise<unknown>): Promise<unknown> {
     throw error
   }
   return 'resolved'
+}
+
+/** Recorded call captured by {@link provideMockLlm}. */
+export interface MockLlmCall {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string | undefined
+  readonly system: string
+  readonly user: string
+}
+
+/**
+ * Mount a realistic async `ctx.llm` mock supporting `listProviders`, async `listModels`, and `prepareCall`
+ * with selectable reasoning efforts, recording every invocation for assertions.
+ */
+export function provideMockLlm(
+  ctx: Context,
+  respond: (call: MockLlmCall) => string | Promise<string>,
+  options: {
+    readonly provider?: string
+    readonly models?: readonly { readonly id: string; readonly name: string }[]
+  } = {},
+): readonly MockLlmCall[] {
+  const provider = options.provider ?? 'mock-llm'
+  const models = options.models ?? [
+    { id: 'heavy-pro-v2', name: 'Heavy Pro' },
+    { id: 'fast-flash-v2', name: 'Fast Flash' },
+  ]
+  const calls: MockLlmCall[] = []
+  ctx.provide('llm' as never, {
+    listProviders: () => [{ id: provider, name: provider }],
+    listModels: async (requestedProvider: string) => {
+      if (requestedProvider !== provider) return []
+      return models.map(m => ({ provider, id: m.id, name: m.name }))
+    },
+    prepareCall: async (
+      request: { readonly provider: string; readonly model: string; readonly maxTokens?: number },
+      _signal: AbortSignal,
+      configure?: (
+        controls: { readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffortId },
+        model: {
+          readonly provider: string
+          readonly id: string
+          readonly name: string
+          readonly reasoning: { readonly efforts: readonly { readonly id: ReasoningEffortId; readonly name: string }[] }
+        },
+      ) => { readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffortId },
+    ) => {
+      const baseControls: { readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffortId } = {
+        ...(request.maxTokens === undefined ? {} : { maxTokens: request.maxTokens }),
+      }
+      const modelInfo = {
+        provider: request.provider,
+        id: request.model,
+        name: request.model,
+        reasoning: {
+          efforts: [
+            { id: ReasoningEffortId('off'), name: 'Off' },
+            { id: ReasoningEffortId('high'), name: 'High' },
+          ],
+        },
+      }
+      const configured = configure !== undefined ? configure(baseControls, modelInfo) : baseControls
+      const config = {
+        provider: request.provider,
+        model: request.model,
+        ...configured,
+      }
+      return {
+        config,
+        retryPolicy: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0 },
+        adapterDefaults: {},
+        stream: async function* (gen: {
+          readonly system?: string
+          readonly messages: readonly { readonly content: readonly { readonly type: string; readonly text?: string }[] }[]
+        }) {
+          const user = gen.messages
+            .flatMap(m => m.content)
+            .filter(part => part.type === 'text' && typeof part.text === 'string')
+            .map(part => part.text ?? '')
+            .join('\n')
+          const call: MockLlmCall = {
+            provider: config.provider,
+            model: config.model,
+            ...(config.reasoningEffort === undefined ? {} : { reasoningEffort: String(config.reasoningEffort) }),
+            system: gen.system ?? '',
+            user,
+          }
+          calls.push(call)
+          const reply = await respond(call)
+          yield { type: 'text-delta', index: 0, text: reply }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        },
+      }
+    },
+  } as never)
+  return calls
 }

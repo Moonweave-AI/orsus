@@ -17,13 +17,92 @@ import {
 import { SessionId } from '@moonweaveai/orsus-session'
 import { createMemoryMcpServer } from '../../tool-memory/src/mcp-bridge.ts'
 import { LOCAL_SEMANTIC_DIMENSIONS, LOCAL_SEMANTIC_MODEL } from '../src/index.ts'
-import { alice, day, inspect, mount, owner, source, tempHome, write } from './support.ts'
+import { alice, day, inspect, mount, owner, provideMockLlm, source, tempHome, write } from './support.ts'
 
 describe('Real on-disk SQLite Zep + Mem0 + Mnemosyne-OS multi-turn E2E', () => {
   it('executes full lifecycle: ADD -> NOOP -> UPDATE + asOf time travel -> Protected Governance -> Pause/Resume -> Space Isolation -> Prompt Injection + MCP Bridge', async () => {
     const home = await tempHome()
     const dbPath = join(home, 'zep-mem0-mnemosyne.sqlite')
     const { ctx, memory, clock } = await mount({ dshHome: home, path: 'zep-mem0-mnemosyne.sqlite' })
+
+    provideMockLlm(ctx, (call) => {
+      if (call.system.includes('profile summary')) {
+        return 'Core backend service in the Atlas architecture.'
+      }
+      if (call.user.includes('ClickHouse')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'UPDATE',
+              statement: 'User preferred database is ClickHouse.',
+              kind: 'preference',
+              layer: 'global',
+              entities: ['User', 'ClickHouse'],
+              entity: 'User',
+              predicate: 'preferred_database',
+              relations: [{ sourceEntity: 'User', relation: 'prefers', targetEntity: 'ClickHouse', multiValued: false }],
+            },
+            {
+              action: 'UPDATE',
+              statement: 'MercuryAuth uses ClickHouse.',
+              kind: 'fact',
+              layer: 'project',
+              entities: ['MercuryAuth', 'ClickHouse'],
+              entity: 'MercuryAuth',
+              predicate: 'uses',
+              relations: [{ sourceEntity: 'MercuryAuth', relation: 'uses', targetEntity: 'ClickHouse', multiValued: false }],
+            },
+          ],
+          entityMentions: [
+            { name: 'MercuryAuth', type: 'technology', context: 'Authentication service now backed by ClickHouse.' },
+            { name: 'ClickHouse', type: 'technology', context: 'Selected primary database for MercuryAuth.' },
+          ],
+          procedures: [],
+          commitments: [],
+          episodeSummary: 'Migrated preferred database and MercuryAuth backend from PostgreSQL to ClickHouse.',
+        })
+      }
+      return JSON.stringify({
+        facts: [
+          {
+            action: 'ADD',
+            statement: 'User preferred database is PostgreSQL.',
+            kind: 'preference',
+            layer: 'global',
+            entities: ['User', 'PostgreSQL'],
+            entity: 'User',
+            predicate: 'preferred_database',
+            relations: [{ sourceEntity: 'User', relation: 'prefers', targetEntity: 'PostgreSQL', multiValued: false }],
+          },
+          {
+            action: 'ADD',
+            statement: 'Atlas depends on MercuryAuth.',
+            kind: 'fact',
+            layer: 'project',
+            entities: ['Atlas', 'MercuryAuth'],
+            relations: [{ sourceEntity: 'Atlas', relation: 'depends_on', targetEntity: 'MercuryAuth', multiValued: true }],
+          },
+          {
+            action: 'ADD',
+            statement: 'MercuryAuth uses PostgreSQL.',
+            kind: 'fact',
+            layer: 'project',
+            entities: ['MercuryAuth', 'PostgreSQL'],
+            entity: 'MercuryAuth',
+            predicate: 'uses',
+            relations: [{ sourceEntity: 'MercuryAuth', relation: 'uses', targetEntity: 'PostgreSQL', multiValued: false }],
+          },
+        ],
+        entityMentions: [
+          { name: 'Atlas', type: 'project', context: 'Core application depending on MercuryAuth.' },
+          { name: 'MercuryAuth', type: 'technology', context: 'Auth service using PostgreSQL.' },
+          { name: 'PostgreSQL', type: 'technology', context: 'Preferred relational database.' },
+        ],
+        procedures: [],
+        commitments: [],
+        episodeSummary: 'Recorded PostgreSQL preference and Atlas -> MercuryAuth -> PostgreSQL topology.',
+      })
+    })
 
     const spaceA = 'space-alpha'
     const spaceB = 'space-beta'
@@ -659,19 +738,151 @@ describe('Real on-disk SQLite Zep + Mem0 + Mnemosyne-OS multi-turn E2E', () => {
       'utf8',
     )
 
-    const { memory } = await mount({
+    const { ctx, memory, clock } = await mount({
       dshHome: home,
       path: 'memory/memory.sqlite',
       autoBackfillOnStart: false,
     })
+    clock.set(day(15))
+
+    const llmCalls = provideMockLlm(ctx, (call) => {
+      if (call.system.includes('profile summary')) {
+        return '核心后端服务实体，承担网关路由与稳定性保障职责。'
+      }
+      if (call.user.includes('sourceKind: page')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'ADD',
+              statement: 'AtlasGateway 使用 PostgreSQL16 存储核心业务数据，并依赖 MercuryAuth 提供身份鉴权。',
+              kind: 'fact',
+              layer: 'space',
+              entities: ['AtlasGateway', 'PostgreSQL16', 'MercuryAuth'],
+              relations: [
+                { sourceEntity: 'AtlasGateway', relation: 'uses', targetEntity: 'PostgreSQL16', multiValued: false },
+                { sourceEntity: 'AtlasGateway', relation: 'depends_on', targetEntity: 'MercuryAuth', multiValued: true },
+              ],
+            },
+          ],
+          entityMentions: [
+            { name: 'AtlasGateway', type: 'technology', context: '核心业务网关，使用 PostgreSQL16 并依赖 MercuryAuth。' },
+            { name: 'PostgreSQL16', type: 'technology', context: 'AtlasGateway 的核心业务数据库。' },
+          ],
+          procedures: [],
+          episodeSummary: '梳理了 AtlasGateway 的数据库选型与鉴权依赖。',
+        })
+      }
+      if (call.user.includes('sourceKind: comms')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'ADD',
+              statement: '团队约定 MercuryAuth 部署在 TokyoCluster，由 Elena 负责发布审批。',
+              kind: 'fact',
+              layer: 'space',
+              entities: ['MercuryAuth', 'TokyoCluster', 'Elena'],
+              relations: [
+                { sourceEntity: 'MercuryAuth', relation: 'deploys_on', targetEntity: 'TokyoCluster', multiValued: false },
+                { sourceEntity: 'Elena', relation: 'owns', targetEntity: 'MercuryAuth', multiValued: true },
+              ],
+            },
+          ],
+          entityMentions: [
+            { name: 'TokyoCluster', type: 'technology', context: 'MercuryAuth 的生产部署集群。' },
+            { name: 'Elena', type: 'person', context: '负责 MercuryAuth 发布审批和 Atlas 2.0 项目。' },
+          ],
+          procedures: [],
+          episodeSummary: '研发同步频道确认了 MercuryAuth 部署集群与审批人。',
+        })
+      }
+      if (call.user.includes('sourceKind: project')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'ADD',
+              statement: 'Atlas 2.0 项目由 Elena 负责，目标是完成多区域灰度上线。',
+              kind: 'fact',
+              layer: 'project',
+              entities: ['Atlas 2.0', 'Elena'],
+              entity: 'Atlas 2.0',
+              predicate: 'lead',
+              relations: [{ sourceEntity: 'Elena', relation: 'owns', targetEntity: 'Atlas 2.0', multiValued: true }],
+            },
+          ],
+          entityMentions: [
+            { name: 'Atlas 2.0', type: 'project', context: '多区域灰度上线项目，由 Elena 负责。' },
+          ],
+          procedures: [],
+          episodeSummary: '项目 Atlas 2.0 处于活跃推进阶段。',
+        })
+      }
+      if (call.user.includes('sourceKind: task')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'ADD',
+              statement: '任务「配置 TokyoCluster 自动扩缩容」由 Elena 负责，需启用多可用区故障切换以支持 AtlasGateway。',
+              kind: 'fact',
+              layer: 'project',
+              entities: ['TokyoCluster', 'Elena', 'AtlasGateway'],
+              relations: [
+                { sourceEntity: 'TokyoCluster', relation: 'supports', targetEntity: 'AtlasGateway', multiValued: true },
+              ],
+            },
+          ],
+          entityMentions: [
+            { name: 'TokyoCluster', type: 'technology', context: '正在配置自动扩缩容与多可用区故障切换。' },
+          ],
+          procedures: [],
+          episodeSummary: '正在推进 TokyoCluster 自动扩缩容配置任务。',
+        })
+      }
+      if (call.user.includes('sourceKind: goal')) {
+        return JSON.stringify({
+          facts: [
+            {
+              action: 'ADD',
+              statement: 'Q4 稳定性提升目标要求核心服务可用性达到 99.95%，AtlasGateway P99 延迟降至 120ms 以下。',
+              kind: 'fact',
+              layer: 'space',
+              entities: ['Q4 稳定性提升目标', 'AtlasGateway'],
+              relations: [],
+            },
+          ],
+          entityMentions: [
+            { name: 'Q4 稳定性提升目标', type: 'concept', context: '要求可用性达到 99.95% 且延迟低于 120ms。' },
+          ],
+          procedures: [],
+          episodeSummary: '明确了 Q4 稳定性目标及 AtlasGateway 延迟指标。',
+        })
+      }
+      return JSON.stringify({
+        facts: [
+          {
+            action: 'ADD',
+            statement: '用户偏好中文回复，并禁止在生产环境跳过灰度检查。',
+            kind: 'preference',
+            layer: 'global',
+            entities: ['灰度检查'],
+            relations: [],
+          },
+        ],
+        entityMentions: [],
+        procedures: [],
+        episodeSummary: '用户强调了中文回复偏好和生产灰度检查原则。',
+      })
+    })
 
     expect(await memory.hasIngestionWatermarks()).toBe(false)
     const firstPass = await memory.backfillWorkspaceMemory({ spaceId: 'space-prod', principalId: 'owner-lin' })
-    expect(firstPass.processedSources).toBeGreaterThanOrEqual(6)
-    expect(firstPass.ingestedFacts).toBeGreaterThanOrEqual(6)
-    expect(firstPass.ingestedEpisodes).toBeGreaterThanOrEqual(6)
+    expect(firstPass.processedSources).toBe(6)
+    expect(firstPass.ingestedFacts).toBe(6)
+    expect(firstPass.ingestedEpisodes).toBe(6)
     expect(firstPass.updatedEntities).toBeGreaterThanOrEqual(4)
     expect(await memory.hasIngestionWatermarks()).toBe(true)
+    expect(llmCalls.some(c => c.model === 'fast-flash-v2' && c.reasoningEffort === 'off')).toBe(true)
+    // Verify Zep entity narrative synthesis ran for multi-fact entities
+    expect(llmCalls.some(c => c.system.includes('profile summary'))).toBe(true)
 
     // Second pass with unchanged revisions skips every watermarked source cleanly
     const secondPass = await memory.backfillWorkspaceMemory({ spaceId: 'space-prod', principalId: 'owner-lin' })

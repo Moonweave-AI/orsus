@@ -2,8 +2,8 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import {
-  FactId, TRUST_LEVELS, conflictingGroups, describeConflict, isTrustAtLeast,
-  type MemoryContradiction, type MemoryFact, type ResidentId, type Trust,
+  FactId, TRUST_LEVELS, conflictingGroups, describeConflict, isSingleValuedRelation, isTrustAtLeast,
+  type MemoryContradiction, type MemoryFact, type MemoryScope, type Trust, type ResidentId,
 } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { entityKey } from './search.ts'
@@ -38,13 +38,27 @@ function nameSimilarity(left: string, right: string): number {
  * @param at - pass instant; future facts are excluded.
  * @param threshold - minimum normalized name similarity, in [0, 1].
  * @param recordedAt - recording time of the pass in epoch milliseconds, stored with every invalidation.
+ * @param scope - optional scope filter restricting consolidation to one layer and id.
  * @returns ids invalidated by structured conflicts; alias links retain original entity names and fact rows.
  */
-export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: number, threshold: number, recordedAt: number): FactId[] {
-  const rows = db.prepare(`SELECT f.id, f.statement, f.entity, f.predicate, f.valid_from, f.trust,
-    e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
-    WHERE f.resident = ? AND f.invalid_at IS NULL AND f.valid_from <= ? ORDER BY f.valid_from DESC, f.id`)
-    .all(resident, at)
+export function consolidateFacts(
+  db: DatabaseSync,
+  resident: ResidentId,
+  at: number,
+  threshold: number,
+  recordedAt: number,
+  scope?: MemoryScope,
+): FactId[] {
+  const rows = scope === undefined
+    ? db.prepare(`SELECT f.id, f.statement, f.entity, f.predicate, f.valid_from, f.trust, f.pinned,
+        e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
+        WHERE f.resident = ? AND f.invalid_at IS NULL AND f.valid_from <= ? ORDER BY f.valid_from DESC, f.id`)
+      .all(resident, at)
+    : db.prepare(`SELECT f.id, f.statement, f.entity, f.predicate, f.valid_from, f.trust, f.pinned,
+        e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
+        WHERE f.resident = ? AND f.scope_layer = ? AND f.scope_id = ? AND f.invalid_at IS NULL AND f.valid_from <= ?
+        ORDER BY f.valid_from DESC, f.id`)
+      .all(resident, scope.layer, scope.id, at)
   const attributed = new Map<string, { statement: string; names: Set<string> }>()
   for (const row of rows) {
     if (row['entity_key'] === null) continue
@@ -119,11 +133,15 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     const winner = group.reduce(first => first)
     for (const loser of group.slice(1)) {
       if (normalized(String(loser['statement'])) === normalized(String(winner['statement']))) continue
+      if (Number(loser['pinned'] ?? 0) === 1) continue
       if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
       if (!isTrustAtLeast(winner['trust'] as Trust, loser['trust'] as Trust)) continue
       const id = FactId(String(loser['id']))
+      const winFrom = Number(winner['valid_from'])
       db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
-        .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, recordedAt, id)
+        .run(winFrom, `contradicted by ${String(winner['id'])}`, recordedAt, id)
+      db.prepare('UPDATE memory_edges SET invalidated_at = ?, invalidation_recorded_at = ? WHERE fact_id = ? AND invalidated_at IS NULL')
+        .run(winFrom, recordedAt, id)
       invalidated.push(id)
     }
   }
@@ -136,15 +154,20 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
  * @param db - open connection inside the caller's write transaction.
  * @param resident - resident whose edges are examined.
  * @param at - pass instant; future edges are excluded.
+ * @param recordedAt - epoch millisecond recording timestamp for edge invalidations.
  * @returns number of superseded edges updated.
  */
-export function consolidateEdges(db: DatabaseSync, resident: ResidentId, at: number): number {
-  const rows = db.prepare(`SELECT id, scope_layer, scope_id, source_entity_key, relation_key, target_entity_key, valid_from
+export function consolidateEdges(db: DatabaseSync, resident: ResidentId, at: number, recordedAt: number = at): number {
+  const rows = db.prepare(`SELECT id, scope_layer, scope_id, source_entity_key, relation, relation_key,
+      target_entity_key, valid_from, multi_valued
     FROM memory_edges
     WHERE resident = ? AND invalidated_at IS NULL AND valid_from <= ?
     ORDER BY valid_from DESC, recorded_at DESC, id ASC`).all(resident, at)
   const grouped = new Map<string, Array<(typeof rows)[number]>>()
   for (const row of rows) {
+    if (Number(row['multi_valued'] ?? 0) === 1 || !isSingleValuedRelation(String(row['relation'] ?? row['relation_key']))) {
+      continue
+    }
     const key = JSON.stringify([
       String(row['scope_layer']),
       String(row['scope_id']),
@@ -156,7 +179,7 @@ export function consolidateEdges(db: DatabaseSync, resident: ResidentId, at: num
     grouped.set(key, list)
   }
   let superseded = 0
-  const update = db.prepare('UPDATE memory_edges SET invalidated_at = ?, superseded_by_edge_id = ? WHERE id = ?')
+  const update = db.prepare('UPDATE memory_edges SET invalidated_at = ?, invalidation_recorded_at = ?, superseded_by_edge_id = ? WHERE id = ?')
   for (const group of grouped.values()) {
     const winner = group[0]
     if (winner === undefined) continue
@@ -167,7 +190,7 @@ export function consolidateEdges(db: DatabaseSync, resident: ResidentId, at: num
       if (String(candidate['target_entity_key']) === winnerTarget) continue
       const candidateFrom = Number(candidate['valid_from'])
       if (candidateFrom >= winnerFrom) continue
-      update.run(winnerFrom, winnerId, String(candidate['id']))
+      update.run(winnerFrom, recordedAt, winnerId, String(candidate['id']))
       superseded += 1
     }
   }

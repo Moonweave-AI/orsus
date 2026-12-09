@@ -56,6 +56,34 @@ export function ftsQuery(text: string): string | undefined {
   return [...terms].slice(0, MAX_FTS_TERMS).map(term => `"${term}"`).join(' OR ')
 }
 
+const UPPER_SHORT_TOKEN_RE = /^[\p{Lu}\p{N}]{2}$/u
+
+/**
+ * Extract 2-character CJK tokens and 2-character uppercase acronyms/codes when FTS5 trigram indexing cannot match
+ * short queries (for example `发布`, `安全`, `缓存`, `AI`, `DB`, `UI`, `TS`, `K8`), while ignoring lowercase 2-letter
+ * noise tokens.
+ * @param text - the recall query text.
+ * @returns deduplicated lowercase terms of length 2 suitable for a bounded `LIKE` fallback.
+ */
+export function shortQueryTerms(text: string): readonly string[] {
+  const terms = new Set<string>()
+  for (const rawToken of text.normalize('NFC').split(/[^\p{L}\p{N}\p{M}]+/u)) {
+    const characters = Array.from(rawToken)
+    if (CJK.test(rawToken)) {
+      const lower = rawToken.toLowerCase()
+      if (characters.length === 2) terms.add(lower)
+      else if (characters.length >= 3) {
+        for (let i = 0; i + 2 <= characters.length; i += 1) {
+          terms.add(Array.from(lower).slice(i, i + 2).join(''))
+        }
+      }
+    } else if (characters.length === 2 && UPPER_SHORT_TOKEN_RE.test(rawToken)) {
+      terms.add(rawToken.toLowerCase())
+    }
+  }
+  return [...terms].slice(0, 12)
+}
+
 /**
  * Score how recently a statement became true.
  * @param validFrom - epoch milliseconds the fact became valid.

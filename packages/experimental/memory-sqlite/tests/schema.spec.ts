@@ -25,25 +25,31 @@ function codeOf(run: () => unknown): unknown {
 
 describe('schema version', () => {
   it('equals the number of migrations', () => {
-    expect(MEMORY_SQLITE_SCHEMA_VERSION).toBe(7)
-    expect(MIGRATIONS.map(migration => migration.version)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(MEMORY_SQLITE_SCHEMA_VERSION).toBe(8)
+    expect(MIGRATIONS.map(migration => migration.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
-  it('creates the version 7 tables on an empty database and stamps the version', () => {
+  it('creates the version 8 tables on an empty database and stamps the version', () => {
     const db = openMemoryDatabase(':memory:', 'wal', false)
-    expect(version(db)).toBe(7)
-    expect(db.prepare('SELECT version FROM schema_migrations').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(version(db)).toBe(8)
+    expect(db.prepare('SELECT version FROM schema_migrations').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => String(row['name']))
     for (const name of [
       'meta', 'schema_migrations', 'facts', 'fact_entities', 'entities', 'episodes', 'extraction_receipts',
       'facts_fts', 'episodes_fts', 'notes_snapshots', 'procedures', 'maintenance_cursor',
       'memory_edges', 'consolidation_runs', 'memory_lifecycle_events', 'memory_governance_proposals',
-      'memory_ingestion_watermarks', 'entity_summaries',
+      'memory_ingestion_watermarks', 'entity_summaries', 'entity_aliases', 'memory_communities', 'memory_client_acl',
     ]) {
       expect(names).toContain(name)
     }
     const factCols = db.prepare('PRAGMA table_info(facts)').all().map(row => String(row['name']))
     expect(factCols).toContain('paused_at')
+    expect(factCols).toContain('supersedes_fact_id')
+    expect(factCols).toContain('tags_json')
+    expect(factCols).toContain('metadata_json')
+    const edgeCols = db.prepare('PRAGMA table_info(memory_edges)').all().map(row => String(row['name']))
+    expect(edgeCols).toContain('invalidation_recorded_at')
+    expect(edgeCols).toContain('multi_valued')
     expect(names).not.toContain('fact_vectors')
     db.close()
   })
@@ -62,13 +68,13 @@ describe('schema version', () => {
     first.close()
     const second = openMemoryDatabase(path, 'wal', false)
     expect(second.prepare('SELECT name FROM entities').all()).toHaveLength(1)
-    expect(second.prepare('SELECT version FROM schema_migrations').all()).toHaveLength(7)
+    expect(second.prepare('SELECT version FROM schema_migrations').all()).toHaveLength(8)
     second.close()
   })
 })
 
 describe('upgrades', () => {
-  const nextStep: Migration = { version: 8, up: (db) => { db.exec('CREATE TABLE added_in_next (id INTEGER PRIMARY KEY) STRICT') } }
+  const nextStep: Migration = { version: 9, up: (db) => { db.exec('CREATE TABLE added_in_next (id INTEGER PRIMARY KEY) STRICT') } }
 
   it('applies only the missing steps to an older file and keeps existing rows', async () => {
     const path = join(await tempHome(), 'm.sqlite')
@@ -76,8 +82,8 @@ describe('upgrades', () => {
     old.prepare("INSERT INTO entities (resident, name) VALUES ('alice', 'x')").run()
     old.close()
     const upgraded = openMemoryDatabase(path, 'wal', false)
-    expect(version(upgraded)).toBe(7)
-    expect(upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(version(upgraded)).toBe(8)
+    expect(upgraded.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row['version'])).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(tables(upgraded)).toContain('extraction_receipts')
     expect(tables(upgraded)).toContain('memory_edges')
     expect(tables(upgraded)).toContain('consolidation_runs')
@@ -85,6 +91,9 @@ describe('upgrades', () => {
     expect(tables(upgraded)).toContain('memory_governance_proposals')
     expect(tables(upgraded)).toContain('memory_ingestion_watermarks')
     expect(tables(upgraded)).toContain('entity_summaries')
+    expect(tables(upgraded)).toContain('entity_aliases')
+    expect(tables(upgraded)).toContain('memory_communities')
+    expect(tables(upgraded)).toContain('memory_client_acl')
     expect(upgraded.prepare('SELECT name FROM entities').all()).toHaveLength(1)
     upgraded.close()
   })
@@ -98,7 +107,7 @@ describe('upgrades', () => {
     old.prepare("INSERT INTO episodes (id, resident, session, from_seq, to_seq, summary, created_at) VALUES ('e1', 'alice', 's', 1, 2, 'Met Ada', 3)").run()
     old.close()
     const upgraded = openMemoryDatabase(path, 'wal', false)
-    expect(version(upgraded)).toBe(7)
+    expect(version(upgraded)).toBe(8)
     expect(upgraded.prepare('SELECT id, statement, trust, conflict_key, scope_layer, scope_id, kind FROM facts ORDER BY id').all().map(row => ({ ...row })))
       .toEqual([
         { id: 'f1', statement: 'Tea', trust: 'verified', conflict_key: '["ada","drink"]', scope_layer: 'agent', scope_id: 'alice', kind: 'fact' },
@@ -117,7 +126,7 @@ describe('upgrades', () => {
     newer.close()
     expect(codeOf(() => openMemoryDatabase(path, 'wal', false))).toBe('MEMORY_SQLITE_SCHEMA_NEWER')
     const check = new DatabaseSync(path)
-    expect(version(check)).toBe(8)
+    expect(version(check)).toBe(9)
     expect(tables(check)).toContain('added_in_next')
     check.close()
   })
@@ -125,10 +134,10 @@ describe('upgrades', () => {
   it('rolls back every step of a failed upgrade', async () => {
     const path = join(await tempHome(), 'm.sqlite')
     openMemoryDatabase(path, 'wal', false).close()
-    const failing: Migration = { version: 8, up: (db) => { db.exec('CREATE TABLE half_done (id INTEGER) STRICT'); throw new Error('step failed') } }
+    const failing: Migration = { version: 9, up: (db) => { db.exec('CREATE TABLE half_done (id INTEGER) STRICT'); throw new Error('step failed') } }
     expect(() => openMemoryDatabase(path, 'wal', false, [...MIGRATIONS, failing])).toThrow('step failed')
     const check = new DatabaseSync(path)
-    expect(version(check)).toBe(7)
+    expect(version(check)).toBe(8)
     expect(tables(check)).not.toContain('half_done')
     check.close()
   })

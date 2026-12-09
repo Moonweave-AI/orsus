@@ -62,6 +62,10 @@ interface MemoryWrite {
   readonly pinned?: boolean | undefined
   /** Optional bi-temporal entity-relation edges linked to this fact. */
   readonly relations?: readonly MemoryRelationLink[] | undefined
+  /** Optional custom tags for Mem0/OpenMemory categorization and filtering. */
+  readonly tags?: readonly string[] | undefined
+  /** Optional flat key-value metadata attached to the fact. */
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   /** Optional harness/client attribution id (defaults to `'orsus'`, e.g. `'mcp'`, `'codex'`, `'antigravity'`). */
   readonly clientId?: string | undefined
   /** Optional Space identifier associated with this write for lifecycle and governance auditing. */
@@ -104,6 +108,12 @@ interface MemoryFact {
   readonly invalidAt?: Date | undefined
   /** Instant when the fact was soft-archived, if archived. */
   readonly archivedAt?: Date | undefined
+  /** Direct predecessor fact id when this fact superseded an earlier version. */
+  readonly supersedesFactId?: FactId | undefined
+  /** Optional custom tags attached to the fact. */
+  readonly tags?: readonly string[] | undefined
+  /** Optional flat key-value metadata attached to the fact. */
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   readonly source: MemorySource
   readonly trust: Trust
 }

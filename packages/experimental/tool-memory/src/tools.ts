@@ -440,6 +440,8 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         resident: caller.resident,
         scopes,
         ...(args.layers === undefined ? {} : { layers: args.layers }),
+        ...(args.kinds === undefined ? {} : { kinds: args.kinds }),
+        ...(args.minTrust === undefined ? {} : { minTrust: args.minTrust }),
         ...(entities === undefined ? {} : { entities }),
         text: query,
         limit,
@@ -511,7 +513,10 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       const explicitScope = args.layer !== undefined || args.scopeId !== undefined || !caller.isResident
       const scope = resolveWriteScope(caller, args.layer, args.scopeId)
       const kind: MemoryKind | undefined = args.kind
-      const id = await services.memory.remember({
+      const tags = args.tags === undefined
+        ? undefined
+        : args.tags.map(tag => tag.trim()).filter(tag => tag.length > 0).slice(0, 16)
+      const outcome = await services.memory.recordFact({
         resident: caller.resident,
         ...(explicitScope ? { scope } : {}),
         ...(kind === undefined ? {} : { kind }),
@@ -520,10 +525,14 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         ...(entity === undefined ? {} : { entity }),
         ...(predicate === undefined ? {} : { predicate }),
         ...(relations.length === 0 ? {} : { relations }),
+        ...(tags === undefined || tags.length === 0 ? {} : { tags }),
+        ...(args.pinned === true ? { pinned: true } : {}),
+        ...(args.retract === true ? { retract: true } : {}),
         validFrom,
         source,
         trust,
       })
+      const id = outcome.factId ?? FactId('')
 
       let procedureId: string | undefined
       if (kind === 'procedure') {
@@ -555,16 +564,18 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         })
       }
 
-      const confirmation = args.requestVerified === true && autonomy !== undefined
+      const confirmation = args.requestVerified === true && autonomy !== undefined && outcome.factId !== undefined
         ? await requestConfirmation(
           request => autonomy.requestMemoryConfirmation(request),
-          { residentId: caller.resident, fact: id, statement, session: agent.session.id },
-          id,
+          { residentId: caller.resident, fact: outcome.factId, statement, session: agent.session.id },
+          outcome.factId,
           trust,
         )
         : undefined
       return {
         id,
+        ...(outcome.operation === 'ADD' ? {} : { operation: outcome.operation }),
+        ...(outcome.governanceProposalId === undefined ? {} : { governanceProposalId: outcome.governanceProposalId }),
         entities,
         validFrom: validFrom.toISOString(),
         source: sourceView(source),

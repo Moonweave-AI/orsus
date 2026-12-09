@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 7
+export const MEMORY_SQLITE_SCHEMA_VERSION = 8
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -307,6 +307,70 @@ export const MIGRATIONS: readonly Migration[] = [
         ) STRICT;
         CREATE INDEX IF NOT EXISTS entity_summaries_by_scope
           ON entity_summaries (scope_id, mention_count DESC, updated_at DESC);
+      `)
+    },
+  },
+  {
+    version: 8,
+    up(db) {
+      const factCols = db.prepare('PRAGMA table_info(facts)').all()
+      if (!factCols.some(col => col['name'] === 'supersedes_fact_id')) {
+        db.exec('ALTER TABLE facts ADD COLUMN supersedes_fact_id TEXT;')
+      }
+      if (!factCols.some(col => col['name'] === 'tags_json')) {
+        db.exec("ALTER TABLE facts ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';")
+      }
+      if (!factCols.some(col => col['name'] === 'metadata_json')) {
+        db.exec("ALTER TABLE facts ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}';")
+      }
+      const edgeCols = db.prepare('PRAGMA table_info(memory_edges)').all()
+      if (!edgeCols.some(col => col['name'] === 'invalidation_recorded_at')) {
+        db.exec('ALTER TABLE memory_edges ADD COLUMN invalidation_recorded_at INTEGER;')
+      }
+      if (!edgeCols.some(col => col['name'] === 'multi_valued')) {
+        db.exec('ALTER TABLE memory_edges ADD COLUMN multi_valued INTEGER NOT NULL DEFAULT 0;')
+      }
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS facts_by_supersedes
+          ON facts (supersedes_fact_id) WHERE supersedes_fact_id IS NOT NULL;
+        UPDATE memory_edges
+          SET invalidation_recorded_at = MAX(recorded_at, invalidated_at)
+          WHERE invalidated_at IS NOT NULL AND invalidation_recorded_at IS NULL;
+
+        CREATE TABLE IF NOT EXISTS entity_aliases (
+          scope_id       TEXT NOT NULL,
+          alias_key      TEXT NOT NULL,
+          alias_name     TEXT NOT NULL,
+          canonical_name TEXT NOT NULL,
+          canonical_key  TEXT NOT NULL,
+          created_at     TEXT NOT NULL,
+          PRIMARY KEY (scope_id, alias_key)
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS entity_aliases_by_canonical
+          ON entity_aliases (scope_id, canonical_key);
+
+        CREATE TABLE IF NOT EXISTS memory_communities (
+          id                   TEXT PRIMARY KEY,
+          scope_key            TEXT NOT NULL,
+          label                TEXT NOT NULL,
+          summary              TEXT NOT NULL,
+          color_index          INTEGER NOT NULL DEFAULT 0,
+          member_entities_json TEXT NOT NULL DEFAULT '[]',
+          fact_count           INTEGER NOT NULL DEFAULT 0,
+          active_edge_count    INTEGER NOT NULL DEFAULT 0,
+          updated_at           TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS memory_communities_by_scope
+          ON memory_communities (scope_key, active_edge_count DESC, fact_count DESC);
+
+        CREATE TABLE IF NOT EXISTS memory_client_acl (
+          client_id           TEXT PRIMARY KEY,
+          paused              INTEGER NOT NULL DEFAULT 0,
+          can_read            INTEGER NOT NULL DEFAULT 1,
+          can_write           INTEGER NOT NULL DEFAULT 1,
+          allowed_layers_json TEXT,
+          updated_at          TEXT NOT NULL
+        ) STRICT;
       `)
     },
   },

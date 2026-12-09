@@ -110,6 +110,7 @@ export const IconEye = draw('eye', <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-1
 export const IconList = draw('list', <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />)
 export const IconStar = draw('star', <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />)
 export const IconHatch = draw('hatch', <path d="M5 19 19 5M5 13l8-8M11 19l8-8" />)
+export const IconMemory = draw('memory', <><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" /><path d="M9 13a4.5 4.5 0 0 0 3-4" /><path d="M12 13h4" /><path d="M12 18h6a2 2 0 0 1 2 2v1" /><path d="M12 8h8" /><path d="M16 8V5a2 2 0 0 1 2-2" /><circle cx="16" cy="13" r=".8" /><circle cx="18" cy="3" r=".8" /><circle cx="20" cy="21" r=".8" /><circle cx="20" cy="8" r=".8" /></>)
 
 /** Every named icon for the catalog: [display name, component]. */
 export const iconCatalog: readonly (readonly [string, (p: IconProps) => ReactNode])[] = [
@@ -123,5 +124,5 @@ export const iconCatalog: readonly (readonly [string, (p: IconProps) => ReactNod
   ['close', IconClose], ['chevron-down', IconChevronDown], ['more', IconMore], ['info', IconInfo], ['alert', IconAlert], ['trash', IconTrash],
   ['edit', IconEdit], ['copy', IconCopy], ['refresh', IconRefresh], ['user', IconUser], ['bot', IconBot], ['sparkle', IconSparkle],
   ['shield', IconShield], ['send', IconSend], ['arrow-up', IconArrowUp], ['arrow-down', IconArrowDown], ['arrow-right', IconArrowRight],
-  ['eye', IconEye], ['list', IconList], ['star', IconStar], ['globe', IconGlobe], ['pin', IconPin], ['paperclip', IconPaperclip],
+  ['eye', IconEye], ['list', IconList], ['star', IconStar], ['globe', IconGlobe], ['pin', IconPin], ['paperclip', IconPaperclip], ['memory', IconMemory],
 ]

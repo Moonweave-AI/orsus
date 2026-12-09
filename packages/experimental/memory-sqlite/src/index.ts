@@ -12,22 +12,25 @@ import z from '@moonweaveai/schemastery'
 import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
 import {
   DEFAULT_MMR_LAMBDA, FactId, MemoryEdgeId, MemoryError, MemoryService, NotesSnapshotId, ProcedureId, ResidentId,
-  TRUST_LEVELS, conflictingGroups, defaultScopeForResident, estimateTokens, extractSpaceIdFromCwd,
+  TRUST_LEVELS, conflictingGroups, defaultScopeForResident, ebbinghausBoost, estimateTokens, extractSpaceIdFromCwd,
   formatActor, formatCompiledMemoryPrompt, isTrustAtLeast, packBundle, rerankWithMmr, resolveCanonicalMemoryScopes,
   resolveCompile, resolveRecallQuery, resolveScopeChain, rrfFuseScores, scoreFact, selectEpisodes, selectProcedures,
   selectRecall,
   type CompileOptions, type CompileQuery, type CompileSpec, type ConsolidationOptions, type ConsolidationReport,
   type ConsolidationRunRecord, type ConsolidationWindow, type MaintenanceReport, type MaintenanceRequest,
-  type MemoryActor, type MemoryBackfillOptions, type MemoryBackfillResult, type MemoryBundle,
-  type MemoryClientAnalytics, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite, type MemoryEntitySummary,
-  type MemoryEntitySummaryQuery, type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery,
-  type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate,
-  type MemoryGovernanceProposal, type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryItem,
-  type MemoryLifecycleEvent, type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryPage,
-  type MemoryPageRequest, type MemoryProcedure, type MemoryReconciliationOutcome, type MemoryScope,
-  type MemoryScopeLayer, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
-  type ProcedureQuery, type ProcedureWrite, type RecallQuery, type RecallScoreBreakdown, type RecallSpec,
-  type RecallWithTraceResult, type RetrievalTrace, type TurnExtractionInput, type TurnExtractionResult,
+  type MemoryActor, type MemoryBackfillOptions, type MemoryBackfillResult, type MemoryBatchAction,
+  type MemoryBatchResult, type MemoryBundle, type MemoryClientAcl, type MemoryClientAclUpdate,
+  type MemoryClientAnalytics, type MemoryCommunity, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
+  type MemoryEntityAlias, type MemoryEntitySummary, type MemoryEntitySummaryPatch, type MemoryEntitySummaryQuery,
+  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
+  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactHistory, type MemoryFactUpdate,
+  type MemoryForgetFilter, type MemoryGovernanceProposal, type MemoryGovernanceQuery,
+  type MemoryGovernanceResolutionAction, type MemoryItem, type MemoryLifecycleEvent, type MemoryLifecycleQuery,
+  type MemoryListQuery, type MemoryNotes, type MemoryPage, type MemoryPageRequest, type MemoryProcedure,
+  type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer, type MemoryWrite, type NotesReceipt,
+  type NotesWrite, type ProcedureOutcome, type ProcedureQuery, type ProcedureWrite, type RecallQuery,
+  type RecallScoreBreakdown, type RecallSpec, type RecallWithTraceResult, type RetrievalTrace,
+  type TurnExtractionInput, type TurnExtractionResult,
 } from '@moonweaveai/orsus-experimental-memory'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
@@ -36,7 +39,13 @@ import { backfillWorkspaceMemory, type LiveSpaceBackfillReader } from './backfil
 import { consolidationJob } from './consolidation-job.ts'
 import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
-import { extractTurnSignals } from './extraction.ts'
+import { isOpaqueIdentifier, sanitizeReadableText } from './extraction.ts'
+import { HttpMemoryEmbedder } from './http-embedder.ts'
+import {
+  extractTurnWithLlm,
+  resetLlmExtractionCircuitBreaker,
+  synthesizeEntitySummaryWithLlm,
+} from './llm-extraction.ts'
 import { LOCAL_SEMANTIC_DIMENSIONS, LOCAL_VECTOR_MIN_SIMILARITY, LocalSemanticEmbedder } from './local-embedder.ts'
 import { DEFAULT_PPR_DAMPING, DEFAULT_PPR_ITERATIONS } from './ppr.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
@@ -50,14 +59,33 @@ export type { BackfillLogger, LiveSpaceBackfillReader, WorkspaceBackfillDeps } f
 export type { ConsolidationSummaryConfig } from './consolidation-summary.ts'
 export { MemorySqliteError } from './errors.ts'
 export type { MemorySqliteErrorCode } from './errors.ts'
-export { classifyEntityType, extractDocumentSignals, extractTurnSignals } from './extraction.ts'
+export { cleanEntityName, isOpaqueIdentifier, sanitizeReadableText, stripMarkdownFormatting, VALID_ENTITY_TYPES } from './extraction.ts'
 export type {
-  DocumentExtractionInput, ExtractedDocumentSignals, ExtractedEntityMention, ExtractedEntityType,
+  DocumentExtractionInput, DocumentSourceKind, ExtractedDocumentSignals, ExtractedEntityMention, ExtractedEntityType,
   ExtractedFactCandidate, ExtractedProcedureCandidate, ExtractedTurnSignals,
 } from './extraction.ts'
 export {
   LOCAL_SEMANTIC_DIMENSIONS, LOCAL_SEMANTIC_MODEL, LOCAL_VECTOR_MIN_SIMILARITY, LocalSemanticEmbedder,
 } from './local-embedder.ts'
+export { HttpMemoryEmbedder } from './http-embedder.ts'
+export type { HttpEmbeddingConfig } from './http-embedder.ts'
+export {
+  extractDocumentWithLlm,
+  extractTurnWithLlm,
+  isLlmExtractionCircuitOpen,
+  resetLlmExtractionCircuitBreaker,
+  resolveLightweightLlmRoute,
+  synthesizeEntitySummaryWithLlm,
+} from './llm-extraction.ts'
+export type {
+  ExistingFactContext,
+  LlmDocumentExtractionInput,
+  LlmExtractedFact,
+  LlmExtractionLogger,
+  LlmExtractionOptions,
+  LlmTurnExtractionInput,
+  ResolvedLlmRoute,
+} from './llm-extraction.ts'
 export { DEFAULT_PPR_DAMPING, DEFAULT_PPR_ITERATIONS, runPersonalizedPageRank } from './ppr.ts'
 export type { GraphEntityEdge, GraphFactEntityLink, PprGraph, PprOptions, PprResult } from './ppr.ts'
 export { MEMORY_SQLITE_SCHEMA_VERSION } from './schema.ts'
@@ -92,6 +120,10 @@ export interface EmbeddingConfig {
   model: string
   /** Number of entries in every vector the route returns. */
   dimensions: number
+  /** Optional OpenAI-compatible base URL enabling YAML-configured HTTP embeddings without custom code wiring. */
+  baseUrl?: string
+  /** Optional env variable carrying the bearer API key for `baseUrl` (defaults to `CANTILUNE_API_KEY`). */
+  apiKeyEnv?: string
 }
 
 /**
@@ -179,6 +211,20 @@ export interface Config {
   idleConsolidationIntervalMs?: number
   /** Automatically backfill existing Space pages, Comms, Tasks, Goals, and Sessions on startup. Defaults to `true`. */
   autoBackfillOnStart?: boolean
+  /** Subscribe to live workspace `space/changed` and `domain/changed` events for incremental sync. Defaults to `true`. */
+  realtimeWorkspaceSync?: boolean
+  /** Enable lightweight `ctx.llm` semantic distillation, denoising, reconciliation, and entity synthesis. Defaults to `true`. */
+  llmExtraction?: boolean
+  /** Optional explicit `provider/model` route for LLM extraction. */
+  llmExtractionModel?: string
+  /** Per-call timeout in milliseconds for LLM semantic distillation calls. Defaults to `20000`. */
+  llmExtractionTimeoutMs?: number
+  /** Maximum concurrent LLM distillation requests during workspace backfill. Defaults to `4`. */
+  llmBackfillConcurrency?: number
+  /** Maximum un-watermarked workspace sources distilled by the LLM per backfill pass. Defaults to `60`. */
+  llmBackfillMaxSources?: number
+  /** Maximum entities receiving Zep narrative LLM summary synthesis per backfill pass. Defaults to `20`. */
+  llmEntitySynthesisLimit?: number
   /** MMR relevance-vs-diversity trade-off parameter in `[0, 1]`. Defaults to `0.7`. */
   mmrLambda?: number
 }
@@ -207,6 +253,13 @@ interface ResolvedConfig {
   readonly promptMemoryTokenBudget: number
   readonly idleConsolidationIntervalMs: number
   readonly autoBackfillOnStart: boolean
+  readonly realtimeWorkspaceSync: boolean
+  readonly llmExtraction: boolean
+  readonly llmExtractionModel: string | undefined
+  readonly llmExtractionTimeoutMs: number
+  readonly llmBackfillConcurrency: number
+  readonly llmBackfillMaxSources: number
+  readonly llmEntitySynthesisLimit: number
   readonly mmrLambda: number
 }
 
@@ -242,6 +295,13 @@ function resolveConfig(config: Config): ResolvedConfig {
     promptMemoryTokenBudget: config.promptMemoryTokenBudget ?? 1200,
     idleConsolidationIntervalMs: config.idleConsolidationIntervalMs ?? 300_000,
     autoBackfillOnStart: config.autoBackfillOnStart ?? true,
+    realtimeWorkspaceSync: config.realtimeWorkspaceSync ?? true,
+    llmExtraction: config.llmExtraction ?? true,
+    llmExtractionModel: config.llmExtractionModel,
+    llmExtractionTimeoutMs: config.llmExtractionTimeoutMs ?? 20_000,
+    llmBackfillConcurrency: config.llmBackfillConcurrency ?? 4,
+    llmBackfillMaxSources: config.llmBackfillMaxSources ?? 60,
+    llmEntitySynthesisLimit: config.llmEntitySynthesisLimit ?? 20,
     mmrLambda: config.mmrLambda ?? DEFAULT_MMR_LAMBDA,
   }
 }
@@ -299,7 +359,12 @@ export class SqliteMemory extends MemoryService {
       maxFacts: z.number().step(1).min(1).default(200),
     }), z.const(undefined)]),
     embedding: z.union([
-      z.object({ model: z.string().min(1).required(), dimensions: z.number().step(1).min(1).required() }),
+      z.object({
+        model: z.string().min(1).required(),
+        dimensions: z.number().step(1).min(1).required(),
+        baseUrl: z.string(),
+        apiKeyEnv: z.string(),
+      }),
       z.const(undefined),
     ]),
     localSemanticEmbedding: z.boolean().default(true),
@@ -311,6 +376,13 @@ export class SqliteMemory extends MemoryService {
     promptMemoryTokenBudget: z.number().step(1).min(64).default(1200),
     idleConsolidationIntervalMs: z.number().step(1).min(1000).default(300_000),
     autoBackfillOnStart: z.boolean().default(true),
+    realtimeWorkspaceSync: z.boolean().default(true),
+    llmExtraction: z.boolean().default(true),
+    llmExtractionModel: z.string(),
+    llmExtractionTimeoutMs: z.number().step(1).min(1000).max(120_000).default(20_000),
+    llmBackfillConcurrency: z.number().step(1).min(1).max(16).default(4),
+    llmBackfillMaxSources: z.number().step(1).min(1).max(500).default(60),
+    llmEntitySynthesisLimit: z.number().step(1).min(0).max(200).default(20),
     mmrLambda: z.number().min(0).max(1).default(DEFAULT_MMR_LAMBDA),
   })
 
@@ -327,6 +399,9 @@ export class SqliteMemory extends MemoryService {
   private readonly schedule: ConsolidationSchedule
   private lastIdleConsolidationMs = 0
   private activeBackfill: Promise<MemoryBackfillResult> | undefined
+  private realtimeSyncTimer: ReturnType<typeof setTimeout> | undefined
+  private adapterReadyBackfillTimer: ReturnType<typeof setTimeout> | undefined
+  private backfillCompletedWithLlm = false
 
   /**
    * @param ctx - plugin context; `ctx.memory` is registered on it.
@@ -340,13 +415,17 @@ export class SqliteMemory extends MemoryService {
     this.localEmbedder = new LocalSemanticEmbedder(this.config.localEmbeddingDimensions)
     const { embedding } = this.config
     if (embedding !== undefined) {
-      if (options.embedder === undefined) {
+      const resolvedEmbedder = options.embedder
+        ?? (embedding.baseUrl !== undefined && embedding.baseUrl.trim() !== ''
+          ? new HttpMemoryEmbedder({ baseUrl: embedding.baseUrl, apiKeyEnv: embedding.apiKeyEnv })
+          : undefined)
+      if (resolvedEmbedder === undefined) {
         throw new MemorySqliteError(
           `memory-sqlite: embedding route "${embedding.model}" is configured but no embedder was supplied; remove \`embedding\` or construct the provider with an embedder`,
           'MEMORY_SQLITE_EMBEDDER_MISSING',
         )
       }
-      this.vectors = { kind: 'external', config: embedding, embedder: options.embedder }
+      this.vectors = { kind: 'external', config: embedding, embedder: resolvedEmbedder }
     } else if (this.config.localSemanticEmbedding) {
       this.vectors = { kind: 'local', embedder: this.localEmbedder }
     } else {
@@ -401,8 +480,71 @@ export class SqliteMemory extends MemoryService {
         this.maybeTriggerIdleConsolidation()
       })
     }
+    if (this.config.realtimeWorkspaceSync && this.config.location !== ':memory:') {
+      const scheduleSync = (): void => {
+        if (this.abort.signal.aborted) return
+        if (this.realtimeSyncTimer !== undefined) clearTimeout(this.realtimeSyncTimer)
+        this.realtimeSyncTimer = setTimeout(() => {
+          this.realtimeSyncTimer = undefined
+          if (this.abort.signal.aborted) return
+          void this.backfillWorkspaceMemory().catch((error: unknown) => {
+            if (!this.abort.signal.aborted) {
+              this.ctx.logger.warn(`memory-sqlite: incremental workspace sync failed: ${String(error)}`)
+            }
+          })
+        }, 2_500)
+      }
+      const bus = ctx as { on(event: string, listener: (...args: unknown[]) => void): () => void }
+      bus.on('space/changed', () => { scheduleSync() })
+      bus.on('domain/changed', (event: unknown) => {
+        const rawDomain = typeof event === 'object' && event !== null && 'domain' in event
+          ? (event as { readonly domain?: unknown }).domain
+          : undefined
+        const domainName = typeof rawDomain === 'string' ? rawDomain : ''
+        if (
+          domainName === 'space'
+          || domainName === 'chat'
+          || domainName === 'workspace-work'
+          || domainName === 'objective'
+        ) {
+          scheduleSync()
+        }
+      })
+    }
+    if (this.config.llmExtraction) {
+      const llmBus = ctx as { on(event: string, listener: () => void): () => void }
+      llmBus.on('llm/adapters-updated', () => {
+        resetLlmExtractionCircuitBreaker(this.ctx)
+        if (
+          this.abort.signal.aborted
+          || !this.config.autoBackfillOnStart
+          || this.config.location === ':memory:'
+          || this.backfillCompletedWithLlm
+        ) {
+          return
+        }
+        if (this.adapterReadyBackfillTimer !== undefined) clearTimeout(this.adapterReadyBackfillTimer)
+        this.adapterReadyBackfillTimer = setTimeout(() => {
+          this.adapterReadyBackfillTimer = undefined
+          if (this.abort.signal.aborted || this.backfillCompletedWithLlm) return
+          void this.backfillWorkspaceMemory().catch((error: unknown) => {
+            if (!this.abort.signal.aborted) {
+              this.ctx.logger.warn(`memory-sqlite: adapter-ready LLM backfill failed: ${String(error)}`)
+            }
+          })
+        }, 1_500)
+      })
+    }
     ctx.effect(() => async () => {
       this.abort.abort()
+      if (this.realtimeSyncTimer !== undefined) {
+        clearTimeout(this.realtimeSyncTimer)
+        this.realtimeSyncTimer = undefined
+      }
+      if (this.adapterReadyBackfillTimer !== undefined) {
+        clearTimeout(this.adapterReadyBackfillTimer)
+        this.adapterReadyBackfillTimer = undefined
+      }
       await this.schedule.stop()
       await Promise.allSettled([...this.pending])
       db.close()
@@ -445,16 +587,30 @@ export class SqliteMemory extends MemoryService {
   /** @inheritDoc */
   async remember(write: MemoryWrite): Promise<FactId> {
     assertDate(write.validFrom, 'validFrom')
+    this.assertClientWriteAllowed(write.clientId, write.scope?.layer)
     return this.track(this.insert(write))
   }
 
   /** @inheritDoc */
   override async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome> {
     assertDate(write.validFrom, 'validFrom')
+    this.assertClientWriteAllowed(write.clientId, write.scope?.layer)
     return this.track((async () => {
       const vector = write.retract === true ? undefined : await this.embed(write.statement)
-      return this.store.reconcileFact(FactId(randomUUID()), write, this.clock.now().getTime(), vector)
+      return this.store.reconcileFact(FactId(randomUUID()), write, this.clock.now().getTime(), vector, this.localEmbedder)
     })())
+  }
+
+  private assertClientWriteAllowed(clientId: string | undefined, layer: MemoryScopeLayer | undefined): void {
+    if (clientId === undefined) return
+    const acl = this.store.getClientAcl(clientId)
+    if (acl === undefined) return
+    if (acl.paused || !acl.canWrite) {
+      throw new MemoryError(`memory: client "${acl.clientId}" is not allowed to write memories`, 'MEMORY_FORBIDDEN')
+    }
+    if (layer !== undefined && acl.allowedLayers !== undefined && !acl.allowedLayers.includes(layer)) {
+      throw new MemoryError(`memory: client "${acl.clientId}" cannot write to layer "${layer}"`, 'MEMORY_FORBIDDEN')
+    }
   }
 
   /** @inheritDoc */
@@ -665,8 +821,7 @@ export class SqliteMemory extends MemoryService {
   override async restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
     assertDate(at, 'restore instant')
     return this.track((async () => {
-      const existing = this.store.listFacts({ resident, includeArchived: true, limit: 500 }, this.clock.now().getTime())
-        .facts.find(item => item.id === fact)
+      const existing = this.store.getFactById(fact)
       const vector = existing === undefined ? undefined : await this.embed(existing.statement)
       return this.store.restoreFact(resident, fact, FactId(randomUUID()), at.getTime(), this.clock.now().getTime(), vector)
     })())
@@ -704,7 +859,6 @@ export class SqliteMemory extends MemoryService {
   }
 
   private async runTurnExtraction(input: TurnExtractionInput): Promise<TurnExtractionResult> {
-    const signals = extractTurnSignals(input.userText, input.assistantText)
     const now = input.at ?? this.clock.now()
     const canonical = resolveCanonicalMemoryScopes({
       principalId: input.principalId,
@@ -719,11 +873,61 @@ export class SqliteMemory extends MemoryService {
     const baseScope = input.scope ?? canonical.defaultWriteScope
     const trust = input.trust ?? 'internal'
     const source = { session: input.session, seq: input.seq }
+
+    let signals = undefined
+    if (this.config.llmExtraction && !this.abort.signal.aborted) {
+      const existing = this.store.listFacts(
+        { resident: input.resident, scopes: canonical.readScopes, includeArchived: false, limit: 20 },
+        now.getTime(),
+      ).facts.map(f => ({ id: f.id, statement: f.statement, entities: f.entities }))
+      signals = await extractTurnWithLlm(this.ctx, {
+        userText: input.userText,
+        assistantText: input.assistantText,
+        nowIso: now.toISOString(),
+        existingFacts: existing,
+        model: this.config.llmExtractionModel,
+        timeoutMs: this.config.llmExtractionTimeoutMs,
+        signal: this.abort.signal,
+        logger: this.ctx.logger,
+      })
+    }
+
+    // When no LLM route is available or LLM extraction is disabled, never fabricate regex facts;
+    // record only a clean episodic trace when the turn contains readable text.
+    if (signals === undefined) {
+      const userSnippet = sanitizeReadableText(input.userText).slice(0, 140)
+      const assistantSnippet = sanitizeReadableText(input.assistantText).slice(0, 140)
+      const episodeExcerpt = [userSnippet, assistantSnippet].filter(s => s.length > 0).join(' -> ').slice(0, 260)
+      let episodeRecorded = false
+      if (episodeExcerpt.length >= 12) {
+        this.store.insertEpisode(randomUUID(), {
+          resident: input.resident,
+          scope: baseScope,
+          session: input.session,
+          fromSeq: input.seq,
+          toSeq: input.seq,
+          summary: episodeExcerpt,
+          commitments: [],
+          trust,
+        }, now.getTime())
+        episodeRecorded = true
+      }
+      return {
+        factIds: [],
+        edgeIds: [],
+        procedureIds: [],
+        episodeRecorded,
+        skippedDuplicates: 0,
+        operations: [],
+      }
+    }
+
     const factIds: FactId[] = []
     const edgeIds: MemoryEdgeId[] = []
     const procedureIds: ProcedureId[] = []
     const operations: MemoryReconciliationOutcome[] = []
     const governanceProposalIds: string[] = []
+    const touchedEntities = new Map<string, { readonly scopeId: string; readonly name: string; readonly type?: string }>()
     let skippedDuplicates = 0
 
     for (const candidate of signals.facts) {
@@ -739,8 +943,11 @@ export class SqliteMemory extends MemoryService {
                 ? (canonical.residentId !== undefined ? canonical.writeScopes.agent : baseScope)
                 : canonical.writeScopes.session
 
-      // Near-duplicate check only when not updating an explicit (entity, predicate) pair or retracting.
-      const hasStructuredSlot = candidate.entity !== undefined && candidate.predicate !== undefined
+      const candidateValidFrom = candidate.validFromIso !== undefined
+        ? new Date(candidate.validFromIso)
+        : now
+      const effectiveValidFrom = Number.isNaN(candidateValidFrom.getTime()) ? now : candidateValidFrom
+
       const writePayload: MemoryWrite = {
         resident: input.resident,
         scope: targetScope,
@@ -749,33 +956,20 @@ export class SqliteMemory extends MemoryService {
         entities: candidate.entities,
         ...(candidate.entity === undefined ? {} : { entity: candidate.entity }),
         ...(candidate.predicate === undefined ? {} : { predicate: candidate.predicate }),
-        validFrom: now,
+        validFrom: effectiveValidFrom,
         source,
         trust,
         relations: candidate.relations,
+        metadata: { distiller: 'llm' },
         ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
         ...(canonical.spaceId === undefined ? {} : { spaceId: canonical.spaceId }),
         ...(candidate.retract === true ? { retract: true } : {}),
-      }
-      const isNearDuplicate = !hasStructuredSlot
-        && candidate.retract !== true
-        && this.store.hasSimilarFactInScope(targetScope, candidate.statement, this.localEmbedder)
-      if (isNearDuplicate) {
-        const outcome = this.store.reconcileFact(FactId(randomUUID()), writePayload, now.getTime(), undefined)
-        operations.push(outcome)
-        if (outcome.operation === 'NOOP') {
-          skippedDuplicates += 1
-          continue
-        }
-        if (outcome.factId !== undefined && (outcome.operation === 'ADD' || outcome.operation === 'UPDATE')) {
-          factIds.push(outcome.factId)
-        }
-        continue
+        ...(candidate.targetFactId === undefined ? {} : { supersedes: FactId(candidate.targetFactId) }),
       }
 
       const id = FactId(randomUUID())
       const vector = candidate.retract === true ? undefined : await this.embed(candidate.statement)
-      const outcome = this.store.reconcileFact(id, writePayload, now.getTime(), vector)
+      const outcome = this.store.reconcileFact(id, writePayload, now.getTime(), vector, this.localEmbedder)
       operations.push(outcome)
       if (outcome.governanceProposalId !== undefined) {
         governanceProposalIds.push(outcome.governanceProposalId)
@@ -789,6 +983,11 @@ export class SqliteMemory extends MemoryService {
       }
       if (outcome.factId !== undefined) {
         factIds.push(outcome.factId)
+        for (const ent of candidate.entities) {
+          if (!isOpaqueIdentifier(ent)) {
+            touchedEntities.set(`${targetScope.id}\0${ent.toLowerCase()}`, { scopeId: targetScope.id, name: ent })
+          }
+        }
         if (candidate.relations.length > 0) {
           const recentEdges = this.store.listEdges(input.resident, {
             scope: targetScope,
@@ -798,6 +997,40 @@ export class SqliteMemory extends MemoryService {
           for (const edge of recentEdges) {
             if (edge.factId === outcome.factId) edgeIds.push(edge.id)
           }
+        }
+      }
+    }
+
+    const summaryScopeId = canonical.spaceId ?? baseScope.id
+    const nowIso = now.toISOString()
+    for (const mention of signals.entityMentions) {
+      if (isOpaqueIdentifier(mention.name)) continue
+      const cleanContext = sanitizeReadableText(mention.context)
+      if (cleanContext.length === 0) continue
+      this.store.upsertEntitySummary(summaryScopeId, mention.name, mention.type, cleanContext, nowIso)
+      touchedEntities.set(`${summaryScopeId}\0${mention.name.toLowerCase()}`, {
+        scopeId: summaryScopeId,
+        name: mention.name,
+        type: mention.type,
+      })
+    }
+
+    // Refresh Zep entity narrative profiles for up to 3 entities updated in this turn with >= 2 active facts.
+    if (this.config.llmEntitySynthesisLimit > 0 && !this.abort.signal.aborted) {
+      let synthesized = 0
+      for (const target of touchedEntities.values()) {
+        if (synthesized >= Math.min(3, this.config.llmEntitySynthesisLimit)) break
+        const activeStatements = this.store.getEntityActiveStatements(target.scopeId, target.name, 12)
+        if (activeStatements.length < 2) continue
+        synthesized += 1
+        const profile = await synthesizeEntitySummaryWithLlm(this.ctx, target.name, activeStatements, {
+          model: this.config.llmExtractionModel,
+          timeoutMs: this.config.llmExtractionTimeoutMs,
+          signal: this.abort.signal,
+          logger: this.ctx.logger,
+        })
+        if (profile !== undefined) {
+          this.store.setSynthesizedEntitySummary(target.scopeId, target.name, target.type, profile, nowIso)
         }
       }
     }
@@ -856,7 +1089,95 @@ export class SqliteMemory extends MemoryService {
   /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   override async hasIngestionWatermarks(): Promise<boolean> {
-    return this.store.countWatermarks() > 0
+    return this.config.llmExtraction
+      ? this.store.countLlmWatermarks() > 0
+      : this.store.countWatermarks() > 0
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async getFactHistory(_resident: ResidentId, factId: FactId): Promise<MemoryFactHistory> {
+    return this.store.getFactHistory(factId)
+  }
+
+  /** @inheritDoc */
+  override async batchMutateFacts(
+    resident: ResidentId,
+    factIds: readonly FactId[],
+    action: MemoryBatchAction,
+    actor: MemoryActor,
+    at: Date,
+    reason?: string,
+  ): Promise<MemoryBatchResult> {
+    assertDate(at, 'batch mutation instant')
+    return super.batchMutateFacts(resident, factIds, action, actor, at, reason)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async forgetByFilter(
+    resident: ResidentId,
+    filter: MemoryForgetFilter,
+    actor: MemoryActor,
+    at: Date,
+  ): Promise<number> {
+    assertDate(at, 'selective forget instant')
+    return this.store.forgetByFilter(resident, filter, formatActor(actor), at.getTime(), this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async mergeEntities(
+    scopeId: string,
+    canonicalName: string,
+    aliasNames: readonly string[],
+  ): Promise<number> {
+    return this.store.mergeEntities(scopeId, canonicalName, aliasNames, this.clock.now().toISOString())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listEntityAliases(scopeId: string): Promise<readonly MemoryEntityAlias[]> {
+    return this.store.listEntityAliases(scopeId)
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async updateEntitySummary(
+    scopeId: string,
+    entityName: string,
+    patch: MemoryEntitySummaryPatch,
+  ): Promise<MemoryEntitySummary> {
+    return this.store.updateEntitySummary(scopeId, entityName, patch, this.clock.now().toISOString())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async invalidateEdge(_resident: ResidentId, edgeId: MemoryEdgeId, at: Date): Promise<void> {
+    assertDate(at, 'edge invalidation instant')
+    this.store.invalidateEdge(edgeId, at.getTime(), this.clock.now().getTime())
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listClientAcls(): Promise<readonly MemoryClientAcl[]> {
+    return this.store.listClientAcls()
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async setClientAcl(clientId: string, update: MemoryClientAclUpdate): Promise<MemoryClientAcl> {
+    return this.store.setClientAcl(clientId, update, this.clock.now().toISOString())
+  }
+
+  /**
+   * List persisted semantic community clusters.
+   * @param scopeKeyFilter - optional scope key restricting returned communities.
+   * @returns stored semantic community summaries.
+   */
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
+  override async listCommunities(scopeKeyFilter?: string): Promise<readonly MemoryCommunity[]> {
+    return this.store.listCommunities(scopeKeyFilter)
   }
 
   /** @inheritDoc */
@@ -882,12 +1203,24 @@ export class SqliteMemory extends MemoryService {
       now: () => this.clock.now(),
       signal: this.abort.signal,
       logger: this.ctx.logger,
+      ctx: this.ctx,
+      llmExtraction: this.config.llmExtraction,
+      llmExtractionModel: this.config.llmExtractionModel,
+      llmExtractionTimeoutMs: this.config.llmExtractionTimeoutMs,
+      llmConcurrency: this.config.llmBackfillConcurrency,
+      llmMaxSources: this.config.llmBackfillMaxSources,
+      llmEntitySynthesisLimit: this.config.llmEntitySynthesisLimit,
       liveSpaceReader: this.buildLiveSpaceReader(),
     }, {
       ...options,
       ...(primarySpaceId === undefined ? {} : { spaceId: primarySpaceId }),
       ...(principalId === undefined ? {} : { principalId }),
-    })).finally(() => {
+    })).then((result) => {
+      if (result.processedSources > 0 || result.skippedWatermarks > 0) {
+        this.backfillCompletedWithLlm = true
+      }
+      return result
+    }).finally(() => {
       this.activeBackfill = undefined
     })
     this.activeBackfill = run
@@ -1263,7 +1596,33 @@ export class SqliteMemory extends MemoryService {
 
   private async searchWithTrace(spec: RecallSpec, recordUse: boolean, tokenBudgetMax: number): Promise<RecallWithTraceResult> {
     const startedMs = performance.now()
-    const scopes = resolveScopeChain(spec.resident, spec.scope, spec.scopes, spec.layers)
+    let scopes = resolveScopeChain(spec.resident, spec.scope, spec.scopes, spec.layers)
+    if (spec.clientId !== undefined) {
+      const acl = this.store.getClientAcl(spec.clientId)
+      if (acl !== undefined) {
+        if (acl.paused || !acl.canRead) {
+          return {
+            items: [],
+            trace: {
+              query: spec.text,
+              scopesSearched: [],
+              seedEntities: [],
+              pprHops: 0,
+              candidatesEvaluated: 0,
+              scoreBreakdown: [],
+              contradictionsDetected: 0,
+              tokenBudgetUsed: 0,
+              tokenBudgetMax,
+              durationMs: 0,
+            },
+          }
+        }
+        if (acl.allowedLayers !== undefined) {
+          const allowed = new Set(acl.allowedLayers)
+          scopes = scopes.filter(scope => allowed.has(scope.layer))
+        }
+      }
+    }
     const query = spec.text.trim() === '' ? undefined : await this.embed(spec.text)
     const plan: RecallPlan = {
       resident: spec.resident,
@@ -1274,7 +1633,7 @@ export class SqliteMemory extends MemoryService {
       recordedBy: spec.recordedBy.getTime(),
       trusts: TRUST_LEVELS.filter(level => isTrustAtLeast(level, spec.minTrust)),
       match: ftsQuery(spec.text),
-      entityKeys: this.store.expandEntities(spec.resident, [...new Set(spec.entities.map(entityKey))]),
+      entityKeys: this.store.expandEntities(spec.resident, [...new Set(spec.entities.map(entityKey))], scopes.map(s => s.id)),
       query,
       minVectorSimilarity: this.vectors?.kind === 'local' ? LOCAL_VECTOR_MIN_SIMILARITY : 0,
       candidateLimit: this.config.candidateLimit,
@@ -1313,11 +1672,12 @@ export class SqliteMemory extends MemoryService {
       })
       const rrfRaw = rrfScores.get(candidate.fact.id) ?? 0
       const rrfNorm = maxRrf > 0 ? (rrfRaw / maxRrf) * candidate.recallWeight : 0
-      const relevance = candidate.entityHit
+      const baseRelevance = candidate.entityHit
         ? blended + 0.15 * rrfNorm
         : maxRrf > 0
           ? 0.55 * blended + 0.45 * rrfNorm
           : blended
+      const relevance = baseRelevance * ebbinghausBoost(candidate.fact.accessCount)
       const scored = scoreFact(candidate.fact, relevance, this.config.untrustedRecallWeight)
       breakdownById.set(scored.id, {
         factId: scored.id,

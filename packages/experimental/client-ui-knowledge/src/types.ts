@@ -88,6 +88,9 @@ export interface MemoryExplorerFact {
   readonly validFrom: string
   readonly invalidAt?: string | undefined
   readonly archivedAt?: string | undefined
+  readonly supersedesFactId?: string | undefined
+  readonly tags?: readonly string[] | undefined
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   readonly sourceSessionId: string
   /** Latest readable source conversation title; absent for deleted or unnamed sources. */
   readonly sourceTitle?: string | undefined
@@ -165,9 +168,17 @@ export interface MemoryExplorerListRequest {
   /** Continue after the last fact in the previous page. */
   readonly after?: Branded<'FactId'> | undefined
   readonly layer?: MemoryExplorerLayerFilter | undefined
+  readonly layers?: readonly MemoryExplorerLayer[] | undefined
+  readonly kinds?: readonly MemoryExplorerKind[] | undefined
+  readonly trust?: MemoryExplorerTrust | undefined
+  readonly pinnedOnly?: boolean | undefined
+  readonly pausedOnly?: boolean | undefined
+  readonly entity?: string | undefined
   readonly search?: string | undefined
   readonly includeArchived?: boolean | undefined
   readonly limit?: number | undefined
+  /** When true, skip recomputing auxiliary analytics/vaults/history for fast pagination. */
+  readonly lite?: boolean | undefined
 }
 
 /** Isolation policy badge for one Sovereign Vault card. */
@@ -253,6 +264,23 @@ export interface MemoryExplorerEntitySummary {
   readonly updatedAt: string
 }
 
+/** Persisted cross-scope entity alias surfaced in the Memory Explorer. */
+export interface MemoryExplorerEntityAlias {
+  readonly alias: string
+  readonly canonicalName: string
+  readonly createdAt: string
+}
+
+/** OpenMemory per-client access control entry surfaced in Memory Settings. */
+export interface MemoryExplorerClientAcl {
+  readonly clientId: string
+  readonly paused: boolean
+  readonly canRead: boolean
+  readonly canWrite: boolean
+  readonly allowedLayers?: readonly MemoryExplorerLayer[] | undefined
+  readonly updatedAt: string
+}
+
 /** Complete Memory Explorer payload for the authenticated Space member. */
 export interface MemoryExplorerSnapshot {
   /** Cursor for the next fact page; absent after the last page. */
@@ -271,6 +299,10 @@ export interface MemoryExplorerSnapshot {
   readonly clientAnalytics?: readonly MemoryExplorerClientAnalytics[] | undefined
   /** Auto-synthesized narrative summaries for entities in this Space. */
   readonly entitySummaries?: readonly MemoryExplorerEntitySummary[] | undefined
+  /** Persisted entity aliases in this Space. */
+  readonly entityAliases?: readonly MemoryExplorerEntityAlias[] | undefined
+  /** Configured per-client access policies. */
+  readonly clientAcls?: readonly MemoryExplorerClientAcl[] | undefined
   /** Superseded / invalidated fact versions used to render bi-temporal history in the detail drawer. */
   readonly archivedHistory?: readonly MemoryExplorerFact[] | undefined
 }
@@ -286,6 +318,8 @@ export interface MemoryExplorerCreateRequest {
   readonly relationSource?: string | undefined
   readonly relationName?: string | undefined
   readonly relationTarget?: string | undefined
+  readonly pinned?: boolean | undefined
+  readonly tags?: readonly string[] | undefined
 }
 
 /** Request to inline-edit a fact (superseding it while preserving valid-time history). */
@@ -295,6 +329,7 @@ export interface MemoryExplorerUpdateRequest {
   readonly entities?: readonly string[] | undefined
   readonly layer?: MemoryExplorerLayer | undefined
   readonly kind?: MemoryExplorerKind | undefined
+  readonly tags?: readonly string[] | undefined
 }
 
 /** Request addressing one stored fact by id. */
@@ -342,6 +377,123 @@ export interface MemoryExplorerConsolidateRequest {
 export interface MemoryExplorerMutationResult {
   readonly ok: true
   readonly factId?: string | undefined
+  readonly edgeId?: string | undefined
+  readonly operation?: 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP' | undefined
+  readonly governanceProposalId?: string | undefined
+}
+
+/** Exact bi-temporal supersession history and lifecycle audit events for one fact. */
+export interface MemoryExplorerFactHistoryResult {
+  readonly factId: string
+  readonly versions: readonly MemoryExplorerFact[]
+  readonly lifecycleEvents: readonly MemoryExplorerLifecycleEvent[]
+}
+
+/** Server-side bi-temporal knowledge graph query parameters. */
+export interface MemoryExplorerGraphQueryRequest {
+  readonly asOf?: string | undefined
+  readonly layer?: MemoryExplorerLayerFilter | undefined
+  readonly layers?: readonly MemoryExplorerLayer[] | undefined
+  readonly entity?: string | undefined
+  readonly includeInvalidated?: boolean | undefined
+  readonly limit?: number | undefined
+}
+
+/** Server-side bi-temporal knowledge graph query result. */
+export interface MemoryExplorerGraphQueryResult {
+  readonly edges: readonly MemoryExplorerEdge[]
+  readonly communities: readonly MemoryExplorerCommunity[]
+  readonly entitySummaries: readonly MemoryExplorerEntitySummary[]
+}
+
+/** Bulk lifecycle action supported on selected memory rows. */
+export type MemoryExplorerBatchAction = 'pause' | 'resume' | 'pin' | 'unpin' | 'forget' | 'restore' | 'verify'
+
+/** Request to apply one lifecycle action to multiple fact ids. */
+export interface MemoryExplorerBatchRequest {
+  readonly factIds: readonly string[]
+  readonly action: MemoryExplorerBatchAction
+  readonly reason?: string | undefined
+}
+
+/** Result of executing one bulk memory action. */
+export interface MemoryExplorerBatchResult {
+  readonly succeeded: readonly string[]
+  readonly failed: readonly { readonly factId: string; readonly reason: string }[]
+}
+
+/** Request to create a direct knowledge graph edge between two entities. */
+export interface MemoryExplorerCreateEdgeRequest {
+  readonly sourceEntity: string
+  readonly relation: string
+  readonly targetEntity: string
+  readonly layer?: MemoryExplorerLayer | undefined
+  readonly factId?: string | undefined
+  readonly multiValued?: boolean | undefined
+}
+
+/** Request to non-destructively invalidate one knowledge graph edge. */
+export interface MemoryExplorerInvalidateEdgeRequest {
+  readonly edgeId: string
+}
+
+/** Request to edit an entity's Zep-style narrative profile. */
+export interface MemoryExplorerUpdateEntityRequest {
+  readonly entityName: string
+  readonly entityType?: string | undefined
+  readonly summary?: string | undefined
+}
+
+/** Request to merge one or more duplicate entity names into a canonical entity. */
+export interface MemoryExplorerMergeEntitiesRequest {
+  readonly canonicalName: string
+  readonly aliasNames: readonly string[]
+}
+
+/** Result of merging entity aliases. */
+export interface MemoryExplorerMergeEntitiesResult {
+  readonly ok: true
+  readonly updatedReferences: number
+}
+
+/** Request to trigger incremental or full workspace memory backfill. */
+export interface MemoryExplorerBackfillRequest {
+  readonly force?: boolean | undefined
+}
+
+/** Summary returned after triggering workspace memory backfill. */
+export interface MemoryExplorerBackfillResult {
+  readonly processedSources: number
+  readonly ingestedFacts: number
+  readonly ingestedEdges: number
+  readonly ingestedEpisodes: number
+  readonly updatedEntities: number
+  readonly skippedWatermarks: number
+}
+
+/** Request to export memories as portable JSON or Markdown. */
+export interface MemoryExplorerExportRequest {
+  readonly format: 'json' | 'markdown'
+  readonly layer?: MemoryExplorerLayerFilter | undefined
+  readonly includeArchived?: boolean | undefined
+}
+
+/** Exported portable memory bundle ready for download or copy. */
+export interface MemoryExplorerExportResult {
+  readonly format: 'json' | 'markdown'
+  readonly filename: string
+  readonly content: string
+  readonly factCount: number
+  readonly edgeCount: number
+}
+
+/** Request to update one OpenMemory per-client access control policy. */
+export interface MemoryExplorerSetClientAclRequest {
+  readonly clientId: string
+  readonly paused?: boolean | undefined
+  readonly canRead?: boolean | undefined
+  readonly canWrite?: boolean | undefined
+  readonly allowedLayers?: readonly MemoryExplorerLayer[] | undefined
 }
 
 /** Diff report returned after triggering immediate sleep-time consolidation. */

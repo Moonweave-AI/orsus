@@ -27,6 +27,8 @@ export interface MemoryRelationLink {
   readonly relation: string
   readonly targetEntity: string
   readonly weight?: number | undefined
+  /** When true, multiple active edges may coexist for the same `(scope, sourceEntity, relation)`. */
+  readonly multiValued?: boolean | undefined
 }
 
 /**
@@ -72,6 +74,10 @@ export interface MemoryWrite {
   readonly pinned?: boolean | undefined
   /** Optional bi-temporal entity-relation edges linked to this fact. */
   readonly relations?: readonly MemoryRelationLink[] | undefined
+  /** Optional custom tags for Mem0/OpenMemory categorization and filtering. */
+  readonly tags?: readonly string[] | undefined
+  /** Optional flat key-value metadata attached to the fact. */
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   /** Optional harness/client attribution id (defaults to `'orsus'`, e.g. `'mcp'`, `'codex'`, `'antigravity'`). */
   readonly clientId?: string | undefined
   /** Optional Space identifier associated with this write for lifecycle and governance auditing. */
@@ -112,6 +118,12 @@ export interface MemoryFact {
   readonly invalidAt?: Date | undefined
   /** Instant when the fact was soft-archived, if archived. */
   readonly archivedAt?: Date | undefined
+  /** Direct predecessor fact id when this fact superseded an earlier version. */
+  readonly supersedesFactId?: FactId | undefined
+  /** Optional custom tags attached to the fact. */
+  readonly tags?: readonly string[] | undefined
+  /** Optional flat key-value metadata attached to the fact. */
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   readonly source: MemorySource
   readonly trust: Trust
 }
@@ -531,6 +543,8 @@ export interface MemoryEdgeWrite {
   readonly targetEntity: string
   readonly factId?: FactId | undefined
   readonly weight?: number | undefined
+  /** When true, multiple active edges may coexist for the same `(scope, sourceEntity, relation)`. */
+  readonly multiValued?: boolean | undefined
   readonly validFrom: Date
   readonly validTo?: Date | undefined
 }
@@ -544,10 +558,14 @@ export interface MemoryEdge {
   readonly targetEntity: string
   readonly factId?: FactId | undefined
   readonly weight: number
+  /** True when the edge relation allows multiple simultaneous targets per source entity. */
+  readonly multiValued?: boolean | undefined
   readonly validFrom: Date
   readonly validTo?: Date | undefined
   readonly recordedAt: Date
   readonly invalidatedAt?: Date | undefined
+  /** Transaction-time instant when the invalidation was recorded; used for bi-temporal cutoff queries. */
+  readonly invalidationRecordedAt?: Date | undefined
   readonly supersededByEdgeId?: MemoryEdgeId | undefined
 }
 
@@ -560,6 +578,8 @@ export interface MemoryEdgeQuery {
   readonly includeInvalidated?: boolean | undefined
   /** Optional point-in-time instant (`Date` or ISO timestamp) for bi-temporal edge time travel. */
   readonly asOf?: Date | string | undefined
+  /** Optional transaction-time knowledge cutoff; defaults to `asOf` when `asOf` is supplied. */
+  readonly recordedBy?: Date | string | undefined
   readonly limit: number
 }
 
@@ -582,6 +602,16 @@ export interface MemoryListQuery {
   readonly includeArchived?: boolean | undefined
   /** Whether to include paused facts in Explorer listings; defaults to `true`. */
   readonly includePaused?: boolean | undefined
+  /** Optional exact trust tier filter. */
+  readonly trust?: Trust | undefined
+  /** When true, return only pinned facts. */
+  readonly pinnedOnly?: boolean | undefined
+  /** When true, return only paused facts. */
+  readonly pausedOnly?: boolean | undefined
+  /** Optional entity name filter (case-insensitive). */
+  readonly entity?: string | undefined
+  /** Optional tag filter; matches facts containing at least one requested tag. */
+  readonly tags?: readonly string[] | undefined
   readonly limit: number
   readonly after?: FactId | undefined
 }
@@ -594,6 +624,8 @@ export interface MemoryFactUpdate {
   readonly kind?: MemoryKind | undefined
   readonly entity?: string | undefined
   readonly predicate?: string | undefined
+  readonly tags?: readonly string[] | undefined
+  readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined
   readonly at?: Date | undefined
 }
 
@@ -799,4 +831,76 @@ export interface MaintenanceReport {
   readonly consolidation: ConsolidationReport
   /** Present when the request carried notes. */
   readonly notes?: NotesReceipt
+}
+
+/** Exact bi-temporal supersession lineage and lifecycle audit trail for a single fact. */
+export interface MemoryFactHistory {
+  readonly factId: FactId
+  /** Ordered version chain from newest descendant to oldest ancestor. */
+  readonly versions: readonly MemoryFact[]
+  /** Lifecycle audit events recorded against any version in this lineage. */
+  readonly lifecycleEvents: readonly MemoryLifecycleEvent[]
+}
+
+/** Supported bulk lifecycle actions over a set of fact ids. */
+export type MemoryBatchAction = 'pause' | 'resume' | 'pin' | 'unpin' | 'forget' | 'restore' | 'verify'
+
+/** Result of executing a bulk lifecycle mutation across multiple facts. */
+export interface MemoryBatchResult {
+  readonly succeeded: readonly FactId[]
+  readonly failed: readonly { readonly factId: FactId; readonly reason: string }[]
+}
+
+/** Criteria for selective forgetting / soft-archiving across matching active facts. */
+export interface MemoryForgetFilter {
+  readonly scopes?: readonly MemoryScope[] | undefined
+  readonly entity?: string | undefined
+  readonly sessionId?: string | undefined
+  readonly clientId?: string | undefined
+  readonly before?: Date | undefined
+  readonly reason?: string | undefined
+}
+
+/** Persisted cross-scope entity alias mapping one variant name to its canonical entity. */
+export interface MemoryEntityAlias {
+  readonly scopeId: string
+  readonly alias: string
+  readonly canonicalName: string
+  readonly createdAt: string
+}
+
+/** Editable patch applied to an entity's Zep-style narrative profile. */
+export interface MemoryEntitySummaryPatch {
+  readonly entityType?: string | undefined
+  readonly summary?: string | undefined
+}
+
+/** OpenMemory-style per-client / harness access control policy. */
+export interface MemoryClientAcl {
+  readonly clientId: string
+  readonly paused: boolean
+  readonly canRead: boolean
+  readonly canWrite: boolean
+  readonly allowedLayers?: readonly MemoryScopeLayer[] | undefined
+  readonly updatedAt: string
+}
+
+/** Partial update to one client's access control policy. */
+export interface MemoryClientAclUpdate {
+  readonly paused?: boolean | undefined
+  readonly canRead?: boolean | undefined
+  readonly canWrite?: boolean | undefined
+  readonly allowedLayers?: readonly MemoryScopeLayer[] | undefined
+}
+
+/** Portable backup snapshot of facts, edges, episodes, procedures, summaries, and communities. */
+export interface MemoryExportBundle {
+  readonly exportedAt: string
+  readonly formatVersion: 1
+  readonly facts: readonly MemoryFact[]
+  readonly edges: readonly MemoryEdge[]
+  readonly episodes: readonly MemoryEpisodeItem[]
+  readonly procedures: readonly MemoryProcedure[]
+  readonly entitySummaries: readonly MemoryEntitySummary[]
+  readonly communities: readonly MemoryCommunity[]
 }

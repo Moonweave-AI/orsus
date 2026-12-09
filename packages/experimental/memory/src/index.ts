@@ -17,12 +17,19 @@ import type {
   MemoryActor,
   MemoryBackfillOptions,
   MemoryBackfillResult,
+  MemoryBatchAction,
+  MemoryBatchResult,
   MemoryBundle,
+  MemoryClientAcl,
+  MemoryClientAclUpdate,
   MemoryClientAnalytics,
+  MemoryCommunity,
   MemoryEdge,
   MemoryEdgeQuery,
   MemoryEdgeWrite,
+  MemoryEntityAlias,
   MemoryEntitySummary,
+  MemoryEntitySummaryPatch,
   MemoryEntitySummaryQuery,
   MemoryEpisode,
   MemoryEpisodeItem,
@@ -30,7 +37,9 @@ import type {
   MemoryExtraction,
   MemoryExtractionReceipt,
   MemoryFact,
+  MemoryFactHistory,
   MemoryFactUpdate,
+  MemoryForgetFilter,
   MemoryGovernanceProposal,
   MemoryGovernanceQuery,
   MemoryGovernanceResolutionAction,
@@ -107,9 +116,11 @@ export {
   compareListedFacts,
   compareRecallItems,
   defaultScopeForResident,
+  ebbinghausBoost,
   exponentialDecay,
   formatActor,
   isCurrentAt,
+  isSingleValuedRelation,
   isTrustAtLeast,
   leastTrusted,
   rerankWithMmr,
@@ -792,5 +803,188 @@ export abstract class MemoryService extends Service {
   // oxlint-disable-next-line typescript/require-await -- base implementation returns false asynchronously
   async hasIngestionWatermarks(): Promise<boolean> {
     return false
+  }
+
+  /**
+   * Read the exact bi-temporal supersession version chain and lifecycle events for one fact.
+   * @param _resident - owner resident context.
+   * @param factId - target fact id.
+   * @returns ordered version chain and lifecycle events.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns an empty history record
+  async getFactHistory(_resident: ResidentId, factId: FactId): Promise<MemoryFactHistory> {
+    return { factId, versions: [], lifecycleEvents: [] }
+  }
+
+  /**
+   * Apply a bulk lifecycle action (`pause`, `resume`, `pin`, `unpin`, `forget`, `restore`, `verify`) to multiple facts.
+   * @param resident - owner resident context.
+   * @param factIds - fact ids to mutate.
+   * @param action - bulk action to apply.
+   * @param actor - actor recorded on invalidation or audit events.
+   * @param at - operation instant.
+   * @param reason - optional withdrawal reason when `action` is `'forget'`.
+   * @returns lists of succeeded and failed fact ids.
+   */
+  async batchMutateFacts(
+    resident: ResidentId,
+    factIds: readonly FactId[],
+    action: MemoryBatchAction,
+    actor: MemoryActor,
+    at: Date,
+    reason?: string,
+  ): Promise<MemoryBatchResult> {
+    const succeeded: FactId[] = []
+    const failed: { readonly factId: FactId; readonly reason: string }[] = []
+    for (const factId of factIds) {
+      try {
+        switch (action) {
+          case 'pause':
+            await this.pauseFact(resident, factId, true)
+            break
+          case 'resume':
+            await this.pauseFact(resident, factId, false)
+            break
+          case 'pin':
+            await this.setFactPinned(resident, factId, true)
+            break
+          case 'unpin':
+            await this.setFactPinned(resident, factId, false)
+            break
+          case 'forget':
+            await this.correctFact(resident, factId, at, reason ?? 'Batch archived', actor)
+            break
+          case 'restore':
+            await this.restoreFact(resident, factId, at)
+            break
+          case 'verify':
+            await this.confirmFact(resident, factId, at)
+            break
+        }
+        succeeded.push(factId)
+      } catch (error: unknown) {
+        failed.push({ factId, reason: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return { succeeded, failed }
+  }
+
+  /**
+   * Soft-archive active facts matching a filter (entity, source session, client, or cutoff time).
+   * @param _resident - owner resident context.
+   * @param _filter - selective forgetting criteria.
+   * @param _actor - actor recorded on invalidation.
+   * @param _at - invalidation instant.
+   * @returns number of facts soft-archived.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation is a no-op
+  async forgetByFilter(
+    _resident: ResidentId,
+    _filter: MemoryForgetFilter,
+    _actor: MemoryActor,
+    _at: Date,
+  ): Promise<number> {
+    return 0
+  }
+
+  /**
+   * Merge one or more entity aliases into a canonical entity name within a scope.
+   * @param _scopeId - target Space or scope id.
+   * @param _canonicalName - surviving canonical entity display name.
+   * @param _aliasNames - duplicate or variant entity names to merge.
+   * @returns count of rewritten entity/edge references.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation is a no-op
+  async mergeEntities(
+    _scopeId: string,
+    _canonicalName: string,
+    _aliasNames: readonly string[],
+  ): Promise<number> {
+    return 0
+  }
+
+  /**
+   * List persisted entity aliases within one scope.
+   * @param _scopeId - target Space or scope id.
+   * @returns alias records mapping variants to canonical entity names.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns empty array
+  async listEntityAliases(_scopeId: string): Promise<readonly MemoryEntityAlias[]> {
+    return []
+  }
+
+  /**
+   * Update or create an entity's Zep-style narrative profile summary and type.
+   * @param scopeId - target Space or scope id.
+   * @param entityName - entity display name.
+   * @param patch - updated entity type and/or narrative summary.
+   * @returns updated entity summary record.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation echoes the updated summary
+  async updateEntitySummary(
+    scopeId: string,
+    entityName: string,
+    patch: MemoryEntitySummaryPatch,
+  ): Promise<MemoryEntitySummary> {
+    return {
+      scopeId,
+      entityName,
+      entityType: patch.entityType ?? 'concept',
+      summary: patch.summary ?? '',
+      mentionCount: 1,
+      updatedAt: new Date().toISOString(),
+    }
+  }
+
+  /**
+   * Non-destructively invalidate one bi-temporal knowledge graph edge.
+   * @param resident - owner resident context.
+   * @param edgeId - edge id to invalidate.
+   * @param at - invalidation instant.
+   * @param reason - optional reason note.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support edge invalidation.
+   */
+  invalidateEdge(resident: ResidentId, edgeId: MemoryEdgeId, at: Date, reason?: string): Promise<void> {
+    return Promise.reject(new MemoryError(
+      `memory: the provider does not support invalidating edge ${edgeId} at ${at.getTime()} (${reason ?? 'none'}) for resident "${resident}"`,
+      'MEMORY_INVALID_REQUEST',
+    ))
+  }
+
+  /**
+   * List OpenMemory per-client access control policies.
+   * @returns configured client ACL entries.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns empty array
+  async listClientAcls(): Promise<readonly MemoryClientAcl[]> {
+    return []
+  }
+
+  /**
+   * Create or update an OpenMemory per-client access control policy.
+   * @param clientId - harness or MCP client identifier.
+   * @param update - pause/read/write/layer permissions.
+   * @returns persisted client ACL entry.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation echoes default ACL
+  async setClientAcl(clientId: string, update: MemoryClientAclUpdate): Promise<MemoryClientAcl> {
+    return {
+      clientId,
+      paused: update.paused ?? false,
+      canRead: update.canRead ?? true,
+      canWrite: update.canWrite ?? true,
+      ...(update.allowedLayers === undefined ? {} : { allowedLayers: update.allowedLayers }),
+      updatedAt: new Date().toISOString(),
+    }
+  }
+
+  /**
+   * List persisted Zep/Graphiti community clusters when supported by the provider.
+   * @param _scopeKey - optional scope key filter.
+   * @returns stored semantic community summaries.
+   */
+  // oxlint-disable-next-line typescript/require-await -- base implementation returns empty array
+  async listCommunities(_scopeKey?: string): Promise<readonly MemoryCommunity[]> {
+    return []
   }
 }

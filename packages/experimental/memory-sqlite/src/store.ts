@@ -10,25 +10,29 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { SessionId } from '@moonweaveai/orsus-session'
 import {
   ConsolidationRunId, EpisodeId, FactId, MemoryEdgeId, MemoryError, NotesSnapshotId, ProcedureId, ResidentId,
-  conflictPart, defaultScopeForResident, formatActor, isTrustAtLeast, resolveScopeChain, scopeKey,
+  conflictPart, defaultScopeForResident, detectMemoryCommunities, formatActor, isSingleValuedRelation,
+  isTrustAtLeast, resolveScopeChain, scopeKey, textSimilarity,
   type ConsolidationOptions, type ConsolidationRunRecord, type ExtractionId, type MemoryActor,
-  type MemoryClientAnalytics, type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
-  type MemoryEntitySummary, type MemoryEntitySummaryQuery, type MemoryEpisode, type MemoryEpisodeItem,
-  type MemoryEpisodeQuery, type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryFactUpdate,
-  type MemoryGovernanceProposal, type MemoryGovernanceProposalKind, type MemoryGovernanceProposalStatus,
-  type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction, type MemoryIngestionWatermark, type MemoryKind,
-  type MemoryLifecycleEvent, type MemoryLifecycleOperation, type MemoryLifecycleQuery, type MemoryListQuery,
-  type MemoryNotes, type MemoryProcedure, type MemoryProcedureItem, type MemoryReconciliationOutcome, type MemoryScope,
-  type MemoryScopeLayer, type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome,
-  type ProcedureQuery, type ProcedureWrite, type RetrievalPprPath, type Trust,
+  type MemoryClientAcl, type MemoryClientAclUpdate, type MemoryClientAnalytics, type MemoryCommunity,
+  type MemoryContradiction, type MemoryEdge, type MemoryEdgeQuery, type MemoryEdgeWrite,
+  type MemoryEntityAlias, type MemoryEntitySummary, type MemoryEntitySummaryPatch, type MemoryEntitySummaryQuery,
+  type MemoryEpisode, type MemoryEpisodeItem, type MemoryEpisodeQuery, type MemoryExtraction,
+  type MemoryExtractionReceipt, type MemoryFact, type MemoryFactHistory, type MemoryFactUpdate,
+  type MemoryForgetFilter, type MemoryGovernanceProposal, type MemoryGovernanceProposalKind,
+  type MemoryGovernanceProposalStatus, type MemoryGovernanceQuery, type MemoryGovernanceResolutionAction,
+  type MemoryIngestionWatermark, type MemoryKind, type MemoryLifecycleEvent, type MemoryLifecycleOperation,
+  type MemoryLifecycleQuery, type MemoryListQuery, type MemoryNotes, type MemoryProcedure,
+  type MemoryProcedureItem, type MemoryReconciliationOutcome, type MemoryScope, type MemoryScopeLayer,
+  type MemoryWrite, type NotesReceipt, type NotesWrite, type ProcedureOutcome, type ProcedureQuery,
+  type ProcedureWrite, type RetrievalPprPath, type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { collectUnresolvedContradictions, consolidateEdges, consolidateFacts } from './consolidation.ts'
-import { classifyEntityType } from './extraction.ts'
+import { isOpaqueIdentifier } from './extraction.ts'
 import type { LocalSemanticEmbedder } from './local-embedder.ts'
 import { runPersonalizedPageRank, type GraphEntityEdge, type GraphFactEntityLink } from './ppr.ts'
 import { runInTransaction } from './schema.ts'
-import { conflictKey, decodeVector, encodeVector, entityKey, similarity } from './search.ts'
+import { conflictKey, decodeVector, encodeVector, entityKey, shortQueryTerms, similarity } from './search.ts'
 
 type Row = Record<string, SQLOutputValue>
 
@@ -129,7 +133,8 @@ export interface StoreConsolidationResult {
 }
 
 const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq,
-  f.trust, f.recall_weight, f.invalidation_recorded_at, f.scope_layer, f.scope_id, f.kind, f.pinned, f.paused_at, f.access_count, f.archived_at,
+  f.trust, f.recall_weight, f.invalidation_recorded_at, f.scope_layer, f.scope_id, f.kind, f.pinned, f.paused_at,
+  f.access_count, f.archived_at, f.supersedes_fact_id, f.tags_json, f.metadata_json,
   (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
 
 /**
@@ -161,6 +166,35 @@ function encodeScopesJson(scopes: readonly MemoryScope[]): string {
   return JSON.stringify(scopes.map(scope => JSON.stringify([scope.layer, scope.id])))
 }
 
+function parseTags(raw: SQLOutputValue | undefined): readonly string[] | undefined {
+  if (typeof raw !== 'string' || raw === '' || raw === '[]') return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return undefined
+    const tags = parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    return tags.length > 0 ? tags : undefined
+  } catch (err: unknown) {
+    // Corrupted tags JSON falls back cleanly to undefined.
+    void err
+    return undefined
+  }
+}
+
+function parseMetadata(raw: SQLOutputValue | undefined): Readonly<Record<string, string | number | boolean>> | undefined {
+  if (typeof raw !== 'string' || raw === '' || raw === '{}') return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+    const entries = Object.entries(parsed as Record<string, unknown>)
+      .filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+    return entries.length > 0 ? Object.fromEntries(entries) as Record<string, string | number | boolean> : undefined
+  } catch (err: unknown) {
+    // Corrupted metadata JSON falls back cleanly to undefined.
+    void err
+    return undefined
+  }
+}
+
 /** @param recordedBy - knowledge cutoff; an end recorded after it is not known yet, so the fact reads as open. */
 function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
   const unknownEnd = row['invalidation_recorded_at'] !== null && Number(row['invalidation_recorded_at']) > recordedBy
@@ -173,6 +207,10 @@ function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
   const pausedAt = typeof pausedAtRaw === 'string' && pausedAtRaw.length > 0 ? new Date(pausedAtRaw) : undefined
   const accessCount = Number(row['access_count'] ?? 0)
   const archivedAt = row['archived_at']
+  const supersedesRaw = row['supersedes_fact_id']
+  const supersedesFactId = typeof supersedesRaw === 'string' && supersedesRaw.length > 0 ? FactId(supersedesRaw) : undefined
+  const tags = parseTags(row['tags_json'])
+  const metadata = parseMetadata(row['metadata_json'])
   return {
     id: FactId(String(row['id'])),
     statement: String(row['statement']),
@@ -188,12 +226,16 @@ function toFact(row: Row, recordedBy = Number.POSITIVE_INFINITY): MemoryFact {
     validFrom: new Date(Number(row['valid_from'])),
     ...(invalidAt === null ? {} : { invalidAt: new Date(Number(invalidAt)) }),
     ...(archivedAt === null || archivedAt === undefined ? {} : { archivedAt: new Date(Number(archivedAt)) }),
+    ...(supersedesFactId === undefined ? {} : { supersedesFactId }),
+    ...(tags === undefined ? {} : { tags }),
+    ...(metadata === undefined ? {} : { metadata }),
     source: { session: SessionId(String(row['source_session'])), seq: Number(row['source_seq']) },
     trust: row['trust'] as Trust,
   }
 }
 
 function toEdge(row: Row): MemoryEdge {
+  const multiValued = Number(row['multi_valued'] ?? 0) === 1
   return {
     id: MemoryEdgeId(String(row['id'])),
     scope: { layer: row['scope_layer'] as MemoryScopeLayer, id: String(row['scope_id']) },
@@ -202,10 +244,14 @@ function toEdge(row: Row): MemoryEdge {
     targetEntity: String(row['target_entity']),
     ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
     weight: Number(row['weight']),
+    ...(multiValued ? { multiValued: true } : {}),
     validFrom: new Date(Number(row['valid_from'])),
     ...(row['valid_to'] === null ? {} : { validTo: new Date(Number(row['valid_to'])) }),
     recordedAt: new Date(Number(row['recorded_at'])),
     ...(row['invalidated_at'] === null ? {} : { invalidatedAt: new Date(Number(row['invalidated_at'])) }),
+    ...(row['invalidation_recorded_at'] === null || row['invalidation_recorded_at'] === undefined
+      ? {}
+      : { invalidationRecordedAt: new Date(Number(row['invalidation_recorded_at'])) }),
     ...(row['superseded_by_edge_id'] === null ? {} : { supersededByEdgeId: MemoryEdgeId(String(row['superseded_by_edge_id'])) }),
   }
 }
@@ -218,8 +264,48 @@ function encodeEpisodeCommitments(commitments: MemoryEpisode['commitments']): st
 
 /** The SQL statements behind {@link MemoryService}; it holds no policy beyond the validity rules of invalidation. */
 export class MemoryStore {
+  /** Bounded in-memory decoded vector cache keyed by `${model}:${factId}` to avoid per-query BLOB decoding. */
+  private readonly vectorCache = new Map<string, Float32Array>()
+
   /** @param db - open, migrated connection owned by the provider. */
   constructor(private readonly db: DatabaseSync) {}
+
+  private cacheVector(model: string, factId: string, vector: Float32Array): void {
+    if (this.vectorCache.size > 20_000) this.vectorCache.clear()
+    this.vectorCache.set(`${model}:${factId}`, vector)
+  }
+
+  private getDecodedVector(model: string, factId: string, blob: Uint8Array): Float32Array {
+    const key = `${model}:${factId}`
+    const cached = this.vectorCache.get(key)
+    if (cached !== undefined) return cached
+    const decoded = decodeVector(blob)
+    this.cacheVector(model, factId, decoded)
+    return decoded
+  }
+
+  private invalidateFactEdges(
+    factId: FactId,
+    at: number,
+    recordedAt: number,
+    replacementEdgeId: MemoryEdgeId | null = null,
+  ): void {
+    this.db.prepare(`UPDATE memory_edges
+      SET invalidated_at = MAX(valid_from, ?),
+          invalidation_recorded_at = ?,
+          superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?)
+      WHERE fact_id = ? AND invalidated_at IS NULL`)
+      .run(at, recordedAt, replacementEdgeId, factId)
+  }
+
+  private refreshEntitySummariesAfterInvalidation(factId: FactId, scopeId: string, updatedAt: string): void {
+    if (scopeId === '') return
+    const entityRows = this.db.prepare('SELECT DISTINCT entity FROM fact_entities WHERE fact_id = ?').all(factId)
+    for (const row of entityRows) {
+      const entityName = String(row['entity']).trim()
+      if (entityName.length >= 2) this.rebuildEntitySummaryRow(scopeId, entityName, updatedAt)
+    }
+  }
 
   /**
    * Store a fact, its entities, its optional bi-temporal relation edges, and its indexes in one transaction.
@@ -256,6 +342,7 @@ export class MemoryStore {
    * @param write - candidate fact write.
    * @param createdAt - recording time in epoch milliseconds.
    * @param vector - optional statement embedding.
+   * @param localEmbedder - optional local embedder for cosine near-duplicate comparison.
    * @returns reconciliation decision naming affected fact or queued governance proposal ids.
    */
   reconcileFact(
@@ -263,6 +350,7 @@ export class MemoryStore {
     write: MemoryWrite,
     createdAt: number,
     vector: StoredVector | undefined,
+    localEmbedder?: LocalSemanticEmbedder,
   ): MemoryReconciliationOutcome {
     return runInTransaction(this.db, () => {
       const scope = write.scope ?? defaultScopeForResident(write.resident)
@@ -271,29 +359,48 @@ export class MemoryStore {
 
       // 1. Explicit retraction / negation -> DELETE (or governance queue when protected)
       if (write.retract === true) {
-        const key = write.entity !== undefined && write.predicate !== undefined
-          ? conflictKey(write.entity, write.predicate)
-          : undefined
-        const candidates = key !== undefined
-          ? this.db.prepare(`SELECT id, statement, pinned, valid_from FROM facts
-              WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ? AND invalid_at IS NULL`)
-            .all(scope.layer, scope.id, key)
-          : this.db.prepare(`SELECT id, statement, pinned, valid_from FROM facts
-              WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL
-              ORDER BY valid_from DESC, id ASC`)
-            .all(scope.layer, scope.id)
-        const targetEntities = new Set(write.entities.map(entityKey))
-        const targetTerms = write.statement.normalize('NFC').toLowerCase()
-          .split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 3)
-        const match = candidates.find((row) => {
-          if (key !== undefined) return true
-          const stmt = String(row['statement']).toLowerCase()
-          for (const ent of targetEntities) {
-            if (ent.length >= 2 && stmt.includes(ent)) return true
+        let match: Row | undefined
+        if (write.supersedes !== undefined) {
+          match = this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
+            WHERE id = ? AND invalid_at IS NULL`).get(write.supersedes)
+        }
+        if (match === undefined) {
+          const key = write.entity !== undefined && write.predicate !== undefined
+            ? conflictKey(write.entity, write.predicate)
+            : undefined
+          const candidates = key !== undefined
+            ? this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
+                WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ? AND invalid_at IS NULL`)
+              .all(scope.layer, scope.id, key)
+            : this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
+                WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL
+                ORDER BY valid_from DESC, id ASC`)
+              .all(scope.layer, scope.id)
+          if (key !== undefined) {
+            match = candidates[0]
+          } else {
+            const targetEntities = new Set(write.entities.map(entityKey))
+            const targetTerms = write.statement.normalize('NFC').toLowerCase()
+              .split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 3)
+            let bestScore = 0
+            for (const row of candidates) {
+              const stmt = String(row['statement'])
+              const lowerStmt = stmt.toLowerCase()
+              const sim = textSimilarity(write.statement, stmt)
+              const matchedEntities = [...targetEntities].filter(ent => ent.length >= 2 && lowerStmt.includes(ent))
+              const overlap = targetTerms.filter(term => lowerStmt.includes(term)).length
+              const strongHit = sim >= 0.42
+                || (matchedEntities.length >= 2)
+                || (matchedEntities.length >= 1 && (overlap >= 2 || sim >= 0.28))
+              if (!strongHit) continue
+              const rankScore = sim + matchedEntities.length * 0.25 + overlap * 0.08
+              if (rankScore > bestScore) {
+                bestScore = rankScore
+                match = row
+              }
+            }
           }
-          const overlap = targetTerms.filter(term => stmt.includes(term)).length
-          return overlap >= 2
-        })
+        }
         if (match === undefined) {
           this.logLifecycleEvent({
             spaceId,
@@ -309,11 +416,13 @@ export class MemoryStore {
         }
         const matchedId = FactId(String(match['id']))
         const matchedStatement = String(match['statement'])
+        const matchedScopeLayer = (match['scope_layer'] ?? scope.layer) as MemoryScopeLayer
+        const matchedScopeId = String(match['scope_id'] ?? scope.id)
         if (Number(match['pinned'] ?? 0) === 1) {
           const proposalId = this.insertGovernanceProposal({
             spaceId,
-            scopeLayer: scope.layer,
-            scopeId: scope.id,
+            scopeLayer: matchedScopeLayer,
+            scopeId: matchedScopeId,
             kind: 'deletion-request',
             targetFactId: matchedId,
             candidateStatement: write.statement,
@@ -324,8 +433,8 @@ export class MemoryStore {
           })
           this.logLifecycleEvent({
             spaceId,
-            scopeLayer: scope.layer,
-            scopeId: scope.id,
+            scopeLayer: matchedScopeLayer,
+            scopeId: matchedScopeId,
             factId: matchedId,
             operation: 'NOOP',
             clientId,
@@ -347,12 +456,12 @@ export class MemoryStore {
           SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
           WHERE id = ?`)
           .run(effectiveAt, actor, `retracted: ${write.statement}`, createdAt, createdAt, matchedId)
-        this.db.prepare('UPDATE memory_edges SET invalidated_at = ? WHERE fact_id = ? AND invalidated_at IS NULL')
-          .run(effectiveAt, matchedId)
+        this.invalidateFactEdges(matchedId, effectiveAt, createdAt)
+        this.refreshEntitySummariesAfterInvalidation(matchedId, matchedScopeId, new Date(createdAt).toISOString())
         this.logLifecycleEvent({
           spaceId,
-          scopeLayer: scope.layer,
-          scopeId: scope.id,
+          scopeLayer: matchedScopeLayer,
+          scopeId: matchedScopeId,
           factId: matchedId,
           operation: 'DELETE',
           clientId,
@@ -363,15 +472,120 @@ export class MemoryStore {
         return { operation: 'DELETE', factId: matchedId, reason: 'retracted' }
       }
 
-      // 2. Exact / case-normalized duplicate in same scope -> NOOP (reinforce access_count, 0 duplicate rows)
+      // 2. Explicit semantic UPDATE targeting an existing active fact id (e.g. LLM Mem0 reconciliation)
       const normalizedTarget = conflictPart(write.statement)
+      if (write.supersedes !== undefined) {
+        const targetRow = this.db.prepare(`SELECT id, statement, trust, valid_from, pinned, scope_layer, scope_id
+          FROM facts WHERE id = ? AND invalid_at IS NULL`).get(write.supersedes)
+        if (targetRow !== undefined) {
+          const targetId = FactId(String(targetRow['id']))
+          const targetStatement = String(targetRow['statement'])
+          const targetScopeLayer = (targetRow['scope_layer'] ?? scope.layer) as MemoryScopeLayer
+          const targetScopeId = String(targetRow['scope_id'] ?? scope.id)
+          if (conflictPart(targetStatement) === normalizedTarget) {
+            this.db.prepare('UPDATE facts SET access_count = access_count + 1, last_used_at = ? WHERE id = ?')
+              .run(createdAt, targetId)
+            this.logLifecycleEvent({
+              spaceId,
+              scopeLayer: targetScopeLayer,
+              scopeId: targetScopeId,
+              factId: targetId,
+              operation: 'NOOP',
+              clientId,
+              previousStatement: targetStatement,
+              newStatement: write.statement,
+              reason: 'Semantic update matched existing statement',
+              recordedAt: createdAt,
+            })
+            return { operation: 'NOOP', factId: targetId, reason: 'duplicate' }
+          }
+          if (Number(targetRow['pinned'] ?? 0) === 1) {
+            const proposalId = this.insertGovernanceProposal({
+              spaceId,
+              scopeLayer: targetScopeLayer,
+              scopeId: targetScopeId,
+              kind: 'protected-update',
+              targetFactId: targetId,
+              candidateStatement: write.statement,
+              entity: write.entity,
+              predicate: write.predicate,
+              reason: 'Semantic update targets a protected (pinned) fact',
+              createdAt,
+            })
+            this.logLifecycleEvent({
+              spaceId,
+              scopeLayer: targetScopeLayer,
+              scopeId: targetScopeId,
+              factId: targetId,
+              operation: 'NOOP',
+              clientId,
+              previousStatement: targetStatement,
+              newStatement: write.statement,
+              reason: `Protected update queued (${proposalId})`,
+              recordedAt: createdAt,
+            })
+            return {
+              operation: 'NOOP',
+              factId: targetId,
+              governanceProposalId: proposalId,
+              reason: 'protected-update-queued',
+            }
+          }
+          if (isTrustAtLeast(write.trust, targetRow['trust'] as Trust)) {
+            const effectiveAt = Math.max(write.validFrom.getTime(), Number(targetRow['valid_from']))
+            const actor = formatActor({ kind: 'system', job: 'supersession' })
+            this.db.prepare(`UPDATE facts
+              SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?
+              WHERE id = ?`)
+              .run(effectiveAt, actor, `superseded by ${id}`, createdAt, targetId)
+            const writeWithoutDirectSupersedes: MemoryWrite = { ...write, supersedes: undefined }
+            const createdEdgeIds = this.writeFact(id, writeWithoutDirectSupersedes, createdAt, vector, targetId)
+            const replacementEdgeId = createdEdgeIds[0] ?? null
+            this.invalidateFactEdges(targetId, effectiveAt, createdAt, replacementEdgeId)
+            this.refreshEntitySummariesAfterInvalidation(targetId, targetScopeId, new Date(createdAt).toISOString())
+            this.logLifecycleEvent({
+              spaceId,
+              scopeLayer: scope.layer,
+              scopeId: scope.id,
+              factId: id,
+              operation: 'UPDATE',
+              clientId,
+              previousStatement: targetStatement,
+              newStatement: write.statement,
+              reason: `Superseded fact ${targetId}`,
+              recordedAt: createdAt,
+            })
+            return { operation: 'UPDATE', factId: id, supersededFactId: targetId }
+          }
+        }
+      }
+
+      // 3. Exact / case-normalized or high-similarity near-duplicate in same scope -> NOOP (reinforce access_count)
       const activeInScope = this.db.prepare(`SELECT id, statement FROM facts
         WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL`)
         .all(scope.layer, scope.id)
-      const exactMatch = activeInScope.find(row => conflictPart(String(row['statement'])) === normalizedTarget)
-      if (exactMatch !== undefined) {
-        const existingId = FactId(String(exactMatch['id']))
-        const existingStatement = String(exactMatch['statement'])
+      let duplicateMatch = activeInScope.find(row => conflictPart(String(row['statement'])) === normalizedTarget)
+      let duplicateReason = 'duplicate'
+      const hasStructuredSlot = write.entity !== undefined && write.predicate !== undefined
+      if (duplicateMatch === undefined && !hasStructuredSlot && write.supersedes === undefined) {
+        const probeVec = vector?.vector ?? localEmbedder?.embedText(write.statement)
+        if (probeVec !== undefined) {
+          const probeModel = vector?.model ?? localEmbedder?.model
+          for (const row of activeInScope) {
+            const rowId = String(row['id'])
+            const cached = probeModel === undefined ? undefined : this.vectorCache.get(`${probeModel}:${rowId}`)
+            const existingVec = cached ?? (localEmbedder !== undefined ? localEmbedder.embedText(String(row['statement'])) : undefined)
+            if (existingVec !== undefined && existingVec.length === probeVec.length && similarity(probeVec, existingVec) >= 0.94) {
+              duplicateMatch = row
+              duplicateReason = 'near-duplicate'
+              break
+            }
+          }
+        }
+      }
+      if (duplicateMatch !== undefined) {
+        const existingId = FactId(String(duplicateMatch['id']))
+        const existingStatement = String(duplicateMatch['statement'])
         this.db.prepare('UPDATE facts SET access_count = access_count + 1, last_used_at = ? WHERE id = ?')
           .run(createdAt, existingId)
         this.logLifecycleEvent({
@@ -383,13 +597,13 @@ export class MemoryStore {
           clientId,
           previousStatement: existingStatement,
           newStatement: write.statement,
-          reason: 'Exact duplicate reinforced',
+          reason: duplicateReason === 'duplicate' ? 'Exact duplicate reinforced' : 'Near-duplicate reinforced',
           recordedAt: createdAt,
         })
-        return { operation: 'NOOP', factId: existingId, reason: 'duplicate' }
+        return { operation: 'NOOP', factId: existingId, reason: duplicateReason }
       }
 
-      // 3. Conflicting value for same (entity, predicate) -> Protected governance proposal OR bi-temporal UPDATE
+      // 4. Conflicting value for same (entity, predicate) -> Protected governance proposal OR bi-temporal UPDATE
       const key = write.entity !== undefined && write.predicate !== undefined
         ? conflictKey(write.entity, write.predicate)
         : undefined
@@ -443,12 +657,10 @@ export class MemoryStore {
         if (replaceable !== undefined) {
           const supersededId = FactId(String(replaceable['id']))
           const previousStatement = String(replaceable['statement'])
-          const createdEdgeIds = this.writeFact(id, write, createdAt, vector)
+          const createdEdgeIds = this.writeFact(id, write, createdAt, vector, supersededId)
           const replacementEdgeId = createdEdgeIds[0] ?? null
-          this.db.prepare(`UPDATE memory_edges
-            SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?)
-            WHERE fact_id = ? AND invalidated_at IS NULL`)
-            .run(writeFrom, replacementEdgeId, supersededId)
+          this.invalidateFactEdges(supersededId, writeFrom, createdAt, replacementEdgeId)
+          this.refreshEntitySummariesAfterInvalidation(supersededId, scope.id, new Date(createdAt).toISOString())
           this.logLifecycleEvent({
             spaceId,
             scopeLayer: scope.layer,
@@ -465,8 +677,9 @@ export class MemoryStore {
         }
       }
 
-      // 4. Novel fact -> ADD
-      this.writeFact(id, write, createdAt, vector)
+      // 5. Novel fact -> ADD
+      const writeForAdd: MemoryWrite = write.supersedes === undefined ? write : { ...write, supersedes: undefined }
+      this.writeFact(id, writeForAdd, createdAt, vector, undefined)
       this.logLifecycleEvent({
         spaceId,
         scopeLayer: scope.layer,
@@ -481,7 +694,23 @@ export class MemoryStore {
     })
   }
 
-  private writeFact(id: FactId, write: MemoryWrite, createdAt: number, vector: StoredVector | undefined): MemoryEdgeId[] {
+  private resolveCanonicalEntityName(scopeId: string, rawName: string): string {
+    const trimmed = rawName.trim()
+    if (trimmed.length === 0) return trimmed
+    const key = entityKey(trimmed)
+    const row = this.db.prepare(
+      'SELECT canonical_name FROM entity_aliases WHERE scope_id = ? AND alias_key = ?',
+    ).get(scopeId, key)
+    return row === undefined ? trimmed : String(row['canonical_name'])
+  }
+
+  private writeFact(
+    id: FactId,
+    write: MemoryWrite,
+    createdAt: number,
+    vector: StoredVector | undefined,
+    explicitSupersedesId?: FactId,
+  ): MemoryEdgeId[] {
     if (write.supersedes !== undefined) {
       const actor = formatActor({ kind: 'system', job: 'supersession' })
       this.assertSupersessionTrust(write, write.supersedes)
@@ -492,30 +721,36 @@ export class MemoryStore {
     const kind: MemoryKind = write.kind ?? 'fact'
     const pinned = write.pinned === true ? 1 : 0
     const key = write.entity === undefined || write.predicate === undefined ? undefined : conflictKey(write.entity, write.predicate)
-    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, scope, key, createdAt)
+    const contradictedIds: FactId[] = []
+    const ending = key === undefined ? undefined : this.resolveContradictions(id, write, scope, key, createdAt, contradictedIds)
     const actor = ending === undefined ? null : formatActor({ kind: 'system', job: 'supersession' })
+    const supersedesFactId = explicitSupersedesId ?? write.supersedes ?? null
+    const tagsJson = JSON.stringify(write.tags ?? [])
+    const metadataJson = JSON.stringify(write.metadata ?? {})
     this.db.prepare(`INSERT INTO facts (
         id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate,
         conflict_key, invalid_at, invalidated_by, invalid_reason, invalidation_recorded_at,
-        scope_layer, scope_id, kind, pinned
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        scope_layer, scope_id, kind, pinned, supersedes_fact_id, tags_json, metadata_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust,
         createdAt, write.entity ?? null, write.predicate ?? null, key ?? null, ending?.at ?? null, actor, ending?.reason ?? null,
-        ending === undefined ? null : createdAt, scope.layer, scope.id, kind, pinned,
+        ending === undefined ? null : createdAt, scope.layer, scope.id, kind, pinned, supersedesFactId, tagsJson, metadataJson,
       )
-    const allEntities = [...write.entities]
+    const allEntities: string[] = []
+    const existingKeys = new Set<string>()
+    const addEntity = (raw: string): void => {
+      const canonical = this.resolveCanonicalEntityName(scope.id, raw)
+      const k = entityKey(canonical)
+      if (k.length === 0 || existingKeys.has(k)) return
+      existingKeys.add(k)
+      allEntities.push(canonical)
+    }
+    for (const ent of write.entities) addEntity(ent)
     if (write.relations !== undefined) {
-      const existingKeys = new Set(allEntities.map(entityKey))
       for (const rel of write.relations) {
-        if (!existingKeys.has(entityKey(rel.sourceEntity))) {
-          existingKeys.add(entityKey(rel.sourceEntity))
-          allEntities.push(rel.sourceEntity)
-        }
-        if (!existingKeys.has(entityKey(rel.targetEntity))) {
-          existingKeys.add(entityKey(rel.targetEntity))
-          allEntities.push(rel.targetEntity)
-        }
+        addEntity(rel.sourceEntity)
+        addEntity(rel.targetEntity)
       }
     }
     allEntities.forEach((entity, position) => {
@@ -525,7 +760,7 @@ export class MemoryStore {
       this.mergeEntitySummaryRow(
         scope.id,
         entity.trim(),
-        classifyEntityType(entity, write.statement),
+        'concept',
         write.statement,
         new Date(createdAt).toISOString(),
       )
@@ -534,6 +769,7 @@ export class MemoryStore {
     if (vector !== undefined) {
       this.db.prepare('INSERT INTO fact_vectors (fact_id, model, dimensions, embedding) VALUES (?, ?, ?, ?)')
         .run(id, vector.model, vector.vector.length, encodeVector(vector.vector))
+      this.cacheVector(vector.model, id, vector.vector)
     }
     const createdEdgeIds: MemoryEdgeId[] = []
     if (write.relations !== undefined) {
@@ -542,24 +778,29 @@ export class MemoryStore {
         this.writeEdge(edgeId, {
           resident: write.resident,
           scope,
-          sourceEntity: rel.sourceEntity,
+          sourceEntity: this.resolveCanonicalEntityName(scope.id, rel.sourceEntity),
           relation: rel.relation,
-          targetEntity: rel.targetEntity,
+          targetEntity: this.resolveCanonicalEntityName(scope.id, rel.targetEntity),
           factId: id,
           weight: rel.weight ?? 1,
+          ...(rel.multiValued === undefined ? {} : { multiValued: rel.multiValued }),
           validFrom: write.validFrom,
         }, createdAt)
         createdEdgeIds.push(edgeId)
       }
     }
+    const replacementEdgeId = createdEdgeIds[0] ?? null
+    for (const cid of contradictedIds) {
+      this.invalidateFactEdges(cid, write.validFrom.getTime(), createdAt, replacementEdgeId)
+    }
     return createdEdgeIds
   }
 
   /**
-   * Insert a bi-temporal entity-relation edge, non-destructively superseding older active edges for the same
-   * `(scope, source_entity, relation)` pointing to a different target entity.
+   * Insert a bi-temporal entity-relation edge, non-destructively superseding older active edges for single-valued
+   * `(scope, source_entity, relation)` relations pointing to a different target entity.
    * @param id - new edge id.
-   * @param write - edge endpoints, relation, weight, and validity interval.
+   * @param write - edge endpoints, relation, weight, cardinality, and validity interval.
    * @param recordedAt - recording timestamp in epoch milliseconds.
    */
   insertEdge(id: MemoryEdgeId, write: MemoryEdgeWrite, recordedAt: number): void {
@@ -568,34 +809,39 @@ export class MemoryStore {
 
   private writeEdge(id: MemoryEdgeId, write: MemoryEdgeWrite, recordedAt: number): void {
     const scope = write.scope ?? defaultScopeForResident(write.resident)
-    const srcKey = entityKey(write.sourceEntity)
+    const srcName = this.resolveCanonicalEntityName(scope.id, write.sourceEntity)
+    const dstName = this.resolveCanonicalEntityName(scope.id, write.targetEntity)
+    const srcKey = entityKey(srcName)
     const relKey = conflictPart(write.relation)
-    const dstKey = entityKey(write.targetEntity)
+    const dstKey = entityKey(dstName)
     const validFrom = write.validFrom.getTime()
     const validTo = write.validTo === undefined ? null : write.validTo.getTime()
     const weight = Number.isFinite(write.weight) && (write.weight ?? 1) > 0 ? (write.weight ?? 1) : 1
+    const multiValued = write.multiValued ?? !isSingleValuedRelation(write.relation)
     this.db.prepare(`INSERT INTO memory_edges (
         id, scope_layer, scope_id, resident, source_entity, source_entity_key, relation, relation_key,
-        target_entity, target_entity_key, fact_id, weight, valid_from, valid_to, recorded_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        target_entity, target_entity_key, fact_id, weight, valid_from, valid_to, recorded_at, multi_valued
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
-        id, scope.layer, scope.id, write.resident, write.sourceEntity, srcKey, write.relation, relKey,
-        write.targetEntity, dstKey, write.factId ?? null, weight, validFrom, validTo, recordedAt,
+        id, scope.layer, scope.id, write.resident, srcName, srcKey, write.relation, relKey,
+        dstName, dstKey, write.factId ?? null, weight, validFrom, validTo, recordedAt, multiValued ? 1 : 0,
       )
     this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, srcKey)
     this.db.prepare('INSERT OR IGNORE INTO entities (resident, name) VALUES (?, ?)').run(write.resident, dstKey)
-    // Non-destructive succession: close older active edges with the same (scope, source, relation) and different target.
-    this.db.prepare(`UPDATE memory_edges
-      SET invalidated_at = ?, superseded_by_edge_id = ?
-      WHERE id <> ? AND scope_layer = ? AND scope_id = ? AND source_entity_key = ? AND relation_key = ?
-        AND target_entity_key <> ? AND invalidated_at IS NULL AND valid_from <= ?`)
-      .run(validFrom, id, id, scope.layer, scope.id, srcKey, relKey, dstKey, validFrom)
+    if (!multiValued) {
+      // Non-destructive succession for single-valued relations only.
+      this.db.prepare(`UPDATE memory_edges
+        SET invalidated_at = ?, invalidation_recorded_at = ?, superseded_by_edge_id = ?
+        WHERE id <> ? AND scope_layer = ? AND scope_id = ? AND source_entity_key = ? AND relation_key = ?
+          AND target_entity_key <> ? AND multi_valued = 0 AND invalidated_at IS NULL AND valid_from <= ?`)
+        .run(validFrom, recordedAt, id, id, scope.layer, scope.id, srcKey, relKey, dstKey, validFrom)
+    }
   }
 
   /**
    * List bi-temporal entity-relation edges for the requested scopes.
    * @param resident - default resident scope owner.
-   * @param query - scope filter, optional entity filter, history flag, and limit.
+   * @param query - scope filter, optional entity filter, history flag, bi-temporal cutoff, and limit.
    * @returns matching graph edges ordered newest first.
    */
   listEdges(resident: ResidentId, query: MemoryEdgeQuery): MemoryEdge[] {
@@ -608,15 +854,33 @@ export class MemoryStore {
       if (Number.isNaN(asOfMs)) {
         throw new MemoryError('memory: edge asOf is an invalid date', 'MEMORY_INVALID_REQUEST')
       }
-      const rows = this.db.prepare(`SELECT * FROM memory_edges
-        WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
-          AND valid_from <= ?
-          AND (valid_to IS NULL OR valid_to > ?)
-          AND (invalidated_at IS NULL OR invalidated_at > ?)
-          AND (? IS NULL OR source_entity_key = ? OR target_entity_key = ?)
-        ORDER BY valid_from DESC, recorded_at DESC, id ASC
-        LIMIT ?`)
-        .all(scopesJson, asOfMs, asOfMs, asOfMs, entityFilter, entityFilter, entityFilter, query.limit)
+      const recordedByMs = query.recordedBy === undefined
+        ? Number.POSITIVE_INFINITY
+        : (query.recordedBy instanceof Date ? query.recordedBy.getTime() : Date.parse(query.recordedBy))
+      if (Number.isNaN(recordedByMs)) {
+        throw new MemoryError('memory: edge recordedBy is an invalid date', 'MEMORY_INVALID_REQUEST')
+      }
+      const hasCutoff = Number.isFinite(recordedByMs)
+      const rows = hasCutoff
+        ? this.db.prepare(`SELECT * FROM memory_edges
+            WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+              AND valid_from <= ?
+              AND recorded_at <= ?
+              AND (valid_to IS NULL OR valid_to > ?)
+              AND (invalidated_at IS NULL OR invalidated_at > ? OR invalidation_recorded_at > ?)
+              AND (? IS NULL OR source_entity_key = ? OR target_entity_key = ?)
+            ORDER BY valid_from DESC, recorded_at DESC, id ASC
+            LIMIT ?`)
+          .all(scopesJson, asOfMs, recordedByMs, asOfMs, asOfMs, recordedByMs, entityFilter, entityFilter, entityFilter, query.limit)
+        : this.db.prepare(`SELECT * FROM memory_edges
+            WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
+              AND valid_from <= ?
+              AND (valid_to IS NULL OR valid_to > ?)
+              AND (invalidated_at IS NULL OR invalidated_at > ?)
+              AND (? IS NULL OR source_entity_key = ? OR target_entity_key = ?)
+            ORDER BY valid_from DESC, recorded_at DESC, id ASC
+            LIMIT ?`)
+          .all(scopesJson, asOfMs, asOfMs, asOfMs, entityFilter, entityFilter, entityFilter, query.limit)
       return rows.map(toEdge)
     }
     const includeInvalidated = query.includeInvalidated ?? true
@@ -634,9 +898,9 @@ export class MemoryStore {
    * Apply the trust-ordered contradiction rule for a new fact of one relationship, inside the caller's transaction.
    */
   private resolveContradictions(
-    id: FactId, write: MemoryWrite, scope: MemoryScope, key: string, recordedAt: number,
+    id: FactId, write: MemoryWrite, scope: MemoryScope, key: string, recordedAt: number, contradictedIds: FactId[],
   ): { at: number; reason: string } | undefined {
-    const rows = this.db.prepare(`SELECT id, statement, trust, valid_from, invalid_at FROM facts
+    const rows = this.db.prepare(`SELECT id, statement, trust, valid_from, invalid_at, pinned FROM facts
       WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ?`)
       .all(scope.layer, scope.id, key)
     const from = write.validFrom.getTime()
@@ -651,9 +915,12 @@ export class MemoryStore {
       const trust = row['trust'] as Trust
       if (start <= from) {
         if (end !== undefined) continue
+        if (Number(row['pinned'] ?? 0) === 1 && write.trust !== 'verified') continue
         if (!isTrustAtLeast(write.trust, trust)) continue
+        const targetId = FactId(String(row['id']))
         this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
-          .run(from, actor, `contradicted by ${id}`, recordedAt, String(row['id']))
+          .run(from, actor, `contradicted by ${id}`, recordedAt, targetId)
+        contradictedIds.push(targetId)
       } else if (isTrustAtLeast(trust, write.trust) && (ending === undefined || start < ending.at)) {
         ending = { at: start, reason: `contradicted by ${String(row['id'])}` }
       }
@@ -714,9 +981,11 @@ export class MemoryStore {
           { fact },
         )
       }
+      this.invalidateFactEdges(fact, at, recordedAt)
       if (prior !== undefined) {
         const scopeLayer = (prior['scope_layer'] ?? 'agent') as MemoryScopeLayer
         const scopeId = String(prior['scope_id'] ?? '')
+        this.refreshEntitySummariesAfterInvalidation(fact, scopeId, new Date(recordedAt).toISOString())
         this.logLifecycleEvent({
           spaceId: deriveSpaceId({ layer: scopeLayer, id: scopeId }),
           scopeLayer,
@@ -775,13 +1044,20 @@ export class MemoryStore {
         ...(update.predicate !== undefined
           ? { predicate: update.predicate }
           : prior.predicate === undefined ? {} : { predicate: prior.predicate }),
+        ...(update.tags !== undefined
+          ? { tags: update.tags }
+          : prior.tags === undefined ? {} : { tags: prior.tags }),
+        ...(update.metadata !== undefined
+          ? { metadata: update.metadata }
+          : prior.metadata === undefined ? {} : { metadata: prior.metadata }),
         validFrom: new Date(effectiveAt),
         source: prior.source,
         trust: prior.trust,
         pinned: prior.pinned,
       }
-      this.writeFact(newId, nextWrite, createdAt, vector)
+      this.writeFact(newId, nextWrite, createdAt, vector, fact)
       const scope = nextWrite.scope ?? defaultScopeForResident(resident)
+      this.refreshEntitySummariesAfterInvalidation(fact, scope.id, new Date(createdAt).toISOString())
       this.logLifecycleEvent({
         spaceId: deriveSpaceId(scope),
         scopeLayer: scope.layer,
@@ -1060,8 +1336,8 @@ export class MemoryStore {
             SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
             WHERE id = ?`)
             .run(effectiveAt, actorStr, `governance approved deletion ${proposalId}`, recordedAt, recordedAt, prior.id)
-          this.db.prepare('UPDATE memory_edges SET invalidated_at = ? WHERE fact_id = ? AND invalidated_at IS NULL')
-            .run(effectiveAt, prior.id)
+          this.invalidateFactEdges(prior.id, effectiveAt, recordedAt)
+          this.refreshEntitySummariesAfterInvalidation(prior.id, prior.scope?.id ?? proposal.scopeId ?? '', resolvedIso)
         }
         this.db.prepare("UPDATE memory_governance_proposals SET status = 'approved', resolved_at = ? WHERE id = ?")
           .run(resolvedIso, proposalId)
@@ -1116,11 +1392,9 @@ export class MemoryStore {
         source: prior.source,
         trust: 'verified',
         pinned: prior.pinned,
-      }, recordedAt, vector)
-      this.db.prepare(`UPDATE memory_edges
-        SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?)
-        WHERE fact_id = ? AND invalidated_at IS NULL`)
-        .run(effectiveAt, createdEdges[0] ?? null, prior.id)
+      }, recordedAt, vector, prior.id)
+      this.invalidateFactEdges(prior.id, effectiveAt, recordedAt, createdEdges[0] ?? null)
+      this.refreshEntitySummariesAfterInvalidation(prior.id, nextScope.id, resolvedIso)
       this.db.prepare("UPDATE memory_governance_proposals SET status = 'approved', resolved_at = ? WHERE id = ?")
         .run(resolvedIso, proposalId)
       this.logLifecycleEvent({
@@ -1290,8 +1564,7 @@ export class MemoryStore {
         if (row === undefined || row['invalid_at'] !== null) continue
         const effectiveAt = Math.max(at, Number(row['valid_from']))
         this.invalidateRow(loserId, effectiveAt, `resolved in favor of ${winnerFactId}`, actorStr, resident, recordedAt)
-        this.db.prepare('UPDATE memory_edges SET invalidated_at = ?, superseded_by_edge_id = COALESCE(superseded_by_edge_id, ?) WHERE fact_id = ? AND invalidated_at IS NULL')
-          .run(effectiveAt, winnerEdgeId, loserId)
+        this.invalidateFactEdges(loserId, effectiveAt, recordedAt, winnerEdgeId === null ? null : MemoryEdgeId(winnerEdgeId))
       }
     })
   }
@@ -1328,6 +1601,7 @@ export class MemoryStore {
     }
     this.db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ? WHERE id = ?')
       .run(at, actor, reason, recordedAt, id)
+    this.invalidateFactEdges(id, at, recordedAt)
   }
 
   /**
@@ -1372,6 +1646,13 @@ export class MemoryStore {
     const includeArchived = query.includeArchived === true
     const includePaused = query.includePaused !== false
     const kindsJson = query.kinds === undefined || query.kinds.length === 0 ? null : JSON.stringify(query.kinds)
+    const trustFilter = query.trust ?? null
+    const pinnedOnly = query.pinnedOnly === true ? 1 : 0
+    const pausedOnly = query.pausedOnly === true ? 1 : 0
+    const entityFilter = query.entity === undefined || query.entity.trim() === '' ? null : entityKey(query.entity)
+    const tagsJson = query.tags === undefined || query.tags.length === 0
+      ? null
+      : JSON.stringify(query.tags.map(tag => tag.trim().toLowerCase()).filter(Boolean))
     const needle = query.search === undefined || query.search.trim() === '' ? null : `%${query.search.trim().toLowerCase()}%`
     let anchorPinned: number | null = null
     let anchorTime: number | null = null
@@ -1389,14 +1670,20 @@ export class MemoryStore {
       WHERE json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
         AND (? = 1 OR (f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)))
         AND (? = 1 OR f.paused_at IS NULL)
+        AND (? = 0 OR f.pinned = 1)
+        AND (? = 0 OR f.paused_at IS NOT NULL)
+        AND (? IS NULL OR f.trust = ?)
         AND (? IS NULL OR f.kind IN (SELECT value FROM json_each(?)))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM fact_entities fe WHERE fe.fact_id = f.id AND fe.entity_key = ?))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(f.tags_json) t WHERE lower(t.value) IN (SELECT value FROM json_each(?))))
         AND (? IS NULL OR lower(f.statement) LIKE ? OR lower(COALESCE(f.entity, '')) LIKE ?)
         AND (? IS NULL OR f.pinned < ? OR (f.pinned = ?
           AND (f.valid_from < ? OR (f.valid_from = ? AND f.id > ?))))
       ORDER BY f.pinned DESC, f.valid_from DESC, f.id ASC
       LIMIT ?`)
       .all(
-        scopesJson, includeArchived ? 1 : 0, now, now, includePaused ? 1 : 0, kindsJson, kindsJson,
+        scopesJson, includeArchived ? 1 : 0, now, now, includePaused ? 1 : 0, pinnedOnly, pausedOnly,
+        trustFilter, trustFilter, kindsJson, kindsJson, entityFilter, entityFilter, tagsJson, tagsJson,
         needle, needle, needle, anchorPinned, anchorPinned, anchorPinned, anchorTime, anchorTime, query.after ?? null, query.limit + 1,
       )
     const facts = rows.slice(0, query.limit).map(row => toFact(row))
@@ -1449,6 +1736,20 @@ export class MemoryStore {
         WHERE facts_fts MATCH ? AND ${HOLDS_AT_SCOPES}${kindClause} ORDER BY rank DESC LIMIT ?`)
         .all(plan.match, ...holds, ...kindParams, plan.candidateLimit)
       rows.forEach((row) => { merge(row, { rank: Number(row['rank']) }) })
+    } else {
+      const shortTerms = shortQueryTerms(plan.text)
+      if (shortTerms.length > 0) {
+        const likeClauses = shortTerms.map(() => 'lower(f.statement) LIKE ?').join(' OR ')
+        const likeParams = shortTerms.map(term => `%${term}%`)
+        const rows = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f
+          WHERE (${likeClauses}) AND ${HOLDS_AT_SCOPES}${kindClause} ORDER BY f.valid_from DESC LIMIT ?`)
+          .all(...likeParams, ...holds, ...kindParams, plan.candidateLimit)
+        rows.forEach((row) => {
+          const stmt = String(row['statement']).toLowerCase()
+          const hits = shortTerms.filter(term => stmt.includes(term)).length
+          merge(row, { rank: Math.max(1, hits) })
+        })
+      }
     }
 
     if (plan.entityKeys.length > 0) {
@@ -1459,12 +1760,13 @@ export class MemoryStore {
     }
 
     if (plan.query !== undefined) {
+      const model = plan.query.model
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, v.embedding FROM fact_vectors v JOIN facts f ON f.id = v.fact_id
         WHERE v.model = ? AND v.dimensions = ? AND ${HOLDS_AT_SCOPES}${kindClause}`)
-        .all(plan.query.model, plan.query.vector.length, ...holds, ...kindParams)
+        .all(model, plan.query.vector.length, ...holds, ...kindParams)
       const query = plan.query.vector
       rows.map((row) => {
-        const vector = decodeVector(row['embedding'] as Uint8Array)
+        const vector = this.getDecodedVector(model, String(row['id']), row['embedding'] as Uint8Array)
         return { row, vector, score: similarity(query, vector) }
       })
         .filter(({ score }) => score > 0 && score >= plan.minVectorSimilarity)
@@ -1473,14 +1775,14 @@ export class MemoryStore {
         .forEach(({ row, vector, score }) => { merge(row, { similarity: score, vector }) })
     }
 
-    // HippoRAG-style Multi-Hop Personalized PageRank over active bi-temporal edges.
+    // HippoRAG-style Multi-Hop Personalized PageRank over active bi-temporal edges (valid-time + recordedBy cutoff).
     const edgeRows = this.db.prepare(`SELECT source_entity_key, target_entity_key, weight, fact_id
       FROM memory_edges
       WHERE json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))
         AND valid_from <= ? AND recorded_at <= ?
         AND (valid_to IS NULL OR valid_to > ?)
-        AND (invalidated_at IS NULL OR invalidated_at > ?)`)
-      .all(scopesJson, plan.asOf, plan.recordedBy, plan.asOf, plan.asOf)
+        AND (invalidated_at IS NULL OR invalidated_at > ? OR invalidation_recorded_at > ?)`)
+      .all(scopesJson, plan.asOf, plan.recordedBy, plan.asOf, plan.asOf, plan.recordedBy)
 
     const seedSet = new Set<string>(plan.entityKeys)
     const lowerText = plan.text.normalize('NFC').toLowerCase()
@@ -1499,12 +1801,12 @@ export class MemoryStore {
           ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
         })
       }
-      if (lowerText.length >= 3) {
+      if (lowerText.length >= 2) {
         for (const key of graphEntityKeys) {
-          if (key.length >= 3 && lowerText.includes(key)) seedSet.add(key)
+          if (key.length >= 2 && lowerText.includes(key)) seedSet.add(key)
         }
       }
-      const expandedSeeds = this.expandEntities(plan.resident, [...seedSet])
+      const expandedSeeds = this.expandEntities(plan.resident, [...seedSet], plan.scopes.map(s => s.id))
       for (const seed of expandedSeeds) seedSet.add(seed)
     }
 
@@ -1631,7 +1933,8 @@ export class MemoryStore {
     limit: number,
   ): MemoryProcedureItem[] {
     if (scopes.length === 0) return []
-    const terms = text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 3)
+    const baseTerms = text.normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}\p{M}]+/u).filter(t => t.length >= 2)
+    const terms = [...new Set([...baseTerms, ...shortQueryTerms(text)])]
     if (terms.length === 0) return []
     const scopesJson = encodeScopesJson(scopes)
     const rows = this.db.prepare(`SELECT id, name, skill, description, trust, successes, failures, scope_layer, scope_id
@@ -1841,9 +2144,10 @@ export class MemoryStore {
    * Expand query entities through the alias lists.
    * @param resident - whose entities.
    * @param keys - normalized query entities.
+   * @param scopeIds - optional Space or scope identifiers for cross-scope alias lookup.
    * @returns the distinct keys to match.
    */
-  expandEntities(resident: ResidentId, keys: readonly string[]): string[] {
+  expandEntities(resident: ResidentId, keys: readonly string[], scopeIds?: readonly string[]): string[] {
     const expanded = new Set(keys)
     for (const key of keys) {
       const rows = this.db.prepare(`SELECT name, aliases FROM entities WHERE resident = ?
@@ -1851,6 +2155,16 @@ export class MemoryStore {
       for (const row of rows) {
         expanded.add(String(row['name']))
         for (const alias of JSON.parse(String(row['aliases'])) as string[]) expanded.add(alias)
+      }
+      const aliasRows = scopeIds !== undefined && scopeIds.length > 0
+        ? this.db.prepare(`SELECT alias_key, canonical_key FROM entity_aliases
+            WHERE scope_id IN (SELECT value FROM json_each(?)) AND (alias_key = ? OR canonical_key = ?)`)
+          .all(JSON.stringify(scopeIds), key, key)
+        : this.db.prepare('SELECT alias_key, canonical_key FROM entity_aliases WHERE alias_key = ? OR canonical_key = ?')
+          .all(key, key)
+      for (const row of aliasRows) {
+        expanded.add(String(row['alias_key']))
+        expanded.add(String(row['canonical_key']))
       }
     }
     return [...expanded]
@@ -1987,7 +2301,7 @@ export class MemoryStore {
    */
   hasSimilarFactInScope(scope: MemoryScope, statement: string, localEmbedder: LocalSemanticEmbedder): boolean {
     const targetNorm = conflictPart(statement)
-    const rows = this.db.prepare(`SELECT statement FROM facts
+    const rows = this.db.prepare(`SELECT id, statement FROM facts
       WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL`)
       .all(scope.layer, scope.id)
     const queryVec = localEmbedder.embedText(statement)
@@ -1995,8 +2309,16 @@ export class MemoryStore {
       const existing = String(row['statement'])
       if (conflictPart(existing) === targetNorm) return true
       if (queryVec !== undefined) {
-        const existingVec = localEmbedder.embedText(existing)
-        if (existingVec !== undefined && similarity(queryVec, existingVec) >= 0.94) return true
+        const factId = String(row['id'])
+        const cacheKey = `${localEmbedder.model}:${factId}`
+        let existingVec = this.vectorCache.get(cacheKey)
+        if (existingVec === undefined) {
+          existingVec = localEmbedder.embedText(existing)
+          if (existingVec !== undefined) this.cacheVector(localEmbedder.model, factId, existingVec)
+        }
+        if (existingVec !== undefined && existingVec.length === queryVec.length && similarity(queryVec, existingVec) >= 0.94) {
+          return true
+        }
       }
     }
     return false
@@ -2087,8 +2409,8 @@ export class MemoryStore {
   ): StoreConsolidationResult {
     return runInTransaction(this.db, () => {
       const startedAt = recordedAt
-      const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity, recordedAt)
-      consolidateEdges(this.db, resident, to)
+      const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity, recordedAt, options?.scope)
+      consolidateEdges(this.db, resident, to, recordedAt)
 
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.created_at FROM facts f WHERE f.resident = ? AND f.invalid_at IS NULL
         ORDER BY f.valid_from, f.created_at, f.id`).all(resident)
@@ -2201,17 +2523,30 @@ export class MemoryStore {
         }
       }
 
-      const threshold = to - decay.afterMs
-      const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?), last_decayed_at = ?
-        WHERE resident = ? AND invalid_at IS NULL AND pinned = 0 AND created_at <= ?
-          AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?
-          AND (last_decayed_at IS NULL OR last_decayed_at <= ?)`)
-        .run(decay.floor, decay.factor, to, resident, threshold, threshold, decay.floor, to - decay.intervalMs)
+      // Ebbinghaus access-boosted decay: repeated recalls extend effective stability half-life.
+      const decayCandidates = this.db.prepare(`SELECT id, created_at, last_used_at, last_decayed_at, access_count, recall_weight
+        FROM facts
+        WHERE resident = ? AND invalid_at IS NULL AND pinned = 0 AND recall_weight > ?`)
+        .all(resident, decay.floor)
+      const updateDecay = this.db.prepare('UPDATE facts SET recall_weight = MAX(?, recall_weight * ?), last_decayed_at = ? WHERE id = ?')
+      let decayed = 0
+      for (const candidate of decayCandidates) {
+        const createdMs = Number(candidate['created_at'])
+        const lastUsedMs = candidate['last_used_at'] === null ? createdMs : Number(candidate['last_used_at'])
+        const lastDecayedMs = candidate['last_decayed_at'] === null ? null : Number(candidate['last_decayed_at'])
+        const accessCount = Math.max(0, Number(candidate['access_count'] ?? 0))
+        const stabilityFactor = 1 + 0.5 * Math.log1p(accessCount)
+        const effectiveAfterMs = decay.afterMs * stabilityFactor
+        if (createdMs > to - effectiveAfterMs || lastUsedMs > to - effectiveAfterMs) continue
+        if (lastDecayedMs !== null && lastDecayedMs > to - decay.intervalMs) continue
+        const res = updateDecay.run(decay.floor, decay.factor, to, String(candidate['id']))
+        decayed += Number(res.changes)
+      }
 
       const contradictions = collectUnresolvedContradictions(this.db, resident, to)
       const targetScope = options?.scope ?? defaultScopeForResident(resident)
+      this.refreshPersistedCommunities(resident, targetScope, new Date(recordedAt).toISOString())
       const runId = ConsolidationRunId(randomUUID())
-      const decayed = Number(changes)
       const summary = `Consolidated ${scopeKey(targetScope)}: promoted ${promoted}, merged ${merged}, invalidated ${invalidated.length}, decayed ${decayed}, unresolved conflicts ${contradictions.length}.`
       this.db.prepare(`INSERT INTO consolidation_runs (
           id, scope_key, resident, started_at, finished_at, promoted_count, merged_count,
@@ -2268,6 +2603,250 @@ export class MemoryStore {
   }
 
   /**
+   * Count workspace ingestion watermarks written by the LLM semantic distillation pipeline (`v3:llm:`).
+   * @returns number of LLM-distilled rows in `memory_ingestion_watermarks`.
+   */
+  countLlmWatermarks(): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM memory_ingestion_watermarks WHERE revision LIKE 'v3:llm:%'").get()
+    return Number(row?.['n'] ?? 0)
+  }
+
+  /**
+   * Detect and remove legacy auto-backfilled facts, edges, episodes, entity summaries, and watermarks
+   * polluted by raw opaque UUID strings so the next backfill pass re-ingests them with resolved human names.
+   * Pinned (`pinned = 1`), verified (`trust = 'verified'`), and manually entered facts are never touched.
+   * @returns number of polluted legacy records removed (0 when the store is already clean).
+   */
+  purgeLegacyPollutedBackfill(): number {
+    const factRows = this.db.prepare(`
+      SELECT id, statement, entity, source_session
+      FROM facts
+      WHERE pinned = 0 AND trust != 'verified'
+        AND (
+          source_session LIKE 'page:%'
+          OR source_session LIKE 'comms:%'
+          OR source_session LIKE 'project:%'
+          OR source_session LIKE 'task:%'
+          OR source_session LIKE 'goal:%'
+        )
+    `).all()
+    const pollutedFactIds = new Set<string>()
+    for (const row of factRows) {
+      const id = String(row['id'])
+      const stmt = String(row['statement'] ?? '')
+      const entity = typeof row['entity'] === 'string' ? row['entity'] : ''
+      if (isOpaqueIdentifier(stmt) || (entity.length > 0 && isOpaqueIdentifier(entity))) {
+        pollutedFactIds.add(id)
+      }
+    }
+    const entityRows = this.db.prepare('SELECT fact_id, entity FROM fact_entities').all()
+    for (const row of entityRows) {
+      const ent = String(row['entity'] ?? '')
+      if (isOpaqueIdentifier(ent)) pollutedFactIds.add(String(row['fact_id']))
+    }
+    const summaryRows = this.db.prepare('SELECT scope_id, entity_name, summary FROM entity_summaries').all()
+    const pollutedSummaries: Array<{ readonly scopeId: string; readonly entityName: string }> = []
+    for (const row of summaryRows) {
+      const name = String(row['entity_name'] ?? '')
+      const summary = String(row['summary'] ?? '')
+      if (isOpaqueIdentifier(name) || isOpaqueIdentifier(summary)) {
+        pollutedSummaries.push({ scopeId: String(row['scope_id']), entityName: name })
+      }
+    }
+    const edgeRows = this.db.prepare('SELECT id, source_entity, target_entity FROM memory_edges').all()
+    const pollutedEdgeIds: string[] = []
+    for (const row of edgeRows) {
+      const s = String(row['source_entity'] ?? '')
+      const t = String(row['target_entity'] ?? '')
+      if (isOpaqueIdentifier(s) || isOpaqueIdentifier(t)) {
+        pollutedEdgeIds.push(String(row['id']))
+      }
+    }
+    const episodeRows = this.db.prepare(`
+      SELECT id, summary FROM episodes
+      WHERE session LIKE 'page:%' OR session LIKE 'comms:%'
+         OR session LIKE 'project:%' OR session LIKE 'task:%' OR session LIKE 'goal:%'
+    `).all()
+    const pollutedEpisodeIds: string[] = []
+    for (const row of episodeRows) {
+      if (isOpaqueIdentifier(String(row['summary'] ?? ''))) {
+        pollutedEpisodeIds.push(String(row['id']))
+      }
+    }
+
+    const totalPolluted = pollutedFactIds.size + pollutedSummaries.length + pollutedEdgeIds.length + pollutedEpisodeIds.length
+    if (totalPolluted === 0) return 0
+
+    runInTransaction(this.db, () => {
+      // Clear synthetic backfill facts (non-pinned, non-verified) so clean re-ingestion rebuilds them uniformly
+      // without duplicates or orphaned UUID references.
+      const backfillFactRows = this.db.prepare(`
+        SELECT id FROM facts
+        WHERE pinned = 0 AND trust != 'verified'
+          AND (
+            source_session LIKE 'page:%'
+            OR source_session LIKE 'comms:%'
+            OR source_session LIKE 'project:%'
+            OR source_session LIKE 'task:%'
+            OR source_session LIKE 'goal:%'
+          )
+      `).all()
+      const delFactFts = this.db.prepare('DELETE FROM facts_fts WHERE fact_id = ?')
+      const delFactVec = this.db.prepare('DELETE FROM fact_vectors WHERE fact_id = ?')
+      const delFactEnt = this.db.prepare('DELETE FROM fact_entities WHERE fact_id = ?')
+      const delFactEdge = this.db.prepare('DELETE FROM memory_edges WHERE fact_id = ?')
+      const unlinkSupersedes = this.db.prepare('UPDATE facts SET supersedes_fact_id = NULL WHERE supersedes_fact_id = ?')
+      const delFact = this.db.prepare('DELETE FROM facts WHERE id = ?')
+      for (const row of backfillFactRows) {
+        const fid = String(row['id'])
+        delFactFts.run(fid)
+        delFactVec.run(fid)
+        delFactEnt.run(fid)
+        delFactEdge.run(fid)
+        unlinkSupersedes.run(fid)
+        delFact.run(fid)
+        this.vectorCache.delete(fid)
+      }
+      const delEdge = this.db.prepare('DELETE FROM memory_edges WHERE id = ?')
+      for (const eid of pollutedEdgeIds) delEdge.run(eid)
+      const delSummary = this.db.prepare('DELETE FROM entity_summaries WHERE scope_id = ? AND entity_name = ?')
+      for (const item of pollutedSummaries) delSummary.run(item.scopeId, item.entityName)
+      const delEpFts = this.db.prepare('DELETE FROM episodes_fts WHERE episode_id = ?')
+      const delEp = this.db.prepare('DELETE FROM episodes WHERE id = ?')
+      for (const epId of pollutedEpisodeIds) {
+        delEpFts.run(epId)
+        delEp.run(epId)
+      }
+      this.db.prepare(`
+        DELETE FROM memory_ingestion_watermarks
+        WHERE source_kind IN ('space_page', 'comms_channel', 'work_project', 'work_task', 'objective')
+      `).run()
+    })
+    return totalPolluted
+  }
+
+  /**
+   * Remove legacy pre-LLM (`v1:`/`v2:` regex-scraped) auto-backfill facts, edges, episodes, and watermarks once
+   * live LLM semantic distillation is active, so workspace sources re-distill cleanly through the LLM.
+   * Pinned (`pinned = 1`), verified (`trust = 'verified'`), and manually entered facts are never touched.
+   * @returns number of legacy regex backfill facts removed (0 when already migrated to LLM distillation).
+   */
+  purgeLegacyRegexBackfill(): number {
+    const legacyWatermarks = this.db.prepare(`
+      SELECT COUNT(*) AS n FROM memory_ingestion_watermarks
+      WHERE revision NOT LIKE 'v3:llm:%'
+    `).get()
+    const legacyFactRows = this.db.prepare(`
+      SELECT f.id FROM facts f
+      WHERE f.pinned = 0 AND f.trust != 'verified'
+        AND COALESCE(json_extract(f.metadata_json, '$.distiller'), '') != 'llm'
+        AND (
+          f.source_session LIKE 'page:%'
+          OR f.source_session LIKE 'comms:%'
+          OR f.source_session LIKE 'project:%'
+          OR f.source_session LIKE 'task:%'
+          OR f.source_session LIKE 'goal:%'
+          OR EXISTS (
+            SELECT 1 FROM memory_lifecycle_events ev
+            WHERE ev.fact_id = f.id AND ev.client_id = 'backfill'
+          )
+        )
+    `).all()
+    const legacyWatermarkCount = Number(legacyWatermarks?.['n'] ?? 0)
+    if (legacyWatermarkCount === 0 && legacyFactRows.length === 0) return 0
+
+    runInTransaction(this.db, () => {
+      const delFactFts = this.db.prepare('DELETE FROM facts_fts WHERE fact_id = ?')
+      const delFactVec = this.db.prepare('DELETE FROM fact_vectors WHERE fact_id = ?')
+      const delFactEnt = this.db.prepare('DELETE FROM fact_entities WHERE fact_id = ?')
+      const delFactEdge = this.db.prepare('DELETE FROM memory_edges WHERE fact_id = ?')
+      const unlinkSupersedes = this.db.prepare('UPDATE facts SET supersedes_fact_id = NULL WHERE supersedes_fact_id = ?')
+      const delFact = this.db.prepare('DELETE FROM facts WHERE id = ?')
+      for (const row of legacyFactRows) {
+        const fid = String(row['id'])
+        delFactFts.run(fid)
+        delFactVec.run(fid)
+        delFactEnt.run(fid)
+        delFactEdge.run(fid)
+        unlinkSupersedes.run(fid)
+        delFact.run(fid)
+        for (const cacheKey of [...this.vectorCache.keys()]) {
+          if (cacheKey.endsWith(`:${fid}`)) this.vectorCache.delete(cacheKey)
+        }
+      }
+      // Clean orphan entity summaries that no longer have any active backing fact.
+      this.db.prepare(`
+        DELETE FROM entity_summaries
+        WHERE NOT EXISTS (
+          SELECT 1 FROM fact_entities fe
+          JOIN facts f ON f.id = fe.fact_id
+          WHERE f.scope_id = entity_summaries.scope_id
+            AND fe.entity_key = lower(trim(entity_summaries.entity_name))
+            AND f.invalid_at IS NULL
+        )
+      `).run()
+      // Reset non-v3:llm watermarks so every source re-distills cleanly under LLM.
+      this.db.prepare("DELETE FROM memory_ingestion_watermarks WHERE revision NOT LIKE 'v3:llm:%'").run()
+    })
+    return legacyFactRows.length
+  }
+
+  /**
+   * Read active statements mentioning one canonical entity within a scope, used for Zep entity narrative synthesis.
+   * @param scopeId - owning scope identifier.
+   * @param entityName - entity display name.
+   * @param limit - maximum statements to return (defaults to 12).
+   * @returns active fact statements ordered by pinned then recency.
+   */
+  getEntityActiveStatements(scopeId: string, entityName: string, limit = 12): string[] {
+    const key = entityKey(this.resolveCanonicalEntityName(scopeId, entityName))
+    if (key.length < 2) return []
+    const rows = this.db.prepare(`SELECT f.statement FROM facts f
+      JOIN fact_entities fe ON fe.fact_id = f.id
+      WHERE f.scope_id = ? AND fe.entity_key = ? AND f.invalid_at IS NULL
+      ORDER BY f.pinned DESC, f.valid_from DESC
+      LIMIT ?`).all(scopeId, key, limit)
+    return rows.map(r => String(r['statement']))
+  }
+
+  /**
+   * Replace an entity's stored summary with a crisp LLM-synthesized Zep narrative profile.
+   * @param scopeId - owning scope identifier.
+   * @param entityName - canonical entity name.
+   * @param entityType - optional entity ontology classification.
+   * @param summary - synthesized 1-2 sentence narrative profile.
+   * @param updatedAt - ISO timestamp.
+   */
+  setSynthesizedEntitySummary(
+    scopeId: string,
+    entityName: string,
+    entityType: string | undefined,
+    summary: string,
+    updatedAt: string,
+  ): void {
+    const cleanName = this.resolveCanonicalEntityName(scopeId, entityName)
+    const cleanSummary = summary.replace(/\s+/gu, ' ').trim().slice(0, 600)
+    if (cleanName.length < 2 || cleanSummary.length === 0) return
+    runInTransaction(this.db, () => {
+      const existing = this.db.prepare(
+        'SELECT entity_name, entity_type, mention_count FROM entity_summaries WHERE scope_id = ? AND lower(entity_name) = lower(?)',
+      ).get(scopeId, cleanName)
+      if (existing === undefined) {
+        this.db.prepare(`INSERT INTO entity_summaries (scope_id, entity_name, entity_type, summary, mention_count, updated_at)
+          VALUES (?, ?, ?, ?, 1, ?)`)
+          .run(scopeId, cleanName, entityType ?? 'concept', cleanSummary, updatedAt)
+        return
+      }
+      const priorType = String(existing['entity_type'])
+      const nextType = entityType !== undefined && entityType !== 'concept' ? entityType : priorType
+      this.db.prepare(`UPDATE entity_summaries
+        SET entity_type = ?, summary = ?, updated_at = ?
+        WHERE scope_id = ? AND entity_name = ?`)
+        .run(nextType, cleanSummary, updatedAt, scopeId, String(existing['entity_name']))
+    })
+  }
+
+  /**
    * Incrementally merge a statement or context note into one Zep-style entity narrative summary.
    * @param scopeId - owning scope identifier (e.g. Space id or `'default'`).
    * @param entityName - canonical display name of the entity.
@@ -2294,11 +2873,11 @@ export class MemoryStore {
     contextNote: string,
     updatedAt: string,
   ): void {
-    const cleanName = entityName.trim()
+    const cleanName = this.resolveCanonicalEntityName(scopeId, entityName)
     const cleanNote = contextNote.replace(/\s+/gu, ' ').trim().slice(0, 200)
     if (cleanName.length < 2 || cleanNote.length === 0) return
     const existing = this.db.prepare(
-      'SELECT entity_type, summary, mention_count FROM entity_summaries WHERE scope_id = ? AND entity_name = ?',
+      'SELECT entity_name, entity_type, summary, mention_count FROM entity_summaries WHERE scope_id = ? AND lower(entity_name) = lower(?)',
     ).get(scopeId, cleanName)
     if (existing === undefined) {
       this.db.prepare(`INSERT INTO entity_summaries (scope_id, entity_name, entity_type, summary, mention_count, updated_at)
@@ -2306,6 +2885,7 @@ export class MemoryStore {
         .run(scopeId, cleanName, entityType, cleanNote, updatedAt)
       return
     }
+    const storedName = String(existing['entity_name'])
     const priorSummary = String(existing['summary'])
     const priorType = String(existing['entity_type'])
     const nextType = priorType === 'concept' && entityType !== 'concept' ? entityType : priorType
@@ -2323,7 +2903,473 @@ export class MemoryStore {
     this.db.prepare(`UPDATE entity_summaries
       SET entity_type = ?, summary = ?, mention_count = ?, updated_at = ?
       WHERE scope_id = ? AND entity_name = ?`)
-      .run(nextType, nextSummary, nextCount, updatedAt, scopeId, cleanName)
+      .run(nextType, nextSummary, nextCount, updatedAt, scopeId, storedName)
+  }
+
+  private rebuildEntitySummaryRow(scopeId: string, entityName: string, updatedAt: string): void {
+    const key = entityKey(entityName)
+    if (key.length < 2) return
+    const activeRows = this.db.prepare(`SELECT f.statement FROM facts f
+      JOIN fact_entities fe ON fe.fact_id = f.id
+      WHERE f.scope_id = ? AND fe.entity_key = ? AND f.invalid_at IS NULL
+      ORDER BY f.pinned DESC, f.valid_from DESC
+      LIMIT 4`).all(scopeId, key)
+    const existing = this.db.prepare(
+      'SELECT entity_name, entity_type FROM entity_summaries WHERE scope_id = ? AND lower(entity_name) = lower(?)',
+    ).get(scopeId, entityName)
+    if (activeRows.length === 0) {
+      if (existing !== undefined) {
+        this.db.prepare('DELETE FROM entity_summaries WHERE scope_id = ? AND entity_name = ?')
+          .run(scopeId, String(existing['entity_name']))
+      }
+      return
+    }
+    const pieces = [...new Set(activeRows.map(r => String(r['statement']).replace(/\s+/gu, ' ').trim().slice(0, 200)))]
+    const summary = pieces.slice(0, 3).join(' · ').slice(0, 480)
+    if (existing === undefined) {
+      this.db.prepare(`INSERT INTO entity_summaries (scope_id, entity_name, entity_type, summary, mention_count, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`)
+        .run(scopeId, entityName.trim(), 'concept', summary, activeRows.length, updatedAt)
+    } else {
+      this.db.prepare(`UPDATE entity_summaries
+        SET summary = ?, mention_count = ?, updated_at = ?
+        WHERE scope_id = ? AND entity_name = ?`)
+        .run(summary, activeRows.length, updatedAt, scopeId, String(existing['entity_name']))
+    }
+  }
+
+  /**
+   * Look up a single fact directly by id across all scopes (active or archived).
+   * @param factId - target fact id.
+   * @returns the stored fact, or `undefined` when absent.
+   */
+  getFactById(factId: FactId): MemoryFact | undefined {
+    const row = this.db.prepare(`SELECT ${FACT_COLUMNS} FROM facts f WHERE f.id = ?`).get(factId)
+    return row === undefined ? undefined : toFact(row)
+  }
+
+  /**
+   * Walk the exact bi-temporal supersession chain (predecessors and descendants) plus lifecycle audit events for one fact.
+   * @param factId - target fact id.
+   * @returns ordered version chain (newest first) and lifecycle audit trail.
+   */
+  getFactHistory(factId: FactId): MemoryFactHistory {
+    const visited = new Set<string>()
+    const queue: FactId[] = [factId]
+    const collected: MemoryFact[] = []
+
+    while (queue.length > 0 && visited.size < 32) {
+      const current = queue.shift()
+      if (current === undefined || visited.has(current)) continue
+      visited.add(current)
+      const row = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.invalid_reason FROM facts f WHERE f.id = ?`).get(current)
+      if (row === undefined) continue
+      const fact = toFact(row)
+      collected.push(fact)
+      if (fact.supersedesFactId !== undefined && !visited.has(fact.supersedesFactId)) {
+        queue.push(fact.supersedesFactId)
+      }
+      // Walk forward to any fact that superseded this version.
+      const children = this.db.prepare('SELECT id FROM facts WHERE supersedes_fact_id = ?').all(current)
+      for (const child of children) {
+        const cid = FactId(String(child['id']))
+        if (!visited.has(cid)) queue.push(cid)
+      }
+      // Legacy fallback: follow `edited into <id>` / `superseded by <id>` markers written before schema v8.
+      const reason = typeof row['invalid_reason'] === 'string' ? row['invalid_reason'] : ''
+      const match = /(?:edited into|superseded by|merged into|contradicted by)\s+([0-9a-f-]{8,64})/iu.exec(reason)
+      if (match?.[1] !== undefined && !visited.has(match[1])) {
+        queue.push(FactId(match[1]))
+      }
+    }
+
+    collected.sort((a, b) => b.validFrom.getTime() - a.validFrom.getTime() || a.id.localeCompare(b.id))
+    const idsJson = JSON.stringify(collected.map(f => f.id))
+    const eventRows = collected.length === 0
+      ? []
+      : this.db.prepare(`SELECT id, space_id, scope_layer, scope_id, fact_id, operation, client_id,
+          previous_statement, new_statement, reason, recorded_at
+        FROM memory_lifecycle_events
+        WHERE fact_id IN (SELECT value FROM json_each(?))
+        ORDER BY recorded_at DESC, rowid DESC
+        LIMIT 50`).all(idsJson)
+    const lifecycleEvents: MemoryLifecycleEvent[] = eventRows.map(row => ({
+      id: String(row['id']),
+      ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
+      ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
+      ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
+      ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
+      operation: row['operation'] as MemoryLifecycleOperation,
+      clientId: String(row['client_id']),
+      ...(row['previous_statement'] === null ? {} : { previousStatement: String(row['previous_statement']) }),
+      ...(row['new_statement'] === null ? {} : { newStatement: String(row['new_statement']) }),
+      ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
+      recordedAt: String(row['recorded_at']),
+    }))
+    return { factId, versions: collected, lifecycleEvents }
+  }
+
+  /**
+   * Soft-archive active facts matching a filter (entity, session, client, or cutoff timestamp).
+   * @param resident - default resident owner.
+   * @param filter - selective forgetting criteria.
+   * @param actor - formatted actor string.
+   * @param at - invalidation instant in epoch milliseconds.
+   * @param recordedAt - recording instant in epoch milliseconds.
+   * @returns number of facts archived.
+   */
+  forgetByFilter(
+    resident: ResidentId,
+    filter: MemoryForgetFilter,
+    actor: string,
+    at: number,
+    recordedAt: number,
+  ): number {
+    return runInTransaction(this.db, () => {
+      const scopes = resolveScopeChain(resident, undefined, filter.scopes)
+      if (scopes.length === 0) return 0
+      const scopesJson = encodeScopesJson(scopes)
+      const entityFilter = filter.entity === undefined || filter.entity.trim() === '' ? null : entityKey(filter.entity)
+      const sessionFilter = filter.sessionId?.trim() || null
+      const beforeMs = filter.before === undefined ? null : filter.before.getTime()
+      const clientFilter = filter.clientId?.trim() || null
+      const rows = this.db.prepare(`SELECT f.id, f.statement, f.valid_from, f.scope_layer, f.scope_id
+        FROM facts f
+        WHERE json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
+          AND f.invalid_at IS NULL
+          AND f.pinned = 0
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM fact_entities fe WHERE fe.fact_id = f.id AND fe.entity_key = ?))
+          AND (? IS NULL OR f.source_session = ?)
+          AND (? IS NULL OR f.valid_from < ?)
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM memory_lifecycle_events ev WHERE ev.fact_id = f.id AND ev.client_id = ?))`)
+        .all(scopesJson, entityFilter, entityFilter, sessionFilter, sessionFilter, beforeMs, beforeMs, clientFilter, clientFilter)
+      const reason = filter.reason ?? 'Selective forget'
+      const nowIso = new Date(recordedAt).toISOString()
+      for (const row of rows) {
+        const id = FactId(String(row['id']))
+        const effectiveAt = Math.max(at, Number(row['valid_from']))
+        const scopeLayer = (row['scope_layer'] ?? 'agent') as MemoryScopeLayer
+        const scopeId = String(row['scope_id'] ?? '')
+        this.db.prepare(`UPDATE facts
+          SET invalid_at = ?, invalidated_by = ?, invalid_reason = ?, invalidation_recorded_at = ?, archived_at = ?
+          WHERE id = ?`)
+          .run(effectiveAt, actor, reason, recordedAt, recordedAt, id)
+        this.invalidateFactEdges(id, effectiveAt, recordedAt)
+        this.refreshEntitySummariesAfterInvalidation(id, scopeId, nowIso)
+        this.logLifecycleEvent({
+          spaceId: deriveSpaceId({ layer: scopeLayer, id: scopeId }),
+          scopeLayer,
+          scopeId,
+          factId: id,
+          operation: 'DELETE',
+          clientId: clientFilter ?? DEFAULT_CLIENT_ID,
+          previousStatement: String(row['statement']),
+          reason,
+          recordedAt,
+        })
+      }
+      return rows.length
+    })
+  }
+
+  /**
+   * Merge one or more entity aliases into a canonical entity name across aliases, fact links, edges, and summaries.
+   * @param scopeId - target Space or scope id.
+   * @param canonicalName - surviving canonical entity display name.
+   * @param aliasNames - variant names to merge into `canonicalName`.
+   * @param nowIso - ISO timestamp.
+   * @returns number of updated fact-entity and edge references.
+   */
+  mergeEntities(
+    scopeId: string,
+    canonicalName: string,
+    aliasNames: readonly string[],
+    nowIso: string,
+  ): number {
+    const cleanCanonical = canonicalName.trim()
+    const canonicalKey = entityKey(cleanCanonical)
+    if (cleanCanonical.length < 1 || canonicalKey.length < 1) {
+      throw new MemoryError('memory: canonical entity name must not be empty', 'MEMORY_INVALID_REQUEST')
+    }
+    return runInTransaction(this.db, () => {
+      let updated = 0
+      for (const rawAlias of aliasNames) {
+        const cleanAlias = rawAlias.trim()
+        const aliasKey = entityKey(cleanAlias)
+        if (aliasKey.length === 0 || aliasKey === canonicalKey) continue
+        this.db.prepare(`INSERT INTO entity_aliases (scope_id, alias_key, alias_name, canonical_name, canonical_key, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (scope_id, alias_key) DO UPDATE SET
+            alias_name = excluded.alias_name,
+            canonical_name = excluded.canonical_name,
+            canonical_key = excluded.canonical_key,
+            created_at = excluded.created_at`)
+          .run(scopeId, aliasKey, cleanAlias, cleanCanonical, canonicalKey, nowIso)
+        const r1 = this.db.prepare(`UPDATE fact_entities
+          SET entity = ?, entity_key = ?
+          WHERE entity_key = ? AND fact_id IN (SELECT id FROM facts WHERE scope_id = ?)`).run(cleanCanonical, canonicalKey, aliasKey, scopeId)
+        const r2 = this.db.prepare(`UPDATE memory_edges
+          SET source_entity = ?, source_entity_key = ?
+          WHERE scope_id = ? AND source_entity_key = ?`).run(cleanCanonical, canonicalKey, scopeId, aliasKey)
+        const r3 = this.db.prepare(`UPDATE memory_edges
+          SET target_entity = ?, target_entity_key = ?
+          WHERE scope_id = ? AND target_entity_key = ?`).run(cleanCanonical, canonicalKey, scopeId, aliasKey)
+        // Drop self-loops created by merging both endpoints into one canonical entity.
+        this.db.prepare(`UPDATE memory_edges
+          SET invalidated_at = COALESCE(invalidated_at, valid_from), invalidation_recorded_at = COALESCE(invalidation_recorded_at, ?)
+          WHERE scope_id = ? AND source_entity_key = target_entity_key AND invalidated_at IS NULL`)
+          .run(Date.parse(nowIso) || Date.now(), scopeId)
+        this.db.prepare('DELETE FROM entity_summaries WHERE scope_id = ? AND lower(entity_name) = lower(?)').run(scopeId, cleanAlias)
+        updated += Number(r1.changes) + Number(r2.changes) + Number(r3.changes)
+      }
+      this.rebuildEntitySummaryRow(scopeId, cleanCanonical, nowIso)
+      return updated
+    })
+  }
+
+  /**
+   * List persisted cross-scope entity aliases for one scope.
+   * @param scopeId - target Space or scope id.
+   * @returns alias records ordered alphabetically.
+   */
+  listEntityAliases(scopeId: string): MemoryEntityAlias[] {
+    const rows = this.db.prepare(`SELECT scope_id, alias_name, canonical_name, created_at
+      FROM entity_aliases
+      WHERE scope_id = ?
+      ORDER BY canonical_name ASC, alias_name ASC`).all(scopeId)
+    return rows.map(row => ({
+      scopeId: String(row['scope_id']),
+      alias: String(row['alias_name']),
+      canonicalName: String(row['canonical_name']),
+      createdAt: String(row['created_at']),
+    }))
+  }
+
+  /**
+   * Explicitly edit or create an entity's narrative summary and semantic type.
+   * @param scopeId - owning scope id.
+   * @param entityName - entity display name.
+   * @param patch - updated type and/or narrative summary.
+   * @param nowIso - ISO timestamp.
+   * @returns updated summary record.
+   */
+  updateEntitySummary(
+    scopeId: string,
+    entityName: string,
+    patch: MemoryEntitySummaryPatch,
+    nowIso: string,
+  ): MemoryEntitySummary {
+    const cleanName = this.resolveCanonicalEntityName(scopeId, entityName)
+    if (cleanName.length < 1) {
+      throw new MemoryError('memory: entity name must not be empty', 'MEMORY_INVALID_REQUEST')
+    }
+    return runInTransaction(this.db, () => {
+      const existing = this.db.prepare(
+        'SELECT entity_name, entity_type, summary, mention_count FROM entity_summaries WHERE scope_id = ? AND lower(entity_name) = lower(?)',
+      ).get(scopeId, cleanName)
+      const nextType = patch.entityType?.trim() || (existing !== undefined ? String(existing['entity_type']) : 'concept')
+      const nextSummary = patch.summary !== undefined
+        ? patch.summary.trim().slice(0, 800)
+        : (existing !== undefined ? String(existing['summary']) : '')
+      const mentionCount = existing !== undefined ? Number(existing['mention_count'] ?? 1) : 1
+      if (existing === undefined) {
+        this.db.prepare(`INSERT INTO entity_summaries (scope_id, entity_name, entity_type, summary, mention_count, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(scopeId, cleanName, nextType, nextSummary, mentionCount, nowIso)
+      } else {
+        this.db.prepare(`UPDATE entity_summaries
+          SET entity_type = ?, summary = ?, updated_at = ?
+          WHERE scope_id = ? AND entity_name = ?`)
+          .run(nextType, nextSummary, nowIso, scopeId, String(existing['entity_name']))
+      }
+      return {
+        scopeId,
+        entityName: existing !== undefined ? String(existing['entity_name']) : cleanName,
+        entityType: nextType,
+        summary: nextSummary,
+        mentionCount,
+        updatedAt: nowIso,
+      }
+    })
+  }
+
+  /**
+   * Non-destructively invalidate one bi-temporal knowledge graph edge by id.
+   * @param edgeId - edge id to invalidate.
+   * @param at - invalidation instant in epoch milliseconds.
+   * @param recordedAt - recording instant in epoch milliseconds.
+   */
+  invalidateEdge(edgeId: MemoryEdgeId, at: number, recordedAt: number): void {
+    const row = this.db.prepare('SELECT valid_from, invalidated_at FROM memory_edges WHERE id = ?').get(edgeId)
+    if (row === undefined) {
+      throw new MemoryError(`memory: edge ${edgeId} was not found`, 'MEMORY_FACT_NOT_FOUND')
+    }
+    if (row['invalidated_at'] !== null) return
+    const effectiveAt = Math.max(at, Number(row['valid_from']))
+    this.db.prepare('UPDATE memory_edges SET invalidated_at = ?, invalidation_recorded_at = ? WHERE id = ?')
+      .run(effectiveAt, recordedAt, edgeId)
+  }
+
+  /**
+   * Read one client's access control policy, if explicitly configured.
+   * @param clientId - harness or MCP client identifier.
+   * @returns configured ACL, or `undefined` when unrestricted defaults apply.
+   */
+  getClientAcl(clientId: string): MemoryClientAcl | undefined {
+    const row = this.db.prepare(
+      'SELECT client_id, paused, can_read, can_write, allowed_layers_json, updated_at FROM memory_client_acl WHERE client_id = ?',
+    ).get(normalizeClientId(clientId))
+    if (row === undefined) return undefined
+    const allowedRaw = row['allowed_layers_json']
+    const allowedLayers = typeof allowedRaw === 'string' && allowedRaw.length > 0
+      ? (JSON.parse(allowedRaw) as MemoryScopeLayer[])
+      : undefined
+    return {
+      clientId: String(row['client_id']),
+      paused: Number(row['paused']) === 1,
+      canRead: Number(row['can_read']) === 1,
+      canWrite: Number(row['can_write']) === 1,
+      ...(allowedLayers === undefined ? {} : { allowedLayers }),
+      updatedAt: String(row['updated_at']),
+    }
+  }
+
+  /**
+   * List all configured OpenMemory per-client access control policies.
+   * @returns configured client ACLs ordered alphabetically by client id.
+   */
+  listClientAcls(): MemoryClientAcl[] {
+    const rows = this.db.prepare(
+      'SELECT client_id, paused, can_read, can_write, allowed_layers_json, updated_at FROM memory_client_acl ORDER BY client_id ASC',
+    ).all()
+    return rows.map((row): MemoryClientAcl => {
+      const allowedRaw = row['allowed_layers_json']
+      const allowedLayers = typeof allowedRaw === 'string' && allowedRaw.length > 0
+        ? (JSON.parse(allowedRaw) as MemoryScopeLayer[])
+        : undefined
+      return {
+        clientId: String(row['client_id']),
+        paused: Number(row['paused']) === 1,
+        canRead: Number(row['can_read']) === 1,
+        canWrite: Number(row['can_write']) === 1,
+        ...(allowedLayers === undefined ? {} : { allowedLayers }),
+        updatedAt: String(row['updated_at']),
+      }
+    })
+  }
+
+  /**
+   * Create or update one client's OpenMemory access control policy.
+   * @param clientId - client identifier.
+   * @param update - pause/read/write/layer overrides.
+   * @param nowIso - ISO timestamp.
+   * @returns persisted client ACL.
+   */
+  setClientAcl(clientId: string, update: MemoryClientAclUpdate, nowIso: string): MemoryClientAcl {
+    const normalizedId = normalizeClientId(clientId)
+    const prior = this.getClientAcl(normalizedId)
+    const next: MemoryClientAcl = {
+      clientId: normalizedId,
+      paused: update.paused ?? prior?.paused ?? false,
+      canRead: update.canRead ?? prior?.canRead ?? true,
+      canWrite: update.canWrite ?? prior?.canWrite ?? true,
+      ...(update.allowedLayers !== undefined
+        ? { allowedLayers: [...update.allowedLayers] }
+        : prior?.allowedLayers === undefined ? {} : { allowedLayers: prior.allowedLayers }),
+      updatedAt: nowIso,
+    }
+    this.db.prepare(`INSERT INTO memory_client_acl (client_id, paused, can_read, can_write, allowed_layers_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (client_id) DO UPDATE SET
+        paused = excluded.paused,
+        can_read = excluded.can_read,
+        can_write = excluded.can_write,
+        allowed_layers_json = excluded.allowed_layers_json,
+        updated_at = excluded.updated_at`)
+      .run(
+        next.clientId,
+        next.paused ? 1 : 0,
+        next.canRead ? 1 : 0,
+        next.canWrite ? 1 : 0,
+        next.allowedLayers === undefined ? null : JSON.stringify(next.allowedLayers),
+        next.updatedAt,
+      )
+    return next
+  }
+
+  private refreshPersistedCommunities(resident: ResidentId, scope: MemoryScope, updatedAt: string): void {
+    const key = scopeKey(scope)
+    const edges = this.listEdges(resident, { scope, includeInvalidated: false, limit: 400 })
+    const facts = this.listFacts({ resident, scope, includeArchived: false, limit: 400 }, Date.now()).facts
+    const communities = detectMemoryCommunities(edges, facts)
+    this.db.prepare('DELETE FROM memory_communities WHERE scope_key = ?').run(key)
+    const insert = this.db.prepare(`INSERT INTO memory_communities (
+        id, scope_key, label, summary, color_index, member_entities_json, fact_count, active_edge_count, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    for (const comm of communities) {
+      insert.run(
+        `${key}:${comm.id}`,
+        key,
+        comm.label,
+        comm.summary,
+        comm.colorIndex,
+        JSON.stringify(comm.memberEntities),
+        comm.factCount,
+        comm.activeEdgeCount,
+        updatedAt,
+      )
+    }
+  }
+
+  /**
+   * List persisted Zep/Graphiti community clusters.
+   * @param scopeKeyFilter - optional `layer:id` filter.
+   * @returns persisted community summaries ordered by density.
+   */
+  listCommunities(scopeKeyFilter?: string): MemoryCommunity[] {
+    const rows = scopeKeyFilter === undefined
+      ? this.db.prepare(`SELECT id, label, summary, color_index, member_entities_json, fact_count, active_edge_count
+          FROM memory_communities
+          ORDER BY active_edge_count DESC, fact_count DESC, label ASC
+          LIMIT 64`).all()
+      : this.db.prepare(`SELECT id, label, summary, color_index, member_entities_json, fact_count, active_edge_count
+          FROM memory_communities
+          WHERE scope_key = ?
+          ORDER BY active_edge_count DESC, fact_count DESC, label ASC
+          LIMIT 64`).all(scopeKeyFilter)
+    return rows.map(row => ({
+      id: String(row['id']),
+      label: String(row['label']),
+      summary: String(row['summary']),
+      colorIndex: Number(row['color_index'] ?? 0),
+      memberEntities: JSON.parse(String(row['member_entities_json'])) as string[],
+      factCount: Number(row['fact_count'] ?? 0),
+      activeEdgeCount: Number(row['active_edge_count'] ?? 0),
+    }))
+  }
+
+  /**
+   * Insert or update a workspace-source episode in place so re-ingesting an edited doc/task/goal does not spam duplicate rows.
+   * @param id - new episode id when inserting.
+   * @param episode - episode metadata and summary.
+   * @param createdAt - recording time in epoch milliseconds.
+   */
+  upsertWorkspaceEpisode(id: string, episode: MemoryEpisode, createdAt: number): void {
+    runInTransaction(this.db, () => {
+      const scope = episode.scope ?? defaultScopeForResident(episode.resident)
+      const existing = this.db.prepare(
+        'SELECT id FROM episodes WHERE scope_layer = ? AND scope_id = ? AND session = ? ORDER BY created_at DESC LIMIT 1',
+      ).get(scope.layer, scope.id, episode.session)
+      if (existing === undefined) {
+        this.writeEpisode(id, episode, createdAt)
+        return
+      }
+      const existingId = String(existing['id'])
+      this.db.prepare('UPDATE episodes SET summary = ?, created_at = ?, to_seq = ? WHERE id = ?')
+        .run(episode.summary, createdAt, episode.toSeq, existingId)
+      this.db.prepare('DELETE FROM episodes_fts WHERE episode_id = ?').run(existingId)
+      this.db.prepare('INSERT INTO episodes_fts (summary, episode_id) VALUES (?, ?)').run(episode.summary, existingId)
+    })
   }
 
   /**
