@@ -28,7 +28,6 @@ import {
 } from '@moonweaveai/orsus-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { collectUnresolvedContradictions, consolidateEdges, consolidateFacts } from './consolidation.ts'
-import { isOpaqueIdentifier } from './extraction.ts'
 import type { LocalSemanticEmbedder } from './local-embedder.ts'
 import { runPersonalizedPageRank, type GraphEntityEdge, type GraphFactEntityLink } from './ppr.ts'
 import { runInTransaction } from './schema.ts'
@@ -356,23 +355,33 @@ export class MemoryStore {
       const scope = write.scope ?? defaultScopeForResident(write.resident)
       const clientId = normalizeClientId(write.clientId)
       const spaceId = deriveSpaceId(scope, write.spaceId)
+      const explicitTarget = write.supersedes === undefined ? undefined : this.db.prepare(`
+        SELECT id, statement, trust, pinned, valid_from, scope_layer, scope_id FROM facts
+        WHERE id = ? AND invalid_at IS NULL AND scope_layer = ? AND scope_id = ?
+          AND (scope_layer NOT IN ('agent', 'session') OR resident = ?)`)
+        .get(write.supersedes, scope.layer, scope.id, write.resident)
+      if (write.supersedes !== undefined && explicitTarget === undefined) {
+        throw new MemoryError('memory: the supersession target is missing, inactive, or outside the write scope',
+          'MEMORY_FACT_NOT_FOUND', { fact: write.supersedes })
+      }
+      if (explicitTarget !== undefined && Number(explicitTarget['pinned']) !== 1
+        && !isTrustAtLeast(write.trust, explicitTarget['trust'] as Trust)) {
+        throw new MemoryError('memory: the supersession target is more trusted than the candidate',
+          'MEMORY_FORBIDDEN', { fact: FactId(String(explicitTarget['id'])) })
+      }
 
       // 1. Explicit retraction / negation -> DELETE (or governance queue when protected)
       if (write.retract === true) {
-        let match: Row | undefined
-        if (write.supersedes !== undefined) {
-          match = this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
-            WHERE id = ? AND invalid_at IS NULL`).get(write.supersedes)
-        }
+        let match: Row | undefined = explicitTarget
         if (match === undefined) {
           const key = write.entity !== undefined && write.predicate !== undefined
             ? conflictKey(write.entity, write.predicate)
             : undefined
           const candidates = key !== undefined
-            ? this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
+            ? this.db.prepare(`SELECT id, statement, trust, pinned, valid_from, scope_layer, scope_id FROM facts
                 WHERE scope_layer = ? AND scope_id = ? AND conflict_key = ? AND invalid_at IS NULL`)
               .all(scope.layer, scope.id, key)
-            : this.db.prepare(`SELECT id, statement, pinned, valid_from, scope_layer, scope_id FROM facts
+            : this.db.prepare(`SELECT id, statement, trust, pinned, valid_from, scope_layer, scope_id FROM facts
                 WHERE scope_layer = ? AND scope_id = ? AND invalid_at IS NULL
                 ORDER BY valid_from DESC, id ASC`)
               .all(scope.layer, scope.id)
@@ -450,6 +459,10 @@ export class MemoryStore {
             reason: 'protected-deletion-queued',
           }
         }
+        if (!isTrustAtLeast(write.trust, match['trust'] as Trust)) {
+          throw new MemoryError('memory: the retraction target is more trusted than the candidate',
+            'MEMORY_FORBIDDEN', { fact: matchedId })
+        }
         const effectiveAt = Math.max(write.validFrom.getTime(), Number(match['valid_from']))
         const actor = formatActor({ kind: 'system', job: 'supersession' })
         this.db.prepare(`UPDATE facts
@@ -475,8 +488,7 @@ export class MemoryStore {
       // 2. Explicit semantic UPDATE targeting an existing active fact id (e.g. LLM Mem0 reconciliation)
       const normalizedTarget = conflictPart(write.statement)
       if (write.supersedes !== undefined) {
-        const targetRow = this.db.prepare(`SELECT id, statement, trust, valid_from, pinned, scope_layer, scope_id
-          FROM facts WHERE id = ? AND invalid_at IS NULL`).get(write.supersedes)
+        const targetRow = explicitTarget
         if (targetRow !== undefined) {
           const targetId = FactId(String(targetRow['id']))
           const targetStatement = String(targetRow['statement'])
@@ -2612,183 +2624,44 @@ export class MemoryStore {
   }
 
   /**
-   * Detect and remove legacy auto-backfilled facts, edges, episodes, entity summaries, and watermarks
-   * polluted by raw opaque UUID strings so the next backfill pass re-ingests them with resolved human names.
-   * Pinned (`pinned = 1`), verified (`trust = 'verified'`), and manually entered facts are never touched.
-   * @returns number of polluted legacy records removed (0 when the store is already clean).
+   * Replace unreferenced, unprotected pre-LLM facts from one workspace source and stamp its watermark atomically.
+   * Cleanup preserves shared summaries, unrelated sources, pinned/verified facts, and referenced history versions.
+   * @param source - exact resident/source identity and successful ingestion watermark.
+   * @param persist - synchronous prepared writes; any failure restores the original source and watermark.
    */
-  purgeLegacyPollutedBackfill(): number {
-    const factRows = this.db.prepare(`
-      SELECT id, statement, entity, source_session
-      FROM facts
-      WHERE pinned = 0 AND trust != 'verified'
-        AND (
-          source_session LIKE 'page:%'
-          OR source_session LIKE 'comms:%'
-          OR source_session LIKE 'project:%'
-          OR source_session LIKE 'task:%'
-          OR source_session LIKE 'goal:%'
-        )
-    `).all()
-    const pollutedFactIds = new Set<string>()
-    for (const row of factRows) {
-      const id = String(row['id'])
-      const stmt = String(row['statement'] ?? '')
-      const entity = typeof row['entity'] === 'string' ? row['entity'] : ''
-      if (isOpaqueIdentifier(stmt) || (entity.length > 0 && isOpaqueIdentifier(entity))) {
-        pollutedFactIds.add(id)
-      }
-    }
-    const entityRows = this.db.prepare('SELECT fact_id, entity FROM fact_entities').all()
-    for (const row of entityRows) {
-      const ent = String(row['entity'] ?? '')
-      if (isOpaqueIdentifier(ent)) pollutedFactIds.add(String(row['fact_id']))
-    }
-    const summaryRows = this.db.prepare('SELECT scope_id, entity_name, summary FROM entity_summaries').all()
-    const pollutedSummaries: Array<{ readonly scopeId: string; readonly entityName: string }> = []
-    for (const row of summaryRows) {
-      const name = String(row['entity_name'] ?? '')
-      const summary = String(row['summary'] ?? '')
-      if (isOpaqueIdentifier(name) || isOpaqueIdentifier(summary)) {
-        pollutedSummaries.push({ scopeId: String(row['scope_id']), entityName: name })
-      }
-    }
-    const edgeRows = this.db.prepare('SELECT id, source_entity, target_entity FROM memory_edges').all()
-    const pollutedEdgeIds: string[] = []
-    for (const row of edgeRows) {
-      const s = String(row['source_entity'] ?? '')
-      const t = String(row['target_entity'] ?? '')
-      if (isOpaqueIdentifier(s) || isOpaqueIdentifier(t)) {
-        pollutedEdgeIds.push(String(row['id']))
-      }
-    }
-    const episodeRows = this.db.prepare(`
-      SELECT id, summary FROM episodes
-      WHERE session LIKE 'page:%' OR session LIKE 'comms:%'
-         OR session LIKE 'project:%' OR session LIKE 'task:%' OR session LIKE 'goal:%'
-    `).all()
-    const pollutedEpisodeIds: string[] = []
-    for (const row of episodeRows) {
-      if (isOpaqueIdentifier(String(row['summary'] ?? ''))) {
-        pollutedEpisodeIds.push(String(row['id']))
-      }
-    }
-
-    const totalPolluted = pollutedFactIds.size + pollutedSummaries.length + pollutedEdgeIds.length + pollutedEpisodeIds.length
-    if (totalPolluted === 0) return 0
-
+  commitWorkspaceSource(source: {
+    readonly resident: ResidentId
+    readonly session: SessionId
+    readonly watermarkKind: string
+    readonly watermarkId: string
+    readonly revision: string
+    readonly ingestedAt: string
+  }, persist: () => void): void {
     runInTransaction(this.db, () => {
-      // Clear synthetic backfill facts (non-pinned, non-verified) so clean re-ingestion rebuilds them uniformly
-      // without duplicates or orphaned UUID references.
-      const backfillFactRows = this.db.prepare(`
-        SELECT id FROM facts
-        WHERE pinned = 0 AND trust != 'verified'
-          AND (
-            source_session LIKE 'page:%'
-            OR source_session LIKE 'comms:%'
-            OR source_session LIKE 'project:%'
-            OR source_session LIKE 'task:%'
-            OR source_session LIKE 'goal:%'
-          )
-      `).all()
-      const delFactFts = this.db.prepare('DELETE FROM facts_fts WHERE fact_id = ?')
-      const delFactVec = this.db.prepare('DELETE FROM fact_vectors WHERE fact_id = ?')
-      const delFactEnt = this.db.prepare('DELETE FROM fact_entities WHERE fact_id = ?')
-      const delFactEdge = this.db.prepare('DELETE FROM memory_edges WHERE fact_id = ?')
-      const unlinkSupersedes = this.db.prepare('UPDATE facts SET supersedes_fact_id = NULL WHERE supersedes_fact_id = ?')
-      const delFact = this.db.prepare('DELETE FROM facts WHERE id = ?')
-      for (const row of backfillFactRows) {
-        const fid = String(row['id'])
-        delFactFts.run(fid)
-        delFactVec.run(fid)
-        delFactEnt.run(fid)
-        delFactEdge.run(fid)
-        unlinkSupersedes.run(fid)
-        delFact.run(fid)
-        this.vectorCache.delete(fid)
-      }
-      const delEdge = this.db.prepare('DELETE FROM memory_edges WHERE id = ?')
-      for (const eid of pollutedEdgeIds) delEdge.run(eid)
-      const delSummary = this.db.prepare('DELETE FROM entity_summaries WHERE scope_id = ? AND entity_name = ?')
-      for (const item of pollutedSummaries) delSummary.run(item.scopeId, item.entityName)
-      const delEpFts = this.db.prepare('DELETE FROM episodes_fts WHERE episode_id = ?')
-      const delEp = this.db.prepare('DELETE FROM episodes WHERE id = ?')
-      for (const epId of pollutedEpisodeIds) {
-        delEpFts.run(epId)
-        delEp.run(epId)
-      }
-      this.db.prepare(`
-        DELETE FROM memory_ingestion_watermarks
-        WHERE source_kind IN ('space_page', 'comms_channel', 'work_project', 'work_task', 'objective')
-      `).run()
-    })
-    return totalPolluted
-  }
-
-  /**
-   * Remove legacy pre-LLM (`v1:`/`v2:` regex-scraped) auto-backfill facts, edges, episodes, and watermarks once
-   * live LLM semantic distillation is active, so workspace sources re-distill cleanly through the LLM.
-   * Pinned (`pinned = 1`), verified (`trust = 'verified'`), and manually entered facts are never touched.
-   * @returns number of legacy regex backfill facts removed (0 when already migrated to LLM distillation).
-   */
-  purgeLegacyRegexBackfill(): number {
-    const legacyWatermarks = this.db.prepare(`
-      SELECT COUNT(*) AS n FROM memory_ingestion_watermarks
-      WHERE revision NOT LIKE 'v3:llm:%'
-    `).get()
-    const legacyFactRows = this.db.prepare(`
-      SELECT f.id FROM facts f
-      WHERE f.pinned = 0 AND f.trust != 'verified'
-        AND COALESCE(json_extract(f.metadata_json, '$.distiller'), '') != 'llm'
-        AND (
-          f.source_session LIKE 'page:%'
-          OR f.source_session LIKE 'comms:%'
-          OR f.source_session LIKE 'project:%'
-          OR f.source_session LIKE 'task:%'
-          OR f.source_session LIKE 'goal:%'
-          OR EXISTS (
-            SELECT 1 FROM memory_lifecycle_events ev
-            WHERE ev.fact_id = f.id AND ev.client_id = 'backfill'
-          )
-        )
-    `).all()
-    const legacyWatermarkCount = Number(legacyWatermarks?.['n'] ?? 0)
-    if (legacyWatermarkCount === 0 && legacyFactRows.length === 0) return 0
-
-    runInTransaction(this.db, () => {
-      const delFactFts = this.db.prepare('DELETE FROM facts_fts WHERE fact_id = ?')
-      const delFactVec = this.db.prepare('DELETE FROM fact_vectors WHERE fact_id = ?')
-      const delFactEnt = this.db.prepare('DELETE FROM fact_entities WHERE fact_id = ?')
-      const delFactEdge = this.db.prepare('DELETE FROM memory_edges WHERE fact_id = ?')
-      const unlinkSupersedes = this.db.prepare('UPDATE facts SET supersedes_fact_id = NULL WHERE supersedes_fact_id = ?')
-      const delFact = this.db.prepare('DELETE FROM facts WHERE id = ?')
-      for (const row of legacyFactRows) {
-        const fid = String(row['id'])
-        delFactFts.run(fid)
-        delFactVec.run(fid)
-        delFactEnt.run(fid)
-        delFactEdge.run(fid)
-        unlinkSupersedes.run(fid)
-        delFact.run(fid)
-        for (const cacheKey of [...this.vectorCache.keys()]) {
-          if (cacheKey.endsWith(`:${fid}`)) this.vectorCache.delete(cacheKey)
+      const legacy = this.db.prepare(`SELECT f.id FROM facts f
+        WHERE f.resident = ? AND f.source_session = ? AND f.pinned = 0 AND f.trust != 'verified'
+          AND NOT EXISTS (SELECT 1 FROM facts successor WHERE successor.supersedes_fact_id = f.id)
+          AND COALESCE(json_extract(f.metadata_json, '$.distiller'), '') != 'llm'
+          AND (f.source_session LIKE 'page:%' OR f.source_session LIKE 'comms:%'
+            OR f.source_session LIKE 'project:%' OR f.source_session LIKE 'task:%' OR f.source_session LIKE 'goal:%'
+            OR EXISTS (SELECT 1 FROM memory_lifecycle_events ev WHERE ev.fact_id = f.id AND ev.client_id = 'backfill'))`)
+        .all(source.resident, source.session)
+      const vectors = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fact_vectors'").get()
+      const deleteVector = vectors === undefined ? undefined : this.db.prepare('DELETE FROM fact_vectors WHERE fact_id = ?')
+      for (const row of legacy) {
+        const id = String(row['id'])
+        this.db.prepare('DELETE FROM facts_fts WHERE fact_id = ?').run(id)
+        deleteVector?.run(id)
+        this.db.prepare('DELETE FROM fact_entities WHERE fact_id = ?').run(id)
+        this.db.prepare('DELETE FROM memory_edges WHERE fact_id = ?').run(id)
+        this.db.prepare('DELETE FROM facts WHERE id = ?').run(id)
+        for (const key of this.vectorCache.keys()) {
+          if (key.endsWith(`:${id}`)) this.vectorCache.delete(key)
         }
       }
-      // Clean orphan entity summaries that no longer have any active backing fact.
-      this.db.prepare(`
-        DELETE FROM entity_summaries
-        WHERE NOT EXISTS (
-          SELECT 1 FROM fact_entities fe
-          JOIN facts f ON f.id = fe.fact_id
-          WHERE f.scope_id = entity_summaries.scope_id
-            AND fe.entity_key = lower(trim(entity_summaries.entity_name))
-            AND f.invalid_at IS NULL
-        )
-      `).run()
-      // Reset non-v3:llm watermarks so every source re-distills cleanly under LLM.
-      this.db.prepare("DELETE FROM memory_ingestion_watermarks WHERE revision NOT LIKE 'v3:llm:%'").run()
+      persist()
+      this.upsertWatermark(source.watermarkKind, source.watermarkId, source.revision, source.ingestedAt)
     })
-    return legacyFactRows.length
   }
 
   /**
@@ -2950,10 +2823,17 @@ export class MemoryStore {
 
   /**
    * Walk the exact bi-temporal supersession chain (predecessors and descendants) plus lifecycle audit events for one fact.
+   * @param resident - owner of private facts and default owner restriction.
    * @param factId - target fact id.
-   * @returns ordered version chain (newest first) and lifecycle audit trail.
+   * @param scopes - authorized read scopes; absent restricts all versions to the resident, empty admits none.
+   * @returns up to 32 authorized versions (newest first) and 50 associated lifecycle events.
    */
-  getFactHistory(factId: FactId): MemoryFactHistory {
+  getFactHistory(resident: ResidentId, factId: FactId, scopes?: readonly MemoryScope[]): MemoryFactHistory {
+    const authorization = scopes === undefined ? 'f.resident = ?'
+      : `json_array(f.scope_layer, f.scope_id) IN (SELECT value FROM json_each(?))
+          AND (f.scope_layer NOT IN ('agent', 'session') OR f.resident = ?)`
+    const parameters = scopes === undefined ? [resident] : [encodeScopesJson(scopes), resident]
+    const read = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.invalid_reason FROM facts f WHERE f.id = ? AND ${authorization}`)
     const visited = new Set<string>()
     const queue: FactId[] = [factId]
     const collected: MemoryFact[] = []
@@ -2962,7 +2842,7 @@ export class MemoryStore {
       const current = queue.shift()
       if (current === undefined || visited.has(current)) continue
       visited.add(current)
-      const row = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.invalid_reason FROM facts f WHERE f.id = ?`).get(current)
+      const row = read.get(current, ...parameters)
       if (row === undefined) continue
       const fact = toFact(row)
       collected.push(fact)
@@ -2970,7 +2850,8 @@ export class MemoryStore {
         queue.push(fact.supersedesFactId)
       }
       // Walk forward to any fact that superseded this version.
-      const children = this.db.prepare('SELECT id FROM facts WHERE supersedes_fact_id = ?').all(current)
+      const children = this.db.prepare(`SELECT f.id FROM facts f WHERE f.supersedes_fact_id = ? AND ${authorization}`)
+        .all(current, ...parameters)
       for (const child of children) {
         const cid = FactId(String(child['id']))
         if (!visited.has(cid)) queue.push(cid)
@@ -2984,7 +2865,11 @@ export class MemoryStore {
     }
 
     collected.sort((a, b) => b.validFrom.getTime() - a.validFrom.getTime() || a.id.localeCompare(b.id))
-    const idsJson = JSON.stringify(collected.map(f => f.id))
+    const blockedPredecessors = new Set(collected.filter(fact => fact.supersedesFactId !== undefined
+      && read.get(fact.supersedesFactId, ...parameters) === undefined).map(fact => fact.id))
+    const versions = collected.map(fact => blockedPredecessors.has(fact.id) ? { ...fact, supersedesFactId: undefined } : fact)
+    const visibleStatements = new Set(versions.map(fact => fact.statement))
+    const idsJson = JSON.stringify(versions.map(f => f.id))
     const eventRows = collected.length === 0
       ? []
       : this.db.prepare(`SELECT id, space_id, scope_layer, scope_id, fact_id, operation, client_id,
@@ -2993,20 +2878,24 @@ export class MemoryStore {
         WHERE fact_id IN (SELECT value FROM json_each(?))
         ORDER BY recorded_at DESC, rowid DESC
         LIMIT 50`).all(idsJson)
-    const lifecycleEvents: MemoryLifecycleEvent[] = eventRows.map(row => ({
-      id: String(row['id']),
-      ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
-      ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
-      ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
-      ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
-      operation: row['operation'] as MemoryLifecycleOperation,
-      clientId: String(row['client_id']),
-      ...(row['previous_statement'] === null ? {} : { previousStatement: String(row['previous_statement']) }),
-      ...(row['new_statement'] === null ? {} : { newStatement: String(row['new_statement']) }),
-      ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
-      recordedAt: String(row['recorded_at']),
-    }))
-    return { factId, versions: collected, lifecycleEvents }
+    // Old cross-scope updates can leave another owner's statement and id in the replacement's audit event.
+    const lifecycleEvents: MemoryLifecycleEvent[] = eventRows
+      .filter(row => row['previous_statement'] === null || (!blockedPredecessors.has(FactId(String(row['fact_id'])))
+        && visibleStatements.has(String(row['previous_statement']))))
+      .map(row => ({
+        id: String(row['id']),
+        ...(row['space_id'] === null ? {} : { spaceId: String(row['space_id']) }),
+        ...(row['scope_layer'] === null ? {} : { scopeLayer: row['scope_layer'] as MemoryScopeLayer }),
+        ...(row['scope_id'] === null ? {} : { scopeId: String(row['scope_id']) }),
+        ...(row['fact_id'] === null ? {} : { factId: FactId(String(row['fact_id'])) }),
+        operation: row['operation'] as MemoryLifecycleOperation,
+        clientId: String(row['client_id']),
+        ...(row['previous_statement'] === null ? {} : { previousStatement: String(row['previous_statement']) }),
+        ...(row['new_statement'] === null ? {} : { newStatement: String(row['new_statement']) }),
+        ...(row['reason'] === null ? {} : { reason: String(row['reason']) }),
+        recordedAt: String(row['recorded_at']),
+      }))
+    return { factId, versions, lifecycleEvents }
   }
 
   /**

@@ -57,6 +57,8 @@ kind: "package-reference"
 
 ### 遗忘请求校验
 
+独立 MCP 桥接将解析后的可读作用域传给 `get_fact_history`；不透明的事实 id 不授予额外权限。共享历史仍受配置的主体、Space、项目和 resident 作用域限制。
+
 [resident 记忆服务](../../../docs/subsystems/resident.zh.md#ctxresidentmemory--residentmemorylink-abstract-seam) 在读取事实前检查 Session 的归属。缺失、属于其他 resident、尚未生效或已失效的事实均返回同一个 `MEMORY_FACT_NOT_FOUND` 错误。
 
 -----

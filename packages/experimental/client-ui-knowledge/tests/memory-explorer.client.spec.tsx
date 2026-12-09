@@ -313,6 +313,115 @@ function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
 }
 
 describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
+  it('searches authorized memories beyond the first loaded page', async () => {
+    const corpus = Array.from({ length: 1000 }, (_, index) => ({
+      ...sampleSnapshot.facts[0]!, id: `corpus-${index}`,
+      statement: index === 999 ? 'Needle older release decision.' : `Ordinary corpus statement ${index}.`,
+    }))
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => ({
+      ok: true as const,
+      value: { ...sampleSnapshot,
+        facts: request.search === undefined ? corpus.slice(0, 150) : corpus.filter(fact => fact.statement.includes(request.search!)),
+        ...(request.search === undefined ? { next: brandString<NonNullable<MemoryExplorerSnapshot['next']>>('corpus-149') } : {}),
+      },
+    })) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await waitFor(() => { expect(document.querySelectorAll('[data-memory-card]')).toHaveLength(150) })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['memory.nav.search']) }))
+    fireEvent.change(await screen.findByRole('textbox', { name: en['memory.palette.title'] }), { target: { value: 'Needle' } })
+    expect(await screen.findByText('Needle older release decision.')).toBeTruthy()
+  })
+
+  it('paginates the entire pinned subset before ordinary facts and stops at its last page', async () => {
+    const corpus = Array.from({ length: 1000 }, (_, index) => ({
+      ...sampleSnapshot.facts[0]!, id: `corpus-${index}`, pinned: index < 151,
+      statement: index === 150 ? 'Pinned older release decision.' : `Ordinary corpus statement ${index}.`,
+    }))
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => {
+      const rows = request.pinnedOnly === true ? corpus.filter(fact => fact.pinned) : corpus
+      const offset = request.after === undefined ? 0 : 150
+      return { ok: true as const, value: { ...sampleSnapshot, facts: rows.slice(offset, offset + 150),
+        ...(offset + 150 < rows.length ? { next: brandString<NonNullable<MemoryExplorerSnapshot['next']>>(`corpus-${offset + 149}`) } : {}),
+      } }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await waitFor(() => { expect(document.querySelectorAll('[data-memory-card]')).toHaveLength(150) })
+    await act(async () => { fireEvent.click(document.querySelector('[data-memory-nav="pinned"]')!) })
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.loadMore'] }))
+    expect(await screen.findByText('Pinned older release decision.')).toBeTruthy()
+    expect(document.querySelectorAll('[data-memory-card]')).toHaveLength(151)
+    expect(screen.queryByRole('button', { name: en['memory.loadMore'] })).toBeNull()
+  })
+
+  it('cancels superseded searches, retries failures, and opens a remote result outside the loaded page', async () => {
+    let finishOld: ((value: { ok: true; value: MemoryExplorerSnapshot }) => void) | undefined
+    let oldSignal: AbortSignal | undefined
+    const old = new Promise<{ ok: true; value: MemoryExplorerSnapshot }>((resolve) => { finishOld = resolve })
+    const found = { ...sampleSnapshot.facts[0]!, id: 'unloaded', statement: 'Unloaded matching memory' }
+    let attempts = 0
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest, signal?: AbortSignal) => {
+      if (request.search === 'obsolete') { oldSignal = signal; return old }
+      if (request.search === 'matching') {
+        attempts += 1
+        if (attempts === 1) throw new Error('synthetic transport failure')
+        return { ok: true as const, value: { ...sampleSnapshot, facts: [found] } }
+      }
+      return { ok: true as const, value: sampleSnapshot }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText('Project Atlas deploys on PostgreSQL 16.')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['memory.nav.search']) }))
+    const input = await screen.findByRole('textbox', { name: en['memory.palette.title'] })
+    fireEvent.change(input, { target: { value: 'obsolete' } })
+    await waitFor(() => { expect(oldSignal).toBeDefined() })
+    fireEvent.change(input, { target: { value: 'matching' } })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(oldSignal?.aborted).toBe(true)
+    await act(async () => { finishOld?.({ ok: true, value: { ...sampleSnapshot, facts: [{ ...found, statement: 'Obsolete answer' }] } }) })
+    expect(screen.queryByText('Obsolete answer')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    fireEvent.click(await screen.findByRole('button', { name: found.statement }))
+    const inspector = await screen.findByLabelText(en['memory.aria.detail'])
+    expect(inspector.textContent).toContain(found.statement)
+    expect(port.getFactHistory).toHaveBeenCalledWith({ factId: found.id }, expect.any(AbortSignal))
+  })
+
+  it('reports a failed replacement filter and offers retry instead of a false empty result', async () => {
+    let attempt = 0
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => {
+      if (request.pinnedOnly === true && attempt++ === 0) throw new Error('synthetic filter failure')
+      return { ok: true as const, value: sampleSnapshot }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText('Project Atlas deploys on PostgreSQL 16.')
+    fireEvent.click(document.querySelector('[data-memory-nav="pinned"]')!)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    expect(await screen.findByText('User prefers concise bilingual release summaries.')).toBeTruthy()
+  })
+
+  it('releases a cancelled continuation so the replacement query can load its next page', async () => {
+    const next = brandString<NonNullable<MemoryExplorerSnapshot['next']>>('next')
+    let finish: ((value: { ok: true; value: MemoryExplorerSnapshot }) => void) | undefined
+    let cancelled: AbortSignal | undefined
+    const pending = new Promise<{ ok: true; value: MemoryExplorerSnapshot }>((resolve) => { finish = resolve })
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest, signal?: AbortSignal) => {
+      if (request.after !== undefined && request.layer === 'all') { cancelled = signal; return pending }
+      if (request.after !== undefined) return { ok: true as const, value: { ...sampleSnapshot, facts: [{ ...sampleSnapshot.facts[1]!, id: 'next-global', statement: 'Next personal page' }] } }
+      return { ok: true as const, value: { ...sampleSnapshot, next } }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.loadMore'] }))
+    await waitFor(() => { expect(cancelled).toBeDefined() })
+    fireEvent.click(document.querySelector('[data-memory-nav="layer:global"]')!)
+    await waitFor(() => { expect(screen.getByRole('button', { name: en['memory.loadMore'] }).hasAttribute('disabled')).toBe(false) })
+    expect(cancelled?.aborted).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en['memory.loadMore'] }))
+    expect(await screen.findByText('Next personal page')).toBeTruthy()
+    await act(async () => { finish?.({ ok: true, value: { ...sampleSnapshot, facts: [{ ...sampleSnapshot.facts[1]!, statement: 'Stale continuation' }] } }) })
+    expect(screen.queryByText('Stale continuation')).toBeNull()
+  })
+
   it('renders Linear sidebar, 2-view List|Graph toolbar, readable source titles, and default-closed inspector', async () => {
     const port = makePort()
     const lease = new AbortController()

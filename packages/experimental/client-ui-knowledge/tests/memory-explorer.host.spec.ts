@@ -631,6 +631,15 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       .rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
   })
 
+  it('forwards browsing filters before pagination and rejects malformed paused inclusion', async () => {
+    const { controller, asAlice, memory } = await createHostFixture()
+    const list = vi.spyOn(memory, 'listFacts')
+    await asAlice(signal => controller.listMemories({ includePaused: false, kinds: ['preference'], trust: 'verified', pinnedOnly: true, limit: 150, lite: true }, signal))
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ includePaused: false, kinds: ['preference'], trust: 'verified', pinnedOnly: true, limit: 150 }))
+    await expect(asAlice(signal => controller.listMemories({ includePaused: 'false' } as never, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/bad-request' })
+  })
+
   it('resolves only readable conversation titles and preserves fact continuation cursors', async () => {
     const { controller, asAlice, memory, readTitles } = await createHostFixture()
     await asAlice(signal => controller.createMemory({ statement: 'A named conversation memory', layer: 'project', kind: 'fact', entities: [] }, signal))
@@ -927,7 +936,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
   })
 
   it('supports batch mutations, edge lifecycle, entity profile/merge, export, ACLs, history, graph queries, and unbound session mutations', async () => {
-    const { ctx, controller, memory, asAlice } = await createHostFixture()
+    const { ctx, controller, memory, spaceId, asAlice } = await createHostFixture()
     ctx.provide('sessions', {
       list: () => [{ id: brandString<SessionId>('ses-unbound-mutate') }],
     } as never)
@@ -1013,8 +1022,10 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const backfill = await asAlice(signal => controller.triggerBackfill({ force: false }, signal))
     expect(backfill.processedSources).toBeGreaterThanOrEqual(0)
 
+    const readHistory = vi.spyOn(memory, 'getFactHistory')
     const history = await asAlice(signal => controller.getFactHistory({ factId: id1 }, signal))
     expect(history.factId).toBe(id1)
+    expect(readHistory.mock.calls[0]?.[2]).toEqual(expect.arrayContaining([{ layer: 'project', id: spaceId }]))
 
     const exportedJson = await asAlice(signal => controller.exportMemories({ format: 'json' }, signal))
     expect(exportedJson.format).toBe('json')

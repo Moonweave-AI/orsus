@@ -113,6 +113,20 @@ class MockMcpMemory extends MemoryService {
 }
 
 describe('createMemoryMcpServer', () => {
+  it('passes the resolved read scopes to fact history instead of granting access by opaque id', async () => {
+    const ctx = new Context()
+    try {
+      const memory = new MockMcpMemory(ctx)
+      const history = vi.spyOn(memory, 'getFactHistory')
+      const server = createMemoryMcpServer({ memory, defaultScope: { spaceId: 'space-mcp', principalId: 'user-1' } })
+      await server.callTool('get_fact_history', { factId: 'private-id' })
+      expect(history).toHaveBeenCalledWith('space:space-mcp', 'private-id', expect.arrayContaining([
+        { layer: 'project', id: 'space-mcp' }, { layer: 'space', id: 'space-mcp' },
+      ]))
+      expect(history.mock.calls[0]?.[2]?.some(scope => scope.layer === 'agent')).toBe(false)
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('exposes all five MCP tools and threads clientId=mcp across add, search, list, pause, and trace', async () => {
     const ctx = new Context()
     const memory = new MockMcpMemory(ctx)

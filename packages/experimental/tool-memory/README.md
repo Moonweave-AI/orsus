@@ -57,6 +57,8 @@ Calls that break an argument limit, come without an Agent, or come from a Sessio
 
 ### Forget request validation
 
+The standalone MCP bridge passes its resolved read scopes to `get_fact_history`; an opaque fact id does not grant additional access. Shared history remains subject to the configured principal, Space, project, and resident scopes.
+
 The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentmemory--residentmemorylink-abstract-seam) checks Session ownership before reading a fact. Missing, foreign, future, and invalidated facts all return the same `MEMORY_FACT_NOT_FOUND` error.
 
 -----

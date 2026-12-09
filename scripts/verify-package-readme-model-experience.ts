@@ -60,7 +60,6 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-environment-view': { kind: 'indirect', reason: 'The takeover state delays the next environment tool call without a prompt, tool, or model-visible message; the takeover summary text is built by the Session summary package.' },
   'packages/experimental/client-ui-session-workbench': { kind: 'indirect', reason: 'ReviewTab submits formatted inline comments via ctx.conversation.send as ordinary user messages and SideChatTab hosts a parallel Session; the package registers no system prompts or tools.' },
   'packages/experimental/memory': { kind: 'none', reason: 'The Service Definition sends nothing to a model; recalling and writing packages own the model-visible memory.' },
-  'packages/experimental/memory-sqlite': { kind: 'none', reason: 'The provider adds nothing to a model request; recalling and writing packages own the model-visible memory, and embedding requests carry no conversation.' },
   'packages/telemetry/otel': { kind: 'none', reason: 'The service delivers caller-selected records without changing model context.' },
   'packages/host/product-telemetry-otel': { kind: 'none', reason: 'The plugin exports explicit analytics records without contributing model context.' },
   'packages/api/terminal-controller': { kind: 'indirect', reason: 'Working-directory recovery owns directory context; user terminal screens never enter model requests.' },

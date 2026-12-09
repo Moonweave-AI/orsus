@@ -49,6 +49,8 @@ kind: "package-reference"
 
 ### 事实与时间
 
+`getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。显式授权的作用域允许读取其他贡献者的项目、Space 和全局共享历史；私有 Agent 与 Session 事实仍要求 resident 归属一致。空作用域不允许任何读取。消费者必须先解析可读作用域；不可读的根事实返回空历史，提供方可限制版本深度和事件数量。
+
 事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。`recordedBy` 是知识截止时刻，默认等于 `asOf`：提供方在其之后记录的事实即使 `validFrom` 更早也会被隐藏，在其之后记录的失效会被忽略，因此按时点查询永远看不到之后的知识，`asOf` 时刻的回测无法偷看未来。传入更晚的 `recordedBy` 可以询问按当时已知信息，`asOf` 时刻什么成立。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
 
 `invalidate` 设置 `invalidAt` 并保留记录。`at` 可以在过去或未来，且不得早于该事实的 `validFrom`。事实只会被失效一次，首次失效被保留。携带 `supersedes` 的写入会在同一步骤中于新事实的 `validFrom` 使被指明的事实失效，操作者为系统任务 `supersession`，且仅当新事实的可信等级不低于被指明事实时才会生效；可信等级更低的写入以 `MEMORY_FORBIDDEN` 失败且不存储任何内容。

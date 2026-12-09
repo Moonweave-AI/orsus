@@ -195,6 +195,71 @@ describe('file creation', () => {
 })
 
 describe('runInTransaction', () => {
+  it('rolls back a failed nested write without discarding earlier outer writes', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec('CREATE TABLE t (id INTEGER)')
+      runInTransaction(db, () => {
+        db.exec('INSERT INTO t VALUES (1)')
+        expect(() => runInTransaction(db, () => {
+          db.exec('INSERT INTO t VALUES (2)')
+          throw new Error('nested body')
+        })).toThrow('nested body')
+        db.exec('INSERT INTO t VALUES (3)')
+      })
+      expect(db.prepare('SELECT id FROM t ORDER BY id').all().map(row => row['id'])).toEqual([1, 3])
+    } finally { db.close() }
+  })
+
+  it('rolls back released nested writes when the outer transaction fails', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec('CREATE TABLE t (id INTEGER)')
+      expect(() => runInTransaction(db, () => {
+        runInTransaction(db, () => { db.exec('INSERT INTO t VALUES (1)') })
+        throw new Error('outer body')
+      })).toThrow('outer body')
+      expect(db.prepare('SELECT * FROM t').all()).toEqual([])
+    } finally { db.close() }
+  })
+
+  it('rolls back all prepared rows when COMMIT rejects a deferred constraint', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec(`PRAGMA foreign_keys = ON;
+        CREATE TABLE parent (id INTEGER PRIMARY KEY);
+        CREATE TABLE child (parent_id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);`)
+      expect(() => { runInTransaction(db, () => {
+        runInTransaction(db, () => { db.exec('INSERT INTO child VALUES (999)') })
+      }) }).toThrow('FOREIGN KEY constraint failed')
+      expect(db.isTransaction).toBe(false)
+      expect(db.prepare('SELECT * FROM child').all()).toEqual([])
+    } finally { db.close() }
+  })
+
+  it('rolls back a failed savepoint release while preserving its outer transaction', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec('CREATE TABLE t (id INTEGER)')
+      let rejectRelease = true
+      const connection = {
+        get isTransaction() { return db.isTransaction },
+        exec(sql: string) {
+          if (sql.startsWith('RELEASE') && rejectRelease) {
+            rejectRelease = false
+            throw new Error('release failed')
+          }
+          db.exec(sql)
+        },
+      }
+      runInTransaction(db, () => {
+        db.exec('INSERT INTO t VALUES (1)')
+        expect(() => { runInTransaction(connection, () => { db.exec('INSERT INTO t VALUES (2)') }) }).toThrow('release failed')
+      })
+      expect(db.prepare('SELECT id FROM t').all().map(row => row['id'])).toEqual([1])
+    } finally { db.close() }
+  })
+
   it('rolls back and rethrows when the body throws', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('CREATE TABLE t (id INTEGER)')
@@ -219,9 +284,13 @@ describe('runInTransaction', () => {
   })
 
   it('reports both causes when the rollback fails', () => {
-    const exec = vi.fn((sql: string) => { if (sql === 'ROLLBACK') throw new Error('rollback') })
+    let transaction = false
+    const exec = vi.fn((sql: string) => {
+      if (sql === 'BEGIN IMMEDIATE') transaction = true
+      if (sql === 'ROLLBACK') throw new Error('rollback')
+    })
     const error = (() => {
-      try { runInTransaction({ exec, isTransaction: true }, () => { throw new Error('body') }) } catch (e: unknown) { return e }
+      try { runInTransaction({ exec, get isTransaction() { return transaction } }, () => { throw new Error('body') }) } catch (e: unknown) { return e }
       return undefined
     })()
     expect(error).toBeInstanceOf(AggregateError)

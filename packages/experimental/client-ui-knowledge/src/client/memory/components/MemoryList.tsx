@@ -381,6 +381,8 @@ export function MemoryList({
   if (facts.length === 0) {
     return (
       <div className={css.emptyCenter}>
+        {loadMoreError !== null && <p role="alert">{loadMoreError}</p>}
+        {hasNextPage && <button type="button" className={css.actionBtn} disabled={loadingMore} onClick={onLoadMore}>{t('memory.loadMore')}</button>}
         <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={28} /></span>
         <h2 className={css.emptyTitle}>
           {filtering ? t('memory.list.emptyFilteredTitle') : t('memory.title')}

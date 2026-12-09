@@ -377,22 +377,24 @@ export const MIGRATIONS: readonly Migration[] = [
 ]
 
 /**
- * Run a body inside one `BEGIN IMMEDIATE` transaction. A throw rolls back; when the rollback itself fails, the
- * connection state is unknown and the failure is reported with both causes.
+ * Run synchronous work in `BEGIN IMMEDIATE`, or a savepoint inside an existing transaction. A failure rolls
+ * back only this invocation; failed rollback reports both causes because connection state is unknown.
  * @param db - connection to run on.
  * @param body - synchronous work; it must not await.
  * @returns what `body` returned, after the commit.
  */
 export function runInTransaction<T>(db: Pick<DatabaseSync, 'exec' | 'isTransaction'>, body: () => T): T {
-  db.exec('BEGIN IMMEDIATE')
+  const nested = db.isTransaction
+  db.exec(nested ? 'SAVEPOINT memory_nested_transaction' : 'BEGIN IMMEDIATE')
   try {
     const result = body()
-    db.exec('COMMIT')
+    db.exec(nested ? 'RELEASE SAVEPOINT memory_nested_transaction' : 'COMMIT')
     return result
   } catch (error: unknown) {
     if (db.isTransaction) {
       try {
-        db.exec('ROLLBACK')
+        db.exec(nested ? 'ROLLBACK TO SAVEPOINT memory_nested_transaction' : 'ROLLBACK')
+        if (nested) db.exec('RELEASE SAVEPOINT memory_nested_transaction')
       } catch (rollbackError: unknown) {
         throw new AggregateError([error, rollbackError], 'memory-sqlite: rollback failed after an error; the connection state is unknown')
       }

@@ -12656,6 +12656,9 @@ importers:
 
   packages/experimental/memory-sqlite:
     dependencies:
+      '@moonweaveai/orsus-llm-pi-ai':
+        specifier: workspace:*
+        version: link:../../llm/llm-pi-ai
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery

@@ -287,6 +287,7 @@ export class KnowledgeController extends TypertRemoteService {
           ...(parsed.trust === undefined ? {} : { trust: parsed.trust }),
           ...(parsed.pinnedOnly === true ? { pinnedOnly: true } : {}),
           ...(parsed.pausedOnly === true ? { pausedOnly: true } : {}),
+          ...(parsed.includePaused === undefined ? {} : { includePaused: parsed.includePaused }),
           ...(parsed.entity === undefined ? {} : { entity: parsed.entity }),
           ...(parsed.search === undefined ? {} : { search: parsed.search }),
           includeArchived: parsed.includeArchived,
@@ -1096,7 +1097,7 @@ export class KnowledgeController extends TypertRemoteService {
       } = { versions: [], lifecycleEvents: [] }
       for (const candidate of owners) {
         const result = await optionalMemoryRead(
-          () => this.ctx.memory.getFactHistory(candidate, FactId(factId)),
+          () => this.ctx.memory.getFactHistory(candidate, FactId(factId), this.explorerScopes(asker, owners, 'all', unboundSessions)),
           { factId: FactId(factId), versions: [], lifecycleEvents: [] },
         )
         signal.throwIfAborted()
@@ -2169,6 +2170,7 @@ function parseListRequest(value: unknown): {
   readonly trust?: MemoryExplorerTrust | undefined
   readonly pinnedOnly?: boolean | undefined
   readonly pausedOnly?: boolean | undefined
+  readonly includePaused?: boolean | undefined
   readonly entity?: string | undefined
   readonly search?: string | undefined
   readonly includeArchived: boolean
@@ -2177,7 +2179,7 @@ function parseListRequest(value: unknown): {
 } {
   if (!plain(value)) throw badRequest()
   assertAllowedKeys(value, new Set([
-    'layer', 'layers', 'kinds', 'trust', 'pinnedOnly', 'pausedOnly', 'entity',
+    'layer', 'layers', 'kinds', 'trust', 'pinnedOnly', 'pausedOnly', 'includePaused', 'entity',
     'search', 'includeArchived', 'limit', 'after', 'lite',
   ]))
   let layer: MemoryExplorerLayerFilter = 'all'
@@ -2194,6 +2196,7 @@ function parseListRequest(value: unknown): {
   }
   if (value.pinnedOnly !== undefined && typeof value.pinnedOnly !== 'boolean') throw badRequest()
   if (value.pausedOnly !== undefined && typeof value.pausedOnly !== 'boolean') throw badRequest()
+  if (value.includePaused !== undefined && typeof value.includePaused !== 'boolean') throw badRequest()
   if (value.lite !== undefined && typeof value.lite !== 'boolean') throw badRequest()
   const entity = optionalString(value.entity, 160)
   const search = optionalString(value.search, 500)
@@ -2213,6 +2216,7 @@ function parseListRequest(value: unknown): {
     ...(trust === undefined ? {} : { trust }),
     ...(value.pinnedOnly === undefined ? {} : { pinnedOnly: value.pinnedOnly }),
     ...(value.pausedOnly === undefined ? {} : { pausedOnly: value.pausedOnly }),
+    ...(value.includePaused === undefined ? {} : { includePaused: value.includePaused }),
     ...(entity === undefined ? {} : { entity }),
     ...(search === undefined ? {} : { search }),
     ...(after === undefined ? {} : { after }),

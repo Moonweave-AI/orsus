@@ -668,7 +668,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
       if (toolName === 'get_fact_history') {
         const factId = optString(rawArgs['factId'])
         if (factId === undefined) return errorResult('get_fact_history requires a non-empty factId string')
-        const history = await memory.getFactHistory(canonical.ownerId, FactId(factId))
+        const history = await memory.getFactHistory(canonical.ownerId, FactId(factId), canonical.readScopes)
         return okResult({
           clientId,
           factId,

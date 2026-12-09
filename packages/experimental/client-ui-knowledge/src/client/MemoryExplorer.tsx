@@ -11,9 +11,11 @@ import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
+  MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
   MemoryExplorerGraphQueryResult,
   MemoryExplorerLayer,
+  MemoryExplorerListRequest,
   MemoryExplorerSnapshot,
   MemoryExplorerTraceResult,
 } from '../types.ts'
@@ -100,6 +102,7 @@ export function MemoryExplorer({
 }: MemoryExplorerProps): ReactElement {
   // Server data & pagination state
   const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | null>(null)
+  const [searchSelection, setSearchSelection] = useState<{ readonly port: KnowledgePort; readonly fact: MemoryExplorerFact } | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -196,22 +199,22 @@ export function MemoryExplorer({
     return () => { window.removeEventListener('keydown', onKey, true) }
   }, [fullscreen])
 
-  // Determine server-side layer filter from sidebar section or filter checkboxes
-  const serverLayerParam = useMemo((): {
-    readonly layer: 'all' | MemoryExplorerLayer
-    readonly layers?: readonly MemoryExplorerLayer[] | undefined
-  } => {
-    if (filters.section.startsWith('layer:')) {
-      return { layer: filters.section.slice(6) as MemoryExplorerLayer }
-    }
-    if (filters.layers.length === 1 && filters.layers[0] !== undefined) {
-      return { layer: filters.layers[0] }
-    }
-    if (filters.layers.length > 1) {
-      return { layer: 'all', layers: filters.layers }
-    }
-    return { layer: 'all' }
-  }, [filters.section, filters.layers])
+  const serverQuery = useMemo((): MemoryExplorerListRequest & { readonly layer: 'all' | MemoryExplorerLayer } => ({
+    layer: filters.section.startsWith('layer:') ? filters.section.slice(6) as MemoryExplorerLayer : filters.layers.length === 1 ? filters.layers[0] ?? 'all' : 'all',
+    ...(!filters.section.startsWith('layer:') && filters.layers.length > 1 ? { layers: filters.layers } : {}),
+    ...(filters.kinds.length > 0 ? { kinds: filters.kinds } : {}),
+    ...(filters.trust === 'all' ? {} : { trust: filters.trust }),
+    ...(filters.section === 'pinned' ? { pinnedOnly: true } : {}),
+    ...(filters.status === 'paused' ? { pausedOnly: true } : {}),
+    ...(filters.status === 'active' ? { includePaused: false } : {}),
+    ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
+    includeArchived: filters.status === 'active' ? false : filters.includeArchived,
+    limit: 150,
+  }), [filters.section, filters.layers, filters.kinds, filters.trust, filters.status, filters.search, filters.includeArchived])
+
+  const searchMemories = useCallback((query: string, signal: AbortSignal) => port.listMemories({
+    search: query, layer: 'all', includeArchived: filters.includeArchived, limit: 8, lite: true,
+  }, AbortSignal.any([lease, signal])), [port, lease, filters.includeArchived])
 
   const fetchSnapshot = useCallback(async (opts?: { readonly silent?: boolean }): Promise<void> => {
     fetchAbortRef.current?.abort()
@@ -222,15 +225,10 @@ export function MemoryExplorer({
     if (opts?.silent !== true) setLoading(true)
     setLoadError(null)
     setLoadMoreError(null)
+    setLoadingMore(false)
     const signal = AbortSignal.any([lease, controller.signal])
     try {
-      const result = await port.listMemories({
-        layer: serverLayerParam.layer,
-        ...(serverLayerParam.layers === undefined ? {} : { layers: serverLayerParam.layers }),
-        ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
-        includeArchived: filters.includeArchived,
-        limit: 150,
-      }, signal)
+      const result = await port.listMemories(serverQuery, signal)
       if (seq !== requestSeqRef.current || signal.aborted) return
       if (!result.ok) {
         setLoadError(t(failureKey(result.error)))
@@ -243,7 +241,7 @@ export function MemoryExplorer({
     } finally {
       if (seq === requestSeqRef.current) setLoading(false)
     }
-  }, [port, lease, serverLayerParam, filters.search, filters.includeArchived, t])
+  }, [port, lease, serverQuery, t])
 
   useEffect(() => {
     void fetchSnapshot()
@@ -264,15 +262,7 @@ export function MemoryExplorer({
     setLoadMoreError(null)
     const signal = AbortSignal.any([lease, controller.signal])
     try {
-      const result = await port.listMemories({
-        after: cursor,
-        layer: serverLayerParam.layer,
-        ...(serverLayerParam.layers === undefined ? {} : { layers: serverLayerParam.layers }),
-        ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
-        includeArchived: filters.includeArchived,
-        limit: 150,
-        lite: true,
-      }, signal)
+      const result = await port.listMemories({ ...serverQuery, after: cursor, lite: true }, signal)
       if (seq !== requestSeqRef.current || signal.aborted) return
       if (!result.ok) {
         setLoadMoreError(t('memory.list.loadMoreFailed'))
@@ -294,7 +284,7 @@ export function MemoryExplorer({
     } finally {
       if (seq === requestSeqRef.current) setLoadingMore(false)
     }
-  }, [snapshot?.next, loadingMore, lease, port, serverLayerParam, filters.search, filters.includeArchived, t])
+  }, [snapshot?.next, loadingMore, lease, port, serverQuery, t])
 
   // Fetch exact bi-temporal history whenever a fact is inspected
   const inspectedFactId = selection.kind === 'fact' ? selection.id : null
@@ -343,9 +333,16 @@ export function MemoryExplorer({
   }, [timeTravelTimestamps, port, lease])
 
   // Project live model & derived filtered views
+  const selectedSearchFact = searchSelection?.port === port && inspectorOpen && selection.kind === 'fact' && selection.id === searchSelection.fact.id ? searchSelection.fact : undefined
   const model = useMemo(
-    () => projectMemoryModel(snapshot, graphOverride, timeTravelOpen && timeTravelIndex < timeTravelTimestamps.length),
-    [snapshot, graphOverride, timeTravelOpen, timeTravelIndex, timeTravelTimestamps.length],
+    () => {
+      const selectedSnapshot = snapshot !== null && selectedSearchFact !== undefined
+        && !snapshot.facts.some(item => item.id === selectedSearchFact.id)
+        ? { ...snapshot, facts: [...snapshot.facts, selectedSearchFact] }
+        : snapshot
+      return projectMemoryModel(selectedSnapshot, graphOverride, timeTravelOpen && timeTravelIndex < timeTravelTimestamps.length)
+    },
+    [snapshot, selectedSearchFact, graphOverride, timeTravelOpen, timeTravelIndex, timeTravelTimestamps.length],
   )
 
   const highlightedEntities = useMemo(() => askResult?.seedEntities ?? [], [askResult])
@@ -560,7 +557,7 @@ export function MemoryExplorer({
   const handleAskMemory = useCallback(async (query: string): Promise<void> => {
     setAsking(true)
     try {
-      const res = await port.traceRecall({ query, layer: serverLayerParam.layer, limit: 20, tokenBudget: 1200 }, lease)
+      const res = await port.traceRecall({ query, layer: serverQuery.layer, limit: 20, tokenBudget: 1200 }, lease)
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
         return
@@ -571,7 +568,7 @@ export function MemoryExplorer({
     } finally {
       setAsking(false)
     }
-  }, [port, lease, serverLayerParam.layer, showToast, t])
+  }, [port, lease, serverQuery.layer, showToast, t])
 
   const handleOpenSession = useCallback((sessionId: string, seq: number): void => {
     if (onOpenSession === undefined) return
@@ -730,6 +727,7 @@ export function MemoryExplorer({
     <section
       role="region"
       aria-label={t('memory.aria.explorer')}
+      aria-busy={loading}
       data-memory-explorer=""
       data-fullscreen={fullscreen || undefined}
       className={css.workspace}
@@ -783,7 +781,7 @@ export function MemoryExplorer({
               <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
               <p className={css.emptyBody}>{t('memory.loading')}</p>
             </div>
-          ) : loadError !== null && snapshot === null ? (
+          ) : loadError !== null ? (
             <div className={css.emptyCenter} role="alert">
               <p className={css.emptyTitle}>{loadError}</p>
               <button type="button" className={css.actionBtn} onClick={() => { void fetchSnapshot() }}>
@@ -939,7 +937,9 @@ export function MemoryExplorer({
         askResult={askResult}
         asking={asking}
         onClose={() => { setPaletteOpen(false) }}
-        onJumpFact={(factId) => {
+        onSearch={searchMemories}
+        onJumpFact={(factId, fact) => {
+          if (fact !== undefined) setSearchSelection({ port, fact })
           setView('list')
           setFilters(prev => ({ ...prev, section: 'all' }))
           setSelection({ kind: 'fact', id: factId })

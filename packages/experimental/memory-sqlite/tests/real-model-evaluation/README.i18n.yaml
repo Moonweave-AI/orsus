@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory-sqlite/tests/real-model-evaluation/README.md
+/real-model-memory-evaluation:
+  en: 18d8ee48fe240f3c
+  zh: 4e141cbb69566d69
+/real-model-memory-evaluation/measurement-card:
+  en: 24df924ab7e558c4
+  zh: f2b8d99315a390bf
+/real-model-memory-evaluation/run:
+  en: 07c3ee212f3e7688
+  zh: cd564d2021924172

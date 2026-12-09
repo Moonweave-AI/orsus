@@ -22,6 +22,7 @@ import {
   type MemoryBackfillResult,
   type MemoryScope,
   type MemoryWrite,
+  type MemoryRelationLink,
 } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import {
@@ -390,6 +391,9 @@ async function persistExtractedCandidates(
   touchedEntities: Map<string, TouchedEntity>,
   params: {
     readonly ownerId: ResidentId
+    readonly watermarkKind: string
+    readonly watermarkId: string
+    readonly revision: string
     readonly defaultScope: MemoryScope
     readonly spaceId: string
     readonly principalId: string
@@ -420,6 +424,10 @@ async function persistExtractedCandidates(
     distiller: 'llm',
   }
 
+  const prepared: Array<{
+    readonly write: MemoryWrite & { readonly scope: MemoryScope; readonly relations: readonly MemoryRelationLink[] }
+    readonly vector: StoredVector | undefined
+  }> = []
   for (const candidate of params.facts) {
     deps.signal.throwIfAborted()
     const cleanStatement = sanitizeReadableText(candidate.statement)
@@ -442,20 +450,10 @@ async function persistExtractedCandidates(
       rel => !isOpaqueIdentifier(rel.sourceEntity) && !isOpaqueIdentifier(rel.targetEntity),
     )
 
-    const hasStructuredSlot = cleanEntity !== undefined && candidate.predicate !== undefined
-    if (
-      !hasStructuredSlot
-      && candidate.retract !== true
-      && candidate.targetFactId === undefined
-      && deps.store.hasSimilarFactInScope(targetScope, cleanStatement, deps.localEmbedder)
-    ) {
-      continue
-    }
-
     const parsedValidFrom = candidate.validFromIso !== undefined ? new Date(candidate.validFromIso) : params.validFrom
     const effectiveValidFrom = Number.isNaN(parsedValidFrom.getTime()) ? params.validFrom : parsedValidFrom
 
-    const writePayload: MemoryWrite = {
+    const writePayload: MemoryWrite & { readonly scope: MemoryScope; readonly relations: readonly MemoryRelationLink[] } = {
       resident: params.ownerId,
       scope: targetScope,
       kind: candidate.kind,
@@ -475,57 +473,71 @@ async function persistExtractedCandidates(
     }
 
     const vector = candidate.retract === true ? undefined : await deps.embed(cleanStatement)
-    const outcome = deps.store.reconcileFact(FactId(randomUUID()), writePayload, nowMs, vector, deps.localEmbedder)
-    if (outcome.operation === 'ADD' || outcome.operation === 'UPDATE') {
-      acc.ingestedFacts += 1
-      acc.ingestedEdges += cleanRelations.length
-      for (const entity of cleanEntities) recordTouched(targetScope.id, entity)
-      for (const rel of cleanRelations) {
-        recordTouched(targetScope.id, rel.sourceEntity)
-        recordTouched(targetScope.id, rel.targetEntity)
+    prepared.push({ write: writePayload, vector })
+  }
+
+  deps.signal.throwIfAborted()
+  deps.store.commitWorkspaceSource({
+    resident: params.ownerId, session: params.sourceSession,
+    watermarkKind: params.watermarkKind, watermarkId: params.watermarkId,
+    revision: params.revision, ingestedAt: nowIso,
+  }, () => {
+    for (const { write, vector } of prepared) {
+      const hasStructuredSlot = write.entity !== undefined && write.predicate !== undefined
+      if (!hasStructuredSlot && write.retract !== true && write.supersedes === undefined
+        && deps.store.hasSimilarFactInScope(write.scope, write.statement, deps.localEmbedder)) continue
+      const outcome = deps.store.reconcileFact(FactId(randomUUID()), write, nowMs, vector, deps.localEmbedder)
+      if (outcome.operation === 'ADD' || outcome.operation === 'UPDATE') {
+        acc.ingestedFacts += 1
+        acc.ingestedEdges += write.relations.length
+        for (const entity of write.entities) recordTouched(write.scope.id, entity)
+        for (const rel of write.relations) {
+          recordTouched(write.scope.id, rel.sourceEntity)
+          recordTouched(write.scope.id, rel.targetEntity)
+        }
       }
     }
-  }
 
-  for (const proc of params.procedures ?? []) {
-    const existing = deps.store.listProcedures(params.ownerId, { limit: 100 })
-    if (existing.some(item => item.name.toLowerCase() === proc.name.toLowerCase())) continue
-    deps.store.insertProcedure(ProcedureId(randomUUID()), {
-      resident: params.ownerId,
-      scope: params.defaultScope,
-      name: proc.name,
-      skill: proc.skill,
-      description: proc.description,
-      source: { session: params.sourceSession, seq: params.sourceSeq },
-      trust: 'internal',
-    }, nowMs)
-  }
-
-  if (params.episodeSummary !== undefined) {
-    const cleanSummary = sanitizeReadableText(params.episodeSummary)
-    if (cleanSummary.length > 0) {
-      deps.store.upsertWorkspaceEpisode(randomUUID(), {
+    for (const proc of params.procedures ?? []) {
+      const existing = deps.store.listProcedures(params.ownerId, { limit: 100 })
+      if (existing.some(item => item.name.toLowerCase() === proc.name.toLowerCase())) continue
+      deps.store.insertProcedure(ProcedureId(randomUUID()), {
         resident: params.ownerId,
         scope: params.defaultScope,
-        session: params.sourceSession,
-        fromSeq: params.sourceSeq,
-        toSeq: params.sourceSeq,
-        summary: cleanSummary,
-        commitments: [],
+        name: proc.name,
+        skill: proc.skill,
+        description: proc.description,
+        source: { session: params.sourceSession, seq: params.sourceSeq },
         trust: 'internal',
       }, nowMs)
-      acc.ingestedEpisodes += 1
     }
-  }
 
-  for (const mention of params.entityMentions ?? []) {
-    if (isOpaqueIdentifier(mention.name)) continue
-    const cleanContext = sanitizeReadableText(mention.context)
-    if (cleanContext.length === 0) continue
-    deps.store.upsertEntitySummary(params.spaceId, mention.name, mention.type, cleanContext, nowIso)
-    recordTouched(params.spaceId, mention.name, mention.type)
-    acc.updatedEntities += 1
-  }
+    if (params.episodeSummary !== undefined) {
+      const cleanSummary = sanitizeReadableText(params.episodeSummary)
+      if (cleanSummary.length > 0) {
+        deps.store.upsertWorkspaceEpisode(randomUUID(), {
+          resident: params.ownerId,
+          scope: params.defaultScope,
+          session: params.sourceSession,
+          fromSeq: params.sourceSeq,
+          toSeq: params.sourceSeq,
+          summary: cleanSummary,
+          commitments: [],
+          trust: 'internal',
+        }, nowMs)
+        acc.ingestedEpisodes += 1
+      }
+    }
+
+    for (const mention of params.entityMentions ?? []) {
+      if (isOpaqueIdentifier(mention.name)) continue
+      const cleanContext = sanitizeReadableText(mention.context)
+      if (cleanContext.length === 0) continue
+      deps.store.upsertEntitySummary(params.spaceId, mention.name, mention.type, cleanContext, nowIso)
+      recordTouched(params.spaceId, mention.name, mention.type)
+      acc.updatedEntities += 1
+    }
+  })
 }
 
 async function collectSpacePagesFromDb(
@@ -1266,8 +1278,9 @@ async function runWithConcurrency<T>(
  * Execute one incremental, LLM-first multi-source semantic backfill pass across Space pages, Comms channels,
  * Projects/Tasks/Goals, and persisted Sessions using `v3:llm:` watermarks.
  * When no callable `ctx.llm` route is configured, skips cleanly without fabricating regex memories or stamping
- * watermarks; once a live LLM route succeeds, automatically cleans up legacy pre-LLM regex backfill records
- * (preserving pinned, verified, and manually created facts) and synthesizes Zep entity narrative profiles.
+ * watermarks. Each successfully distilled source prepares vectors before atomically replacing its unprotected
+ * pre-LLM facts and watermark; failed or unprocessed sources retain their records. Shared entity summaries
+ * remain, and successful writes can feed subsequent narrative synthesis.
  * @param deps - SQLite memory store, embedder, host `ctx`, home path, and optional readers/limits.
  * @param options - optional force flag, primary Space id, principal id, and per-source batch cap.
  * @returns metrics summarizing processed sources, ingested records, updated entities, and skipped watermarks.
@@ -1412,7 +1425,6 @@ export async function backfillWorkspaceMemory(
   }
 
   const touchedEntities = new Map<string, TouchedEntity>()
-  let legacyCleaned = false
 
   const isLegacySyntheticBackfillFact = (fact: {
     readonly pinned?: boolean | undefined
@@ -1452,18 +1464,17 @@ export async function backfillWorkspaceMemory(
     })
     if (signals === undefined) return false
 
-    if (!legacyCleaned) {
-      legacyCleaned = true
-      deps.store.purgeLegacyPollutedBackfill()
-      deps.store.purgeLegacyRegexBackfill()
-    }
-
     const episodeSummary = signals.episodeSummary !== undefined
       ? `${item.episodePrefix ?? ''}${signals.episodeSummary}`
       : undefined
 
-    await persistExtractedCandidates(deps, acc, touchedEntities, {
+    const staged: BackfillAccumulator = { ...acc, ingestedFacts: 0, ingestedEdges: 0, ingestedEpisodes: 0, updatedEntities: 0 }
+    const stagedEntities = new Map<string, TouchedEntity>()
+    await persistExtractedCandidates(deps, staged, stagedEntities, {
       ownerId: item.ownerId,
+      watermarkKind: item.watermarkKind,
+      watermarkId: item.watermarkId,
+      revision: item.revisionStamp,
       defaultScope: item.defaultScope,
       spaceId: item.spaceId,
       principalId: item.principalId,
@@ -1477,12 +1488,21 @@ export async function backfillWorkspaceMemory(
       entityMentions: signals.entityMentions,
     })
 
-    deps.store.upsertWatermark(item.watermarkKind, item.watermarkId, item.revisionStamp, deps.now().toISOString())
+    acc.ingestedFacts += staged.ingestedFacts
+    acc.ingestedEdges += staged.ingestedEdges
+    acc.ingestedEpisodes += staged.ingestedEpisodes
+    acc.updatedEntities += staged.updatedEntities
+    for (const [key, entity] of stagedEntities) {
+      const previous = touchedEntities.get(key)
+      if (previous === undefined || (previous.entityType === 'concept' && entity.entityType !== undefined)) {
+        touchedEntities.set(key, entity)
+      }
+    }
     acc.processedSources += 1
     return true
   }
 
-  // Probe the first source before purging legacy regex backfill or fanning out parallel calls.
+  // Probe the first source before fanning out parallel calls.
   const first = selected[0]
   if (first === undefined) {
     return {

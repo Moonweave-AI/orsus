@@ -676,7 +676,9 @@ export abstract class MemoryService extends Service {
   /**
    * Persist a candidate fact through explicit deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation.
    * Providers supporting Mem0 / Mnemosyne lifecycle semantics override this method; the default delegates to
-   * {@link remember} as an `ADD` operation.
+   * {@link remember} as an `ADD` operation. Explicit targets must be active in the write scope; shared-scope
+   * providers may reconcile other contributors, while private agent/session targets require the same resident.
+   * Weaker candidates cannot replace or retract more trusted facts; protected targets may queue proposals.
    * @param write - candidate fact write with optional conflict metadata, retraction flag, and client attribution.
    * @returns reconciliation decision naming affected fact or queued governance proposal ids.
    */
@@ -806,13 +808,15 @@ export abstract class MemoryService extends Service {
   }
 
   /**
-   * Read the exact bi-temporal supersession version chain and lifecycle events for one fact.
-   * @param _resident - owner resident context.
+   * Read authorized versions and lifecycle events for one fact. Every traversed version must be readable;
+   * inaccessible roots return empty history. Providers may bound chain depth and event count.
+   * @param _resident - private-fact owner; also restricts shared facts when scopes are absent.
    * @param factId - target fact id.
-   * @returns ordered version chain and lifecycle events.
+   * @param _scopes - caller-authorized scopes; empty admits none. Shared scopes may include other contributors.
+   * @returns ordered readable versions and associated lifecycle events, excluding unauthorized chain references.
    */
   // oxlint-disable-next-line typescript/require-await -- base implementation returns an empty history record
-  async getFactHistory(_resident: ResidentId, factId: FactId): Promise<MemoryFactHistory> {
+  async getFactHistory(_resident: ResidentId, factId: FactId, _scopes?: readonly MemoryScope[]): Promise<MemoryFactHistory> {
     return { factId, versions: [], lifecycleEvents: [] }
   }
 

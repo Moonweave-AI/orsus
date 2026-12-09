@@ -85,7 +85,8 @@ export interface MemoryWrite {
   /** When true, treat this write as an explicit retraction/negation targeting matching active facts in the scope. */
   readonly retract?: boolean | undefined
   /**
-   * An earlier fact of the same resident that this one replaces. The provider invalidates it at {@link validFrom}
+   * An earlier fact that this one replaces. `remember` requires the same resident; `recordFact` requires the same
+   * write scope and permits other contributors only in shared scopes. The provider invalidates it at {@link validFrom}
    * as part of the same write, with the system actor and job `supersession`. The write must be at least as trusted
    * as the replaced fact; otherwise the provider rejects it with `MEMORY_FORBIDDEN`.
    */

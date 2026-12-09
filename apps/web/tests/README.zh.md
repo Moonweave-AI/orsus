@@ -6,7 +6,7 @@
 
 [头像裁剪场景](profile-home.e2e.ts) 将生产账户组件编译到持有本地个人资料状态的浏览器 fixture。Chromium 实际执行文件读取、图片解码、拖动、缩放和 JPEG 编码；断言检查保存图片的尺寸和像素，不替换 Canvas API。
 
-需要显式启用的 [Agent 设备侧栏场景](device-sidebar.e2e.ts) 使用组织系统 profile，创建真实 Space、resident、已挂载工作区和录制的工作会话，验证 resident 首次打开隔离浏览器并解码实时画面、终端输出、在 Files 中读取终端创建的文件、侧栏收起与缩放恢复，以及切换 Space 后的隔离。准备 profile 的 GUI 镜像及兼容 Docker 的运行时，构建后执行 `ORSUS_SNAPSHOT=replay ORSUS_DEVICE_SIDEBAR_CONTAINER=1 pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/device-sidebar.e2e.ts`。未设置此标志时跳过场景；清理阶段会销毁 fixture 的 resident 容器与卷。
+需要显式启用的 [Agent 设备侧栏场景](device-sidebar.e2e.ts) 使用组织系统 profile，创建真实 Space、resident、已挂载工作区和录制的工作会话，验证归属数据延迟到达时的首次打开、刷新后重新打开已有 resident 会话、切换两个 Agent 并复用各自独立的容器、选择已删除执行目标后的恢复、实时画面解码、终端输出、在 Files 中读取终端创建的文件、侧栏收起与缩放恢复，以及切换 Space 后的隔离。准备 profile 的 GUI 镜像及兼容 Docker 的运行时，构建后执行 `ORSUS_SNAPSHOT=replay ORSUS_DEVICE_SIDEBAR_CONTAINER=1 pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/device-sidebar.e2e.ts`。未设置此标志时跳过场景；清理阶段会销毁 fixture 的 resident 容器与卷。
 
 手动[窗口导航测量](window-navigation.perf.ts) 使用 25 份合成文档和 12 张不同头像。它报告真实点击到导航选中、目标内容就绪的耗时，分别记录首次 Space 目录显示与共享快照页数可见的时间，并测量文档提交到该页数刷新的耗时。每个样本包含 API 请求路径。构建后运行 `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/window-navigation.perf.ts`，不要同时运行构建或其他基准任务。测量排除首次引导、外部网络延迟、模型调用和内存占用，不设 CI 时间阈值。
 
@@ -23,6 +23,8 @@ pnpm --filter @moonweaveai/orsus-web-frontend exec playwright install --with-dep
 普通场景以没有已登记 Workspace 或 Session、但持久化标记记录默认 Workspace 已被删除的状态启动，使显式文件夹选择场景自行决定 cwd。`launchWebScaffold({ firstUse: true })` 保留初始化资格，供启动场景使用。
 
 [原生项目聊天场景](native-project-chat.e2e.ts) 为内置 Web 组合提供无需密钥的语义模型。普通聊天的首个模型请求必须包含原生工具和工作流说明；后续工具结果驱动真实项目、已激活的正式计划、分配给团队成员的任务及执行 Session。领域记录与团队管理页面分别验证这些结果，不依赖助手的文字陈述。
+
+手动[记忆工作台测量](memory-studio.perf.ts)写入 1,000 和 10,000 条事实，分别使用 12 或 400 个实体名称、八个已命名的合成 Session，以及占十分之一的长文本。每个负载运行三个独立样本，每个样本独占新的 scaffold 和浏览器。报告包括首次内容、三次热返回、最旧记录的搜索与固定筛选、分页到 600 行、滚动、图谱选择与缩放、来源导航和 Space 隔离。原始输出包含帧间隔、长任务、Event Timing 条目、DOM/堆样本和 API 响应大小。构建后运行 `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/memory-studio.perf.ts`，期间不运行其他检查。测量排除模型调用与提取、全库图谱绘制、硬件呈现和将全部 10,000 行加载到 DOM；耗时仅用于诊断，不是 CI 阈值。取消与重试竞态由知识包的确定性组件测试覆盖。
 
 ## 完成状态观察
 

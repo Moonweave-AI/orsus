@@ -173,6 +173,8 @@ export interface MemoryExplorerListRequest {
   readonly trust?: MemoryExplorerTrust | undefined
   readonly pinnedOnly?: boolean | undefined
   readonly pausedOnly?: boolean | undefined
+  /** Include paused facts in browsing; defaults to true. */
+  readonly includePaused?: boolean | undefined
   readonly entity?: string | undefined
   readonly search?: string | undefined
   readonly includeArchived?: boolean | undefined

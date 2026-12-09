@@ -26,6 +26,7 @@
     "tests/memory-explorer.e2e.ts",
     "tests/device-sidebar.e2e.ts",
     "tests/window-navigation.perf.ts",
+    "tests/memory-studio.perf.ts",
     "tests/project-map.e2e.ts",
     "tests/project-workbench-showcase.e2e.ts",
     "tests/feed.e2e.ts",

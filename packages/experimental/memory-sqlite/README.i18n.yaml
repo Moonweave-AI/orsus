@@ -18,11 +18,11 @@
   en: 114332a1422b0f22
   zh: c408f04fed4a2b6d
 /moonweaveai-orsus-experimental-memory-sqlite/use-this-package/configuration:
-  en: 1a8dc41579d451c4
-  zh: 22625f280de7f411
+  en: 3b88a25c6b6f6809
+  zh: aa73cd6b1fb3ee35
 /moonweaveai-orsus-experimental-memory-sqlite/use-this-package/facts-and-time:
-  en: 87ca10ea915f1896
-  zh: cd35edeb76962aa8
+  en: 669950f1c19765a5
+  zh: b1c6fd25c9fefa91
 /moonweaveai-orsus-experimental-memory-sqlite/use-this-package/recall:
   en: 8c96d51548e5b60f
   zh: b949c45195987ed3
@@ -30,8 +30,8 @@
   en: aa76ba2cd658a138
   zh: a7faf30ea330c34a
 /moonweaveai-orsus-experimental-memory-sqlite/use-this-package/vector-index:
-  en: ed81985e88fa8d88
-  zh: fa641c6f1157b71c
+  en: 596a140ad9149d76
+  zh: f2b9911e3902632c
 /moonweaveai-orsus-experimental-memory-sqlite/understand-the-implementation:
   en: 1f893680b5e593a5
   zh: c1f6e6cf08e8958e
@@ -45,17 +45,89 @@
   en: e00ac81877d6ad91
   zh: 6dce70cf07decc40
 /moonweaveai-orsus-experimental-memory-sqlite/further-exploration:
-  en: c175c2c8ed63e39c
-  zh: 701a05bc4925ed68
+  en: a47a823b943c27a3
+  zh: 221e3fdefc99267e
 /moonweaveai-orsus-experimental-memory-sqlite/model-experience:
-  en: 89943bf5ab981e84
-  zh: fc0c103b435f91c2
-/moonweaveai-orsus-experimental-memory-sqlite/model-experience/kv-cache-effect:
-  en: 69f2bd083245c246
-  zh: cf656ceeb6891980
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/live-memory-context:
+  en: 7bd0c9304ddac0b9
+  zh: bd496067ba01431b
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/live-memory-context/what-the-model-sees:
+  en: 172a92a6f91117db
+  zh: ee894e57a9115fc0
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/live-memory-context/token-effect:
+  en: 0072dcd85f99fee5
+  zh: b68f683a6218a069
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/live-memory-context/kv-cache-effect:
+  en: 088e527d3c57336b
+  zh: 88d31d7c52a78521
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation:
+  en: e2452bf6c68f9ce5
+  zh: 94415629519f5e0c
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/what-the-model-sees:
+  en: 262cdbc186de4509
+  zh: 3cc856ffa89b6c31
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/what-the-model-sees/shared-distillation-instructions:
+  en: d335a67624ac9fbe
+  zh: cc720b99f86780c6
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/what-the-model-sees/turn-response-format:
+  en: 92829660f251d1aa
+  zh: 21eaf305347911d8
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/what-the-model-sees/document-additions-and-response-format:
+  en: fb14c524ccce4f6e
+  zh: 148a21578f8bfa11
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/token-effect:
+  en: 649bec2021a12bf5
+  zh: cad4acf1cbc59b47
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/llm-distillation/kv-cache-effect:
+  en: cc2f90ff6d44dc0d
+  zh: 61580467538156d6
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/entity-narrative-synthesis:
+  en: 7069b2e41fc07706
+  zh: bb9698fa6275babb
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/entity-narrative-synthesis/what-the-model-sees:
+  en: 62c9952c92ea3c7e
+  zh: 9d5084749d4ed6ba
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/entity-narrative-synthesis/what-the-model-sees/entity-synthesis-instruction:
+  en: 94ea9787947b7867
+  zh: d0e535cd7a3eb76c
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/entity-narrative-synthesis/token-effect:
+  en: 9e7097ffd4cea25f
+  zh: c6cbae6ea7ccf8d3
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/entity-narrative-synthesis/kv-cache-effect:
+  en: 5c60a8d1bac1b768
+  zh: d716a0eb1aaddd34
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/optional-maintenance-summary:
+  en: 353f32ccf013d42a
+  zh: 044b83a890aff2fd
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/optional-maintenance-summary/what-the-model-sees:
+  en: 9bb3585c82ad6230
+  zh: 913ffb011e690c7a
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/optional-maintenance-summary/what-the-model-sees/maintenance-summary-instruction:
+  en: 90b6bdfaa8ac6f09
+  zh: 98412231b59eb04c
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/optional-maintenance-summary/token-effect:
+  en: 29e45b755ffc5591
+  zh: 13a5dfd9a1fa737c
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/optional-maintenance-summary/kv-cache-effect:
+  en: 239840e7ab6b95ec
+  zh: e790270b09dba33f
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/embedding-requests:
+  en: 72f639eeffc35b32
+  zh: 4167ce0b43d0b050
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/embedding-requests/what-the-model-sees:
+  en: 54378655ba7beb08
+  zh: bd412b169ccbe288
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/embedding-requests/token-effect:
+  en: 7cae0cc63592cd04
+  zh: 4f2eb749f69cdf27
+/moonweaveai-orsus-experimental-memory-sqlite/model-experience/embedding-requests/kv-cache-effect:
+  en: e73399316abc606b
+  zh: d0951e3de410c229
 /moonweaveai-orsus-experimental-memory-sqlite/known-limitations-and-deferred-work:
-  en: d08da87c38d68fb2
-  zh: 5dcafaa005892799
+  en: 3531ff3fdb328cf7
+  zh: 5d8b4fda7eea7ae6
 /moonweaveai-orsus-experimental-memory-sqlite/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63

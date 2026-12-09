@@ -37,6 +37,7 @@
     "apps/web/tests/memory-explorer.e2e.ts",
     "apps/web/tests/device-sidebar.e2e.ts",
     "apps/web/tests/window-navigation.perf.ts",
+    "apps/web/tests/memory-studio.perf.ts",
     "apps/web/tests/project-map.e2e.ts",
     "apps/web/tests/project-workbench-showcase.e2e.ts",
     "apps/web/tests/space-document-editing.e2e.ts",

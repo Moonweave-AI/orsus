@@ -1,13 +1,15 @@
 /**
  * Unified ⌘K Command Palette & Conversational "Ask Memory" Modal.
- * Combines instant fuzzy jumping (Memories, Entities, Clusters) with live RRF+MMR+PPR retrieval
- * and one-click illumination of activation paths onto the Knowledge Graph.
+ * Quick Jump searches authorized facts remotely and suggests entities and communities from the loaded graph.
+ * Ask Memory retrieves context and can illuminate its activation paths.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactElement } from 'react'
 import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
-import type { MemoryExplorerTraceResult } from '../../../types.ts'
+import type { MemoryExplorerFact, MemoryExplorerTraceResult } from '../../../types.ts'
+import { failureKey } from '../../failure.ts'
+import type { KnowledgePort } from '../../port.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { iconForObjectKind, MemoryIcon } from '../design/icons.tsx'
 import type { MemoryWorkspaceModel } from '../state/model.ts'
@@ -22,7 +24,8 @@ export interface MemoryCommandPaletteProps {
   readonly askResult: MemoryExplorerTraceResult | null
   readonly asking: boolean
   readonly onClose: () => void
-  readonly onJumpFact: (factId: string) => void
+  readonly onSearch: (query: string, signal: AbortSignal) => ReturnType<KnowledgePort['listMemories']>
+  readonly onJumpFact: (factId: string, fact?: MemoryExplorerFact) => void
   readonly onJumpNode: (nodeId: string) => void
   readonly onJumpCommunity: (commId: string) => void
   readonly onAskMemory: (query: string) => Promise<void>
@@ -30,8 +33,7 @@ export interface MemoryCommandPaletteProps {
   readonly onIlluminateInGraph: () => void
 }
 
-interface PaletteHit {
-  readonly kind: 'fact' | 'node' | 'community'
+type PaletteHit = ({ readonly kind: 'fact'; readonly fact: MemoryExplorerFact } | { readonly kind: 'node' | 'community' }) & {
   readonly id: string
   readonly title: string
   readonly icon: ReturnType<typeof iconForObjectKind> | 'folder'
@@ -51,6 +53,7 @@ export function MemoryCommandPalette({
   asking,
   onClose,
   onJumpFact,
+  onSearch,
   onJumpNode,
   onJumpCommunity,
   onAskMemory,
@@ -60,6 +63,27 @@ export function MemoryCommandPalette({
   const [tab, setTab] = useState<'jump' | 'ask'>(initialTab)
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
+  const [search, setSearch] = useState<{
+    readonly query: string
+    readonly facts: readonly MemoryExplorerFact[]
+    readonly error: string | null
+  } | null>(null)
+  const [retry, setRetry] = useState(0)
+  const needle = query.trim()
+  const searching = needle.length > 0 && search?.query !== needle
+
+  useEffect(() => {
+    setSearch(null)
+    if (!open || tab !== 'jump' || needle.length === 0) return
+    const controller = new AbortController()
+    void onSearch(needle, controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      setSearch({ query: needle, facts: result.ok ? result.value.facts : [], error: result.ok ? null : t(failureKey(result.error)) })
+    }, (_error: unknown) => {
+      if (!controller.signal.aborted) setSearch({ query: needle, facts: [], error: t('memory.loadError') })
+    })
+    return () => { controller.abort() }
+  }, [open, tab, needle, onSearch, retry, t])
 
   useEffect(() => {
     if (open) {
@@ -71,11 +95,9 @@ export function MemoryCommandPalette({
   const hits = useMemo((): readonly PaletteHit[] => {
     const q = query.trim().toLowerCase()
     const out: PaletteHit[] = []
-    for (const fact of model.facts) {
-      if (q.length === 0 || fact.statement.toLowerCase().includes(q) || fact.entities.some(e => e.toLowerCase().includes(q))) {
-        out.push({ kind: 'fact', id: fact.id, title: fact.statement, icon: iconForObjectKind(fact.kind) })
-        if (out.length >= 8) break
-      }
+    for (const fact of q.length === 0 ? model.facts : search?.query === needle ? search.facts : []) {
+      out.push({ kind: 'fact', fact, id: fact.id, title: fact.statement, icon: iconForObjectKind(fact.kind) })
+      if (out.length >= 8) break
     }
     let nodeHits = 0
     for (const node of model.nodes) {
@@ -92,10 +114,10 @@ export function MemoryCommandPalette({
       }
     }
     return out
-  }, [model.facts, model.nodes, model.communities, query])
+  }, [model.facts, model.nodes, model.communities, query, needle, search])
 
   const activateHit = (hit: PaletteHit): void => {
-    if (hit.kind === 'fact') onJumpFact(hit.id)
+    if (hit.kind === 'fact') onJumpFact(hit.id, hit.fact)
     else if (hit.kind === 'node') onJumpNode(hit.id)
     else onJumpCommunity(hit.id)
     onClose()
@@ -182,8 +204,13 @@ export function MemoryCommandPalette({
         </form>
 
         {tab === 'jump' ? (
-          <div className={css.paletteList}>
-            {hits.length === 0 ? (
+          <div className={css.paletteList} aria-busy={searching}>
+            {searching ? <p role="status" className={css.emptyBody}>{t('memory.loading')}</p> : search !== null && search.error !== null ? (
+              <div role="alert" className={css.emptyCenter}>
+                <p className={css.emptyBody}>{search.error}</p>
+                <button type="button" className={css.actionBtn} onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</button>
+              </div>
+            ) : hits.length === 0 ? (
               <div className={css.emptyCenter}>
                 <p className={css.emptyBody}>{t('memory.palette.noMatches')}</p>
               </div>

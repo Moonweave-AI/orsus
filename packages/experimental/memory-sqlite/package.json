@@ -49,6 +49,7 @@
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
     "@moonweaveai/orsus-home-paths": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-llm-pi-ai": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
