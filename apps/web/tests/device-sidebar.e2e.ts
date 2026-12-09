@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { EngineClient, volumeNameOf } from '@moonweaveai/orsus-experimental-environment-docker'
-import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import { MAIN_TOPIC_KEY, ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import { launchWebScaffold, seedSession, selectedSessionFixture, watchConsole } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
@@ -16,7 +16,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
     extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', profile)),
     extraInstallAnchors: [fileURLToPath(new URL('package.json', profile))],
   })
-  let fixtureResident: string | undefined
+  const fixtureResidents = new Set<string>()
   try {
     const { space, principalId } = await host.ctx.spaceRegistry.ensureCleanPersonalSpace('Device tester', 'Device sidebar evidence')
     const workspace = await host.ctx.workspaceRegistry.create(host.workspaceCwd)
@@ -33,10 +33,28 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       systemPrompt: 'Review the device sidebar.', pluginPermissions: {},
     })
     const residentId = ResidentId(created.residentId)
-    fixtureResident = residentId
+    fixtureResidents.add(residentId)
+    const secondary = await host.ctx.agentManagement.create({ principalId, spaceId: space.id }, {
+      requestId: 'device-sidebar-secondary', name: 'Other device reviewer', model: 'orsus-official/orsus-v4-flash',
+      systemPrompt: 'Review another device.', pluginPermissions: {},
+    })
+    const secondaryId = ResidentId(secondary.residentId)
+    fixtureResidents.add(secondaryId)
+    await host.ctx.residents.openThread(secondaryId, MAIN_TOPIC_KEY)
+    const secondaryEnvironment = host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === secondaryId)
+    if (secondaryEnvironment?.provider !== 'docker') throw new Error('The secondary fixture resident did not receive its own container')
     const browser = await chromium.launch()
     const page = await newEnglishPage(browser)
     try {
+      let delayProjection = false
+      const projectionFrames: Array<() => void> = []
+      await page.routeWebSocket(url => url.port === new URL(host.authenticatedUrl).port, (socket) => {
+        const server = socket.connectToServer()
+        server.onMessage((message) => {
+          if (delayProjection) projectionFrames.push(() => { socket.send(message) })
+          else socket.send(message)
+        })
+      })
       await page.setViewportSize({ width: 1440, height: 900 })
       page.setDefaultTimeout(15_000)
       const console = watchConsole(page)
@@ -48,17 +66,24 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       const mainHeader = page.locator('[data-conversation-header-leading]').locator('..')
       await mainHeader.locator('[data-environment-target-pill]').waitFor()
       const mainTitle = await mainHeader.innerText()
-      const launch = async (surface: 'browser' | 'terminal' | 'files') => {
+      const launch = async (surface: 'browser' | 'terminal' | 'files', delay = false, targetResident = residentId) => {
         await page.locator('[data-proactive-activity-trigger]').click()
         await page.getByRole('tab', { name: 'Agents', exact: true }).click()
-        const presence = page.locator(`[data-agent-presence-panel="${residentId}"]`)
+        await page.getByRole('tab', { name: targetResident === residentId ? 'Device reviewer' : 'Other device reviewer', exact: true }).click()
+        const presence = page.locator(`[data-agent-presence-panel="${targetResident}"]`)
+        delayProjection = delay
         await presence.locator(`[data-computer-surface="${surface}"]`).click()
+        await presence.waitFor({ state: 'hidden' })
       }
-      await launch('browser')
+      await launch('browser', true)
       await expect.poll(() => host.ctx.residents.threads(residentId).length, { timeout: 30_000 }).toBeGreaterThan(0)
       const residentSessionId = host.ctx.residents.threads(residentId)[0]?.sessionId
       if (residentSessionId === undefined) throw new Error('Device launch did not create a resident Session')
       const panel = page.locator(`[data-sidebar-right-panel][data-sidebar-right-session="${residentSessionId}"]`)
+      expect(projectionFrames.length).toBeGreaterThan(0)
+      expect(await panel.count()).toBe(0)
+      delayProjection = false
+      for (const release of projectionFrames.splice(0)) release()
       await panel.locator('[data-environment-view]').waitFor()
       await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBe('true')
       expect(await mainHeader.innerText()).toBe(mainTitle)
@@ -66,6 +91,38 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
       const environment = host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === residentId)
       expect(environment?.provider).toBe('docker')
+      expect(environment?.id).not.toBe(secondaryEnvironment.id)
+      // Reload retains the real Resident Session and exercises its existing-thread opener.
+      await page.reload({ waitUntil: 'load' })
+      await mainHeader.locator('[data-environment-target-pill]').waitFor()
+      await launch('browser')
+      await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
+      expect(host.ctx.residents.threads(residentId).map(thread => thread.sessionId)).toEqual([residentSessionId])
+      await launch('browser', false, secondaryId)
+      const secondarySession = host.ctx.residents.threads(secondaryId)[0]?.sessionId
+      const secondaryPanel = page.locator(`[data-sidebar-right-panel][data-sidebar-right-session="${secondarySession}"]`)
+      await expect.poll(() => secondaryPanel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
+      expect(await panel.isVisible()).toBe(false)
+      await launch('browser')
+      await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
+      expect(await secondaryPanel.isVisible()).toBe(false)
+      expect(host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === residentId)?.id).toBe(environment?.id)
+      expect(secondarySession).not.toBe(residentSessionId)
+      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await panel.locator('[data-environment-menu-trigger]').click()
+      await panel.locator('[data-environment-advanced-trigger]').click()
+      const staleTarget = panel.locator(`[data-target-id="${secondaryEnvironment.id}"]`)
+      await staleTarget.waitFor()
+      await host.ctx.environments.destroyEnv(secondaryEnvironment.id)
+      await staleTarget.click()
+      await panel.getByText('Could not switch execution target. Try again.', { exact: true }).waitFor()
+      await expect.poll(() => staleTarget.isEnabled()).toBe(true)
+      expect(await panel.getByRole('button', { name: 'Start', exact: true }).isEnabled()).toBe(true)
+      await panel.getByRole('button', { name: 'Start', exact: true }).click()
+      await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
+      await expect.poll(() => panel.getByText('Could not switch execution target. Try again.', { exact: true }).count()).toBe(0)
+      expect(host.ctx.environments.list().find(item => item.id === environment?.id)?.owner.id).toBe(residentId)
+      await panel.locator('[data-environment-menu-trigger]').click()
       await launch('terminal')
       await panel.locator('.xterm-helper-textarea').waitFor()
       await panel.locator('.xterm-helper-textarea').click()
@@ -118,13 +175,13 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
     try {
       const volumes = new Set<string>()
       for (const environment of host.ctx.environments.list()) {
-        if (environment.provider === 'host' || environment.owner.kind !== 'resident' || environment.owner.id !== fixtureResident) continue
+        if (environment.provider === 'host' || environment.owner.kind !== 'resident' || !fixtureResidents.has(environment.owner.id)) continue
         if (environment.provider === 'docker') {
           for (const volume of environment.volumes) {
             if (volume.scope === 'owner') volumes.add(volumeNameOf('orsus', environment.id, volume))
           }
         }
-        await host.ctx.environments.destroyEnv(environment.id)
+        if (environment.state !== 'destroyed') await host.ctx.environments.destroyEnv(environment.id)
       }
       if (volumes.size > 0) {
         const runtime = await host.ctx.environments.probeRuntimeAvailability()

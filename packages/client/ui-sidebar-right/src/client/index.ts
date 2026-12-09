@@ -256,7 +256,7 @@ export function apply(ctx: ClientContext): void {
   const assistantKind = 'assistant'
   const assistantId = '@moonweaveai/orsus-client-ui-sidebar-right/assistant'
   let activeSpaceKey = spaceKeyOf(spaceScopeObservable.getSnapshot().activeSpaceId)
-  let onSpaceChangeCancel: (() => void) | undefined
+  let onSelectionChangeCancel: (() => void) | undefined
   let onSpaceChangeReveal: ((sessionId: SessionId) => void) | undefined
   ctx.effect(() => {
     const current = ctx.uiSession.adapter.current
@@ -280,6 +280,7 @@ export function apply(ctx: ClientContext): void {
       const selected = current.getSnapshot().key
       if (selected !== mainSelection) {
         mainSelection = selected
+        onSelectionChangeCancel?.()
         if (layout.panelInfo.getSnapshot().activePanelId === null) {
           const state = assistant.getSnapshot()
           if (state.open) assistant.set({ ...state, open: false })
@@ -294,7 +295,7 @@ export function apply(ctx: ClientContext): void {
         return
       }
       activeSpaceKey = nextKey
-      onSpaceChangeCancel?.()
+      onSelectionChangeCancel?.()
       const previousState = assistant.getSnapshot()
       const remembered = assistantBySpace.get(nextKey)
       const admittedRemembered = remembered !== undefined && isSessionAdmittedInActiveSpace(ctx, spaceScope, remembered)
@@ -317,6 +318,8 @@ export function apply(ctx: ClientContext): void {
       layout.panelInfo.subscribe(sync),
       assistant.subscribe(sync),
       spaceScopeObservable.subscribe(handleSpaceChange),
+      ctx.sessions.list.subscribe(sync),
+      ctx.workspaces.list.subscribe(sync),
     ]
     sync()
     return () => { for (const dispose of disposers) dispose(); views.dispose() }
@@ -384,6 +387,7 @@ export function apply(ctx: ClientContext): void {
     let pendingExpandSession: SessionId | undefined
     let pendingAssistantOpen: SessionId | undefined
     let pendingTabOpen: { readonly sessionId: SessionId; readonly open: () => void } | undefined
+    let pendingAdmission: { readonly sessionId: SessionId; readonly open: () => void } | undefined
     const commitAssistantOpen = (sessionId: SessionId): void => {
       if (pendingExpandSession === sessionId) {
         pendingExpandSession = undefined
@@ -478,12 +482,16 @@ export function apply(ctx: ClientContext): void {
     // Persistent top-right chrome cluster in shell.overlay keeps the right-sidebar
     // toggle and its leading workbench triggers at invariant viewport coordinates.
     const toggleFromChrome = async (): Promise<void> => {
+      pendingAdmission = undefined
+      const selection = workspaceSelection
+      const requestSpaceKey = activeSpaceKey
       const mountedId = controller.mounted.getSnapshot()
       if (mountedId !== undefined && adoptedActions.has(mountedId)) {
         controller.toggleExpanded()
         return
       }
-      const sessionId = await controller.resolveOrCreateSession()
+      const sessionId = mountedId ?? await controller.resolveOrCreateSession()
+      if (lifetime.signal.aborted || selection !== workspaceSelection || requestSpaceKey !== activeSpaceKey) return
       pendingExpandSession = sessionId
       views.select(sessionId)
       if (adoptedActions.has(sessionId)) {
@@ -531,13 +539,14 @@ export function apply(ctx: ClientContext): void {
     let workspaceSelection = 0
     let opening: Promise<SessionId | undefined> | undefined
     let openingTarget: SessionId | undefined
-    onSpaceChangeCancel = () => {
+    onSelectionChangeCancel = () => {
       workspaceSelection++
       opening = undefined
       openingTarget = undefined
       pendingAssistantOpen = undefined
       pendingExpandSession = undefined
       pendingTabOpen = undefined
+      pendingAdmission = undefined
     }
     onSpaceChangeReveal = revealAssistant
     const disposeAssistant = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
@@ -588,6 +597,7 @@ export function apply(ctx: ClientContext): void {
     }, AssistantTitle))
     const openAssistant = (requestedSessionId?: SessionId): Promise<SessionId | undefined> => {
       pendingTabOpen = undefined
+      pendingAdmission = undefined
       if (opening !== undefined && openingTarget === requestedSessionId) return opening
       openingTarget = requestedSessionId
       const selection = ++workspaceSelection
@@ -632,17 +642,29 @@ export function apply(ctx: ClientContext): void {
       return operation
     }
     const disposeAssistantOpener = controller.registerAssistantOpener(openAssistant)
+    const admitRequestedTab = (): void => {
+      const request = pendingAdmission
+      if (request === undefined || !isSessionAdmittedInActiveSpace(ctx, spaceScope, request.sessionId, true)) return
+      pendingAdmission = undefined
+      pendingTabOpen = request
+      assistant.set({ open: true, sessionId: request.sessionId, tools: true })
+      if (adoptions.has(request.sessionId)) commitAssistantOpen(request.sessionId)
+    }
     const disposeSessionTabOpener = controller.registerSessionTabOpener((sessionId, open) => {
-      if (!isSessionAdmittedInActiveSpace(ctx, spaceScope, sessionId, true)) return
       workspaceSelection++
       opening = undefined
       openingTarget = undefined
       pendingAssistantOpen = undefined
       pendingExpandSession = undefined
-      pendingTabOpen = { sessionId, open }
-      assistant.set({ open: true, sessionId, tools: true })
-      if (adoptions.has(sessionId)) commitAssistantOpen(sessionId)
+      pendingTabOpen = undefined
+      pendingAdmission = { sessionId, open }
+      admitRequestedTab()
     })
+    const unsubscribeAdmission = [
+      spaceScopeObservable.subscribe(admitRequestedTab),
+      ctx.sessions.list.subscribe(admitRequestedTab),
+      ctx.workspaces.list.subscribe(admitRequestedTab),
+    ]
     const unsubscribePendingTab = controller.mounted.subscribe(() => {
       if (pendingTabOpen === undefined) return
       const requested = assistant.getSnapshot()
@@ -662,11 +684,13 @@ export function apply(ctx: ClientContext): void {
       GuideTitle,
     ))
     return () => {
-      onSpaceChangeCancel = undefined
+      onSelectionChangeCancel = undefined
       onSpaceChangeReveal = undefined
       lifetime.abort()
       dock.dispose()
       pendingTabOpen = undefined
+      pendingAdmission = undefined
+      for (const unsubscribe of unsubscribeAdmission) unsubscribe()
       unsubscribePendingTab()
       disposeSessionTabOpener()
       disposeAssistantOpener()

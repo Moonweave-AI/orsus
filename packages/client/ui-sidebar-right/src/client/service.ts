@@ -241,7 +241,8 @@ export interface ISidebarRight {
    */
   openTab<K extends string>(kind: K, options?: SidebarRightOpenTabOptions<K>): void
   /**
-   * Select a Session and open its page after the Session's sidebar commits.
+   * Select a Session once its active-Space ownership is known, then open its page after the sidebar commits.
+   * A later Session or Space selection cancels the pending request.
    * @param sessionId - Session to show without changing the main workspace page.
    * @param kind - registered page type.
    * @param options - placement and navigation parameters.
@@ -326,7 +327,8 @@ export class SidebarRightController implements ISidebarRight {
   }
 
   /**
-   * Select a Session and open its page after the Session's sidebar commits.
+   * Select a Session once its active-Space ownership is known, then open its page after the sidebar commits.
+   * A later Session or Space selection cancels the pending request.
    * @param sessionId - Session to show without changing the main workspace page.
    * @param kind - registered page type.
    * @param options - placement and navigation parameters.

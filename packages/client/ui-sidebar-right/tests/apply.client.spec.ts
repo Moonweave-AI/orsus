@@ -28,7 +28,7 @@ import * as sidebarStores from '../src/client/stores.ts'
 import { RightbarSeat } from '../src/client/shell/SidebarRight.tsx'
 import { RightbarRoot } from '../src/client/shell/RightbarRoot.tsx'
 import type { RightbarRootInjected } from '../src/client/shell/RightbarRoot.tsx'
-import { SidebarRightChrome } from '../src/client/shell/SidebarRightChrome.tsx'
+import { SidebarRightChrome, type SidebarRightChromeInjected } from '../src/client/shell/SidebarRightChrome.tsx'
 import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
@@ -83,7 +83,7 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
   const rightPanel = new RightPanelCoordinator()
   ctx.provide('rightPanel', rightPanel)
   ctx.provide('resources', resources as never)
-  ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
+  ctx.provide('sessions', { list: createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }), retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
   ctx.provide('workspaces', { list: createSnapshotStore({ phase: 'ready', items: [] }) } as never)
   ctx.provide('uiSession', { adapter: { current } } as never)
   ctx.provide('uiWorkspace', { sessionHierarchy: createSnapshotStore({ pending: false, error: null, hidden: new Set(), paths: new Map() }) } as never)
@@ -107,6 +107,55 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
 }
 
 describe('ui-sidebar-right apply', () => {
+  it.each(['scope', 'catalog', 'workspace'] as const)('opens a resident tool only after its delayed %s ownership arrives', async (source) => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const target = 'resident-delayed' as SessionId
+    const workspaceId = 'owned-workspace' as WorkspaceId
+    const registry = new WorkspaceSpaceScopeRegistry()
+    const scope = createSnapshotStore<WorkspaceSpaceScope>({
+      activeSpaceId: 'space-a', primarySpaceId: 'space-a', allowedWorkspaceIds: new Set([workspaceId]), foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set([SESSION]), foreignSessionIds: new Set(), defaultWorkspaceId: workspaceId,
+    })
+    onTestFinished(registry.register('test', scope))
+    const list = createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
+    const workspace = { workspaceId, path: '/owned-workspace', title: 'Owned', sessionIds: [] as SessionId[],
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
+    const workspaces = createSnapshotStore({ items: [workspace], archivedSessionIds: [] as SessionId[] })
+    Object.assign(h.ctx.sessions, { list })
+    Object.assign(h.ctx.workspaces, { list: workspaces })
+    await h.fiber.dispose()
+    Object.assign(h.ctx.uiWorkspace, { spaceScope: registry })
+    await h.ctx.plugin({ inject: [...inject], apply }).await()
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    h.current.set({ key: SESSION })
+    h.ctx.sidebarRight.openSessionTab(target, 'environment')
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    if (source === 'scope') {
+      scope.set({ ...scope.getSnapshot(), boundSessionIds: new Set([SESSION, target]) })
+    } else if (source === 'catalog') {
+      list.set({ ...list.getSnapshot(), ids: [target], byId: {
+        [target]: { id: target, displayTitle: 'Resident', cwd: workspace.path, running: false, blank: true, retainedBy: {}, updatedAt: 1 },
+      } })
+    } else {
+      workspaces.set({ items: [{ ...workspace, sessionIds: [target] }], archivedSessionIds: [] })
+    }
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target)
+    const seat = h.seat('rightbar.session')
+    ;(seat.store as ReturnType<typeof createSidebarRightStore>).create(target)
+    ;(seat.inject!(target) as SidebarRightInjected).commitAssistantOpen?.()
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('environment')
+    expect(h.ctx.sidebarRight.isExpanded()).toBe(true)
+    expect(h.current.getSnapshot().key).toBe(SESSION)
+    scope.set({ ...scope.getSnapshot(), foreignSessionIds: new Set([target]) })
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+    list.set({ ...list.getSnapshot() })
+    workspaces.set({ ...workspaces.getSnapshot() })
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBeUndefined()
+  })
+
   it('opens a requested Session tab after its first seat commits without changing the main page', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
@@ -131,6 +180,99 @@ describe('ui-sidebar-right apply', () => {
     h.ctx.sidebarRight.openTab('guide')
     injected.commitAssistantOpen?.()
     expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
+  })
+
+  it('keeps the requested tool Session when the chrome is toggled before its first store adoption', async () => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const target = 'agent-awaiting-seat' as SessionId
+    h.current.set({ key: SESSION })
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    h.ctx.sidebarRight.openSessionTab(target, 'environment')
+    const chrome = h.registered.find(entry => entry.component === SidebarRightChrome)!
+    await (chrome.inject!(SESSION) as SidebarRightChromeInjected).toggleSidebar()
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target)
+    const seat = h.seat('rightbar.session')
+    ;(seat.store as ReturnType<typeof createSidebarRightStore>).create(target)
+    ;(seat.inject!(target) as SidebarRightInjected).commitAssistantOpen?.()
+    expect(h.ctx.sidebarRight.active()?.kind).toBe('environment')
+    expect(h.ctx.sidebarRight.isExpanded()).toBe(true)
+    expect(h.current.getSnapshot().key).toBe(SESSION)
+  })
+
+  it.each(['main', 'assistant', 'space', 'newer tool', 'toggle'] as const)('cancels an unadmitted tool request after a %s selection', async (selection) => {
+    const h = await boot()
+    onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    const target = 'resident-stale' as SessionId
+    const newer = 'resident-newer' as SessionId
+    const nextMain = 'next-main' as SessionId
+    const registry = new WorkspaceSpaceScopeRegistry()
+    const scope = createSnapshotStore<WorkspaceSpaceScope>({
+      activeSpaceId: 'space-a', primarySpaceId: 'space-a', allowedWorkspaceIds: new Set(), foreignWorkspaceIds: new Set(),
+      boundSessionIds: new Set([SESSION, nextMain]), foreignSessionIds: new Set(), defaultWorkspaceId: null,
+    })
+    onTestFinished(registry.register('test', scope))
+    Object.assign(h.ctx.sessions, { list: createSnapshotStore<SessionListState>({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }) })
+    await h.fiber.dispose()
+    Object.assign(h.ctx.uiWorkspace, { spaceScope: registry })
+    await h.ctx.plugin({ inject: [...inject], apply }).await()
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    h.current.set({ key: SESSION })
+    const seat = h.seat('rightbar.session')
+    ;(seat.store as ReturnType<typeof createSidebarRightStore>).create(SESSION)
+    h.ctx.sidebarRight.openSessionTab(target, 'environment')
+    if (selection === 'main') h.current.set({ key: nextMain })
+    else if (selection === 'assistant') await h.ctx.sidebarRight.openAssistant(SESSION)
+    else if (selection === 'space') scope.set({ ...scope.getSnapshot(), activeSpaceId: 'space-b' })
+    else if (selection === 'toggle') {
+      const chrome = h.registered.find(entry => entry.component === SidebarRightChrome)!
+      await (chrome.inject!(SESSION) as SidebarRightChromeInjected).toggleSidebar()
+    }
+    else h.ctx.sidebarRight.openSessionTab(newer, 'environment')
+    scope.set({ ...scope.getSnapshot(), boundSessionIds: new Set([SESSION, nextMain, target, newer]) })
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(selection === 'main' ? nextMain : selection === 'newer tool' ? newer : SESSION)
+    const abandoned = (seat.store as ReturnType<typeof createSidebarRightStore>).create(target)
+    ;(seat.inject!(target) as SidebarRightInjected).commitAssistantOpen?.()
+    expect(abandoned.getSnapshot().bySession[target]).toBeUndefined()
+  })
+
+  it('keeps a newer tool selected when an earlier assistant preparation resolves', async () => {
+    const h = await boot()
+    const ready = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    onTestFinished(async () => { ready.resolve(undefined); await h.ctx.fiber.dispose() })
+    const assistantId = 'late-assistant' as SessionId
+    const toolId = 'newer-tools' as SessionId
+    h.ctx.on('sidebar-right/assistant-selecting', async () => { entered.resolve(undefined); await ready.promise })
+    h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+    const opening = h.ctx.sidebarRight.openAssistant(assistantId)
+    await entered.promise
+    h.ctx.sidebarRight.openSessionTab(toolId, 'environment')
+    ready.resolve(undefined)
+    await opening
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(toolId)
+  })
+
+  it.each(['main', 'tool'] as const)('ignores chrome Session creation after a newer %s selection', async (selection) => {
+    const h = await boot()
+    const created = Promise.withResolvers<SessionId>()
+    onTestFinished(async () => { created.resolve('late-created' as SessionId); await h.ctx.fiber.dispose() })
+    Object.assign(h.ctx.sessions, { create: () => created.promise })
+    const chrome = h.injectedOf(h.seat('shell.overlay')) as SidebarRightChromeInjected
+    const opening = chrome.toggleSidebar()
+    const target = 'newer-selection' as SessionId
+    if (selection === 'main') h.current.set({ key: target })
+    else {
+      h.ctx.sidebarRightTabs.register({ id: 'test/environment', kind: 'environment', title: () => 'Environment' })
+      h.ctx.sidebarRight.openSessionTab(target, 'environment')
+    }
+    created.resolve('late-created' as SessionId)
+    await opening
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target)
   })
 
   it('opens only the active Space resident tools and cancels their queued tab on a Space switch', async () => {
@@ -358,27 +500,20 @@ describe('ui-sidebar-right apply', () => {
     expect(seat('rightbar.session').store).toBeDefined()
   })
 
-  it('opens the right sidebar from the chrome on the active Session, the first known Session, or a new Session in the first Workspace', async () => {
+  it.each(['active', 'known', 'new', 'workspace'] as const)('opens the chrome for the %s Session and reuses it before its seat mounts', async (target) => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
     const chrome = h.injectedOf(h.seat('shell.overlay')) as { toggleSidebar(): Promise<void> }
     const create = vi.fn(async (_options: object) => 'created' as SessionId)
-    const ids = createSnapshotStore<{ ids: SessionId[] }>({ ids: [] })
+    const ids = createSnapshotStore<{ ids: SessionId[] }>({ ids: target === 'known' ? ['known' as SessionId] : [] })
     Object.assign(h.ctx.sessions, { create, list: ids })
-
+    if (target === 'workspace') Object.assign(h.ctx.workspaces, { list: createSnapshotStore({ phase: 'ready', items: [{ workspaceId: 'w1' }] }) })
+    if (target === 'active') h.current.set({ key: SESSION })
     await chrome.toggleSidebar()
-    expect(create).toHaveBeenLastCalledWith({})
-    Object.assign(h.ctx.workspaces, { list: createSnapshotStore({ phase: 'ready', items: [{ workspaceId: 'w1' }] }) })
     await chrome.toggleSidebar()
-    expect(create).toHaveBeenLastCalledWith({ workspaceId: 'w1' })
-    expect(create).toHaveBeenCalledTimes(2)
-
-    ids.set({ ids: ['known' as SessionId] })
-    await chrome.toggleSidebar()
-    h.current.set({ key: SESSION })
-    await chrome.toggleSidebar()
-    expect(create).toHaveBeenCalledTimes(2)
-    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(SESSION)
+    if (target === 'new' || target === 'workspace') expect(create).toHaveBeenCalledExactlyOnceWith(target === 'workspace' ? { workspaceId: 'w1' } : {})
+    else expect(create).not.toHaveBeenCalled()
+    expect(h.ctx.sidebarRight.mounted.getSnapshot()).toBe(target === 'active' ? SESSION : target === 'known' ? 'known' : 'created')
   })
 
   it('keeps the selected Session mounted across workspace panels so the right sidebar works on every page', async () => {

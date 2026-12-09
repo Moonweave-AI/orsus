@@ -415,11 +415,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
   }
 
   /**
-   * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, health/CPU/RAM stats,
+   * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health,
    * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
    * @param agent - Session owner supplied by the Gateway.
    * @param signal - cancels the read.
-   * @returns unified control-plane snapshot.
+   * @returns registered target states and cached telemetry; does not sample container resource usage.
    */
   @Remote
   async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane> {
@@ -462,20 +462,6 @@ export default class EnvironmentViewController extends TypertRemoteService {
         if (match?.[1] !== undefined) listedSshAliases.add(match[1])
       }
       const active = activeEnvId === record.id
-      let cpuPercent: number | undefined
-      let memoryMiB: number | undefined
-      let latencyMs: number | undefined
-      if (record.state === 'running' && typeof envService.stats === 'function') {
-        const probeStart = this.clock.now().getTime()
-        try {
-          const stats = await envService.stats(record.id, signal)
-          latencyMs = Math.max(1, this.clock.now().getTime() - probeStart)
-          if (typeof stats.cpuSeconds === 'number') cpuPercent = Math.min(100, Math.round(stats.cpuSeconds))
-          if (typeof stats.memoryMiB === 'number') memoryMiB = Math.round(stats.memoryMiB)
-        } catch (_statsUnavailable) {
-          // Stats collection is advisory; keep target listed with degraded health.
-        }
-      }
       const health = record.state === 'running'
         ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
         : record.state === 'failed' || record.state === 'destroyed' ? 'offline' : 'degraded'
@@ -487,9 +473,6 @@ export default class EnvironmentViewController extends TypertRemoteService {
         active,
         state: record.state,
         health,
-        ...(latencyMs === undefined ? {} : { latencyMs }),
-        ...(cpuPercent === undefined ? {} : { cpuPercent }),
-        ...(memoryMiB === undefined ? {} : { memoryMiB }),
         ...(active && binding !== undefined ? { os: binding.data.os } : {}),
       })
     }

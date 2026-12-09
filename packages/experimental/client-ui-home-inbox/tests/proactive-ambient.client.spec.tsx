@@ -280,6 +280,22 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
     } finally { report.mockRestore() }
   })
 
+  it('selects each Agent in the embedded devices panel and hides the switcher for a fixed Agent entry', async () => {
+    const primary = snapshotFixture().agents![0]!
+    const snapshot = snapshotFixture({ agents: [primary, { ...primary, id: 'other', name: 'Other agent' }] })
+    const run = vi.fn(async (): Promise<HomeOutcome> => ({ ok: true, value: null }))
+    const onOpenSurface = vi.fn(async (): Promise<HomeOutcome> => ({ ok: true, value: null }))
+    const view = render(<AgentPresencePanel t={translate} snapshot={snapshot} run={run} onOpenSurface={onOpenSurface} embedded />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Other agent' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Other agent's browser" })) })
+    expect(onOpenSurface).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'other' }), 'browser')
+    fireEvent.click(screen.getByRole('tab', { name: 'Nova' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "Nova's browser" })) })
+    expect(onOpenSurface).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'scout' }), 'browser')
+    view.rerender(<AgentPresencePanel t={translate} snapshot={snapshot} run={run} onOpenSurface={onOpenSurface} agentId="scout" />)
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
   it.each(['switch', 'unmount'] as const)('discards a device result after the owning Agent view changes by %s', async (change) => {
     let resolve!: (outcome: HomeOutcome) => void
     const pending = new Promise<HomeOutcome>((done) => { resolve = done })

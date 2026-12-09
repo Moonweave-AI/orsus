@@ -19,6 +19,40 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     ctx = undefined
   })
 
+  it.each(['read', 'switch', 'snapshot'] as const)('settles a control-plane %s without waiting for another container statistics request', async (operation) => {
+    const clock = createFakeClock(new Date('2026-12-09T00:00:00Z'))
+    const fake = agentOf('s-responsive-control')
+    const places = new Map<Agent, Place>([[fake.agent, { isolation: 'container', display: 'available' }]])
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', Object.assign(bindingsOf(places), { rebind: vi.fn(async () => 'applied' as const) }))
+    provideRequestContext(envCtx)
+    const waitingStats = Promise.withResolvers<{ cpuSeconds: number; memoryMiB: number }>()
+    const stats = vi.fn(() => waitingStats.promise)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [{ id: eid('other-agent-container'), provider: 'docker', isolation: 'container', state: 'running' }],
+      stats,
+      snapshot: async () => ({ id: 'saved', label: 'Saved', createdAt: 1 }),
+    }).service)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const signal = new AbortController().signal
+    let settled = false
+    const result = (operation === 'read' ? controller.controlPlane(fake.agent, signal)
+      : operation === 'switch' ? controller.switchTarget(fake.agent, 'host', signal)
+        : controller.containerAction(fake.agent, 'snapshot', null, 'Saved', signal)).then((plane) => { settled = true; return plane })
+    try {
+      await vi.waitFor(() => { expect(settled).toBe(true) })
+      expect(stats).not.toHaveBeenCalled()
+      const target = (await result).targets.find(item => item.id === 'other-agent-container')
+      expect(target).toMatchObject({ provider: 'docker', active: false, state: 'running' })
+      expect(target?.cpuPercent).toBeUndefined()
+      expect(target?.memoryMiB).toBeUndefined()
+    } finally {
+      waitingStats.resolve({ cpuSeconds: 0, memoryMiB: 0 })
+      await result
+    }
+  })
+
   it('bridges cua/activity into virtual cursor frames, gates tools on standalone pause, and reports controlPlane telemetry', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const places = new Map<Agent, Place>()

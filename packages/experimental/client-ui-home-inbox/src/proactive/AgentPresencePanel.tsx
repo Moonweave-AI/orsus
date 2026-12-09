@@ -405,7 +405,7 @@ export function AgentPresencePanel({
       data-agent-presence-panel={activeAgent.id}
       style={style}
     >
-      {!embedded && agents.length > 1 && (
+      {agentId === undefined && agents.length > 1 && (
         <div className={css.agentSwitcher} role="tablist" aria-label={t('proactive.agentDrawer.title')}>
           {agents.map(entry => (
             <button
