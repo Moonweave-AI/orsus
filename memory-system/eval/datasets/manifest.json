@@ -1,0 +1,486 @@
+{
+  "schema_version": "dataset_manifest.v1",
+  "generated_at_utc": "2026-12-09T16:26:33Z",
+  "cache_root": "memory-system/eval/datasets/cache",
+  "benchmarks": {
+    "locomo": {
+      "name": "LoCoMo",
+      "spec_refs": [
+        "[P26]"
+      ],
+      "venue": "ACL 2024",
+      "github_repo": "https://github.com/snap-research/locomo",
+      "github_commit": "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376",
+      "license": "CC-BY-NC-4.0 (Attribution-NonCommercial 4.0 International, per LICENSE.txt)",
+      "commercial_use_allowed": false,
+      "gated": false,
+      "files": [
+        {
+          "rel_path": "locomo/locomo10.json",
+          "url": "https://raw.githubusercontent.com/snap-research/locomo/3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376/data/locomo10.json",
+          "tier": "core",
+          "expected_bytes": 2805274,
+          "actual_bytes": 2805274,
+          "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "locomo/LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/snap-research/locomo/3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376/LICENSE.txt",
+          "tier": "core",
+          "expected_bytes": 19347,
+          "actual_bytes": 19347,
+          "sha256": "41003d4a74749c0220e33dd415042164b5a1093ed401f36277234f772d22d3d0",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "locomo/evaluation.py",
+          "url": "https://raw.githubusercontent.com/snap-research/locomo/3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376/task_eval/evaluation.py",
+          "tier": "core",
+          "actual_bytes": 9441,
+          "sha256": "8e3be5d57ff2ff9ec5cd05939592f468c5f3f1fd95d13e431932bdf6bf0fd6fd",
+          "status": "cached_and_verified"
+        }
+      ],
+      "stats": {
+        "conversations": 10,
+        "sample_ids": [
+          "conv-26",
+          "conv-30",
+          "conv-41",
+          "conv-42",
+          "conv-43",
+          "conv-44",
+          "conv-47",
+          "conv-48",
+          "conv-49",
+          "conv-50"
+        ],
+        "total_qa_pairs": 1986,
+        "qa_by_category": {
+          "1:multi_hop": 282,
+          "2:temporal": 321,
+          "3:open_domain": 96,
+          "4:single_hop": 841,
+          "5:adversarial": 446
+        },
+        "sessions_per_conv_min_max": [
+          19,
+          32
+        ],
+        "total_turns": 5882,
+        "multimodal_turns_with_img_or_caption": 1226,
+        "split_protocol": {
+          "user_cluster_key": "sample_id",
+          "dev_pilot_clusters": [
+            "conv-26",
+            "conv-30"
+          ],
+          "val_clusters": [
+            "conv-41",
+            "conv-42"
+          ],
+          "held_out_test_clusters": [
+            "conv-43",
+            "conv-44",
+            "conv-47",
+            "conv-48",
+            "conv-49",
+            "conv-50"
+          ],
+          "adversarial_policy": "Report BOTH with category-5 adversarial (abstention accuracy) AND without category-5 (categories 1-4 QA accuracy), never silently dropping category 5."
+        }
+      }
+    },
+    "longmemeval": {
+      "name": "LongMemEval",
+      "spec_refs": [
+        "[P25]",
+        "[P45]"
+      ],
+      "venue": "ICLR 2025",
+      "github_repo": "https://github.com/xiaowu0162/LongMemEval",
+      "github_commit": "9e0b455f4ef0e2ab8f2e582289761153549043fc",
+      "license": "MIT",
+      "commercial_use_allowed": true,
+      "gated": false,
+      "files": [
+        {
+          "rel_path": "longmemeval/README.md",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/98d7416c24c778c2fee6e6f3006e7a073259d48f/README.md",
+          "tier": "core",
+          "expected_bytes": 626,
+          "actual_bytes": 626,
+          "sha256": "fe31783d4e5d132681a25e4192e85def8edd214094939879f5283818c0a4a3e0",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval/longmemeval_oracle.json",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/98d7416c24c778c2fee6e6f3006e7a073259d48f/longmemeval_oracle.json",
+          "tier": "core",
+          "hf_oid": "8e6e661d71203470ff689c4de74c678b5889f227",
+          "expected_bytes": 15388478,
+          "actual_bytes": 15388478,
+          "sha256": "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval/longmemeval_s_cleaned.json",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/98d7416c24c778c2fee6e6f3006e7a073259d48f/longmemeval_s_cleaned.json",
+          "tier": "core",
+          "hf_oid": "9d31e513f6a03c21044f037a81cc34ddc7d7eaa6",
+          "expected_bytes": 277383467,
+          "actual_bytes": 277383467,
+          "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval/longmemeval_m_cleaned.json",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/98d7416c24c778c2fee6e6f3006e7a073259d48f/longmemeval_m_cleaned.json",
+          "tier": "large",
+          "hf_oid": "9ed3386da58a1265332fd799552a2bf4fb5f3989",
+          "expected_bytes": 2737100077,
+          "status": "remote_verified_not_cached_large_tier"
+        },
+        {
+          "rel_path": "longmemeval/evaluate_qa.py",
+          "url": "https://raw.githubusercontent.com/xiaowu0162/LongMemEval/9e0b455f4ef0e2ab8f2e582289761153549043fc/src/evaluation/evaluate_qa.py",
+          "tier": "core",
+          "actual_bytes": 7436,
+          "sha256": "ecce9c4c79dc89d99534ac17b383a5cbb5b9f0c69ee98adaf0684742e3d95251",
+          "status": "cached_and_verified"
+        }
+      ],
+      "hf_dataset_id": "xiaowu0162/longmemeval-cleaned",
+      "hf_revision": "98d7416c24c778c2fee6e6f3006e7a073259d48f",
+      "stats": {
+        "oracle_questions": 500,
+        "question_types": {
+          "knowledge-update": 78,
+          "multi-session": 133,
+          "single-session-assistant": 56,
+          "single-session-preference": 30,
+          "single-session-user": 70,
+          "temporal-reasoning": 133
+        },
+        "abstention_questions_suffix_abs": 30,
+        "oracle_sessions_per_q_min_max": [
+          1,
+          6
+        ],
+        "s_cleaned_questions": 500,
+        "s_cleaned_sessions_per_q_min_max": [
+          38,
+          62
+        ],
+        "split_protocol": {
+          "isolation_unit": "question_id (each question has an independent multi-session haystack)",
+          "pilot_count": 50,
+          "val_count": 74,
+          "held_out_test_count": 376,
+          "oracle_note": "longmemeval_oracle.json is ONLY an upper-bound reader diagnostic, NEVER a deployable retrieval score (per [P45] & Ch. 4.6)."
+        }
+      }
+    },
+    "longmemeval_v2": {
+      "name": "LongMemEval-V2",
+      "spec_refs": [
+        "[P29]",
+        "[P46]"
+      ],
+      "venue": "arXiv 2026 (2605.12493)",
+      "github_repo": "https://github.com/xiaowu0162/LongMemEval-V2",
+      "github_commit": "2cc8c540bdb87fe6761629b585e727e1c4704520",
+      "license": "Apache-2.0",
+      "commercial_use_allowed": true,
+      "gated": false,
+      "files": [
+        {
+          "rel_path": "longmemeval_v2/DATA_CARD.md",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/DATA_CARD.md",
+          "tier": "core",
+          "official_sha256": "8d4a3795dd32a33c6878d5572889e42655fd6c803e2ce385b360648217563aa8",
+          "actual_bytes": 2506,
+          "sha256": "8d4a3795dd32a33c6878d5572889e42655fd6c803e2ce385b360648217563aa8",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/SCHEMA.md",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/SCHEMA.md",
+          "tier": "core",
+          "official_sha256": "0672cf47cf16c30365648770628b433076bb3f5b73edded673af7dd6d5f3246f",
+          "actual_bytes": 1879,
+          "sha256": "0672cf47cf16c30365648770628b433076bb3f5b73edded673af7dd6d5f3246f",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/checksums.sha256",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/checksums.sha256",
+          "tier": "core",
+          "expected_bytes": 3561,
+          "actual_bytes": 3561,
+          "sha256": "b17a18daa52873f915808502217c3c5fab39d20638544f986401155c9e8d67a6",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/questions.jsonl",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/questions.jsonl",
+          "tier": "core",
+          "expected_bytes": 286186,
+          "official_sha256": "0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7",
+          "actual_bytes": 286186,
+          "sha256": "0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/haystacks/lme_v2_small.json",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/haystacks/lme_v2_small.json",
+          "tier": "core",
+          "expected_bytes": 822632,
+          "official_sha256": "9b5301defb23a088a5f06e45ff8d5f35e569d78305a66d492046a9fff9b46593",
+          "actual_bytes": 822632,
+          "sha256": "9b5301defb23a088a5f06e45ff8d5f35e569d78305a66d492046a9fff9b46593",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/haystacks/lme_v2_medium.json",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/haystacks/lme_v2_medium.json",
+          "tier": "core",
+          "expected_bytes": 4054244,
+          "official_sha256": "4756d5126347f0d18f045bb6c47b08cb3b23e9db24386cc48a9b2879e7969b59",
+          "actual_bytes": 4054244,
+          "sha256": "4756d5126347f0d18f045bb6c47b08cb3b23e9db24386cc48a9b2879e7969b59",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/trajectories.jsonl",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/trajectories.jsonl",
+          "tier": "trajectories",
+          "expected_bytes": 1195604539,
+          "official_sha256": "363cec9a8e87aa8d9101ce4e600aadbf7031d674056ebe4f969e8424abc5f3c6",
+          "actual_bytes": 1195604539,
+          "sha256": "363cec9a8e87aa8d9101ce4e600aadbf7031d674056ebe4f969e8424abc5f3c6",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "longmemeval_v2/trajectory_screenshots/enterprise_screenshots_base.tar.gz",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/trajectory_screenshots/enterprise_screenshots_base.tar.gz",
+          "tier": "large",
+          "expected_bytes": 3354163660,
+          "status": "remote_verified_not_cached_large_tier"
+        },
+        {
+          "rel_path": "longmemeval_v2/trajectory_screenshots/web_screenshots.tar.gz",
+          "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-v2/resolve/f152293e235517d504809563c833d7190b8c713b/trajectory_screenshots/web_screenshots.tar.gz",
+          "tier": "large",
+          "expected_bytes": 2562302847,
+          "status": "remote_verified_not_cached_large_tier"
+        }
+      ],
+      "hf_dataset_id": "xiaowu0162/longmemeval-v2",
+      "hf_revision": "f152293e235517d504809563c833d7190b8c713b",
+      "stats": {
+        "total_questions": 451,
+        "sample_keys": [
+          "answer",
+          "domain",
+          "environment",
+          "eval_function",
+          "id",
+          "image",
+          "question",
+          "question_type"
+        ],
+        "by_ability": {
+          "dynamic-environment": 86,
+          "dynamic-environment-abs": 41,
+          "errors-gotchas": 29,
+          "procedure": 74,
+          "procedure-abs": 32,
+          "static-environment": 134,
+          "static-environment-abs": 55
+        },
+        "by_domain": {
+          "enterprise": 211,
+          "web": 240
+        },
+        "questions_with_screenshot": 29,
+        "small_haystack_keys": [
+          "00aa905a",
+          "01307e07",
+          "01f6e679",
+          "025db8ef",
+          "0382ed92",
+          "0401f0c8",
+          "0574c69a",
+          "057a2d4d",
+          "059974dd",
+          "05cce9b3"
+        ],
+        "medium_haystack_keys": [
+          "00aa905a",
+          "01307e07",
+          "01f6e679",
+          "025db8ef",
+          "0382ed92",
+          "0401f0c8",
+          "0574c69a",
+          "057a2d4d",
+          "059974dd",
+          "05cce9b3"
+        ],
+        "protocol_note": "LongMemEval-V2 evaluates trajectory-based environment experience (context gathering + accuracy/latency frontier) and MUST NOT be concatenated with LongMemEval v1 chat-personalization scores (Ch. 4.6 & 23.2)."
+      }
+    },
+    "memoryagentbench": {
+      "name": "MemoryAgentBench",
+      "spec_refs": [
+        "[P27]"
+      ],
+      "venue": "ICLR 2026",
+      "github_repo": "https://github.com/HUST-AI-HYZ/MemoryAgentBench",
+      "github_commit": "538026089d1a8a8eff05121d0db89b388f360eba",
+      "license": "MIT",
+      "commercial_use_allowed": true,
+      "gated": false,
+      "files": [
+        {
+          "rel_path": "memoryagentbench/README.md",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/README.md",
+          "tier": "core",
+          "actual_bytes": 9883,
+          "sha256": "5a9fd0dc2fbab5beb081eae40f24964ad1e47da75b9a7a01f0007791845b1580",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "memoryagentbench/data/Accurate_Retrieval-00000-of-00001.parquet",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/data/Accurate_Retrieval-00000-of-00001.parquet",
+          "tier": "core",
+          "hf_oid": "26fc42f09a508c57eced7f2c9d655e67b00288df",
+          "expected_bytes": 20024386,
+          "actual_bytes": 20024386,
+          "sha256": "56c3cd80fb6731a3e53cd1a6be3148f54df60ff2d290ee50e28f8acebf9655c1",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "memoryagentbench/data/Conflict_Resolution-00000-of-00001.parquet",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/data/Conflict_Resolution-00000-of-00001.parquet",
+          "tier": "core",
+          "hf_oid": "a9af91839926e5e53984fcab1f00232b6117299b",
+          "expected_bytes": 1491588,
+          "actual_bytes": 1491588,
+          "sha256": "24d5c3f09ce0ce15625cb9f8a98f44f0d864ca6c94d7b4ad04eb697ca3a5ff45",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "memoryagentbench/data/Long_Range_Understanding-00000-of-00001.parquet",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/data/Long_Range_Understanding-00000-of-00001.parquet",
+          "tier": "core",
+          "hf_oid": "1f98ae9d5df82d1f265939c23233dada7a1d5918",
+          "expected_bytes": 49342452,
+          "actual_bytes": 49342452,
+          "sha256": "5ab175461954db67770d4a4cb69e569b513ebb96aceb9ee79b57f67488bcd539",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "memoryagentbench/data/Test_Time_Learning-00000-of-00001.parquet",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/data/Test_Time_Learning-00000-of-00001.parquet",
+          "tier": "core",
+          "hf_oid": "648d10c78d16aa0916ae9c66ed04e2901d5ae5e5",
+          "expected_bytes": 3947476,
+          "actual_bytes": 3947476,
+          "sha256": "5338753be48f925d03318eed66117286e3489025fabe050a547bd086cd7d79c0",
+          "status": "cached_and_verified"
+        },
+        {
+          "rel_path": "memoryagentbench/entity2id.json",
+          "url": "https://huggingface.co/datasets/ai-hyz/MemoryAgentBench/resolve/7ea066982b140a19337e17e60d45d4076e042faf/entity2id.json",
+          "tier": "core",
+          "actual_bytes": 1758081,
+          "sha256": "63353aca481bc9558b502f91cb98f6fa26438796fdd7e0bc06b5a1532126e8b5",
+          "status": "cached_and_verified"
+        }
+      ],
+      "hf_dataset_id": "ai-hyz/MemoryAgentBench",
+      "hf_revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+      "stats": {
+        "total_context_rows": 146,
+        "total_questions": 3671,
+        "splits": {
+          "Accurate_Retrieval": {
+            "rows_contexts": 22,
+            "total_questions": 2000,
+            "columns": [
+              "context",
+              "questions",
+              "answers",
+              "metadata"
+            ],
+            "sources": {
+              "eventqa_131072": 5,
+              "eventqa_65536": 5,
+              "eventqa_full": 5,
+              "longmemeval_s*": 5,
+              "ruler_qa1_197K": 1,
+              "ruler_qa2_421K": 1
+            }
+          },
+          "Conflict_Resolution": {
+            "rows_contexts": 8,
+            "total_questions": 800,
+            "columns": [
+              "context",
+              "questions",
+              "answers",
+              "metadata"
+            ],
+            "sources": {
+              "factconsolidation_mh_262k": 1,
+              "factconsolidation_mh_32k": 1,
+              "factconsolidation_mh_64k": 1,
+              "factconsolidation_mh_6k": 1,
+              "factconsolidation_sh_262k": 1,
+              "factconsolidation_sh_32k": 1,
+              "factconsolidation_sh_64k": 1,
+              "factconsolidation_sh_6k": 1
+            }
+          },
+          "Long_Range_Understanding": {
+            "rows_contexts": 110,
+            "total_questions": 171,
+            "columns": [
+              "context",
+              "questions",
+              "answers",
+              "metadata"
+            ],
+            "sources": {
+              "detective_qa": 10,
+              "infbench_sum_eng_shots2": 100
+            }
+          },
+          "Test_Time_Learning": {
+            "rows_contexts": 6,
+            "total_questions": 700,
+            "columns": [
+              "context",
+              "questions",
+              "answers",
+              "metadata"
+            ],
+            "sources": {
+              "icl_banking77_5900shot_balance": 1,
+              "icl_clinic150_7050shot_balance": 1,
+              "icl_nlu_8296shot_balance": 1,
+              "icl_trec_coarse_6600shot_balance": 1,
+              "icl_trec_fine_6400shot_balance": 1,
+              "recsys_redial_full": 1
+            }
+          }
+        },
+        "protocol_note": "Must ingest context incrementally chunk-by-chunk in causal order; zero lookahead into future chunks (Ch. 4.6 & 23.2)."
+      }
+    }
+  },
+  "blockers": []
+}

@@ -1,0 +1,446 @@
+/**
+ * Unit and fault-injection tests for Phase 3 data-driven runtime manifest,
+ * 3-tier hardware-adaptive recommendations (RAM, disk, unsupported arch),
+ * official `llama.cpp` Runtime Provisioner (resume, SHA-256, tar-slip guard,
+ * atomic extract, pre-bundled resources), managed dual-server lifecycle
+ * (embedder + reranker, idle eviction, restart backoff, teardown), and
+ * `ModelGateway` configurable fast reranker + `llamacpp` port integration.
+ */
+
+import { type ChildProcess, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  type LocalDownloadProgress,
+  type LocalModelAssetSpec,
+  type LocalRuntimeManifest,
+  ModelGateway,
+  OrsusLocalModelManager,
+  extractVerifiedRuntimeArchive,
+  loadRuntimeManifest,
+  parseRuntimeManifest,
+  resolveLocalModelManagerConfig,
+} from '../src/index.ts'
+
+function sha256Buffer(buf: Buffer): string {
+  return createHash('sha256').update(buf).digest('hex')
+}
+
+function makeFakeChildProcess(onKill?: (sig: NodeJS.Signals) => void): {
+  readonly proc: ChildProcess
+  readonly triggerCrash: (code: number) => void
+} {
+  const emitter = new EventEmitter()
+  const state = { exitCode: null as number | null, killed: false }
+  const fake = Object.assign(emitter, {
+    pid: 0,
+    get exitCode() {
+      return state.exitCode
+    },
+    get killed() {
+      return state.killed
+    },
+    kill(sig?: NodeJS.Signals) {
+      const signal: NodeJS.Signals = sig ?? 'SIGTERM'
+      onKill?.(signal)
+      state.killed = true
+      state.exitCode = 0
+      emitter.emit('exit', 0, signal)
+      return true
+    },
+  })
+  return {
+    proc: fake as ChildProcess,
+    triggerCrash: (code: number) => {
+      state.exitCode = code
+      emitter.emit('exit', code, null)
+    },
+  }
+}
+
+describe('Phase 3 runtime manifest & hardware-adaptive 3-tier selection', () => {
+  it('loads and validates pinned 6-arch llama.cpp release manifest and GGUF catalog from JSON data file', () => {
+    const manifest = loadRuntimeManifest()
+    expect(manifest.schemaVersion).toBe(1)
+    expect(manifest.llamaCppRelease.repository).toBe('ggml-org/llama.cpp')
+    expect(manifest.llamaCppRelease.tag.length).toBeGreaterThan(0)
+
+    const requiredTargets = [
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-x64',
+      'linux-arm64',
+      'win32-x64',
+      'win32-arm64',
+    ] as const
+    for (const target of requiredTargets) {
+      const entry = manifest.llamaCppRelease.targets[target]
+      expect(entry.supported).toBe(true)
+      if (entry.supported) {
+        expect(entry.url.startsWith('https://')).toBe(true)
+        expect(entry.bytes).toBeGreaterThan(1_000_000)
+        expect(entry.sha256).toMatch(/^[a-f0-9]{64}$/u)
+      }
+    }
+
+    const eco = manifest.modelAssets.filter(a => a.tier === 'tier1_eco')
+    const balanced = manifest.modelAssets.filter(a => a.tier === 'tier1_balanced')
+    expect(eco.length).toBeGreaterThanOrEqual(1)
+    expect(balanced.some(a => a.role === 'embedding')).toBe(true)
+    expect(balanced.some(a => a.role === 'reranker')).toBe(true)
+
+    // Strict schema parser rejects malformed SHA-256, bad schemaVersion, and missing targets.
+    expect(() => parseRuntimeManifest({ schemaVersion: 99 })).toThrow(/schemaVersion/u)
+    expect(() => parseRuntimeManifest({ ...manifest, modelAssets: [{ id: 'bad', role: 'embedding', sha256: 'not-hex' }] })).toThrow()
+  })
+
+  it('recommends Tier 0, Tier 1-Eco, or Tier 1-Balanced across varied RAM, free disk, and unsupported arch inputs', () => {
+    const gib = 1024 * 1024 * 1024
+    const mib = 1024 * 1024
+    const cases: readonly {
+      readonly ramGb: number
+      readonly freeDiskMb: number
+      readonly target: string
+      readonly expected: 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced'
+    }[] = [
+      { ramGb: 4, freeDiskMb: 50_000, target: 'darwin-arm64', expected: 'tier0_zero_download' },
+      { ramGb: 8, freeDiskMb: 200, target: 'darwin-arm64', expected: 'tier0_zero_download' },
+      { ramGb: 8, freeDiskMb: 2000, target: 'darwin-arm64', expected: 'tier1_eco' },
+      { ramGb: 12, freeDiskMb: 4000, target: 'linux-x64', expected: 'tier1_eco' },
+      { ramGb: 16, freeDiskMb: 1000, target: 'win32-x64', expected: 'tier1_eco' },
+      { ramGb: 16, freeDiskMb: 4000, target: 'darwin-arm64', expected: 'tier1_balanced' },
+      { ramGb: 32, freeDiskMb: 20_000, target: 'linux-arm64', expected: 'tier1_balanced' },
+      { ramGb: 64, freeDiskMb: 50_000, target: 'freebsd-x64', expected: 'tier0_zero_download' },
+    ]
+
+    for (const c of cases) {
+      const mgr = new OrsusLocalModelManager({
+        target: c.target,
+        totalMemBytesImpl: () => c.ramGb * gib,
+        freeMemBytesImpl: () => Math.max(1, c.ramGb / 2) * gib,
+        freeDiskBytesImpl: () => c.freeDiskMb * mib,
+      })
+      const rec = mgr.recommendTier()
+      expect(rec.recommendedHardwareTier).toBe(c.expected)
+      if (c.target === 'freebsd-x64') {
+        expect(rec.platformSupported).toBe(false)
+        expect(rec.unsupportedReason).toBeTruthy()
+      }
+    }
+
+    // Explicit config validation rejects invalid thresholds up front.
+    expect(() => resolveLocalModelManagerConfig({ minRamMbForTier1Eco: -1 })).toThrow(/CONFIGURATION_ERROR|must be > 0/u)
+  })
+})
+
+describe('Phase 3 Runtime Provisioner: pre-bundled lookup, Range resume, SHA-256, tar-slip guard & atomic extract', () => {
+  it('resolves pre-bundled resources first and rejects unsupported targets cleanly without faking', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'orsus-prebundled-'))
+    try {
+      const preDir = join(tmpDir, 'resources', 'llama-cpp')
+      const targetDir = join(preDir, 'darwin-arm64')
+      mkdirSync(targetDir, { recursive: true })
+      const preBin = join(targetDir, 'llama-server')
+      writeFileSync(preBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+
+      const mgr = new OrsusLocalModelManager({
+        storageDir: join(tmpDir, 'storage'),
+        target: 'darwin-arm64',
+        prebundledResourcesDir: preDir,
+      })
+      const inspected = await mgr.inspectRuntime()
+      expect(inspected.source).toBe('prebundled')
+      expect(inspected.binaryPath).toBe(preBin)
+      expect(inspected.installed).toBe(true)
+
+      const unsupportedMgr = new OrsusLocalModelManager({
+        storageDir: join(tmpDir, 'storage-unsupported'),
+        target: 'plan9-mips',
+        totalMemBytesImpl: () => 32 * 1024 * 1024 * 1024,
+        freeDiskBytesImpl: () => 50 * 1024 * 1024 * 1024,
+      })
+      await expect(unsupportedMgr.provisionRuntime()).rejects.toMatchObject({
+        code: 'UNSUPPORTED_OPERATION',
+      })
+      const doc = await unsupportedMgr.runLocalDoctor()
+      expect(doc.healthy).toBe(true)
+      expect(doc.platformSupported).toBe(false)
+      expect(doc.remediationAction).toBe('stay_tier0_unsupported_platform')
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('provisions a real tar.gz runtime archive with HTTP Range 206 resume, SHA-256 check, and atomic extract', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'orsus-provision-'))
+    try {
+      const srcDir = join(tmpDir, 'pkg-src', 'llama-b9999')
+      mkdirSync(srcDir, { recursive: true })
+      writeFileSync(join(srcDir, 'llama-server'), '#!/bin/sh\necho ok\n', { mode: 0o755 })
+      const archivePath = join(tmpDir, 'llama-b9999-test.tar.gz')
+      execFileSync('tar', ['-czf', archivePath, '-C', join(tmpDir, 'pkg-src'), 'llama-b9999'])
+      const archiveBytes = readFileSync(archivePath)
+      const archiveSha = sha256Buffer(archiveBytes)
+
+      const baseManifest = loadRuntimeManifest()
+      const customManifest: LocalRuntimeManifest = {
+        ...baseManifest,
+        llamaCppRelease: {
+          ...baseManifest.llamaCppRelease,
+          tag: 'b9999-test',
+          targets: {
+            ...baseManifest.llamaCppRelease.targets,
+            'darwin-arm64': {
+              supported: true,
+              archiveName: 'llama-b9999-test.tar.gz',
+              archiveFormat: 'tar.gz',
+              url: 'https://downloads.example/llama-b9999-test.tar.gz',
+              bytes: archiveBytes.byteLength,
+              sha256: archiveSha,
+              binaryName: 'llama-server',
+            },
+          },
+        },
+      }
+
+      const storageDir = join(tmpDir, 'storage')
+      const downloadsDir = join(storageDir, 'runtime', '.downloads')
+      mkdirSync(downloadsDir, { recursive: true })
+      const resumeOffset = Math.min(64, Math.floor(archiveBytes.byteLength / 2))
+      writeFileSync(join(downloadsDir, 'llama-b9999-test.tar.gz.part'), archiveBytes.subarray(0, resumeOffset))
+
+      let observedRange: string | undefined
+      const events: LocalDownloadProgress[] = []
+      const mgr = new OrsusLocalModelManager({
+        storageDir,
+        manifest: customManifest,
+        target: 'darwin-arm64',
+        fetchImpl: async (_url, init) => {
+          const headers = init?.headers
+          if (headers && !Array.isArray(headers) && !(headers instanceof Headers)) {
+            observedRange = headers.Range
+          }
+          return new Response(archiveBytes.subarray(resumeOffset), { status: 206 })
+        },
+      })
+
+      const binPath = await mgr.provisionRuntime({
+        onProgress: (p) => { events.push(p) },
+      })
+      expect(observedRange).toBe(`bytes=${resumeOffset}-`)
+      expect(existsSync(binPath)).toBe(true)
+      expect(events.some(e => e.kind === 'runtime' && e.phase === 'extracting')).toBe(true)
+      expect(events.at(-1)?.phase).toBe('ready')
+
+      const inspected = await mgr.inspectRuntime()
+      expect(inspected.source).toBe('provisioned')
+      expect(inspected.binaryPath).toBe(binPath)
+
+      // Uninstall with removeRuntime: true deletes provisioned runtime cleanly.
+      const removed = await mgr.uninstallTier1({ removeRuntime: true })
+      expect(removed.some(p => p.endsWith('runtime'))).toBe(true)
+      expect(existsSync(binPath)).toBe(false)
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects archives containing path-traversal (../) entries before extraction', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'orsus-tarslip-'))
+    try {
+      const evilArchive = join(tmpDir, 'evil.tar.gz')
+      // Build a minimal tar.gz containing a '../escape.txt' entry via python3 tarfile.
+      execFileSync('python3', [
+        '-c',
+        `import io, tarfile
+with tarfile.open(${JSON.stringify(evilArchive)}, "w:gz") as tf:
+    data = b"evil"
+    ti = tarfile.TarInfo("../escape.txt")
+    ti.size = len(data)
+    tf.addfile(ti, io.BytesIO(data))`,
+      ])
+      await expect(
+        extractVerifiedRuntimeArchive({
+          archivePath: evilArchive,
+          archiveFormat: 'tar.gz',
+          binaryName: 'llama-server',
+          targetDir: join(tmpDir, 'out'),
+        }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+      expect(existsSync(join(tmpDir, 'escape.txt'))).toBe(false)
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart backoff & ModelGateway port', () => {
+  it('runs managed embedder + fast reranker, evicts on idle, recovers from crash with backoff, and wires ModelGateway', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'orsus-managed-dual-'))
+    try {
+      const embedPayload = Buffer.from('FAKE_EMBED_GGUF_DATA_1234', 'utf8')
+      const rerankPayload = Buffer.from('FAKE_RERANK_GGUF_DATA_5678', 'utf8')
+      const embedAsset: LocalModelAssetSpec = {
+        id: 'test_embed_balanced',
+        tier: 'tier1_balanced',
+        role: 'embedding',
+        name: 'embed-q8.gguf',
+        repoId: 'Qwen/Qwen3-Embedding-0.6B-GGUF',
+        revision: 'rev-embed-1',
+        urlPath: '/embed.gguf',
+        sha256: sha256Buffer(embedPayload),
+        bytes: embedPayload.byteLength,
+        estimatedRamMb: 720,
+        dimensions: 3,
+        pooling: 'last',
+        queryInstruction: 'Instruct: Test query.\nQuery: ',
+        optional: false,
+      }
+      const rerankAsset: LocalModelAssetSpec = {
+        id: 'test_rerank_balanced',
+        tier: 'tier1_balanced',
+        role: 'reranker',
+        name: 'rerank-q4.gguf',
+        repoId: 'gpustack/bge-reranker-v2-m3-GGUF',
+        revision: 'rev-rerank-1',
+        urlPath: '/rerank.gguf',
+        sha256: sha256Buffer(rerankPayload),
+        bytes: rerankPayload.byteLength,
+        estimatedRamMb: 520,
+        dimensions: 0,
+        pooling: 'rank',
+        queryInstruction: null,
+        optional: true,
+      }
+
+      writeFileSync(join(tmpDir, embedAsset.name), embedPayload)
+      writeFileSync(join(tmpDir, rerankAsset.name), rerankPayload)
+      const fakeBin = join(tmpDir, 'llama-server')
+      writeFileSync(fakeBin, '#!/bin/sh\n', { mode: 0o755 })
+
+      const spawnCalls: { readonly args: readonly string[]; readonly triggerCrash: (code: number) => void }[] = []
+      const kills: NodeJS.Signals[] = []
+      const observedEmbedInputs: string[] = []
+      const sleepDelays: number[] = []
+
+      const mgr = new OrsusLocalModelManager({
+        storageDir: tmpDir,
+        assets: [embedAsset, rerankAsset],
+        binaryPath: fakeBin,
+        target: 'darwin-arm64',
+        idleEvictMs: 80,
+        restartBackoffBaseMs: 25,
+        restartBackoffMaxMs: 100,
+        maxRestartAttempts: 2,
+        totalMemBytesImpl: () => 16 * 1024 * 1024 * 1024,
+        freeMemBytesImpl: () => 8 * 1024 * 1024 * 1024,
+        freeDiskBytesImpl: () => 20 * 1024 * 1024 * 1024,
+        sleepImpl: async (ms) => {
+          sleepDelays.push(ms)
+        },
+        spawnImpl: (_cmd, args) => {
+          const child = makeFakeChildProcess((sig) => { kills.push(sig) })
+          spawnCalls.push({ args, triggerCrash: child.triggerCrash })
+          return child.proc
+        },
+        fetchImpl: async (url, init) => {
+          if (url.endsWith('/health')) return new Response('{"status":"ok"}', { status: 200 })
+          if (url.endsWith('/v1/embeddings')) {
+            const rawBody: unknown = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
+            const inputs: readonly unknown[] =
+              typeof rawBody === 'object' && rawBody !== null && 'input' in rawBody && Array.isArray(rawBody.input)
+                ? rawBody.input
+                : []
+            for (const text of inputs) {
+              if (typeof text === 'string') observedEmbedInputs.push(text)
+            }
+            return new Response(
+              JSON.stringify({
+                data: inputs.map((_t, idx) => ({ index: idx, embedding: [3, 4, 0] })),
+              }),
+              { status: 200 },
+            )
+          }
+          if (url.endsWith('/v1/rerank')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  { index: 0, relevance_score: -1.2 },
+                  { index: 1, relevance_score: 4.5 },
+                  { index: 2, relevance_score: 4.5 },
+                ],
+              }),
+              { status: 200 },
+            )
+          }
+          return new Response(null, { status: 404 })
+        },
+      })
+
+      const embedEndpoint = await mgr.startRuntime({ tier: 'tier1_balanced', port: 19201, rerankPort: 19202 })
+      expect(embedEndpoint).toBe('http://127.0.0.1:19201/v1')
+      expect(spawnCalls).toHaveLength(2)
+      expect(spawnCalls[0]?.args).toContain('--embeddings')
+      expect(spawnCalls[1]?.args).toContain('--reranking')
+
+      // Gateway wired to localManager + configurable defaultRerankerModel.
+      const gw = new ModelGateway({
+        profile: 'orsus_desktop_embedded_default',
+        localManager: mgr,
+        defaultRerankerModel: 'BAAI/bge-reranker-v2-m3',
+        enableCaching: false,
+      })
+      expect(gw.profile.roles.reranker_text?.modelId).toBe('BAAI/bge-reranker-v2-m3')
+
+      const port = gw.createRetrievalPort('tenant-phase3')
+      expect(port.isEmbeddingReady()).toBe(true)
+      expect(port.isRerankerReady()).toBe(true)
+
+      const qEmb = await port.embed({
+        texts: ['What changed in release?'],
+        role: 'query',
+        embedding_space_id: String(gw.profile.embeddingSpace.spaceId),
+      })
+      const dEmb = await port.embed({
+        texts: ['Release note entry'],
+        role: 'document',
+        embedding_space_id: String(gw.profile.embeddingSpace.spaceId),
+      })
+      expect(qEmb.vectors[0]).toEqual([0.6, 0.8, 0])
+      expect(dEmb.vectors[0]).toEqual([0.6, 0.8, 0])
+      expect(observedEmbedInputs[0]).toBe('Instruct: Test query.\nQuery: What changed in release?')
+      expect(observedEmbedInputs[1]).toBe('Release note entry')
+
+      // Deterministic tie-break on equal scores ('cand-a' before 'cand-b').
+      const rr = await port.rerank({
+        query: 'release note',
+        candidates: [
+          { id: 'cand-low', text: 'irrelevant' },
+          { id: 'cand-b', text: 'tie-b' },
+          { id: 'cand-a', text: 'tie-a' },
+        ],
+      })
+      expect(rr.scores.map(s => s.id)).toEqual(['cand-a', 'cand-b', 'cand-low'])
+
+      // Simulate unexpected embedder crash -> automatic bounded backoff restart on next embed().
+      spawnCalls[0]?.triggerCrash(137)
+      const afterCrashEmb = await mgr.embed({ texts: ['post-crash recovery'], role: 'document' })
+      expect(afterCrashEmb.vectors).toHaveLength(1)
+      expect(sleepDelays).toContain(25)
+
+      // Wait for idle eviction timer (80ms) to unload cleanly.
+      await new Promise((r) => { setTimeout(r, 140) })
+      const idleStatus = await mgr.getStatus()
+      expect(idleStatus.runtimeState).toBe('stopped')
+      expect(kills.length).toBeGreaterThanOrEqual(2)
+
+      await mgr.dispose()
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+})

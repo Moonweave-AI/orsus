@@ -1,0 +1,241 @@
+{
+  "generated_at": "2026-12-10T10:26:55.227Z",
+  "environment": {
+    "pg_server_version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "pg_extensions": {
+      "btree_gist": "1.7",
+      "pg_search": "0.28.0",
+      "vector": "0.8.7"
+    },
+    "app_role": {
+      "roleName": "memory_app",
+      "isSuperuser": false,
+      "canBypassRls": false
+    },
+    "model_worker_url": "http://127.0.0.1:8765"
+  },
+  "soak_and_recovery": {
+    "frozen_protocol": {
+      "tenants": 3,
+      "sessions_per_tenant": 2,
+      "total_accumulated_memories": 600,
+      "total_consolidated_facts": 120,
+      "total_mixed_reads": 90,
+      "bounded_worker_concurrency": 6,
+      "simulated_crashed_jobs": 12
+    },
+    "total_wall_ms": 6183.17,
+    "peak_queue_backlog_pending_jobs": 600,
+    "peak_undispatched_outbox_events": 600,
+    "ingest_latency_ms": {
+      "count": 600,
+      "minMs": 9.322,
+      "p50Ms": 32.67,
+      "p95Ms": 59.614,
+      "p99Ms": 78.381,
+      "maxMs": 134.507,
+      "meanMs": 35.363
+    },
+    "bm25_projection_latency_ms": {
+      "count": 600,
+      "minMs": 5.859,
+      "p50Ms": 12.135,
+      "p95Ms": 20.261,
+      "p99Ms": 56.281,
+      "maxMs": 97.595,
+      "meanMs": 13.576
+    },
+    "consolidate_latency_ms": {
+      "count": 120,
+      "minMs": 19.343,
+      "p50Ms": 26.014,
+      "p95Ms": 35.803,
+      "p99Ms": 41.845,
+      "maxMs": 44.342,
+      "meanMs": 26.896
+    },
+    "mixed_read_and_gate_latency_ms": {
+      "count": 90,
+      "minMs": 18.43,
+      "p50Ms": 28.321,
+      "p95Ms": 46.475,
+      "p99Ms": 54.94,
+      "maxMs": 54.94,
+      "meanMs": 30.929
+    },
+    "timeout_count": 0,
+    "timeout_rate": 0,
+    "cross_tenant_leaks": 0,
+    "duplicate_commit_errors": 0,
+    "crash_recovery": {
+      "crashed_jobs": 12,
+      "reaped_jobs": 12,
+      "recovered_jobs": 12,
+      "stale_fence_rejections": 12,
+      "recovery_time_ms": 20.788
+    },
+    "storage_bytes_before": {
+      "embedding_records": 66584576,
+      "fact_versions": 8339456,
+      "jobs": 76726272,
+      "memory_object_versions": 32874496,
+      "namespace_change_log": 36511744,
+      "observations": 126648320,
+      "outbox": 56696832,
+      "search_documents": 27746304,
+      "_tracked_total_bytes": 432128000
+    },
+    "storage_bytes_after": {
+      "embedding_records": 66625536,
+      "fact_versions": 8519680,
+      "jobs": 77438976,
+      "memory_object_versions": 33161216,
+      "namespace_change_log": 36823040,
+      "observations": 127229952,
+      "outbox": 57171968,
+      "search_documents": 28155904,
+      "_tracked_total_bytes": 435126272
+    },
+    "storage_growth_delta_bytes": 2998272,
+    "approx_bytes_per_memory": 4997.1
+  },
+  "dual_index_migration": {
+    "corpus_size": 24,
+    "labeled_queries": 12,
+    "space_a_active": {
+      "embedding_space_id": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade",
+      "model_id": "Qwen/Qwen3-Embedding-0.6B",
+      "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "dimensions": 1024,
+      "storage_type": "vector_1024",
+      "worker_doc_embed_ms": 736.02,
+      "worker_query_embed_ms": 171.76,
+      "pg_search_latency_ms": {
+        "count": 12,
+        "minMs": 2.932,
+        "p50Ms": 3.394,
+        "p95Ms": 9.027,
+        "p99Ms": 9.027,
+        "maxMs": 9.027,
+        "meanMs": 4.174
+      },
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "mrr_at_3": 1
+    },
+    "space_b_shadow_mrl512": {
+      "embedding_space_id": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d512-last_valid_token-c5036c0f43",
+      "model_id": "Qwen/Qwen3-Embedding-0.6B",
+      "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "dimensions": 512,
+      "storage_type": "vector_generic",
+      "worker_doc_embed_ms": 491.34,
+      "worker_query_embed_ms": 172.71,
+      "pg_search_latency_ms": {
+        "count": 12,
+        "minMs": 2.115,
+        "p50Ms": 2.577,
+        "p95Ms": 8.734,
+        "p99Ms": 8.734,
+        "maxMs": 8.734,
+        "meanMs": 3.228
+      },
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "mrr_at_3": 1
+    },
+    "shadow_read_parity": {
+      "mean_top3_overlap_ratio": 0.8056,
+      "recall_at_3_delta_b_minus_a": 0,
+      "mrr_delta_b_minus_a": 0
+    },
+    "zero_space_mixing_verified": true,
+    "atomic_switch_verified": true,
+    "instant_rollback_verified": true,
+    "dual_space_deletion_propagation": {
+      "target_key": "db_staging_pg17",
+      "embeddings_purged_across_both_spaces": 2,
+      "search_docs_purged": 1,
+      "remaining_hits_space_a": 0,
+      "remaining_hits_space_b": 0,
+      "remaining_hits_bm25": 0
+    }
+  },
+  "targets_evaluated": [
+    {
+      "name": "soak_ingest_p95_ms",
+      "target": "<= 150 ms",
+      "measured": 59.614,
+      "met": true
+    },
+    {
+      "name": "soak_read_gate_p95_ms",
+      "target": "<= 100 ms",
+      "measured": 46.475,
+      "met": true
+    },
+    {
+      "name": "soak_consolidate_p95_ms",
+      "target": "<= 200 ms",
+      "measured": 35.803,
+      "met": true
+    },
+    {
+      "name": "soak_timeout_rate",
+      "target": "== 0",
+      "measured": 0,
+      "met": true
+    },
+    {
+      "name": "soak_zero_cross_tenant_leak",
+      "target": "== 0",
+      "measured": 0,
+      "met": true
+    },
+    {
+      "name": "soak_crash_recovery_ms",
+      "target": "<= 2000 ms",
+      "measured": 20.788,
+      "met": true
+    },
+    {
+      "name": "soak_stale_fence_rejection_100pct",
+      "target": "12/12",
+      "measured": "12/12",
+      "met": true
+    },
+    {
+      "name": "dual_index_space_a_recall_at_3",
+      "target": ">= 0.80",
+      "measured": 1,
+      "met": true
+    },
+    {
+      "name": "dual_index_space_b_mrl512_recall_at_3",
+      "target": ">= 0.80",
+      "measured": 1,
+      "met": true
+    },
+    {
+      "name": "dual_index_zero_space_mixing",
+      "target": "true",
+      "measured": true,
+      "met": true
+    },
+    {
+      "name": "dual_index_switch_and_rollback",
+      "target": "true",
+      "measured": true,
+      "met": true
+    },
+    {
+      "name": "dual_index_deletion_clears_both_spaces",
+      "target": "2 embeddings purged",
+      "measured": 2,
+      "met": true
+    }
+  ],
+  "overall_passed": true
+}

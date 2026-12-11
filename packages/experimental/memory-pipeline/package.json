@@ -1,0 +1,60 @@
+{
+  "name": "@moonweaveai/orsus-experimental-memory-pipeline",
+  "description": "Experimental 8-stage verifiable Agent Memory pipeline, REST API, multi-agent procedural contracts, and Orsus Cordis engine plugin",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/memory-pipeline"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./api": {
+      "types": "./lib/types/api/server.d.ts",
+      "default": "./lib/types/api/server.js"
+    },
+    "./cli": {
+      "types": "./lib/types/cli.d.ts",
+      "default": "./lib/types/cli.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-embedded": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-math": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-models": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-pg": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-experimental-memory": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-experimental-memory": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
+  }
+}

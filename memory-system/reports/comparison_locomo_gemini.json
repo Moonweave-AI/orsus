@@ -1,0 +1,690 @@
+{
+  "schema_version": "suite_comparison.v1",
+  "suite": "locomo_gemini",
+  "generated_at_utc": "2026-12-10T09:16:41Z",
+  "source_runs": [
+    "gemini_locomo_anchors_b0_b8",
+    "gemini_locomo_live_b2_b9"
+  ],
+  "conditions": {
+    "B0_no_long_term_memory": {
+      "source_run_id": "gemini_locomo_anchors_b0_b8",
+      "n_items": 30,
+      "n_clusters": 6,
+      "primary_score_mean": 0.2,
+      "answerable_score_mean": 0.0,
+      "abstention_score_mean": 1.0,
+      "token_f1_mean": 0.0,
+      "recall_at_10_mean": 0.0,
+      "complete_evidence_coverage_mean": 0.0,
+      "mrr": {
+        "mrr": 0.0,
+        "evaluated_queries": 24,
+        "na_empty_gold_queries": 6
+      },
+      "empty_predictions": 0,
+      "overflow_truncated_count": 0,
+      "mean_dropped_tokens_when_overflow": 0.0,
+      "generation_prompt_tokens": 7739,
+      "total_prompt_tokens_all_buckets": 7739,
+      "total_estimated_usd_all_buckets": 0.00089,
+      "cost_and_latency": {
+        "construction": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        },
+        "retrieval": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        },
+        "generation": {
+          "prompt_tokens": 7739,
+          "completion_tokens": 290,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.00089,
+          "latency_ms_p50": 1297.13,
+          "latency_ms_p95": 1529.1,
+          "latency_ms_total": 39319.23,
+          "model_calls": 30,
+          "cache_hit_rate": 0.0
+        },
+        "maintenance": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        }
+      },
+      "stratified_by_task_type": {
+        "1:multi_hop": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "2:temporal": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "3:open_domain": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "4:single_hop": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "5:adversarial": {
+          "n": 6,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_language": {
+        "en": {
+          "n": 30,
+          "mean": 0.2,
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_history_length": {
+        "16k-64k": {
+          "n": 30,
+          "mean": 0.2,
+          "min": 0.0,
+          "max": 1.0
+        }
+      }
+    },
+    "B2_event_rag": {
+      "source_run_id": "gemini_locomo_live_b2_b9",
+      "n_items": 30,
+      "n_clusters": 6,
+      "primary_score_mean": 0.35,
+      "answerable_score_mean": 0.1875,
+      "abstention_score_mean": 1.0,
+      "token_f1_mean": 0.0426,
+      "recall_at_10_mean": 0.1958,
+      "complete_evidence_coverage_mean": 0.1667,
+      "mrr": {
+        "mrr": 0.1199404761904762,
+        "evaluated_queries": 24,
+        "na_empty_gold_queries": 6
+      },
+      "empty_predictions": 0,
+      "overflow_truncated_count": 0,
+      "mean_dropped_tokens_when_overflow": 0.0,
+      "generation_prompt_tokens": 153698,
+      "total_prompt_tokens_all_buckets": 323197,
+      "total_estimated_usd_all_buckets": 0.049566,
+      "cost_and_latency": {
+        "construction": {
+          "prompt_tokens": 168508,
+          "completion_tokens": 977,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.033956,
+          "latency_ms_p50": 40776.27,
+          "latency_ms_p95": 43353.65,
+          "latency_ms_total": 235791.5,
+          "model_calls": 90,
+          "cache_hit_rate": 0.0
+        },
+        "retrieval": {
+          "prompt_tokens": 991,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 165.75,
+          "latency_ms_p95": 449.23,
+          "latency_ms_total": 5955.09,
+          "model_calls": 30,
+          "cache_hit_rate": 0.0
+        },
+        "generation": {
+          "prompt_tokens": 153698,
+          "completion_tokens": 600,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.01561,
+          "latency_ms_p50": 1343.64,
+          "latency_ms_p95": 1471.78,
+          "latency_ms_total": 40474.67,
+          "model_calls": 30,
+          "cache_hit_rate": 0.0
+        },
+        "maintenance": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        }
+      },
+      "stratified_by_task_type": {
+        "1:multi_hop": {
+          "n": 6,
+          "mean": 0.16666666666666666,
+          "min": 0.0,
+          "max": 0.5
+        },
+        "2:temporal": {
+          "n": 6,
+          "mean": 0.5833333333333334,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "3:open_domain": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "4:single_hop": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "5:adversarial": {
+          "n": 6,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_language": {
+        "en": {
+          "n": 30,
+          "mean": 0.35,
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_history_length": {
+        "16k-64k": {
+          "n": 30,
+          "mean": 0.35,
+          "min": 0.0,
+          "max": 1.0
+        }
+      }
+    },
+    "B8_long_context_baseline": {
+      "source_run_id": "gemini_locomo_anchors_b0_b8",
+      "n_items": 30,
+      "n_clusters": 6,
+      "primary_score_mean": 0.6,
+      "answerable_score_mean": 0.5,
+      "abstention_score_mean": 1.0,
+      "token_f1_mean": 0.0651,
+      "recall_at_10_mean": 0.0917,
+      "complete_evidence_coverage_mean": 1.0,
+      "mrr": {
+        "mrr": 0.03373015873015873,
+        "evaluated_queries": 24,
+        "na_empty_gold_queries": 6
+      },
+      "empty_predictions": 0,
+      "overflow_truncated_count": 0,
+      "mean_dropped_tokens_when_overflow": 0.0,
+      "generation_prompt_tokens": 1791639,
+      "total_prompt_tokens_all_buckets": 1791639,
+      "total_estimated_usd_all_buckets": 0.179669,
+      "cost_and_latency": {
+        "construction": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        },
+        "retrieval": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 4.64,
+          "latency_ms_p95": 5.78,
+          "latency_ms_total": 131.52,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        },
+        "generation": {
+          "prompt_tokens": 1791639,
+          "completion_tokens": 1264,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.179669,
+          "latency_ms_p50": 2362.92,
+          "latency_ms_p95": 2794.37,
+          "latency_ms_total": 72377.6,
+          "model_calls": 30,
+          "cache_hit_rate": 0.0
+        },
+        "maintenance": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        }
+      },
+      "stratified_by_task_type": {
+        "1:multi_hop": {
+          "n": 6,
+          "mean": 0.5833333333333334,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "2:temporal": {
+          "n": 6,
+          "mean": 0.6666666666666666,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "3:open_domain": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "4:single_hop": {
+          "n": 6,
+          "mean": 0.75,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "5:adversarial": {
+          "n": 6,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_language": {
+        "en": {
+          "n": 30,
+          "mean": 0.6,
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_history_length": {
+        "16k-64k": {
+          "n": 30,
+          "mean": 0.6,
+          "min": 0.0,
+          "max": 1.0
+        }
+      }
+    },
+    "B9_evidence_balanced_full": {
+      "source_run_id": "gemini_locomo_live_b2_b9",
+      "n_items": 30,
+      "n_clusters": 6,
+      "primary_score_mean": 0.3667,
+      "answerable_score_mean": 0.2083,
+      "abstention_score_mean": 1.0,
+      "token_f1_mean": 0.0283,
+      "recall_at_10_mean": 0.2201,
+      "complete_evidence_coverage_mean": 0.1667,
+      "mrr": {
+        "mrr": 0.10654761904761904,
+        "evaluated_queries": 24,
+        "na_empty_gold_queries": 6
+      },
+      "empty_predictions": 0,
+      "overflow_truncated_count": 0,
+      "mean_dropped_tokens_when_overflow": 0.0,
+      "generation_prompt_tokens": 159569,
+      "total_prompt_tokens_all_buckets": 925127,
+      "total_estimated_usd_all_buckets": 0.183529,
+      "cost_and_latency": {
+        "construction": {
+          "prompt_tokens": 647530,
+          "completion_tokens": 1139,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.167258,
+          "latency_ms_p50": 73576.23,
+          "latency_ms_p95": 74912.29,
+          "latency_ms_total": 435831.26,
+          "model_calls": 210,
+          "cache_hit_rate": 0.0
+        },
+        "retrieval": {
+          "prompt_tokens": 118028,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 2518.48,
+          "latency_ms_p95": 3501.87,
+          "latency_ms_total": 73190.37,
+          "model_calls": 60,
+          "cache_hit_rate": 0.0
+        },
+        "generation": {
+          "prompt_tokens": 159569,
+          "completion_tokens": 784,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.016271,
+          "latency_ms_p50": 1381.92,
+          "latency_ms_p95": 1629.02,
+          "latency_ms_total": 42314.79,
+          "model_calls": 30,
+          "cache_hit_rate": 0.0
+        },
+        "maintenance": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "thoughts_tokens": 0,
+          "estimated_usd": 0.0,
+          "latency_ms_p50": 0.0,
+          "latency_ms_p95": 0.0,
+          "latency_ms_total": 0,
+          "model_calls": 0,
+          "cache_hit_rate": 0.0
+        }
+      },
+      "stratified_by_task_type": {
+        "1:multi_hop": {
+          "n": 6,
+          "mean": 0.16666666666666666,
+          "min": 0.0,
+          "max": 0.5
+        },
+        "2:temporal": {
+          "n": 6,
+          "mean": 0.5833333333333334,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "3:open_domain": {
+          "n": 6,
+          "mean": 0.08333333333333333,
+          "min": 0.0,
+          "max": 0.5
+        },
+        "4:single_hop": {
+          "n": 6,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "5:adversarial": {
+          "n": 6,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_language": {
+        "en": {
+          "n": 30,
+          "mean": 0.36666666666666664,
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "stratified_by_history_length": {
+        "16k-64k": {
+          "n": 30,
+          "mean": 0.36666666666666664,
+          "min": 0.0,
+          "max": 1.0
+        }
+      }
+    }
+  },
+  "baseline_ladder_comparisons": {
+    "B9_evidence_balanced_full_vs_B0_no_long_term_memory": {
+      "n_clusters": 6,
+      "total_items": 30,
+      "mean_a": 0.36666666666666664,
+      "mean_b": 0.2,
+      "diff_a_minus_b": 0.16666666666666663,
+      "bootstrap_se": 0.03031268340150705,
+      "ci_95": [
+        0.11666666666666664,
+        0.23333333333333334
+      ],
+      "p_value_two_sided": 0.0,
+      "empirical_cluster_diff_sd": 0.0816496580927726,
+      "empirical_mde_80pct_approx": 0.09333333333333332,
+      "n_resamples": 10000,
+      "seed": 20261209,
+      "weighting": "item_weighted",
+      "observed_diff": 0.16666666666666663,
+      "ci95_low": 0.11666666666666664,
+      "ci95_high": 0.23333333333333334,
+      "holm_adjusted_p": 0.0,
+      "holm_reject_null_005": true
+    },
+    "B9_evidence_balanced_full_vs_B2_event_rag": {
+      "n_clusters": 6,
+      "total_items": 30,
+      "mean_a": 0.36666666666666664,
+      "mean_b": 0.35,
+      "diff_a_minus_b": 0.016666666666666663,
+      "bootstrap_se": 0.028121739317158573,
+      "ci_95": [
+        -0.03333333333333338,
+        0.06666666666666665
+      ],
+      "p_value_two_sided": 0.7572,
+      "empirical_cluster_diff_sd": 0.0752772652709081,
+      "empirical_mde_80pct_approx": 0.08604908160140028,
+      "n_resamples": 10000,
+      "seed": 20261209,
+      "weighting": "item_weighted",
+      "observed_diff": 0.016666666666666663,
+      "ci95_low": -0.03333333333333338,
+      "ci95_high": 0.06666666666666665,
+      "holm_adjusted_p": 0.7572,
+      "holm_reject_null_005": false
+    },
+    "B9_evidence_balanced_full_vs_B8_long_context_baseline": {
+      "n_clusters": 6,
+      "total_items": 30,
+      "mean_a": 0.36666666666666664,
+      "mean_b": 0.6,
+      "diff_a_minus_b": -0.23333333333333334,
+      "bootstrap_se": 0.056693566531936496,
+      "ci_95": [
+        -0.35,
+        -0.13333333333333336
+      ],
+      "p_value_two_sided": 0.0,
+      "empirical_cluster_diff_sd": 0.1505545305418162,
+      "empirical_mde_80pct_approx": 0.17209816320280055,
+      "n_resamples": 10000,
+      "seed": 20261209,
+      "weighting": "item_weighted",
+      "observed_diff": -0.23333333333333334,
+      "ci95_low": -0.35,
+      "ci95_high": -0.13333333333333336,
+      "holm_adjusted_p": 0.0,
+      "holm_reject_null_005": true
+    }
+  },
+  "ablation_14_rows": [
+    {
+      "row_id": "ABL-01",
+      "row": 1,
+      "name": "Rule vs LLM Semantic Segmentation",
+      "control_id": "ABL01_time_rule_seg",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-02",
+      "row": 2,
+      "name": "Direct Extract vs Predict-Calibrate",
+      "control_id": "ABL02_direct_extract",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-03",
+      "row": 3,
+      "name": "FSRS Surprise Boost Off vs On",
+      "control_id": "ABL03_surprise_off",
+      "treatment_id": "ABL03_surprise_on",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-04",
+      "row": 4,
+      "name": "RRF k=30 vs k=60",
+      "control_id": "ABL04_rrf_k30",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-05",
+      "row": 5,
+      "name": "BM25 vs Dense vs Hybrid RRF",
+      "control_id": "ABL05_bm25_only",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [
+        "ABL05_dense_only"
+      ],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-06",
+      "row": 6,
+      "name": "Cross-Encoder Reranker Off vs On",
+      "control_id": "ABL06_reranker_off",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-07",
+      "row": 7,
+      "name": "FSRS Off vs Raw vs Floor Gate",
+      "control_id": "B9_evidence_balanced_full",
+      "treatment_id": "ABL07_fsrs_floor",
+      "variant_ids": [
+        "ABL07_fsrs_raw"
+      ],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-08",
+      "row": 8,
+      "name": "Relevance vs Task-Utility Feedback",
+      "control_id": "ABL08_relevance_feedback",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-09",
+      "row": 9,
+      "name": "Current-View Only vs Full Bitemporal",
+      "control_id": "ABL09_current_view_only",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-10",
+      "row": 10,
+      "name": "Authorized Subgraph PPR Off vs On",
+      "control_id": "B9_evidence_balanced_full",
+      "treatment_id": "ABL10_graph_ppr_on",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-11",
+      "row": 11,
+      "name": "Background Maintenance Replay Off vs On",
+      "control_id": "B9_evidence_balanced_full",
+      "treatment_id": "ABL11_replay_on",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-12",
+      "row": 12,
+      "name": "Small Router Only vs Escalation Routing",
+      "control_id": "ABL12_small_only",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "not_executed"
+    },
+    {
+      "row_id": "ABL-13",
+      "row": 13,
+      "name": "Single Long-Context vs Full Memory",
+      "control_id": "B8_long_context_baseline",
+      "treatment_id": "B9_evidence_balanced_full",
+      "variant_ids": [],
+      "status": "executed",
+      "control_score": 0.6,
+      "treatment_score": 0.3667,
+      "diff_treatment_minus_control": -0.2333,
+      "ci95_low": -0.35,
+      "ci95_high": -0.1333,
+      "p_value_two_sided": 0.0,
+      "control_usd": 0.179669,
+      "treatment_usd": 0.183529,
+      "variants": {},
+      "bh_q_value": 0.0,
+      "bh_significant_q010": true,
+      "direction_verdict": "negative_significant"
+    },
+    {
+      "row_id": "ABL-14",
+      "row": 14,
+      "name": "Deterministic Rule vs Learned Contextual Bandit",
+      "control_id": "B9_evidence_balanced_full",
+      "treatment_id": "ABL14_learned_controller",
+      "variant_ids": [],
+      "status": "not_executed"
+    }
+  ]
+}

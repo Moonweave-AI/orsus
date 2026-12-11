@@ -326,12 +326,35 @@ function buildModalityRanks(
   return ranks
 }
 
+/** Default recency half-life in days when `decayRate` is omitted (Spec Ch. 15.2 recency decay). */
+export const DEFAULT_RRF_HALF_LIFE_DAYS = 30
+
+/** Resolved RRF fusion parameters produced by {@link resolveRrfFusionSpec}. */
+export interface ResolvedRrfFusionSpec {
+  readonly k: number
+  readonly weights: { readonly lex: number; readonly sem: number; readonly graph: number }
+  readonly gamma: number
+}
+
 /**
- * Fuse lexical BM25, semantic vector, and Personalized PageRank graph rankings using exact Reciprocal Rank Fusion
- * weighted by exponential temporal decay:
- * `S_RRF(f) = sum_{m in {lex, sem, graph}} (w_m / (k + r_m(f))) * exp(-gamma * Delta_t(f))`.
- * @param candidates - multi-modal retrieval candidates.
- * @param options - RRF constant `k`, decay rate / half-life, and modality weights.
+ * Resolve RRF fusion weights, smoothing constant, and decay rate explicitly before scoring.
+ * @param options - optional RRF fusion overrides.
+ * @returns resolved RRF specification.
+ */
+export function resolveRrfFusionSpec(options: RrfFusionOptions = {}): ResolvedRrfFusionSpec {
+  const k = options.k !== undefined ? options.k : DEFAULT_RRF_K
+  const weights = options.weights !== undefined ? options.weights : DEFAULT_RRF_WEIGHTS
+  const halfLifeDays = options.halfLifeDays !== undefined ? options.halfLifeDays : DEFAULT_RRF_HALF_LIFE_DAYS
+  const gamma = options.decayRate !== undefined
+    ? Math.max(0, options.decayRate)
+    : Math.LN2 / Math.max(1e-6, halfLifeDays)
+  return { k, weights, gamma }
+}
+
+/**
+ * Fuse lexical, semantic, and graph rankings with Reciprocal Rank Fusion and recency decay.
+ * @param candidates - scored candidates across modalities.
+ * @param options - optional RRF smoothing constant, modality weights, and decay rate.
  * @returns map from candidate id to fused RRF score.
  */
 export function rrfFuseScores(
@@ -340,11 +363,7 @@ export function rrfFuseScores(
 ): ReadonlyMap<string, number> {
   const scores = new Map<string, number>()
   if (candidates.length === 0) return scores
-  const k = options.k ?? DEFAULT_RRF_K
-  const weights = options.weights ?? DEFAULT_RRF_WEIGHTS
-  const gamma = options.decayRate !== undefined
-    ? Math.max(0, options.decayRate)
-    : Math.LN2 / Math.max(1e-6, options.halfLifeDays ?? 30)
+  const { k, weights, gamma } = resolveRrfFusionSpec(options)
 
   const lexRanks = buildModalityRanks(candidates, candidate => candidate.lexScore)
   const semRanks = buildModalityRanks(candidates, candidate => candidate.semScore)

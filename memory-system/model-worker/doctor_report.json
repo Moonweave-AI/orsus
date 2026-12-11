@@ -1,0 +1,304 @@
+{
+  "generatedAt": "2026-12-09T16:43:28.338Z",
+  "hostTarget": "darwin-arm64",
+  "activeProfile": "api_deepseek_local_06b",
+  "overallPassed": true,
+  "requiredChecksPassed": 7,
+  "requiredChecksTotal": 7,
+  "resolvedRevisions": {
+    "Qwen/Qwen3-Embedding-0.6B": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "Qwen/Qwen3-Reranker-0.6B": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+    "deepseek:deepseek-v4-pro": "deepseek-v4-pro",
+    "deepseek:deepseek-flash": "deepseek-flash"
+  },
+  "workerMemorySnapshot": {
+    "process_rss_mb": 280.86,
+    "system_total_mb": 16384,
+    "system_available_mb": 1942.86,
+    "mps_allocated_mb": 3357.99,
+    "mps_driver_mb": 4457.7,
+    "cuda_allocated_mb": null
+  },
+  "checks": [
+    {
+      "id": "platform-target",
+      "category": "platform",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 0,
+      "summary": "Host target darwin-arm64 is within supported 6-arch matrix",
+      "details": {
+        "hostTarget": "darwin-arm64",
+        "supportedTargets": [
+          "win32-x64",
+          "win32-arm64",
+          "darwin-x64",
+          "darwin-arm64",
+          "linux-x64",
+          "linux-arm64"
+        ]
+      }
+    },
+    {
+      "id": "local-worker-health",
+      "category": "local_worker",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 21,
+      "summary": "Local worker online on mps (darwin-arm64); RSS=209.4 MiB",
+      "details": {
+        "device": "mps",
+        "target": "darwin-arm64",
+        "memory": {
+          "process_rss_mb": 209.45,
+          "system_total_mb": 16384,
+          "system_available_mb": 2705.95,
+          "mps_allocated_mb": 3357.99,
+          "mps_driver_mb": 3368.44,
+          "cuda_allocated_mb": null
+        },
+        "memoryBudgetMb": 10158.1,
+        "runtimeVersions": {
+          "python": "3.12.13",
+          "torch": "2.15.0",
+          "transformers": "5.27.0",
+          "sentence_transformers": "6.3.0",
+          "huggingface_hub": "2.6.0",
+          "numpy": "2.5.5",
+          "fastapi": "0.166.0",
+          "pydantic": "2.14.4"
+        },
+        "multimodalCapabilities": [
+          {
+            "adapter": "vl_embed",
+            "modelId": "Qwen/Qwen3-VL-Embedding-2B",
+            "pinnedRevision": "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda",
+            "estimatedRamMb": 4600,
+            "dependenciesAvailable": false,
+            "missingPackages": [
+              "qwen_vl_utils"
+            ],
+            "fitsMemoryBudget": false,
+            "loaded": false,
+            "status": "missing_optional_deps"
+          },
+          {
+            "adapter": "vl_rerank",
+            "modelId": "Qwen/Qwen3-VL-Reranker-2B",
+            "pinnedRevision": "4bd860ac4f15ad1897a214615cccc700f8f71818",
+            "estimatedRamMb": 4600,
+            "dependenciesAvailable": false,
+            "missingPackages": [
+              "qwen_vl_utils"
+            ],
+            "fitsMemoryBudget": false,
+            "loaded": false,
+            "status": "missing_optional_deps"
+          },
+          {
+            "adapter": "asr_whisper",
+            "modelId": "openai/whisper-large-v3-turbo",
+            "pinnedRevision": null,
+            "estimatedRamMb": 2200,
+            "dependenciesAvailable": false,
+            "missingPackages": [
+              "faster_whisper"
+            ],
+            "fitsMemoryBudget": true,
+            "loaded": false,
+            "status": "missing_optional_deps"
+          },
+          {
+            "adapter": "ocr",
+            "modelId": "PaddleOCR/PP-OCRv5",
+            "pinnedRevision": null,
+            "estimatedRamMb": 900,
+            "dependenciesAvailable": false,
+            "missingPackages": [
+              "rapidocr_onnxruntime"
+            ],
+            "fitsMemoryBudget": true,
+            "loaded": false,
+            "status": "missing_optional_deps"
+          }
+        ]
+      }
+    },
+    {
+      "id": "local-embedding-qwen3-06b",
+      "category": "embedding",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 1251,
+      "summary": "Qwen3-Embedding-0.6B verified (dim=1024, last_valid_token, zh=0.725>0.078, en=0.752>0.073, pairCos=0.8204)",
+      "details": {
+        "modelId": "Qwen/Qwen3-Embedding-0.6B",
+        "modelRevision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "embeddingSpaceId": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade",
+        "mrl512SpaceId": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d512-last_valid_token-c5036c0f43",
+        "pooling": "last_valid_token",
+        "dtype": "float16",
+        "device": "mps",
+        "simZhRel": 0.7247330527410316,
+        "simZhIrr": 0.0784046039310893,
+        "simEnRel": 0.7523410836526123,
+        "simEnIrr": 0.07297427137548865,
+        "pairCos": 0.8204377780454243,
+        "emptyRejected": true
+      }
+    },
+    {
+      "id": "local-reranker-qwen3-06b",
+      "category": "reranker",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 676,
+      "summary": "Qwen3-Reranker-0.6B verified (raw_logit_difference: rel=9.375 > irr=-11.059, truncation tracked)",
+      "details": {
+        "modelId": "Qwen/Qwen3-Reranker-0.6B",
+        "modelRevision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        "scoreType": "raw_logit_difference",
+        "items": [
+          {
+            "id": "c-rel",
+            "rawScore": 9.375,
+            "sigmoidScore": 0.9999151229858398,
+            "yesLogit": 20.75,
+            "noLogit": 11.375,
+            "truncated": false,
+            "pairTokens": 100
+          },
+          {
+            "id": "c-irr",
+            "rawScore": -11.05859375,
+            "sigmoidScore": 0.000015750954844406806,
+            "yesLogit": 4.23046875,
+            "noLogit": 15.2890625,
+            "truncated": false,
+            "pairTokens": 93
+          }
+        ],
+        "truncatedIdsOnOverlong": [
+          "long-b"
+        ]
+      }
+    },
+    {
+      "id": "local-nli-mdeberta",
+      "category": "nli",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 455,
+      "summary": "mDeBERTa-v3-base-mnli-xnli verified (dynamic id2label={\"0\":\"entailment\",\"1\":\"neutral\",\"2\":\"contradiction\"}, entail/contra/neutral accurate)",
+      "details": {
+        "modelId": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+        "modelRevision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+        "id2labelRaw": {
+          "0": "entailment",
+          "1": "neutral",
+          "2": "contradiction"
+        },
+        "items": [
+          {
+            "id": "entail",
+            "label": "entailment",
+            "probabilities": {
+              "entailment": 0.9988747239112854,
+              "contradiction": 0.00016475947631988674,
+              "neutral": 0.0009604471269994974
+            },
+            "logits": {
+              "entailment": 5.204407691955566,
+              "contradiction": -3.50549054145813,
+              "neutral": -1.742578148841858
+            },
+            "truncated": false,
+            "pairTokens": 30
+          },
+          {
+            "id": "contra",
+            "label": "contradiction",
+            "probabilities": {
+              "entailment": 0.0004910365678369999,
+              "contradiction": 0.9990999698638916,
+              "neutral": 0.00040904359775595367
+            },
+            "logits": {
+              "entailment": -2.5778989791870117,
+              "contradiction": 5.040192604064941,
+              "neutral": -2.7605957984924316
+            },
+            "truncated": false,
+            "pairTokens": 26
+          },
+          {
+            "id": "neutral",
+            "label": "neutral",
+            "probabilities": {
+              "entailment": 0.000395863113226369,
+              "contradiction": 0.0035692809615284204,
+              "neutral": 0.9960349202156067
+            },
+            "logits": {
+              "entailment": -3.4549381732940674,
+              "contradiction": -1.255887746810913,
+              "neutral": 4.37553071975708
+            },
+            "truncated": false,
+            "pairTokens": 24
+          }
+        ]
+      }
+    },
+    {
+      "id": "deepseek-api-live",
+      "category": "deepseek_api",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 3751,
+      "summary": "DeepSeek live API verified (writer=deepseek-v4-pro 2637ms actions=1; router=deepseek-flash 1112ms intent=fact_lookup)",
+      "details": {
+        "writerModel": "deepseek-v4-pro",
+        "writerLatencyMs": 2637,
+        "writerUsage": {
+          "promptTokens": 633,
+          "completionTokens": 142,
+          "reasoningTokens": 0,
+          "totalTokens": 775
+        },
+        "writerActionsCount": 1,
+        "routerModel": "deepseek-flash",
+        "routerLatencyMs": 1112,
+        "routerIntent": "fact_lookup"
+      }
+    },
+    {
+      "id": "openai-api-live",
+      "category": "openai_api",
+      "status": "auth_expired",
+      "requiredForActiveProfile": false,
+      "latencyMs": 1065,
+      "summary": "OpenAI API key rejected (HTTP 401): HTTP 401 authentication failure at https://api.openai.com/v1/chat/completions: Your API key has expired. Create a new API key to continue. (honest failure, no silent fallback)",
+      "details": {
+        "code": "AUTH_ERROR",
+        "status": 401,
+        "providerErrorCode": "expired_secret_key"
+      }
+    },
+    {
+      "id": "fault-injection-guards",
+      "category": "fault_injection",
+      "status": "pass",
+      "requiredForActiveProfile": true,
+      "latencyMs": 0,
+      "summary": "Verified invalid-JSON refusal, truncated-output refusal, near-zero-norm refusal, and bounded jittered backoff",
+      "details": {
+        "badJsonLayer": "syntax",
+        "truncatedCode": "OUTPUT_TRUNCATED",
+        "nearZeroRejected": true,
+        "backoffBounded": true
+      }
+    }
+  ]
+}

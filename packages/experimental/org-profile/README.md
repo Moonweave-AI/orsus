@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-profile` gives agents durable [resident](../resident/README.md) identities, [SQLite long-term memory](../memory-sqlite/README.md), and a [human inbox](../human-inbox/README.md) for approval requests. Apply the bundle to an initialized Web profile to use the memory and charter tools and the [Space-authenticated resident profile](../resident-profile-controller/README.md).
+`orsus-experimental-org-profile` gives agents durable [resident](../resident/README.md) identities, [zero-Docker embedded long-term memory](../memory-pipeline/README.md), and a [human inbox](../human-inbox/README.md) for approval requests. Apply the bundle to an initialized Web profile to use the memory and charter tools and the [Space-authenticated resident profile](../resident-profile-controller/README.md).
 
 ## Table of Contents
 
@@ -42,7 +42,7 @@ The profile must already contain `@moonweaveai/orsus-base` and `@moonweaveai/ors
 |---|---|---|
 | `resident` | [`resident`](../resident/README.md) | Resident registry, revisioned charters, and one Agent per work thread. Limits: `maxResidents` (24) and `threadIdleCloseMinutes` (120). |
 | `human-inbox` | [`human-inbox`](../human-inbox/README.md) | Durable human approval queue and audit for resident Agents. |
-| `memory-sqlite` | [`memory-sqlite`](../memory-sqlite/README.md) | `ctx.memory` provider with valid-time facts and nightly consolidation. Settings: `consolidationCron` (`0 3 * * *`) and `untrustedRecallWeight` (0.3). |
+| `memory-pipeline` | [`memory-pipeline`](../memory-pipeline/README.md) | `ctx.memory` and `ctx.memoryEngine` provider with bitemporal facts, zero-Docker embedded storage default, automatic legacy `memory.sqlite` migration, and Orsus `ctx.llm` binding. Settings: `storageMode` (`embedded`), `consolidationCron` (`0 3 * * *`), and `untrustedRecallWeight` (0.3). |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.md) | Resident memory tools for the model. |
 | `tool-resident` | [`tool-resident`](../tool-resident/README.md) | The charter read tool. |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.md) | Binds profile calls to a human Space sign-in. |

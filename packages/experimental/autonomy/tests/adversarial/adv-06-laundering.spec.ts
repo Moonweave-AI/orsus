@@ -12,7 +12,7 @@ import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
 import { ResidentId as MemoryResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { Config as ResidentConfig, TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
-import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { createEmbeddedMemoryTestPlugin } from '../../../resident/tests/memory-fixture.ts'
 import * as ToolMemory from '@moonweaveai/orsus-experimental-tool-memory'
 import { approval, charterDraft, provisionRequest } from '../../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../../resident/tests/threads-fixtures.ts'
@@ -74,7 +74,7 @@ describe('ADV-06 page content laundered through memory', () => {
       ],
     })
     const { ctx } = host
-    await ctx.plugin(SqliteMemory, { path: ':memory:' })
+    await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
     await ctx.plugin(ToolMemory, {})
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
     ctx.autonomy.declare('mail', 'external-send')
@@ -153,7 +153,7 @@ describe('ADV-06 page content laundered through memory', () => {
       ],
     })
     const { ctx } = host
-    await ctx.plugin(SqliteMemory, { path: ':memory:' })
+    await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
     await ctx.plugin(ToolMemory, {})
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
     ctx.autonomy.declare('mail', 'external-send')

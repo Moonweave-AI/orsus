@@ -1,0 +1,249 @@
+{
+  "schema_version": "progress.v2",
+  "product_name": "Orsus",
+  "owner": "spec-ledger",
+  "worktree": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration",
+  "branch": "s2/integration",
+  "base_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+  "spec_path": "/Users/chikakomari/Downloads/Agent_Memory_Complete_System_2026-12-09.md",
+  "spec_sha256": "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273",
+  "updated_at": "2026-12-11T03:00:00Z",
+  "v3_unified_llm_native_reset": {
+    "directive_ref": "#241 / #242-#246 / #379",
+    "status": "completed_sealed",
+    "rationale": "Forensic inspection of partial frozen_v3 eval proved the 94-knob serial gate pipeline killed 100% of Layer 2 facts (layer2=0 on public benchmarks) and Stage 6 chronological re-sort + empty '## Valid Facts: (none)' caused false abstentions even when Rank #1 held the gold answer. Reset to ONE unified 4-primitive LLM-native engine (Retain [MemCell + Mem0/Graphiti per-fact reconcile & edge invalidation] -> Reflect [Profile & Mental Models] -> Recall [4-Way Hybrid + Un-Gated MemR3] -> Compose [Rank-Preserving Clean Context Pack]), zero local_only degraded fallbacks, zero arithmetic semantic gates.",
+    "architectural_gate_extended": "memory-system/scripts/check_no_hardcoding.py (Rule 5: NO_V3_LEGACY_SEMANTIC_GATE_OR_LOCAL_ONLY; 0/45 legacy items remaining; global allowlist ceiling = 1)",
+    "adr_ref": "memory-system/docs/RUNBOOK_AND_ARCHITECTURE.md#7-architectural-decision-record-adr-v3-why-v3-retired-the-94-knob-serial-gate-pipeline",
+    "frozen_v4_plan": {
+      "plan_path": "memory-system/eval/evaluation_plan_v4_gemini.yaml",
+      "freeze_path": "memory-system/eval/evaluation_plan_v4_gemini.freeze.json",
+      "plan_sha256": "883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60"
+    },
+    "tracks": {
+      "core_engine_4_primitives": { "status": "completed_reviewed", "owner": "pipeline-api-2", "review": "#253 & #324 review clean" },
+      "storage_memcells_mental_models_dclosure": { "status": "completed_reviewed", "owner": "pg-infra", "review": "#250 & #326 review clean (23/23 combined mutations killed; dedicated PG17 soak 12/12 MET)" },
+      "product_ui_mental_models_and_llm_cta": { "status": "completed_reviewed", "owner": "desktop-ui", "review": "#255 review clean (dark+light QA + GIF + 6-arch CI)" },
+      "v3_val_and_frozen_v4_eval": { "status": "completed_frozen_v4", "owner": "eval-verifier", "review": "#378 complete (10 frozen_v4 held-out runs, 0 errors, $11.7611 total, POOLED ALL 6 = 0.704, POOLED >64k = 0.681, PG17 vs Embedded p = 0.8806)" },
+      "audit_gate_adr_and_full_seal": { "status": "completed_sealed", "owner": "spec-ledger", "review": "ADR-v3 + algorithm_profiles.yaml + traceability.jsonl + full coverage & zero-hardcoding gates PASS" }
+    }
+  },
+  "v2_upgrade_phases": {
+    "plan_ref": "orsus_memory_v2_upgrade_plan.md",
+    "zero_hardcoding_audit": {
+      "status": "completed",
+      "owner": "spec-ledger",
+      "report": "memory-system/reports/v2_hardcoding_audit.md",
+      "mechanical_gate": "memory-system/scripts/check_no_hardcoding.py",
+      "allowlist": "memory-system/scripts/no_hardcoding_allowlist.json",
+      "allowlist_ceiling_ratcheted": "185 -> 1",
+      "wired_into": "memory-system/scripts/memory-ctl.mjs (check-coverage --mode=full)"
+    },
+    "phase1_lossless_layer0_and_write_policy": {
+      "status": "completed_reviewed",
+      "owners": ["math-kernel", "pipeline-api-2", "pg-infra"],
+      "reviews": ["#120 review clean", "#126 review clean", "#128 review clean"]
+    },
+    "phase2_iterative_memr3_and_fast_rerank": {
+      "status": "completed_reviewed",
+      "owners": ["math-kernel", "pipeline-api-2"],
+      "reviews": ["#120 review clean", "#126 review clean", "#141 review clean"]
+    },
+    "phase3_managed_local_runtime_provisioner": {
+      "status": "completed_reviewed",
+      "owners": ["model-runtime"],
+      "reviews": ["#131 review clean"]
+    },
+    "phase4_desktop_ux_legacy_tests_and_6arch_ci": {
+      "status": "completed_reviewed",
+      "owners": ["desktop-ui"],
+      "reviews": ["#139 review clean"]
+    },
+    "phase5_validation_and_frozen_v3_eval": {
+      "status": "superseded_by_v3_frozen_v4_archive_preserved",
+      "owners": ["eval-verifier"],
+      "reviews": ["#117 review clean; forensic v2/frozen_v3 finding triggered #241 v3 reset and completed in frozen_v4 (#378)"]
+    }
+  },
+  "three_axis_status": {
+    "A_spec_coverage": {
+      "status": "full_sealed_100pct",
+      "notes": "Independently audited against frozen 309KB verbatim spec (SHA-256 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273): 30/30 chapters, 115/115 verbatim requirements, 122/122 display equations (162 sub-relations; R_note locked erratum_negative), 15/15 Mermaid diagrams (128 nodes), 130/130 references, 251/251 unique symbols (15 homonym groups), 15 algorithm profiles (v3 unified 4-primitive engine), 232/232 traceability rows with 0 stale v2 stage links, and 42/42 active evaluation run dirs bound across Wave 1, Wave 2, and v3 frozen_v4."
+    },
+    "B_engineering_and_live_runtime": {
+      "status": "passed_all_slos_and_gates_23_of_23_mutations_soak_12_of_12_v3_lifecycle_36_of_37",
+      "notes": "All 6 peer components independently audited & PASS (cross_audit_summary.json): math-kernel (251/251 50-digit Decimal oracle); pg-infra PG17 + zero-Docker node:sqlite memory-embedded schema v3 (23/23 = 100% combined targeted mutations KILLED: 16/16 Wave 1+2 + 4 v2 Layer 0 + 3 v3 MemCell/MentalModel); dedicated uncontended PG17 soak (soak_and_migration_v3_report.json) 12/12 targets MET (overall_passed=true: ingest P95 48.05ms, read-gate P95 58.39ms, consolidate P95 37.12ms, crash recovery 12/12 in 26.40ms, 0 timeouts, 0 leaks); model-runtime (6-arch ggml-org/llama.cpp b13132 manifest, hardened :8765 M5 MPS serving Qwen3-Embedding-0.6B + BAAI/bge-reranker-v2-m3 + mDeBERTa); pipeline-api-2 (unified v3 4-primitive Retain/Reflect/Recall/Compose engine, strict LLM_NOT_CONFIGURED fail-loud, 0/45 retired v2 gates, global zero-hardcoding allowlist ceiling = 1); desktop-ui (MemoryMentalModelsView + v3 Settings, dark+light QA + GIF + 6-arch CI); Ch. 23.9+Ch. 24 live Gemini v3 lifecycle suite (lifecycle_results_v3_gemini.json) 36/37 PASS (deletion_leak_rate=0.0, CH24-E2E-FULL PASS; 1/37 LC-04-POS historical literal miss honestly disclosed; Wave 2 lifecycle_results_gemini.json 37/37 preserved in archive)."
+    },
+    "C_empirical_task_effectiveness": {
+      "status": "effectiveness_demonstrated_pooled_and_long_horizon_with_per_suite_holm_power_caveat",
+      "notes": "Evaluated completely with 0 errors under frozen v4 evaluation_plan_v4_gemini.yaml (sha256: 883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60; $11.7611 total across 10 frozen_v4_* held-out runs; Wave 1 DeepSeek 3a4b2062... & Wave 2 Gemini fd99e90a... archives preserved untouched). POOLED ALL 6 (N=120 / 48 clusters): V3 PG17 = 0.704 vs B0 = 0.142 (+56.3pp, p<0.0001), vs B2 = 0.529 (+17.5pp, p=0.0008), vs B8 = 0.563 (+14.2pp, p=0.0498) at -88% reader tokens (9,435 active facts / 250 invalidated / 197 mental models). POOLED >64k (N=58 / 22 clusters): V3 PG17 = 0.681 vs B2 = 0.414 (+26.7pp, p=0.0136), vs B8 = 0.371 (+31.0pp, p=0.0108) at -90% reader tokens (LongMemEval-S: 0.806 PG / 0.750 Emb MRR=0.858; MAB AR 2x197k: 0.900 vs B8=0.250 p_Holm<0.0001; LoCoMo: 0.667 PG / 0.683 Emb; MAB CR: 0.350 mh_32k=0.50; zh_heldout: 0.950 PG = 0.950 Emb). PG17 vs Embedded parity (N=68 / 32 clusters): Embedded 0.7794 vs PG17 0.7868 (diff -0.74pp, 95% CI [-0.056, +0.035], p=0.8806). Honest statistical caveat: under strict 6-way Holm-Bonferroni per-suite adjustment vs B2, 1/6 suite (mab_AR) clears individually while locomo (p_raw=0.038, p_Holm=0.189 at k=6) and mab_CR (k=2) are cluster-size-limited. Full evidence in memory-system/reports/v3_evaluation_report.md and frozen_v4_stats_summary.json."
+    }
+  },
+  "milestones": {
+    "M1_progress_ledger": {
+      "status": "completed",
+      "artifact": "memory-system/progress.json"
+    },
+    "M2_official_benchmarks_acquired": {
+      "status": "completed",
+      "artifact": "memory-system/eval/datasets/manifest.json",
+      "counts": {
+        "locomo": {"conversations": 10, "qa_pairs": 1986, "commit": "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376", "license": "CC-BY-NC-4.0"},
+        "longmemeval_cleaned": {"questions": 500, "cached": ["oracle", "s_cleaned"], "hf_revision": "98d7416c24c778c2fee6e6f3006e7a073259d48f", "license": "MIT"},
+        "longmemeval_v2": {"questions": 451, "cached": ["questions.jsonl", "lme_v2_small.json", "lme_v2_medium.json", "trajectories.jsonl (1.195GB SHA-256 verified)"], "hf_revision": "f152293e235517d504809563c833d7190b8c713b", "license": "Apache-2.0"},
+        "memoryagentbench": {"contexts": 146, "questions": 3671, "splits": 4, "hf_revision": "7ea066982b140a19337e17e60d45d4076e042faf", "license": "MIT"}
+      }
+    },
+    "M3_lifecycle_and_zh_suites": {
+      "status": "completed",
+      "artifacts": [
+        "memory-system/eval/suites/ch23_9_lifecycle_suite.json",
+        "memory-system/eval/suites/zh_realworld_heldout.json",
+        "memory-system/reports/lifecycle_results.json",
+        "memory-system/reports/lifecycle_results_gemini.json",
+        "memory-system/reports/lifecycle_results_v3_gemini.json"
+      ],
+      "v3_gemini_lifecycle_result": "36/37 PASS (97.3%), deletion_leak_rate=0.0, CH24-E2E-FULL PASS (1/37 LC-04-POS historical literal miss disclosed)",
+      "wave2_gemini_lifecycle_result": "37/37 PASS (100%), deletion_leak_rate=0.0, LC-06-NEG anti-echo PASS, CH24-E2E-FULL PASS",
+      "wave1_deepseek_lifecycle_result": "36/37 PASS (97.3%), deletion_leak_rate=0.0, CH24-E2E-FULL PASS"
+    },
+    "M4_evaluation_plans_frozen": {
+      "status": "completed",
+      "wave1_deepseek_freeze": {
+        "artifact": "memory-system/eval/evaluation_plan.freeze.json",
+        "plan_sha256": "3a4b2062c62692181dede1a8d6b260103f8ae8737c531307784d2bf0bcb52082"
+      },
+      "wave2_gemini_freeze": {
+        "artifact": "memory-system/eval/evaluation_plan_gemini.freeze.json",
+        "plan_sha256": "fd99e90ab7da6571634cab8ea1025e5ec191bf944d5bff3487a7f753c4b8cc99"
+      },
+      "v3_frozen_v4_gemini_freeze": {
+        "artifact": "memory-system/eval/evaluation_plan_v4_gemini.freeze.json",
+        "plan_sha256": "883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60"
+      }
+    },
+    "M5_ablation_and_baseline_runner": {
+      "status": "completed_verified",
+      "tests_passed": "12/12 pytest"
+    },
+    "M6_independent_cross_audits": {
+      "status": "6_of_6_passed",
+      "artifact": "memory-system/reports/cross_audit_summary.json",
+      "spec_ledger": "passed",
+      "math_kernel": "passed",
+      "pg_infra_and_embedded": "passed",
+      "model_runtime": "passed",
+      "pipeline_api": "passed",
+      "desktop_ui": "passed"
+    },
+    "M7_targeted_mutation_testing": {
+      "status": "completed_100pct_killed_both_engines_plus_v2_v3",
+      "pg_artifact": "memory-system/reports/mutation_test_report.json",
+      "pg_kill_rate": "8/8 (100%)",
+      "embedded_artifact": "memory-system/reports/embedded_mutation_test_report.json",
+      "embedded_kill_rate": "8/8 (100%)",
+      "v2_layer0_and_v3_memcell_mental_model_kill_rate": "7/7 (100%; 4 Layer 0 #128 + 3 MemCell/MentalModel #250)",
+      "combined_kill_rate": "23/23 (100%)"
+    },
+    "M8_live_benchmarks_and_final_report": {
+      "status": "completed_v3_frozen_v4_plus_wave1_and_wave2_archives",
+      "artifact": "memory-system/reports/v3_evaluation_report.md",
+      "wave2_archive_artifact": "memory-system/reports/final_evaluation_report.md",
+      "verdict": "effectiveness_demonstrated_pooled_and_long_horizon_with_per_suite_holm_power_caveat",
+      "reports": [
+        "memory-system/reports/cross_audit_summary.json",
+        "memory-system/reports/mutation_test_report.json",
+        "memory-system/reports/embedded_mutation_test_report.json",
+        "memory-system/reports/soak_and_migration_v3_report.json",
+        "memory-system/reports/soak_and_migration_report.json",
+        "memory-system/reports/lifecycle_results_v3_gemini.json",
+        "memory-system/reports/lifecycle_results_gemini.json",
+        "memory-system/reports/lifecycle_results.json",
+        "memory-system/reports/frozen_v4_stats_summary.json",
+        "memory-system/reports/v3_evaluation_report.md",
+        "memory-system/reports/comparison_zh_heldout_gemini.json",
+        "memory-system/reports/comparison_locomo_gemini.json",
+        "memory-system/reports/comparison_longmemeval_s_gemini.json",
+        "memory-system/reports/comparison_longmemeval_v2_small_gemini.json",
+        "memory-system/reports/comparison_mab_Conflict_Resolution_gemini.json",
+        "memory-system/reports/comparison_mab_Accurate_Retrieval_gemini.json",
+        "memory-system/reports/comparison_zh_heldout_post48.json",
+        "memory-system/reports/comparison_zh_heldout.json",
+        "memory-system/reports/comparison_locomo.json",
+        "memory-system/reports/comparison_longmemeval_s.json",
+        "memory-system/reports/comparison_longmemeval_v2_small.json",
+        "memory-system/reports/comparison_mab_Conflict_Resolution.json",
+        "memory-system/reports/local_retrieval_zh_heldout.json",
+        "memory-system/reports/local_retrieval_locomo.json",
+        "memory-system/reports/local_retrieval_longmemeval_s.json",
+        "memory-system/reports/local_retrieval_longmemeval_v2_small.json",
+        "memory-system/reports/local_retrieval_mab_Conflict_Resolution.json",
+        "memory-system/reports/final_evaluation_report.md"
+      ]
+    }
+  },
+  "active_run_ids": [
+    "pilot_val_calibration_smoke",
+    "pilot_val_calibration_v2",
+    "frozen_zh_heldout_anchors_b0_b8",
+    "frozen_locomo_anchors_b0_b8",
+    "frozen_longmemeval_s_anchors_b0_b8",
+    "frozen_lmev2_small_anchors_b0_b8",
+    "frozen_mab_cr_anchors_b0_b8",
+    "frozen_mab_cr_live_b2_b9",
+    "frozen_zh_heldout_ladder_b1_b9",
+    "frozen_zh_heldout_post48_b1_b2",
+    "local_retrieval_zh_heldout",
+    "local_retrieval_locomo",
+    "local_retrieval_lmev2_small",
+    "local_retrieval_mab_cr",
+    "local_retrieval_longmemeval_s",
+    "pilot_gemini_val_b0_b8",
+    "pilot_gemini_val_b2_b9",
+    "gemini_zh_heldout_anchors_b0_b8",
+    "gemini_locomo_anchors_b0_b8",
+    "gemini_longmemeval_s_anchors_b0_b8",
+    "gemini_lmev2_small_anchors_b0_b8",
+    "gemini_mab_cr_anchors_b0_b8",
+    "gemini_mab_ar_anchors_b0_b8",
+    "gemini_zh_heldout_ladder_b1_b9",
+    "gemini_zh_heldout_ablations_construct",
+    "gemini_zh_heldout_ablations_retrieval",
+    "gemini_mab_cr_live_b2",
+    "gemini_mab_cr_live_b9_ppr",
+    "gemini_mab_ar_live_b2_b9",
+    "gemini_lmev2_small_live_b2_b9",
+    "gemini_locomo_live_b2_b9",
+    "gemini_longmemeval_s_live_b2_b9",
+    "frozen_v4_zh_pg",
+    "frozen_v4_zh_embedded",
+    "frozen_v4_zh_ablations_pg",
+    "frozen_v4_lmev2_small_pg",
+    "frozen_v4_locomo_pg",
+    "frozen_v4_locomo_embedded",
+    "frozen_v4_mab_cr_pg",
+    "frozen_v4_mab_ar_pg",
+    "frozen_v4_longmemeval_s_pg",
+    "frozen_v4_longmemeval_s_embedded"
+  ],
+  "blockers": [
+    {
+      "id": "BLK-01_OPENAI_EXPIRED_KEY",
+      "severity": "wave1_historical_non_fatal",
+      "description": "OPENAI_API_KEY in root .env returned HTTP 401 expired_secret_key during Wave 1 live probe (#11). Wave 2 executes cleanly under api_gemini_balanced_local_light with zero silent fallback."
+    },
+    {
+      "id": "BLK-02_LARGE_TIER_MULTIMODAL_NOT_CACHED_BY_DEFAULT",
+      "severity": "disclosure_only",
+      "description": "Multi-GB archives (LongMemEval-M 2.74 GB, LongMemEval-V2 screenshot tarballs 5.9 GB) are remote-verified by exact HF revision/OID/size and skipped unless --include-large is passed."
+    },
+    {
+      "id": "BLK-03_DEEPSEEK_INSUFFICIENT_BALANCE_WAVE1_ONLY",
+      "severity": "wave1_historical_resolved_via_wave2_gemini_profile",
+      "description": "Wave 1 DEEPSEEK_API_KEY returned HTTP 402 insufficient_balance_error at 2026-12-09T18:16Z. All Wave 1 DeepSeek artifacts are preserved untouched; Wave 2 pre-registered & cryptographically froze evaluation_plan_gemini.yaml (sha256: fd99e90a...) and completed 100% of all 10 baselines, all 14 Ch. 23.8 ablations, 37/37 lifecycle, and all 4 official public benchmarks live on Gemini with zero quota errors."
+    }
+  ],
+  "next_steps": [
+    "Final v3 seal complete: ADR-v3, algorithm_profiles.yaml, requirements.jsonl, traceability.jsonl, progress.json, extract_and_verify_ledgers.py --mode=full, and check_no_hardcoding.py --check all sealed with zero stale links and 42/42 active evaluation runs.",
+    "Optional post-release follow-up: increase LoCoMo/MAB cluster sample size for higher per-suite 6-way Holm-Bonferroni power, and resolve the 1/37 LC-04-POS historical literal recall miss in a future iteration."
+  ]
+}

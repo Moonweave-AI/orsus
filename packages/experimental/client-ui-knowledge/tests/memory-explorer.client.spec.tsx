@@ -8,13 +8,21 @@ import type {
   KnowledgeAnswer,
   MemoryExplorerBatchRequest,
   MemoryExplorerExportRequest,
+  MemoryExplorerFactRequest,
   MemoryExplorerListRequest,
   MemoryExplorerSetClientAclRequest,
   MemoryExplorerSnapshot,
+  MemoryExplorerUpdateEngineSettingsRequest,
   MemoryExplorerUpdateEntityRequest,
 } from '../src/types.ts'
 import { MemoryExplorer } from '../src/client/MemoryExplorer.tsx'
 import { MemoryGraphView } from '../src/client/MemoryGraphView.tsx'
+import {
+  extractFactReference,
+  formatCleanMemoryText,
+  projectMemoryModel,
+  sanitizeFactForDisplay,
+} from '../src/client/memory/state/model.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
@@ -562,5 +570,641 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(Number(canvas.getAttribute('data-perf-nodes'))).toBe(9)
     // 24 parallel edges collapse cleanly into 4 aggregated triples
     expect(Number(canvas.getAttribute('data-perf-edges'))).toBe(4)
+  })
+
+  it('handles structured entity URIs and strips opaque UUIDs across multilingual inputs', () => {
+    const structuredStatement = '[T-5 独立评审层报告](orsus://task/794612b8-7edb-4cd6-9e80-bbe64ef5eaea) is currently in backlog (taskId=a1b2c3d4-e5f6-4789-abcd-ef0123456789).'
+    const snapshotWithStructuredRef: MemoryExplorerSnapshot = {
+      ...sampleSnapshot,
+      facts: [
+        {
+          ...sampleSnapshot.facts[0]!,
+          id: 'fact-structured-ref',
+          statement: structuredStatement,
+          entities: ['794612b8-7edb-4cd6-9e80-bbe64ef5eaea', 'T-5 独立评审层报告', 'session-a1b2c3d4'],
+          entity: '794612b8-7edb-4cd6-9e80-bbe64ef5eaea',
+          sourceSessionId: 'session-plain-1',
+        },
+      ],
+      governanceQueue: [
+        {
+          id: 'gov-raw-uuid',
+          kind: 'contradiction',
+          status: 'pending',
+          entity: '794612b8-7edb-4cd6-9e80-bbe64ef5eaea',
+          predicate: 'status',
+          existingStatement: structuredStatement,
+          candidateStatement: '[T-5 独立评审层报告](orsus://task/794612b8-7edb-4cd6-9e80-bbe64ef5eaea) is now completed.',
+          reason: 'Synced from orsus://project/12345678-1234-4123-8123-1234567890ab',
+          createdAt: '2026-12-09T08:00:00.000Z',
+        },
+      ],
+    }
+
+    const projected = projectMemoryModel(snapshotWithStructuredRef)
+    const fact = projected.factById.get('fact-structured-ref')
+    expect(fact).toBeDefined()
+    expect(fact?.statement).toBe('T-5 独立评审层报告 is currently in backlog.')
+    expect(fact?.statement).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/iu)
+    expect(fact?.entities).toEqual(['T-5 独立评审层报告'])
+    expect(fact?.entity).toBeUndefined()
+
+    const ref = extractFactReference(fact!)
+    expect(ref).toEqual({
+      kind: 'task',
+      label: 'T-5 独立评审层报告',
+      clickableSession: false,
+    })
+
+    const gov = projected.governanceQueue[0]
+    expect(gov?.existingStatement).toBe('T-5 独立评审层报告 is currently in backlog.')
+    expect(gov?.candidateStatement).toBe('T-5 独立评审层报告 is now completed.')
+    expect(gov?.entity).toBeUndefined()
+    expect(gov?.reason).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/iu)
+
+    const sanitizedDirect = sanitizeFactForDisplay(snapshotWithStructuredRef.facts[0]!)
+    expect(sanitizedDirect.statement).toBe('T-5 独立评审层报告 is currently in backlog.')
+    // Preserves structured orsus:// links when requested for rich-text renderers, while stripping raw IDs elsewhere.
+    expect(formatCleanMemoryText(structuredStatement, { preserveEntityLinks: true }))
+      .toBe('[T-5 独立评审层报告](orsus://task/794612b8-7edb-4cd6-9e80-bbe64ef5eaea) is currently in backlog.')
+    // Strips UUIDs cleanly across Japanese, Chinese, English, and code without language-specific keyword lists.
+    expect(formatCleanMemoryText('プロジェクト 794612b8-7edb-4cd6-9e80-bbe64ef5eaea の検証が完了 (pageId=deadbeef)。'))
+      .toBe('プロジェクト の検証が完了。')
+    expect(formatCleanMemoryText('See [Release Note](legacy://doc/794612b8-7edb-4cd6-9e80-bbe64ef5eaea) in session_a1b2c3d4-e5f6-4789-abcd-ef0123456789'))
+      .toBe('See Release Note in')
+  })
+
+  it('surfaces bitemporal validity vs recording intervals, disputed conflicts, procedural skill contracts, MemR3 unresolved gaps, D_closure deletion feedback, and zero-API-key Orsus Memory Settings', async () => {
+    const richSnapshot: MemoryExplorerSnapshot = {
+      ...sampleSnapshot,
+      facts: [
+        {
+          ...sampleSnapshot.facts[0]!,
+          validFrom: '2026-11-01T08:00:00.000Z',
+          validTo: '2026-12-01T08:00:00.000Z',
+          recordedFrom: '2026-11-01T08:05:00.000Z',
+          epistemicStatus: 'supported',
+          revision: 2,
+        },
+        sampleSnapshot.facts[1]!,
+      ],
+      governanceQueue: [
+        {
+          id: 'conflict:fact-disputed-1',
+          kind: 'disputed-fact',
+          status: 'pending',
+          entity: 'Atlas',
+          predicate: 'region',
+          existingStatement: 'Atlas primary region is us-east-1.',
+          candidateStatement: 'Atlas primary region is eu-central-1.',
+          sourceCitations: [
+            { ref: 'infra-notes', excerpt: 'Ops confirmed migration to eu-central-1.' },
+          ],
+          createdAt: '2026-12-05T10:00:00.000Z',
+        },
+        {
+          id: 'skill:proc-release-1',
+          kind: 'skill-contract',
+          status: 'pending',
+          entity: 'Release rollback',
+          skillContract: {
+            procedureId: 'proc-release-1',
+            goalType: 'Rollback failed deployment safely',
+            preconditions: ['Release tag verified'],
+            steps: ['Pause canary traffic', 'Restore prior artifact'],
+            postconditions: ['Error rate below 0.1%'],
+            validationStatus: 'sandbox_validated',
+          },
+          sourceCitations: [
+            { ref: 'runbook', excerpt: 'Validated in staging drill #42.' },
+          ],
+          createdAt: '2026-12-06T10:00:00.000Z',
+        },
+      ],
+    }
+
+    const engineStatus = {
+      storageMode: 'embedded' as const,
+      embeddedPath: 'memory/orsus-memory.sqlite',
+      postgresConfigured: false,
+      migration: {
+        migratedFromLegacy: true,
+        migratedFactsCount: 14,
+      },
+      llm: {
+        configured: true,
+        defaultProvider: 'gemini',
+        defaultModel: 'gemini-3.5-flash',
+        availableModels: [
+          { provider: 'gemini', model: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+          { provider: 'gemini', model: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+        ],
+        roleOverrides: {},
+        offlineFallbackActive: false,
+      },
+      localModel: {
+        tier: 'tier0_bm25' as const,
+        packId: 'orsus-compact-embed-q4',
+        packName: 'Orsus Compact Retrieval Pack (Q4)',
+        diskMb: 0,
+        ramMb: 0,
+        maxRecommendedDiskMb: 600,
+        maxRecommendedRamMb: 1024,
+        hostRamGb: 6,
+        lowRamProtected: true,
+        state: 'not_downloaded' as const,
+      },
+      doctor: {
+        status: 'ready' as const,
+        checkedAt: '2026-12-09T12:00:00.000Z',
+        database: { ready: true, detail: 'Embedded SQLite WAL ready' },
+        models: { ready: true, degraded: false, detail: 'Tier 0 BM25 ready' },
+        indexes: { ready: true, detail: 'FTS5 ready' },
+      },
+      experimental: {
+        fsrsAffectRanking: false,
+        graphPprEnabled: true,
+        bitemporalViewEnabled: true,
+      },
+    }
+
+    const getEngineStatus = vi.fn(async () => ({ ok: true as const, value: engineStatus }))
+    const updateEngineSettings = vi.fn(async (patch: { experimental?: { fsrsAffectRanking?: boolean } }) => ({
+      ok: true as const,
+      value: {
+        ...engineStatus,
+        experimental: {
+          ...engineStatus.experimental,
+          ...(patch.experimental ?? {}),
+        },
+      },
+    }))
+    const testPostgresConnection = vi.fn(async () => ({
+      ok: true as const,
+      value: { ok: true, latencyMs: 12, detail: 'Connected' },
+    }))
+    const manageLocalModel = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ...engineStatus,
+        localModel: {
+          ...engineStatus.localModel,
+          tier: 'tier1_local_pack' as const,
+          state: 'ready' as const,
+          diskMb: 395,
+          ramMb: 512,
+        },
+      },
+    }))
+    const runEngineDoctor = vi.fn(async () => ({ ok: true as const, value: engineStatus.doctor }))
+    const forgetMemory = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true as const,
+        factId: 'fact-1',
+        deletionReceipt: {
+          purgedFactsCount: 2,
+          purgedEpisodesCount: 0,
+          purgedChunksCount: 3,
+          purgedEdgesCount: 1,
+          purgedObservationsCount: 1,
+          revalidatedSurvivorsCount: 4,
+          purgedProjections: ['facts', 'bm25', 'graph'],
+        },
+      },
+    }))
+    const forgetSource = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true as const,
+        operation: 'DELETE' as const,
+        deletionReceipt: {
+          purgedFactsCount: 3,
+          purgedEpisodesCount: 1,
+          purgedChunksCount: 2,
+          purgedEdgesCount: 2,
+          purgedObservationsCount: 5,
+          revalidatedSurvivorsCount: 1,
+          purgedProjections: ['episodes', 'facts', 'bm25'],
+        },
+      },
+    }))
+
+    const getFactHistory = vi.fn(async (_req: MemoryExplorerFactRequest, _signal: AbortSignal) => ({
+      ok: true as const,
+      value: {
+        factId: 'fact-1',
+        versions: [richSnapshot.facts[0]!, sampleSnapshot.facts[2]!],
+        lifecycleEvents: [],
+        sourceObservations: [
+          {
+            observationId: 'obs-1',
+            sessionId: 'ses-1',
+            speakerRole: 'user',
+            content: 'Atlas moved to PostgreSQL 16 in November.',
+            receivedAt: '2026-11-01T08:05:00.000Z',
+          },
+        ],
+      },
+    }))
+
+    const port = makePort({
+      listMemories: vi.fn(async () => ({ ok: true as const, value: richSnapshot })),
+      getFactHistory,
+      traceRecall: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          query: 'What database and staging owner does Atlas have?',
+          answer: 'Project Atlas deploys on PostgreSQL 16.',
+          scopesSearched: [{ layer: 'project' as const, id: 'space-1' }],
+          seedEntities: ['Atlas'],
+          pprHops: 1,
+          pprPaths: [{ entities: ['Atlas', 'PostgreSQL 16'], hops: 1, score: 0.5 }],
+          candidatesEvaluated: 1,
+          scoreBreakdown: [
+            {
+              factId: 'fact-1',
+              statement: 'Project Atlas deploys on PostgreSQL 16.',
+              scopeLayer: 'project' as const,
+              scopeId: 'space-1',
+              trust: 'internal' as const,
+              ppr: 0.5,
+              fts: 0.9,
+              vector: 0.8,
+              recency: 0.9,
+              entityBonus: 1,
+              trustWeight: 1,
+              total: 1.9,
+              packed: true,
+            },
+          ],
+          contradictions: [],
+          tokenBudgetUsed: 20,
+          tokenBudgetMax: 1200,
+          layerTokenUsage: { project: 20 },
+          durationMs: 4.5,
+          compiledFactsCount: 1,
+          compiledEpisodesCount: 0,
+          compiledProceduresCount: 0,
+          recentConsolidations: [],
+          verifiedEvidenceCount: 1,
+          unresolvedGaps: ['Staging owner for Atlas is not recorded in memory.'],
+        },
+      })),
+      forgetMemory,
+      forgetSource,
+      getEngineStatus,
+      updateEngineSettings,
+      testPostgresConnection,
+      manageLocalModel,
+      runEngineDoctor,
+    })
+
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+
+    // 1. Bitemporal Inspector: reality validity vs knowledge recording time + source observation + As-Of query
+    fireEvent.click(screen.getByText('Project Atlas deploys on PostgreSQL 16.'))
+    const inspector = await screen.findByLabelText(en['memory.aria.detail'])
+    expect(inspector.textContent).toContain(en['memory.inspector.realityWindow'])
+    expect(inspector.textContent).toContain(en['memory.inspector.recordedWindow'])
+    expect(await screen.findByText('Atlas moved to PostgreSQL 16 in November.')).toBeTruthy()
+    const asOfInput = screen.getByLabelText(en['memory.inspector.asOfLabel'])
+    fireEvent.change(asOfInput, { target: { value: '2026-11-15T10:00' } })
+    await waitFor(() => {
+      const historyCall = getFactHistory.mock.calls.find(
+        ([req]) => req.factId === 'fact-1' && typeof req.validAt === 'string' && typeof req.recordedAt === 'string',
+      )
+      expect(historyCall).toBeTruthy()
+    })
+
+    // 2. Deletion closure feedback on forgetting a fact
+    fireEvent.click(screen.getByRole('button', { name: en['memory.fact.delete'] }))
+    await waitFor(() => { expect(forgetMemory).toHaveBeenCalled() })
+    expect(await screen.findByText(/purged 2 derived facts/i)).toBeTruthy()
+
+    // 3. Conflict & Skill Review Queue with evidence citations
+    fireEvent.click(document.querySelector('[data-memory-nav="review"]')!)
+    expect(await screen.findByText('Ops confirmed migration to eu-central-1.')).toBeTruthy()
+    expect(screen.getByText('Rollback failed deployment safely')).toBeTruthy()
+    expect(screen.getByText('Validated in staging drill #42.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.review.approveSkill'] }))
+    await waitFor(() => {
+      expect(port.resolveGovernance).toHaveBeenCalledWith(
+        { itemId: 'skill:proc-release-1', action: 'approve' },
+        expect.any(AbortSignal),
+      )
+    })
+
+    // 4. Sources stream: forget source with D_closure feedback
+    fireEvent.click(document.querySelector('[data-memory-nav="sources"]')!)
+    const forgetSourceBtns = await screen.findAllByRole('button', { name: en['memory.sources.forgetSource'] })
+    fireEvent.click(forgetSourceBtns[0]!)
+    await waitFor(() => { expect(forgetSource).toHaveBeenCalledWith({ episodeId: 'ep-doc' }, expect.any(AbortSignal)) })
+
+    // 5. Ask Memory: MemR3 Verified Evidence vs Unresolved Knowledge Gaps
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['memory.nav.search']) }))
+    fireEvent.click(await screen.findByRole('tab', { name: en['memory.palette.tabAsk'] }))
+    const askInput = screen.getByRole('textbox', { name: en['memory.ask.title'] })
+    fireEvent.change(askInput, { target: { value: 'What database and staging owner does Atlas have?' } })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.ask.submit'] }))
+    expect(await screen.findByText('Staging owner for Atlas is not recorded in memory.')).toBeTruthy()
+    expect(document.querySelector('[data-unresolved-gaps]')).toBeTruthy()
+    expect(document.querySelector('[data-verified-evidence]')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    // 6. Orsus Memory Settings (Zero API keys, Storage selector, Compact Local Pack + Doctor)
+    fireEvent.click(screen.getByRole('button', { name: en['memory.nav.settings'] }))
+    expect(await screen.findByText(en['memory.settings.llmNoKeysNote'])).toBeTruthy()
+    expect(screen.getAllByText(/gemini \/ gemini-3.5-flash/i).length).toBeGreaterThan(0)
+    expect(screen.queryByPlaceholderText(/api key/i)).toBeNull()
+    expect(screen.getByText(/Migrated legacy memory.sqlite/i)).toBeTruthy()
+    expect(screen.getByText(/low-RAM protection enabled/i)).toBeTruthy()
+    expect(document.querySelector('[data-settings-section="experimental"]')).toBeNull()
+    expect(document.querySelector('[data-settings-section="extraction"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.downloadPack'] }))
+    await waitFor(() => {
+      expect(manageLocalModel).toHaveBeenCalledWith({ action: 'download' }, expect.any(AbortSignal))
+    })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.doctorRun'] }))
+    await waitFor(() => {
+      expect(runEngineDoctor).toHaveBeenCalledWith({}, expect.any(AbortSignal))
+    })
+    fireEvent.click(screen.getByLabelText(en['memory.settings.storagePostgres']))
+    const pgUrlInput = screen.getByLabelText(en['memory.settings.storagePostgresUrl'])
+    fireEvent.change(pgUrlInput, { target: { value: 'postgresql://orsus:test@localhost:5439/orsus_memory' } })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.testConnection'] }))
+    await waitFor(() => {
+      expect(testPostgresConnection).toHaveBeenCalledWith(
+        { connectionString: 'postgresql://orsus:test@localhost:5439/orsus_memory' },
+        expect.any(AbortSignal),
+      )
+    })
+    expect(await screen.findByText(/12ms/i)).toBeTruthy()
+  })
+
+  it('supports v3 unified Memory Settings (LLM_NOT_CONFIGURED CTA, token usage, 3-tier runtime, doctor repair, backup/restore) and Mental Models view', async () => {
+    const initialEngineStatus = {
+      storageMode: 'embedded' as const,
+      embeddedPath: '/Users/demo/.orsus/agent-memory.sqlite',
+      postgresConfigured: false,
+      tokenUsage: {
+        totalCalls: 12,
+        totalPromptTokens: 8400,
+        totalCompletionTokens: 1600,
+        estimatedCostUsd: 0.0085,
+      },
+      llm: {
+        configured: false,
+        availableModels: [],
+        roleOverrides: {},
+        offlineFallbackActive: false,
+      },
+      localModel: {
+        tier: 'tier0_bm25' as const,
+        resolvedHardwareTier: 'tier0_zero_download' as const,
+        state: 'not_downloaded' as const,
+        diskMb: 0,
+        ramMb: 0,
+        maxRecommendedDiskMb: 420,
+        maxRecommendedRamMb: 600,
+        lowRamProtected: false,
+        lowDiskProtected: true,
+        hostRamGb: 16,
+        runtimeSource: 'missing' as const,
+        platformSupported: true,
+        tiers: [
+          { tier: 'tier0_zero_download' as const, diskMb: 0, ramMb: 0, eligible: true, recommended: false, installed: true },
+          { tier: 'tier1_eco' as const, diskMb: 420, ramMb: 550, eligible: true, recommended: true, installed: false },
+          { tier: 'tier1_balanced' as const, diskMb: 1100, ramMb: 1800, eligible: true, recommended: false, installed: false },
+        ],
+      },
+      doctor: {
+        status: 'degraded' as const,
+        database: { ready: true, detail: 'Embedded SQLite ready' },
+        models: { ready: false, degraded: true, detail: 'LLM_NOT_CONFIGURED' },
+        indexes: { ready: false, detail: 'FTS index needs rebuild' },
+        remediationAction: 'reindex_storage' as const,
+        checkedAt: '2026-12-10T00:00:00.000Z',
+      },
+    }
+
+    const mentalModelList = [
+      {
+        modelId: 'mm-profile-1',
+        modelKey: 'scope_profile',
+        modelKind: 'profile' as const,
+        title: 'Atlas Space Profile',
+        content: 'Atlas runs embedded SQLite by default and uses Orsus configured models for reflection.',
+        scopeLayer: 'space' as const,
+        scopeId: 'space-1',
+        sourceFactCount: 6,
+        sourceObservationCount: 14,
+        version: 2,
+        dirty: false,
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      },
+    ]
+
+    const onOpenOrsusModelSettings = vi.fn()
+    const updateEngineSettings = vi.fn(async (_patch: MemoryExplorerUpdateEngineSettingsRequest) => ({
+      ok: true as const,
+      value: initialEngineStatus,
+    }))
+    const manageLocalModel = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ...initialEngineStatus,
+        localModel: {
+          ...initialEngineStatus.localModel,
+          tier: 'tier1_local_pack' as const,
+          resolvedHardwareTier: 'tier1_eco' as const,
+          state: 'ready' as const,
+          runtimeSource: 'provisioned' as const,
+          runtimeReleaseTag: 'b5000',
+        },
+      },
+    }))
+    const repairEngine = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ...initialEngineStatus,
+        doctor: {
+          ...initialEngineStatus.doctor,
+          status: 'ready' as const,
+          indexes: { ready: true, detail: 'FTS rebuilt' },
+          remediationAction: undefined,
+        },
+      },
+    }))
+    const createBackup = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true,
+        backupPath: '/tmp/orsus-backup-v3.sqlite',
+        bytes: 24576,
+        tombstonesCount: 4,
+        createdAt: '2026-12-10T02:00:00.000Z',
+        detail: 'Snapshot saved.',
+      },
+    }))
+    const restoreBackup = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ok: true,
+        restoredFromPath: '/tmp/orsus-backup-v3.sqlite',
+        factsPurgedByTombstones: 3,
+        readBarrierLifted: true,
+        restoredAt: '2026-12-10T02:01:00.000Z',
+        detail: 'Restored cleanly; 3 deleted facts stayed purged.',
+      },
+    }))
+    const listMentalModels = vi.fn(async () => ({ ok: true as const, value: { models: mentalModelList } }))
+    const triggerReflect = vi.fn(async () => ({ ok: true as const, value: { updatedModels: mentalModelList } }))
+
+    const port = makePort({
+      getEngineStatus: vi.fn(async () => ({ ok: true as const, value: initialEngineStatus })),
+      updateEngineSettings,
+      manageLocalModel,
+      repairEngine,
+      createBackup,
+      restoreBackup,
+      listMentalModels,
+      triggerReflect,
+    })
+
+    render(
+      <MemoryExplorer
+        port={port}
+        lease={new AbortController().signal}
+        t={t}
+        onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+      />,
+    )
+    expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+
+    // 1. Mental Models / Consolidated Knowledge view
+    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
+    expect(await screen.findByText('Atlas Space Profile')).toBeTruthy()
+    expect(screen.getByText('6 facts · 14 observations')).toBeTruthy()
+    expect(document.querySelector('[data-models-llm-required]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.models.refresh'] }))
+    await waitFor(() => {
+      expect(triggerReflect).toHaveBeenCalledWith({ force: true }, expect.any(AbortSignal))
+    })
+
+    // 2. Open Settings -> Engine tab: verify LLM_NOT_CONFIGURED banner + zero extractionMode/experimental toggles
+    fireEvent.click(screen.getByRole('button', { name: en['memory.nav.settings'] }))
+    expect(await screen.findByText(en['memory.settings.usageHeading'])).toBeTruthy()
+    expect(document.querySelector('[data-llm-not-configured]')).toBeTruthy()
+    expect(document.querySelector('[data-settings-section="extraction"]')).toBeNull()
+    expect(document.querySelector('[data-settings-section="experimental"]')).toBeNull()
+    expect(screen.getByText(en['memory.settings.lowDiskWarning'])).toBeTruthy()
+
+    // No redundant fallback Download compact pack button when 3-tier cards are rendered
+    expect(screen.queryByRole('button', { name: en['memory.settings.downloadPack'] })).toBeNull()
+
+    // Trigger 3-tier Tier 1-Eco download (auto-provisions managed llama-server runtime)
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.downloadTierEco'] }))
+    await waitFor(() => {
+      expect(manageLocalModel).toHaveBeenCalledWith(
+        { action: 'download', tier: 'tier1_eco', provisionRuntimeIfMissing: true },
+        expect.any(AbortSignal),
+      )
+    })
+
+    // Trigger Self-Healing Doctor Auto-Fix
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.doctorRepair'] }))
+    await waitFor(() => {
+      expect(repairEngine).toHaveBeenCalledWith({ action: 'reindex_storage' }, expect.any(AbortSignal))
+    })
+
+    // Switch to Sync & Maintenance tab -> Create Backup -> Restore Backup with Tombstone Replay
+    fireEvent.click(screen.getByRole('tab', { name: en['memory.settings.tabEngine'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.createBackup'] }))
+    await waitFor(() => { expect(createBackup).toHaveBeenCalledWith({}, expect.any(AbortSignal)) })
+    expect(await screen.findByText('/tmp/orsus-backup-v3.sqlite')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.restoreAction'] }))
+    await waitFor(() => {
+      expect(restoreBackup).toHaveBeenCalledWith(
+        { backupPath: '/tmp/orsus-backup-v3.sqlite', replayTombstones: true },
+        expect.any(AbortSignal),
+      )
+    })
+    expect(await screen.findByText('Restored cleanly; 3 deleted facts stayed purged.')).toBeTruthy()
+
+    // Switch back to Engine & Models tab and click direct Orsus Model Settings CTA inside LLM_NOT_CONFIGURED banner
+    fireEvent.click(screen.getByRole('tab', { name: en['memory.settings.tabRuntime'] }))
+    const dialogCta = document.querySelector('[data-llm-not-configured] button') as HTMLButtonElement
+    fireEvent.click(dialogCta)
+    expect(onOpenOrsusModelSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps sidebar All, Scope, and Cluster counts strictly aligned with active visible facts after superseding and deletion', async () => {
+    const activeFactA = {
+      ...sampleSnapshot.facts[0]!,
+      id: 'fact-active-a',
+      scopeLayer: 'space' as const,
+      statement: 'Orsus defaults to embedded SQLite.',
+      entities: ['Orsus', 'Embedded SQLite'],
+      invalidAt: undefined,
+      archivedAt: undefined,
+    }
+    const activeFactB = {
+      ...sampleSnapshot.facts[0]!,
+      id: 'fact-active-b',
+      scopeLayer: 'space' as const,
+      statement: 'Orsus supports optional ParadeDB PG17.',
+      entities: ['Orsus', 'ParadeDB PG17'],
+      invalidAt: undefined,
+      archivedAt: undefined,
+    }
+    const supersededFact = {
+      ...sampleSnapshot.facts[0]!,
+      id: 'fact-superseded',
+      scopeLayer: 'space' as const,
+      statement: 'Legacy PostgreSQL 15 requirement.',
+      entities: ['Orsus'],
+      invalidAt: '2026-11-01T00:00:00.000Z',
+    }
+    let currentFacts = [activeFactA, activeFactB, supersededFact]
+    const buildSnap = (): MemoryExplorerSnapshot => ({
+      ...sampleSnapshot,
+      facts: currentFacts,
+      communities: [{
+        id: 'comm-orsus',
+        label: 'Orsus · Embedded SQLite',
+        summary: 'Core storage cluster',
+        colorIndex: 0,
+        memberEntities: ['Orsus', 'Embedded SQLite', 'ParadeDB PG17'],
+        factCount: 99, // Deliberately stale server count — UI must recompute from active visible facts
+        activeEdgeCount: 2,
+      }],
+    })
+    const port = makePort({
+      listMemories: vi.fn(async () => ({ ok: true as const, value: buildSnap() })),
+      forgetMemory: vi.fn(async ({ factId }: { factId: string }) => {
+        currentFacts = currentFacts.filter(f => f.id !== factId)
+        return { ok: true as const, value: { ok: true as const } }
+      }),
+    })
+
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText('Orsus defaults to embedded SQLite.')
+
+    // Superseded fact is excluded: header + All Memories + Space + Cluster must all show 2 (never 3 or 99)
+    expect(document.querySelector('[data-memory-nav="all"]')?.textContent).toContain('2')
+    expect(document.querySelector('[data-memory-nav="layer:space"]')?.textContent).toContain('2')
+    expect(document.querySelector('[data-memory-nav="comm:comm-orsus"]')?.textContent).toContain('2')
+    expect(document.querySelectorAll('[data-memory-card]')).toHaveLength(2)
+
+    // Delete one active fact and confirm all counts drop strictly in lockstep to 1
+    fireEvent.click(screen.getByText('Orsus supports optional ParadeDB PG17.'))
+    const inspector = await screen.findByLabelText(en['memory.aria.detail'])
+    fireEvent.click(inspector.querySelector('button[class*="actionBtnDanger"]')!)
+    await waitFor(() => { expect(document.querySelectorAll('[data-memory-card]')).toHaveLength(1) })
+    expect(document.querySelector('[data-memory-nav="all"]')?.textContent).toContain('1')
+    expect(document.querySelector('[data-memory-nav="layer:space"]')?.textContent).toContain('1')
+    expect(document.querySelector('[data-memory-nav="comm:comm-orsus"]')?.textContent).toContain('1')
   })
 })

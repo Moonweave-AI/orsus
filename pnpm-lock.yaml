@@ -12654,11 +12654,77 @@ importers:
         specifier: workspace:*
         version: link:../../util/values
 
+  packages/experimental/memory-embedded:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/experimental/memory-math:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/experimental/memory-models:
+    dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/experimental/memory-pg:
+    dependencies:
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
+  packages/experimental/memory-pipeline:
+    dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-experimental-memory-embedded':
+        specifier: workspace:*
+        version: link:../memory-embedded
+      '@moonweaveai/orsus-experimental-memory-math':
+        specifier: workspace:*
+        version: link:../memory-math
+      '@moonweaveai/orsus-experimental-memory-models':
+        specifier: workspace:*
+        version: link:../memory-models
+      '@moonweaveai/orsus-experimental-memory-pg':
+        specifier: workspace:*
+        version: link:../memory-pg
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+
   packages/experimental/memory-sqlite:
     dependencies:
-      '@moonweaveai/orsus-llm-pi-ai':
-        specifier: workspace:*
-        version: link:../../llm/llm-pi-ai
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -12687,6 +12753,9 @@ importers:
       '@moonweaveai/orsus-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@moonweaveai/orsus-llm-pi-ai':
+        specifier: workspace:*
+        version: link:../../llm/llm-pi-ai
       '@moonweaveai/orsus-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule
@@ -12895,9 +12964,9 @@ importers:
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
-      '@moonweaveai/orsus-experimental-memory-sqlite':
+      '@moonweaveai/orsus-experimental-memory-pipeline':
         specifier: workspace:*
-        version: link:../memory-sqlite
+        version: link:../memory-pipeline
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../resident
@@ -13094,9 +13163,9 @@ importers:
       '@moonweaveai/orsus-experimental-mcp-environment':
         specifier: workspace:*
         version: link:../mcp-environment
-      '@moonweaveai/orsus-experimental-memory-sqlite':
+      '@moonweaveai/orsus-experimental-memory-pipeline':
         specifier: workspace:*
-        version: link:../memory-sqlite
+        version: link:../memory-pipeline
       '@moonweaveai/orsus-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
@@ -14147,9 +14216,12 @@ importers:
       '@moonweaveai/orsus-experimental-memory':
         specifier: workspace:*
         version: link:../memory
-      '@moonweaveai/orsus-experimental-memory-sqlite':
+      '@moonweaveai/orsus-experimental-memory-embedded':
         specifier: workspace:*
-        version: link:../memory-sqlite
+        version: link:../memory-embedded
+      '@moonweaveai/orsus-experimental-memory-pipeline':
+        specifier: workspace:*
+        version: link:../memory-pipeline
       '@moonweaveai/orsus-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
@@ -26498,6 +26570,9 @@ packages:
   '@types/papaparse@5.5.2':
     resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
 
+  '@types/pg@8.23.1':
+    resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
+
   '@types/picomatch@3.0.2':
     resolution: {integrity: sha512-n0i8TD3UDB7paoMMxA3Y65vUncFJXjcUf7lQY7YyKGl6031FNjfsLs6pdLFCy2GNFxItPJG8GvvpbZc2skH7WA==}
 
@@ -29927,6 +30002,40 @@ packages:
   performance-now@2.1.0:
     resolution: {integrity: sha512-7EAHlyLHI56VEIdK57uwHdHKIaAGbnXPiw0yWbarQZOKaKpvUIgW0jWRVLiatnM+XXlSwsanIBH/hzGMJulMow==}
 
+  pg-cloudflare@1.4.1:
+    resolution: {integrity: sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ==}
+
+  pg-connection-string@2.14.1:
+    resolution: {integrity: sha512-qR3kGNPBLpCNtz0evbKA0Y/MRFXwSSdT+pTJvYp/bXTcReZbvX1kzF0IyTc1QnxqF7AZbOeBhNL8R5mYQZV/MA==}
+
+  pg-int8@1.0.1:
+    resolution: {integrity: sha512-WCtabS6t3c8SkpDBUlb1kjOs7l66xsGdKpIPZsg4wR+B3+u9UAum2odSsF9tnvxg80h4ZxLWMy4pRjOsFIqQpw==}
+    engines: {node: '>=4.0.0'}
+
+  pg-pool@3.14.0:
+    resolution: {integrity: sha512-gKtPkFdQPU3DksooVLi9LsjZxrsBUZIpa+7aVx+LV5pNh0KzP4Zleud2po+ConrxbuXGBJ6Hfer6hdgpIBpBaw==}
+    peerDependencies:
+      pg: '>=8.0'
+
+  pg-protocol@1.16.1:
+    resolution: {integrity: sha512-p9VOFMiHB/ZbJATetbg+99PxssTVSQRnyuPSQ67mN1+1KBOjZaZ83ZQzltnxPhJwSsC3nwVjJ10DVJlerbFzLg==}
+
+  pg-types@2.2.0:
+    resolution: {integrity: sha512-qTAAlrEsl8s4OiEQY69wDvcMIdQN6wdz5ojQiOy6YRMuynxenON0O5oCpJI6lshc6scgAY8qvJ2On/p+CXY0GA==}
+    engines: {node: '>=4'}
+
+  pg@8.23.1:
+    resolution: {integrity: sha512-aL96AHANtWjPLDOLqnhx+ngp9+UK7ETEU8VJrDCGvsSSi/mGLcWYsS6Herg7lmaBJe4uwrfqsa7gTEFaSizDoQ==}
+    engines: {node: '>= 16.0.0'}
+    peerDependencies:
+      pg-native: '>=3.0.1'
+    peerDependenciesMeta:
+      pg-native:
+        optional: true
+
+  pgpass@1.0.5:
+    resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -30002,6 +30111,22 @@ packages:
   postcss@8.5.28:
     resolution: {integrity: sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==}
     engines: {node: ^10 || ^12 || >=14}
+
+  postgres-array@2.0.0:
+    resolution: {integrity: sha512-VpZrUqU5A69eQyW2c5CA1jtLecCsN2U/bD6VilrFDWq5+5UIEVO7nazS3TEcHf1zuPYO/sqGvUvW62g86RXZuA==}
+    engines: {node: '>=4'}
+
+  postgres-bytea@1.0.1:
+    resolution: {integrity: sha512-5+5HqXnsZPE65IJZSMkZtURARZelel2oXUEO8rH83VS/hxH5vv1uHquPg5wZs8yMAfdv971IU+kcPUczi7NVBQ==}
+    engines: {node: '>=0.10.0'}
+
+  postgres-date@1.0.7:
+    resolution: {integrity: sha512-suDmjLVQg78nMK2UZ454hAG+OAW+HQPZ6n++TNDUX+L0+uUlLywnoxJKDou51Zm+zTCjrCl0Nq6J9C5hP9vK/Q==}
+    engines: {node: '>=0.10.0'}
+
+  postgres-interval@1.2.0:
+    resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
+    engines: {node: '>=0.10.0'}
 
   postject@1.0.0-alpha.6:
     resolution: {integrity: sha512-b9Eb8h2eVqNE8edvKdwqkrY6O7kAwmI8kcnBv1NScolYJbo59XUF0noFq+lxbC1yN20bmC0WBEbDC5H/7ASb0A==}
@@ -31510,6 +31635,10 @@ packages:
   xpath@0.0.35:
     resolution: {integrity: sha512-8O+m2N04SwLpGw/1Grz2HD8ejnWDV7M1dMPgKKuOjhYh5W9H4pel/+06kInohIdpS2FeSbL4i8ID8c4tpxwq9Q==}
     engines: {node: '>=0.6.0'}
+
+  xtend@4.0.2:
+    resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
+    engines: {node: '>=0.4'}
 
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
@@ -34639,6 +34768,12 @@ snapshots:
   '@types/papaparse@5.5.2':
     dependencies:
       '@types/node': 22.20.1
+
+  '@types/pg@8.23.1':
+    dependencies:
+      '@types/node': 26.4.1
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
 
   '@types/picomatch@3.0.2': {}
 
@@ -38612,6 +38747,41 @@ snapshots:
 
   performance-now@2.1.0: {}
 
+  pg-cloudflare@1.4.1:
+    optional: true
+
+  pg-connection-string@2.14.1: {}
+
+  pg-int8@1.0.1: {}
+
+  pg-pool@3.14.0(pg@8.23.1):
+    dependencies:
+      pg: 8.23.1
+
+  pg-protocol@1.16.1: {}
+
+  pg-types@2.2.0:
+    dependencies:
+      pg-int8: 1.0.1
+      postgres-array: 2.0.0
+      postgres-bytea: 1.0.1
+      postgres-date: 1.0.7
+      postgres-interval: 1.2.0
+
+  pg@8.23.1:
+    dependencies:
+      pg-connection-string: 2.14.1
+      pg-pool: 3.14.0(pg@8.23.1)
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
+      pgpass: 1.0.5
+    optionalDependencies:
+      pg-cloudflare: 1.4.1
+
+  pgpass@1.0.5:
+    dependencies:
+      split2: 4.2.0
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.4: {}
@@ -38692,6 +38862,16 @@ snapshots:
       nanoid: 3.3.18
       picocolors: 1.1.1
       source-map-js: 1.2.2
+
+  postgres-array@2.0.0: {}
+
+  postgres-bytea@1.0.1: {}
+
+  postgres-date@1.0.7: {}
+
+  postgres-interval@1.2.0:
+    dependencies:
+      xtend: 4.0.2
 
   postject@1.0.0-alpha.6:
     dependencies:
@@ -40365,6 +40545,8 @@ snapshots:
   xpath@0.0.33: {}
 
   xpath@0.0.35: {}
+
+  xtend@4.0.2: {}
 
   y18n@5.0.8: {}
 

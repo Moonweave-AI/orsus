@@ -9,6 +9,7 @@ import type { FormEvent, PointerEvent as ReactPointerEvent, ReactElement } from 
 import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
+  MemoryExplorerEpistemicStatus,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
   MemoryExplorerKind,
@@ -20,6 +21,7 @@ import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { iconForObjectKind, iconForReferenceKind, MemoryIcon } from '../design/icons.tsx'
 import {
   extractFactReference,
+  formatCleanMemoryText,
   normalizeEntityKey,
   type MemorySelection,
   type MemoryWorkspaceModel,
@@ -38,6 +40,9 @@ export interface MemoryInspectorProps {
   readonly visibleEdgeCount: number
   readonly factHistory: MemoryExplorerFactHistoryResult | null
   readonly factHistoryLoading: boolean
+  readonly bitemporalEnabled?: boolean | undefined
+  readonly inspectAsOf?: string | undefined
+  readonly onChangeInspectAsOf?: ((iso: string | undefined) => void) | undefined
   readonly onClose: () => void
   readonly onResize: (width: number) => void
   readonly onSelectFact: (factId: string) => void
@@ -82,6 +87,19 @@ const TRUST_KEYS: Readonly<Record<MemoryExplorerTrust, KnowledgeKey>> = {
   untrusted: 'memory.trust.untrusted',
 }
 
+const EPISTEMIC_KEYS: Readonly<Record<MemoryExplorerEpistemicStatus, KnowledgeKey>> = {
+  supported: 'memory.inspector.epistemic.supported',
+  disputed: 'memory.inspector.epistemic.disputed',
+  superseded: 'memory.inspector.epistemic.superseded',
+  invalidated: 'memory.inspector.epistemic.invalidated',
+  hypothesis: 'memory.inspector.epistemic.hypothesis',
+}
+
+function toLocalDateTimeInput(iso: string | undefined): string {
+  if (iso === undefined || iso.length < 16) return ''
+  return iso.slice(0, 16)
+}
+
 const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
   person: 'memory.entityType.person',
   agent: 'memory.entityType.agent',
@@ -115,6 +133,9 @@ export function MemoryInspector({
   visibleEdgeCount,
   factHistory,
   factHistoryLoading,
+  bitemporalEnabled = true,
+  inspectAsOf,
+  onChangeInspectAsOf,
   onClose,
   onResize,
   onSelectFact,
@@ -412,14 +433,22 @@ export function MemoryInspector({
                       <dt className={css.propKey}>{t('memory.inspector.prop.status')}</dt>
                       <dd className={css.propVal}>{statusText}</dd>
                     </div>
+                    {selectedFact.epistemicStatus !== undefined && (
+                      <div className={css.propRow}>
+                        <dt className={css.propKey}>{t('memory.inspector.epistemicStatus')}</dt>
+                        <dd className={css.propVal}>{t(EPISTEMIC_KEYS[selectedFact.epistemicStatus])}</dd>
+                      </div>
+                    )}
                     <div className={css.propRow}>
                       <dt className={css.propKey}>{t('memory.inspector.prop.validFrom')}</dt>
                       <dd className={`${css.propVal} ${css.propMono}`}>{formatDateTime(selectedFact.validFrom)}</dd>
                     </div>
-                    {selectedFact.invalidAt !== undefined && (
+                    {(selectedFact.validTo ?? selectedFact.invalidAt) !== undefined && (
                       <div className={css.propRow}>
                         <dt className={css.propKey}>{t('memory.inspector.prop.invalidAt')}</dt>
-                        <dd className={`${css.propVal} ${css.propMono}`}>{formatDateTime(selectedFact.invalidAt)}</dd>
+                        <dd className={`${css.propVal} ${css.propMono}`}>
+                          {formatDateTime(selectedFact.validTo ?? selectedFact.invalidAt ?? '')}
+                        </dd>
                       </div>
                     )}
                     <div className={css.propRow}>
@@ -427,6 +456,29 @@ export function MemoryInspector({
                       <dd className={`${css.propVal} ${css.propMono}`}>{selectedFact.accessCount}</dd>
                     </div>
                   </dl>
+                  {bitemporalEnabled && (
+                    <div className={css.bitemporalBox} data-bitemporal-panel="">
+                      <span className={css.inspSectionTitle}>{t('memory.inspector.bitemporalHeading')}</span>
+                      <div className={css.bitemporalRow}>
+                        <span className={css.bitemporalAxis}>{t('memory.inspector.realityWindow')}</span>
+                        <span className={css.bitemporalRange}>
+                          {formatDateTime(selectedFact.validFrom)} → {selectedFact.validTo !== undefined
+                            ? formatDateTime(selectedFact.validTo)
+                            : selectedFact.invalidAt !== undefined
+                              ? formatDateTime(selectedFact.invalidAt)
+                              : t('memory.graph.present')}
+                        </span>
+                      </div>
+                      <div className={css.bitemporalRow}>
+                        <span className={css.bitemporalAxis}>{t('memory.inspector.recordedWindow')}</span>
+                        <span className={css.bitemporalRange}>
+                          {formatDateTime(selectedFact.recordedFrom ?? selectedFact.validFrom)} → {selectedFact.recordedTo !== undefined
+                            ? formatDateTime(selectedFact.recordedTo)
+                            : t('memory.graph.present')}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   {selectedFact.tags !== undefined && selectedFact.tags.length > 0 && (
                     <div className={css.chipRow}>
                       {selectedFact.tags.map(tag => (
@@ -497,6 +549,40 @@ export function MemoryInspector({
                     <h3 className={css.inspSectionTitle}>{t('memory.detail.historyHeading')}</h3>
                     <span className={css.inspSectionCount}>{versions.length}</span>
                   </div>
+                  {bitemporalEnabled && onChangeInspectAsOf !== undefined && (
+                    <div className={css.formField}>
+                      <div className={css.inspSectionHead}>
+                        <label className={css.filterLabel} htmlFor="mem-insp-asof">
+                          {t('memory.inspector.asOfLabel')}
+                        </label>
+                        {inspectAsOf !== undefined && (
+                          <button
+                            type="button"
+                            className={css.popoverLinkBtn}
+                            onClick={() => { onChangeInspectAsOf(undefined) }}
+                          >
+                            {t('memory.inspector.asOfReset')}
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="mem-insp-asof"
+                        type="datetime-local"
+                        className={css.inspEditInput}
+                        aria-label={t('memory.inspector.asOfLabel')}
+                        value={toLocalDateTimeInput(inspectAsOf)}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          if (raw.length === 0) {
+                            onChangeInspectAsOf(undefined)
+                            return
+                          }
+                          const parsed = new Date(raw)
+                          if (!Number.isNaN(parsed.getTime())) onChangeInspectAsOf(parsed.toISOString())
+                        }}
+                      />
+                    </div>
+                  )}
                   {factHistoryLoading ? (
                     <p className={css.inspSub}>{t('memory.inspector.historyLoading')}</p>
                   ) : versions.length <= 1 ? (
@@ -504,16 +590,39 @@ export function MemoryInspector({
                   ) : (
                     <div className={css.historyList}>
                       {versions.map((ver) => {
-                        const current = ver.invalidAt === undefined && ver.archivedAt === undefined
+                        const current = ver.invalidAt === undefined && ver.archivedAt === undefined && ver.recordedTo === undefined
                         return (
-                          <div key={ver.id} className={css.historyItem} data-current={current || undefined}>
+                          <div key={`${ver.id}:${ver.revision ?? 0}`} className={css.historyItem} data-current={current || undefined}>
                             <span className={css.inspSub}>
-                              {current ? t('memory.detail.currentBadge') : t('memory.detail.supersededBadge')} · {formatDateTime(ver.validFrom)}
+                              {ver.revision !== undefined ? `${t('memory.inspector.versionRevision', { rev: ver.revision })} · ` : ''}
+                              {ver.epistemicStatus !== undefined
+                                ? t(EPISTEMIC_KEYS[ver.epistemicStatus])
+                                : (current ? t('memory.detail.currentBadge') : t('memory.detail.supersededBadge'))}
+                              {' · '}
+                              {formatDateTime(ver.validFrom)}
                             </span>
-                            <p className={css.inspBody}>{ver.statement}</p>
+                            {bitemporalEnabled && ver.recordedFrom !== undefined && (
+                              <span className={css.inspSub}>
+                                {t('memory.inspector.recordedWindow')}: {formatDateTime(ver.recordedFrom)} → {ver.recordedTo !== undefined ? formatDateTime(ver.recordedTo) : t('memory.graph.present')}
+                              </span>
+                            )}
+                            <p className={css.inspBody}>{formatCleanMemoryText(ver.statement)}</p>
                           </div>
                         )
                       })}
+                    </div>
+                  )}
+                  {factHistory?.sourceObservations !== undefined && factHistory.sourceObservations.length > 0 && (
+                    <div className={css.historyList}>
+                      <h4 className={css.inspSectionTitle}>{t('memory.inspector.sourceObservations')}</h4>
+                      {factHistory.sourceObservations.slice(0, 6).map(obs => (
+                        <div key={obs.observationId} className={css.citationCard}>
+                          <span className={css.inspSub}>
+                            {obs.speakerRole} · {formatDateTime(obs.eventTime ?? obs.receivedAt)}
+                          </span>
+                          <p className={css.citationExcerpt}>{formatCleanMemoryText(obs.content)}</p>
+                        </div>
+                      ))}
                     </div>
                   )}
                   {lifecycleEvents.length > 0 && (
@@ -524,7 +633,7 @@ export function MemoryInspector({
                           <span className={css.inspSub}>
                             {ev.operation} · {ev.clientId} · {formatDateTime(ev.recordedAt)}
                           </span>
-                          {ev.reason !== undefined && <span className={css.inspSub}>{ev.reason}</span>}
+                          {ev.reason !== undefined && <span className={css.inspSub}>{formatCleanMemoryText(ev.reason)}</span>}
                         </div>
                       ))}
                     </div>
@@ -966,7 +1075,7 @@ export function MemoryInspector({
                           <MemoryIcon name="folder" size={14} />
                           <span className={css.connNameText}>{comm.label}</span>
                         </span>
-                        <span className={css.connRel}>{comm.nodeIds.length}</span>
+                        <span className={css.connRel}>{comm.factCount}</span>
                       </button>
                     ))}
                   </div>

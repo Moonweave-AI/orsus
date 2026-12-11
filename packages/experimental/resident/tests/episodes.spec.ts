@@ -3,14 +3,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
 import type { AgentHandle } from '@moonweaveai/orsus-agent'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { ExtractionId, MemoryError } from '@moonweaveai/orsus-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
-import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { createEmbeddedMemoryTestPlugin } from './memory-fixture.ts'
 import LlmRuntime, { createUserMessage, type ImageBlock } from '@moonweaveai/orsus-llm'
 import { SESSION_FORMAT_VERSION, SessionSeq, type SessionId } from '@moonweaveai/orsus-session'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
@@ -35,14 +34,11 @@ const limits: EpisodeExtractionConfig = {
   provider: 'mock', model: 'maintenance-mock', turnMinChars: 12, excerptMaxChars: 512,
   maxOutputTokens: 2048, maxFacts: 2, maxCommitments: 2,
 }
-class FixtureMemory extends SqliteMemory {
-  constructor(ctx: Context, config: MemoryConfig) {
-    super(ctx, config, { clock: createFakeClock(new Date('2026-11-08T09:00:00Z')) })
-  }
+const EmbeddedMemoryPlugin = createEmbeddedMemoryTestPlugin()
+const testPath = (disk: Disk) => join(dirname(disk.sessions), 'agent-memory.sqlite')
+const compose = (disk: Disk) => async (ctx: Context) => {
+  await ctx.plugin(EmbeddedMemoryPlugin, { path: testPath(disk) })
 }
-
-const testPath = (disk: Disk) => join(dirname(disk.sessions), 'memory.sqlite')
-const compose = (disk: Disk) => async (ctx: Context) => { await ctx.plugin(FixtureMemory, { path: testPath(disk) }) }
 const jobs = (disk: Disk) => Object.values(disk.media.records('resident', 'episode_extraction_jobs'))
 
 function sessionDir(disk: Disk, sessionId: string): string {
@@ -125,6 +121,13 @@ describe('episode extraction', () => {
       from: new Date('2026-11-07T00:00:00Z'), to: new Date('2026-11-09T00:00:00Z'),
     })
     expect(report.invalidated).toEqual([])
+    // Verified bitemporal engine preserves the newer extracted fact and flags the out-of-order conflicting write
+    // rather than silently dropping it; explicitly correcting the superseded fact removes it from current state.
+    const beforeCorrection = await host.ctx.memory.listCurrent(id, { limit: 5 })
+    expect(beforeCorrection.items.find(fact => fact.id === old)?.epistemicStatus).toBe('hypothesis')
+    await host.ctx.memory.correctFact(id, old, new Date('2026-11-08T09:00:00Z'), 'Superseded by completed status.', {
+      kind: 'human', principal: 'principal-owner',
+    })
     const current = await host.ctx.memory.listCurrent(id, { limit: 5 })
     expect(current.items.map(fact => fact.id)).not.toContain(old)
     await stopHost(host.ctx)
@@ -664,7 +667,7 @@ describe('episode extraction', () => {
     const host = await bootHost(disk, {
       config,
       setup: async (ctx) => {
-        const memory = await ctx.plugin(FixtureMemory, { path: testPath(disk) })
+        const memory = await ctx.plugin(EmbeddedMemoryPlugin, { path: testPath(disk) })
         ctx.on('agent/turn-stopping', async ({ agent }) => {
           if (agent.options.model === limits.model) await memory.dispose()
         })
@@ -1030,13 +1033,7 @@ describe('episode extraction', () => {
     await host.clock.advance(60_000)
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'invalid-output' }])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
-    const db = new DatabaseSync(testPath(disk), { readOnly: true })
-    try {
-      expect(db.prepare('SELECT id FROM episodes').all()).toEqual([])
-      expect(db.prepare('SELECT id FROM extraction_receipts').all()).toEqual([])
-    } finally {
-      db.close()
-    }
+    expect(await host.ctx.memory.listEpisodes(id, { limit: 5 })).toEqual([])
   })
 
   it('counts recorded tool result text toward a large work turn and carries untrusted source data', async () => {

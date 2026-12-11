@@ -1,0 +1,101 @@
+{
+  "schema_version": "mutation_test_report.v1",
+  "executed_at_utc": "2026-12-09T16:43:35Z",
+  "target_package": "@moonweaveai/orsus-experimental-memory-pg",
+  "source_package_untouched": true,
+  "unmutated_baseline_passed": true,
+  "total": 8,
+  "killed": 8,
+  "survived": 0,
+  "kill_rate": 1.0,
+  "mutations": [
+    {
+      "id": "MUT-01_disable_deletion_epoch_check",
+      "invariant": "Consolidation vs Deletion epoch serialization (Ch. 19.5)",
+      "target_file": "packages/experimental/memory-pg/src/repos/facts.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 4 consolidation-vs-deletion race test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.65,
+      "evidence": "× Barrier 4: serializes Consolidation (FOR SHARE) vs Deletion (FOR UPDATE) in BOTH lock orderings 158ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 4: serializes Consolidation (FOR SHARE) vs Deletion (FOR UPDATE) in BOTH lock orderings | AssertionError: promise resolved \"{ results: [ { …(5) } ], …(2) }\" instead of rejecting"
+    },
+    {
+      "id": "MUT-02_swap_valid_and_recorded_time",
+      "invariant": "Bitemporal valid_from/valid_to vs recorded_from/recorded_to separation (Ch. 5.6, 10.4, 24.3)",
+      "target_file": "packages/experimental/memory-pg/src/repos/facts.ts",
+      "test_file": "tests/schema-and-rls.spec.ts",
+      "expected": "Ch. 24.3 bitemporal as-of query test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.96,
+      "evidence": "× enforces typed memory_object_versions FKs, verified procedures, episode_spans non-overlap, bitemporal history (Ch 24.3), and disputed candidates 41ms | FAIL  tests/schema-and-rls.spec.ts > Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS > enforces typed memory_object_versions FKs, verified procedures, episode_spans non-overlap, bitemporal history (Ch 24.3), and  | AssertionError: expected 'fact_staging_sqlite' to be 'fact_staging_pg' // Object.is equality"
+    },
+    {
+      "id": "MUT-03_disable_feedback_processed_dedup",
+      "invariant": "Feedback processed-ledger double-counting guard (Ch. 17.3)",
+      "target_file": "packages/experimental/memory-pg/src/repos/feedback.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 8 duplicate feedback idempotency / revision replay test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.82,
+      "evidence": "× Barrier 8: locks feedback idempotency check and replays corrected review revisions from checkpoint without double-reinforcing 47ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 8: locks feedback idempotency check and replays corrected review revisions from checkpoint with"
+    },
+    {
+      "id": "MUT-04_mix_same_dim_embedding_spaces",
+      "invariant": "Embedding space isolation across same-dimension models (Ch. 9.10, 23.9#10)",
+      "target_file": "packages/experimental/memory-pg/src/repos/search.ts",
+      "test_file": "tests/schema-and-rls.spec.ts",
+      "expected": "pgvector embedding_space_id isolation test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 0.95,
+      "evidence": "× isolates pgvector embedding_space_id across same-dim spaces, supports vector(1024) + halfvec(2048), and falls back to exact scan when filtered recall < K 35ms | FAIL  tests/schema-and-rls.spec.ts > Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS > isolates pgvector embedding_space_id across same-dim spaces, supports vector(1024) + halfvec(2048), and falls back to exact s | AssertionError: expected [ { …(9) }, { …(9) } ] to have a length of 1 but got 2"
+    },
+    {
+      "id": "MUT-05_disable_job_lease_and_fence_check",
+      "invariant": "Worker job lease expiry + stale fence commit rejection (Ch. 19.8)",
+      "target_file": "packages/experimental/memory-pg/src/repos/jobs.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 3 stale fence commit rejection test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.78,
+      "evidence": "× Barrier 3: rejects stale/expired worker commits via clock_timestamp() and fence checks before & after lease reaper 357ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 3: rejects stale/expired worker commits via clock_timestamp() and fence checks before & after l | AssertionError: promise resolved \"undefined\" instead of rejecting"
+    },
+    {
+      "id": "MUT-06_max_position_projection_watermark",
+      "invariant": "Contiguous projection watermark prefix without jumping gaps (Ch. 19.6)",
+      "target_file": "packages/experimental/memory-pg/src/repos/projections.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 6 projection watermark gap test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.59,
+      "evidence": "× Barrier 6: tracks contiguous projection watermark prefix and NEVER advances past failed position 41 105ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 6: tracks contiguous projection watermark prefix and NEVER advances past failed position 41 | AssertionError: expected 43 to be 40 // Object.is equality"
+    },
+    {
+      "id": "MUT-07_disable_read_barrier_and_epoch_gate",
+      "invariant": "Final Read Linearization Gate read-barrier & deletion_epoch enforcement (Ch. 19.5, 25.10)",
+      "target_file": "packages/experimental/memory-pg/src/repos/read-gate.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 5 read-barrier / mid-render deletion test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.57,
+      "evidence": "× Barrier 5: blocks derived candidates during active read-barrier and removes items deleted mid-render in Final Read Linearization Gate 30ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 5: blocks derived candidates during active read-barrier and removes items deleted mid-render in | AssertionError: expected false to be true // Object.is equality"
+    },
+    {
+      "id": "MUT-08_disable_ingest_content_hash_conflict",
+      "invariant": "IN-01 source identity 409 Conflict when content differs (Ch. 11.2, 23.9#9)",
+      "target_file": "packages/experimental/memory-pg/src/repos/observations.ts",
+      "test_file": "tests/concurrency-barriers.spec.ts",
+      "expected": "Barrier 2 conflicting duplicate ingest 409 test fails",
+      "killed": true,
+      "exit_code": 1,
+      "duration_sec": 2.62,
+      "evidence": "× Barrier 2: serializes concurrent duplicate ingestion (1 authoritative row) and returns 409 on content mismatch (IN-01) 62ms | FAIL  tests/concurrency-barriers.spec.ts > Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants > Barrier 2: serializes concurrent duplicate ingestion (1 authoritative row) and returns 409 on content m | AssertionError: promise resolved \"{ observation: { …(27) }, …(4) }\" instead of rejecting"
+    }
+  ]
+}

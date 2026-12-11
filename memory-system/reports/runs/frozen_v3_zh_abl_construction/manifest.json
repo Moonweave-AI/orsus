@@ -1,0 +1,37 @@
+{
+  "run_id": "frozen_v3_zh_abl_construction",
+  "provider": "gemini",
+  "storage_backend": "pg",
+  "suite": "zh_heldout",
+  "split": "held_out_test",
+  "seed": 17,
+  "reader_model": "gemini-3.5-flash-lite",
+  "judge_model": "gemini-3.8-flash",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "ABL01_time_rule_seg",
+    "ABL01_llm_seg",
+    "ABL02_direct_extract",
+    "ABL02_predict_calibrate",
+    "ABL08_relevance_feedback",
+    "ABL08_utility_feedback",
+    "ABL11_replay_off",
+    "ABL11_replay_on",
+    "ABL12_small_only",
+    "ABL12_escalation",
+    "ABL13_long_context",
+    "ABL13_full_memory"
+  ],
+  "plan_freeze": {
+    "ok": true,
+    "mode": "freeze",
+    "plan_path": "memory-system/eval/evaluation_plan_v3_gemini.yaml",
+    "plan_sha256": "962d3f2bbdd523fc125d1ed57f9408f5571954bdee91825a3fe9ed20d4456011",
+    "git_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+    "baselines_count": 10,
+    "ablation_rows_count": 14,
+    "unresolved_model_pins": [],
+    "frozen_at_utc": "2026-12-10T13:51:00Z"
+  },
+  "executed_at_utc": "2026-12-10T15:21:37Z"
+}

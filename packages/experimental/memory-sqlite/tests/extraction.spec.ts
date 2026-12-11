@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { ExtractionId, FactId } from '@moonweaveai/orsus-experimental-memory'
 import type { MemoryExtraction } from '@moonweaveai/orsus-experimental-memory'
 import { expect, it } from 'vitest'
+import { sanitizeReadableText } from '../src/extraction.ts'
 import { alice, bob, day, inspect, mount, source, tempHome, write } from './support.ts'
 
 const batch: MemoryExtraction = {
@@ -214,4 +215,15 @@ it('roundtrips explicit predicates and rejects changes to metadata under an exis
   expect((await memory.listCurrent(alice, { limit: 10 })).items[0]).toMatchObject({ entity: 'Ada', predicate: 'work-status' })
   await expect(memory.commitExtraction({ ...input, facts: [{ ...input.facts[0]!, predicate: 'other' }] }))
     .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+})
+
+it('strips raw Task UUID prefixes and dangling assigned-to UUID tails in sanitizeReadableText', () => {
+  const raw = 'Task 794612b8-7edb-4cd6-9e80-bbe64ef5eaea "T-5 独立评审层报告" is currently backlog, assigned to a1b2c3d4-e5f6-4789-abcd-ef0123456789.'
+  const cleaned = sanitizeReadableText(raw)
+  expect(cleaned).toBe('"T-5 独立评审层报告" is currently backlog.')
+  expect(cleaned).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/iu)
+  expect(cleaned).not.toContain('assigned to')
+
+  const cjk = sanitizeReadableText('任务 794612b8-7edb-4cd6-9e80-bbe64ef5eaea 「T-5 独立评审层报告」 处于 backlog，指派给 a1b2c3d4-e5f6-4789-abcd-ef0123456789。')
+  expect(cjk).toBe('「T-5 独立评审层报告」 处于 backlog。')
 })

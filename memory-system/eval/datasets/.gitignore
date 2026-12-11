@@ -1,0 +1,3 @@
+# Large downloaded benchmark artifacts are cached locally and verified by manifest.json SHA-256.
+# Re-download deterministically with: uv run python memory-system/eval/datasets/fetch_datasets.py
+cache/

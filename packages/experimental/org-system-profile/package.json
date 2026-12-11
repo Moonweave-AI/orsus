@@ -87,7 +87,7 @@
     "@moonweaveai/orsus-experimental-intervention": "workspace:*",
     "@moonweaveai/orsus-experimental-mcp-apps-host": "workspace:*",
     "@moonweaveai/orsus-experimental-mcp-environment": "workspace:*",
-    "@moonweaveai/orsus-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-pipeline": "workspace:*",
     "@moonweaveai/orsus-experimental-objectives": "workspace:*",
     "@moonweaveai/orsus-experimental-org": "workspace:*",
     "@moonweaveai/orsus-experimental-render": "workspace:*",

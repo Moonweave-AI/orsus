@@ -1,0 +1,710 @@
+# Agent Memory System — Algorithm Profiles, Branches, Compatibility & 6-Arch Runtime Matrix
+# Source authority: memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md (SHA-256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273)
+# Every profile isolates algorithm versions, defaults, optional branches, and compatibility rules.
+# Silent replacement of >3B models or mixing RRF k=30/60 or FSRS-6/7/R_note is strictly forbidden.
+
+schema_version: "algorithm-profiles.v1"
+spec_sha256: "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273"
+default_production_profile: "evidence_balanced"
+default_active_model_profile: "api_deepseek_local_06b"
+hybrid_openai_deepseek_profile: "api_gpt_deepseek_local_06b"
+
+profiles:
+  handwritten_baseline:
+    description: "Reproduces the user's 3-page handwritten manuscript with corrected forgetting curve (Ch.2.3, 2.4, 6.3, 15.5)."
+    spec_chapters: [2, 5, 6, 7, 15, 24]
+    production_allowed: false
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    retrieval:
+      lexical_engine: "paradedb_bm25"
+      dense_engine: "pgvector_hnsw"
+      top_k_each_channel: 100
+      rrf_k: 60
+      rrf_weights: [1.0, 1.0]
+      reranker_enabled: false
+      graph_ppr_enabled: false
+      semantic_memory_decay: false
+    fsrs:
+      algorithm_version: "FSRS-6"
+      crate_version: "rust-fsrs-5.2.0"
+      crate_sha256: "cab5f80c16d1d07e492a6828478ecb9f379f142ba6f19fa3b7955edd180ddc2e"
+      parameter_fingerprint_sha256: "ea036da891894fe71801595b22a6123660e369ad351e914cdb8bc31d44f908f4"
+      forgetting_curve: "R_6_corrected"
+      forgetting_curve_erratum_replaced: "R_note (MATH-033 forbidden)"
+      time_unit: "fractional_or_integer_days_declared"
+      same_day_branch: "rust_fsrs_5_2_0_G_ge_3_clamp"
+      affect_production_ranking: true
+      activation_gate_epsilon: 0.0
+      activation_gate_gamma: 1.0
+      surprise_boost_enabled: true
+      surprise_boost_formula: "S_0 = S_base * (1 + 0.5 * s)"
+      feedback_rating_source: "llm_relevance_to_4level_proxy"
+    consolidation:
+      mode: "predict_calibrate"
+      dedup_cosine_threshold: 0.95
+      bitemporal_enabled: false
+
+  plastmem_pinned:
+    description: "Exact parity with pinned moeru-ai/plast-mem commit 611103456d953c9a74452f4239817b3468f94bba and Rust fsrs 5.2.0 crate (Ch.2.2, 2.3, 6.1-6.8, 15.5)."
+    spec_chapters: [2, 6, 7, 12, 15]
+    production_allowed: false
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    pinned_upstream:
+      repo: "moeru-ai/plast-mem"
+      commit: "611103456d953c9a74452f4239817b3468f94bba"
+      commit_timestamp_utc: "2026-04-25T16:15:49Z"
+    retrieval:
+      lexical_engine: "paradedb_bm25"
+      dense_engine: "pgvector_hnsw"
+      top_k_each_channel: 100
+      rrf_k: 30
+      rrf_weights: [1.0, 1.0]
+      reranker_enabled: false
+      graph_ppr_enabled: false
+      semantic_memory_decay: false
+      semantic_active_filter: "invalid_at IS NULL"
+    segmentation:
+      soft_gap_minutes: 30
+      hard_gap_hours: 3
+      short_segment_messages: 4
+      long_segment_messages: 20
+      token_limit_enforced: false
+    fsrs:
+      algorithm_version: "FSRS-6"
+      crate_version: "rust-fsrs-5.2.0"
+      crate_sha256: "cab5f80c16d1d07e492a6828478ecb9f379f142ba6f19fa3b7955edd180ddc2e"
+      parameter_fingerprint_sha256: "ea036da891894fe71801595b22a6123660e369ad351e914cdb8bc31d44f908f4"
+      decay_constant: "FSRS6_DEFAULT_DECAY (w20=0.1542)"
+      forgetting_curve: "R_6"
+      time_unit: "integer_days"
+      cooldown_skip_under_one_day: true
+      same_day_branch: "rust_fsrs_5_2_0_G_ge_3_clamp"
+      initial_rating: 3
+      initial_surprise: 0.0
+      surprise_boost_enabled: false
+      affect_production_ranking: true
+      activation_gate_epsilon: 0.0
+      activation_gate_gamma: 1.0
+      feedback_rating_source: "llm_relevance_to_4level_proxy"
+      auto_archive_or_delete: false
+    consolidation:
+      mode: "predict_calibrate"
+      cold_start_direct_extract: true
+      bitemporal_enabled: false
+
+  evidence_balanced:
+    description: "Primary verifiable production baseline (Ch.15.5, 26.2): RRF k=60, FSRS record-only, bitemporal + deletion barrier + MemR3 evidence-gap controller."
+    spec_chapters: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: false
+    retrieval:
+      lexical_engine: "paradedb_bm25"
+      lexical_alternative_adapter: "opensearch_bm25"
+      dense_engine: "pgvector_hnsw"
+      top_k_each_channel: 40
+      rrf_k: 60
+      reranker_enabled: true
+      default_fast_reranker: "BAAI/bge-reranker-v2-m3"
+      rerank_candidates: 40
+      max_recall_rounds: 3
+      memr3_mode: "ungated_llm_reflective_verifier (sufficient | need_more | no_evidence)"
+      graph_ppr_enabled: false
+      return_raw_evidence_on_gap: true
+      memory_token_budget: 6000
+      bypass_decay_on_historical_exact_mandatory: true
+    v3_unified_llm_native_engine:
+      architecture: "4-primitive Retain -> Reflect -> Recall -> Compose (ADR v3, #241)"
+      llm_required: true
+      missing_llm_behavior: "explicit LLM_NOT_CONFIGURED (503) + CTA to Orsus Model Settings; zero degraded local_only fallback"
+      window_target_tokens: 600
+      window_max_tokens: 1200
+      max_retain_concurrency: 4
+      reflect_min_new_facts: 6
+      reconciliation: "Mem0/Graphiti two-step getFactsByIds + reconcile_facts (ADD|UPDATE|EXTENDS|INVALIDATE|NOOP + Graphiti edge invalidation)"
+      context_compose: "strict cross-encoder relevance order, omit empty sections, inline updates chains only, mandatory finalizeReadLinearization"
+    fsrs:
+      algorithm_version: "FSRS-6"
+      crate_version: "rust-fsrs-5.2.0"
+      crate_sha256: "cab5f80c16d1d07e492a6828478ecb9f379f142ba6f19fa3b7955edd180ddc2e"
+      parameter_fingerprint_sha256: "ea036da891894fe71801595b22a6123660e369ad351e914cdb8bc31d44f908f4"
+      record_experimental_state: true
+      affect_production_ranking: false
+      activation_gate_epsilon: 1.0
+      activation_gate_gamma: 0.0
+      time_unit: "integer_days"
+      same_day_branch: "rust_fsrs_5_2_0_G_ge_3_clamp"
+      surprise_boost_enabled: false
+      semantic_memory_decay: false
+    consolidation:
+      mode: "predict_calibrate_with_confirm_and_protected_channel"
+      bitemporal_enabled: true
+      require_source_refs: true
+      allow_unverified_inference_as_fact: false
+      independent_evidence_dedup: true
+    consistency:
+      transaction_outbox: true
+      slot_lock_on_consolidation: true
+      source_epoch_recheck: true
+      contiguous_projection_watermarks: true
+      deletion_read_barrier: true
+      final_read_linearization_gate: true
+      rls_non_owner_tx_local: true
+
+  spec_qwen_local_reference:
+    description: "Frozen specification reference model lineup (Ch.9.1, 9.12, 26.2) for self-hosted GPU deployments with >=2x24GiB+ VRAM."
+    spec_chapters: [9, 22, 26]
+    production_allowed: true
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    models:
+      router_llm: "Qwen/Qwen3-4B-Instruct-2507"
+      writer_llm: "Qwen/Qwen3.5-9B"
+      resolver_llm: "Qwen/Qwen3.6-27B"
+      embedding_text: "Qwen/Qwen3-Embedding-0.6B"
+      reranker_text: "Qwen/Qwen3-Reranker-0.6B"
+      nli_triage: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+      answer_llm: "Qwen/Qwen3.5-9B"
+      judge_llm: "Qwen/Qwen3.6-27B"
+    serving:
+      generation_backend: "vllm"
+      embedding_backend: "sentence_transformers_or_vllm_pooling"
+      reranker_backend: "sentence_transformers_cross_encoder"
+      writer_context_tokens: 8192
+      writer_output_tokens: 2048
+      writer_thinking: false
+      max_schema_repairs: 1
+    embedding_space:
+      space_id: "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade"
+      model_revision: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+      dimensions: 1024
+      pooling: "last_valid_token"
+      normalize: true
+      max_input_tokens: 2048
+      query_instruction_version: "memory-query-v1"
+      query_instruction_required: true
+      document_instruction_required: false
+
+  api_gemini_balanced_local_light:
+    description: "Wave 2 balanced empirical evaluation & testing profile: replaces >3B LLM roles with balanced Gemini Flash API models (gemini-3.5-flash-lite, gemini-3.5-flash with explicit thinkingBudget control, distinct gemini-3.8-flash judge) while running compact <=3B local retrieval weights (Qwen3-Embedding-0.6B + fast BAAI/bge-reranker-v2-m3 22ms or Qwen3-Reranker-0.6B + mDeBERTa-v3-base-mnli-xnli). Declared explicitly separate from spec_qwen_local_reference; zero hardcoded keys in repo."
+    spec_chapters: [9, 20, 22, 23, 26]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: true
+    replacement_policy: "All spec roles >3B params replaced by balanced Gemini Flash API models; all roles <=3B params executed locally on real weights."
+    models:
+      router_llm:
+        replaced_spec_model: "Qwen/Qwen3-4B-Instruct-2507 (4B > 3B)"
+        provider: "gemini_api"
+        model_id: "gemini-3.5-flash-lite"
+        thinking_enabled: false
+        execution: "remote_api"
+      writer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "gemini_api"
+        model_id: "gemini-3.5-flash"
+        thinking_enabled: false
+        thinking_budget: 0
+        structured_output_mode: "responseMimeType_application_json_plus_responseSchema"
+        execution: "remote_api"
+      resolver_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "gemini_api"
+        model_id: "gemini-3.5-flash"
+        thinking_enabled: true
+        execution: "remote_api"
+      answer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "gemini_api"
+        model_id: "gemini-3.5-flash-lite"
+        thinking_enabled: false
+        execution: "remote_api"
+      judge_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "gemini_api"
+        model_id: "gemini-3.8-flash"
+        fallback_model_id: "gemini-3.5-flash (thinking enabled if 3.8 unavailable; distinct from answer_llm)"
+        thinking_enabled: true
+        independent_from_answer_required: true
+        execution: "remote_api"
+      embedding_text:
+        spec_model: "Qwen/Qwen3-Embedding-0.6B (0.6B <= 3B)"
+        model_revision: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+        embedding_space_id: "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade"
+        optional_cloud_embedder: "gemini-embedding-2 (isolated embedding_space_id when explicitly enabled)"
+        execution: "local_real_weights"
+        dtype: "float16"
+        dimensions: 1024
+        pooling: "last_valid_token"
+        normalize: true
+        query_instruction_version: "memory-query-v1"
+        query_instruction_required: true
+      reranker_text:
+        primary_fast_model: "BAAI/bge-reranker-v2-m3 (rev 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e, cross_encoder_logit, 22ms p50)"
+        secondary_spec_model: "Qwen/Qwen3-Reranker-0.6B (rev e61197ed45024b0ed8a2d74b80b4d909f1255473, raw_logit_difference, 311ms p50)"
+        execution: "local_real_weights"
+        dtype: "float16"
+      nli_triage:
+        spec_model: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (0.28B <= 3B)"
+        model_revision: "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c"
+        execution: "local_real_weights"
+        dtype: "float32"
+        id2label_dynamic: true
+    live_evidence: "memory-system/model-worker/doctor_report_gemini.json (7/7 required checks PASS)"
+    constraints:
+      no_silent_fallback_to_mock: true
+      no_random_vectors: true
+      no_hardcoded_api_keys: true
+      require_resolved_model_revisions: true
+      require_separate_embedding_space_id: true
+
+  orsus_desktop_embedded_default:
+    description: "Orsus Release End-User Default Profile (Win/Mac/Linux x64/arm64, v3 Unified LLM-Native): zero Docker, zero Python required, zero forced API keys. Uses @moonweaveai/orsus-experimental-memory-embedded (node:sqlite schema v3, WAL + BEGIN IMMEDIATE, MemCells + Mental Models + bitemporal facts + v3_tombstones, auto-migrating legacy memory.sqlite), OrsusCtxLlmAdapter bound directly to Orsus existing ctx.llm / Model Settings (explicit LLM_NOT_CONFIGURED CTA when unconfigured; zero degraded local_only path), and OrsusLocalModelManager (3 hardware-adaptive tiers + pinned ggml-org/llama.cpp b13132 6-arch provisioner)."
+    spec_chapters: [5, 9, 15, 18, 19, 20, 22]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: true
+    zero_docker_default: true
+    zero_python_required: true
+    zero_forced_api_keys: true
+    uses_orsus_ctx_llm: true
+    active_algorithm_profile: "evidence_balanced"
+    storage:
+      default_engine: "@moonweaveai/orsus-experimental-memory-embedded (node:sqlite schema v3, WAL + BEGIN IMMEDIATE, MemCells + Mental Models + FTS5/BM25 + space-isolated dense + bitemporal + D_closure)"
+      legacy_migration: "automatic backup-first migration from legacy memory.sqlite (.bak.*)"
+      optional_team_engine: "@moonweaveai/orsus-experimental-memory-pg (PostgreSQL 17 migration 004 + pgvector + ParadeDB pg_search + RLS)"
+    llm_binding:
+      adapter: "OrsusCtxLlmAdapter (ctx.llm + agentDefaultModel from Orsus Settings)"
+      missing_llm_behavior: "explicit_LLM_NOT_CONFIGURED_with_settings_CTA"
+      separate_memory_api_key_forbidden: true
+    runtime_provisioner:
+      manifest_file: "packages/experimental/memory-models/runtime-manifest.json"
+      llama_cpp_release: "ggml-org/llama.cpp b13132 (2026-12-09T22:07:55Z, pinned 6-arch SHA-256 digests)"
+      idle_evict_minutes: 10
+      max_restart_attempts: 3
+    local_retrieval_tiers:
+      tier_0_default:
+        id: "tier0_zero_download"
+        name: "instant_zero_download_lexical_hybrid"
+        disk_mb: 0
+        ram_mb: 0
+        requires_download: false
+        requires_api_key: false
+      tier_1_eco:
+        id: "tier1_eco"
+        name: "compact_eco_8gb_pack"
+        min_host_ram_mb: 8192
+        min_free_disk_mb: 600
+        primary_embedding: "mradermacher/Qwen3-Embedding-0.6B-GGUF rev 8c605f43dcb0b43cf6e4afc7203888d912a67ace (Q4_K_M, 396,475,040 B / ~378 MiB, ~550 MiB RAM, sha256 793cb15c...8b83)"
+      tier_1_balanced:
+        id: "tier1_balanced"
+        name: "balanced_16gb_pack"
+        min_host_ram_mb: 15360
+        min_free_disk_mb: 1536
+        primary_embedding: "Qwen/Qwen3-Embedding-0.6B-GGUF rev 370f27d7550e0def9b39c1f16d3fbaa13aa67728 (Q8_0, 639,150,592 B / ~610 MiB, sha256 06507c7b...3e439)"
+        optional_reranker: "gpustack/bge-reranker-v2-m3-GGUF rev 3093af03b1a635e67b084b1d8c03c5f5e020fd05 (Q4_0, 422,156,704 B / ~403 MiB, sha256 6d9e23b0...e267)"
+        runtime: "auto-managed loopback dual llama-server child processes (shell: false, Range 206 resume, streaming SHA-256, tar-slip guard, idle eviction, process-group cleanup)"
+    constraints:
+      no_silent_fallback_to_mock: true
+      no_hardcoded_api_keys: true
+      no_docker_required_out_of_box: true
+      no_python_required_out_of_box: true
+      require_separate_embedding_space_id: true
+
+  api_deepseek_local_06b:
+    description: "Active live-verified host profile on Apple M5 16GB (coordinator decision #12, probe #11): replaces >3B LLM roles with live DeepSeek API models (deepseek-flash non-thinking, deepseek-v4-pro non-thinking & thinking) while running all <=3B models (Qwen3-Embedding-0.6B, Qwen3-Reranker-0.6B, mDeBERTa-v3-base-mnli-xnli, BGE-M3 comparison) REAL locally. Declared as a separate explicit profile because OPENAI_API_KEY returned HTTP 401 expired_secret_key; zero silent fallback."
+    spec_chapters: [9, 20, 22, 26]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: true
+    replacement_policy: "All spec roles >3B params replaced by live DeepSeek API models; all roles <=3B params executed locally on real weights."
+    models:
+      router_llm:
+        replaced_spec_model: "Qwen/Qwen3-4B-Instruct-2507 (4B > 3B)"
+        provider: "deepseek_api"
+        model_id: "deepseek-flash"
+        thinking_enabled: false
+        execution: "remote_api"
+      writer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "deepseek_api"
+        model_id: "deepseek-v4-pro"
+        thinking_enabled: false
+        execution: "remote_api"
+      resolver_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "deepseek_api"
+        model_id: "deepseek-v4-pro"
+        thinking_enabled: true
+        execution: "remote_api"
+      answer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "deepseek_api"
+        model_id: "deepseek-flash"
+        thinking_enabled: false
+        execution: "remote_api"
+      judge_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "deepseek_api"
+        model_id: "deepseek-v4-pro"
+        thinking_enabled: true
+        independent_from_answer_required: true
+        execution: "remote_api"
+      embedding_text:
+        spec_model: "Qwen/Qwen3-Embedding-0.6B (0.6B <= 3B)"
+        model_revision: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+        embedding_space_id: "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade"
+        mrl_512_space_id: "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d512-last_valid_token-c5036c0f43"
+        execution: "local_real_weights"
+        dtype: "float16"
+        dimensions: 1024
+        pooling: "last_valid_token"
+        normalize: true
+        query_instruction_version: "memory-query-v1"
+        query_instruction_required: true
+      reranker_text:
+        spec_model: "Qwen/Qwen3-Reranker-0.6B (0.6B <= 3B)"
+        model_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+        execution: "local_real_weights"
+        dtype: "float16"
+        score_type: "raw_logit_difference"
+      nli_triage:
+        spec_model: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (0.28B <= 3B)"
+        model_revision: "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c"
+        execution: "local_real_weights"
+        dtype: "float32"
+        id2label_dynamic: true
+      multimodal_optional:
+        vl_embedding: "Qwen/Qwen3-VL-Embedding-2B"
+        vl_embedding_revision: "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda"
+        vl_reranker: "Qwen/Qwen3-VL-Reranker-2B"
+        vl_reranker_revision: "4bd860ac4f15ad1897a214615cccc700f8f71818"
+        asr: "whisper-large-v3-turbo (on-demand)"
+        ocr: "PP-OCRv5 (on-demand)"
+    constraints:
+      no_silent_fallback_to_mock: true
+      no_random_vectors: true
+      no_cached_sample_disguised_as_live: true
+      require_resolved_model_revisions: true
+      require_separate_embedding_space_id: true
+
+  api_gpt_deepseek_local_06b:
+    description: "Explicit active host profile (16GB RAM Apple M5 & 6-arch portable): replaces >3B LLM roles with wired OpenAI GPT & DeepSeek APIs while running all <=3B embedding/reranker/NLI models REAL locally. Declared as an explicit separate design decision; NEVER claimed to replicate spec_qwen_local_reference."
+    spec_chapters: [9, 20, 22, 26]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: true
+    replacement_policy: "All spec roles >3B params replaced by wired GPT/DeepSeek API endpoints; all roles <=3B params executed locally on real weights."
+    models:
+      router_llm:
+        replaced_spec_model: "Qwen/Qwen3-4B-Instruct-2507 (4B > 3B)"
+        provider: "deepseek_or_openai_api"
+        active_candidates: ["deepseek-chat", "gpt-4.1-mini"]
+        execution: "remote_api"
+      writer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "openai_or_deepseek_api"
+        active_candidates: ["gpt-4.1-mini", "deepseek-chat"]
+        execution: "remote_api"
+      resolver_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "openai_or_deepseek_api"
+        active_candidates: ["gpt-4.1", "deepseek-reasoner"]
+        execution: "remote_api"
+      answer_llm:
+        replaced_spec_model: "Qwen/Qwen3.5-9B (9B > 3B)"
+        provider: "openai_or_deepseek_api"
+        active_candidates: ["gpt-4.1-mini", "deepseek-chat"]
+        independent_from_writer_preferred: true
+        execution: "remote_api"
+      judge_llm:
+        replaced_spec_model: "Qwen/Qwen3.6-27B (27B > 3B)"
+        provider: "openai_or_deepseek_api"
+        active_candidates: ["gpt-4.1", "deepseek-reasoner"]
+        independent_from_answer_required: true
+        execution: "remote_api"
+      embedding_text:
+        spec_model: "Qwen/Qwen3-Embedding-0.6B (0.6B <= 3B)"
+        model_revision: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+        embedding_space_id: "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade"
+        execution: "local_real_weights"
+        dimensions: 1024
+        pooling: "last_valid_token"
+        normalize: true
+        query_instruction_required: true
+      reranker_text:
+        spec_model: "Qwen/Qwen3-Reranker-0.6B (0.6B <= 3B)"
+        model_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+        execution: "local_real_weights"
+        score_type: "raw_logit_difference"
+        yes_no_logit_formula: "l_yes - l_no"
+      nli_triage:
+        spec_model: "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (0.28B <= 3B)"
+        model_revision: "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c"
+        execution: "local_real_weights"
+        id2label_dynamic: true
+      multimodal_optional:
+        vl_embedding: "Qwen/Qwen3-VL-Embedding-2B (rev 9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda, 2B <= 3B, lazy load)"
+        vl_reranker: "Qwen/Qwen3-VL-Reranker-2B (rev 4bd860ac4f15ad1897a214615cccc700f8f71818, 2B <= 3B, lazy load)"
+        asr: "whisper-large-v3-turbo (on-demand)"
+        ocr: "PP-OCRv5 (on-demand)"
+    constraints:
+      no_silent_fallback_to_mock: true
+      no_random_vectors: true
+      no_cached_sample_disguised_as_live: true
+      require_resolved_model_revisions: true
+      require_separate_embedding_space_id: true
+
+  comparison_bge_m3:
+    description: "Multilingual comparison embedding & reranker branch (Ch.9.3.2, 9.4.1, 9.6.4, [M06][M07]); MUST use dedicated embedding_space_id and NO query instruction. Live-verified on Apple M5 MPS in comparison_bge_m3_report.json."
+    spec_chapters: [9, 15]
+    production_allowed: true
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    embedding_space:
+      space_id: "emb-baai-bge-m3-r5617a9f61b02-d1024-cls_token-2c9af112bd"
+      model_id: "BAAI/bge-m3"
+      model_revision: "5617a9f61b028005a4858fdac845db406aefb181"
+      dimensions: 1024
+      pooling: "cls_token"
+      max_input_tokens: 2048
+      query_instruction_required: false
+      supports_learned_sparse: true
+      sparse_type: "bge_m3_learned_lexical"
+      learned_sparse_is_not_bm25: true
+    reranker:
+      model_id: "BAAI/bge-reranker-v2-m3"
+      model_revision: "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
+      score_type: "cross_encoder_logit"
+    live_evidence: "memory-system/model-worker/comparison_bge_m3_report.json"
+
+  fsrs_7_experimental:
+    description: "Dual-stability 34-parameter FSRS-7 experimental branch (Ch.6.1, 6.9, [T12][T14]); strictly isolated from FSRS-6 state schema."
+    spec_chapters: [6]
+    production_allowed: false
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    fsrs:
+      algorithm_version: "FSRS-7"
+      parameter_count: 34
+      upstream_source: "open-spaced-repetition/srs-benchmark:models/fsrs_v7.py"
+      upstream_commit: "b4b02549fdf21afcbeb5f4098f6c3623c46ca5d2"
+      upstream_file_sha256: "b23580c530c169b11b4e41431cfa5de4374f3376fab20d5b556f60e37782032e"
+      parameter_fingerprint_sha256: "9f6a9bf96d0e761c33a448d4dd466e84725c59e57f04f68f98a95f94e3d14754"
+      state_schema: "(S_long, S_short, D, tau_review, version)"
+      supports_fractional_intervals: true
+      interval_solver: "monotone_bisection_root_finder_for_R_eq_rho"
+      forbids_splicing_onto_fsrs6_single_S: true
+      migration_rule: "replay_full_review_history_preferred; S_short=0.8*S_long_is_unverified_init_hypothesis_only"
+
+  fsrs_py_main_comparison:
+    description: "Cross-library parity branch isolating py-fsrs main same-day clamp difference (G>=2 clamp vs Rust fsrs 5.2.0 G>=3 clamp, Ch.6.7, [T13][T24])."
+    spec_chapters: [6]
+    production_allowed: false
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    fsrs:
+      algorithm_version: "FSRS-6"
+      same_day_branch: "py_fsrs_main_G_ge_2_clamp"
+      incompatible_with: "rust_fsrs_5_2_0_G_ge_3_clamp_when_cooldown_disabled"
+
+  fsrs_floor_gate_ablation:
+    description: "Controlled FSRS floor-gate experimental profile (Ch.7.1 MATH-053, Ch.15.7 RET-07, Ch.24.4 example epsilon=0.4, gamma=0.25)."
+    spec_chapters: [7, 15, 24]
+    production_allowed: false
+    experimental_replication: true
+    replaces_spec_reference_profile: false
+    fsrs:
+      affect_production_ranking: true
+      activation_gate_epsilon: 0.4
+      activation_gate_gamma: 0.25
+      requires_non_negative_base_score: true
+      rejects_raw_negative_reranker_logits: true
+      bypass_on_historical_exact_mandatory_queries: true
+
+  erratum_r_note_negative_only:
+    description: "Negative-only erratum fixture for handwritten forgetting curve R_note(Delta,S)=(1+Delta/(9S))^(-1/2) (Ch.6.3 MATH-033). R_note(S,S) ~= 0.948683 != 0.9."
+    spec_chapters: [2, 6]
+    production_allowed: false
+    experimental_replication: false
+    replaces_spec_reference_profile: false
+    erratum_guard:
+      equation_tag: "MATH-033"
+      isolated_module: "packages/experimental/memory-math/src/errata.ts"
+      runtime_production_guard: "throws_if_invoked_in_production_ranking"
+      defect_witness: "R_note(S, S) = (10/9)^(-1/2) ~= 0.948683 != 0.9"
+      historical_references: ["R_4 (MATH-034a)", "R_4.5 (MATH-034b)"]
+
+  vllm_cluster_runtime:
+    description: "Self-hosted dual-GPU / multi-node vLLM deployment profile (Ch.9.7.2, 9.8, 22.1, fig-14)."
+    spec_chapters: [9, 22]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: false
+    deployment_topology: "dual_24gib_gpu_role_split_plus_on_demand_27b_resolver"
+    gpu_a_role: "writer_llm (Qwen/Qwen3.5-9B, --max-model-len 8192 --max-num-seqs 2 --reasoning-parser qwen3 --language-model-only)"
+    gpu_b_role: "embedding_text + reranker_text (or answer_llm)"
+    resolver_role: "on_demand_large_vram_node_or_validated_quantization"
+    forbids_pooling_two_process_vram: true
+    forbids_naive_decoder_kv_formula_on_hybrid_deltanet: true
+
+  llamacpp_cross_platform_runtime:
+    description: "Portable local GGUF/llama.cpp server adapter profile for cross-platform CPU/Metal/CUDA environments."
+    spec_chapters: [9, 22]
+    production_allowed: true
+    experimental_replication: false
+    replaces_spec_reference_profile: true
+    adapter_endpoint: "http://127.0.0.1:8080/v1"
+    requires_explicit_quantization_fingerprint: true
+
+optional_experimental_branches:
+  - id: "surprise_boost"
+    spec_ref: "Ch.2.3, Ch.5.3 (L838), Ch.23.8 row 3"
+    default_enabled: false
+    formula: "S_0 = S_base * (1 + 0.5 * s)"
+    isolation_rule: "Must never activate implicitly in plastmem_pinned or evidence_balanced."
+  - id: "graph_ppr_expansion"
+    spec_ref: "Ch.7.4 (MATH-060/061), Ch.15.8 (RET-08), Ch.23.8 row 10"
+    default_enabled: false
+    isolation_rule: "Filter ACL/time/tombstone/status BEFORE subgraph construction; separate contradicts into counter-evidence channel; mark finite-hop runs as truncated_approx."
+  - id: "fsrs_activation_gating"
+    spec_ref: "Ch.6, Ch.7.1 (MATH-053), Ch.15.7 (RET-07), Ch.23.8 row 7"
+    default_enabled: false
+    isolation_rule: "Off by default in evidence_balanced (record-only); reject negative s_base; bypass on historical/exact/mandatory queries."
+  - id: "task_utility_ema_ranking"
+    spec_ref: "Ch.4.4.5 (MATH-015), Ch.15.6 (RET-06), Ch.17.5 (FB-02), Ch.23.8 row 8"
+    default_enabled: false
+    isolation_rule: "Keyed by (memory_id, task_family, environment_version); unobserved feedback never updates utility; separate from truth_confidence and relevance_score."
+  - id: "offline_replay_maintenance"
+    spec_ref: "Ch.18.1 (LIFE-01), Ch.23.8 row 11"
+    default_enabled: true
+    isolation_rule: "Per-job-type strict budget; background reads never increment FSRS review count or independent evidence count."
+  - id: "learned_memory_controller"
+    spec_ref: "Ch.4.4.6, Ch.8.2-8.4 (MATH-066..070), Ch.23.8 row 14"
+    default_enabled: false
+    isolation_rule: "Requires logged positive behavior propensities mu_i > 0; never receives irreversible delete permission; mandatory deterministic fallback."
+  - id: "multimodal_vl_asr_ocr"
+    spec_ref: "Ch.9.11, Ch.13.3"
+    default_enabled: false
+    isolation_rule: "VL-Embedding (2048-dim halfvec) strictly isolated from Text-Embedding (1024-dim vector); fuse via RRF or multimodal reranker."
+  - id: "bge_m3_learned_sparse_and_late_interaction"
+    spec_ref: "Ch.9.6.4 (MATH-081)"
+    default_enabled: false
+    isolation_rule: "Learned sparse is NOT BM25; late interaction not enabled by default for short facts."
+  - id: "procedural_skill_distillation_and_parametric_memory"
+    spec_ref: "Ch.3.3, Ch.4.4.8"
+    default_enabled: false
+    isolation_rule: "Independent research branch only; cannot serve as authoritative deletable fact store."
+
+mutual_exclusion_rules:
+  - rule_id: "MEX-01"
+    group: ["handwritten_baseline", "plastmem_pinned", "evidence_balanced"]
+    constraint: "Exactly one retrieval/FSRS baseline profile active per memory namespace/evaluation run; never mix RRF k=30 with k=60."
+  - rule_id: "MEX-02"
+    group: ["FSRS-6 (single S)", "FSRS-7 (S_long, S_short)"]
+    constraint: "Mutually exclusive state schemas; never splice FSRS-7 dual-component R onto FSRS-6 single-S update."
+  - rule_id: "MEX-03"
+    group: ["rust_fsrs_5_2_0_G_ge_3_clamp", "py_fsrs_main_G_ge_2_clamp"]
+    constraint: "Mutually exclusive same-day branch implementations; must declare exact branch in manifest."
+  - rule_id: "MEX-04"
+    group: ["erratum_r_note_negative_only", "any_production_profile"]
+    constraint: "R_note (MATH-033) is strictly forbidden in any production or valid-baseline ranking profile."
+  - rule_id: "MEX-05"
+    group: ["causal_prediction_protocol", "inductive_posthoc_protocol"]
+    constraint: "Never report inductive post-hoc Predict-Calibrate runs as causal future prediction; causal protocol requires prediction_created_at < outcome_observed_at."
+  - rule_id: "MEX-06"
+    group: ["spec_qwen_local_reference", "api_gemini_balanced_local_light", "api_deepseek_local_06b", "api_gpt_deepseek_local_06b", "orsus_desktop_embedded_default"]
+    constraint: "Model lineup profiles are distinct; replacing >3B models with Gemini/DeepSeek/GPT APIs or binding to Orsus user-configured ctx.llm must be declared explicitly and never reported as reproducing spec_qwen_local_reference."
+  - rule_id: "MEX-07"
+    group: ["emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade", "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d512-last_valid_token-c5036c0f43", "emb-baai-bge-m3-r5617a9f61b02-d1024-cls_token-2c9af112bd", "vl-qwen3-2b-d2048-v1"]
+    constraint: "Embedding spaces are mutually exclusive even at identical dimensions (1024); never insert or compare vectors across distinct embedding_space_id."
+
+compatibility_constraints:
+  - id: "COMPAT-01"
+    description: "pgvector ANN dimension ceilings (Ch.9.6.2 [M18]): vector HNSW/IVFFlat <= 2000 dims; halfvec HNSW/IVFFlat <= 4000 dims; 4096-dim Qwen3-Embedding-8B requires MRL truncation to 1024 (vector) or 2048 (halfvec) or exact rerank."
+  - id: "COMPAT-02"
+    description: "PostgreSQL ts_rank / ts_rank_cd is NOT BM25 (Ch.9.6.1 [M20]); BM25 channels require ParadeDB pg_search or OpenSearch BM25 adapter."
+  - id: "COMPAT-03"
+    description: "FSRS activation multiplier [epsilon + (1-epsilon)R]^gamma requires non-negative base score s_base >= 0; raw negative reranker logits MUST be rejected or calibrated to [0,1] first (Ch.15.7 RET-07)."
+  - id: "COMPAT-04"
+    description: "Qwen3-Embedding requires paired query instruction + last-token pooling; BGE-M3 requires NO query instruction; swapping embedder requires swapping input adapter and creating a new embedding_space_id via dual-index migration (Ch.9.3, 9.10)."
+  - id: "COMPAT-05"
+    description: "Qwen3-Reranker is a causal LM scoring yes/no token logit difference (l_yes - l_no); ordinary chat completion endpoints do NOT implement /score correctly without official yes/no classifier template (Ch.9.4.1, 9.7.1 [M04][M15])."
+  - id: "COMPAT-06"
+    description: "Hybrid attention models (Qwen3.5/Qwen3.6 Gated DeltaNet + full attention) cannot use standard decoder KV cache formula M_KV=2LBTH_KV d_h b_cache across all layers (Ch.9.8.2 [M11])."
+  - id: "COMPAT-07"
+    description: "LongMemEval v1 (cleaned S/M/oracle) and LongMemEval-V2 (environment trajectories) have incompatible task semantics and MUST NOT be merged into one metric series (Ch.4.6, 23.2 [P25][P29])."
+  - id: "COMPAT-08"
+    description: "Offline IPS/DR policy evaluation requires logged positive propensity mu_i > 0 with full support; deterministic Top-K logs cannot be retrofitted with fabricated propensities (Ch.4.4.6, 8.4, 17.6)."
+
+cross_platform_targets:
+  - id: "darwin-arm64"
+    os: "darwin"
+    arch: "arm64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, zero native Node addons in memory-* packages)"
+    python_model_device_priority: ["mps", "cpu"]
+    pg_container_arch: "linux/arm64"
+    verification_status: "live_executed_host (Apple M5 16GB, Node ESM + PG17 ParadeDB + Python 3.12 MPS worker + llama-server 1.1.0)"
+  - id: "darwin-x64"
+    os: "darwin"
+    arch: "x64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, zero native Node addons in memory-* packages)"
+    python_model_device_priority: ["cpu"]
+    pg_container_arch: "linux/amd64"
+    verification_status: "statically_verified_ts_core (PyPI torch 2.15 omits macosx_x86_64 wheels; use llama-server or HTTP worker)"
+  - id: "linux-x64"
+    os: "linux"
+    arch: "x64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, zero native Node addons in memory-* packages)"
+    python_model_device_priority: ["cuda", "cpu"]
+    pg_container_arch: "linux/amd64"
+    verification_status: "statically_verified_plus_uv_lock_wheels (torch 2.15 + numpy + psutil + sentencepiece + pydantic-core manylinux_x86_64 verified)"
+  - id: "linux-arm64"
+    os: "linux"
+    arch: "arm64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, zero native Node addons in memory-* packages)"
+    python_model_device_priority: ["cuda", "cpu"]
+    pg_container_arch: "linux/arm64"
+    verification_status: "live_executed_docker (node:22-alpine Node v22.23.5 ESM bundle PASS + uv.lock manylinux_aarch64 wheels verified)"
+  - id: "win32-x64"
+    os: "win32"
+    arch: "x64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, path.join/URL-safe, zero POSIX shell assumptions in TS core)"
+    python_model_device_priority: ["cuda", "cpu"]
+    pg_container_arch: "linux/amd64"
+    verification_status: "statically_verified_plus_uv_lock_wheels (torch 2.15 + core wheels win_amd64 verified; zero POSIX shell hazards in TS)"
+  - id: "win32-arm64"
+    os: "win32"
+    arch: "arm64"
+    ts_runtime: "Node ^22.19 || >=24 (pure JS pg driver, path.join/URL-safe, zero POSIX shell assumptions in TS core)"
+    python_model_device_priority: ["cpu"]
+    pg_container_arch: "linux/arm64"
+    verification_status: "statically_verified_ts_core (PyPI torch 2.15 omits win_arm64 wheels; use native llama-server or Docker/WSL2 HTTP worker)"
+
+deployment_runtime_profiles:
+  orsus_release_end_user_default:
+    description: "Release installer default across Windows/macOS/Linux (x64/arm64): zero Docker, zero Python, zero forced API keys. Runs @moonweaveai/orsus-experimental-memory-embedded (node:sqlite) + OrsusCtxLlmAdapter (existing Orsus model settings) + OrsusLocalModelManager Tier-0 instant lexical hybrid (optional Tier-1 <=600MB/<=1GB compact local pack with <8GB RAM guard)."
+    active_algorithm_profile: "evidence_balanced"
+    active_model_profile: "orsus_desktop_embedded_default"
+    storage_engine: "memory-embedded (node:sqlite; optional opt-in memory-pg PostgreSQL 17 + ParadeDB)"
+  wave2_gemini_balanced_eval_host:
+    description: "Wave 2 full empirical verification host (Apple M5 16GB RAM, ParadeDB 0.28.0-pg17 + local <=3B worker serving Qwen3-Embedding-0.6B + BAAI/bge-reranker-v2-m3 + mDeBERTa + live Gemini Flash API via external .env.gemini)."
+    active_algorithm_profile: "evidence_balanced"
+    active_model_profile: "api_gemini_balanced_local_light"
+    postgres_image: "paradedb/paradedb:0.28.0-pg17 (PG 17.12, vector 0.8.7, pg_search 0.28.0, btree_gist 1.7)"
+    local_worker_memory_guard_gb: 6.0
+  single_machine_16gb_host:
+    description: "Current development & evaluation host (Apple M5, 16GB RAM, Docker Colima + ParadeDB 0.28.0-pg17 + local <=3B Python worker + live DeepSeek API; OPENAI_API_KEY expired_secret_key logged honestly)."
+    active_algorithm_profile: "evidence_balanced"
+    active_model_profile: "api_deepseek_local_06b"
+    postgres_image: "paradedb/paradedb:0.28.0-pg17 (PG 17.12, vector 0.8.7, pg_search 0.28.0, btree_gist 1.7)"
+    local_worker_memory_guard_gb: 6.0
+    multimodal_loading: "lazy_on_demand_with_unload"
+  single_machine_dual_24gb_gpu:
+    description: "Spec Ch.22.1 reference topology (fig-14): GPU A for writer_llm, GPU B for embedding/reranker, on-demand resolver."
+    active_algorithm_profile: "evidence_balanced"
+    active_model_profile: "spec_qwen_local_reference"
+    postgres_image: "paradedb/paradedb"
+    gpu_allocation: "isolated_per_role_no_90pct_overlap"

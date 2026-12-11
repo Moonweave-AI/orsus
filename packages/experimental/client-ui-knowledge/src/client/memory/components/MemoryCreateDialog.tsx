@@ -120,7 +120,12 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
               id="mem-create-layer"
               className={css.nativeSelect}
               value={layer}
-              onChange={(e) => { setLayer(e.target.value as MemoryExplorerLayer) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'session' || value === 'agent' || value === 'project' || value === 'space' || value === 'global') {
+                  setLayer(value)
+                }
+              }}
             >
               {WRITE_LAYERS.map(item => (
                 <option key={item.layer} value={item.layer}>{t(item.key)}</option>
@@ -133,7 +138,12 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
               id="mem-create-kind"
               className={css.nativeSelect}
               value={kind}
-              onChange={(e) => { setKind(e.target.value as MemoryExplorerKind) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'fact' || value === 'episode' || value === 'procedure' || value === 'preference') {
+                  setKind(value)
+                }
+              }}
             >
               {WRITE_KINDS.map(item => (
                 <option key={item.kind} value={item.kind}>{t(item.key)}</option>

@@ -12,7 +12,7 @@
       "path": "../../../vendor/cordis"
     },
     {
-      "path": "../memory-sqlite"
+      "path": "../memory-pipeline"
     },
     {
       "path": "../resident"

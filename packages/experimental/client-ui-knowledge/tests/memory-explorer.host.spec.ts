@@ -49,6 +49,7 @@ import {
   type MemoryProcedure,
   type MemoryScope,
   type MemoryWrite,
+  type OrsusMemoryEngineService,
   type ProcedureQuery,
   type ProcedureWrite,
   type RecallQuery,
@@ -1029,11 +1030,13 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
 
     const exportedJson = await asAlice(signal => controller.exportMemories({ format: 'json' }, signal))
     expect(exportedJson.format).toBe('json')
+    expect(exportedJson.filename).toMatch(/^orsus-memory-.*\.json$/u)
     expect(exportedJson.factCount).toBeGreaterThanOrEqual(2)
     expect(exportedJson.content).toContain('Atlas deploys on Cloudflare Workers.')
 
     const exportedMd = await asAlice(signal => controller.exportMemories({ format: 'markdown' }, signal))
     expect(exportedMd.format).toBe('markdown')
+    expect(exportedMd.filename).toMatch(/^orsus-memory-.*\.md$/u)
     expect(exportedMd.content).toContain('# Memory Export')
 
     const acl = await asAlice(signal => controller.setClientAcl({
@@ -1054,5 +1057,493 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     }, signal))
     expect(lite.vaults).toBeUndefined()
     expect(lite.facts.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('delegates bitemporal As-Of, conflicts/skills review, MemR3 gaps, D_closure deletion, and zero-API-key settings to ctx.memoryEngine', async () => {
+    const { ctx, spaceId, asAlice } = await createHostFixture()
+    const engineStatus = {
+      storageMode: 'embedded' as const,
+      embeddedPath: 'memory/orsus-memory.sqlite',
+      postgresConfigured: false,
+      llm: {
+        configured: true,
+        defaultProvider: 'gemini',
+        defaultModel: 'gemini-3.5-flash',
+        availableModels: [{ provider: 'gemini', model: 'gemini-3.5-flash' }],
+        roleOverrides: {},
+        offlineFallbackActive: false,
+      },
+      localModel: {
+        tier: 'tier0_bm25' as const,
+        diskMb: 0,
+        ramMb: 0,
+        maxRecommendedDiskMb: 600,
+        maxRecommendedRamMb: 1024,
+        lowRamProtected: false,
+        state: 'ready' as const,
+      },
+      doctor: {
+        status: 'ready' as const,
+        checkedAt: '2026-12-09T12:00:00.000Z',
+        database: { ready: true, detail: 'Embedded SQLite ready' },
+        models: { ready: true, detail: 'Tier 0 BM25 ready' },
+        indexes: { ready: true, detail: 'FTS5 ready' },
+      },
+      experimental: {
+        fsrsAffectRanking: false,
+        graphPprEnabled: true,
+        bitemporalViewEnabled: true,
+      },
+    }
+    const resolveConflictSpy = vi.fn<OrsusMemoryEngineService['resolveConflict']>(async (_resident, req) => ({
+      ok: true as const,
+      factId: req.targetFactId,
+    }))
+    const reviewSkillSpy = vi.fn<OrsusMemoryEngineService['reviewProceduralSkill']>(async (_resident, req) => ({
+      ok: true as const,
+      procedureId: req.procedureId,
+      validationStatus: req.decision === 'approve' ? 'in_use' as const : 'deprecated' as const,
+    }))
+    const mockEngine: OrsusMemoryEngineService = {
+      getBitemporalHistory: vi.fn<OrsusMemoryEngineService['getBitemporalHistory']>(async (_resident, factId) => ({
+        factId,
+        versions: [{
+          factId,
+          revision: 2,
+          statement: 'Orsus runs embedded SQLite by default.',
+          subjectId: 'Orsus',
+          predicate: 'storage',
+          scope: { layer: 'project', id: spaceId },
+          epistemicKind: 'observed_fact',
+          epistemicStatus: 'supported',
+          retentionStatus: 'active',
+          validFrom: '2026-12-01T00:00:00.000Z',
+          validTo: null,
+          recordedFrom: '2026-12-01T00:01:00.000Z',
+          recordedTo: null,
+          supersedesFactId: null,
+          mandatoryConstraint: true,
+          sourceCitations: [{ ref: 'arch', excerpt: 'Zero-Docker default.' }],
+        }],
+        sourceObservations: [{
+          observationId: 'obs-1',
+          sessionId: 'ses-1',
+          speakerRole: 'user',
+          content: 'Use embedded SQLite by default.',
+          eventTime: '2026-12-01T00:00:00.000Z',
+          receivedAt: '2026-12-01T00:01:00.000Z',
+        }],
+      })),
+      queryFactsAsOf: vi.fn<OrsusMemoryEngineService['queryFactsAsOf']>(async (_resident, opts) => ({
+        validAt: opts.validAt,
+        recordedAt: opts.recordedAt ?? opts.validAt,
+        facts: [{
+          factId: 'fact-asof-1',
+          revision: 1,
+          statement: 'Historical Orsus storage fact.',
+          subjectId: 'Orsus',
+          predicate: 'storage',
+          scope: { layer: 'project', id: spaceId },
+          epistemicKind: 'observed_fact',
+          epistemicStatus: 'supported',
+          retentionStatus: 'active',
+          validFrom: '2026-11-01T00:00:00.000Z',
+          validTo: '2026-12-01T00:00:00.000Z',
+          recordedFrom: '2026-11-01T00:05:00.000Z',
+          recordedTo: null,
+          supersedesFactId: null,
+          mandatoryConstraint: false,
+          sourceCitations: [],
+        }],
+      })),
+      listConflicts: vi.fn<OrsusMemoryEngineService['listConflicts']>(async () => [{
+        id: 'c1',
+        targetFactId: 'fact-conflict-1',
+        slotKey: 'orsus:region',
+        subjectId: 'Orsus',
+        predicate: 'region',
+        scope: { layer: 'space', id: spaceId },
+        epistemicStatus: 'disputed',
+        existingStatement: 'Orsus uses us-west.',
+        candidateStatement: 'Orsus uses eu-central.',
+        competingFactIds: ['fact-conflict-1', 'fact-conflict-2'],
+        sourceCitations: [{ ref: 'ops', excerpt: 'Region update.' }],
+        createdAt: '2026-12-05T00:00:00.000Z',
+      }]),
+      resolveConflict: resolveConflictSpy,
+      listProceduralSkills: vi.fn<OrsusMemoryEngineService['listProceduralSkills']>(async () => [{
+        procedureId: 'proc-1',
+        revision: 1,
+        goalType: 'Verify release tarball',
+        scope: { layer: 'project', id: spaceId },
+        preconditions: ['Build clean'],
+        steps: ['Run pack', 'Run smoke'],
+        postconditions: ['Zero missing externals'],
+        failureSignals: [],
+        recovery: [],
+        environmentFingerprint: 'node-22',
+        validationStatus: 'candidate',
+        validatedByPrincipalId: null,
+        supportRunsCount: 2,
+        counterexamplesCount: 0,
+        sourceCitations: [{ ref: 'ci', excerpt: 'Verified in CI.' }],
+        createdAt: '2026-12-05T00:00:00.000Z',
+        updatedAt: '2026-12-05T00:00:00.000Z',
+      }]),
+      reviewProceduralSkill: reviewSkillSpy,
+      searchWithEvidenceGaps: vi.fn<OrsusMemoryEngineService['searchWithEvidenceGaps']>(async (_resident, req) => ({
+        query: req.query,
+        answer: 'Orsus runs embedded SQLite by default.',
+        candidates: [{
+          memoryVersionId: 'fact-asof-1:1',
+          objectId: 'fact-asof-1',
+          objectKind: 'fact' as const,
+          text: 'Orsus runs embedded SQLite by default.',
+          scope: { layer: 'project' as const, id: spaceId },
+          epistemicStatus: 'supported' as const,
+          validFrom: '2026-12-01T00:00:00.000Z',
+          validTo: null,
+          recordedFrom: '2026-12-01T00:01:00.000Z',
+          score: 0.95,
+          sourceCitations: [],
+        }],
+        counterEvidence: [],
+        unresolvedGaps: ['Backup encryption rotation schedule is unknown.'],
+        chronologicalChains: [],
+        degraded: false,
+        degradedChannels: [],
+        abstentionRequired: false,
+        tokenBudgetUsed: 24,
+        tokenBudgetMax: req.tokenBudget ?? 1200,
+        durationMs: 3,
+      })),
+      forgetWithClosure: vi.fn<OrsusMemoryEngineService['forgetWithClosure']>(async () => ({
+        deletionReceiptId: 'del-1',
+        deletionEpoch: 7,
+        readBarrierActive: false,
+        purgedFactsCount: 2,
+        purgedEpisodesCount: 1,
+        purgedChunksCount: 4,
+        purgedEdgesCount: 1,
+        purgedObservationsCount: 2,
+        revalidatedFactIds: ['fact-survivor-1'],
+        purgedProjections: ['facts', 'episodes', 'chunks', 'bm25', 'graph'],
+        backupRetentionNotice: 'Local store purged; backups expire per retention policy.',
+        completedAt: '2026-12-09T12:00:00.000Z',
+      })),
+      getEngineStatus: vi.fn<OrsusMemoryEngineService['getEngineStatus']>(async () => engineStatus),
+      updateEngineSettings: vi.fn<OrsusMemoryEngineService['updateEngineSettings']>(async patch => ({
+        ...engineStatus,
+        storageMode: patch.storageMode ?? engineStatus.storageMode,
+        experimental: {
+          ...engineStatus.experimental,
+          ...(patch.experimental ?? {}),
+        },
+      })),
+      testPostgresConnection: vi.fn<OrsusMemoryEngineService['testPostgresConnection']>(async () => ({
+        ok: true,
+        latencyMs: 8,
+        detail: 'Connected',
+      })),
+      downloadLocalModelPack: vi.fn<NonNullable<OrsusMemoryEngineService['downloadLocalModelPack']>>(async () => ({
+        ...engineStatus,
+        localModel: { ...engineStatus.localModel, tier: 'tier1_local_pack' as const, state: 'ready' as const, diskMb: 395, ramMb: 512 },
+      })),
+      unloadLocalModelPack: vi.fn<NonNullable<OrsusMemoryEngineService['unloadLocalModelPack']>>(async () => engineStatus),
+      runDoctor: vi.fn<NonNullable<OrsusMemoryEngineService['runDoctor']>>(async () => engineStatus.doctor),
+    }
+
+    ctx.provide('memoryEngine', mockEngine)
+    const controller = ctx.knowledgePage
+
+    const asOfList = await asAlice(signal => controller.listMemories({
+      asOf: '2026-11-15T00:00:00.000Z',
+    }, signal))
+    expect(asOfList.facts[0]?.statement).toBe('Historical Orsus storage fact.')
+    expect(asOfList.facts[0]?.recordedFrom).toBe('2026-11-01T00:05:00.000Z')
+    expect(asOfList.governanceQueue?.some(i => i.kind === 'disputed-fact')).toBe(true)
+    expect(asOfList.governanceQueue?.some(i => i.kind === 'skill-contract')).toBe(true)
+
+    await asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:fact-conflict-1', action: 'approve' }, signal))
+    expect(resolveConflictSpy).toHaveBeenCalled()
+
+    await asAlice(signal => controller.resolveGovernance({ itemId: 'skill:proc-1', action: 'approve' }, signal))
+    expect(reviewSkillSpy).toHaveBeenCalled()
+
+    const hist = await asAlice(signal => controller.getFactHistory({ factId: 'fact-asof-1', validAt: '2026-12-02T00:00:00.000Z' }, signal))
+    expect(hist.versions[0]?.recordedFrom).toBe('2026-12-01T00:01:00.000Z')
+    expect(hist.sourceObservations?.[0]?.content).toContain('embedded SQLite')
+
+    const trace = await asAlice(signal => controller.traceRecall({ query: 'storage and backups' }, signal))
+    expect(trace.unresolvedGaps).toEqual(['Backup encryption rotation schedule is unknown.'])
+    expect(trace.verifiedEvidenceCount).toBe(1)
+
+    const forgotFact = await asAlice(signal => controller.forgetMemory({ factId: 'fact-asof-1' }, signal))
+    expect(forgotFact.deletionReceipt?.purgedFactsCount).toBe(2)
+    expect(forgotFact.deletionReceipt?.revalidatedSurvivorsCount).toBe(1)
+
+    const forgotSource = await asAlice(signal => controller.forgetSource({ episodeId: 'ep-1' }, signal))
+    expect(forgotSource.deletionReceipt?.purgedEpisodesCount).toBe(1)
+
+    const status = await asAlice(signal => controller.getEngineStatus({}, signal))
+    expect(status.llm.defaultModel).toBe('gemini-3.5-flash')
+
+    // Wire validation MUST reject stray apiKey, retired extractionMode, and retired experimental fields
+    await expect(
+      asAlice(signal => controller.updateEngineSettings({ apiKey: 'forbidden-secret' } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    await expect(
+      asAlice(signal => controller.updateEngineSettings({ extractionMode: 'local_only' } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    await expect(
+      asAlice(signal => controller.updateEngineSettings({ experimental: { fsrsAffectRanking: true } } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+
+    const updated = await asAlice(signal => controller.updateEngineSettings({ storageMode: 'embedded' }, signal))
+    expect(updated.storageMode).toBe('embedded')
+
+    const pgTest = await asAlice(signal => controller.testPostgresConnection({ connectionString: 'postgresql://localhost:5439/orsus' }, signal))
+    expect(pgTest.ok).toBe(true)
+
+    const localDl = await asAlice(signal => controller.manageLocalModel({ action: 'download' }, signal))
+    expect(localDl.localModel.tier).toBe('tier1_local_pack')
+
+    const doc = await asAlice(signal => controller.runEngineDoctor({}, signal))
+    expect(doc.status).toBe('ready')
+  })
+
+  it('exposes v3 unified settings, token usage, 3-tier local runtime, backup/tombstone restore, doctor repair, and Mental Models + Reflect RPCs', async () => {
+    const { ctx, spaceId, asAlice } = await createHostFixture()
+    let doctorStatus: 'ready' | 'degraded' = 'degraded'
+    let llmConfigured = true
+
+    const makeStatus = () => ({
+      storageMode: 'embedded' as const,
+      embeddedPath: '/Users/demo/.orsus/agent-memory.sqlite',
+      postgresConfigured: false,
+      tokenUsage: {
+        totalCalls: 9,
+        totalPromptTokens: 4200,
+        totalCompletionTokens: 950,
+        estimatedCostUsd: 0.0042,
+      },
+      llm: {
+        configured: llmConfigured,
+        ...(llmConfigured ? { defaultProvider: 'gemini', defaultModel: 'gemini-3.5-flash' } : {}),
+        availableModels: llmConfigured ? [{ provider: 'gemini', model: 'gemini-3.5-flash' }] : [],
+        roleOverrides: {},
+        offlineFallbackActive: false,
+      },
+      localModel: {
+        tier: 'tier0_bm25' as const,
+        hardwareTier: 'tier0_zero_download' as const,
+        state: 'not_downloaded' as const,
+        diskMb: 0,
+        ramMb: 0,
+        maxRecommendedDiskMb: 420,
+        maxRecommendedRamMb: 600,
+        lowRamProtected: false,
+        lowDiskProtected: false,
+        hostRamGb: 16,
+        runtimeSource: 'missing' as const,
+        platformSupported: true,
+        tiers: [
+          { tier: 'tier0_zero_download' as const, diskMb: 0, ramMb: 0, eligible: true, recommended: false, installed: true },
+          { tier: 'tier1_eco' as const, diskMb: 420, ramMb: 550, eligible: true, recommended: true, installed: false },
+          { tier: 'tier1_balanced' as const, diskMb: 1100, ramMb: 1800, eligible: true, recommended: false, installed: false },
+        ],
+      },
+      doctor: {
+        status: doctorStatus,
+        database: { ready: true, detail: 'Embedded SQLite ready' },
+        models: { ready: llmConfigured, degraded: !llmConfigured, detail: llmConfigured ? 'Orsus LLM ready' : 'LLM_NOT_CONFIGURED' },
+        indexes: { ready: doctorStatus === 'ready', detail: doctorStatus === 'ready' ? 'FTS5 healthy' : 'FTS5 index needs rebuild' },
+        ...(doctorStatus === 'degraded' ? { remediationAction: 'reindex_storage' as const } : {}),
+        checkedAt: '2026-12-10T00:00:00.000Z',
+      },
+    })
+
+    const sampleModel = {
+      modelId: 'mm-profile-1',
+      modelKey: 'scope_profile',
+      modelKind: 'profile' as const,
+      title: 'Workspace Profile (sessionId=11111111-2222-4333-8444-555555555555)',
+      content: 'Orsus defaults to embedded SQLite with unified LLM-native retention.',
+      scope: { layer: 'space' as const, id: spaceId },
+      sourceFactIds: ['f1', 'f2'],
+      sourceObservationIds: ['o1', 'o2', 'o3'],
+      version: 2,
+      dirty: false,
+      updatedAt: '2026-12-10T10:00:00.000Z',
+    }
+    const listMentalModelsSpy = vi.fn<NonNullable<OrsusMemoryEngineService['listMentalModels']>>(async () => [sampleModel])
+    const triggerReflectSpy = vi.fn<NonNullable<OrsusMemoryEngineService['triggerReflect']>>(async () => {
+      if (!llmConfigured) {
+        const err = Object.assign(new Error('LLM_NOT_CONFIGURED: configure an Orsus model'), { code: 'LLM_NOT_CONFIGURED' })
+        throw err
+      }
+      return {
+        scope: { layer: 'space' as const, id: spaceId },
+        updatedModels: [{ ...sampleModel, version: 3 }],
+      }
+    })
+
+    const downloadSpy = vi.fn<NonNullable<OrsusMemoryEngineService['downloadLocalModelPack']>>(async () => ({
+      ...makeStatus(),
+      localModel: {
+        ...makeStatus().localModel,
+        tier: 'tier1_local_pack' as const,
+        hardwareTier: 'tier1_eco' as const,
+        state: 'ready' as const,
+        runtimeSource: 'provisioned' as const,
+        runtimeReleaseTag: 'b5000',
+        diskMb: 420,
+        ramMb: 550,
+      },
+    }))
+    const createBackupSpy = vi.fn<NonNullable<OrsusMemoryEngineService['createBackup']>>(async () => ({
+      ok: true,
+      backupPath: '/tmp/orsus-backups/memory-2026-12-10.sqlite',
+      bytes: 16384,
+      tombstonesCount: 3,
+      createdAt: '2026-12-10T01:00:00.000Z',
+      detail: 'Backup created with 3 durable tombstones.',
+    }))
+    const restoreBackupSpy = vi.fn<NonNullable<OrsusMemoryEngineService['restoreBackup']>>(async req => ({
+      ok: true,
+      restoredFromPath: req.backupPath,
+      factsPurgedByTombstones: 2,
+      readBarrierLifted: true,
+      restoredAt: '2026-12-10T01:05:00.000Z',
+      detail: 'Restored backup and replayed tombstones; 2 deleted facts purged.',
+    }))
+    const repairSpy = vi.fn<NonNullable<OrsusMemoryEngineService['repairEngine']>>(async () => {
+      doctorStatus = 'ready'
+      return makeStatus()
+    })
+
+    const mockEngine: OrsusMemoryEngineService = {
+      getBitemporalHistory: vi.fn<OrsusMemoryEngineService['getBitemporalHistory']>(async (_r, factId) => ({
+        factId,
+        versions: [],
+        sourceObservations: [],
+      })),
+      queryFactsAsOf: vi.fn<OrsusMemoryEngineService['queryFactsAsOf']>(async (_r, opts) => ({
+        validAt: opts.validAt,
+        recordedAt: opts.recordedAt ?? opts.validAt,
+        facts: [],
+      })),
+      listConflicts: vi.fn<OrsusMemoryEngineService['listConflicts']>(async () => []),
+      resolveConflict: vi.fn<OrsusMemoryEngineService['resolveConflict']>(async (_r, req) => ({
+        ok: true as const,
+        factId: req.targetFactId,
+      })),
+      listProceduralSkills: vi.fn<OrsusMemoryEngineService['listProceduralSkills']>(async () => []),
+      reviewProceduralSkill: vi.fn<OrsusMemoryEngineService['reviewProceduralSkill']>(async (_r, req) => ({
+        ok: true as const,
+        procedureId: req.procedureId,
+        validationStatus: 'in_use' as const,
+      })),
+      searchWithEvidenceGaps: vi.fn<OrsusMemoryEngineService['searchWithEvidenceGaps']>(async (_r, req) => ({
+        query: req.query,
+        answer: '',
+        candidates: [],
+        counterEvidence: [],
+        unresolvedGaps: [],
+        chronologicalChains: [],
+        degraded: false,
+        degradedChannels: [],
+        abstentionRequired: false,
+        tokenBudgetUsed: 0,
+        tokenBudgetMax: req.tokenBudget ?? 1200,
+        durationMs: 1,
+      })),
+      forgetWithClosure: vi.fn<OrsusMemoryEngineService['forgetWithClosure']>(async () => ({
+        deletionReceiptId: 'del-noop',
+        deletionEpoch: 1,
+        readBarrierActive: false,
+        purgedFactsCount: 0,
+        purgedEpisodesCount: 0,
+        purgedChunksCount: 0,
+        purgedEdgesCount: 0,
+        purgedObservationsCount: 0,
+        revalidatedFactIds: [],
+        purgedProjections: [],
+        backupRetentionNotice: 'Purged.',
+        completedAt: '2026-12-10T00:00:00.000Z',
+      })),
+      getEngineStatus: vi.fn<OrsusMemoryEngineService['getEngineStatus']>(async () => makeStatus()),
+      updateEngineSettings: vi.fn<OrsusMemoryEngineService['updateEngineSettings']>(async () => makeStatus()),
+      testPostgresConnection: vi.fn<OrsusMemoryEngineService['testPostgresConnection']>(async () => ({ ok: true, latencyMs: 5, detail: 'OK' })),
+      downloadLocalModelPack: downloadSpy,
+      createBackup: createBackupSpy,
+      restoreBackup: restoreBackupSpy,
+      repairEngine: repairSpy,
+      listMentalModels: listMentalModelsSpy,
+      triggerReflect: triggerReflectSpy,
+    }
+
+    ctx.provide('memoryEngine', mockEngine)
+    const controller = ctx.knowledgePage
+
+    const initial = await asAlice(signal => controller.getEngineStatus({}, signal))
+    expect(initial.tokenUsage?.totalCalls).toBe(9)
+    expect(initial.localModel.tiers?.length).toBe(3)
+    expect(initial.doctor.remediationAction).toBe('reindex_storage')
+
+    // v3 Mental Models list sanitizes raw UUIDs and exposes counts (never internal IDs)
+    const listed = await asAlice(signal => controller.listMentalModels({ kind: 'profile' }, signal))
+    expect(listed.models).toHaveLength(1)
+    expect(listed.models[0]?.title).not.toContain('11111111-2222-4333-8444-555555555555')
+    expect(listed.models[0]?.sourceFactCount).toBe(2)
+    expect(listed.models[0]?.sourceObservationCount).toBe(3)
+    await expect(
+      asAlice(signal => controller.listMentalModels({ kind: 'invalid' } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+
+    // Trigger Reflect succeeds when LLM configured, and returns llmNotConfigured when unconfigured
+    const reflected = await asAlice(signal => controller.triggerReflect({ force: true }, signal))
+    expect(reflected.updatedModels[0]?.version).toBe(3)
+    llmConfigured = false
+    const unconfiguredReflect = await asAlice(signal => controller.triggerReflect({ force: true }, signal))
+    expect(unconfiguredReflect.llmNotConfigured).toBe(true)
+    expect(unconfiguredReflect.updatedModels).toEqual([])
+    llmConfigured = true
+
+    // 3-tier local runtime download passes tier + provisionRuntimeIfMissing; invalid tier rejected
+    const downloaded = await asAlice(signal => controller.manageLocalModel({
+      action: 'download',
+      tier: 'tier1_eco',
+      provisionRuntimeIfMissing: true,
+    }, signal))
+    expect(downloaded.localModel.runtimeSource).toBe('provisioned')
+    expect(downloadSpy).toHaveBeenCalledWith({ tier: 'tier1_eco', provisionRuntimeIfMissing: true })
+    await expect(
+      asAlice(signal => controller.manageLocalModel({ action: 'download', tier: 'tier9_fake' } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+
+    // Backup & Tombstone-Safe Restore
+    const backup = await asAlice(signal => controller.createBackup({}, signal))
+    expect(backup.ok).toBe(true)
+    expect(backup.tombstonesCount).toBe(3)
+    await expect(
+      asAlice(signal => controller.restoreBackup({ backupPath: '   ' }, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    const restored = await asAlice(signal => controller.restoreBackup({
+      backupPath: backup.backupPath,
+      replayTombstones: true,
+    }, signal))
+    expect(restored.ok).toBe(true)
+    expect(restored.factsPurgedByTombstones).toBe(2)
+    expect(restored.readBarrierLifted).toBe(true)
+
+    // Self-healing Doctor repair + invalid action wire rejection
+    await expect(
+      asAlice(signal => controller.repairEngine({ action: 'drop_everything' } as never, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    const repaired = await asAlice(signal => controller.repairEngine({ action: 'reindex_storage' }, signal))
+    expect(repairSpy).toHaveBeenCalledWith({ action: 'reindex_storage' })
+    expect(repaired.doctor.status).toBe('ready')
+    expect(repaired.doctor.remediationAction).toBeUndefined()
   })
 })

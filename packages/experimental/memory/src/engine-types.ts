@@ -1,0 +1,640 @@
+/**
+ * Extended Service Definition types for the Orsus verified memory engine (`ctx.memoryEngine`).
+ * Shared between the engine provider (`@moonweaveai/orsus-experimental-memory-pipeline`) and
+ * host consumers (`@moonweaveai/orsus-experimental-client-ui-knowledge`) so neither side
+ * depends directly on the other's implementation.
+ * @module @moonweaveai/orsus-experimental-memory/engine-types
+ */
+
+import type { ResidentId } from './ids.ts'
+import type { MemoryScope } from './types.ts'
+
+/** Epistemic lifecycle state of one bitemporal fact version. */
+export type MemoryEpistemicStatus =
+  | 'hypothesis'
+  | 'supported'
+  | 'disputed'
+  | 'superseded'
+  | 'invalidated'
+
+/** Retention lifecycle state of one stored memory record. */
+export type MemoryRetentionStatus = 'active' | 'archived' | 'tombstoned' | 'purged'
+
+/** Trusted-verifier validation status of a procedural skill contract. */
+export type MemoryProcedureValidationStatus =
+  | 'candidate'
+  | 'sandbox_validated'
+  | 'in_use'
+  | 'deprecated'
+
+/** One grounded source citation linked to a fact, conflict, or procedural skill. */
+export interface EngineSourceCitation {
+  readonly ref: string
+  readonly observationId?: string | undefined
+  readonly excerpt: string
+  readonly sourceId?: string | undefined
+  readonly recordedAt?: string | undefined
+}
+
+/** Source observation backing one or more derived facts in bitemporal history. */
+export interface EngineSourceObservation {
+  readonly observationId: string
+  readonly sessionId: string
+  readonly speakerRole: string
+  readonly content: string
+  readonly eventTime: string | null
+  readonly receivedAt: string
+}
+
+/** One bitemporal fact version exposing both reality validity and recording intervals. */
+export interface EngineBitemporalFactVersion {
+  readonly factId: string
+  readonly revision: number
+  readonly statement: string
+  readonly subjectId: string
+  readonly predicate: string
+  readonly scope: MemoryScope
+  readonly epistemicKind: string
+  readonly epistemicStatus: MemoryEpistemicStatus
+  readonly retentionStatus: MemoryRetentionStatus
+  readonly validFrom: string
+  readonly validTo: string | null
+  readonly recordedFrom: string
+  readonly recordedTo: string | null
+  readonly supersedesFactId: string | null
+  readonly mandatoryConstraint: boolean
+  readonly sourceCitations: readonly EngineSourceCitation[]
+}
+
+/** Full bitemporal version lineage and backing observations for one fact. */
+export interface EngineBitemporalHistoryResult {
+  readonly factId: string
+  readonly versions: readonly EngineBitemporalFactVersion[]
+  readonly sourceObservations: readonly EngineSourceObservation[]
+}
+
+/** Point-in-time (`As-Of`) snapshot of facts valid and recorded at the queried instants. */
+export interface EngineFactsAsOfResult {
+  readonly validAt: string
+  readonly recordedAt: string
+  readonly facts: readonly EngineBitemporalFactVersion[]
+}
+
+/** Disputed or conflicting fact item awaiting review in the Memory Studio Review Queue. */
+export interface EngineConflictItem {
+  readonly id: string
+  readonly targetFactId: string
+  readonly slotKey: string
+  readonly subjectId: string
+  readonly predicate: string
+  readonly scope: MemoryScope
+  readonly epistemicStatus: 'disputed' | 'supported'
+  readonly existingStatement: string
+  readonly candidateStatement?: string | undefined
+  readonly competingFactIds: readonly string[]
+  readonly reason?: string | undefined
+  readonly sourceCitations: readonly EngineSourceCitation[]
+  readonly createdAt: string
+}
+
+/** Human resolution applied to a conflicting or disputed fact. */
+export interface EngineConflictResolutionRequest {
+  readonly targetFactId: string
+  readonly resolution: 'keep_fact' | 'invalidate_fact' | 'supersede_with_statement'
+  readonly statement?: string | undefined
+  readonly scope?: MemoryScope | undefined
+  readonly reason?: string | undefined
+}
+
+/** Procedural skill contract (`procedure_versions`) surfaced for human or verifier review. */
+export interface EngineProceduralSkillItem {
+  readonly procedureId: string
+  readonly revision: number
+  readonly goalType: string
+  readonly scope: MemoryScope
+  readonly preconditions: readonly string[]
+  readonly steps: readonly string[]
+  readonly postconditions: readonly string[]
+  readonly failureSignals: readonly string[]
+  readonly recovery: readonly string[]
+  readonly environmentFingerprint: string
+  readonly validationStatus: MemoryProcedureValidationStatus
+  readonly validatedByPrincipalId: string | null
+  readonly supportRunsCount: number
+  readonly counterexamplesCount: number
+  readonly sourceCitations: readonly EngineSourceCitation[]
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+/** Review decision applied to a pending procedural skill contract. */
+export interface EngineProceduralSkillReviewRequest {
+  readonly procedureId: string
+  readonly decision: 'approve' | 'reject' | 'deprecate'
+  readonly verifierId: string
+  readonly reason?: string | undefined
+  readonly scope?: MemoryScope | undefined
+}
+
+/** Result returned after reviewing a procedural skill contract. */
+export interface EngineProceduralSkillReviewResult {
+  readonly ok: true
+  readonly procedureId: string
+  readonly validationStatus: MemoryProcedureValidationStatus
+}
+
+/** One verified or counter-evidence candidate returned by MemR3 search. */
+export interface EngineEvidenceCandidate {
+  readonly memoryVersionId: string
+  readonly objectId: string
+  readonly objectKind: 'fact' | 'episode' | 'procedure' | 'raw_observation'
+  readonly text: string
+  readonly scope: MemoryScope
+  readonly epistemicStatus: MemoryEpistemicStatus
+  readonly validFrom: string | null
+  readonly validTo: string | null
+  readonly recordedFrom: string
+  readonly score: number
+  readonly isCounterEvidence?: boolean | undefined
+  readonly sourceCitations: readonly EngineSourceCitation[]
+}
+
+/** Chronological update chain for one `(subjectId, predicate)` slot. */
+export interface EngineChronologicalChain {
+  readonly subjectId: string
+  readonly predicate: string
+  readonly entries: readonly EngineBitemporalFactVersion[]
+}
+
+/** MemR3 search result separating verified evidence from unresolved knowledge gaps. */
+export interface EngineEvidenceSearchResult {
+  readonly query: string
+  readonly answer?: string | undefined
+  readonly candidates: readonly EngineEvidenceCandidate[]
+  readonly counterEvidence: readonly EngineEvidenceCandidate[]
+  readonly unresolvedGaps: readonly string[]
+  readonly chronologicalChains: readonly EngineChronologicalChain[]
+  readonly degraded: boolean
+  readonly degradedChannels: readonly string[]
+  readonly abstentionRequired: boolean
+  readonly pprPaths?: readonly { readonly entities: readonly string[]; readonly hops: number; readonly score: number }[] | undefined
+  readonly tokenBudgetUsed: number
+  readonly tokenBudgetMax: number
+  readonly durationMs: number
+}
+
+/** Request to delete targets through recursive `D_closure` dependency propagation. */
+export interface EngineDeletionClosureRequest {
+  readonly scope?: MemoryScope | undefined
+  readonly observationIds?: readonly string[] | undefined
+  readonly episodeIds?: readonly string[] | undefined
+  readonly factIds?: readonly string[] | undefined
+  readonly deleteEntireScope?: boolean | undefined
+  readonly reason?: string | undefined
+}
+
+/** Summary receipt produced by recursive `D_closure` deletion and survivor revalidation. */
+export interface EngineDeletionClosureReceipt {
+  readonly deletionReceiptId: string
+  readonly deletionEpoch: number
+  readonly readBarrierActive: boolean
+  readonly purgedFactsCount: number
+  readonly purgedEpisodesCount: number
+  readonly purgedChunksCount: number
+  readonly purgedEdgesCount: number
+  readonly purgedObservationsCount: number
+  readonly revalidatedFactIds: readonly string[]
+  readonly purgedProjections: readonly string[]
+  readonly backupRetentionNotice: string
+  readonly completedAt: string
+}
+
+/** One model entry already configured in Orsus Settings (never carrying credentials). */
+export interface EngineConfiguredModelOption {
+  readonly provider: string
+  readonly model: string
+  readonly label?: string | undefined
+}
+
+/** Optional per-role model overrides chosen strictly from Orsus's configured models. */
+export interface EngineLlmRoleOverrides {
+  readonly router?: string | undefined
+  readonly writer?: string | undefined
+  readonly resolver?: string | undefined
+  readonly answer?: string | undefined
+}
+
+/** Read-only summary of Orsus's configured LLM bindings used by the memory engine. */
+export interface EngineLlmStatus {
+  readonly configured: boolean
+  readonly defaultProvider?: string | undefined
+  readonly defaultModel?: string | undefined
+  readonly availableModels: readonly EngineConfiguredModelOption[]
+  readonly roleOverrides: EngineLlmRoleOverrides
+  readonly offlineFallbackActive: boolean
+}
+
+/** Hardware-adaptive local retrieval tier identifier (aligned with OrsusLocalModelManager). */
+export type EngineHardwareTierId = 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced'
+
+/** Consolidated v3 Mental Model category synthesized by the Reflect primitive. */
+export type EngineMentalModelKind = 'profile' | 'entity' | 'topic'
+
+/** One consolidated Mental Model reflection page exposed by `ctx.memoryEngine.listMentalModels`. */
+export interface EngineMentalModelItem {
+  readonly modelId: string
+  readonly modelKey: string
+  readonly modelKind: EngineMentalModelKind
+  readonly title: string
+  readonly content: string
+  readonly scope: MemoryScope
+  readonly sourceFactIds: readonly string[]
+  readonly sourceObservationIds: readonly string[]
+  readonly version: number
+  readonly dirty: boolean
+  readonly updatedAt: string
+}
+
+/** Result returned by `ctx.memoryEngine.triggerReflect`. */
+export interface EngineReflectResult {
+  readonly scope: MemoryScope
+  readonly updatedModels: readonly EngineMentalModelItem[]
+  readonly skippedReason?: string | undefined
+}
+
+/** Result returned by `ctx.memoryEngine.flushSession`. */
+export interface EngineFlushSessionResult {
+  readonly scope: MemoryScope
+  readonly sessionId: string
+  readonly memcellsCount: number
+  readonly addedFactsCount: number
+  readonly updatedFactsCount: number
+  readonly extendedFactsCount: number
+  readonly invalidatedFactsCount: number
+}
+
+/** Actionable remediation command suggested by `doctor` or `OrsusLocalModelManager`. */
+export type EngineDoctorRemediationAction =
+  | 'none'
+  | 'provision_runtime'
+  | 'install_tier1_eco'
+  | 'install_tier1_balanced'
+  | 'start_runtime'
+  | 'restart_runtime'
+  | 'reindex_storage'
+  | 'stay_tier0_low_ram'
+  | 'stay_tier0_low_disk'
+  | 'stay_tier0_unsupported_platform'
+
+/** Live memory LLM token usage telemetry aggregated from `model_runs`. */
+export interface EngineTokenUsageStats {
+  readonly totalPromptTokens: number
+  readonly totalCompletionTokens: number
+  readonly totalCalls: number
+  readonly estimatedCostUsd: number
+  readonly salienceSkippedCount?: number | undefined
+  readonly salienceConsolidatedCount?: number | undefined
+  readonly lastRunAt?: string | undefined
+}
+
+/** One hardware-adaptive local retrieval tier option displayed in Memory Settings. */
+export interface EngineLocalTierOption {
+  readonly tier: EngineHardwareTierId
+  readonly diskMb: number
+  readonly ramMb: number
+  readonly installed: boolean
+  readonly recommended: boolean
+  readonly eligible: boolean
+  readonly ineligibleReason?: string | undefined
+}
+
+/** Readiness and compact resource budget status of local retrieval models. */
+export interface EngineLocalModelStatus {
+  readonly tier: 'tier0_bm25' | 'tier1_local_pack'
+  /** Granular hardware-adaptive tier when reported by the v2 local runtime manager. */
+  readonly resolvedHardwareTier?: EngineHardwareTierId | undefined
+  readonly recommendedHardwareTier?: EngineHardwareTierId | undefined
+  readonly packId?: string | undefined
+  readonly packName?: string | undefined
+  readonly diskMb: number
+  readonly ramMb: number
+  readonly maxRecommendedDiskMb: number
+  readonly maxRecommendedRamMb: number
+  readonly hostRamGb?: number | undefined
+  readonly hostFreeDiskMb?: number | undefined
+  readonly lowRamProtected: boolean
+  readonly lowDiskProtected?: boolean | undefined
+  readonly platformSupported?: boolean | undefined
+  readonly unsupportedReason?: string | undefined
+  readonly runtimeSource?: 'explicit' | 'prebundled' | 'provisioned' | 'env' | 'path' | 'missing' | undefined
+  readonly runtimeInstalled?: boolean | undefined
+  readonly runtimeReleaseTag?: string | undefined
+  readonly rerankerActive?: boolean | undefined
+  readonly remediationAction?: EngineDoctorRemediationAction | undefined
+  readonly tiers?: readonly EngineLocalTierOption[] | undefined
+  readonly state: 'ready' | 'not_downloaded' | 'downloading' | 'loading' | 'error'
+  readonly progressPercent?: number | undefined
+  readonly downloadedMb?: number | undefined
+  readonly totalMb?: number | undefined
+  readonly errorMessage?: string | undefined
+}
+
+/** Readiness check status for one memory engine subsystem. */
+export interface EngineDoctorComponent {
+  readonly ready: boolean
+  readonly degraded?: boolean | undefined
+  readonly latencyMs?: number | undefined
+  readonly detail: string
+}
+
+/** Structured `doctor` readiness report across storage, models, and indexes. */
+export interface EngineDoctorReport {
+  readonly status: 'ready' | 'degraded' | 'not_ready'
+  readonly checkedAt: string
+  readonly database: EngineDoctorComponent
+  readonly models: EngineDoctorComponent
+  readonly indexes: EngineDoctorComponent
+  readonly remediationAction?: EngineDoctorRemediationAction | undefined
+}
+
+/** Optional legacy capability flags retained solely for transition compatibility. */
+export interface EngineExperimentalFlags {
+  readonly fsrsAffectRanking?: boolean | undefined
+  readonly graphPprEnabled?: boolean | undefined
+  readonly bitemporalViewEnabled?: boolean | undefined
+}
+
+/** Legacy `memory.sqlite` automatic migration telemetry. */
+export interface EngineMigrationStatus {
+  readonly migratedFromLegacy: boolean
+  readonly legacyBackupPath?: string | undefined
+  readonly migratedFactsCount?: number | undefined
+}
+
+/** Complete status and runtime configuration snapshot for Memory Settings UI. */
+export interface EngineStatusSnapshot {
+  readonly storageMode: 'embedded' | 'postgres'
+  readonly embeddedPath?: string | undefined
+  readonly postgresConfigured: boolean
+  /** Sanitized PostgreSQL host/database display label without credentials. */
+  readonly postgresHostDisplay?: string | undefined
+  /** Aggregated token usage telemetry from `model_runs`. */
+  readonly tokenUsage?: EngineTokenUsageStats | undefined
+  readonly migration?: EngineMigrationStatus | undefined
+  readonly llm: EngineLlmStatus
+  readonly localModel: EngineLocalModelStatus
+  readonly doctor: EngineDoctorReport
+  readonly experimental?: EngineExperimentalFlags | undefined
+}
+
+/** Mutable Memory Settings patch (zero separate API keys; LLM binds to Orsus Settings). */
+export interface EngineSettingsPatch {
+  readonly storageMode?: 'embedded' | 'postgres' | undefined
+  readonly postgresUrl?: string | undefined
+  readonly llmRoleOverrides?: EngineLlmRoleOverrides | undefined
+  readonly experimental?: EngineExperimentalFlags | undefined
+}
+
+/** Receipt returned after creating a consistent local SQLite backup snapshot. */
+export interface EngineBackupResult {
+  readonly ok: boolean
+  readonly backupPath: string
+  readonly bytes: number
+  readonly tombstonesCount: number
+  readonly createdAt: string
+  readonly detail: string
+}
+
+/** Receipt returned after restoring a backup with durable tombstone replay (non-resurrection). */
+export interface EngineRestoreResult {
+  readonly ok: boolean
+  readonly restoredFromPath: string
+  readonly factsPurgedByTombstones: number
+  readonly readBarrierLifted: boolean
+  readonly restoredAt: string
+  readonly detail: string
+}
+
+/** Connection test receipt for optional PostgreSQL + ParadeDB storage. */
+export interface EnginePostgresTestResult {
+  readonly ok: boolean
+  readonly latencyMs?: number | undefined
+  readonly detail: string
+}
+
+/**
+ * Extended Cordis service (`ctx.memoryEngine`) exposing bitemporal inspection, conflict and
+ * procedural skill review, MemR3 evidence-gap search, `D_closure` deletion, local retrieval
+ * model management, and Orsus-bound engine settings.
+ */
+export interface OrsusMemoryEngineService {
+  /**
+   * Read the full bitemporal version lineage and backing source observations for one fact.
+   * @param resident - owning resident or scope anchor.
+   * @param factId - target fact identifier.
+   * @param options - optional point-in-time cutoffs and scope hint.
+   * @returns bitemporal version chain and backing observations.
+   */
+  getBitemporalHistory(
+    resident: ResidentId,
+    factId: string,
+    options?: { readonly validAt?: string | undefined; readonly recordedAt?: string | undefined; readonly scope?: MemoryScope | undefined },
+  ): Promise<EngineBitemporalHistoryResult>
+
+  /**
+   * Query facts as they held at one reality timestamp and optional knowledge recording cutoff.
+   * @param resident - owning resident or scope anchor.
+   * @param options - `validAt` instant, optional `recordedAt`, search text, scopes, and limit.
+   * @returns point-in-time fact versions.
+   */
+  queryFactsAsOf(
+    resident: ResidentId,
+    options: {
+      readonly validAt: string
+      readonly recordedAt?: string | undefined
+      readonly query?: string | undefined
+      readonly scopes?: readonly MemoryScope[] | undefined
+      readonly limit?: number | undefined
+    },
+  ): Promise<EngineFactsAsOfResult>
+
+  /**
+   * List disputed and conflicting facts awaiting review across authorized scopes.
+   * @param resident - owning resident or scope anchor.
+   * @param scopes - authorized scopes to inspect.
+   * @returns disputed and conflicting fact records with citations.
+   */
+  listConflicts(resident: ResidentId, scopes?: readonly MemoryScope[]): Promise<readonly EngineConflictItem[]>
+
+  /**
+   * Resolve one disputed or conflicting fact version.
+   * @param resident - owning resident or scope anchor.
+   * @param request - resolution mode, target fact id, and optional superseding statement.
+   * @returns resolution receipt naming the surviving fact id when applicable.
+   */
+  resolveConflict(
+    resident: ResidentId,
+    request: EngineConflictResolutionRequest,
+  ): Promise<{ readonly ok: true; readonly factId?: string | undefined }>
+
+  /**
+   * List procedural skill contracts (`procedure_versions`) across authorized scopes.
+   * @param resident - owning resident or scope anchor.
+   * @param scopes - authorized scopes to inspect.
+   * @returns procedural skill contracts with preconditions, steps, postconditions, and citations.
+   */
+  listProceduralSkills(resident: ResidentId, scopes?: readonly MemoryScope[]): Promise<readonly EngineProceduralSkillItem[]>
+
+  /**
+   * Review a candidate or active procedural skill contract.
+   * @param resident - owning resident or scope anchor.
+   * @param request - procedure id, review decision, verifier identity, and optional reason.
+   * @returns updated procedural validation status.
+   */
+  reviewProceduralSkill(
+    resident: ResidentId,
+    request: EngineProceduralSkillReviewRequest,
+  ): Promise<EngineProceduralSkillReviewResult>
+
+  /**
+   * Run MemR3 evidence retrieval separating grounded candidates from unresolved knowledge gaps.
+   * @param resident - owning resident or scope anchor.
+   * @param request - query text, authorized scopes, optional bitemporal cutoffs, and token budget.
+   * @returns verified candidates, counter-evidence, unresolved gaps, and update chains.
+   */
+  searchWithEvidenceGaps(
+    resident: ResidentId,
+    request: {
+      readonly query: string
+      readonly scopes?: readonly MemoryScope[] | undefined
+      readonly validAt?: string | undefined
+      readonly recordedAt?: string | undefined
+      readonly tokenBudget?: number | undefined
+    },
+  ): Promise<EngineEvidenceSearchResult>
+
+  /**
+   * Delete facts, episodes, or observations through recursive `D_closure` dependency propagation.
+   * @param resident - owning resident or scope anchor.
+   * @param request - target ids, optional scope, and deletion reason.
+   * @returns honest `D_closure` deletion and survivor revalidation receipt.
+   */
+  forgetWithClosure(resident: ResidentId, request: EngineDeletionClosureRequest): Promise<EngineDeletionClosureReceipt>
+
+  /**
+   * Read active storage mode, Orsus LLM bindings, local retrieval model status, doctor report, and toggles.
+   * @returns current engine status snapshot free of secrets.
+   */
+  getEngineStatus(): Promise<EngineStatusSnapshot>
+
+  /**
+   * Update non-secret engine settings (storage mode, role model overrides, experimental switches).
+   * @param patch - partial settings update.
+   * @returns refreshed engine status snapshot.
+   */
+  updateEngineSettings(patch: EngineSettingsPatch): Promise<EngineStatusSnapshot>
+
+  /**
+   * Test connectivity and extensions of a PostgreSQL + ParadeDB connection string without persisting it.
+   * @param pgConfig - connection parameters to probe.
+   * @returns connection test verdict and latency.
+   */
+  testPostgresConnection(pgConfig: { readonly connectionString: string }): Promise<EnginePostgresTestResult>
+
+  /**
+   * Start downloading or activating an optional compact Tier 1 local retrieval tier (provisioning
+   * the managed `llama-server` binary automatically when missing).
+   * @param options - optional hardware tier (`tier1_eco` or `tier1_balanced`), pack id, runtime provision toggle, and mirror URL.
+   * @returns updated engine status snapshot.
+   */
+  downloadLocalModelPack?(
+    options?: {
+      readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined
+      readonly packId?: string | undefined
+      readonly provisionRuntimeIfMissing?: boolean | undefined
+      readonly mirror?: string | undefined
+    },
+  ): Promise<EngineStatusSnapshot>
+
+  /**
+   * Cancel an in-progress local retrieval model download.
+   * @returns updated engine status snapshot.
+   */
+  cancelLocalModelDownload?(): Promise<EngineStatusSnapshot>
+
+  /**
+   * Unload the active local retrieval worker and optionally clear cached model files.
+   * @param options - pass `clearCache: true` to reclaim disk space and revert to Tier 0 BM25.
+   * @returns updated engine status snapshot.
+   */
+  unloadLocalModelPack?(options?: { readonly clearCache?: boolean | undefined }): Promise<EngineStatusSnapshot>
+
+  /**
+   * Execute a live readiness (`doctor`) probe across storage, models, and indexes.
+   * @returns updated doctor report.
+   */
+  runDoctor?(): Promise<EngineDoctorReport>
+
+  /**
+   * Execute one self-healing remediation action recommended by `doctor` (e.g. provision runtime,
+   * start/restart local server, or reindex FTS5).
+   * @param options - remediation action identifier.
+   * @returns refreshed engine status snapshot.
+   */
+  repairEngine?(options: { readonly action: EngineDoctorRemediationAction }): Promise<EngineStatusSnapshot>
+
+  /**
+   * Create a consistent backup snapshot of the embedded memory store alongside durable tombstones.
+   * @param options - optional destination path; defaults to a timestamped file under the memory backup directory.
+   * @returns backup file path, size, and tombstone count.
+   */
+  createBackup?(options?: { readonly targetPath?: string | undefined }): Promise<EngineBackupResult>
+
+  /**
+   * Restore a backup snapshot while replaying durable tombstones so forgotten memories never resurrect.
+   * @param options - backup file path and optional tombstone replay flag (defaults to `true`).
+   * @returns restore verification receipt.
+   */
+  restoreBackup?(
+    options: { readonly backupPath: string; readonly replayTombstones?: boolean | undefined },
+  ): Promise<EngineRestoreResult>
+
+  /**
+   * List active consolidated v3 Mental Models (`scope_profile`, `entity:*`, `topic:*`) across authorized scopes.
+   * @param resident - owning resident or scope anchor.
+   * @param options - optional scopes, kind filter, and result limit.
+   * @returns consolidated Mental Model pages grounded in facts and observations.
+   */
+  listMentalModels?(
+    resident: ResidentId,
+    options?: {
+      readonly scopes?: readonly MemoryScope[] | undefined
+      readonly kind?: EngineMentalModelKind | undefined
+      readonly limit?: number | undefined
+    },
+  ): Promise<readonly EngineMentalModelItem[]>
+
+  /**
+   * Trigger LLM-native Reflect consolidation to refresh Profile and Entity/Topic Mental Models.
+   * @param resident - owning resident or scope anchor.
+   * @param options - optional scope and force refresh flag.
+   * @returns updated Mental Models or skipped reason.
+   */
+  triggerReflect?(
+    resident: ResidentId,
+    options?: { readonly scope?: MemoryScope | undefined; readonly force?: boolean | undefined },
+  ): Promise<EngineReflectResult>
+
+  /**
+   * Flush pending turns in one session into coherent MemCells and run batched LLM Retain reconciliation.
+   * @param resident - owning resident or scope anchor.
+   * @param sessionId - target session identifier.
+   * @param scope - optional scope override.
+   * @returns counts of committed MemCells and reconciled facts.
+   */
+  flushSession?(
+    resident: ResidentId,
+    sessionId: string,
+    scope?: MemoryScope,
+  ): Promise<EngineFlushSessionResult>
+}

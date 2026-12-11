@@ -9,6 +9,7 @@ import { Config as agentBusConfig } from '@moonweaveai/orsus-experimental-agent-
 import { Config as automationsConfig } from '@moonweaveai/orsus-experimental-automations'
 import { Config as budgetConfig } from '@moonweaveai/orsus-experimental-budget'
 import { Config as dutyConfig } from '@moonweaveai/orsus-experimental-duty'
+import { Config as memoryPipelineConfig } from '@moonweaveai/orsus-experimental-memory-pipeline'
 import { Config as orgConfig } from '@moonweaveai/orsus-experimental-org'
 import { Config as residentConfig } from '@moonweaveai/orsus-experimental-resident'
 
@@ -172,6 +173,15 @@ describe('organization system profile bundle', () => {
       })
       expect(agentBusConfig(resolved(agentBusConfig, 'agent-bus')))
         .toEqual({ maxHop: 6, perThreadTokenBudget: 200_000, perPairMessagesPerHour: 30 })
+      const memRow = row('memory-pipeline')
+      expect(memRow.name).toBe('@moonweaveai/orsus-experimental-memory-pipeline')
+      expect((memRow.config?.path as Expression | undefined)?.__jsExpr).toContain('agent-memory.sqlite')
+      expect((memRow.config?.legacySqlitePath as Expression | undefined)?.__jsExpr).toContain('memory.sqlite')
+      expect(memoryPipelineConfig({
+        storageMode: 'embedded',
+        consolidationCron: '0 3 * * *',
+        untrustedRecallWeight: 0.3,
+      })).toMatchObject({ storageMode: 'embedded', consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
     })
 
     it('keeps autonomy conservative', () => {

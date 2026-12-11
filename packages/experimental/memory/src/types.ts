@@ -1,6 +1,7 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { MemoryEpistemicStatus } from './engine-types.ts'
 import type {
   ConsolidationRunId, EpisodeId, ExtractionId, FactId, MemoryEdgeId, NotesSnapshotId, ProcedureId, ResidentId,
 } from './ids.ts'
@@ -8,6 +9,7 @@ import type {
 export type {
   ConsolidationRunId, EpisodeId, ExtractionId, FactId, MemoryEdgeId, NotesSnapshotId, ProcedureId, ResidentId,
 } from './ids.ts'
+export type * from './engine-types.ts'
 
 /** Ordered memory scope layers from narrowest (ephemeral) to broadest (cross-space user). */
 export type MemoryScopeLayer = 'session' | 'agent' | 'project' | 'space' | 'global'
@@ -115,8 +117,18 @@ export interface MemoryFact {
   readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
   readonly validFrom: Date
+  /** Optional explicit end of reality validity; absent while still open-ended. */
+  readonly validTo?: Date | undefined
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
   readonly invalidAt?: Date | undefined
+  /** Instant when this fact version was recorded in knowledge storage. */
+  readonly recordedFrom?: Date | undefined
+  /** Instant when knowledge of this version was superseded or retracted; absent while current. */
+  readonly recordedTo?: Date | undefined
+  /** Epistemic status tracked by bitemporal engines (`supported`, `disputed`, `superseded`, `invalidated`). */
+  readonly epistemicStatus?: MemoryEpistemicStatus | undefined
+  /** Monotonic version revision number when persisted by a versioned engine. */
+  readonly revision?: number | undefined
   /** Instant when the fact was soft-archived, if archived. */
   readonly archivedAt?: Date | undefined
   /** Direct predecessor fact id when this fact superseded an earlier version. */
@@ -613,6 +625,10 @@ export interface MemoryListQuery {
   readonly entity?: string | undefined
   /** Optional tag filter; matches facts containing at least one requested tag. */
   readonly tags?: readonly string[] | undefined
+  /** Optional reality point-in-time cutoff (`As-Of`) for bitemporal browsing. */
+  readonly asOf?: Date | undefined
+  /** Optional knowledge recording cutoff paired with `asOf`. */
+  readonly recordedBy?: Date | undefined
   readonly limit: number
   readonly after?: FactId | undefined
 }
@@ -705,7 +721,12 @@ export interface MemoryClientAnalytics {
 }
 
 /** Category of pending human-in-the-loop governance proposal. */
-export type MemoryGovernanceProposalKind = 'protected-update' | 'contradiction' | 'deletion-request'
+export type MemoryGovernanceProposalKind =
+  | 'protected-update'
+  | 'contradiction'
+  | 'deletion-request'
+  | 'disputed-fact'
+  | 'skill-contract'
 
 /** Resolution state of a governance proposal. */
 export type MemoryGovernanceProposalStatus = 'pending' | 'approved' | 'kept-existing' | 'rejected'

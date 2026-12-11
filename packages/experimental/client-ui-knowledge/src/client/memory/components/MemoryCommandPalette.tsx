@@ -12,7 +12,11 @@ import { failureKey } from '../../failure.ts'
 import type { KnowledgePort } from '../../port.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { iconForObjectKind, MemoryIcon } from '../design/icons.tsx'
-import type { MemoryWorkspaceModel } from '../state/model.ts'
+import {
+  formatCleanMemoryText,
+  sanitizeFactForDisplay,
+  type MemoryWorkspaceModel,
+} from '../state/model.ts'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryCommandPalette}. */
@@ -78,7 +82,11 @@ export function MemoryCommandPalette({
     const controller = new AbortController()
     void onSearch(needle, controller.signal).then((result) => {
       if (controller.signal.aborted) return
-      setSearch({ query: needle, facts: result.ok ? result.value.facts : [], error: result.ok ? null : t(failureKey(result.error)) })
+      setSearch({
+        query: needle,
+        facts: result.ok ? result.value.facts.map(sanitizeFactForDisplay) : [],
+        error: result.ok ? null : t(failureKey(result.error)),
+      })
     }, (_error: unknown) => {
       if (!controller.signal.aborted) setSearch({ query: needle, facts: [], error: t('memory.loadError') })
     })
@@ -307,10 +315,15 @@ export function MemoryCommandPalette({
                   </div>
                 </div>
                 <div className={css.askAnswerCard}>
-                  {askResult.answer !== undefined && askResult.answer.length > 0
-                    ? askResult.answer
-                    : t('memory.ask.emptyResult')}
+                  {askResult.abstentionRequired === true
+                    ? t('memory.ask.abstainNotice')
+                    : askResult.answer !== undefined && askResult.answer.length > 0
+                      ? formatCleanMemoryText(askResult.answer)
+                      : t('memory.ask.emptyResult')}
                 </div>
+                {askResult.degradedChannels !== undefined && askResult.degradedChannels.length > 0 && (
+                  <span className={css.inspSub}>{t('memory.ask.degradedNotice')}</span>
+                )}
                 <span className={css.inspSub}>
                   {t('memory.palette.tokensUsed', {
                     used: askResult.tokenBudgetUsed,
@@ -318,6 +331,31 @@ export function MemoryCommandPalette({
                     ms: Math.round(askResult.durationMs),
                   })}
                 </span>
+                {askResult.unresolvedGaps !== undefined && askResult.unresolvedGaps.length > 0 && (
+                  <div className={css.gapBox} data-unresolved-gaps="">
+                    <span className={css.inspSectionTitle}>
+                      {t('memory.ask.unresolvedHeading', { count: askResult.unresolvedGaps.length })}
+                    </span>
+                    <span className={css.inspSub}>{t('memory.ask.unresolvedHint')}</span>
+                    <ul className={css.gapList}>
+                      {askResult.unresolvedGaps.map((gap, idx) => (
+                        <li key={idx}>{formatCleanMemoryText(gap)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {askResult.counterEvidence !== undefined && askResult.counterEvidence.length > 0 && (
+                  <div className={css.filterSection}>
+                    <span className={css.filterLabel}>
+                      {t('memory.ask.counterEvidenceHeading', { count: askResult.counterEvidence.length })}
+                    </span>
+                    {askResult.counterEvidence.slice(0, 4).map(item => (
+                      <div key={item.objectId} className={css.citationCard}>
+                        <p className={css.citationExcerpt}>{formatCleanMemoryText(item.text)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {askResult.pprPaths.length > 0 && (
                   <div className={css.filterSection}>
                     <span className={css.filterLabel}>{t('memory.palette.pprPaths')}</span>
@@ -329,9 +367,11 @@ export function MemoryCommandPalette({
                   </div>
                 )}
                 {askResult.scoreBreakdown.length > 0 && (
-                  <div className={css.filterSection}>
+                  <div className={css.filterSection} data-verified-evidence="">
                     <span className={css.filterLabel}>
-                      {t('memory.ask.matchedFacts', { count: askResult.scoreBreakdown.length })}
+                      {t('memory.ask.verifiedHeading', {
+                        count: askResult.verifiedEvidenceCount ?? askResult.scoreBreakdown.length,
+                      })}
                     </span>
                     {askResult.scoreBreakdown.slice(0, 6).map(item => (
                       <button
@@ -340,8 +380,8 @@ export function MemoryCommandPalette({
                         className={css.paletteRow}
                         onClick={() => { onJumpFact(item.factId); onClose() }}
                       >
-                        <MemoryIcon name="book-open" size={14} />
-                        <span className={css.connNameText}>{item.statement}</span>
+                        <MemoryIcon name="shield-check" size={14} />
+                        <span className={css.connNameText}>{formatCleanMemoryText(item.statement)}</span>
                       </button>
                     ))}
                   </div>

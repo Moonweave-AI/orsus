@@ -70,6 +70,64 @@ export type MemoryExplorerKind = 'fact' | 'episode' | 'procedure' | 'preference'
 /** Trust tier of a stored memory item. */
 export type MemoryExplorerTrust = 'verified' | 'internal' | 'untrusted'
 
+/** Epistemic lifecycle state of one bitemporal fact version. */
+export type MemoryExplorerEpistemicStatus =
+  | 'hypothesis'
+  | 'supported'
+  | 'disputed'
+  | 'superseded'
+  | 'invalidated'
+
+/** Trusted-verifier validation status of a procedural skill contract. */
+export type MemoryExplorerProcedureValidationStatus =
+  | 'candidate'
+  | 'sandbox_validated'
+  | 'in_use'
+  | 'deprecated'
+
+/** Grounded source citation linked to a fact, conflict, or procedural skill. */
+export interface MemoryExplorerSourceCitation {
+  readonly ref: string
+  readonly excerpt: string
+  readonly sourceId?: string | undefined
+  readonly recordedAt?: string | undefined
+}
+
+/** Source observation backing a bitemporal fact version chain. */
+export interface MemoryExplorerSourceObservation {
+  readonly observationId: string
+  readonly sessionId: string
+  readonly speakerRole: string
+  readonly content: string
+  readonly eventTime?: string | undefined
+  readonly receivedAt: string
+}
+
+/** Structured procedural skill contract awaiting human or verifier review. */
+export interface MemoryExplorerSkillContract {
+  readonly procedureId: string
+  readonly goalType: string
+  readonly preconditions: readonly string[]
+  readonly steps: readonly string[]
+  readonly postconditions: readonly string[]
+  readonly validationStatus: MemoryExplorerProcedureValidationStatus
+  readonly environmentFingerprint?: string | undefined
+}
+
+/** Summary receipt returned after recursive `D_closure` deletion and survivor revalidation. */
+export interface MemoryExplorerDeletionReceipt {
+  readonly deletionReceiptId?: string | undefined
+  readonly deletionEpoch?: number | undefined
+  readonly purgedFactsCount: number
+  readonly purgedEpisodesCount: number
+  readonly purgedChunksCount: number
+  readonly purgedEdgesCount: number
+  readonly purgedObservationsCount: number
+  readonly revalidatedSurvivorsCount: number
+  readonly purgedProjections: readonly string[]
+  readonly backupRetentionNotice?: string | undefined
+}
+
 /** Serialized fact row presented in the Memory Explorer. */
 export interface MemoryExplorerFact {
   readonly id: string
@@ -86,7 +144,17 @@ export interface MemoryExplorerFact {
   readonly pausedAt?: string | undefined
   readonly accessCount: number
   readonly validFrom: string
+  /** Optional explicit end of reality validity (`valid_to`); absent while open-ended. */
+  readonly validTo?: string | undefined
   readonly invalidAt?: string | undefined
+  /** Knowledge recording start instant (`recorded_from`). */
+  readonly recordedFrom?: string | undefined
+  /** Knowledge recording end instant (`recorded_to`); absent while still current in storage. */
+  readonly recordedTo?: string | undefined
+  /** Epistemic validity status (`supported`, `disputed`, `superseded`, `invalidated`). */
+  readonly epistemicStatus?: MemoryExplorerEpistemicStatus | undefined
+  /** Monotonic bitemporal version revision number. */
+  readonly revision?: number | undefined
   readonly archivedAt?: string | undefined
   readonly supersedesFactId?: string | undefined
   readonly tags?: readonly string[] | undefined
@@ -178,6 +246,10 @@ export interface MemoryExplorerListRequest {
   readonly entity?: string | undefined
   readonly search?: string | undefined
   readonly includeArchived?: boolean | undefined
+  /** Optional reality point-in-time (`As-Of`) ISO instant for bitemporal workspace browsing. */
+  readonly asOf?: string | undefined
+  /** Optional knowledge recording cutoff ISO instant paired with `asOf`. */
+  readonly recordedBy?: string | undefined
   readonly limit?: number | undefined
   /** When true, skip recomputing auxiliary analytics/vaults/history for fast pagination. */
   readonly lite?: boolean | undefined
@@ -208,10 +280,10 @@ export interface MemoryExplorerCommunity {
   readonly activeEdgeCount: number
 }
 
-/** Governance queue item unifying live contradictions and pending protected-fact proposals. */
+/** Governance queue item unifying live contradictions, disputed facts, skill contracts, and protected-fact proposals. */
 export interface MemoryExplorerGovernanceItem {
   readonly id: string
-  readonly kind: 'contradiction' | 'protected-update' | 'deletion-request'
+  readonly kind: 'contradiction' | 'protected-update' | 'deletion-request' | 'disputed-fact' | 'skill-contract'
   readonly status: 'pending' | 'approved' | 'kept-existing' | 'rejected'
   readonly scopeLayer?: MemoryExplorerLayer | undefined
   readonly scopeId?: string | undefined
@@ -223,6 +295,10 @@ export interface MemoryExplorerGovernanceItem {
   readonly preferredFactId?: string | undefined
   readonly factIds?: readonly string[] | undefined
   readonly reason?: string | undefined
+  /** Grounded source citations backing this review item. */
+  readonly sourceCitations?: readonly MemoryExplorerSourceCitation[] | undefined
+  /** Structured procedural skill contract details when `kind === 'skill-contract'`. */
+  readonly skillContract?: MemoryExplorerSkillContract | undefined
   readonly createdAt: string
 }
 
@@ -334,9 +410,11 @@ export interface MemoryExplorerUpdateRequest {
   readonly tags?: readonly string[] | undefined
 }
 
-/** Request addressing one stored fact by id. */
+/** Request addressing one stored fact by id, with optional bitemporal inspection instants. */
 export interface MemoryExplorerFactRequest {
   readonly factId: string
+  readonly validAt?: string | undefined
+  readonly recordedAt?: string | undefined
 }
 
 /** Request to toggle the pinned state on a fact. */
@@ -363,6 +441,12 @@ export interface MemoryExplorerForgetRequest {
   readonly reason?: string | undefined
 }
 
+/** Request to forget an ingested source episode through recursive `D_closure` cleanup. */
+export interface MemoryExplorerForgetSourceRequest {
+  readonly episodeId: string
+  readonly reason?: string | undefined
+}
+
 /** Request to resolve a contradiction in favor of one winning fact. */
 export interface MemoryExplorerResolveConflictRequest {
   readonly winnerFactId: string
@@ -382,6 +466,8 @@ export interface MemoryExplorerMutationResult {
   readonly edgeId?: string | undefined
   readonly operation?: 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP' | undefined
   readonly governanceProposalId?: string | undefined
+  /** Real `D_closure` purge and survivor-revalidation summary when deletion ran through the verified engine. */
+  readonly deletionReceipt?: MemoryExplorerDeletionReceipt | undefined
 }
 
 /** Exact bi-temporal supersession history and lifecycle audit events for one fact. */
@@ -389,6 +475,8 @@ export interface MemoryExplorerFactHistoryResult {
   readonly factId: string
   readonly versions: readonly MemoryExplorerFact[]
   readonly lifecycleEvents: readonly MemoryExplorerLifecycleEvent[]
+  /** Backing source observations when returned by the verified bitemporal engine. */
+  readonly sourceObservations?: readonly MemoryExplorerSourceObservation[] | undefined
 }
 
 /** Server-side bi-temporal knowledge graph query parameters. */
@@ -563,6 +651,247 @@ export interface MemoryExplorerTraceResult {
   readonly compiledEpisodesCount: number
   readonly compiledProceduresCount: number
   readonly recentConsolidations: readonly MemoryExplorerConsolidationRun[]
+  /** Unresolved MemR3 knowledge gaps (`unresolved`) distinguishing what Orsus does not yet know. */
+  readonly unresolvedGaps?: readonly string[] | undefined
+  /** Count of grounded evidence items verified against current storage. */
+  readonly verifiedEvidenceCount?: number | undefined
+  /** True when the verified engine recommends abstaining due to missing or deleted evidence. */
+  readonly abstentionRequired?: boolean | undefined
+  /** Retrieval channels degraded during this query (e.g. offline vector fallback). */
+  readonly degradedChannels?: readonly string[] | undefined
+  /** Counter-evidence candidates surfaced alongside supporting facts. */
+  readonly counterEvidence?: readonly { readonly objectId: string; readonly text: string }[] | undefined
+}
+
+/** Empty object request accepted by parameterless Memory Studio Remote calls. */
+export interface MemoryExplorerEmptyRequest {
+  readonly _unused?: undefined
+}
+
+/** One configured Orsus LLM option shown in Memory Settings (zero credentials). */
+export interface MemoryExplorerConfiguredModelOption {
+  readonly provider: string
+  readonly model: string
+  readonly label?: string | undefined
+}
+
+/** Optional per-role model overrides chosen strictly from Orsus's configured models. */
+export interface MemoryExplorerLlmRoleOverrides {
+  readonly router?: string | undefined
+  readonly writer?: string | undefined
+  readonly resolver?: string | undefined
+  readonly answer?: string | undefined
+}
+
+/** Subsystem readiness status reported by the memory engine `doctor`. */
+export interface MemoryExplorerDoctorComponent {
+  readonly ready: boolean
+  readonly degraded?: boolean | undefined
+  readonly latencyMs?: number | undefined
+  readonly detail: string
+}
+
+/** Hardware-adaptive local retrieval tier identifier. */
+export type MemoryExplorerHardwareTierId = 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced'
+
+/** Consolidated v3 Mental Model category synthesized by the Reflect primitive. */
+export type MemoryExplorerMentalModelKind = 'profile' | 'entity' | 'topic'
+
+/** One consolidated Mental Model reflection page rendered in Memory Studio. */
+export interface MemoryExplorerMentalModel {
+  readonly modelId: string
+  readonly modelKey: string
+  readonly modelKind: MemoryExplorerMentalModelKind
+  readonly title: string
+  readonly content: string
+  readonly scopeLayer: MemoryExplorerLayer
+  readonly scopeId: string
+  readonly sourceFactCount: number
+  readonly sourceObservationCount: number
+  readonly version: number
+  readonly dirty: boolean
+  readonly updatedAt: string
+}
+
+/** Request to list consolidated v3 Mental Models across authorized scopes. */
+export interface MemoryExplorerListMentalModelsRequest {
+  readonly kind?: MemoryExplorerMentalModelKind | undefined
+  readonly limit?: number | undefined
+}
+
+/** Response carrying consolidated v3 Mental Models for the active Space. */
+export interface MemoryExplorerListMentalModelsResult {
+  readonly models: readonly MemoryExplorerMentalModel[]
+}
+
+/** Request to trigger LLM-native Reflect consolidation for the active Space. */
+export interface MemoryExplorerTriggerReflectRequest {
+  readonly force?: boolean | undefined
+}
+
+/** Result returned after triggering LLM-native Reflect consolidation. */
+export interface MemoryExplorerTriggerReflectResult {
+  readonly updatedModels: readonly MemoryExplorerMentalModel[]
+  readonly skippedReason?: string | undefined
+  readonly llmNotConfigured?: boolean | undefined
+}
+
+/** Actionable remediation command recommended by `doctor` or local runtime diagnostics. */
+export type MemoryExplorerDoctorRemediationAction =
+  | 'none'
+  | 'provision_runtime'
+  | 'install_tier1_eco'
+  | 'install_tier1_balanced'
+  | 'start_runtime'
+  | 'restart_runtime'
+  | 'reindex_storage'
+  | 'stay_tier0_low_ram'
+  | 'stay_tier0_low_disk'
+  | 'stay_tier0_unsupported_platform'
+
+/** Live memory LLM token usage telemetry aggregated from `model_runs`. */
+export interface MemoryExplorerTokenUsageStats {
+  readonly totalPromptTokens: number
+  readonly totalCompletionTokens: number
+  readonly totalCalls: number
+  readonly estimatedCostUsd: number
+  readonly lastRunAt?: string | undefined
+}
+
+/** One hardware-adaptive local retrieval tier option displayed in Memory Settings. */
+export interface MemoryExplorerLocalTierOption {
+  readonly tier: MemoryExplorerHardwareTierId
+  readonly diskMb: number
+  readonly ramMb: number
+  readonly installed: boolean
+  readonly recommended: boolean
+  readonly eligible: boolean
+  readonly ineligibleReason?: string | undefined
+}
+
+/** Structured readiness (`doctor`) report across database, models, and indexes. */
+export interface MemoryExplorerDoctorReport {
+  readonly status: 'ready' | 'degraded' | 'not_ready'
+  readonly checkedAt: string
+  readonly database: MemoryExplorerDoctorComponent
+  readonly models: MemoryExplorerDoctorComponent
+  readonly indexes: MemoryExplorerDoctorComponent
+  readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
+}
+
+/** Complete status and runtime settings snapshot for the Orsus Memory Settings panel. */
+export interface MemoryExplorerEngineStatus {
+  readonly storageMode: 'embedded' | 'postgres'
+  readonly embeddedPath?: string | undefined
+  readonly postgresConfigured: boolean
+  readonly postgresHostDisplay?: string | undefined
+  readonly tokenUsage?: MemoryExplorerTokenUsageStats | undefined
+  readonly migration?: {
+    readonly migratedFromLegacy: boolean
+    readonly legacyBackupPath?: string | undefined
+    readonly migratedFactsCount?: number | undefined
+  } | undefined
+  readonly llm: {
+    readonly configured: boolean
+    readonly defaultProvider?: string | undefined
+    readonly defaultModel?: string | undefined
+    readonly availableModels: readonly MemoryExplorerConfiguredModelOption[]
+    readonly roleOverrides: MemoryExplorerLlmRoleOverrides
+    readonly offlineFallbackActive: boolean
+  }
+  readonly localModel: {
+    readonly tier: 'tier0_bm25' | 'tier1_local_pack'
+    readonly resolvedHardwareTier?: MemoryExplorerHardwareTierId | undefined
+    readonly recommendedHardwareTier?: MemoryExplorerHardwareTierId | undefined
+    readonly packId?: string | undefined
+    readonly packName?: string | undefined
+    readonly diskMb: number
+    readonly ramMb: number
+    readonly maxRecommendedDiskMb: number
+    readonly maxRecommendedRamMb: number
+    readonly hostRamGb?: number | undefined
+    readonly hostFreeDiskMb?: number | undefined
+    readonly lowRamProtected: boolean
+    readonly lowDiskProtected?: boolean | undefined
+    readonly platformSupported?: boolean | undefined
+    readonly unsupportedReason?: string | undefined
+    readonly runtimeSource?: 'explicit' | 'prebundled' | 'provisioned' | 'env' | 'path' | 'missing' | undefined
+    readonly runtimeInstalled?: boolean | undefined
+    readonly runtimeReleaseTag?: string | undefined
+    readonly rerankerActive?: boolean | undefined
+    readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
+    readonly tiers?: readonly MemoryExplorerLocalTierOption[] | undefined
+    readonly state: 'ready' | 'not_downloaded' | 'downloading' | 'loading' | 'error'
+    readonly progressPercent?: number | undefined
+    readonly downloadedMb?: number | undefined
+    readonly totalMb?: number | undefined
+    readonly errorMessage?: string | undefined
+  }
+  readonly doctor: MemoryExplorerDoctorReport
+}
+
+/** Request to update non-secret Orsus memory engine settings (zero API keys). */
+export interface MemoryExplorerUpdateEngineSettingsRequest {
+  readonly storageMode?: 'embedded' | 'postgres' | undefined
+  readonly postgresUrl?: string | undefined
+  readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined
+}
+
+/** Request to test connectivity to a PostgreSQL + ParadeDB instance. */
+export interface MemoryExplorerTestPostgresRequest {
+  readonly connectionString: string
+}
+
+/** Result of probing a PostgreSQL + ParadeDB connection string. */
+export interface MemoryExplorerTestPostgresResult {
+  readonly ok: boolean
+  readonly latencyMs?: number | undefined
+  readonly detail: string
+}
+
+/** Lifecycle action for the optional compact Tier 1 local retrieval model pack and managed runtime. */
+export interface MemoryExplorerLocalModelActionRequest {
+  readonly action: 'download' | 'cancel' | 'unload' | 'clear-cache'
+  readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined
+  readonly packId?: string | undefined
+  readonly provisionRuntimeIfMissing?: boolean | undefined
+  readonly mirror?: string | undefined
+}
+
+/** Request to create a consistent local backup of the embedded memory store. */
+export interface MemoryExplorerBackupRequest {
+  readonly targetPath?: string | undefined
+}
+
+/** Result of creating a local memory backup alongside durable tombstones. */
+export interface MemoryExplorerBackupResult {
+  readonly ok: boolean
+  readonly backupPath: string
+  readonly bytes: number
+  readonly tombstonesCount: number
+  readonly createdAt: string
+  readonly detail: string
+}
+
+/** Request to restore a local memory backup with tombstone replay (non-resurrection). */
+export interface MemoryExplorerRestoreRequest {
+  readonly backupPath: string
+  readonly replayTombstones?: boolean | undefined
+}
+
+/** Result of restoring a local memory backup with tombstone replay. */
+export interface MemoryExplorerRestoreResult {
+  readonly ok: boolean
+  readonly restoredFromPath: string
+  readonly factsPurgedByTombstones: number
+  readonly readBarrierLifted: boolean
+  readonly restoredAt: string
+  readonly detail: string
+}
+
+/** Request to execute a self-healing remediation action recommended by `doctor`. */
+export interface MemoryExplorerRepairEngineRequest {
+  readonly action: MemoryExplorerDoctorRemediationAction
 }
 
 declare module '@moonweaveai/orsus-typert-protocol' {

@@ -1,0 +1,253 @@
+{
+  "spec_file": "memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md",
+  "frozen_source_path": "/Users/chikakomari/Downloads/Agent_Memory_Complete_System_2026-12-09.md",
+  "sha256": "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273",
+  "byte_size": 309669,
+  "line_count": 5251,
+  "newline_terminated_line_count": 5250,
+  "newline_count": 5250,
+  "ends_with_newline": true,
+  "chapter_count": 30,
+  "h3_subsection_count": 170,
+  "display_formula_count": 122,
+  "inline_tex_occurrence_count": 395,
+  "backtick_math_occurrence_count": 50,
+  "code_fence_count": 50,
+  "code_fence_breakdown": {
+    "bash": 1,
+    "json": 10,
+    "mermaid": 15,
+    "python": 5,
+    "sql": 3,
+    "text": 12,
+    "yaml": 4
+  },
+  "mermaid_count": 15,
+  "reference_count": 130,
+  "reference_breakdown": {
+    "M": 29,
+    "P": 57,
+    "R": 13,
+    "S": 6,
+    "T": 25
+  },
+  "anchor_count": 45,
+  "uncited_references_in_body": [
+    "R13"
+  ],
+  "undefined_citations_in_body": [],
+  "audited_at": "2026-12-09T16:18:23Z",
+  "git_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+  "chapters": [
+    {
+      "chapter": 1,
+      "anchor_id": "sec-01",
+      "title": "阅读导航与证据约定",
+      "start_line": 24,
+      "end_line": 97
+    },
+    {
+      "chapter": 2,
+      "anchor_id": "sec-02",
+      "title": "手稿与固定源码的审计",
+      "start_line": 98,
+      "end_line": 201
+    },
+    {
+      "chapter": 3,
+      "anchor_id": "sec-03",
+      "title": "完整系统与职责边界",
+      "start_line": 202,
+      "end_line": 323
+    },
+    {
+      "chapter": 4,
+      "anchor_id": "sec-04",
+      "title": "研究证据地图：已有工作如何进入本系统",
+      "start_line": 324,
+      "end_line": 685
+    },
+    {
+      "chapter": 5,
+      "anchor_id": "sec-05",
+      "title": "数学基础：把认知启发转化为可检验的系统假设",
+      "start_line": 686,
+      "end_line": 932
+    },
+    {
+      "chapter": 6,
+      "anchor_id": "sec-06",
+      "title": "FSRS：可复现的实验分支、公式纠错与实现版本",
+      "start_line": 933,
+      "end_line": 1246
+    },
+    {
+      "chapter": 7,
+      "anchor_id": "sec-07",
+      "title": "检索、压缩与上下文分配的数学目标",
+      "start_line": 1247,
+      "end_line": 1397
+    },
+    {
+      "chapter": 8,
+      "anchor_id": "sec-08",
+      "title": "反馈归因、决策价值与可学习控制",
+      "start_line": 1398,
+      "end_line": 1573
+    },
+    {
+      "chapter": 9,
+      "anchor_id": "sec-09",
+      "title": "模型选择、调用协议与推理运行时",
+      "start_line": 1574,
+      "end_line": 2243
+    },
+    {
+      "chapter": 10,
+      "anchor_id": "sec-10",
+      "title": "数据契约、身份与时间",
+      "start_line": 2244,
+      "end_line": 2354
+    },
+    {
+      "chapter": 11,
+      "anchor_id": "sec-11",
+      "title": "阶段一：接入、去重与任务状态",
+      "start_line": 2355,
+      "end_line": 2417
+    },
+    {
+      "chapter": 12,
+      "anchor_id": "sec-12",
+      "title": "阶段二：事件边界与渐进分段",
+      "start_line": 2418,
+      "end_line": 2482
+    },
+    {
+      "chapter": 13,
+      "anchor_id": "sec-13",
+      "title": "阶段三：事件编码与多模态证据",
+      "start_line": 2483,
+      "end_line": 2543
+    },
+    {
+      "chapter": 14,
+      "anchor_id": "sec-14",
+      "title": "阶段四：预测校准与知识形成",
+      "start_line": 2544,
+      "end_line": 2678
+    },
+    {
+      "chapter": 15,
+      "anchor_id": "sec-15",
+      "title": "阶段五：查询规划与多通道检索",
+      "start_line": 2679,
+      "end_line": 2873
+    },
+    {
+      "chapter": 16,
+      "anchor_id": "sec-16",
+      "title": "阶段六：上下文组装、行动与答案核验",
+      "start_line": 2874,
+      "end_line": 2947
+    },
+    {
+      "chapter": 17,
+      "anchor_id": "sec-17",
+      "title": "阶段七：反馈归因、强化与知识修正",
+      "start_line": 2948,
+      "end_line": 3058
+    },
+    {
+      "chapter": 18,
+      "anchor_id": "sec-18",
+      "title": "阶段八：重放、维护、归档与删除",
+      "start_line": 3059,
+      "end_line": 3170
+    },
+    {
+      "chapter": 19,
+      "anchor_id": "sec-19",
+      "title": "工程实现：服务、存储与事务边界",
+      "start_line": 3171,
+      "end_line": 3473
+    },
+    {
+      "chapter": 20,
+      "anchor_id": "sec-20",
+      "title": "通信协议、模型网关与运行时编排",
+      "start_line": 3474,
+      "end_line": 3563
+    },
+    {
+      "chapter": 21,
+      "anchor_id": "sec-21",
+      "title": "多 Agent 共享记忆与程序性经验",
+      "start_line": 3564,
+      "end_line": 3625
+    },
+    {
+      "chapter": 22,
+      "anchor_id": "sec-22",
+      "title": "部署、容量、观测与故障恢复",
+      "start_line": 3626,
+      "end_line": 3739
+    },
+    {
+      "chapter": 23,
+      "anchor_id": "sec-23",
+      "title": "评测：从记住事实到积累可用经验",
+      "start_line": 3740,
+      "end_line": 3933
+    },
+    {
+      "chapter": 24,
+      "anchor_id": "sec-24",
+      "title": "完整示例：一条工程决策怎样进入并走完整个闭环",
+      "start_line": 3934,
+      "end_line": 4019
+    },
+    {
+      "chapter": 25,
+      "anchor_id": "sec-25",
+      "title": "提示词、输出合同与算法骨架",
+      "start_line": 4020,
+      "end_line": 4317
+    },
+    {
+      "chapter": 26,
+      "anchor_id": "sec-26",
+      "title": "实施顺序与验收门槛",
+      "start_line": 4318,
+      "end_line": 4427
+    },
+    {
+      "chapter": 27,
+      "anchor_id": "sec-27",
+      "title": "端到端合同索引与实现检查表",
+      "start_line": 4428,
+      "end_line": 4473
+    },
+    {
+      "chapter": 28,
+      "anchor_id": "sec-28",
+      "title": "统一符号、单位与概念边界",
+      "start_line": 4474,
+      "end_line": 4523
+    },
+    {
+      "chapter": 29,
+      "anchor_id": "sec-29",
+      "title": "交付验证与研究使用声明",
+      "start_line": 4524,
+      "end_line": 4564
+    },
+    {
+      "chapter": 30,
+      "anchor_id": "sec-30",
+      "title": "参考资料总表",
+      "start_line": 4565,
+      "end_line": 5250
+    }
+  ]
+}

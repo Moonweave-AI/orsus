@@ -42,6 +42,25 @@ interface OptionalMainSlots {
   ) => () => void
 }
 
+interface OptionalSettingsNavigation {
+  readonly openSection?: ((id: string) => void) | undefined
+}
+
+function isOptionalMainSlots(value: unknown): value is OptionalMainSlots {
+  if (typeof value !== 'object' || value === null) return false
+  return 'inject' in value && typeof value.inject === 'function'
+    && 'register' in value && typeof value.register === 'function'
+}
+
+function readOptionalSettingsNavigation(scope: Context): OptionalSettingsNavigation | undefined {
+  const candidate = lab.optionalService(scope, 'settingsNavigation')
+  if (typeof candidate !== 'object' || candidate === null) return undefined
+  if (!('openSection' in candidate)) return undefined
+  const openSection = candidate.openSection
+  if (typeof openSection !== 'function') return undefined
+  return { openSection: (id: string) => { openSection.call(candidate, id) } }
+}
+
 /** Locale, the command palette, authorized navigation, and the knowledge Remote. */
 export const inject = ['locale', 'commandPalette', 'remote', 'uiSpaceMemberAccess', 'uiSpaceOpenPage', 'uiSpaceOpenSession']
 
@@ -147,6 +166,10 @@ export async function apply(ctx: Context): Promise<void> {
           t,
           initialSearch: view.text,
           onOpenSession: openEpisodeSession,
+          onOpenOrsusModelSettings: () => {
+            view.close()
+            readOptionalSettingsNavigation(ctx)?.openSection?.('models')
+          },
           onClose: view.close,
         }),
       })
@@ -167,8 +190,10 @@ export async function apply(ctx: Context): Promise<void> {
   // after bootClient's `loader.await()` finishes, so awaiting `slots.inject('main', ...)` would deadlock boot.
   ctx.inject(['remote.knowledgePage'], (panelScope) => {
     const knowledgePage = panelScope.remote.knowledgePage
-    const slots = lab.optionalService(panelScope, 'slots') as OptionalMainSlots | undefined
-    if (typeof slots?.inject !== 'function' || typeof slots.register !== 'function') return
+    const rawSlots: unknown = lab.optionalService(panelScope, 'slots')
+    if (!isOptionalMainSlots(rawSlots)) return
+    const slots = rawSlots
+    if (typeof slots.inject !== 'function' || typeof slots.register !== 'function') return
     const registerSlot = slots.register.bind(slots)
     const access = ctx.uiSpaceMemberAccess
     const openEpisodeSession = async (sessionId: string, seq: number, navigation: AbortSignal): Promise<void> => {
@@ -183,6 +208,9 @@ export async function apply(ctx: Context): Promise<void> {
       port: knowledgePage,
       t,
       onOpenSession: openEpisodeSession,
+      onOpenOrsusModelSettings: () => {
+        readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
+      },
     })
     slots.inject('main', () => registerSlot({
       name: 'main',
@@ -200,12 +228,13 @@ export async function apply(ctx: Context): Promise<void> {
   })
 }
 
-function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSession, onClose }: {
+function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSession, onOpenOrsusModelSettings, onClose }: {
   readonly access: Context['uiSpaceMemberAccess']
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
   readonly initialSearch?: string | undefined
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
+  readonly onOpenOrsusModelSettings?: (() => void) | undefined
   readonly onClose?: (() => void) | undefined
 }): ReactElement {
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
@@ -221,6 +250,7 @@ function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSessio
     t,
     ...(initialSearch === undefined ? {} : { initialSearch }),
     ...(onOpenSession === undefined ? {} : { onOpenSession }),
+    ...(onOpenOrsusModelSettings === undefined ? {} : { onOpenOrsusModelSettings }),
     ...(onClose === undefined ? {} : { onClose }),
   })
 }

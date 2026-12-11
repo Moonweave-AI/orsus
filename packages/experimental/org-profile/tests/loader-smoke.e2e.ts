@@ -70,7 +70,7 @@ it('reads the charter and persists both approval outcomes', async () => {
     expect(stdout).toContain('ORG_PROFILE_OK')
     // Headless has no Space or Connection, so only the Web-facing rows report pending services.
     expect(stderr.trim().split('\n')).toEqual([
-      'dsh: warning: 3 entries did not activate',
+      'orsus: warning: 3 entries did not activate',
       'space-peer-auth (@moonweaveai/orsus-experimental-space-peer-auth): pending (waiting for services: connection, spaceRegistry)',
       'resident-profile-controller (@moonweaveai/orsus-experimental-resident-profile-controller): pending (waiting for service: spaceRegistry)',
       'client-ui-knowledge (@moonweaveai/orsus-experimental-client-ui-knowledge): pending (waiting for services: spaceRegistry, verifiedSpaceMember)',
@@ -79,10 +79,11 @@ it('reads the charter and persists both approval outcomes', async () => {
       resident: string
       session: string
       memory: string
+      hasMemoryEngine: boolean
       charterRead: boolean
       approvals: { type: string; id: string }[]
     }
-    expect(created).toMatchObject({ resident, memory: 'SqliteMemory', charterRead: true })
+    expect(created).toMatchObject({ resident, memory: 'MemoryPipelineServiceAdapter', hasMemoryEngine: true, charterRead: true })
     expect(created.session).not.toBe('')
     await assertCharterUnchanged(cwd)
     const [first, , second] = created.approvals
@@ -91,9 +92,9 @@ it('reads the charter and persists both approval outcomes', async () => {
     expect(first?.id).not.toBe(second?.id)
     expect(created.approvals).toEqual([
       { type: 'approval/asked', id: first?.id, toolName: 'send_report' },
-      { type: 'approval/decided', id: first?.id, outcome: 'allowed-once' },
+      { type: 'approval/decided', id: first?.id, outcome: 'allowed-once', by: 'principal-owner', source: 'inbox' },
       { type: 'approval/asked', id: second?.id, toolName: 'delete_report' },
-      { type: 'approval/decided', id: second?.id, outcome: 'rejected' },
+      { type: 'approval/decided', id: second?.id, outcome: 'rejected', by: 'principal-owner', source: 'inbox' },
     ])
   } finally {
     await rm(cwd, { recursive: true, force: true })

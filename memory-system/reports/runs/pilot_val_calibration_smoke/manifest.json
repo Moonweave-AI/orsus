@@ -1,0 +1,14 @@
+{
+  "run_id": "pilot_val_calibration_smoke",
+  "suite": "zh_heldout",
+  "split": "val_calibration",
+  "seed": 17,
+  "reader_model": "deepseek-flash",
+  "judge_model": null,
+  "conditions": [
+    "B0_no_long_term_memory",
+    "B8_long_context_baseline"
+  ],
+  "plan_freeze": null,
+  "executed_at_utc": "2026-12-09T16:27:52Z"
+}

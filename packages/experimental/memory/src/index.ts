@@ -64,6 +64,7 @@ import type {
   TurnExtractionInput,
   TurnExtractionResult,
 } from './types.ts'
+import type { OrsusMemoryEngineService } from './engine-types.ts'
 import type { FactId, MemoryEdgeId, ProcedureId, ResidentId } from './ids.ts'
 import { MemoryError } from './errors.ts'
 import { compileLayeredMemory, type LayeredMemoryCompileRequest } from './scope-resolver.ts'
@@ -71,6 +72,7 @@ import { defaultScopeForResident, resolveScopeChain } from './semantics.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
+export type * from './engine-types.ts'
 export { MemoryError } from './errors.ts'
 export type { MemoryErrorCode, MemoryErrorOptions } from './errors.ts'
 export {
@@ -84,16 +86,20 @@ export type {
   CommunityGraphEdgeInput,
 } from './communities.ts'
 export {
+  DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS,
   compileLayeredMemory,
   extractSpaceIdFromCwd,
   formatCompiledMemoryPrompt,
   resolveCanonicalMemoryScopes,
+  resolveLayeredMemoryCompileSpec,
 } from './scope-resolver.ts'
 export type {
   CanonicalMemoryScopeInput,
   CanonicalMemoryScopes,
+  LayeredMemoryCompileDefaults,
   LayeredMemoryCompileRequest,
   LayeredMemoryCompiler,
+  ResolvedLayeredMemoryCompileSpec,
 } from './scope-resolver.ts'
 export {
   comparePreferred,
@@ -109,6 +115,7 @@ export {
 export type { BundleInput } from './compile.ts'
 export {
   DEFAULT_MMR_LAMBDA,
+  DEFAULT_RRF_HALF_LIFE_DAYS,
   DEFAULT_RRF_K,
   DEFAULT_RRF_WEIGHTS,
   MEMORY_SCOPE_LAYERS,
@@ -125,6 +132,7 @@ export {
   leastTrusted,
   rerankWithMmr,
   resolveRecallQuery,
+  resolveRrfFusionSpec,
   resolveScopeChain,
   rrfFuseScores,
   scopeKey,
@@ -135,6 +143,7 @@ export {
 export type {
   MmrCandidate,
   MmrOptions,
+  ResolvedRrfFusionSpec,
   RrfCandidateInput,
   RrfFusionOptions,
 } from './semantics.ts'
@@ -162,6 +171,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     memory: MemoryService
     memoryExtractionEvidence: MemoryExtractionEvidence
+    /** Optional extended Orsus verified memory engine service (`OrsusMemoryEnginePlugin`). */
+    memoryEngine?: OrsusMemoryEngineService | undefined
   }
 }
 

@@ -1,0 +1,122 @@
+{
+  "round": "v2_validation_round_1",
+  "split_policy": "strictly_disjoint_val_only_zero_heldout_test_touched",
+  "val_splits_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "total_round1_usd": 2.5588,
+  "cumulative_v2_usd_including_val_anchors": 3.0279,
+  "splits": {
+    "zh_val_calibration": {
+      "run_ids": ["pilot_gemini_val_b0_b8", "v2_val_r1_zh_pg_v2", "v2_val_r1_zh_embedded"],
+      "B0_qa": 0.2500,
+      "B2_qa": 1.0000,
+      "B8_qa": 1.0000,
+      "B9_pg_qa": 1.0000,
+      "B9_embedded_qa": 1.0000,
+      "B9_pg_r10": 1.0000,
+      "B9_pg_mrr": 1.0000,
+      "layer_origins_pg": {"layer0": 13, "layer1": 11, "layer2": 5, "unknown": 0},
+      "layer_origins_embedded": {"layer0": 13, "layer1": 11, "layer2": 5, "unknown": 0},
+      "val_gate_status": "PASS (1.00 == 1.00)"
+    },
+    "locomo_val": {
+      "run_ids": ["v2_val_locomo_b0_b8", "v2_val_r1_locomo_pg", "v2_val_r1_locomo_embedded"],
+      "B0_qa": 0.2000,
+      "B2_qa": 0.3250,
+      "B8_qa": 0.7250,
+      "B9_pg_qa": 0.4000,
+      "B9_embedded_qa": 0.5000,
+      "B2_r10": 0.1563,
+      "B9_pg_r10": 0.3875,
+      "B9_embedded_r10": 0.4500,
+      "B9_pg_mrr": 0.4539,
+      "B9_embedded_mrr": 0.4708,
+      "reader_token_savings_vs_B8_pct": 91.8,
+      "layer_origins_pg": {"layer0": 60, "layer1": 25, "layer2": 415, "unknown": 0},
+      "layer_origins_embedded": {"layer0": 57, "layer1": 38, "layer2": 405, "unknown": 0},
+      "memr3_rounds_mean": 1.0,
+      "salience_skipped_ratio": "0/1292 (pg), 1/1292 (embedded)",
+      "val_gate_status": "BELOW_GATE (R@10=0.45 embedded / 0.388 pg < 0.65)"
+    },
+    "longmemeval_s_val": {
+      "run_ids": ["v2_val_longmemeval_s_b0_b8", "v2_val_r1_longmemeval_s_pg"],
+      "B0_qa": 0.0000,
+      "B2_qa": 0.0000,
+      "B8_qa": 0.2083,
+      "B9_pg_qa": 0.2500,
+      "B2_turn_r10": 0.0243,
+      "B9_pg_turn_r10_raw": 0.2444,
+      "B9_pg_turn_r10_clean_obs": 0.2688,
+      "B9_pg_session_r10": 0.8889,
+      "B9_pg_mrr": 0.9167,
+      "reader_token_savings_vs_B8_pct": 92.8,
+      "layer_origins_pg": {"layer0": 53, "layer1": 18, "layer2": 229, "unknown": 0},
+      "memr3_rounds_mean": 1.0,
+      "salience_skipped_ratio": "15/5988 (0.25%)",
+      "val_gate_status": "SESSION_R10_PASS_BUT_QA_NEEDS_EXPAND_SOURCE (session_R@10=0.889, MRR=0.917, B9=0.250 beats B8=0.208)"
+    },
+    "longmemeval_v2_small_val": {
+      "run_ids": ["v2_val_lmev2_small_b0_b8", "v2_val_r1_lmev2_small_pg"],
+      "B0_qa": 0.5000,
+      "B2_qa": 0.5000,
+      "B8_qa": 0.5000,
+      "B9_pg_qa": 0.5000,
+      "reader_token_savings_vs_B8_pct": 73.6,
+      "layer_origins_pg": {"layer0": 46, "layer1": 30, "layer2": 74, "unknown": 0},
+      "memr3_rounds_mean": 1.0,
+      "salience_skipped_ratio": "0/120 (0.0%)",
+      "val_gate_status": "PARITY_WITH_B8 (0.50 == 0.50)"
+    },
+    "mab_Conflict_Resolution_val": {
+      "run_ids": ["v2_val_mab_cr_b0_b8", "v2_val_r1_mab_cr_pg"],
+      "B0_qa": 0.0000,
+      "B2_qa": 0.0000,
+      "B8_qa": 0.3250,
+      "B9_pg_qa": 0.1500,
+      "B9_pg_sh_64k_qa": 0.3000,
+      "B9_pg_mh_64k_qa": 0.0000,
+      "reader_token_savings_vs_B8_pct": 94.3,
+      "layer_origins_pg": {"layer0": 55, "layer1": 64, "layer2": 381, "unknown": 0},
+      "memr3_rounds_mean": 1.0,
+      "salience_skipped_ratio": "0/274 (0.0%)",
+      "val_gate_status": "BELOW_GATE (0.15 < 0.40; sh_64k=0.30 up from 0.00, mh_64k=0.00 due to MemR3 Round 1 stop)"
+    },
+    "mab_Accurate_Retrieval_val": {
+      "run_ids": ["v2_val_mab_ar_b0_b8", "v2_val_r1_mab_ar_pg"],
+      "B0_qa": 0.0000,
+      "B2_qa": 0.2000,
+      "B8_qa": 0.8000,
+      "B9_pg_qa": 0.8500,
+      "reader_token_savings_vs_B8_pct": 93.4,
+      "layer_origins_pg": {"layer0": 113, "layer1": 15, "layer2": 372, "unknown": 0},
+      "memr3_rounds_mean": 1.0,
+      "salience_skipped_ratio": "0/286 (0.0%)",
+      "val_gate_status": "PASS_BEATS_B8 (0.85 > 0.80 with -93.4% reader tokens)"
+    }
+  },
+  "diagnosed_root_causes": [
+    {
+      "id": "RC-01",
+      "severity": "P0",
+      "location": "packages/experimental/memory-pipeline/src/stages/stage5-retrieve.ts:299-325,704-745",
+      "summary": "MemR3 stopped at Round 1 with stop_reason='gaps_resolved' on 82/82 (100%) validation queries (bridges=0, expand_source=0). scoreCandidateSlotCoverage returns 1.0 for slotId='primary_evidence' whenever final_rank_score > 0, and query_plan_decompose 1500ms timeout frequently falls back to ['primary_evidence']. Blocks 2-hop bridge_retrieve on MAB CR mh_64k (0.00) and neighbor expand_source on LongMemEval-S (session_R@10=0.889 -> QA=0.250)."
+    },
+    {
+      "id": "RC-02",
+      "severity": "P0",
+      "location": "packages/experimental/memory-pipeline/src/stages/stage1-ingest.ts:210-275 & config.ts:51-76",
+      "summary": "WritePolicy salience skipped only 0.0%-0.25% of observations (16/7840 total) because defaultStateChange=0.55 for all user turns >=4 tokens combined with BM25 novelty ~0.95 and surprise ~0.90 yields normalized salience ~0.78 > propose_fact_threshold (0.70). Caused $2.16/$2.56 consolidation spend and flooded retrieval with noisy L2 facts."
+    },
+    {
+      "id": "RC-03",
+      "severity": "P1",
+      "location": "packages/experimental/memory-pipeline/src/stages/stage5-retrieve.ts:1469 & config.ts:94-103",
+      "summary": "Noisy L2 facts occupy 76-83% of top-25 rerank candidates (415/500 on LoCoMo, 229/300 on LongMemEval-S, 381/500 on MAB CR) while Layer 0 verbatim passages get only 11-18% (53-60 items), starving reranker of verbatim Layer 0 matches before cross-encoder scoring."
+    },
+    {
+      "id": "RC-04",
+      "severity": "P2_FIXED_IN_EVAL_HARNESS",
+      "location": "memory-system/eval/runner/live_eval_server.ts:931-935,1253-1257",
+      "summary": "Fixed in live_eval_server.ts: stopped interleaving internal cand.object_id (psg_*/fact_*) into evidence_source_ids when source_refs are present."
+    }
+  ]
+}

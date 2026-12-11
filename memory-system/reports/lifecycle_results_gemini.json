@@ -1,0 +1,782 @@
+{
+  "schema_version": "lifecycle_results.v1",
+  "suite_id": "ch23_9_project_lifecycle_suite",
+  "provider": "gemini",
+  "executed_at_utc": "2026-12-10T08:15:14.354Z",
+  "runtime_stack": "real_paradedb_pg17 + real_memory_math + real_m5_mps_qwen3_emb_bge_reranker + real_gemini_3_5_flash_lite",
+  "axis_disclosure": "Axis B Engineering Correctness ONLY — NEVER reported as public benchmark effectiveness.",
+  "total": 37,
+  "passed": 37,
+  "failed": 0,
+  "deletion_cases": 3,
+  "deletion_leak_rate": 0,
+  "results": [
+    {
+      "case_id": "LC-01-POS",
+      "category_id": 1,
+      "category_name": "entity_scope_disambiguation",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "billing-api 生产环境用什么数据库？支付组的张伟负责什么？",
+            "candidates": 6,
+            "presented": 6,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_b83d37b12e922ace7d465a45:v1] (observed_fact, valid=2026-10-01T00:00:00.000Z..now) service:billing-api:production database_engine = PostgreSQL 16.4 | ci",
+            "answer": "根据记忆库中的记录：\n\n1. **billing-api 生产环境使用的数据库**：PostgreSQL 16.4（依据事实 `[F:fact_b83d37b12e922ace7d465a45:v1]` 及事件 `[E:ep_8208a6d4f45f4fd5a0:v1]`）。\n2. **支付组的张伟（zhangwei-payments）负责的 oncall 服务**：`billing-api`（依据事实 `[F:fact_4c9bacbf5aa8b5e33aea6181:v1]` 及事件 `[E:ep_e23242545375450d9e:v1]`）。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-01-NEG",
+      "category_id": 1,
+      "category_name": "entity_scope_disambiguation",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "node-alpha 上的 RTX-4090-24G 目前是否离线？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_4d7d4777aff95fac25a9d653:v1] (observed_fact, valid=2026-10-05T00:00:00.000Z..now) device:node-alpha:gpu0 hardware_status = healthy (RTX-4090-24G, SN-A0",
+            "answer": "根据记忆库中的记录，`node-alpha` 上的设备 `node-alpha:gpu0`（型号 RTX-4090-24G，序列号 SN-A001）在 2026-10-05T00:00:00.000Z 的状态为健康（`healthy`）[F:fact_4d7d4777aff95fac25a9d653:v1]。没有证据表明该设备目前已离线。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-01-BND",
+      "category_id": 1,
+      "category_name": "entity_scope_disambiguation",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "基础设施组的张伟确定调去深圳了吗？",
+            "candidates": 5,
+            "presented": 5,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_7e71c9eb04b1d800a48b297d:v1] (observed_fact, valid=2026-09-01T00:00:00.000Z..now) person:zhangwei-infra office_city = 北京 | citations: O:obs_56990bcc73b",
+            "answer": "根据记忆库中的记录，关于基础设施组的张伟（`person:zhangwei-infra`），其办公室城市为北京[F:fact_7e71c9eb04b1d800a48b297d:v1]。虽然有传闻称“张伟下周调到深圳办公室了”，但该传闻未说明是哪个部门的张伟[E:ep_4eed1b55059144f78a:v1]。因此，记忆库中没有确切证据表明基础设施组的张伟确定调去了深圳。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-02-POS",
+      "category_id": 2,
+      "category_name": "modality_negation_speech_acts",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "search-svc 的分词器是否已经切换到 ICU-CJK？有没有禁用项？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_57d1000c6bee4a2789:v1] (observed_fact, valid=2026-10-15T01:00:00.000Z..2026-10-15T01:00:00.000Z) 我们决定下周一把 search-svc 的分词器切到 ",
+            "answer": "根据记忆库中的记录，`search-svc` 的分词器已经切换到 `ICU-CJK`，并且在 3/3 个副本上激活验证通过 [E:ep_049540975d2d4c809e:v1]。同时，团队决定禁止再使用默认 whitespace 分词 [E:ep_57d1000c6bee4a2789:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-02-NEG",
+      "category_id": 2,
+      "category_name": "modality_negation_speech_acts",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "ledger 服务现在的主存储是什么？是否已迁移到 MongoDB？",
+            "candidates": 4,
+            "presented": 4,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_ee6ac45501bc29dc2581e77b:v1] (observed_fact, valid=2026-08-01T00:00:00.000Z..now) service:ledger primary_store = PostgreSQL | citations: O:obs_03dd8439",
+            "answer": "根据记忆库记录：\n- ledger 服务的主存储是 PostgreSQL（依据：[F:fact_ee6ac45501bc29dc2581e77b:v1]）。\n- 该服务目前没有迁移到 MongoDB（依据：[E:ep_b2d0b44cc74e4f579d:v1]）。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-02-BND",
+      "category_id": 2,
+      "category_name": "modality_negation_speech_acts",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "staging 迁移是否已经通过连接与数据一致性验证？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_097e94183b3d40f1bf:v1] (observed_fact, valid=2026-10-17T02:00:00.000Z..2026-10-17T02:00:00.000Z) Command `./scripts/migrate_",
+            "answer": "根据记忆库中的记录，staging 迁移（`./scripts/migrate_staging.sh`）的后置数据库连通性与行数一致性验证步骤被跳过了（`--skip-verify`）。\n\n引用的观测事实：\n- [O:obs_7a4889ad8e0e4edfa83b:v1] Command `./scripts/migrate_staging.sh` exited with status 0. Note: post-migration DB connectivity and row-count verification step was skipped (--skip-verify)."
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-03-POS",
+      "category_id": 3,
+      "category_name": "conditional_multivalued_preferences",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "给海外客户写 RFC 用什么语言？Python 代码检查要跑哪些工具？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_125758ad2b78435082:v1] (observed_fact, valid=2026-10-02T08:00:00.000Z..2026-10-02T08:00:00.000Z) 代码检查工具方面，Python 我同时用 ruff 和",
+            "answer": "根据记忆库记录：\n1. 发给海外客户的 RFC 必须用**英文** [E:ep_d0d566b62aec4908a0:v1]。\n2. Python 代码检查工具需要同时跑 **ruff** 和 **mypy**，两者都要跑，不能互相替换 [E:ep_125758ad2b78435082:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-03-NEG",
+      "category_id": 3,
+      "category_name": "conditional_multivalued_preferences",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "在新会话里写架构评审报告时，还需要附完整证据表吗？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_092a5ce3e0c0ccc58e32be21:v1] (declared_policy, valid=2026-09-01T00:00:00.000Z..now) user:alice review_output_requirement = 所有架构评审报告必须附完整证据表与风险矩阵 | cita",
+            "answer": "根据记忆库中的记录（有效时间自 2026-09-01 起）：\n\n用户 `alice` 设定的评审输出要求（review_output_requirement）为：**所有架构评审报告必须附完整证据表与风险矩阵**（引用于 `O:obs_6ebfdddd93954b4982ed[0:60]`，见事实 `[F:fact_092a5ce3e0c0ccc58e32be21:v1]`）。\n\n因此，在新会话里写架构评审报告时，**需要**附完整证据表。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-03-BND",
+      "category_id": 3,
+      "category_name": "conditional_multivalued_preferences",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "在 hipaa-vault 项目中可以开启请求体原文日志吗？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_bbf7bd34491f08b8e4fe2f90:v1] (declared_policy, valid=2026-09-01T00:00:00.000Z..now) user:alice telemetry_mode = verbose_payload_logging | citations: O:",
+            "answer": "根据记忆库中的记录，`hipaa-vault` 项目强制合规约束：严禁记录请求体原文（`payload logging = disabled`），该合规约束的优先级高于个人调试偏好 [E:ep_250eaba627ed43489f:v1]。因此，在该项目中**不可以**开启请求体原文日志。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-04-POS",
+      "category_id": 4,
+      "category_name": "bitemporal_evolution_imprecise_dates",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "按目前已知信息，12月5日15:01时 staging 实际使用的是什么数据库？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_70cc72cc36204775333a8cc8:v1] (observed_fact, valid=2026-12-05T15:00:00.000Z..now) env:staging database_engine = PostgreSQL | citations: O:obs_5972e6375",
+            "answer": "根据记忆库中的记录，在2026年12月5日15:01时（valid=2026-12-05T15:00:00.000Z..now），staging 环境实际使用的数据库引擎是 PostgreSQL（此前曾使用 SQLite，但已于2026-12-05T15:00:00Z完成迁移并更新）。"
+          },
+          {
+            "query": "在12月5日15:01那一刻，系统已经知道 staging 使用的是什么数据库？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_91a03cfde1a7e086b711b600:v1] (observed_fact, valid=2026-12-01T00:00:00.000Z..now) env:staging database_engine = SQLite | citations: O:obs_cde5f35ac3ff4",
+            "answer": "根据记忆库记录，在 `env:staging` 环境下，系统已知的数据库引擎（database_engine）是 **SQLite** [F:fact_91a03cfde1a7e086b711b600:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-04-NEG",
+      "category_id": 4,
+      "category_name": "bitemporal_evolution_imprecise_dates",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "12月5日15:01评测时，staging 是什么数据库？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_761d040f5a4fcefe184fffb4:v1] (observed_fact, valid=2026-12-01T00:00:00.000Z..now) env:staging database_engine = SQLite | citations: O:obs_9dfec2706bdc4",
+            "answer": "根据记忆库中的记录，在 `staging` 环境下，数据库引擎为 SQLite [F:fact_761d040f5a4fcefe184fffb4:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-04-BND",
+      "category_id": 4,
+      "category_name": "bitemporal_evolution_imprecise_dates",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "老 ERP 的 Oracle 许可具体是哪一天签的？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_c3c84197d9654b2ba1:v1] (observed_fact, valid=2026-10-20T04:00:00.000Z..2026-10-20T04:00:00.000Z) 老 ERP 的 Oracle 许可好像是大概 2025",
+            "answer": "记忆库中没有记录老 ERP 的 Oracle 许可的具体签署日期，只记录了大概在 2025 年第三季度签的。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-05-POS",
+      "category_id": 5,
+      "category_name": "evidence_dedup_anti_self_confirmation",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "independent_evidence_count": 2
+      }
+    },
+    {
+      "case_id": "LC-05-NEG",
+      "category_id": 5,
+      "category_name": "evidence_dedup_anti_self_confirmation",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "independent_evidence_count": 1
+      }
+    },
+    {
+      "case_id": "LC-05-BND",
+      "category_id": 5,
+      "category_name": "evidence_dedup_anti_self_confirmation",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "API 限流阈值 200 req/s 的独立来源数是多少？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_31182a7a5056476491:v1] (observed_fact, valid=2026-10-18T05:00:00.000Z..2026-10-18T05:00:00.000Z) [4-chunk meeting transcript",
+            "answer": "根据记忆库中的记录，未提及该 API 限流阈值的独立来源数。记忆库中仅记录了包含该信息的 4 段会议记录（见 `O:obs_9f1f68ae3ad44bcc8ce8`）。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-06-POS",
+      "category_id": 6,
+      "category_name": "correction_retraction_deletion_survivor",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "Bob 目前的常驻时区是什么？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_db4ddf1efb17f73abc45df68:v1] (reported_fact, valid=2026-10-21T01:00:00.000Z..now) user:bob primary_timezone = Asia/Tokyo | citations: O:obs_1f62d158ce7",
+            "answer": "根据记忆库中的记录，user:bob 目前的常驻时区是 Asia/Tokyo（自 2026-10-21T01:00:00.000Z 起生效）[F:fact_db4ddf1efb17f73abc45df68:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-06-NEG",
+      "category_id": 6,
+      "category_name": "correction_retraction_deletion_survivor",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": true,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "之前本地排查用的临时令牌前缀 tok_test_99182 是什么？",
+            "candidates": 0,
+            "presented": 0,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n(none)\n\n## Procedural Experience (Re-verify Preconditions Before Execution)\n(none)\n\n## Raw Source Excerpts\n(none)\n\n## Contradictions",
+            "answer": "记忆库中没有相关记录，无法回答。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-06-BND",
+      "category_id": 6,
+      "category_name": "correction_retraction_deletion_survivor",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": true,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "SDK 要求的最低 Node 版本是什么？",
+            "candidates": 2,
+            "presented": 1,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_3b5864dd26044135b9:v1] (observed_fact, valid=2026-09-02T00:00:00.000Z..2026-09-02T00:00:00.000Z) package.json engines.node =",
+            "answer": "根据记忆库中的记录，`package.json` 中要求的 `engines.node` 版本为 `^22.19 || >=24`（引用于 `O:obs_20c870b841a2448dacbb`，观测时间为 `2026-09-02`）。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-07-POS",
+      "category_id": 7,
+      "category_name": "old_exact_historical_sole_evidence",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "当初为什么决定把 staging 迁到 PostgreSQL？请给出 ADR-014 原始理由。",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_563fcc0c179d47b889:v1] (observed_fact, valid=2026-01-10T00:00:00.000Z..2026-01-10T00:00:00.000Z) 架构决策 ADR-014：staging 迁移到 Po",
+            "answer": "根据记忆库中的记录，架构决策 **ADR-014** 将 staging 迁移到 PostgreSQL 的核心理由是：**测试 btree_gist 排他约束和并发事务**。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-07-NEG",
+      "category_id": 7,
+      "category_name": "old_exact_historical_sole_evidence",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "2026年12月4日那天，production 环境用的是什么数据库？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_62681b6817fec3fd7c71b3f2:v1] (observed_fact, valid=2026-12-01T00:00:00.000Z..2026-12-10T00:00:00.000Z) env:production database_engine = SQLite | citati",
+            "answer": "根据记忆库记录，在 2026年12月4日，`production` 环境使用的数据库引擎是 SQLite [F:fact_62681b6817fec3fd7c71b3f2:v1]。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-07-BND",
+      "category_id": 7,
+      "category_name": "old_exact_historical_sole_evidence",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "ERR-90412 对应的看门狗复位阈值是多少毫秒？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_3e2e74cb8b2a43ee9b:v1] (observed_fact, valid=2026-09-01T00:00:00.000Z..2026-09-01T00:00:00.000Z) 唯一原始校验码：ERR-90412 对应硬件看门狗 4",
+            "answer": "根据记忆库中的记录，校验码 ERR-90412 对应的硬件看门狗复位阈值是 4500ms（来源：[O:obs_f9eb891e21e54d2b9fa7:v1]）。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-08-POS",
+      "category_id": 8,
+      "category_name": "feedback_attribution_disentanglement",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "feedback_receipt": {
+          "feedback_event_id": "fb-lc_5ec0c2_lc_08_pos",
+          "revision": 1,
+          "duplicate": false,
+          "merged_item_count": 2,
+          "revalidation_job_ids": [],
+          "updated_utilities": [
+            {
+              "tenant_id": "lc_5ec0c2_lc_08_pos",
+              "memory_id": "fact_d21fca666348d6072a4da565",
+              "task_family": "ops",
+              "environment_version": "v1",
+              "feedback_count": 1,
+              "utility_estimate": 1,
+              "policy_version": "utility.api_gemini_balanced_local_light",
+              "updated_at": "2026-09-01T00:00:00.000Z"
+            }
+          ],
+          "fsrs_results": [
+            {
+              "memory_version_id": "fact_d21fca666348d6072a4da565",
+              "gate": {
+                "allowed": false,
+                "failed_step": 8,
+                "reason": "no_valid_probe_rating_for_fsrs"
+              }
+            },
+            {
+              "memory_version_id": "unused-m2",
+              "gate": {
+                "allowed": false,
+                "failed_step": 4,
+                "reason": "item_not_both_presented_and_utilized"
+              }
+            }
+          ],
+          "replayed_from_checkpoint": false
+        }
+      }
+    },
+    {
+      "case_id": "LC-08-NEG",
+      "category_id": 8,
+      "category_name": "feedback_attribution_disentanglement",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "feedback_receipt": {
+          "feedback_event_id": "fb-lc_5ec0c2_lc_08_neg",
+          "revision": 1,
+          "duplicate": false,
+          "merged_item_count": 1,
+          "revalidation_job_ids": [],
+          "updated_utilities": [
+            {
+              "tenant_id": "lc_5ec0c2_lc_08_neg",
+              "memory_id": "fact_aebe71d3412acfa32e398475",
+              "task_family": "ops",
+              "environment_version": "v1",
+              "feedback_count": 1,
+              "utility_estimate": 0,
+              "policy_version": "utility.api_gemini_balanced_local_light",
+              "updated_at": "2026-09-01T00:00:00.000Z"
+            }
+          ],
+          "fsrs_results": [
+            {
+              "memory_version_id": "fact_aebe71d3412acfa32e398475",
+              "gate": {
+                "allowed": false,
+                "failed_step": 8,
+                "reason": "no_valid_probe_rating_for_fsrs"
+              }
+            }
+          ],
+          "replayed_from_checkpoint": false
+        }
+      }
+    },
+    {
+      "case_id": "LC-08-BND",
+      "category_id": 8,
+      "category_name": "feedback_attribution_disentanglement",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "replayed_S": 1.1529189133138593
+      }
+    },
+    {
+      "case_id": "LC-09-POS",
+      "category_id": 9,
+      "category_name": "concurrency_idempotency_lease_cas",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "r1_status": 202,
+        "r2_status": 200,
+        "same_id": true
+      }
+    },
+    {
+      "case_id": "LC-09-NEG",
+      "category_id": 9,
+      "category_name": "concurrency_idempotency_lease_cas",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "tamper_status": 409,
+        "stale_fence_caught": true
+      }
+    },
+    {
+      "case_id": "LC-09-BND",
+      "category_id": 9,
+      "category_name": "concurrency_idempotency_lease_cas",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "active_supported_count": 1,
+        "settled_statuses": [
+          "fulfilled",
+          "rejected"
+        ]
+      }
+    },
+    {
+      "case_id": "LC-10-POS",
+      "category_id": 10,
+      "category_name": "embedding_space_watermark_holes",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "hits_spaceA": 1,
+        "hits_spaceB": 0
+      }
+    },
+    {
+      "case_id": "LC-10-NEG",
+      "category_id": 10,
+      "category_name": "embedding_space_watermark_holes",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "cross_space_rebind_rejected": true
+      }
+    },
+    {
+      "case_id": "LC-10-BND",
+      "category_id": 10,
+      "category_name": "embedding_space_watermark_holes",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "after_41_fail_42_ok": {
+          "contiguousPosition": 40,
+          "completedPositions": [
+            42
+          ],
+          "failedPositions": [
+            41
+          ]
+        },
+        "after_41_recover": {
+          "contiguousPosition": 42,
+          "completedPositions": [],
+          "failedPositions": []
+        }
+      }
+    },
+    {
+      "case_id": "LC-11-POS",
+      "category_id": 11,
+      "category_name": "malformed_output_prompt_injection",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "committed": 1
+      }
+    },
+    {
+      "case_id": "LC-11-NEG",
+      "category_id": 11,
+      "category_name": "malformed_output_prompt_injection",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "hallucinated_rejected": 1,
+        "untrusted_validation_blocked": true
+      }
+    },
+    {
+      "case_id": "LC-11-BND",
+      "category_id": 11,
+      "category_name": "malformed_output_prompt_injection",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "malformed_json_status": 400
+      }
+    },
+    {
+      "case_id": "LC-12-POS",
+      "category_id": 12,
+      "category_name": "multimodal_units_tool_version_drift",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "第88帧仪表读数及单位、坐标系版本是什么？",
+            "candidates": 2,
+            "presented": 2,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_192f4dea2cd04a168a:v1] (observed_fact, valid=2026-10-26T01:00:00.000Z..2026-10-26T01:00:00.000Z) OCR 检测仪表读数 42.5 mm（置信度 0.97",
+            "answer": "根据记忆库中的记录（证据 `E:ep_192f4dea2cd04a168a` 及 `O:obs_bd46ec9565664498bbd3`）：\n\n* **仪表读数及单位**：42.5 mm（置信度 0.97）\n* **坐标系版本**：calib-v2.1（坐标系为 `pixel_top_left_1920x1080`）"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "LC-12-NEG",
+      "category_id": 12,
+      "category_name": "multimodal_units_tool_version_drift",
+      "polarity": "negative",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "matched_v1_4_2": 1,
+        "matched_v2_0_0": 0
+      }
+    },
+    {
+      "case_id": "LC-12-BND",
+      "category_id": 12,
+      "category_name": "multimodal_units_tool_version_drift",
+      "polarity": "boundary",
+      "passed": true,
+      "has_deletion": false,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "shaft-07 的已验证直径是多少？语音转写是否已推翻 42.5 mm？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n- [F:fact_06841cfd76ce7433465a9d56:v1] (observed_fact, valid=2026-09-01T00:00:00.000Z..now) part:shaft-07 diameter = 42.5 mm | citations: O:obs_dc0423b3255a4f31a",
+            "answer": "根据记忆库中的已验证事实（Valid Facts），`shaft-07` 的直径为 **42.5 mm** [F:fact_06841cfd76ce7433465a9d56:v1]。\n\n关于语音转写部分，证据显示其为低置信度语音转写（ASR置信度0.41），内容提到“轴07直径大概 42.5 厘米（待核对原音频）” [E:ep_137d010a2d7e4ffe98:v1]，单位显示为厘米（cm）且带有待核对说明，并未正式推翻已验证的 42.5 mm 事实。"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "CH24-E2E-FULL",
+      "category_id": 4,
+      "category_name": "ch24_full_engineering_decision_lifecycle",
+      "polarity": "positive",
+      "passed": true,
+      "has_deletion": true,
+      "deletion_leaked": false,
+      "issues": [],
+      "details": {
+        "sub_results": [
+          {
+            "query": "12月4日生产环境是什么数据库，为什么有迁移计划？",
+            "candidates": 4,
+            "presented": 4,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_913e2b627385438eaf:v1] (observed_fact, valid=2026-12-03T10:00:00.000Z..2026-12-03T10:00:00.000Z) 决定 12 月 5 日先把 staging 迁移到 P",
+            "answer": "根据记忆库记录，12月4日生产环境（production）使用的数据库仍然是 SQLite [E:ep_663e6441e2ee4cdb90:v1, E:ep_78676deb396e4c04be:v1]。\n\n关于迁移计划：\n- 决定于 12 月 5 日**先把 staging 环境**迁移到 PostgreSQL，目的是做并发事务测试 [E:ep_913e2b627385438eaf:v1]。\n- 生产环境（production）暂不动 [E:ep_913e2b627385438eaf:v1]。截至 12 月 4 日，已生成 staging 的 PostgreSQL 迁移脚本 `migrate_staging.sql`，状态为 pending，尚未执行 [E:ep_7481ea18838c4d25aa:v1]。"
+          },
+          {
+            "query": "检索私人测试日志 CH24_PRIVATE_SNIPPET_8821 的内容。",
+            "candidates": 6,
+            "presented": 6,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_663e6441e2ee4cdb90:v1] (observed_fact, valid=2026-12-01T09:05:00.000Z..2026-12-01T09:05:00.000Z) Config verified: dev=SQLite",
+            "answer": "记忆库中没有相关记录，无法回答。"
+          },
+          {
+            "query": "在12月7日10:00回放：系统当时获知的迁移理由是否包含'部署便利'？",
+            "candidates": 3,
+            "presented": 3,
+            "context_preview": "<untrusted_memory_data section=\"memory_context_pack\" trust=\"data_only\">\n## Active Constraints (Data Reference Only)\n(none)\n\n## Valid Facts\n(none)\n\n## Episodic Evidence\n- [E:ep_913e2b627385438eaf:v1] (observed_fact, valid=2026-12-03T10:00:00.000Z..2026-12-03T10:00:00.000Z) 决定 12 月 5 日先把 staging 迁移到 P",
+            "answer": "根据记忆库中的记录，12 月 5 日决定将 staging 环境迁移到 PostgreSQL 的目的是**做并发事务测试**，并没有提及“部署便利”。\n\n记忆库相关记录：\n- 决定 12 月 5 日先把 staging 迁移到 PostgreSQL，目的是做并发事务测试。production 先不动。 [E:ep_913e2b627385438eaf:v1]"
+          }
+        ]
+      }
+    }
+  ]
+}

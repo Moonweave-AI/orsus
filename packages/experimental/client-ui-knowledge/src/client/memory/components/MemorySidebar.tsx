@@ -18,6 +18,7 @@ export interface MemorySidebarProps {
   readonly collapsed: boolean
   readonly section: MemoryNavSection
   readonly allCount: number
+  readonly modelCount?: number | undefined
   readonly recentCount: number
   readonly pinnedCount: number
   readonly reviewCount: number
@@ -54,6 +55,7 @@ export function MemorySidebar({
   collapsed,
   section,
   allCount,
+  modelCount,
   recentCount,
   pinnedCount,
   reviewCount,
@@ -150,6 +152,7 @@ export function MemorySidebar({
         <div className={css.navGroup}>
           <div className={css.navGroupLabel}>{t('memory.nav.workspace')}</div>
           {renderNavBtn('all', 'layers', t('memory.nav.all'), allCount)}
+          {renderNavBtn('models', 'sparkles', t('memory.nav.models'), modelCount)}
           {renderNavBtn('recent', 'clock', t('memory.nav.recent'), recentCount)}
           {renderNavBtn('pinned', 'pin', t('memory.nav.pinned'), pinnedCount)}
           {renderNavBtn('review', 'inbox', t('memory.nav.review'), reviewCount, reviewCount > 0)}
@@ -168,7 +171,7 @@ export function MemorySidebar({
           <div className={css.navGroup}>
             <div className={css.navGroupLabel}>{t('memory.nav.clusters')}</div>
             {communities.slice(0, 10).map(comm =>
-              renderNavBtn(`comm:${comm.id}`, 'folder', comm.label, comm.nodeIds.length),
+              renderNavBtn(`comm:${comm.id}`, 'folder', comm.label, comm.factCount),
             )}
           </div>
         )}

@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "mode": "freeze",
+  "plan_path": "memory-system/eval/evaluation_plan.yaml",
+  "plan_sha256": "3a4b2062c62692181dede1a8d6b260103f8ae8737c531307784d2bf0bcb52082",
+  "git_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+  "baselines_count": 10,
+  "ablation_rows_count": 14,
+  "unresolved_model_pins": [],
+  "frozen_at_utc": "2026-12-09T16:46:18Z"
+}

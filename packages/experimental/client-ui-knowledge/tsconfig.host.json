@@ -10,6 +10,7 @@
     "src/controller.ts",
     "src/storage.ts",
     "src/publication-locales.ts",
+    "src/text-sanitize.ts",
     "src/types.ts"
   ],
   "references": [

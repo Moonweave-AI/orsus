@@ -10,20 +10,22 @@ describe('organization profile bundle', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       private?: boolean
       publishConfig?: { access?: string }
+      orsus?: { bundle?: { patch?: string } }
       dsh?: { bundle?: { patch?: string } }
       dependencies?: Record<string, string>
     }
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
-    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
+    const patchPath = (manifest.orsus ?? manifest.dsh)?.bundle?.patch
+    expect(patchPath).toBe('./cordis.patch.yml')
 
-    const parsed = yaml.load(readFileSync(new URL(`../${manifest.dsh!.bundle!.patch!}`, import.meta.url), 'utf8'), {
+    const parsed = yaml.load(readFileSync(new URL(`../${patchPath!}`, import.meta.url), 'utf8'), {
       schema: entryListSchema,
     }) as { insert?: { id: string; name: string; config?: Record<string, unknown> }[] }[]
     expect(parsed).toHaveLength(1)
     const inserted = parsed[0]!.insert!
     expect(inserted.map(entry => entry.id)).toEqual([
-      'resident', 'autonomy', 'human-inbox', 'memory-sqlite', 'tool-memory', 'tool-resident', 'space-peer-auth', 'resident-profile-controller',
+      'resident', 'autonomy', 'human-inbox', 'memory-pipeline', 'tool-memory', 'tool-resident', 'space-peer-auth', 'resident-profile-controller',
       'command-palette', 'client-ui-knowledge',
     ])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual(inserted.map(entry => entry.name).sort())
@@ -31,6 +33,10 @@ describe('organization profile bundle', () => {
     expect(inserted[0]!.config).toEqual({
       maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: true, requireReadIsolation: true,
     })
-    expect(inserted.find(entry => entry.id === 'memory-sqlite')?.config).toEqual({ consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
+    expect(inserted.find(entry => entry.id === 'memory-pipeline')?.config).toMatchObject({
+      storageMode: 'embedded',
+      consolidationCron: '0 3 * * *',
+      untrustedRecallWeight: 0.3,
+    })
   })
 })

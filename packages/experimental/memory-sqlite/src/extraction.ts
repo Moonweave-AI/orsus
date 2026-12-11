@@ -133,9 +133,27 @@ export function cleanEntityName(text: string): string {
   return cleaned
 }
 
+const PREFIXED_UUID_STR = '(?:(?:account|channel|group|session|local-owner|resident|member|space|page|task|project|goal|doc)[-_:])?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const EN_TYPED_UUID_PREFIX_RE = new RegExp(
+  `\\b(?:Task|Project|Page|Goal|Channel|Session|Resident|Member|Account|Group|Space|Document|Doc)\\s*(?:[#:]?\\s*)?${PREFIXED_UUID_STR}\\b[\\s:：—–\\-]*`,
+  'giu',
+)
+const CJK_TYPED_UUID_PREFIX_RE = new RegExp(
+  `(?:任务|项目|页面|文档|目标|频道|会话|成员|账号|空间)\\s*(?:[#:]?\\s*)?${PREFIXED_UUID_STR}[\\s:：—–\\-]*`,
+  'giu',
+)
+const EN_DANGLING_UUID_TAIL_RE = new RegExp(
+  `,?\\s*\\b(?:assigned to|owned by|blocked by|created by|updated by|authored by|reported by|belongs to|linked to|in project|in space|in channel|in session|from session|for resident|for member|for task)\\s+${PREFIXED_UUID_STR}\\b`,
+  'giu',
+)
+const CJK_DANGLING_UUID_TAIL_RE = new RegExp(
+  `[，,]?\\s*(?:指派给|负责人为?|分配给|归属于|属于项目|位于项目|来自会话|关联任务)\\s*${PREFIXED_UUID_STR}`,
+  'giu',
+)
+
 /**
- * Strip markdown link URLs, opaque machine UUIDs, and internal technical id labels (`nodeId`, `revisionId`)
- * so extracted memory prose stays clean and human-readable.
+ * Strip markdown link URLs, opaque machine UUIDs, typed object+UUID prefixes, dangling UUID relation tails,
+ * and internal technical id labels (`nodeId`, `revisionId`) so extracted memory prose stays clean and human-readable.
  * @param text - raw prose or document sentence.
  * @returns human-readable text free of raw opaque UUIDs.
  */
@@ -143,10 +161,15 @@ export function sanitizeReadableText(text: string): string {
   const withoutLinks = text
     .replace(/\[([^\]]{1,120})\]\((?:cantilune|orsus|https?):\/\/[^)\s]*\)?/giu, '$1')
     .replace(CANTILUNE_URI_RE, '')
+    .replace(EN_DANGLING_UUID_TAIL_RE, '')
+    .replace(CJK_DANGLING_UUID_TAIL_RE, '')
+    .replace(EN_TYPED_UUID_PREFIX_RE, '')
+    .replace(CJK_TYPED_UUID_PREFIX_RE, '')
     .replace(TECH_ID_PAIR_RE, '')
     .replace(UUID_GLOBAL_RE, '')
     .replace(/\(\s*[,，、;；:：-]*\s*\)/gu, '')
     .replace(/\s*[,，、]\s*(?=[,，、。！？.!?]|$)/gu, '')
+    .replace(/[ \t]+([.,;!?。，、！？])/gu, '$1')
     .replace(/^[\s:：—–\-·,，、]+/u, '')
   return cleanSentence(withoutLinks)
 }

@@ -14,6 +14,7 @@ import type {
   MemoryExplorerGovernanceItem,
   MemoryExplorerKind,
   MemoryExplorerLayer,
+  MemoryExplorerProcedureValidationStatus,
 } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
@@ -56,6 +57,7 @@ export interface MemoryListProps {
   readonly onLoadMore: () => void
   readonly onClearFilters: () => void
   readonly onOpenCreate: () => void
+  readonly onForgetSource?: ((episodeId: string) => void) | undefined
   readonly onOpenSession?: ((sessionId: string, seq: number) => void) | undefined
 }
 
@@ -83,6 +85,13 @@ const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
   concept: 'memory.entityType.concept',
 }
 
+const SKILL_STATUS_KEYS: Readonly<Record<MemoryExplorerProcedureValidationStatus, KnowledgeKey>> = {
+  candidate: 'memory.review.skillStatus.candidate',
+  sandbox_validated: 'memory.review.skillStatus.sandbox_validated',
+  in_use: 'memory.review.skillStatus.in_use',
+  deprecated: 'memory.review.skillStatus.deprecated',
+}
+
 function isRealSessionId(sessionId: string): boolean {
   return !sessionId.startsWith('page:')
     && !sessionId.startsWith('comms:')
@@ -92,12 +101,12 @@ function isRealSessionId(sessionId: string): boolean {
     && !sessionId.startsWith('explorer:')
 }
 
-function inferSourceChipKey(sourceSessionId: string, hint = ''): KnowledgeKey {
-  if (sourceSessionId.startsWith('page:') || hint.startsWith('[文档]')) return 'memory.sourceChip.page'
-  if (sourceSessionId.startsWith('comms:') || hint.startsWith('[对话]')) return 'memory.sourceChip.comms'
-  if (sourceSessionId.startsWith('project:') || hint.startsWith('[项目]')) return 'memory.sourceChip.project'
-  if (sourceSessionId.startsWith('task:') || hint.startsWith('[任务]')) return 'memory.sourceChip.task'
-  if (sourceSessionId.startsWith('goal:') || hint.startsWith('[目标]')) return 'memory.sourceChip.goal'
+function inferSourceChipKey(sourceSessionId: string): KnowledgeKey {
+  if (sourceSessionId.startsWith('page:')) return 'memory.sourceChip.page'
+  if (sourceSessionId.startsWith('comms:')) return 'memory.sourceChip.comms'
+  if (sourceSessionId.startsWith('project:')) return 'memory.sourceChip.project'
+  if (sourceSessionId.startsWith('task:')) return 'memory.sourceChip.task'
+  if (sourceSessionId.startsWith('goal:')) return 'memory.sourceChip.goal'
   if (sourceSessionId.startsWith('explorer:')) return 'memory.sourceChip.manual'
   return 'memory.sourceChip.session'
 }
@@ -149,6 +158,7 @@ export function MemoryList({
   onLoadMore,
   onClearFilters,
   onOpenCreate,
+  onForgetSource,
   onOpenSession,
 }: MemoryListProps): ReactElement {
   const [openMenuFactId, setOpenMenuFactId] = useState<string | null>(null)
@@ -209,9 +219,14 @@ export function MemoryList({
             {pending.map((item) => {
               const kindLabel = item.kind === 'contradiction'
                 ? t('memory.review.contradiction')
-                : item.kind === 'deletion-request'
-                  ? t('memory.review.deletionRequest')
-                  : t('memory.review.protectedUpdate')
+                : item.kind === 'disputed-fact'
+                  ? t('memory.review.disputedFact')
+                  : item.kind === 'skill-contract'
+                    ? t('memory.review.skillContract')
+                    : item.kind === 'deletion-request'
+                      ? t('memory.review.deletionRequest')
+                      : t('memory.review.protectedUpdate')
+              const skill = item.skillContract
               return (
                 <article key={item.id} className={css.reviewItem} data-governance-item={item.id}>
                   <div className={css.reviewHeader}>
@@ -221,37 +236,84 @@ export function MemoryList({
                     <span className={css.rowTime}>{kindLabel}</span>
                   </div>
                   {item.reason !== undefined && <p className={css.reviewReason}>{item.reason}</p>}
-                  <div className={css.reviewDiff}>
-                    <div className={css.reviewCol}>
-                      <span className={css.reviewColLabel}>{t('memory.review.existing')}</span>
-                      <p className={css.reviewColText}>{item.existingStatement ?? t('memory.graph.tsNone')}</p>
+                  {skill !== undefined ? (
+                    <div className={css.skillContractBox} data-skill-contract={skill.procedureId}>
+                      <div className={css.settingsCardHead}>
+                        <span className={css.reviewColLabel}>{t('memory.review.skillGoal')}</span>
+                        <span className={css.statusBadge}>{t(SKILL_STATUS_KEYS[skill.validationStatus])}</span>
+                      </div>
+                      <p className={css.reviewColText}>{skill.goalType}</p>
+                      {skill.preconditions.length > 0 && (
+                        <div className={css.skillSection}>
+                          <span className={css.reviewColLabel}>{t('memory.review.skillPreconditions')}</span>
+                          <ul className={css.skillOrderedList}>
+                            {skill.preconditions.map((pre, idx) => <li key={idx}>{pre}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {skill.steps.length > 0 && (
+                        <div className={css.skillSection}>
+                          <span className={css.reviewColLabel}>{t('memory.review.skillSteps')}</span>
+                          <ol className={css.skillOrderedList}>
+                            {skill.steps.map((step, idx) => <li key={idx}>{step}</li>)}
+                          </ol>
+                        </div>
+                      )}
+                      {skill.postconditions.length > 0 && (
+                        <div className={css.skillSection}>
+                          <span className={css.reviewColLabel}>{t('memory.review.skillPostconditions')}</span>
+                          <ul className={css.skillOrderedList}>
+                            {skill.postconditions.map((post, idx) => <li key={idx}>{post}</li>)}
+                          </ul>
+                        </div>
+                      )}
                     </div>
-                    <div className={css.reviewCol}>
-                      <span className={css.reviewColLabel}>{t('memory.review.incoming')}</span>
-                      <p className={css.reviewColText}>{item.candidateStatement ?? t('memory.graph.tsNone')}</p>
+                  ) : (
+                    <div className={css.reviewDiff}>
+                      <div className={css.reviewCol}>
+                        <span className={css.reviewColLabel}>{t('memory.review.existing')}</span>
+                        <p className={css.reviewColText}>{item.existingStatement ?? t('memory.graph.tsNone')}</p>
+                      </div>
+                      <div className={css.reviewCol}>
+                        <span className={css.reviewColLabel}>{t('memory.review.incoming')}</span>
+                        <p className={css.reviewColText}>{item.candidateStatement ?? t('memory.graph.tsNone')}</p>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                  {item.sourceCitations !== undefined && item.sourceCitations.length > 0 && (
+                    <div className={css.citationList}>
+                      <span className={css.reviewColLabel}>{t('memory.review.citationsHeading')}</span>
+                      {item.sourceCitations.slice(0, 4).map((cite, idx) => (
+                        <div key={`${cite.ref}:${idx}`} className={css.citationCard}>
+                          {cite.ref.length > 0 && <span className={css.inspSub}>{cite.ref}</span>}
+                          <p className={css.citationExcerpt}>{cite.excerpt}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className={css.reviewActions}>
                     <button
                       type="button"
                       className={`${css.actionBtn} ${css.actionBtnAccent}`}
                       onClick={() => { onResolveGovernance(item.id, 'approve') }}
                     >
-                      {t('memory.review.approve')}
+                      {skill !== undefined ? t('memory.review.approveSkill') : t('memory.review.approve')}
                     </button>
-                    <button
-                      type="button"
-                      className={css.actionBtn}
-                      onClick={() => { onResolveGovernance(item.id, 'keep-existing') }}
-                    >
-                      {t('memory.review.keepExisting')}
-                    </button>
+                    {skill === undefined && (
+                      <button
+                        type="button"
+                        className={css.actionBtn}
+                        onClick={() => { onResolveGovernance(item.id, 'keep-existing') }}
+                      >
+                        {t('memory.review.keepExisting')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={css.actionBtn}
                       onClick={() => { onResolveGovernance(item.id, 'reject') }}
                     >
-                      {t('memory.review.reject')}
+                      {skill !== undefined ? t('memory.review.rejectSkill') : t('memory.review.reject')}
                     </button>
                   </div>
                 </article>
@@ -291,7 +353,7 @@ export function MemoryList({
                       ? 'comms'
                       : 'session'
             const readableTitle = episode.sourceTitle
-              ?? (realSession ? t('memory.untitledConversation') : t(inferSourceChipKey(episode.sessionId, episode.summary)))
+              ?? (realSession ? t('memory.untitledConversation') : t(inferSourceChipKey(episode.sessionId)))
             return (
               <div key={episode.id} className={css.sourceRowCard}>
                 <div className={css.sourceRowMain}>
@@ -304,15 +366,27 @@ export function MemoryList({
                   </div>
                   <p className={css.sourceRowSummary}>{episode.summary}</p>
                 </div>
-                {realSession && onOpenSession !== undefined && (
-                  <button
-                    type="button"
-                    className={css.actionBtn}
-                    onClick={() => { onOpenSession(episode.sessionId, episode.fromSeq) }}
-                  >
-                    {t('memory.sources.openSession')}
-                  </button>
-                )}
+                <div className={css.actionRow}>
+                  {realSession && onOpenSession !== undefined && (
+                    <button
+                      type="button"
+                      className={css.actionBtn}
+                      onClick={() => { onOpenSession(episode.sessionId, episode.fromSeq) }}
+                    >
+                      {t('memory.sources.openSession')}
+                    </button>
+                  )}
+                  {onForgetSource !== undefined && (
+                    <button
+                      type="button"
+                      className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                      onClick={() => { onForgetSource(episode.id) }}
+                    >
+                      <MemoryIcon name="trash-2" size={13} />
+                      <span>{t('memory.sources.forgetSource')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}

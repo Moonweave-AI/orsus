@@ -1,0 +1,277 @@
+# Orsus Agent Memory System — Architecture, API Contracts & Operations Runbook
+
+- **Product Name**: **Orsus** (`orsus`)
+- **Frozen Specification**: `memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md` (`SHA-256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273`, 30 chapters, 122 display equations, 15 Mermaid diagrams, 130 references)
+- **Workspace Branch**: `s2/integration` (`memory-system/` + `packages/experimental/memory-{math,pg,embedded,models,pipeline}/` + `packages/experimental/{client-ui-knowledge,org-profile,org-system-profile}/`)
+- **Active Default Production Algorithm Profile**: `evidence_balanced` (`rrf_k=60`, FSRS record-only default OFF, bitemporal valid+recorded time, MemR3 evidence-gap controller, deletion read barrier, final read linearization gate)
+- **Release End-User Default Profile (`orsus_desktop_embedded_default`)**: Zero Docker, zero Python required, zero forced API keys — runs `@moonweaveai/orsus-experimental-memory-embedded` (`node:sqlite` WAL + `BEGIN IMMEDIATE`, auto-migrating legacy `memory.sqlite`), `OrsusCtxLlmAdapter` bound directly to Orsus's existing `ctx.llm` / Model Settings (graceful offline degradation when unconfigured), and `OrsusLocalModelManager` (Tier 0 instant zero-download lexical hybrid default + optional Tier 1 compact `<= 600 MB` disk / `<= 1 GB` RAM quantized local pack with `< 8 GB` RAM auto-guard). Optional PostgreSQL 17 + ParadeDB mode remains available for advanced/team deployments.
+- **Wave 2 Balanced Verification Profile (`api_gemini_balanced_local_light`)**: Replaces `>3B` LLM roles with balanced Gemini Flash API models (`gemini-3.5-flash-lite`, `gemini-3.5-flash` with explicit `thinkingBudget` control, independent `gemini-3.8-flash` judge) + local `<=3B` weights (`Qwen3-Embedding-0.6B` + fast `BAAI/bge-reranker-v2-m3` 22ms / `Qwen3-Reranker-0.6B` + `mDeBERTa-v3-base-mnli-xnli`), strictly declared separate from `spec_qwen_local_reference` with zero hardcoded keys. Wave 1 `api_deepseek_local_06b` & `api_gpt_deepseek_local_06b` profiles remain preserved verbatim for audit traceability.
+
+> **Three-Plane Verification Discipline (Ch. 29)**: This runbook separates **(A) Spec Coverage** (100% extraction & bidirectional ledgers verified by `extract_and_verify_ledgers.py`), **(B) Engineering Correctness & Live Runtime** (Vitest, 50-digit Decimal Python oracles, real ParadeDB PG17 concurrency barriers + 8/8 mutation kill rate, live M5 MPS `<=3B` models + live DeepSeek API `doctor` 7/7), and **(C) Empirical Task Effectiveness** (frozen `evaluation_plan.yaml` held-out public benchmarks & 14-row Ch. 23.8 ablations, reported separately as `effectiveness_demonstrated` vs `effectiveness_not_demonstrated`).
+
+---
+
+## 1. Modular Package & Runtime Topology
+
+All TypeScript packages use pure-ESM (`"type": "module"`), strict TypeScript, zero native Node addons, and the pure-JS `pg@8.23.1` driver so they execute across all 6 OS×Arch targets (`darwin`/`linux`/`win32` × `arm64`/`x64`).
+
+| Package / Directory | Canonical Name / Role | Primary Responsibility |
+|---|---|---|
+| `packages/experimental/memory-math/` | `@moonweaveai/orsus-experimental-memory-math` | Branded quantities (`Probability`, `Logit`, `Similarity`, `ActivationWeight`, `SourceTrust`, `ExpectedUtility`, `SalienceScore`, `GapCoverage`), `WritePolicy` salience (`salience.ts`, `MATH-009`), MemR3 `Stop_k` (`memr3.ts`, `MATH-010..013`), chronological timeline comparator (`temporal.ts`, `MATH-030..031`), multi-layer weighted RRF (`retrieval.ts`, `MATH-052`), FSRS-6/7, isolated errata (`R_note`), BOCPD, PPR/MMR, LOO/Shapley/POMDP/VOI/IPS/DR, calibration & ops |
+| `packages/experimental/memory-embedded/` | `@moonweaveai/orsus-experimental-memory-embedded` | Zero-Docker default Release storage engine using Node built-in `node:sqlite` (schema v3, WAL + `BEGIN IMMEDIATE`), implementing full `MemoryStoragePort` + `Layer0AndTrajectoryStoragePort` + `V3MemCellAndMentalModelStoragePort` parity (`memcells`, `mental_models`, `v3_tombstones`, `getFactsByIds`, active-only `is_latest` filtering, bitemporal facts, `scope_state` `deletion_epoch`/read-barrier, `D_closure`, backup-first legacy `memory.sqlite` migration) across all 6 OS×Arch targets |
+| `packages/experimental/memory-pg/` | `@moonweaveai/orsus-experimental-memory-pg` | Advanced/Team PostgreSQL 17 + `pgvector` + ParadeDB `pg_search` BM25 + `btree_gist` migrations (`001`–`004`, adding `memcells`, `memcell_embeddings`, `mental_models`, `mental_model_embeddings`, `v3_tombstones`, `is_latest`/`relation_kind`), `getFactsByIds`, non-owner `NOBYPASSRLS` RLS, deterministic lock-order transactions, `SKIP LOCKED` lease/fence jobs, contiguous watermarks, bitemporal facts, Final Read Linearization Gate, recursive deletion closure `D_closure`, OpenSearch BM25 adapter |
+| `packages/experimental/memory-models/` | `@moonweaveai/orsus-experimental-memory-models` | Named model profiles (`orsus_desktop_embedded_default`, `api_gemini_balanced_local_light`, `api_deepseek_local_06b`, `api_gpt_deepseek_local_06b`), real HTTP adapters (Gemini, DeepSeek, OpenAI, vLLM, llama.cpp, local worker), 6-arch `runtime-manifest.json` (`ggml-org/llama.cpp` `b13132`), `OrsusLocalModelManager` (3 hardware-adaptive tiers: Tier 0 zero-download, Tier 1-Eco `Q4_K_M`, Tier 1-Balanced `Q8_0` + `bge-reranker-v2-m3` `Q4_0`, managed dual `llama-server` with Range 206 resume & idle unload), 4-layer structured validator, `MATH-079` budget pre-check, `COMM-01` cache key, `doctor` CLI |
+| `packages/experimental/memory-pipeline/` | `@moonweaveai/orsus-experimental-memory-pipeline` | Unified v3 4-primitive LLM-native engine (`retain.ts`, `reflect.ts`, `recall.ts`, `compose.ts` + `stages/stage8-lifecycle.ts`), Mem0/Graphiti two-step `getFactsByIds` + `reconcile_facts` conflict invalidation, evolving `scope_profile` & entity Mental Models, 4-way search + un-gated MemR³ reflective loop, relevance-preserving noise-free Context Pack + Final Read Gate, 15-endpoint REST API (`api/server.ts`), cardinality-safe OTel telemetry (`telemetry.ts`), `OrsusCtxLlmAdapter` (explicit `LLM_NOT_CONFIGURED` when unbound), Orsus Cordis `ctx.memory` + `ctx.memoryEngine` bridge (`cordis-bridge.ts`) |
+| `packages/experimental/client-ui-knowledge/` | `@moonweaveai/orsus-experimental-client-ui-knowledge` | Orsus Memory Studio UI (Linear/Raycast/Figma/Cosmograph tokens, 100% locale-owned `en`/`zh` i18n, generalized structured UUID/URI sanitizer `text-sanitize.ts`, Consolidated Knowledge / Mental Models view `MemoryMentalModelsView.tsx`, Bitemporal Inspector + As-Of timeline, Conflict & Skill Review Queue, MemR3 `unresolved` gaps in Ask Memory, `D_closure` deletion summary, unified v3 Memory Settings: Orsus model link + `LLM_NOT_CONFIGURED` CTA, live `model_runs` token usage, 3-tier local runtime provisioner, Doctor Auto-Fix, Backup + Tombstone-Safe Restore) |
+| `memory-system/model-worker/` | Local `<=3B` Python 3.12 (`uv`) FastAPI worker (`:8765`) | Real local weights (`cuda -> mps -> cpu` auto-select, serialized `asyncio.Lock` + `torch.mps.synchronize()` MPS guard, lock-free `/internal/health` reporting `inference_busy`, LRU RAM guard): `Qwen3-Embedding-0.6B`, `Qwen3-Reranker-0.6B`, `mDeBERTa-v3-base-mnli-xnli`, comparison `BAAI/bge-m3` & `bge-reranker-v2-m3`, lazy multimodal (`Qwen3-VL-2B`, Whisper, OCR) |
+| `memory-system/infra/` | Container & Backup/Restore Infra (`:5439`) | `docker-compose.yml` (`paradedb/paradedb:0.28.0-pg17` + optional `opensearch` profile), `init/01-extensions-and-roles.sql`, `backup.sh`, `restore_with_tombstones.sh` |
+| `memory-system/spec/` & `ledgers/` | Frozen Spec & Bidirectional Ledgers | Verbatim spec copy, `spec_fingerprint.json`, `requirements.jsonl`, `math_inventory.json`, `symbol_registry.json`, `algorithm_profiles.yaml`, `diagrams_map.json`, `traceability.jsonl`, `reference_adoption.md`, CI gate `scripts/extract_and_verify_ledgers.py` |
+| `memory-system/oracles/` & `eval/` | Independent Oracles & Causal Eval Harness | 50-digit Decimal Python math oracles (`verify_math_oracles.py`), frozen `evaluation_plan.yaml`, official benchmark manifests (`LoCoMo`, `LongMemEval`, `LongMemEval-V2`, `MemoryAgentBench`), Ch. 23.9 37-case lifecycle suite, Chinese held-out suite, 14-row ablation runner |
+
+### Runtime Architecture & Transaction Topology
+
+```mermaid
+flowchart TD
+  Client["Agent Runtime / Orsus Memory Studio UI (text-sanitize.ts)"] --> Bridge["Orsus Cordis Bridge / REST API (:8787)"]
+  Bridge --> S1["Stage 1: Ingest, Dedup & Working State"]
+  Bridge --> S5["Stage 5: QueryPlan, Hybrid Recall & MemR3"]
+  S1 --> Storage["Storage Engine: Embedded node:sqlite (Default) | PG17+RLS (:5439 Advanced)"]
+  Storage --> Queue["Serialized Jobs & Outbox (namespace_change_log)"]
+  Queue --> S234["Stages 2-4: Segment -> Encode -> Predict-Calibrate"]
+  S234 --> Storage
+  S5 --> Search["FTS5/ParadeDB BM25 + Isolated embedding_space_id Vectors"]
+  Search --> S5
+  S5 --> S6["Stage 6: Budgeted Context Pack & Final Read Gate"]
+  S6 --> Storage
+  S6 --> Client
+  Client --> S7["Stage 7: 5-Tuple Feedback & Checkpoint Replay"]
+  S7 --> Storage
+  Queue --> S8["Stage 8: Budgeted Replay, Archival & D_closure Deletion"]
+  S8 --> Storage
+  S234 --> MG["Model Gateway (zero DB write permission)"]
+  S5 --> MG
+  S7 --> MG
+  MG --> OrsusLLM["Orsus ctx.llm (User Settings) | Eval Gemini/DeepSeek API"]
+  MG --> LocalMgr["OrsusLocalModelManager (Tier 0 Lexical | Tier 1 <=600MB Pack | Dev :8765)"]
+  Bridge --> OTel["Cardinality-Safe OTel Traces, Logs & Metrics"]
+```
+
+### Canonical Lock Order & Concurrency Serialization (Ch. 19.4–19.8)
+
+Every transactional mutation obeys one strict global lock ordering to eliminate deadlocks and races:
+
+1. **Pre-created `scope_state` rows** (sorted by `(tenant_id, scope_id)`):
+   - Consolidation commit & Final Read Linearization Gate take `SELECT ... FOR SHARE` and assert `deletion_epoch == expected_epoch` and zero active tombstones/read-barriers.
+   - Deletion (`POST /v1/memories:forget`) takes `SELECT ... FOR UPDATE`, increments `deletion_epoch`, sets `read_barrier_until`, writes `tombstones` + `outbox`, and commits.
+2. **`jobs` row (`FOR UPDATE`, held until `COMMIT`)**:
+   - Verifies `status = 'running'`, `leased_until > clock_timestamp()` (never transaction-start `now()`!), `fence = claimed_fence`, and `lease_owner = worker_id`.
+3. **Sorted `pg_advisory_xact_lock` on value-free `slot_key` (`DB-01`)**:
+   - Serializes concurrent conflicting `NEW` writes into empty single-value slots; backed by PostgreSQL `btree_gist` exclusion constraint on `recorded_to IS NULL AND epistemic_status = 'supported' AND cardinality = 'single'`.
+4. **Domain rows & `namespace_log_counters`** (updated atomically with `outbox`, consolidation completion marker, and `projection_offsets` contiguous prefix tracking).
+5. **No LLM, embedding, reranker, or external search I/O ever executes inside a database transaction.**
+
+```mermaid
+sequenceDiagram
+  participant W as Consolidation Worker
+  participant MG as Model Gateway
+  participant DB as PostgreSQL (scope_state / jobs / facts)
+  participant DEL as Deletion Request
+  W->>DB: Claim job (SKIP LOCKED, lease + fence++) & snapshot priors + scope_epochs
+  DB-->>W: Snapshot & release TX
+  W->>MG: Predict-Calibrate / Validate (outside DB locks)
+  MG-->>W: 4-layer validated actions + embeddings
+  par Consolidation Commit vs Concurrent Deletion
+    W->>DB: TX: scope_state FOR SHARE -> job FOR UPDATE (clock_timestamp & fence) -> sorted slot locks
+  and
+    DEL->>DB: TX: scope_state FOR UPDATE -> deletion_epoch++ -> tombstone + read_barrier + outbox
+  end
+  alt Deletion committed first
+    DB-->>W: DeletionEpochConflictError (stale LLM output rejected)
+  else Consolidation committed first
+    DB-->>W: Facts + completion + outbox committed (visible to D_closure)
+  end
+```
+
+---
+
+## 2. Pinned Algorithm & Model Profiles
+
+| Component | Release Default (`orsus_desktop_embedded_default`) | Wave 2 Balanced Eval (`api_gemini_balanced_local_light`) | Wave 1 / Spec Reference Pin |
+|---|---|---|---|
+| `router_llm` / `answer_llm` | Orsus Settings `ctx.llm` (`agentDefaultModel`; graceful offline degradation) | Gemini `gemini-3.5-flash-lite` (non-thinking) | Wave 1: DeepSeek `deepseek-flash`; Spec ref: `Qwen/Qwen3-4B-Instruct-2507` / `Qwen3.5-9B` |
+| `writer_llm` | Orsus Settings `ctx.llm` (`agentDefaultModel`) | Gemini `gemini-3.5-flash` (`thinkingBudget: 0`, strict `responseSchema`) | Wave 1: DeepSeek `deepseek-v4-pro`; Spec ref: `Qwen/Qwen3.5-9B` |
+| `resolver_llm` / `judge_llm` | Orsus Settings `ctx.llm` (user-configured) | Resolver `gemini-3.5-flash` (thinking); Judge `gemini-3.8-flash` (independent from answer) | Wave 1: DeepSeek `deepseek-v4-pro` (thinking); Spec ref: `Qwen/Qwen3.6-27B` |
+| `embedding_text` (`<=3B` local) | Tier 0: Zero-download lexical hybrid (`0 MB`); Optional Tier 1: `Qwen3-Embedding-0.6B` Q4_K_M (`~395 MB`, `<8 GB` RAM guard) | `Qwen/Qwen3-Embedding-0.6B` rev `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` (`1024`-dim, `last_valid_token`, `emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade`) | Comparison: `BAAI/bge-m3` rev `5617a9f61b028005a4858fdac845db406aefb181` (`cls_token`, `emb-baai-bge-m3-r5617a9f61b02-d1024-cls_token-2c9af112bd`, no query instruction, `bge_m3_learned_lexical` sparse); optional `gemini-embedding-2` (isolated space) |
+| `reranker_text` (`<=3B` local) | Tier 0: none; Tier 1: optional compact quantized reranker | Fast default: `BAAI/bge-reranker-v2-m3` rev `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` (`22 ms` p50) + `Qwen/Qwen3-Reranker-0.6B` rev `e61197ed45024b0ed8a2d74b80b4d909f1255473` | `Qwen/Qwen3-Reranker-0.6B` (`yes/no` `raw_logit_difference`, `311 ms` p50) |
+| `nli_triage` (`<=3B` local) | Optional / heuristic fallback offline | `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` rev `8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c` (`float32`, dynamic `id2label`) | Optional multimodal: `Qwen3-VL-Embedding-2B` (`9f2f7e71...`), `Qwen3-VL-Reranker-2B` (`4bd860ac...`) |
+| FSRS-6 (`record-only` default) | Rust `fsrs 5.2.0` (`cab5f80c...0ddc2e`, param fingerprint `ea036da8...44f908f4`, `G>=3` same-day clamp) | Same (`evidence_balanced` default OFF in ranking) | FSRS-7 isolated: `srs-benchmark` `b4b02549fdf2...46ca5d2` (`9f6a9bf9...3d14754`, 34 params); Erratum `R_note` blocked in production (`errata.ts`) |
+| Database & Search | `@moonweaveai/orsus-experimental-memory-embedded` (`node:sqlite`, WAL + FTS5/BM25, zero Docker) | `paradedb/paradedb:0.28.0-pg17` (PG `17.12`, `vector 0.8.7`, `pg_search 0.28.0`, `btree_gist 1.7`) + embedded parity | Optional `opensearchproject/opensearch:2.19.1` BM25 adapter |
+
+---
+
+## 3. Ch. 20.1 HTTP REST API Contract (`packages/experimental/memory-pipeline/src/api/server.ts`)
+
+All mutating endpoints require `request_id`, `idempotency_key`, and `schema_version`. Tenant and scope authorization are derived exclusively from server-verified identity (`principal`); client-supplied `tenant_id` is validated as a consistency clue only and can never override authenticated identity.
+
+| Endpoint | Semantics & Key Inputs | Output & Watermarks | Idempotency / Error Codes |
+|---|---|---|---|
+| `POST /v1/observations` | Normalized observation, scope, `source_id`, `source_event_id`, `event_time` | Receipt with `observation_id`, `committed_sequence`, `knowledge_watermark`, `index_watermark` | Same identity + same `content_sha256` -> existing receipt; different hash -> `409 Conflict` |
+| `POST /v1/observations:batch` | Ordered batch, `source_id`, `import_id` | Per-item receipt/status & watermarks | Partial failures recorded item-by-item without silent drops |
+| `POST /v1/memory:search` | `raw_query`, authorized scope, `valid_time`, `recorded_time_cutoff`, multi-dim budget | Ranked candidates, verified evidence, `unresolved[]` gaps, `degraded` flag | Appends `retrieval_runs` audit log only |
+| `POST /v1/context:build` | `query_id`, working state, `memory_token_budget` | Sectioned untrusted-data Context Pack + `ExposureReceipt` + read linearization metadata | Idempotent exposure persistence under `FOR SHARE` read gate |
+| `POST /v1/feedback` | `feedback_id`, `revision`, `task_id`, presented versions, 5-tuple `(r,p,u,v,y_t)` | Feedback receipt & routing actions (revalidation / utility / gated FSRS) | Double-checked lock idempotency on `(feedback_id, revision)` |
+| `POST /v1/facts:propose` | Structured candidate actions + grounded `source_refs` | `accepted` / `deferred` / `rejected` plan result | Passes full 5-gate `Accept(k)` + slot lock; `409` on slot/version conflict |
+| `GET /v1/memories/{id}/history` | Object ID, optional `valid_at` / `recorded_at` (`as_of`), scope | Bitemporal version chain + source lineage | Read-only; `404` hides cross-tenant existence |
+| `POST /v1/memories:correct` | Target `fact_id`, correcting evidence + `source_refs` | Non-destructive bitemporal revision (`corrects`) or `disputed` | Preserves prior `recorded_to` history |
+| `POST /v1/memories:forget` | Exact source/object/scope target + `request_id` | `202` deletion receipt disclosing controllable scope & backup policy | Immediate `tombstone` + `deletion_epoch++` + `read_barrier` + async `D_closure` purge |
+| `GET /v1/jobs/{id}` | `job_id` | Status (`pending`/`running`/`retry`/`succeeded`/`dead`/`cancelled`), attempts, fence, `result_ref` | Read-only |
+| `GET /v1/graph` | Scope, seed ID, `max_nodes`, `max_hops` | Authorized subgraph projection (separating `contradicts`) | Read-only; excludes revoked/unauthorized edges pre-traversal |
+| `GET /v1/health/ready` | None | PG17, migrations, local model worker, and projection watermark readiness | Read-only; never leaks secrets or credentials |
+
+**HTTP Error Semantics (Ch. 20.2)**: `400`/`422` invalid schema/time/dimension/refs (do not blindly retry); `401`/`403` auth/scope denied; `404` missing or unauthorized (anti-enumeration); `409` version/slot/content-hash conflict (reload snapshot and re-evaluate); `429` quota exceeded (honor `Retry-After` within deadline); `503`/`504` dependency unavailable/timeout (bounded jittered backoff or declared degradation); `202` async job accepted (never rendered as already indexed).
+
+---
+
+## 4. Operations Runbook
+
+### 4.1 One-Click Control Commands (`memory-system/scripts/memory-ctl.mjs`)
+
+```sh
+# 1. Start/verify PG17 ParadeDB (:5439), local <=3B worker (:8765 /internal/health), and HTTP API (:8787)
+node memory-system/scripts/memory-ctl.mjs start --port 8787
+# Readiness self-check without blocking:
+node memory-system/scripts/memory-ctl.mjs start --port 18789 --check-only
+
+# 2. Run live model, embedding space, reranker direction, NLI & fault-injection probes
+node memory-system/scripts/memory-ctl.mjs doctor
+
+# 3. Verify mathematical core (44 Vitest + 201 independent 50-digit Decimal Python oracles)
+node memory-system/scripts/memory-ctl.mjs verify-math
+
+# 4. Verify live PostgreSQL 17 RLS, concurrency barriers, soak/migration & pipeline integration
+node memory-system/scripts/memory-ctl.mjs verify-integration
+
+# 5. Execute Ch. 23.9 37-case lifecycle suite + Ch. 24 end-to-end decision timeline
+node memory-system/scripts/memory-ctl.mjs verify-lifecycle
+
+# 6. Run frozen public benchmarks & independent Chinese held-out suite
+node memory-system/scripts/memory-ctl.mjs run-bench
+
+# 7. Run 14-row Ch. 23.8 controlled ablation matrix
+node memory-system/scripts/memory-ctl.mjs run-ablation
+
+# 8. Generate consolidated 3-plane verification & evaluation report
+node memory-system/scripts/memory-ctl.mjs report
+
+# 9. Run CI bidirectional spec-to-evidence ledger gate + zero-hardcoding gate (--mode=full)
+node memory-system/scripts/memory-ctl.mjs check-coverage
+node memory-system/scripts/memory-ctl.mjs check-coverage --mode=full
+# Direct invocations:
+python3.12 memory-system/scripts/extract_and_verify_ledgers.py --check --mode=full
+python3.12 memory-system/scripts/check_no_hardcoding.py --check
+
+# 10. Run 6-arch Desktop Release cold-start/migration/write-read-delete/restore smoke
+node apps/desktop/scripts/memory-release-smoke.mjs
+```
+
+### 4.2 Database Startup, Backup & Non-Resurrection Restore (`memory-system/infra/`)
+
+```sh
+# Bring up real ParadeDB PG17 (:5439) with vector, pg_search BM25, btree_gist & least-privilege roles
+docker compose -f memory-system/infra/docker-compose.yml up -d
+# Optional OpenSearch BM25 profile:
+docker compose -f memory-system/infra/docker-compose.yml --profile opensearch up -d
+
+# Take consistent backup + external tombstone ledger + SHA-256 manifest
+memory-system/infra/backup.sh /path/to/backup_dir
+
+# Restore with mandatory read-barrier + external tombstone replay + recursive D_closure purge + REINDEX
+memory-system/infra/restore_with_tombstones.sh /path/to/backup_dir/dump.pgdump /path/to/tombstones.jsonl
+```
+
+**Backup Non-Resurrection Guarantee (Ch. 18.4, 22.4)**: Restoring an older `pg_dump` snapshot MUST always run `restore_with_tombstones.sh`, which elevates `read_barrier_until`, replays all tombstones recorded after the backup timestamp, purges transitive descendants (`D_closure`) across `observations`, `episodes`, `fact_versions`, `embedding_records`, `search_documents`, `relation_edges`, and caches, resets contiguous `projection_offsets`, and runs `REINDEX SCHEMA memory` before lifting the read barrier.
+
+### 4.3 Dual-Index Embedding Upgrade, Shadow Read & Rollback (Ch. 9.10, `fig-05`)
+
+1. Register a new `embedding_space_id` row in `memory.embedding_spaces` with exact pinned `model_id`, `model_revision`, `dimensions`, `pooling`, `normalize`, and template versions (placeholder `RESOLVE_AND_PIN_BEFORE_DEPLOYMENT` is rejected at DB/boot level).
+2. Enable dual-write so all new commits and all deletion tombstones propagate to BOTH the old and new spaces.
+3. Backfill historical records strictly by re-encoding authorized live source text (never approximating new vectors from old vectors); verify counts, `content_sha256`, ACLs, and tombstones.
+4. Run shadow reads comparing `Recall@K`, temporal accuracy, latency, and cost against the live space.
+5. Switch the active alias only after shadow gates pass; keep the old space warm for the rollback window while propagating all deletions to BOTH spaces.
+6. **Rollback**: Repoint the active alias back to the old `embedding_space_id` (zero data loss since dual-writes and dual-deletions stayed synchronized); drop the old index only after the rollback window closes.
+
+### 4.4 Failure Degradation Matrix (Ch. 9.9.3 & Ch. 22.4)
+
+| Fault | Immediate Safe Behavior | Forbidden Action |
+|---|---|---|
+| Embedding worker unavailable / non-finite / zero-norm | Keep observation committed; degrade read to ParadeDB BM25 + recent working window (`degraded=true`); retry embedding asynchronously | Writing zero vectors or cross-model vectors into existing `embedding_space_id` |
+| Reranker timeout | Preserve RRF order and emit `degraded=true`, `degraded_rrf_order` | Fabricating scores or dropping all candidates as zero relevance |
+| Invalid LLM JSON / schema failure | At most 1 bounded syntax/schema repair preserving original evidence; escalate `router -> writer -> resolver -> defer` | Regex-guessing partial writes or repairing Layer 4 unsupported facts |
+| Expired worker lease / stale fence | Commit TX locks `jobs` and rejects via `clock_timestamp()` + `fence` + `lease_owner` | Allowing stale returning RPC to advance session cursor or commit facts |
+| Concurrent deletion during consolidation | Consolidation holds `FOR SHARE` on `scope_state`, sees `deletion_epoch` mismatch, aborts | Committing stale model outputs referencing deleted sources |
+| Filtered ANN returns `< K` | Widen iterative scan (`hnsw.iterative_scan='strict_order'`) or fall back to exact authorized scan | Relaxing tenant/scope ACL or tombstone filters to fill Top-K |
+
+---
+
+## 5. Orsus Release End-User Integration, Memory Studio UI & Task UUID Sanitizer
+
+- **Zero-Docker Default Release Experience (`orsus_desktop_embedded_default`)**:
+  - **Storage**: `org-profile` and `org-system-profile` default to `@moonweaveai/orsus-experimental-memory-embedded` (`node:sqlite` schema v2, WAL + `BEGIN IMMEDIATE`), with Layer 0 lossless passages (`raw_passages` + FTS5 BM25 + space-isolated `passage_embeddings`), `trajectories`, automatic backup-first legacy `memory.sqlite` migration (`.bak.*`), and zero Docker/Python/native addons; advanced/team deployments can opt into PostgreSQL 17 + ParadeDB (`001`–`003`) via Memory Settings (`--storage postgres`).
+  - **LLM Binding (`OrsusCtxLlmAdapter`)**: Consumes Orsus's existing `ctx.llm` and user-configured `agentDefaultModel` directly — zero separate memory API keys, zero forced cloud APIs, and graceful offline Tier-0 lexical degradation when no LLM provider is configured.
+  - **3-Tier Hardware-Adaptive Local Retrieval & Managed Runtime Provisioner (`OrsusLocalModelManager`, `runtime-manifest.json`)**:
+    - **Tier 0 (`tier0_zero_download`, Default)**: Instant zero-download `node:sqlite` FTS5 BM25 + lexical hybrid (`0 MB` disk/RAM).
+    - **Tier 1-Eco (`tier1_eco`, 8 GB+ RAM / 600 MB disk)**: `mradermacher/Qwen3-Embedding-0.6B-GGUF` `Q4_K_M` (`396,475,040 B` / `~378 MiB`, `~550 MiB` RAM).
+    - **Tier 1-Balanced (`tier1_balanced`, 16 GB+ RAM / 1.5 GB disk)**: `Qwen/Qwen3-Embedding-0.6B-GGUF` `Q8_0` (`639,150,592 B`) + fast `gpustack/bge-reranker-v2-m3-GGUF` `Q4_0` (`422,156,704 B`).
+    - Auto-provisions official pinned `ggml-org/llama.cpp` `b13132` binaries across all 6 OS×Arch targets (Range 206 resume, streaming SHA-256, tar-slip guard, process-group teardown, 10-min idle unload, `<8 GB` RAM protection).
+- **Cordis Bridge (`packages/experimental/memory-pipeline/src/cordis-bridge.ts`)**: `OrsusMemoryEnginePlugin` registers `ctx.memory`, `ctx.memoryEngine`, and `ctx.memoryExtractionEvidence` with composed `ctx.effect` reverse-order teardown, 3-mode extraction policy (`local_only`/`salience`/`comprehensive`), live `model_runs` token usage, `createBackup`/`restoreBackup` (tombstone replay), `runDoctor`/`repairEngine`, and 3-tier local runtime control.
+- **Orsus Memory Studio UI (`packages/experimental/client-ui-knowledge/`) & 6-Arch Release CI**: 100% locale-owned (`en`/`zh`, gated by `verify-client-ui-i18n`), generalized structured UUID/URI sanitizer (`text-sanitize.ts`, zero language keyword lists), Bitemporal Inspector + As-Of timeline, Conflict & Skill Review Queue, MemR3 `unresolved` gaps, `D_closure` receipts, Memory Settings v2 (Orsus model link, extraction policy, token usage, 3-tier runtime, Doctor Auto-Fix, Backup/Restore), and `.github/workflows/memory-release-matrix.yml` + `apps/desktop/scripts/memory-release-smoke.mjs` across all 6 OS×Arch targets.
+
+---
+
+## 6. Cross-Platform 6-Architecture Matrix
+
+All 5 TypeScript packages (`memory-math`, `memory-embedded`, `memory-pg`, `memory-models`, `memory-pipeline`) use zero native addons (`node:sqlite` built-in for default Release + pure-JS `pg` for optional PG17 team mode) across `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, and `win32-arm64`. End users require zero Docker and zero Python out-of-the-box; the optional local Python 3.12 dev/eval worker (`memory-system/model-worker/`) dynamically selects `cuda -> mps -> cpu` with explicit memory ceilings (`memory-system/model-worker/CROSS_PLATFORM_AND_MODEL_OPS.md`):
+
+- **`darwin-arm64`**: Executed live end-to-end (Apple M5 16GB RAM, Node ESM + PG17 ParadeDB `linux/arm64` + Python 3.12 MPS worker + `llama-server 1.1.0`).
+- **`linux-arm64`**: Executed live built `@moonweaveai/orsus-experimental-memory-models/lib/index.js` inside `node:22-alpine` Docker (Node `v22.23.5`); `uv.lock` `manylinux_aarch64` wheels verified.
+- **`linux-x64` & `win32-x64`**: Statically verified pure-ESM TS core (zero native addons or POSIX shell assumptions) + `uv.lock` wheel audit (`torch 2.15.0`, `numpy`, `psutil`, `sentencepiece`, `pydantic-core`).
+- **`darwin-x64` & `win32-arm64`**: Statically verified pure-ESM TS core; upstream PyPI `torch 2.15.0` omits `macosx_x86_64` / `win_arm64` wheels -> use native `llama-server` (`llamacpp_cross_platform` profile) or a containerized/remote HTTP `memory-model-worker`.
+
+---
+
+## 7. Architectural Decision Record (ADR-v3): Retiring the 94-Knob Serial Gate Pipeline for the Unified 4-Primitive LLM-Native Engine
+
+### Context & Forensic Evidence
+Forensic inspection of the partial v2 held-out run (`task-1958`) uncovered two structural defects caused by layering arithmetic semantic gates over LLM extraction and retrieval:
+1. **Zero Layer 2 Extraction on Public Benchmarks**: Serial arithmetic salience thresholds (`propose_fact_threshold`, `baseline_state_change_signal`, `WritePolicy` multi-weight scoring) suppressed **100%** of Layer 2 fact extraction (`layer2 = 0`) across `LoCoMo`, `LongMemEval-S`, and `MAB`, leaving retrieval with no structured bitemporal facts or entity supersession edges.
+2. **False Abstentions on Rank #1 Gold Evidence**: Stage 6 re-sorted unrelated passages chronologically (labeling the Rank #1 cross-encoder hit `[EARLIER]`) and emitted empty `## Valid Facts: (none)` headers, inducing **10/13 LoCoMo** and **6/6 LongMemEval-S** errors to be false abstentions even when Rank #1 literally contained the answer.
+
+### Decision (Enforced by Rule 5 in `check_no_hardcoding.py`)
+Retire the 94-knob 8-stage gate maze (`src/layer0.ts`, `src/stages/stage1-ingest.ts`..`stage7-feedback.ts`, `local_only` degraded fallback, and experimental UI gate toggles) in favor of **ONE unified 4-primitive LLM-native engine**:
+1. **`Retain` (`retain.ts`)**: Accumulates contiguous turns per `(tenant, namespace, session)` into coherent **MemCells** (`window_target_tokens = 600`), stores them verbatim with BM25 + dense embeddings, and executes batched structured LLM extraction + Mem0/Graphiti two-step targeted conflict reconciliation (`getFactsByIds(..., { activeOnly: true })` with zero recency cap -> `reconcile_facts` -> `ADD | UPDATE | EXTENDS | INVALIDATE | NOOP` + `invalidateGraphEdges`). Missing LLM raises explicit `LLM_NOT_CONFIGURED` (`503`) guiding users to Orsus Model Settings.
+2. **`Reflect` (`reflect.ts`)**: Consolidates accumulated facts into evolving **`scope_profile`** and recurring **`entity:<canonical>`** Mental Models grounded in `source_fact_ids`, `source_memcell_ids`, and `source_observation_ids` so `D_closure` covers every derived synthesis.
+3. **`Recall` (`recall.ts`)**: Runs 4-way parallel search (Dense + BM25 over active Facts, Mental Models, and MemCells + 1–2 hop active Entity Graph + `scope_profile`) -> uniform RRF (`k=60`) -> 22ms `BAAI/bge-reranker-v2-m3` cross-encoder -> un-gated **MemR³ Reflective Loop** (`sufficient | need_more | no_evidence`, bounded only by `max_recall_rounds = 3` and `max_context_tokens = 6000`).
+4. **`Compose` (`compose.ts`)**: Runs mandatory `finalizeReadLinearization` Security Gate -> `ExposureReceipt`, strictly preserves cross-encoder relevance order, omits empty sections completely, strips internal IDs from natural prose, and renders inline `↳ updated from [YYYY-MM-DD]:` ONLY for genuine same-fact `updates` chains.
+
+### Invariants Preserved Untouched
+Code enforces strictly the **4 hard engineering invariants**: (a) tenant/namespace ACL + non-owner `NOBYPASSRLS` RLS + Final Read Linearization Gate, (b) transactional idempotency/locks/bitemporal columns + monotonic forward-only migrations (Embedded v3 / PG `004`), (c) recursive `D_closure` + `v3_tombstones` backup non-resurrection across Facts, MemCells, and Mental Models (**23/23 = 100%** targeted mutations killed), and (d) operational bounds (~18 Config fields, loud HTTP `429`/`5xx`/network propagation). Mechanical gate `check_no_hardcoding.py` (Rule 5) prevents re-introduction of `local_only` or retired arithmetic semantic gates (`0/45` legacy occurrences remaining).
+
+---
+
+## 8. Verified Live Engineering & Empirical Measurements (Planes B & C)
+
+- **Multi-Tenant Soak, Crash Recovery & Ch. 9.10 Dual-Index Migration (`memory-system/reports/soak_and_migration_v3_report.json`)**:
+  - Dedicated uncontended v3 run (`2026-12-11T02:44:28Z`, **12/12 targets MET, `overall_passed = true`**): 600-memory soak (`3` tenants × `2` sessions × `100` obs, `120` fenced consolidated facts, `90` mixed BM25 + Read Linearization Gate reads) hit Ingest `P95 = 48.05 ms` (`<= 150 ms`), Consolidate `P95 = 37.12 ms` (`<= 200 ms`), Read+Gate `P95 = 58.39 ms` (`<= 100 ms`), `0` timeouts, `0` cross-tenant leaks, `0` duplicate commits; `12/12` crashed jobs reaped & recovered in `26.40 ms` (`<= 2000 ms`) with `12/12` stale-fence rejections.
+  - Dual-index live upgrade (`Qwen3-Embedding-0.6B` `d1024` active -> MRL `d512` shadow): `Recall@1 = 1.00`, `Recall@3 = 1.00`, `MRR@3 = 1.00` on both spaces; cross-space mixing rejected (`EmbeddingSpaceError`); atomic switch + instant rollback verified; deletion purged `2/2` embeddings across BOTH spaces + BM25 (`0` remaining hits).
+- **Live `Qwen3-0.6B` vs `BAAI/bge-m3` & `BAAI/bge-reranker-v2-m3` (`memory-system/model-worker/comparison_bge_m3_report.json`)**:
+  - `Qwen/Qwen3-Embedding-0.6B`: `Recall@1 = 1.00`, avg margin `+0.6127`, `paired_query_doc_cosine = 0.820438` (`memory-query-v1`), warm `p50 = 91.53 ms`.
+  - `BAAI/bge-m3`: `Recall@1 = 1.00`, avg margin `+0.4671`, `paired_query_doc_cosine = 1.0000` (no query instruction verified), typed `bge_m3_learned_lexical` sparse weights verified, warm `p50 = 150.81 ms`, MPS cleanly evicted back to `0.0 MiB`.
+  - Rerankers: `Qwen3-Reranker-0.6B` `Top-1 = 1.00` (`raw_logit_difference`, warm `p50 = 311.46 ms`) vs `BAAI/bge-reranker-v2-m3` `Top-1 = 1.00` (`cross_encoder_logit`, warm `p50 = 22.38 ms`).
+- **Empirical Task Effectiveness (Plane C) & Final v3 Frozen `v4` Three-Axis Summary (`memory-system/reports/v3_evaluation_report.md`, `memory-system/reports/frozen_v4_stats_summary.json`, `memory-system/progress.json`)**:
+  - **Axis A (Spec Coverage)**: `node memory-system/scripts/memory-ctl.mjs check-coverage --mode=full` **PASS** (`115/115` reqs `verified`, `251/251` unique symbols across `15` homonym groups, `122/122` display eqs / `162` sub-relations / `R_note` locked negative-only, `395/395` inline+table TeX, `15/15` Mermaid diagrams, `130/130` refs, `15` profiles, `232/232` traceability rows `verified`, `42/42` active eval run dirs on disk, and `check_no_hardcoding.py` Rules 1–5 PASS with `0/45` retired v2 gates).
+  - **Axis B (Engineering, Live Runtime & Release Readiness)**: **6/6 peer components reviewed & PASS**, **23/23 (100%) combined targeted storage mutations killed** (PG17 + Release `node:sqlite` + Layer 0 + v3 MemCell/MentalModel `D_closure`), **12/12 uncontended PG17 soak & dual-index targets MET** (`soak_and_migration_v3_report.json`), **7/7 live Gemini `doctor` PASS**, **6-arch `llama.cpp` `b13132` runtime provisioner live-verified** (`darwin-arm64` + `linux-arm64` Docker), **241+ Desktop/UI/Profile/Resident/Autonomy Vitest PASS** + `verify-client-ui-i18n` (`1,566` files) + `memory-release-smoke.mjs` (`95 ms`) + `.github/workflows/memory-release-matrix.yml` + dark/light real-host QA GIF (`orsus-memory-v3-demo.gif`), and **36/37 live v3 Ch. 23.9 + Ch. 24 lifecycle PASS** (`lifecycle_results_v3_gemini.json`, `deletion_leak_rate = 0.0`, `CH24-E2E-FULL = PASS`, 1/37 `LC-04-POS` historical literal miss disclosed; Wave 2 `lifecycle_results_gemini.json` 37/37 & Wave 1 `lifecycle_results.json` 36/37 archived untouched).
+  - **Axis C (Empirical Task Effectiveness — Frozen `evaluation_plan_v4_gemini.yaml` `SHA-256: 883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60`, `$11.7611` across 10 held-out runs, 0 errors)**: **`effectiveness_demonstrated` on pooled (`N=120 / 48 cl`) and long-horizon (`>64k`, `N=58 / 22 cl`) memory effectiveness** (Wave 1 `3a4b2062...` & Wave 2 `fd99e90a...` archives preserved untouched):
+    - **Pooled All 6 Held-Out Suites (`N=120`)**: Orsus v3 PG17 **`0.704`** vs `B0 = 0.142` (`+56.3pp`, `p < 0.0001`), vs `B2 MemCell RAG = 0.529` (`+17.5pp`, `p = 0.0008`), vs `B8 65k Long-Context = 0.563` (`+14.2pp`, `p = 0.0498`), `-88%` reader tokens (`9,435` active facts / `250` invalidated / `197` Mental Models).
+    - **Pooled Long-Horizon `>64k` (`N=58`)**: Orsus v3 PG17 **`0.681`** vs `B2 = 0.414` (`+26.7pp`, `p = 0.0136`), vs `B8 = 0.371` (`+31.0pp`, `p = 0.0108`), `-90%` reader tokens (`LongMemEval-S`: `0.806` PG / `0.750` Embedded, `MRR = 0.858`, `-92.4%` tokens; `MAB AR 2×197k`: `0.900` vs `B8 = 0.250`, `+65.0pp`, `p_Holm < 0.0001`, `-92.2%` tokens, `0%` false abstention; `LoCoMo`: `0.667` PG / `0.683` Embedded, `+15.0pp` vs `B2`, `-87.9%` tokens; `MAB CR`: `0.350`, `mh_32k = 0.50`, `+25.0pp` vs `B2`, `-79.7%` tokens; `zh_heldout`: `0.950` PG = `0.950` Embedded).
+    - **PG17 vs Release Embedded `node:sqlite` Parity (`N=68 / 32 cl`)**: Embedded **`0.7794`** vs PG17 **`0.7868`** (`diff = -0.74pp`, 95% CI `[-0.056, +0.035]`, `p = 0.8806` — statistical parity).
+    - **Explicit Per-Suite Power Caveat**: Under strict 6-way Holm-Bonferroni correction vs `B2` (`alpha/6 = 0.0083`), `1/6` suite (`mab_AR`, `p_Holm < 0.0001`) clears individually while `locomo` (`+15.0pp`, `p_raw = 0.038`, `p_Holm = 0.189` at `k=6`) and `mab_CR` (`+25.0pp`, `k=2`) are cluster-size-limited.

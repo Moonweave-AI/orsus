@@ -42,6 +42,10 @@ async function persistedApprovals(ctx, session) {
 /** Register the adapter on the shipped default provider route. */
 export function apply(ctx) {
   ctx.llm.registerAdapter(['orsus-official'], new class extends LlmAdapter {
+    async listModels() {
+      return [{ id: 'orsus-v4-flash', name: 'orsus-v4-flash', provider: 'orsus-official' }]
+    }
+
     async * stream(options) {
       const [resident] = ctx.residents.list()
       const agent = await ctx.residents.openThread(resident.id, 'main')
@@ -57,7 +61,10 @@ export function apply(ctx) {
       await decideApproval(ctx, agent, 'delete_report', 'rejected', options.signal)
       agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       writeFileSync(join(process.cwd(), 'resident-agent.json'), JSON.stringify({
-        resident: resident.id, session: agent.session.id, memory: ctx.memory.constructor.name,
+        resident: resident.id,
+        session: agent.session.id,
+        memory: ctx.memory.constructor.name,
+        hasMemoryEngine: ctx.get('memoryEngine') !== undefined,
         charterRead: !charter.isError && charter.value.residentId === resident.id,
         approvals: await persistedApprovals(ctx, agent.session.id),
       }))

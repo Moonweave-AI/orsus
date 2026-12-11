@@ -1,0 +1,252 @@
+{
+  "round": "v3_validation_round_1",
+  "split_policy": "strictly_disjoint_val_only_zero_heldout_test_touched",
+  "val_splits_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "engine": "orsus_memory_v3_unified_llm_native",
+  "config_defaults": {
+    "window_target_tokens": 1600,
+    "window_max_tokens": 3000,
+    "rerank_max_item_tokens": 1500,
+    "retain_max_output_tokens": 8192,
+    "reflect_max_output_tokens": 4096,
+    "recall_max_output_tokens": 1024
+  },
+  "quota_blocker": {
+    "model": "gemini-3.5-flash",
+    "http_status": 429,
+    "metric": "generativelanguage.googleapis.com/generate_requests_per_model_per_day",
+    "limit": 10000,
+    "hit_at_utc": "2026-12-10T22:24Z",
+    "impacted_split": "longmemeval_s val V3_orsus_full (6/12 clusters completed before 429; B2_event_rag 12/12 completed)",
+    "models_still_http_200": [
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash"
+    ]
+  },
+  "splits": {
+    "zh_val": {
+      "n_items": 4,
+      "v2_ref": {
+        "B0": 0.25,
+        "B8": 1.0,
+        "v2_PG": 1.0,
+        "v2_Emb": 1.0
+      },
+      "v3_B2_PG": 1.0,
+      "v3_PG": 1.0,
+      "v3_Emb": 1.0,
+      "v3_PG_r10": 1.0,
+      "v3_PG_telemetry": {
+        "memcell_count": 0,
+        "active_facts_count": 12,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 5,
+        "recall_rounds_mean": 1.0,
+        "recall_status_counts": {
+          "sufficient": 3,
+          "no_evidence": 1
+        },
+        "follow_up_queries_total": 0,
+        "context_pack_tokens_mean": 475.8,
+        "false_abstention_rate_overall": 0.0,
+        "false_abstention_rate_when_r10_gt_0": 0.0
+      },
+      "v3_Emb_telemetry": {
+        "memcell_count": 0,
+        "active_facts_count": 10,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 5,
+        "recall_rounds_mean": 1.5,
+        "recall_status_counts": {
+          "sufficient": 4
+        },
+        "follow_up_queries_total": 3,
+        "context_pack_tokens_mean": 428.2,
+        "false_abstention_rate_overall": 0.0,
+        "false_abstention_rate_when_r10_gt_0": 0.0
+      },
+      "usd_pg": 0.017279,
+      "usd_emb": 0.015954
+    },
+    "locomo_val": {
+      "n_items": 20,
+      "v2_ref": {
+        "B0": 0.2,
+        "B2": 0.325,
+        "B8": 0.725,
+        "v2_R1": 0.4,
+        "v2_R2": 0.625,
+        "v2_R2b": 0.5,
+        "v2_layer2": 0
+      },
+      "v3_B2_PG": 0.575,
+      "v3_PG": 0.775,
+      "v3_Emb": 0.7,
+      "v3_PG_r10": 0.48125,
+      "v3_Emb_r10": 0.653125,
+      "v3_PG_by_task": {
+        "1:multi_hop": 0.375,
+        "2:temporal": 1.0,
+        "3:open_domain": 0.5,
+        "4:single_hop": 1.0,
+        "5:adversarial": 1.0
+      },
+      "v3_Emb_by_task": {
+        "1:multi_hop": 0.25,
+        "2:temporal": 1.0,
+        "3:open_domain": 0.25,
+        "4:single_hop": 1.0,
+        "5:adversarial": 1.0
+      },
+      "v3_PG_telemetry": {
+        "memcell_count": 0,
+        "active_facts_count": 500,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 7,
+        "recall_rounds_mean": 1.65,
+        "recall_status_counts": {
+          "sufficient": 18,
+          "no_evidence": 2
+        },
+        "follow_up_queries_total": 24,
+        "context_pack_tokens_mean": 4933.1,
+        "false_abstention_rate_overall": 0.125,
+        "false_abstention_rate_when_r10_gt_0": 0.0
+      },
+      "v3_Emb_telemetry": {
+        "memcell_count": 0,
+        "active_facts_count": 467,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 7,
+        "recall_rounds_mean": 1.7,
+        "recall_status_counts": {
+          "sufficient": 20
+        },
+        "follow_up_queries_total": 26,
+        "context_pack_tokens_mean": 4900.6,
+        "false_abstention_rate_overall": 0.25,
+        "false_abstention_rate_when_r10_gt_0": 0.1538
+      },
+      "usd_pg": 0.591315,
+      "usd_emb": 0.60176
+    },
+    "lmev2_small_val": {
+      "n_items": 6,
+      "v2_ref": {
+        "B0": 0.5,
+        "B8": 0.5,
+        "v2_R2": 0.5,
+        "v2_layer2": 0
+      },
+      "v3_B2_PG": 0.5,
+      "v3_PG": 0.5,
+      "v3_PG_telemetry": {
+        "memcell_count": 0,
+        "active_facts_count": 164,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 18,
+        "recall_rounds_mean": 1.167,
+        "recall_status_counts": {
+          "no_evidence": 6
+        },
+        "follow_up_queries_total": 1,
+        "context_pack_tokens_mean": 4827.0,
+        "false_abstention_rate_overall": 1.0,
+        "false_abstention_rate_when_r10_gt_0": null
+      },
+      "usd_pg": 0.292646
+    },
+    "mab_AR_val": {
+      "n_items": 20,
+      "v2_ref": {
+        "B0": 0.0,
+        "B8": 0.8,
+        "v2_R1": 0.85,
+        "v2_R2": 0.8,
+        "v2_layer2": 0
+      },
+      "v3_B2_PG": 0.8,
+      "v3_PG": 0.8,
+      "v3_PG_telemetry": {
+        "memcell_count": 286,
+        "active_facts_count": 866,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 18,
+        "recall_rounds_mean": 1.5,
+        "recall_status_counts": {
+          "sufficient": 20
+        },
+        "follow_up_queries_total": 13,
+        "context_pack_tokens_mean": 5088.9,
+        "false_abstention_rate_overall": 0.2,
+        "false_abstention_rate_when_r10_gt_0": null
+      },
+      "usd_pg": 0.956131
+    },
+    "mab_CR_val": {
+      "n_items": 20,
+      "v2_ref": {
+        "B0": 0.0,
+        "B2": 0.0,
+        "B8": 0.325,
+        "v2_R2b": 0.275,
+        "v2_sh_64k": 0.55,
+        "v2_mh_64k": 0.0,
+        "v2_layer2": 0
+      },
+      "v3_B2_PG": 0.175,
+      "v3_PG": 0.225,
+      "v3_clusters": {
+        "B2_event_rag:mh_64k": 0.0,
+        "B2_event_rag:sh_64k": 0.35,
+        "V3_orsus_full:mh_64k": 0.05,
+        "V3_orsus_full:sh_64k": 0.4
+      },
+      "v3_PG_telemetry": {
+        "memcell_count": 274,
+        "active_facts_count": 2262,
+        "invalidated_facts_count": 0,
+        "mental_models_count": 0,
+        "recall_rounds_mean": 2.3,
+        "recall_status_counts": {
+          "sufficient": 20
+        },
+        "follow_up_queries_total": 42,
+        "context_pack_tokens_mean": 4998.2,
+        "false_abstention_rate_overall": 0.2,
+        "false_abstention_rate_when_r10_gt_0": null
+      },
+      "usd_pg": 3.99777
+    },
+    "longmemeval_s_val": {
+      "n_items": 12,
+      "status": "blocked_by_gemini_3.5_flash_daily_rpd_429_at_cluster_6_of_12",
+      "v2_ref": {
+        "B0": 0.0,
+        "B2": 0.0,
+        "B8": 0.2083,
+        "v2_R2b": 0.5,
+        "v2_layer2": 0
+      },
+      "v3_B2_PG": 0.5417,
+      "v3_PG": null
+    }
+  },
+  "p0_findings_for_v3_round2": [
+    {
+      "id": "V3-P0-A",
+      "file": "packages/experimental/memory-pipeline/src/retain.ts:735-747",
+      "title": "fetchRelatedActiveFactsForWindow drops ~97% of matched older facts via listFacts({ limit: 60 })",
+      "evidence": "On mab_CR (2,262 active facts), invalidated_facts_count=0 and 6/7 sh_64k errors returned the un-invalidated old fact because listFacts({ limit: 60 }) only returned the 60 newest facts and discarded older BM25+Dense matched fact_ids.",
+      "fix": "Fetch rankedFactIds directly by ID (getFactsByIds / hydrateCandidatesByVersionIds) instead of filtering against the 60 newest facts."
+    },
+    {
+      "id": "V3-P0-B",
+      "file": "packages/experimental/memory-pipeline/src/retain.ts:625 & reflect.ts:109",
+      "title": "runRetainWindowExtraction / synthesizeMentalModel swallow HTTP 429 quota & provider errors silently",
+      "evidence": "When gemini-3.5-flash hit 429 RPD limit at cluster 7/12 of longmemeval_s, retain.ts:625 caught the 429 and returned empty ops, creating 199 MemCells with 0 active facts silently.",
+      "fix": "Catch ONLY structured-output truncation / syntax-schema rejection; ALWAYS rethrow HTTP 429/rate-limit/quota/5xx/network/auth/LLM_NOT_CONFIGURED errors loudly."
+    }
+  ],
+  "total_completed_val_usd": 6.5252
+}

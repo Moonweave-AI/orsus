@@ -1,6 +1,6 @@
 /** Summary persistence, identity publication, and serialized maintenance leases. */
 import { expect, it, vi } from 'vitest'
-import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { createEmbeddedMemoryTestPlugin } from './memory-fixture.ts'
 import { ResidentId, TopicKey } from '../src/index.ts'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, provisionRequest } from './harness.ts'
@@ -67,7 +67,7 @@ it('queues episode extraction behind a consolidation maintenance lease', async (
   const host = await bootHost(disk, {
     config: { episodeExtraction: { provider: 'mock', model: 'mock', turnMinChars: 1, excerptMaxChars: 512,
       maxOutputTokens: 512, maxFacts: 2, maxCommitments: 2 } },
-    setup: async (ctx) => { await ctx.plugin(SqliteMemory, { path: ':memory:' }) },
+    setup: async (ctx) => { await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' }) },
     script: [textResponse('Completed work.'), textResponse(JSON.stringify({ summary: 'Work complete.', facts: [], commitments: [] }))],
   })
   const resident = await host.ctx.residents.provision(provisionRequest('Ada'), approval)

@@ -1,0 +1,295 @@
+{
+  "generated_at": "2026-12-09T17:18:03.578199+00:00",
+  "host_target": "darwin-arm64",
+  "live_worker_url": "http://127.0.0.1:8765",
+  "embedding_space_isolation_verified": true,
+  "qwen3_06b": {
+    "embedding": {
+      "model_id": "Qwen/Qwen3-Embedding-0.6B",
+      "resolved_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "embedding_space_id": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade",
+      "pooling": "last_valid_token",
+      "dimensions": 1024,
+      "uses_query_instruction": true,
+      "paired_query_doc_cosine": 0.820438,
+      "dtype": "float16",
+      "device": "mps",
+      "latency_p50_ms": 91.53,
+      "latency_avg_ms": 264.65,
+      "retrieval": {
+        "recall_at_1": 1.0,
+        "hits": 5,
+        "total_queries": 5,
+        "avg_margin_over_irrelevant": 0.6127,
+        "per_query": [
+          {
+            "query_id": "q0-zh-entity",
+            "category": "chinese_entity_date",
+            "expected_doc_id": "d0-atlas-zh",
+            "top1_doc_id": "d0-atlas-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.8201,
+            "irrelevant_sim": 0.1369,
+            "margin_over_irrelevant": 0.6832
+          },
+          {
+            "query_id": "q1-en-model-id",
+            "category": "english_exact_entity",
+            "expected_doc_id": "d1-rerank-en",
+            "top1_doc_id": "d1-rerank-en",
+            "hit_at_1": true,
+            "expected_sim": 0.6608,
+            "irrelevant_sim": 0.1724,
+            "margin_over_irrelevant": 0.4885
+          },
+          {
+            "query_id": "q2-xling-zh-to-en",
+            "category": "cross_lingual_zh_en",
+            "expected_doc_id": "d2-fsrs-num",
+            "top1_doc_id": "d2-fsrs-num",
+            "hit_at_1": true,
+            "expected_sim": 0.8571,
+            "irrelevant_sim": 0.1395,
+            "margin_over_irrelevant": 0.7176
+          },
+          {
+            "query_id": "q3-xling-en-to-zh",
+            "category": "cross_lingual_en_zh",
+            "expected_doc_id": "d0-atlas-zh",
+            "top1_doc_id": "d0-atlas-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.805,
+            "irrelevant_sim": 0.0949,
+            "margin_over_irrelevant": 0.7101
+          },
+          {
+            "query_id": "q4-zh-negation",
+            "category": "chinese_negation",
+            "expected_doc_id": "d3-negation-zh",
+            "top1_doc_id": "d3-negation-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.6469,
+            "irrelevant_sim": 0.1827,
+            "margin_over_irrelevant": 0.4641
+          }
+        ]
+      }
+    },
+    "reranker": {
+      "model_id": "Qwen/Qwen3-Reranker-0.6B",
+      "resolved_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+      "score_type": "raw_logit_difference",
+      "top1_accuracy": 1.0,
+      "latency_p50_ms": 311.46,
+      "cases": [
+        {
+          "case_id": "rr-zh-migration",
+          "top1_id": "ep-rel",
+          "top1_correct": true,
+          "relevant_raw_score": 6.8438,
+          "irrelevant_raw_score": -12.2451,
+          "logit_margin": 19.0889,
+          "latency_ms": 521.96
+        },
+        {
+          "case_id": "rr-en-bm25",
+          "top1_id": "pg-rel",
+          "top1_correct": true,
+          "relevant_raw_score": 7.3516,
+          "irrelevant_raw_score": -11.9805,
+          "logit_margin": 19.332,
+          "latency_ms": 100.95
+        }
+      ]
+    },
+    "live_worker_memory": {
+      "process_rss_mb": 89.0,
+      "system_total_mb": 16384.0,
+      "system_available_mb": 3403.45,
+      "mps_allocated_mb": 3357.99,
+      "mps_driver_mb": 4473.7,
+      "cuda_allocated_mb": null
+    }
+  },
+  "comparison_bge_m3": {
+    "embedding": {
+      "model_id": "BAAI/bge-m3",
+      "resolved_revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "embedding_space_id": "emb-baai-bge-m3-r5617a9f61b02-d1024-cls_token-2c9af112bd",
+      "pooling": "cls_token",
+      "dimensions": 1024,
+      "uses_query_instruction": false,
+      "paired_query_doc_cosine": 1.0,
+      "unit_norm_verified": true,
+      "sparse_type": "bge_m3_learned_lexical",
+      "sparse_distinct_from_bm25": true,
+      "sample_sparse_top10_tokens": {
+        "▁Atlas": 0.388864,
+        "▁Rust": 0.354243,
+        "SQL": 0.295486,
+        "84": 0.279871,
+        "▁1024": 0.249781,
+        "gre": 0.246317,
+        "使用": 0.24218,
+        "维": 0.234688,
+        "26": 0.23146,
+        "项目": 0.225168
+      },
+      "dtype": "float16",
+      "device": "mps",
+      "cold_load_plus_infer_ms": 363963.14,
+      "latency_p50_ms": 150.81,
+      "latency_avg_ms": 150.81,
+      "retrieval": {
+        "recall_at_1": 1.0,
+        "hits": 5,
+        "total_queries": 5,
+        "avg_margin_over_irrelevant": 0.4671,
+        "per_query": [
+          {
+            "query_id": "q0-zh-entity",
+            "category": "chinese_entity_date",
+            "expected_doc_id": "d0-atlas-zh",
+            "top1_doc_id": "d0-atlas-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.7701,
+            "irrelevant_sim": 0.2796,
+            "margin_over_irrelevant": 0.4905
+          },
+          {
+            "query_id": "q1-en-model-id",
+            "category": "english_exact_entity",
+            "expected_doc_id": "d1-rerank-en",
+            "top1_doc_id": "d1-rerank-en",
+            "hit_at_1": true,
+            "expected_sim": 0.7284,
+            "irrelevant_sim": 0.2566,
+            "margin_over_irrelevant": 0.4718
+          },
+          {
+            "query_id": "q2-xling-zh-to-en",
+            "category": "cross_lingual_zh_en",
+            "expected_doc_id": "d2-fsrs-num",
+            "top1_doc_id": "d2-fsrs-num",
+            "hit_at_1": true,
+            "expected_sim": 0.8138,
+            "irrelevant_sim": 0.2261,
+            "margin_over_irrelevant": 0.5877
+          },
+          {
+            "query_id": "q3-xling-en-to-zh",
+            "category": "cross_lingual_en_zh",
+            "expected_doc_id": "d0-atlas-zh",
+            "top1_doc_id": "d0-atlas-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.7061,
+            "irrelevant_sim": 0.2464,
+            "margin_over_irrelevant": 0.4596
+          },
+          {
+            "query_id": "q4-zh-negation",
+            "category": "chinese_negation",
+            "expected_doc_id": "d3-negation-zh",
+            "top1_doc_id": "d3-negation-zh",
+            "hit_at_1": true,
+            "expected_sim": 0.6972,
+            "irrelevant_sim": 0.3717,
+            "margin_over_irrelevant": 0.3255
+          }
+        ]
+      }
+    },
+    "reranker": {
+      "model_id": "BAAI/bge-reranker-v2-m3",
+      "resolved_revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "score_type": "cross_encoder_logit",
+      "dtype": "float16",
+      "device": "mps",
+      "cold_load_plus_infer_ms": 358540.23,
+      "top1_accuracy": 1.0,
+      "latency_p50_ms": 22.38,
+      "cases": [
+        {
+          "case_id": "rr-zh-migration",
+          "top1_id": "ep-rel",
+          "top1_correct": true,
+          "relevant_raw_score": -0.3691,
+          "irrelevant_raw_score": -11.0391,
+          "logit_margin": 10.6699,
+          "latency_ms": 21.81
+        },
+        {
+          "case_id": "rr-en-bm25",
+          "top1_id": "pg-rel",
+          "top1_correct": true,
+          "relevant_raw_score": 4.4336,
+          "irrelevant_raw_score": -11.0391,
+          "logit_margin": 15.4727,
+          "latency_ms": 22.95
+        }
+      ]
+    },
+    "memory_lifecycle": {
+      "before_bge_m3": {
+        "process_rss_mb": 186.39,
+        "system_total_mb": 16384.0,
+        "system_available_mb": 3397.81,
+        "mps_allocated_mb": 0.0,
+        "mps_driver_mb": 0.44,
+        "cuda_allocated_mb": null
+      },
+      "with_bge_m3_loaded": {
+        "process_rss_mb": 249.62,
+        "system_total_mb": 16384.0,
+        "system_available_mb": 2299.61,
+        "mps_allocated_mb": 1091.25,
+        "mps_driver_mb": 1128.69,
+        "cuda_allocated_mb": null
+      },
+      "evicted_after_bge_m3": [
+        "BAAI/bge-m3"
+      ],
+      "after_bge_m3_evict": {
+        "process_rss_mb": 707.17,
+        "system_total_mb": 16384.0,
+        "system_available_mb": 2337.92,
+        "mps_allocated_mb": 0.0,
+        "mps_driver_mb": 0.69,
+        "cuda_allocated_mb": null
+      },
+      "with_bge_reranker_loaded": {
+        "process_rss_mb": 225.81,
+        "system_total_mb": 16384.0,
+        "system_available_mb": 2612.75,
+        "mps_allocated_mb": 1091.24,
+        "mps_driver_mb": 1128.69,
+        "cuda_allocated_mb": null
+      },
+      "evicted_after_bge_reranker": [
+        "BAAI/bge-reranker-v2-m3"
+      ],
+      "after_bge_reranker_evict": {
+        "process_rss_mb": 528.42,
+        "system_total_mb": 16384.0,
+        "system_available_mb": 2311.91,
+        "mps_allocated_mb": 0.0,
+        "mps_driver_mb": 0.69,
+        "cuda_allocated_mb": null
+      }
+    }
+  },
+  "summary": {
+    "qwen3_embedding_recall_at_1": 1.0,
+    "bge_m3_embedding_recall_at_1": 1.0,
+    "qwen3_embedding_avg_margin": 0.6127,
+    "bge_m3_embedding_avg_margin": 0.4671,
+    "qwen3_paired_query_doc_cos": 0.820438,
+    "bge_m3_paired_query_doc_cos": 1.0,
+    "qwen3_reranker_top1_acc": 1.0,
+    "bge_reranker_top1_acc": 1.0,
+    "qwen3_embedding_p50_ms": 91.53,
+    "bge_m3_embedding_p50_ms": 150.81,
+    "qwen3_reranker_p50_ms": 311.46,
+    "bge_reranker_p50_ms": 22.38
+  }
+}

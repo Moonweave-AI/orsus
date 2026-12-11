@@ -8,14 +8,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu, MenuSurface, Tooltip, type MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
-import type { MemoryExplorerKind, MemoryExplorerLayer, MemoryExplorerTrust } from '../../../types.ts'
+import type { MemoryExplorerKind, MemoryExplorerLayer } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { MemoryIcon } from '../design/icons.tsx'
 import {
   hasActiveWorkspaceFilters,
-  type MemoryGroupBy,
-  type MemorySortBy,
   type MemoryViewMode,
   type MemoryWorkspaceFilters,
 } from '../state/model.ts'
@@ -117,7 +115,7 @@ export function MemoryToolbar({
   useEffect(() => {
     if (!filterOpen && !displayOpen) return
     const onDown = (e: PointerEvent): void => {
-      const target = e.target as Node | null
+      const target = e.target instanceof Node ? e.target : null
       if (filterOpen && !filterPopRef.current?.contains(target) && !filterBtnRef.current?.contains(target)) {
         setFilterOpen(false)
       }
@@ -368,7 +366,12 @@ export function MemoryToolbar({
               id="mem-filter-trust"
               className={css.nativeSelect}
               value={filters.trust}
-              onChange={(e) => { onUpdateFilters({ trust: e.target.value as MemoryExplorerTrust | 'all' }) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'all' || value === 'verified' || value === 'internal' || value === 'untrusted') {
+                  onUpdateFilters({ trust: value })
+                }
+              }}
             >
               <option value="all">{t('memory.layer.all')}</option>
               <option value="verified">{t('memory.trust.verified')}</option>
@@ -383,7 +386,12 @@ export function MemoryToolbar({
               id="mem-filter-status"
               className={css.nativeSelect}
               value={filters.status}
-              onChange={(e) => { onUpdateFilters({ status: e.target.value as 'all' | 'active' | 'paused' }) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'all' || value === 'active' || value === 'paused') {
+                  onUpdateFilters({ status: value })
+                }
+              }}
             >
               <option value="all">{t('memory.layer.all')}</option>
               <option value="active">{t('memory.filter.status.active')}</option>
@@ -401,6 +409,26 @@ export function MemoryToolbar({
             </span>
             <span className={css.filterRowName}>{t('memory.filter.status.archived')}</span>
           </button>
+
+          <div className={css.filterSection}>
+            <label className={css.filterLabel} htmlFor="mem-filter-asof">{t('memory.filter.asOf')}</label>
+            <input
+              id="mem-filter-asof"
+              type="datetime-local"
+              className={css.inspEditInput}
+              aria-label={t('memory.filter.asOf')}
+              value={filters.asOf !== undefined && filters.asOf.length >= 16 ? filters.asOf.slice(0, 16) : ''}
+              onChange={(e) => {
+                const raw = e.target.value
+                if (raw.length === 0) {
+                  onUpdateFilters({ asOf: undefined })
+                  return
+                }
+                const parsed = new Date(raw)
+                if (!Number.isNaN(parsed.getTime())) onUpdateFilters({ asOf: parsed.toISOString() })
+              }}
+            />
+          </div>
 
           <div className={css.popoverFoot}>
             <span>{t('memory.filter.matching', { count: itemCount })}</span>
@@ -423,7 +451,12 @@ export function MemoryToolbar({
               id="mem-sort-select"
               className={css.nativeSelect}
               value={filters.sortBy}
-              onChange={(e) => { onUpdateFilters({ sortBy: e.target.value as MemorySortBy }) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'updated' || value === 'title' || value === 'connections') {
+                  onUpdateFilters({ sortBy: value })
+                }
+              }}
             >
               <option value="updated">{t('memory.display.sort.updated')}</option>
               <option value="title">{t('memory.display.sort.title')}</option>
@@ -436,7 +469,12 @@ export function MemoryToolbar({
               id="mem-group-select"
               className={css.nativeSelect}
               value={filters.groupBy}
-              onChange={(e) => { onUpdateFilters({ groupBy: e.target.value as MemoryGroupBy }) }}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'date' || value === 'type' || value === 'scope' || value === 'none') {
+                  onUpdateFilters({ groupBy: value })
+                }
+              }}
             >
               <option value="date">{t('memory.display.group.date')}</option>
               <option value="type">{t('memory.display.group.type')}</option>

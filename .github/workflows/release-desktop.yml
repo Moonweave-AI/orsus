@@ -576,6 +576,19 @@ jobs:
           node apps/desktop/scripts/core-build-archive.mjs unpack orsus-core-build.tar.gz
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Run embedded memory release smoke (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: node apps/desktop/scripts/memory-release-smoke.mjs
+
+      - name: Run embedded memory release smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node apps/desktop/scripts/memory-release-smoke.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Package macOS Desktop
         if: matrix.platform == 'darwin'
         shell: bash

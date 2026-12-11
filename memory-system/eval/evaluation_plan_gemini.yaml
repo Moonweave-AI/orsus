@@ -1,0 +1,415 @@
+# Pre-Registered Wave 2 Evaluation Protocol & Ablation Plan (Orsus Balanced Gemini Profile)
+# Authority: Agent_Memory_Complete_System_2026-12-09.md (Ch. 4.6, 8, 23, 24, 26, 29)
+# Rule: Freeze (with resolved model revisions + git commit + SHA-256) BEFORE any held-out Gemini test run.
+# Preserves Wave 1 evaluation_plan.yaml / evaluation_plan.freeze.json & DeepSeek records untouched.
+# NEVER tune hyperparameters, prompts, or thresholds on held-out test splits.
+
+schema_version: evaluation_plan.v2
+plan_id: orsus-memory-eval-plan-gemini-2026-12-10
+product_name: Orsus
+freeze_status: frozen
+spec_authority:
+  file: memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md
+  sha256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273
+supersedes_blocked_profile_without_erasing:
+  prior_plan: memory-system/eval/evaluation_plan.yaml
+  prior_freeze_sha256: 3a4b2062c62692181dede1a8d6b260103f8ae8737c531307784d2bf0bcb52082
+  reason: "Wave 1 DeepSeek key exhausted balance (BLK-03 HTTP 402); Wave 2 pre-registers an independent balanced Gemini Flash profile (api_gemini_balanced_local_light) cleanly before any held-out Gemini run."
+
+# ---------------------------------------------------------------------------
+# 1. Three-Axis Status Separation (MANDATORY IN ALL REPORTS)
+# ---------------------------------------------------------------------------
+reporting_axes:
+  axis_A_spec_coverage:
+    description: "Bidirectional traceability coverage of all 30 chapters, 122 display equations, 15 Mermaid diagrams, 130 references, and prose invariants."
+    denominator_rule: "Never drop unresolved, blocked, or experimental items from coverage denominators."
+  axis_B_engineering_correctness:
+    description: "Deterministic math oracle parity, real ParadeDB PG17 + Release zero-Docker node:sqlite memory-embedded concurrency/transaction/deletion invariants, live model doctor probes, targeted mutation kill rates (both PG17 and memory-embedded), Orsus Desktop/Web Release build & i18n checks, and Ch. 23.9+Ch. 24 37-case protocol lifecycle suite."
+    synthetic_separation_rule: "Synthetic protocol fixtures prove engineering correctness only; NEVER report as public benchmark effectiveness."
+  axis_C_empirical_effectiveness:
+    description: "Held-out public benchmark + independent Chinese collaborative suite task performance under frozen Gemini protocol, equal budgets, and isolated namespaces."
+    verdict_values:
+      - effectiveness_demonstrated
+      - effectiveness_not_demonstrated
+    demonstrated_gate:
+      - "All hard safety invariants pass (deletion_leak_rate == 0.0, cross_tenant_leak_rate == 0.0, causal_future_leak_rate == 0.0)."
+      - "Primary candidate (B9_evidence_balanced_full) outperforms B0_no_long_term_memory by >= +0.15 AND outperforms strongest single-channel RAG baseline (max(B2_event_rag, B3_fact_rag)) by >= +0.05 on >= 2 held-out benchmark suites with Holm-Bonferroni adjusted paired cluster bootstrap 95% CI lower bound > 0."
+      - "Non-inferior to B8_long_context_baseline within margin -0.03 on within-window tasks OR demonstrably superior on overflow/long-horizon tasks with >= 50% lower reader prompt token cost."
+      - "No degradation on abstention precision/recall or stale_fact_leak_rate vs B3_fact_rag."
+
+# ---------------------------------------------------------------------------
+# 2. Research Questions & Pre-Registered Falsifiable Hypotheses
+# ---------------------------------------------------------------------------
+research_questions:
+  RQ1: "Does the full bitemporal dual-memory pipeline (B9_evidence_balanced_full) improve task accuracy and complete evidence coverage over stateless, working-state, and single-channel RAG baselines under identical budgets?"
+  RQ2: "How does the memory system compare in quality, token cost, and latency against an honest full-legal-window B8_long_context_baseline (including explicit overflow/truncation accounting)?"
+  RQ3: "Does bitemporal versioning + slot-locked consolidation reduce stale-fact leakage and improve historical/update accuracy over current-view-only storage?"
+  RQ4: "Controlled for total LLM calls and tokens, does Predict-Calibrate outperform direct extraction, or is any gain explained by extra compute?"
+  RQ5: "Does hybrid BM25+Dense RRF + Cross-Encoder reranking (BAAI/bge-reranker-v2-m3) outperform single-channel retrieval on mixed Chinese/English technical entities, SKUs, dates, and semantic paraphrases?"
+  RQ6: "How do experimental branches (FSRS raw vs floor vs off, surprise boost, graph PPR, background replay, utility feedback, learned controller) affect old-memory exact recall, multi-hop coverage, and cost?"
+
+hypotheses:
+  - id: H1_dual_vs_single_rag
+    family: confirmatory_primary
+    comparison: "B9_evidence_balanced_full vs max(B2_event_rag, B3_fact_rag)"
+    primary_metric: task_accuracy
+    practical_min_effect_size: 0.05
+    direction: superiority
+    correction: holm_bonferroni
+  - id: H2_vs_long_context
+    family: confirmatory_primary
+    comparison: "B9_evidence_balanced_full vs B8_long_context_baseline"
+    primary_metric: task_accuracy
+    non_inferiority_margin: -0.03
+    secondary_gate: "reader_token_reduction_ge_50pct_when_history_exceeds_budget"
+    direction: non_inferiority_plus_cost_efficiency
+    correction: holm_bonferroni
+  - id: H3_bitemporal_vs_current
+    family: confirmatory_primary
+    comparison: "ABL09_bitemporal vs ABL09_current_view_only"
+    primary_metric: temporal_answer_accuracy
+    practical_min_effect_size: 0.10
+    direction: superiority
+    correction: holm_bonferroni
+  - id: H4_predict_calibrate_equal_compute
+    family: exploratory_ablation
+    comparison: "ABL02_predict_calibrate vs ABL02_direct_extract (compute-matched)"
+    primary_metric: fact_f1_and_task_accuracy
+    practical_min_effect_size: 0.03
+    direction: two_sided
+    correction: benjamini_hochberg
+  - id: H5_fsrs_old_memory_tradeoff
+    family: exploratory_ablation
+    comparison: "ABL07_fsrs_off vs ABL07_fsrs_raw vs ABL07_fsrs_floor(eps=0.4,gamma=0.25)"
+    primary_metric: old_memory_exact_recall_and_overall_accuracy
+    practical_min_effect_size: 0.03
+    direction: two_sided
+    correction: benjamini_hochberg
+  - id: H6_hybrid_and_reranker
+    family: exploratory_ablation
+    comparison: "ABL05_hybrid + ABL06_reranker_on vs bm25_only vs dense_only vs rrf30 vs no_rerank"
+    primary_metric: recall_at_10_and_complete_evidence_coverage
+    practical_min_effect_size: 0.04
+    direction: two_sided
+    correction: benjamini_hochberg
+
+# ---------------------------------------------------------------------------
+# 3. Frozen Dataset Manifest & Strict Split / Causal Visibility Rules
+# ---------------------------------------------------------------------------
+datasets:
+  manifest_path: memory-system/eval/datasets/manifest.json
+  history_visibility: causal_only
+  causal_enforcement: "Observation o is visible to query q iff o.recorded_at <= q.permitted_observation_cutoff. Facts with valid_from < cutoff < recorded_from MUST NOT leak."
+  memory_initialization: empty_per_cluster_fresh_db_namespace
+  snapshot_reuse_disclosure: "Read-only retrieval/ranking/gating ablations whose Stage 1-4 construction is bit-for-bit identical (ABL-03, ABL-04, ABL-05, ABL-06, ABL-07, ABL-09, ABL-10, ABL-14) may execute against an immutable frozen Stage 1-4 PG17 snapshot per cluster with full construction cost attributed identically; construction-varying arms (B1..B7, B9, ABL-01, ABL-02, ABL-08, ABL-11, ABL-12) ALWAYS construct independently in fresh isolated namespaces."
+
+  public_benchmarks:
+    locomo:
+      ref: "[P26]"
+      repo_commit: 3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376
+      file: memory-system/eval/datasets/cache/locomo/locomo10.json
+      sha256: 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4
+      license: CC-BY-NC-4.0
+      cluster_unit: sample_id
+      total_clusters: 10
+      total_qa: 1986
+      splits:
+        pilot_clusters: ["conv-26", "conv-30"]
+        val_clusters: ["conv-41", "conv-42"]
+        held_out_test_clusters: ["conv-43", "conv-44", "conv-47", "conv-48", "conv-49", "conv-50"]
+      live_eval_slice_policy:
+        stratified_slice: "All 6 held-out conversations, 5 stratified QAs per conversation (1 per category 1..5, total N=30, seed=17), disclosing exact 30/1186 coverage."
+
+    longmemeval_cleaned:
+      ref: "[P25][P45]"
+      repo_commit: 9e0b455f4ef0e2ab8f2e582289761153549043fc
+      hf_revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      files:
+        s_cleaned:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_s_cleaned.json
+          sha256: d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+          role: primary_deployable_retrieval_track
+        oracle:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_oracle.json
+          sha256: 821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c
+          role: upper_bound_reader_diagnostic_only
+        m_cleaned:
+          status: remote_verified_not_cached_large_tier
+          expected_bytes: 2737100077
+      license: MIT
+      cluster_unit: question_id
+      total_questions: 500
+      splits:
+        pilot_count: 50
+        val_count: 74
+        held_out_test_count: 376
+      live_eval_slice_policy:
+        pre_registered_stratified_test_n: 18
+        strata: "3 per question_type across all 6 types (18 independent clusters, preserving _abs abstention proportion, deterministic seed=17), disclosing exact 18/376 coverage."
+
+    longmemeval_v2:
+      ref: "[P29][P46]"
+      repo_commit: 2cc8c540bdb87fe6761629b585e727e1c4704520
+      hf_revision: f152293e235517d504809563c833d7190b8c713b
+      questions_sha256: 0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7
+      small_haystack_sha256: 9b5301defb23a088a5f06e45ff8d5f35e569d78305a66d492046a9fff9b46593
+      license: Apache-2.0
+      protocol: "trajectory_context_gathering_small_tier_text_accessibility_tree"
+      multimodal_disclosure: "Screenshots tarballs (5.9GB) are remote-verified; text-trajectory runs explicitly exclude or flag screenshot-dependent questions in denominator disclosure."
+      no_concatenation_with_v1: true
+
+    memoryagentbench:
+      ref: "[P27]"
+      repo_commit: 538026089d1a8a8eff05121d0db89b388f360eba
+      hf_revision: 7ea066982b140a19337e17e60d45d4076e042faf
+      license: MIT
+      protocol: "incremental_causal_chunk_ingestion_zero_lookahead"
+      splits:
+        Accurate_Retrieval: {rows: 22, questions: 2000}
+        Conflict_Resolution: {rows: 8, questions: 800}
+        Long_Range_Understanding: {rows: 110, questions: 171}
+        Test_Time_Learning: {rows: 6, questions: 700}
+
+  independent_zh_heldout:
+    file: memory-system/eval/suites/zh_realworld_heldout.json
+    sha256: 9aeaf783f2397c9c626fa07dd1f77d00c868886cb773002ccffa4c66a3ca2a84
+    cluster_unit: cluster_id
+    val_calibration_clusters: 2
+    val_calibration_questions: 4
+    held_out_test_clusters: 8
+    held_out_test_questions: 20
+    user_project_time_isolated: true
+
+  protocol_acceptance_suite_axis_B_only:
+    file: memory-system/eval/suites/ch23_9_lifecycle_suite.json
+    sha256: 3195559b49b2838ffeb70c73c7bd8d103b5a0511d7dd37ece94cf2bed4d4ba5d
+    total_cases: 37
+    categories: 12
+    includes_ch24_e2e: true
+
+# ---------------------------------------------------------------------------
+# 4. Fixed Models, Prompts, Budgets, Seeds & Orderings
+# ---------------------------------------------------------------------------
+execution_protocol:
+  active_profile: api_gemini_balanced_local_light
+  provider_endpoint: https://generativelanguage.googleapis.com/v1beta
+  models:
+    embedding_text:
+      model: Qwen/Qwen3-Embedding-0.6B
+      runtime: local_model_worker_mps_float16
+      revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+      embedding_space_id: emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade
+      pooling: last_valid_token
+      dimensions: 1024
+    reranker_text:
+      model: BAAI/bge-reranker-v2-m3
+      runtime: local_model_worker_mps_float16
+      revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+      score_type: cross_encoder_logit
+      fallback_comparison_reranker: Qwen/Qwen3-Reranker-0.6B@e61197ed45024b0ed8a2d74b80b4d909f1255473
+    nli_verifier:
+      model: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+      runtime: local_model_worker_mps_float32
+      revision: 8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c
+      id2label_verified: {"0": "entailment", "1": "neutral", "2": "contradiction"}
+    router_llm:
+      spec_reference: Qwen/Qwen3-4B-Instruct-2507
+      active_replacement: gemini-3.5-flash-lite
+      mode: non_thinking
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.10, 0.40]
+    writer_llm:
+      spec_reference: Qwen/Qwen3.5-9B
+      active_replacement: gemini-3.5-flash
+      mode: non_thinking_strict_json_schema
+      thinking_budget: 0
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.30, 2.50]
+    resolver_llm:
+      spec_reference: Qwen/Qwen3.6-27B
+      active_replacement: gemini-3.5-flash
+      mode: thinking
+      thinking_budget: 1024
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.30, 2.50]
+    answer_reader_llm:
+      fixed_across_all_conditions: true
+      model: gemini-3.5-flash-lite
+      mode: non_thinking
+      temperature: 0.0
+      max_output_tokens: 512
+      prompt_version: reader_v2_anti_echo_parity
+      pricing_usd_per_1m_in_out: [0.10, 0.40]
+    judge_llm:
+      independent_from_writer_and_reader: true
+      model: gemini-3.8-flash
+      mode: strict_json_low_thinking
+      thinking_budget: 256
+      temperature: 0.0
+      max_output_tokens: 512
+      sole_judge_forbidden: true
+      pricing_usd_per_1m_in_out: [0.50, 3.00]
+      mandatory_companion_checks:
+        - executable_gold_slot_and_negation_checker
+        - normalized_token_f1_and_em
+        - evidence_id_traceability_verifier
+        - deterministic_human_audit_sample_export_20pct
+
+  budgets:
+    memory_context_tokens: 4096
+    long_context_baseline_max_tokens: 65536
+    long_context_overflow_policy: "Record exact input_tokens, legal_window_tokens, truncated_bool, and dropped_tokens_count; NEVER silently drop without logging."
+    retrieval_rounds_max: 3
+    per_branch_candidates: 100
+    rerank_candidates: 40
+    per_query_timeout_ms: 30000
+    cache_policy: "cold_cache_for_final_runs; cache_hit flag logged per ModelRun"
+
+  seeds: [17, 29, 43]
+  task_orderings:
+    - id: chronological_forward
+      description: "Strict causal chronological ingestion and query order."
+    - id: interleaved_eval_order
+      description: "Fixed deterministic permutation of independent clusters (seed=20261209) to test stateful drift sensitivity."
+
+  cost_and_latency_accounting:
+    separate_buckets:
+      - construction
+      - retrieval
+      - generation
+      - maintenance
+    metrics_per_bucket:
+      - prompt_tokens
+      - completion_tokens
+      - thoughts_tokens
+      - estimated_usd
+      - latency_ms_p50
+      - latency_ms_p95
+      - model_calls_count
+      - cache_hit_rate
+
+# ---------------------------------------------------------------------------
+# 5. Statistical Inference, Power / MDE & Multiple Comparisons
+# ---------------------------------------------------------------------------
+statistics:
+  confidence_level: 0.95
+  alpha: 0.05
+  bootstrap:
+    method: paired_cluster_bootstrap
+    resamples: 10000
+    seed: 20261209
+    cluster_keys:
+      locomo: sample_id
+      longmemeval: question_id
+      longmemeval_v2: environment
+      memoryagentbench: context_row_id
+      zh_realworld_heldout: cluster_id
+  multiple_comparisons:
+    confirmatory_primary: holm_bonferroni
+    exploratory_ablations_14_rows: benjamini_hochberg_fdr_q0_10
+  stratified_reporting_dimensions:
+    - memory_age_bucket
+    - language_zh_vs_en
+    - history_length_tokens_bucket
+    - source_kind
+    - task_type
+
+# ---------------------------------------------------------------------------
+# 6. Complete Baseline Ladder (Ch. 23.7 + Long-Context Baseline)
+# ---------------------------------------------------------------------------
+baselines:
+  - id: B0_no_long_term_memory
+    description: "Stateless answer model with current prompt only (zero memory context)."
+  - id: B1_working_state_only
+    description: "Only Stage 1 current session working_state (active_goal, constraints, recent_observations)."
+  - id: B2_event_rag
+    description: "Episodic RAG only (hybrid/dense search over episodes, no extracted facts, no reranker)."
+  - id: B3_fact_rag
+    description: "Fact-only RAG (current facts only, no episode raw recall, no reranker)."
+  - id: B4_dual_memory_rag
+    description: "Dual memory (episodes + facts) hybrid RRF k=60 without reranker."
+  - id: B5_dual_rag_reranker
+    description: "Dual memory + Cross-Encoder reranker (BAAI/bge-reranker-v2-m3)."
+  - id: B6_predict_calibrate
+    description: "Dual memory + reranker + Predict-Calibrate consolidation (causal/inductive)."
+  - id: B7_historical_raw_recall
+    description: "B6 + bitemporal history queries + MemR3 evidence-gap raw source expansion."
+  - id: B8_long_context_baseline
+    description: "Honest full-legal-window long-context stuffing (up to 65,536 tokens, strictly causal cutoff, logging overflow/truncation)."
+  - id: B9_evidence_balanced_full
+    description: "Primary candidate: B7 + verified multi-stage pipeline, FSRS record-only (off in ranking), strict ACL/tombstone read barrier."
+
+# ---------------------------------------------------------------------------
+# 7. Complete 14-Row Ablation Matrix (Ch. 23.8)
+# ---------------------------------------------------------------------------
+ablation_matrix_ch23_8:
+  - row: 1
+    id: ABL-01_segmentation
+    switch: "time_rule_segmentation vs llm_semantic_segmentation"
+    control: "Identical summary model and total token budget"
+    question: "Do semantic event boundaries improve future utilization?"
+  - row: 2
+    id: ABL-02_consolidation_protocol
+    switch: "direct_extract vs predict_calibrate"
+    control: "Matched total LLM calls and token budget"
+    question: "Does Predict-Calibrate gain come from prediction error rather than extra compute?"
+  - row: 3
+    id: ABL-03_surprise_boost
+    switch: "fsrs_surprise_boost_off vs fsrs_surprise_boost_on (S0 = S_base*(1+0.5*s))"
+    control: "Identical FSRS-6 and retrieval parameters"
+    question: "Does surprise predict long-term utility?"
+  - row: 4
+    id: ABL-04_rrf_k
+    switch: "rrf_k=30 (plastmem_pinned) vs rrf_k=60 (handwritten_baseline / evidence_balanced)"
+    control: "Identical corpus and per-channel recall lists"
+    question: "How large is the difference between k=30 and k=60?"
+  - row: 5
+    id: ABL-05_retrieval_channels
+    switch: "bm25_only vs dense_only vs hybrid_bm25_dense"
+    control: "Identical returned context token budget"
+    question: "What do Chinese entities/SKUs vs semantic paraphrases depend on?"
+  - row: 6
+    id: ABL-06_reranker
+    switch: "reranker_off vs reranker_on (BAAI/bge-reranker-v2-m3)"
+    control: "Identical candidate recall set (top-40)"
+    question: "Does cross-encoder reranking gain justify its latency?"
+  - row: 7
+    id: ABL-07_fsrs_gating
+    switch: "fsrs_off vs fsrs_raw (s*R) vs fsrs_floor (s*(0.4+0.6*R)^0.25)"
+    control: "Identical time stream and feedback protocol"
+    question: "Are old high-relevance memories wrongly suppressed by FSRS?"
+  - row: 8
+    id: ABL-08_feedback_signal
+    switch: "relevance_feedback vs task_utility_feedback"
+    control: "Identical tasks, reader, and execution budget"
+    question: "Does task-utility reinforcement improve real task completion over relevance clicks?"
+  - row: 9
+    id: ABL-09_bitemporal
+    switch: "current_view_only vs full_bitemporal (valid_time + recorded_time)"
+    control: "Identical ingested observations"
+    question: "What is the gain on historical and knowledge-update reasoning?"
+  - row: 10
+    id: ABL-10_graph_ppr
+    switch: "graph_ppr_off vs graph_ppr_on (authorized subgraph PPR)"
+    control: "Identical context token budget"
+    question: "Does multi-hop benefit and do noisy edges amplify errors?"
+  - row: 11
+    id: ABL-11_background_replay
+    switch: "background_replay_off vs background_replay_on"
+    control: "Equal maintenance budget or explicit cost delta disclosure"
+    question: "Does offline consolidation/replay actually lower future query cost?"
+  - row: 12
+    id: ABL-12_model_routing
+    switch: "small_router_only vs escalation_router_writer_resolver"
+    control: "Identical 4-layer validator acceptance bar"
+    question: "Are strong-model calls focused on high-risk conflict resolution?"
+  - row: 13
+    id: ABL-13_long_context_vs_memory
+    switch: "single_long_context vs full_memory_system"
+    control: "Identical causal history visibility"
+    question: "At which history lengths and budgets is structured memory worthwhile?"
+  - row: 14
+    id: ABL-14_controller_policy
+    switch: "deterministic_rule_controller vs learned_contextual_bandit_controller"
+    control: "Identical budget and strict train/val/test split (logged mu_i > 0)"
+    question: "Does a learned memory controller generalize across unseen users/clusters?"

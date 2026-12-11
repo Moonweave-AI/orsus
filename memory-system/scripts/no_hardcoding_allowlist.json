@@ -1,0 +1,14 @@
+{
+  "schema_version": "no_hardcoding_allowlist.v1",
+  "policy": "Ratchet-only legacy baseline. Zero new violations allowed; entries shrink to 0 as v2 cleanup lands.",
+  "total_allowlisted": 1,
+  "entries": [
+    {
+      "file": "packages/experimental/memory-models/src/validator.ts",
+      "rule": "NO_NON_CONST_AS_CAST",
+      "max_count": 1,
+      "owner": "@model-runtime",
+      "reason": "Legacy Wave 1/2 occurrence ratcheted for removal during Orsus Memory v2 cleanup (#102)."
+    }
+  ]
+}

@@ -22,11 +22,20 @@ import type {
   MemoryExplorerTrust,
   MemoryExplorerVault,
 } from '../../../types.ts'
+import {
+  extractEmbeddedObjectReference,
+  formatCleanMemoryText,
+  isOpaqueIdentifier,
+  type EmbeddedObjectReferenceKind,
+} from '../../../text-sanitize.ts'
 import { iconForObjectKind, type MemoryIconName } from '../design/icons.tsx'
+
+export { extractEmbeddedObjectReference, formatCleanMemoryText, isOpaqueIdentifier }
 
 /** Sidebar navigation slice identifier. */
 export type MemoryNavSection =
   | 'all'
+  | 'models'
   | 'recent'
   | 'pinned'
   | 'review'
@@ -173,6 +182,7 @@ export interface MemoryWorkspaceFilters {
   readonly trust: MemoryExplorerTrust | 'all'
   readonly status: 'all' | 'active' | 'paused'
   readonly includeArchived: boolean
+  readonly asOf?: string | undefined
   readonly sortBy: MemorySortBy
   readonly groupBy: MemoryGroupBy
 }
@@ -184,8 +194,12 @@ export interface DerivedWorkspaceView {
   readonly graphEdges: readonly MemoryGraphEdge[]
   readonly matchedNodeIds: ReadonlySet<string>
   readonly highlightedEdgeIds: ReadonlySet<string>
+  readonly allCount: number
+  readonly recentCount: number
+  readonly pinnedCount: number
   readonly kindCounts: Readonly<Record<MemoryExplorerKind, number>>
   readonly layerCounts: Readonly<Record<MemoryExplorerLayer, number>>
+  readonly communities: readonly MemoryGraphCommunity[]
 }
 
 /** Default physics tuning matching Cosmograph-style calm natural clustering. */
@@ -203,70 +217,22 @@ export const DEFAULT_GRAPH_APPEARANCE: GraphAppearancePrefs = {
   showRelationLabels: false,
 }
 
-const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const UUID_RE = new RegExp(UUID_PART, 'iu')
-const UUID_TOKEN_RE = new RegExp(
-  `\\b(?:(?:account|channel|group|session|local-owner|resident|member|space|page|task|project|goal|doc)[-_:])?${UUID_PART}\\b`,
-  'giu',
-)
-const TECH_ID_PAIR_RE = new RegExp(
-  '\\b(?:nodeId|revisionId|pageId|taskId|projectId|spaceId|sessionId|channelId|residentId|accountId|id)'
-    + '\\s*[=:]?\\s*[0-9a-f]{8}(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\\b',
-  'giu',
-)
-const HEX_HASH_RE = /^[0-9a-f]{16,}$/iu
-
-/**
- * Check whether an entity name or label is an opaque machine identifier (UUID, prefixed UUID,
- * `cantilune://` URI, or long hex hash) that should never surface directly in the UI.
- * @param value - candidate display string.
- * @returns true when the string is or contains an opaque machine identifier.
- */
-export function isOpaqueIdentifier(value: string): boolean {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return true
-  if (UUID_RE.test(trimmed)) return true
-  if (HEX_HASH_RE.test(trimmed)) return true
-  if (/^(?:account|channel|group|session|local-owner)-[0-9a-f-]{8,}$/iu.test(trimmed)) return true
-  if (/^cantilune:\/\//iu.test(trimmed)) return true
-  return false
-}
-
-/**
- * Strip opaque machine UUIDs, internal `cantilune://` / `orsus://` URLs, and raw `Task <uuid>` prefixes
- * from memory prose so displayed sentences stay clean and human-readable.
- * @param text - stored statement or episode summary.
- * @returns sanitized readable prose.
- */
-export function formatCleanMemoryText(text: string): string {
-  const cleaned = text
-    .replace(/\[([^\]]{1,120})\]\((?:cantilune|orsus|https?):\/\/[^)\s]*\)?/giu, '$1')
-    .replace(/\b(?:cantilune|orsus):\/\/[^\s)\]]+/giu, '')
-    .replace(/\bTask\s+[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s+/giu, '')
-    .replace(TECH_ID_PAIR_RE, '')
-    .replace(UUID_TOKEN_RE, '')
-    .replace(/\(\s*[,，、;；:：-]*\s*\)/gu, '')
-    .replace(/\s*[,，、]\s*(?=[,，、。！？.!?]|$)/gu, '')
-    .replace(/^[\s:：—–\-·,，、]+/u, '')
-    .replace(/\s{2,}/gu, ' ')
-    .trim()
-  return cleaned.length > 0 ? cleaned : text.replace(UUID_TOKEN_RE, '').replace(/\s{2,}/gu, ' ').trim()
-}
-
 /** Structured object reference chip metadata derived from a fact or episode source. */
 export interface MemoryObjectReference {
-  readonly kind: 'task' | 'page' | 'project' | 'comms' | 'goal' | 'session' | 'manual'
+  readonly kind: EmbeddedObjectReferenceKind
   readonly label?: string | undefined
   readonly clickableSession: boolean
 }
 
 /**
  * Derive a typed object citation reference (with icon kind and clean human label, never a raw UUID)
- * from a fact's structured metadata, resolved source title, and source session prefix.
+ * from a fact's structured metadata, resolved source title, source session prefix, or embedded legacy
+ * `Task <uuid> "Title"` markers.
  * @param fact - serialized Memory Explorer fact.
  * @returns typed object reference for rendering a citation icon chip.
  */
 export function extractFactReference(fact: MemoryExplorerFact): MemoryObjectReference {
+  const embedded = extractEmbeddedObjectReference(fact.statement)
   const metaKind = typeof fact.metadata?.['refKind'] === 'string' ? fact.metadata['refKind'] : undefined
   const metaLabelRaw = typeof fact.metadata?.['refLabel'] === 'string' ? fact.metadata['refLabel'].trim() : undefined
   const metaLabel = metaLabelRaw !== undefined && !isOpaqueIdentifier(metaLabelRaw) ? metaLabelRaw : undefined
@@ -282,6 +248,7 @@ export function extractFactReference(fact: MemoryExplorerFact): MemoryObjectRefe
   else if (metaKind === 'comms' || src.startsWith('comms:')) kind = 'comms'
   else if (metaKind === 'goal' || src.startsWith('goal:')) kind = 'goal'
   else if (metaKind === 'manual' || src.startsWith('explorer:')) kind = 'manual'
+  else if (embedded !== undefined) kind = embedded.kind
 
   const clickableSession = kind === 'session'
     && !src.startsWith('page:')
@@ -291,7 +258,7 @@ export function extractFactReference(fact: MemoryExplorerFact): MemoryObjectRefe
     && !src.startsWith('goal:')
     && !src.startsWith('explorer:')
 
-  const label = cleanSourceTitle ?? metaLabel
+  const label = cleanSourceTitle ?? metaLabel ?? embedded?.label
   return {
     kind,
     ...(label === undefined ? {} : { label }),
@@ -299,19 +266,39 @@ export function extractFactReference(fact: MemoryExplorerFact): MemoryObjectRefe
   }
 }
 
-function sanitizeFactForDisplay(fact: MemoryExplorerFact): MemoryExplorerFact {
+/**
+ * Sanitize a serialized fact for UI display: extracts embedded `Task <uuid> "Title"` references into
+ * structured `refKind`/`refLabel` metadata before stripping raw UUIDs and legacy prefixes from prose.
+ * @param fact - raw or partially sanitized Memory Explorer fact.
+ * @returns display-safe fact free of raw opaque UUIDs.
+ */
+export function sanitizeFactForDisplay(fact: MemoryExplorerFact): MemoryExplorerFact {
+  const embedded = extractEmbeddedObjectReference(fact.statement)
   const statement = formatCleanMemoryText(fact.statement)
   const entities = fact.entities.filter(e => !isOpaqueIdentifier(e))
   const entity = fact.entity !== undefined && !isOpaqueIdentifier(fact.entity) ? fact.entity : undefined
-  const sourceTitle = fact.sourceTitle !== undefined && !isOpaqueIdentifier(fact.sourceTitle)
+  const existingSourceTitle = fact.sourceTitle !== undefined && !isOpaqueIdentifier(fact.sourceTitle)
     ? fact.sourceTitle
     : undefined
+  const existingMetaKind = typeof fact.metadata?.['refKind'] === 'string' ? fact.metadata['refKind'] : undefined
+  const existingMetaLabel = typeof fact.metadata?.['refLabel'] === 'string' ? fact.metadata['refLabel'] : undefined
+
+  const metadata = embedded !== undefined && (existingMetaKind === undefined || existingMetaLabel === undefined)
+    ? {
+      ...fact.metadata,
+      ...(existingMetaKind === undefined ? { refKind: embedded.kind } : {}),
+      ...(existingMetaLabel === undefined && embedded.label !== undefined ? { refLabel: embedded.label } : {}),
+    }
+    : fact.metadata
+
+  const sourceTitle = existingSourceTitle ?? embedded?.label
   return {
     ...fact,
     statement,
     entities,
     entity,
     sourceTitle,
+    ...(metadata === undefined ? {} : { metadata }),
   }
 }
 
@@ -521,13 +508,21 @@ export function projectMemoryModel(
     }
     if (memberNodeIds.length > 0) {
       const cleanLabel = formatCleanMemoryText(rawComm.label)
+      const memberSet = new Set(memberNodeIds)
+      let activeFactCount = 0
+      for (const fact of facts) {
+        if (fact.archivedAt !== undefined || fact.invalidAt !== undefined) continue
+        if (fact.entities.some(ent => memberSet.has(`ent:${normalizeEntityKey(ent)}`))) {
+          activeFactCount += 1
+        }
+      }
       const comm: MemoryGraphCommunity = {
         id: rawComm.id,
         label: cleanLabel.length > 0 ? cleanLabel : (entityMeta.get(memberNodeIds[0]?.slice(4) ?? '')?.name ?? rawComm.id),
         summary: formatCleanMemoryText(rawComm.summary),
         colorIndex: rawComm.colorIndex,
         nodeIds: memberNodeIds,
-        factCount: rawComm.factCount,
+        factCount: activeFactCount,
         activeEdgeCount: rawComm.activeEdgeCount,
       }
       communities.push(comm)
@@ -588,13 +583,43 @@ export function projectMemoryModel(
         ? { sourceTitle: ep.sourceTitle }
         : { sourceTitle: undefined }),
     })),
-    governanceQueue: snapshot.governanceQueue ?? [],
+    governanceQueue: (snapshot.governanceQueue ?? []).map(item => ({
+      ...item,
+      ...(item.entity !== undefined && !isOpaqueIdentifier(item.entity) ? { entity: item.entity } : { entity: undefined }),
+      ...(item.existingStatement === undefined ? {} : { existingStatement: formatCleanMemoryText(item.existingStatement) }),
+      ...(item.candidateStatement === undefined ? {} : { candidateStatement: formatCleanMemoryText(item.candidateStatement) }),
+      ...(item.reason === undefined ? {} : { reason: formatCleanMemoryText(item.reason) }),
+      ...(item.sourceCitations === undefined
+        ? {}
+        : {
+          sourceCitations: item.sourceCitations.map(cite => ({
+            ...cite,
+            excerpt: formatCleanMemoryText(cite.excerpt),
+          })),
+        }),
+      ...(item.skillContract === undefined
+        ? {}
+        : {
+          skillContract: {
+            ...item.skillContract,
+            goalType: formatCleanMemoryText(item.skillContract.goalType),
+            preconditions: item.skillContract.preconditions.map(entry => formatCleanMemoryText(entry)),
+            steps: item.skillContract.steps.map(entry => formatCleanMemoryText(entry)),
+            postconditions: item.skillContract.postconditions.map(entry => formatCleanMemoryText(entry)),
+          },
+        }),
+    })),
     entityAliases: rawAliases,
     clientAcls: snapshot.clientAcls ?? [],
     clientAnalytics: snapshot.clientAnalytics ?? [],
     vaults: snapshot.vaults ?? [],
     consolidationRuns: snapshot.consolidationRuns,
-    lifecycleEvents: snapshot.lifecycleEvents ?? [],
+    lifecycleEvents: (snapshot.lifecycleEvents ?? []).map(ev => ({
+      ...ev,
+      ...(ev.previousStatement === undefined ? {} : { previousStatement: formatCleanMemoryText(ev.previousStatement) }),
+      ...(ev.newStatement === undefined ? {} : { newStatement: formatCleanMemoryText(ev.newStatement) }),
+      ...(ev.reason === undefined ? {} : { reason: formatCleanMemoryText(ev.reason) }),
+    })),
   }
 }
 
@@ -609,6 +634,7 @@ export function hasActiveWorkspaceFilters(filters: MemoryWorkspaceFilters): bool
     || filters.trust !== 'all'
     || filters.status !== 'all'
     || filters.includeArchived
+    || (filters.asOf !== undefined && filters.asOf.length > 0)
     || filters.search.trim().length > 0
 }
 
@@ -636,14 +662,37 @@ export function deriveWorkspaceView(
 ): DerivedWorkspaceView {
   const kindCounts: Record<MemoryExplorerKind, number> = { fact: 0, preference: 0, procedure: 0, episode: 0 }
   const layerCounts: Record<MemoryExplorerLayer, number> = { global: 0, space: 0, project: 0, agent: 0, session: 0 }
+  const sevenDaysAgo = Date.now() - 7 * 86_400_000
 
-  for (const fact of model.facts) {
+  const baseFacts = model.facts.filter((fact) => {
+    const isArchived = fact.archivedAt !== undefined || fact.invalidAt !== undefined
+    if (!filters.includeArchived && isArchived) return false
+    if (filters.status === 'active' && (fact.paused === true || isArchived)) return false
+    if (filters.status === 'paused' && fact.paused !== true) return false
+    return true
+  })
+
+  let recentCount = 0
+  let pinnedCount = 0
+  for (const fact of baseFacts) {
     kindCounts[fact.kind] += 1
     layerCounts[fact.scopeLayer] += 1
+    if ((Date.parse(fact.validFrom) || 0) >= sevenDaysAgo) recentCount += 1
+    if (fact.pinned) pinnedCount += 1
   }
 
+  const communities: MemoryGraphCommunity[] = model.communities.map((comm) => {
+    const memberSet = new Set(comm.nodeIds)
+    let factCount = 0
+    for (const fact of baseFacts) {
+      if (fact.entities.some(ent => memberSet.has(`ent:${normalizeEntityKey(ent)}`))) {
+        factCount += 1
+      }
+    }
+    return { ...comm, factCount }
+  })
+
   const needle = filters.search.trim().toLowerCase()
-  const sevenDaysAgo = Date.now() - 7 * 86_400_000
 
   let commEntitySet: Set<string> | null = null
   if (filters.section.startsWith('comm:')) {
@@ -651,11 +700,7 @@ export function deriveWorkspaceView(
     if (comm !== undefined) commEntitySet = new Set(comm.nodeIds)
   }
 
-  const listFacts = model.facts.filter((fact) => {
-    const isArchived = fact.archivedAt !== undefined || fact.invalidAt !== undefined
-    if (!filters.includeArchived && isArchived) return false
-    if (filters.status === 'active' && (fact.paused === true || isArchived)) return false
-    if (filters.status === 'paused' && fact.paused !== true) return false
+  const listFacts = baseFacts.filter((fact) => {
     if (filters.kinds.length > 0 && !filters.kinds.includes(fact.kind)) return false
     if (filters.layers.length > 0 && !filters.layers.includes(fact.scopeLayer)) return false
     if (filters.trust !== 'all' && fact.trust !== filters.trust) return false
@@ -665,7 +710,7 @@ export function deriveWorkspaceView(
       const ts = Date.parse(fact.validFrom) || 0
       if (ts < sevenDaysAgo) return false
     } else if (filters.section.startsWith('layer:')) {
-      const targetLayer = filters.section.slice(6) as MemoryExplorerLayer
+      const targetLayer = filters.section.slice(6)
       if (fact.scopeLayer !== targetLayer) return false
     } else if (commEntitySet !== null) {
       const matchesComm = fact.entities.some(ent => commEntitySet.has(`ent:${normalizeEntityKey(ent)}`))
@@ -781,7 +826,11 @@ export function deriveWorkspaceView(
     graphEdges,
     matchedNodeIds,
     highlightedEdgeIds,
+    allCount: baseFacts.length,
+    recentCount,
+    pinnedCount,
     kindCounts,
     layerCounts,
+    communities,
   }
 }

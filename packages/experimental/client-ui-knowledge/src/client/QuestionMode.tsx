@@ -7,6 +7,7 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
+import { formatCleanMemoryText } from '../text-sanitize.ts'
 import type { KnowledgeKey, NS } from './locales.ts'
 import type { QuestionThread } from './question-thread.ts'
 import css from './QuestionMode.module.css'
@@ -190,10 +191,10 @@ function CitedAnswer({ answer, opening, open, t }: {
       <div className={css.answer} role="status" aria-label={t('aria.answer')}>
         {answer.citations.length !== 0 ? answer.citations.map((citation, index) => (
           <p key={citationKey(citation)}>
-            <EntityRichText text={citation.excerpt} />{' '}
+            <EntityRichText text={formatCleanMemoryText(citation.excerpt, { preserveEntityLinks: true })} />{' '}
             <button className={css.number} type="button" onClick={() => { reveal(citation) }} aria-label={t('citation.jump', { number: index + 1 })}>{index + 1}</button>
           </p>
-        )) : <p><EntityRichText text={answer.answer || t('none')} /></p>}
+        )) : <p><EntityRichText text={formatCleanMemoryText(answer.answer, { preserveEntityLinks: true }) || t('none')} /></p>}
       </div>
       {answer.citations.length > 0 && (
         <details ref={sources} className={css.sources}>
@@ -202,7 +203,12 @@ function CitedAnswer({ answer, opening, open, t }: {
             {answer.citations.map((citation, index) => {
               const contents = <><span className={css.number} aria-hidden="true">{index + 1}</span><span>
                 <strong>{citationLabel(citation, t)} <small>{t(`source.${citation.kind}`)}</small></strong>
-                <span className={css.snippet}><EntityRichText text={citation.excerpt} interactive={false} /></span>
+                <span className={css.snippet}>
+                  <EntityRichText
+                    text={formatCleanMemoryText(citation.excerpt, { preserveEntityLinks: true })}
+                    interactive={false}
+                  />
+                </span>
               </span></>
               return <li key={citationKey(citation)} tabIndex={-1} ref={(row) => {
                 if (row !== null) rows.current.set(citation, row)

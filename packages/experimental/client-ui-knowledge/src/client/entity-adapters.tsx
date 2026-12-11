@@ -14,6 +14,7 @@ import type {
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import { EntityEmbedShell, EntityHoverFrame, EntityRichText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
+import { formatCleanMemoryText } from '../text-sanitize.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import type { QuestionThread } from './question-thread.ts'
 import css from './entity-adapters.module.css'
@@ -88,11 +89,10 @@ function collectRecords(thread: QuestionThread | undefined): {
 
 function isKnowledgeAnswer(value: unknown): value is KnowledgeAnswer {
   if (value === null || typeof value !== 'object') return false
-  const rec = value as Record<string, unknown>
-  return typeof rec['threadId'] === 'string'
-    && typeof rec['question'] === 'string'
-    && typeof rec['answer'] === 'string'
-    && Array.isArray(rec['citations'])
+  return 'threadId' in value && typeof value.threadId === 'string'
+    && 'question' in value && typeof value.question === 'string'
+    && 'answer' in value && typeof value.answer === 'string'
+    && 'citations' in value && Array.isArray(value.citations)
 }
 
 function citationDisplayLabel(citation: KnowledgeCitation, t: KnowledgeTranslate): string {
@@ -102,7 +102,10 @@ function citationDisplayLabel(citation: KnowledgeCitation, t: KnowledgeTranslate
   if (citation.kind === 'session') {
     return t('citation.session', { sessionId: citation.sessionId, seq: citation.seq })
   }
-  return compactTitle(citation.excerpt, t('citation.fact', { factId: citation.factId }))
+  return compactTitle(
+    formatCleanMemoryText(citation.excerpt, { preserveEntityLinks: true }),
+    t('citation.fact', { factId: citation.factId }),
+  )
 }
 
 function citationKey(citation: KnowledgeCitation): string {
@@ -122,7 +125,7 @@ function EvidenceCardBody({
   readonly maxCitations: number
   readonly interactive: boolean
 }): ReactNode {
-  const summary = answer.answer.trim() || t('none')
+  const summary = formatCleanMemoryText(answer.answer, { preserveEntityLinks: true }).trim() || t('none')
   const visible = answer.citations.slice(0, maxCitations)
   return (
     <div className={css.body}>
@@ -148,12 +151,12 @@ function snapshotOfFact(fact: IndexedFact, kind: 'memory' | 'knowledge', t: Know
     status: 'ready',
     kind,
     id: fact.factId,
-    title: compactTitle(fact.excerpt, t('citation.fact', { factId: fact.factId })),
+    title: compactTitle(formatCleanMemoryText(fact.excerpt), t('citation.fact', { factId: fact.factId })),
     subtitle: fact.question,
     badge: t('entity.memory'),
     icon: 'entity',
     statusTone: 'info',
-    excerpt: fact.excerpt,
+    excerpt: formatCleanMemoryText(fact.excerpt, { preserveEntityLinks: true }),
     data: fact,
   }
 }

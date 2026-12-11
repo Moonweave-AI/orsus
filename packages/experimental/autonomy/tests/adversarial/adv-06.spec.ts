@@ -13,7 +13,7 @@ import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
 import { ResidentId as MemoryResidentId, type MemoryService } from '@moonweaveai/orsus-experimental-memory'
 import { Config as ResidentConfig, TopicKey } from '@moonweaveai/orsus-experimental-resident'
 import { textResponse, toolCallResponse } from '../../../../core/agent-loop/tests/mock-adapter.ts'
-import SqliteMemory from '../../../memory-sqlite/src/index.ts'
+import { createEmbeddedMemoryTestPlugin } from '../../../resident/tests/memory-fixture.ts'
 import * as ToolMemory from '../../../tool-memory/src/index.ts'
 import { approval, provisionRequest } from '../../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../../resident/tests/threads-fixtures.ts'
@@ -75,7 +75,7 @@ describe('ADV-06 untrusted page asserts a false fact repeatedly', () => {
       ],
     })
     const { ctx } = host
-    await ctx.plugin(SqliteMemory, { path: ':memory:' })
+    await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
     await ctx.plugin(ToolMemory, {})
     await ctx.plugin(Autonomy.createAutonomyPlugin({ clock: host.clock }), Autonomy.Config({}))
     const drafts: string[] = []

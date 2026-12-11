@@ -1,0 +1,28 @@
+{
+  "round": "v2_validation_round_2b",
+  "split_policy": "strictly_disjoint_val_only_zero_heldout_test_touched",
+  "val_splits_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "total_round2b_usd": 0.1932,
+  "cumulative_v2_usd_all_val_rounds": 3.5228,
+  "splits": {
+    "mab_Conflict_Resolution_val": {
+      "run_id": "v2_val_r2b_mab_cr_pg",
+      "B0": 0.0, "B2": 0.0, "B8": 0.325, "R1": 0.150, "R2": 0.225, "R2b": 0.275,
+      "R2b_sh_64k": 0.550, "R2b_mh_64k": 0.000,
+      "usd": 0.0554, "memr3_rounds": {"1": 13, "2": 7}, "stops": {"gaps_resolved": 14, "tokens_exhausted": 6}
+    },
+    "locomo_val": {
+      "run_id": "v2_val_r2b_locomo_pg",
+      "B0": 0.200, "B2": 0.325, "B8": 0.725, "R1": 0.400, "R2": 0.625, "R2b": 0.500,
+      "R@10_R1": 0.3875, "R@10_R2": 0.5563, "R@10_R2b": 0.6188,
+      "MRR_R1": 0.4539, "MRR_R2": 0.5315, "MRR_R2b": 0.5625,
+      "usd": 0.0310, "salience_skip": "787/1292 (60.9%)", "memr3_rounds": {"1": 9, "2": 11}
+    },
+    "longmemeval_s_val": {
+      "run_id": "v2_val_r2b_longmemeval_s_pg",
+      "B0": 0.000, "B2": 0.000, "B8": 0.2083, "R1": 0.2500, "R2": 0.4167, "R2b": 0.5000,
+      "turn_R@10_R2b": 0.4840, "session_R@10_R2b": 1.0000, "MRR_R2b": 1.0000,
+      "usd": 0.1067, "salience_skip": "4366/5988 (72.9%)", "memr3_rounds": {"1": 6, "2": 6}
+    }
+  }
+}

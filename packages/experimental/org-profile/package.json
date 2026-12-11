@@ -40,7 +40,7 @@
     "@moonweaveai/orsus-experimental-client-ui-command-palette": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-knowledge": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
-    "@moonweaveai/orsus-experimental-memory-sqlite": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-pipeline": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-resident-profile-controller": "workspace:*",
     "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",

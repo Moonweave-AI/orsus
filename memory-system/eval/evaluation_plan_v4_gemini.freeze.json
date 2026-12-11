@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "mode": "freeze",
+  "plan_path": "memory-system/eval/evaluation_plan_v4_gemini.yaml",
+  "plan_sha256": "883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60",
+  "git_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+  "baselines_count": 10,
+  "ablation_rows_count": 14,
+  "unresolved_model_pins": [],
+  "frozen_at_utc": "2026-12-10T23:38:04Z"
+}

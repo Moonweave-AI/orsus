@@ -1,0 +1,34 @@
+[project]
+name = "memory-model-worker"
+version = "0.1.0"
+description = "Cross-platform local <=3B model worker (Qwen3-Embedding-0.6B, Qwen3-Reranker-0.6B, BGE-M3, BGE-Reranker-v2-M3, mDeBERTa-v3-base-mnli-xnli, and multimodal adapters) for the Agent Memory System"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "accelerate>=1.0.0",
+  "fastapi>=0.115.0",
+  "httpx>=0.28.0",
+  "huggingface-hub>=0.28.0",
+  "numpy>=2.0.0",
+  "pillow>=11.0.0",
+  "protobuf>=4.25.0",
+  "psutil>=6.0.0",
+  "pydantic>=2.10.0",
+  "sentence-transformers>=4.0.0",
+  "sentencepiece>=0.2.0",
+  "torch>=2.5.0",
+  "transformers>=4.51.0",
+  "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+multimodal = [
+  "faster-whisper>=1.1.0",
+  "qwen-vl-utils>=0.0.10",
+  "rapidocr-onnxruntime>=1.4.0",
+]
+dev = [
+  "pytest>=8.3.0",
+]
+
+[tool.uv]
+package = false

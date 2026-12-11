@@ -1,0 +1,960 @@
+/** Stage 8 Deletion Closure (`D_closure`), read barrier serialization, survivor revalidation, and tombstone replay. */
+
+import type { PoolClient } from 'pg'
+import {
+  appendNamespaceChangeLog,
+  lockScopeStates,
+  parsePgInt,
+  PgConnectionManager,
+  sortUniqueIds,
+} from '../connection.ts'
+import { ValidationError } from '../errors.ts'
+import { mintId } from '../hashing.ts'
+import type {
+  DeletionReceiptRecord,
+  DeletionTarget,
+  TenantContext,
+  TransactionBarrierHooks,
+} from '../types.ts'
+import { enqueueJobInTx } from './jobs.ts'
+
+/** Input for initiating and executing recursive deletion closure `D_closure` (Sections 18.4 & 19.5). */
+export interface ExecuteDeletionInput {
+  readonly authorizedRequestId: string
+  readonly targets: readonly DeletionTarget[]
+  readonly reason?: string
+  /** Temporary read-barrier duration in milliseconds while closure runs. Default 60000. */
+  readonly barrierDurationMs?: number
+  /** If true, stops after Phase 1 (tombstones + epoch bump + active read barrier) without lifting barrier yet. */
+  readonly stopAfterTombstonePhase?: boolean
+  readonly hooks?: TransactionBarrierHooks
+}
+
+/** External tombstone entry exported for backup-restore non-resurrection replay (Section 18.4). */
+export interface DurableTombstoneEntry {
+  readonly tenantId: string
+  readonly tombstoneId: string
+  readonly scopeId: string
+  readonly targetType: DeletionTarget['targetType']
+  readonly targetId: string
+  readonly targetRevision: number | null
+  readonly deletionEpoch: number
+  readonly authorizedRequestId: string
+  readonly reason: string
+  readonly deletedAt: string
+}
+
+interface DeletionReceiptRow {
+  tenant_id: string
+  receipt_id: string
+  authorized_request_id: string
+  scope_ids: readonly string[]
+  tombstone_ids: readonly string[]
+  deletion_epochs: Readonly<Record<string, number>>
+  status: DeletionReceiptRecord['status']
+  purged_counts: Readonly<Record<string, number>>
+  revalidated_fact_ids: readonly string[]
+  backup_retention_notice: string
+  external_control_boundary_notice: string
+  created_at: Date
+  completed_at: Date | null
+}
+
+function mapReceiptRow(row: DeletionReceiptRow): DeletionReceiptRecord {
+  return {
+    tenantId: row.tenant_id,
+    receiptId: row.receipt_id,
+    authorizedRequestId: row.authorized_request_id,
+    scopeIds: row.scope_ids,
+    tombstoneIds: row.tombstone_ids,
+    deletionEpochs: row.deletion_epochs,
+    status: row.status,
+    purgedCounts: row.purged_counts,
+    revalidatedFactIds: row.revalidated_fact_ids,
+    backupRetentionNotice: row.backup_retention_notice,
+    externalControlBoundaryNotice: row.external_control_boundary_notice,
+    createdAt: row.created_at,
+    completedAt: row.completed_at,
+  }
+}
+
+const DEFAULT_BACKUP_NOTICE =
+  'Historical offline backups remain subject to retention windows; restoring any older snapshot MUST execute mandatory external tombstone ledger replay and projection rebuild before opening reads.'
+
+const DEFAULT_EXTERNAL_BOUNDARY_NOTICE =
+  'Database deletion guarantees non-visibility for all reads linearized after this deletion_epoch; bytes already delivered to external callers prior to linearization cannot be remotely erased.'
+
+/**
+ * Execute recursive fixed-point deletion closure `D_closure = mu D (D_0 U Union Child(x))`
+ * inside an active transaction, purging derived records while preserving and marking
+ * survivor facts that retain independent non-tombstoned evidence sources (Section 18.4).
+ * @param client - Active transactional `PoolClient`.
+ * @param tenantId - Tenant identifier.
+ * @param scopeIds - Scopes affected by the deletion.
+ * @returns Purged counts per table and list of survivor fact IDs queued for revalidation.
+ */
+async function propagateClosureInTx(
+  client: PoolClient,
+  tenantId: string,
+  scopeIds: readonly string[],
+): Promise<{
+  readonly purgedCounts: Record<string, number>
+  readonly revalidatedFactIds: string[]
+}> {
+  // Compute recursive closure from all tombstones in the affected scopes.
+  const closureRes = await client.query<{ obj_type: string; obj_id: string }>(
+    `WITH RECURSIVE seed AS (
+       SELECT target_type AS obj_type, target_id AS obj_id
+       FROM memory.tombstones
+       WHERE tenant_id = $1
+         AND scope_id = ANY($2::text[])
+         AND target_type IN ('observation', 'episode', 'fact', 'procedure')
+       UNION
+       SELECT 'observation', o.observation_id
+       FROM memory.observations o
+       JOIN memory.tombstones t
+         ON t.tenant_id = o.tenant_id AND t.target_type = 'scope' AND t.scope_id = o.namespace
+       WHERE o.tenant_id = $1 AND o.namespace = ANY($2::text[])
+       UNION
+       SELECT 'episode', e.episode_id
+       FROM memory.episodes e
+       JOIN memory.tombstones t
+         ON t.tenant_id = e.tenant_id AND t.target_type = 'scope' AND t.scope_id = e.namespace
+       WHERE e.tenant_id = $1 AND e.namespace = ANY($2::text[])
+       UNION
+       SELECT 'fact', f.fact_id
+       FROM memory.fact_versions f
+       JOIN memory.tombstones t
+         ON t.tenant_id = f.tenant_id AND t.target_type = 'scope' AND t.scope_id = f.namespace
+       WHERE f.tenant_id = $1 AND f.namespace = ANY($2::text[])
+       UNION
+       SELECT 'procedure', p.procedure_id
+       FROM memory.procedure_versions p
+       JOIN memory.tombstones t
+         ON t.tenant_id = p.tenant_id AND t.target_type = 'scope' AND t.scope_id = p.namespace
+       WHERE p.tenant_id = $1 AND p.namespace = ANY($2::text[])
+     ),
+     closure(obj_type, obj_id) AS (
+       SELECT obj_type, obj_id FROM seed
+       UNION
+       SELECT ee.child_type, ee.child_id
+       FROM memory.evidence_edges ee
+       JOIN closure c
+         ON ee.tenant_id = $1
+        AND ee.parent_type = c.obj_type
+        AND ee.parent_id = c.obj_id
+     )
+     SELECT DISTINCT obj_type, obj_id FROM closure`,
+    [tenantId, [...scopeIds]],
+  )
+
+  const closureObs = new Set<string>()
+  const closureEp = new Set<string>()
+  const closureFact = new Set<string>()
+  const closureProc = new Set<string>()
+  for (const row of closureRes.rows) {
+    if (row.obj_type === 'observation') closureObs.add(row.obj_id)
+    else if (row.obj_type === 'episode') closureEp.add(row.obj_id)
+    else if (row.obj_type === 'fact') closureFact.add(row.obj_id)
+    else if (row.obj_type === 'procedure') closureProc.add(row.obj_id)
+  }
+
+  // Direct fact tombstones are unconditionally purged even if another source exists.
+  const directFactTombRes = await client.query<{ target_id: string }>(
+    `SELECT target_id FROM memory.tombstones
+     WHERE tenant_id = $1 AND scope_id = ANY($2::text[]) AND target_type = 'fact'`,
+    [tenantId, [...scopeIds]],
+  )
+  const directTombstonedFacts = new Set(directFactTombRes.rows.map(r => r.target_id))
+
+  // Identify survivor facts: in closure via an upstream parent, NOT directly tombstoned,
+  // and retaining at least one supporting evidence edge whose parent AND original_source_id
+  // are completely outside the deletion closure!
+  const allDeletedIds = new Set<string>([...closureObs, ...closureEp, ...closureProc, ...directTombstonedFacts])
+  const purgedFacts = new Set<string>()
+  const survivorFacts: { readonly factId: string; readonly scopeId: string }[] = []
+
+  for (const factId of closureFact) {
+    if (directTombstonedFacts.has(factId)) {
+      purgedFacts.add(factId)
+      continue
+    }
+    const edgesRes = await client.query<{
+      scope_id: string
+      parent_type: string
+      parent_id: string
+      original_source_id: string
+    }>(
+      `SELECT scope_id, parent_type, parent_id, original_source_id
+       FROM memory.evidence_edges
+       WHERE tenant_id = $1 AND child_type = 'fact' AND child_id = $2
+         AND relation IN ('supports', 'derived_from')`,
+      [tenantId, factId],
+    )
+    const survivingEdge = edgesRes.rows.find((e) => {
+      const parentDeleted =
+        (e.parent_type === 'observation' && closureObs.has(e.parent_id))
+        || (e.parent_type === 'episode' && closureEp.has(e.parent_id))
+        || (e.parent_type === 'fact' && directTombstonedFacts.has(e.parent_id))
+        || (e.parent_type === 'procedure' && closureProc.has(e.parent_id))
+      const originalDeleted = allDeletedIds.has(e.original_source_id)
+      return !parentDeleted && !originalDeleted
+    })
+    if (survivingEdge !== undefined) {
+      survivorFacts.push({ factId, scopeId: survivingEdge.scope_id })
+    } else {
+      purgedFacts.add(factId)
+    }
+  }
+
+  const purgedObjectPairs: { readonly type: string; readonly id: string }[] = [
+    ...[...closureObs].map(id => ({ type: 'observation', id })),
+    ...[...closureEp].map(id => ({ type: 'episode', id })),
+    ...[...purgedFacts].map(id => ({ type: 'fact', id })),
+    ...[...closureProc].map(id => ({ type: 'procedure', id })),
+  ]
+  const purgedTypes = purgedObjectPairs.map(p => p.type)
+  const purgedIds = purgedObjectPairs.map(p => p.id)
+
+  const purgedCounts: Record<string, number> = {
+    observations: 0,
+    passages: 0,
+    passageEmbeddings: 0,
+    trajectories: 0,
+    episodes: 0,
+    facts: 0,
+    procedures: 0,
+    embeddings: 0,
+    searchDocuments: 0,
+    relationEdges: 0,
+    evidenceEdges: 0,
+    modelRunsCache: 0,
+  }
+
+  if (purgedObjectPairs.length > 0) {
+    // 1. Purge vector embeddings (pgvector).
+    const delEmb = await client.query(
+      `DELETE FROM memory.embedding_records er
+       USING unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
+       WHERE er.tenant_id = $1 AND er.object_type = p.obj_type AND er.object_id = p.obj_id`,
+      [tenantId, purgedTypes, purgedIds],
+    )
+    purgedCounts.embeddings = delEmb.rowCount ?? 0
+
+    // 2. Purge ParadeDB BM25 search documents.
+    const delDocs = await client.query(
+      `DELETE FROM memory.search_documents sd
+       USING unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
+       WHERE sd.tenant_id = $1 AND sd.object_type = p.obj_type AND sd.object_id = p.obj_id`,
+      [tenantId, purgedTypes, purgedIds],
+    )
+    purgedCounts.searchDocuments = delDocs.rowCount ?? 0
+
+    // 3. Purge graph relation edges touching purged objects.
+    const delRel = await client.query(
+      `DELETE FROM memory.relation_edges re
+       WHERE re.tenant_id = $1
+         AND EXISTS (
+           SELECT 1 FROM unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
+           WHERE (re.source_type = p.obj_type AND re.source_id = p.obj_id)
+              OR (re.target_type = p.obj_type AND re.target_id = p.obj_id)
+         )`,
+      [tenantId, purgedTypes, purgedIds],
+    )
+    purgedCounts.relationEdges = delRel.rowCount ?? 0
+
+    // 4. Purge evidence edges touching purged objects (including revoked parent edges of survivor facts).
+    const delEv = await client.query(
+      `DELETE FROM memory.evidence_edges ee
+       WHERE ee.tenant_id = $1
+         AND EXISTS (
+           SELECT 1 FROM unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
+           WHERE (ee.parent_type = p.obj_type AND ee.parent_id = p.obj_id)
+              OR (ee.child_type = p.obj_type AND ee.child_id = p.obj_id)
+         )`,
+      [tenantId, purgedTypes, purgedIds],
+    )
+    purgedCounts.evidenceEdges = delEv.rowCount ?? 0
+
+    // 5. Purge model_runs cache rows whose input_source_ids referenced any purged object.
+    const delCache = await client.query(
+      `DELETE FROM memory.model_runs mr
+       WHERE mr.tenant_id = $1
+         AND EXISTS (
+           SELECT 1 FROM unnest(mr.input_source_ids) AS src(raw_id)
+           WHERE split_part(src.raw_id, ':', 1) = ANY($2::text[])
+              OR src.raw_id = ANY($2::text[])
+         )`,
+      [tenantId, [...new Set(purgedIds)]],
+    )
+    purgedCounts.modelRunsCache = delCache.rowCount ?? 0
+
+    // 6. Mark memory_object_versions purged.
+    await client.query(
+      `UPDATE memory.memory_object_versions mov
+       SET retention_status = 'purged', content_hash = NULL
+       FROM unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
+       WHERE mov.tenant_id = $1 AND mov.object_type = p.obj_type AND mov.object_id = p.obj_id`,
+      [tenantId, purgedTypes, purgedIds],
+    )
+  }
+
+  // 7. Purge observations, Layer 0 passages & passage embeddings, trajectories, episodes, facts, procedures.
+  const scopeTombRes = await client.query<{ scope_id: string; deletion_epoch: string }>(
+    `SELECT scope_id, MAX(deletion_epoch) AS deletion_epoch
+     FROM memory.tombstones
+     WHERE tenant_id = $1 AND scope_id = ANY($2::text[]) AND target_type = 'scope'
+     GROUP BY scope_id`,
+    [tenantId, [...scopeIds]],
+  )
+  const deletedScopes = scopeTombRes.rows.map(r => r.scope_id)
+  const epochByScopeRes = await client.query<{ scope_id: string; deletion_epoch: string }>(
+    `SELECT scope_id, deletion_epoch FROM memory.scope_state
+     WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+    [tenantId, [...scopeIds]],
+  )
+  const epochByScope = new Map(epochByScopeRes.rows.map(r => [r.scope_id, Math.max(1, parsePgInt(r.deletion_epoch))]))
+
+  const passagesToPurgeRes = await client.query<{ passage_id: string; namespace: string }>(
+    `SELECT rp.passage_id, rp.namespace
+     FROM memory.raw_passages rp
+     WHERE rp.tenant_id = $1
+       AND rp.namespace = ANY($2::text[])
+       AND rp.retention_status <> 'purged'
+       AND (
+         rp.observation_id = ANY($3::text[])
+         OR rp.namespace = ANY($4::text[])
+         OR EXISTS (
+           SELECT 1 FROM memory.layer0_tombstones lt
+           WHERE lt.tenant_id = $1 AND lt.target_type = 'passage' AND lt.target_id = rp.passage_id
+         )
+       )`,
+    [tenantId, [...scopeIds], [...closureObs], deletedScopes],
+  )
+  if (passagesToPurgeRes.rows.length > 0) {
+    const passageIds = passagesToPurgeRes.rows.map(r => r.passage_id)
+    for (const row of passagesToPurgeRes.rows) {
+      const ep = epochByScope.get(row.namespace) ?? 1
+      await client.query(
+        `INSERT INTO memory.layer0_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, $2, $3, 'passage', $4, $5, $6, 'deletion_closure')
+         ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+        [tenantId, mintId('tmb'), row.namespace, row.passage_id, ep, `closure:${row.passage_id}`],
+      )
+    }
+    const delPassEmb = await client.query(
+      `DELETE FROM memory.passage_embeddings
+       WHERE tenant_id = $1 AND passage_id = ANY($2::text[])`,
+      [tenantId, passageIds],
+    )
+    purgedCounts.passageEmbeddings = delPassEmb.rowCount ?? 0
+    const purgePass = await client.query(
+      `UPDATE memory.raw_passages
+       SET text = '', indexed_text = '', search_text_code = '', retention_status = 'purged'
+       WHERE tenant_id = $1 AND passage_id = ANY($2::text[])`,
+      [tenantId, passageIds],
+    )
+    purgedCounts.passages = purgePass.rowCount ?? 0
+  }
+
+  const trajectoriesToPurgeRes = await client.query<{ trajectory_id: string; namespace: string }>(
+    `SELECT tr.trajectory_id, tr.namespace
+     FROM memory.trajectories tr
+     WHERE tr.tenant_id = $1
+       AND tr.namespace = ANY($2::text[])
+       AND tr.retention_status <> 'purged'
+       AND (
+         tr.observation_id = ANY($3::text[])
+         OR tr.episode_id = ANY($4::text[])
+         OR tr.namespace = ANY($5::text[])
+         OR EXISTS (
+           SELECT 1 FROM memory.layer0_tombstones lt
+           WHERE lt.tenant_id = $1 AND lt.target_type = 'trajectory' AND lt.target_id = tr.trajectory_id
+         )
+       )`,
+    [tenantId, [...scopeIds], [...closureObs], [...closureEp], deletedScopes],
+  )
+  if (trajectoriesToPurgeRes.rows.length > 0) {
+    const trajectoryIds = trajectoriesToPurgeRes.rows.map(r => r.trajectory_id)
+    for (const row of trajectoriesToPurgeRes.rows) {
+      const ep = epochByScope.get(row.namespace) ?? 1
+      await client.query(
+        `INSERT INTO memory.layer0_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, $2, $3, 'trajectory', $4, $5, $6, 'deletion_closure')
+         ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+        [tenantId, mintId('tmb'), row.namespace, row.trajectory_id, ep, `closure:${row.trajectory_id}`],
+      )
+    }
+    const purgeTraj = await client.query(
+      `UPDATE memory.trajectories
+       SET goal = '[PURGED]', state_before = '', action_taken = '', state_after = '',
+           pitfall_or_constraint = NULL, search_text = '', search_text_code = '', retention_status = 'purged'
+       WHERE tenant_id = $1 AND trajectory_id = ANY($2::text[])`,
+      [tenantId, trajectoryIds],
+    )
+    purgedCounts.trajectories = purgeTraj.rowCount ?? 0
+  }
+
+  // Purge v3 MemCells & embeddings referencing any deleted observation or scope.
+  const memcellsToPurgeRes = await client.query<{ memcell_id: string; namespace: string }>(
+    `SELECT mc.memcell_id, mc.namespace
+     FROM memory.memcells mc
+     WHERE mc.tenant_id = $1
+       AND mc.namespace = ANY($2::text[])
+       AND mc.retention_status <> 'purged'
+       AND (
+         (cardinality($3::text[]) > 0 AND mc.observation_ids && $3::text[])
+         OR mc.namespace = ANY($4::text[])
+         OR EXISTS (
+           SELECT 1 FROM memory.v3_tombstones vt
+           WHERE vt.tenant_id = $1 AND vt.target_type = 'memcell' AND vt.target_id = mc.memcell_id
+         )
+       )`,
+    [tenantId, [...scopeIds], [...closureObs], deletedScopes],
+  )
+  const purgedMemCellIds = memcellsToPurgeRes.rows.map(r => r.memcell_id)
+  if (purgedMemCellIds.length > 0) {
+    for (const row of memcellsToPurgeRes.rows) {
+      const ep = epochByScope.get(row.namespace) ?? 1
+      await client.query(
+        `INSERT INTO memory.v3_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, $2, $3, 'memcell', $4, $5, $6, 'deletion_closure')
+         ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+        [tenantId, mintId('tmb'), row.namespace, row.memcell_id, ep, `closure:${row.memcell_id}`],
+      )
+    }
+    const delMcEmb = await client.query(
+      `DELETE FROM memory.memcell_embeddings
+       WHERE tenant_id = $1 AND memcell_id = ANY($2::text[])`,
+      [tenantId, purgedMemCellIds],
+    )
+    purgedCounts.memcellEmbeddings = delMcEmb.rowCount ?? 0
+    const purgeMc = await client.query(
+      `UPDATE memory.memcells
+       SET text = '', search_text_code = '', retention_status = 'purged'
+       WHERE tenant_id = $1 AND memcell_id = ANY($2::text[])`,
+      [tenantId, purgedMemCellIds],
+    )
+    purgedCounts.memcells = purgeMc.rowCount ?? 0
+  }
+
+  // Purge v3 Mental Models & embeddings citing any deleted observation, fact, MemCell, or scope.
+  const mentalModelsToPurgeRes = await client.query<{ model_id: string; namespace: string }>(
+    `SELECT mm.model_id, mm.namespace
+     FROM memory.mental_models mm
+     WHERE mm.tenant_id = $1
+       AND mm.namespace = ANY($2::text[])
+       AND mm.retention_status <> 'purged'
+       AND (
+         (cardinality($3::text[]) > 0 AND mm.source_observation_ids && $3::text[])
+         OR (cardinality($4::text[]) > 0 AND mm.source_fact_ids && $4::text[])
+         OR (cardinality($5::text[]) > 0 AND mm.source_memcell_ids && $5::text[])
+         OR mm.namespace = ANY($6::text[])
+         OR EXISTS (
+           SELECT 1 FROM memory.v3_tombstones vt
+           WHERE vt.tenant_id = $1 AND vt.target_type = 'mental_model' AND vt.target_id = mm.model_id
+         )
+       )`,
+    [tenantId, [...scopeIds], [...closureObs], [...purgedFacts], purgedMemCellIds, deletedScopes],
+  )
+  const purgedMentalModelIds = mentalModelsToPurgeRes.rows.map(r => r.model_id)
+  if (purgedMentalModelIds.length > 0) {
+    for (const row of mentalModelsToPurgeRes.rows) {
+      const ep = epochByScope.get(row.namespace) ?? 1
+      await client.query(
+        `INSERT INTO memory.v3_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, $2, $3, 'mental_model', $4, $5, $6, 'deletion_closure')
+         ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+        [tenantId, mintId('tmb'), row.namespace, row.model_id, ep, `closure:${row.model_id}`],
+      )
+    }
+    const delMmEmb = await client.query(
+      `DELETE FROM memory.mental_model_embeddings
+       WHERE tenant_id = $1 AND model_id = ANY($2::text[])`,
+      [tenantId, purgedMentalModelIds],
+    )
+    purgedCounts.mentalModelEmbeddings = delMmEmb.rowCount ?? 0
+    const purgeMm = await client.query(
+      `UPDATE memory.mental_models
+       SET title = '[PURGED]', content = '', search_text = '', search_text_code = '',
+           dirty = true, retention_status = 'purged'
+       WHERE tenant_id = $1 AND model_id = ANY($2::text[])`,
+      [tenantId, purgedMentalModelIds],
+    )
+    purgedCounts.mentalModels = purgeMm.rowCount ?? 0
+  }
+
+  if (closureObs.size > 0) {
+    const res = await client.query(
+      `UPDATE memory.observations
+       SET content = NULL, object_uri = NULL, retention_status = 'purged',
+           metadata = jsonb_build_object('purged', true)
+       WHERE tenant_id = $1 AND observation_id = ANY($2::text[])`,
+      [tenantId, [...closureObs]],
+    )
+    purgedCounts.observations = res.rowCount ?? 0
+  }
+  if (closureEp.size > 0) {
+    const res = await client.query(
+      `UPDATE memory.episodes
+       SET title = '[PURGED]', summary = '[PURGED]', summary_claims = '[]'::jsonb,
+           retention_status = 'purged'
+       WHERE tenant_id = $1 AND episode_id = ANY($2::text[])`,
+      [tenantId, [...closureEp]],
+    )
+    purgedCounts.episodes = res.rowCount ?? 0
+  }
+  if (purgedFacts.size > 0) {
+    const res = await client.query(
+      `UPDATE memory.fact_versions
+       SET statement = '[PURGED]', value = 'null'::jsonb, source_refs = '[]'::jsonb,
+           epistemic_status = 'invalidated', retention_status = 'purged',
+           is_latest = false,
+           recorded_to = COALESCE(recorded_to, clock_timestamp())
+       WHERE tenant_id = $1 AND fact_id = ANY($2::text[])`,
+      [tenantId, [...purgedFacts]],
+    )
+    purgedCounts.facts = res.rowCount ?? 0
+  }
+  if (closureProc.size > 0) {
+    const res = await client.query(
+      `UPDATE memory.procedure_versions
+       SET title = '[PURGED]', steps = '[]'::jsonb, retention_status = 'purged',
+           recorded_to = COALESCE(recorded_to, clock_timestamp())
+       WHERE tenant_id = $1 AND procedure_id = ANY($2::text[])`,
+      [tenantId, [...closureProc]],
+    )
+    purgedCounts.procedures = res.rowCount ?? 0
+  }
+
+  // 8. Revalidate survivor facts that retain independent valid sources (Section 18.4 step 5).
+  const revalidatedFactIds: string[] = []
+  for (const survivor of survivorFacts) {
+    await client.query(
+      `UPDATE memory.fact_versions
+       SET epistemic_status = 'pending_revalidation'
+       WHERE tenant_id = $1 AND fact_id = $2 AND recorded_to IS NULL`,
+      [tenantId, survivor.factId],
+    )
+    // Remove survivor's stale search document & embedding until revalidation completes so
+    // it cannot present deleted source snippets while revalidation is pending.
+    await client.query(
+      `DELETE FROM memory.search_documents
+       WHERE tenant_id = $1 AND object_type = 'fact' AND object_id = $2`,
+      [tenantId, survivor.factId],
+    )
+    await enqueueJobInTx(client, tenantId, {
+      scopeId: survivor.scopeId,
+      jobType: 'fact_revalidation_after_deletion',
+      idempotencyKey: `revalidate_survivor:${survivor.factId}:${Date.now().toString(36)}`,
+      payload: {
+        factId: survivor.factId,
+        reason: 'upstream_source_deleted_with_surviving_independent_evidence',
+      },
+      priority: 10,
+    })
+    revalidatedFactIds.push(survivor.factId)
+  }
+
+  return { purgedCounts, revalidatedFactIds }
+}
+
+/**
+ * Repository implementing Stage 8 authorized deletion closure (`D_closure`), exclusive
+ * `scope_state FOR UPDATE` serialization against consolidation and reads, survivor
+ * revalidation, and external tombstone ledger export/replay (Sections 18.4, 19.5, 22.4).
+ */
+export class DeletionRepository {
+  readonly #conn: PgConnectionManager
+
+  /**
+   * Create a deletion repository bound to a connection manager.
+   * @param conn - PostgreSQL connection manager.
+   */
+  constructor(conn: PgConnectionManager) {
+    this.#conn = conn
+  }
+
+  /**
+   * Execute authorized deletion strictly obeying canonical lock ordering (Section 19.5):
+   * 1. Lock sorted `scope_state` control rows `FOR UPDATE` (serializes against consolidation & read gate!).
+   * 2. Bump `deletion_epoch = deletion_epoch + 1` and raise temporary `read_barrier_until`.
+   * 3. Cancel in-flight pending/running jobs on the affected scopes (`scope_state` -> `jobs` lock order!).
+   * 4. Insert tombstones, outbox events, namespace change log, and receipt.
+   * 5. Unless `stopAfterTombstonePhase` is set (for testing active read barriers), run recursive
+   *    fixed-point `D_closure` purge + survivor revalidation and lift `read_barrier_until`.
+   * @param ctx - Authenticated tenant context.
+   * @param input - Authorized deletion targets and options.
+   * @returns Auditable deletion receipt.
+   */
+  async executeDeletion(
+    ctx: TenantContext,
+    input: ExecuteDeletionInput,
+  ): Promise<DeletionReceiptRecord> {
+    if (input.targets.length === 0) {
+      throw new ValidationError('Deletion requires at least one explicit target')
+    }
+    const sortedScopes = sortUniqueIds(input.targets.map(t => t.scopeId))
+    const barrierMs = input.barrierDurationMs ?? 60_000
+    const reason = input.reason ?? 'user_requested'
+
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      // Idempotency check by authorizedRequestId.
+      const existingRes = await client.query<DeletionReceiptRow>(
+        `SELECT * FROM memory.deletion_receipts
+         WHERE tenant_id = $1 AND authorized_request_id = $2`,
+        [ctx.tenantId, input.authorizedRequestId],
+      )
+      if (existingRes.rows[0] !== undefined) {
+        return mapReceiptRow(existingRes.rows[0])
+      }
+
+      // Lock Order Step 1: Exclusive FOR UPDATE on sorted scope_state rows!
+      await lockScopeStates(client, ctx.tenantId, sortedScopes, 'update')
+
+      // Bump deletion_epoch and raise read barrier on every affected scope.
+      const epochRes = await client.query<{ scope_id: string; deletion_epoch: string }>(
+        `UPDATE memory.scope_state
+         SET deletion_epoch = deletion_epoch + 1,
+             read_barrier_until = clock_timestamp() + ($3::double precision * interval '1 millisecond'),
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[])
+         RETURNING scope_id, deletion_epoch`,
+        [ctx.tenantId, sortedScopes, barrierMs],
+      )
+      const deletionEpochs: Record<string, number> = {}
+      for (const row of epochRes.rows) {
+        deletionEpochs[row.scope_id] = parsePgInt(row.deletion_epoch)
+      }
+      await input.hooks?.afterScopeLock?.()
+
+      // Lock Order Step 2: Cancel in-flight jobs on affected scopes in sorted job_id order.
+      await client.query(
+        `WITH doomed AS (
+           SELECT tenant_id, job_id
+           FROM memory.jobs
+           WHERE tenant_id = $1
+             AND scope_id = ANY($2::text[])
+             AND status IN ('pending', 'retry', 'running')
+             AND job_type NOT IN ('fact_revalidation_after_deletion')
+           ORDER BY job_id ASC
+           FOR UPDATE
+         )
+         UPDATE memory.jobs AS j
+         SET status = 'cancelled',
+             leased_until = NULL,
+             fence = j.fence + 1,
+             last_error = 'cancelled_by_deletion',
+             updated_at = clock_timestamp()
+         FROM doomed AS d
+         WHERE j.tenant_id = d.tenant_id AND j.job_id = d.job_id`,
+        [ctx.tenantId, sortedScopes],
+      )
+      await input.hooks?.afterJobLock?.()
+
+      // Insert tombstones, namespace_change_log, and outbox entries.
+      const tombstoneIds: string[] = []
+      for (const target of input.targets) {
+        const tombstoneId = mintId('tomb')
+        const epoch = deletionEpochs[target.scopeId] ?? 1
+        await client.query(
+          `INSERT INTO memory.tombstones (
+             tenant_id, tombstone_id, scope_id, target_type, target_id,
+             target_revision, deletion_epoch, authorized_request_id, reason
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            ctx.tenantId,
+            tombstoneId,
+            target.scopeId,
+            target.targetType,
+            target.targetId,
+            target.targetRevision ?? null,
+            epoch,
+            input.authorizedRequestId,
+            reason,
+          ],
+        )
+        tombstoneIds.push(tombstoneId)
+
+        const logPos = await appendNamespaceChangeLog(client, {
+          tenantId: ctx.tenantId,
+          scopeId: target.scopeId,
+          eventType: 'tombstone_committed',
+          objectType: target.targetType,
+          objectId: target.targetId,
+          objectRevision: target.targetRevision ?? 1,
+          payload: { tombstoneId, deletionEpoch: epoch, authorizedRequestId: input.authorizedRequestId },
+        })
+
+        await client.query(
+          `INSERT INTO memory.outbox (
+             tenant_id, event_id, scope_id, object_type, object_id, object_revision,
+             event_type, payload, namespace_position
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, 'deletion_tombstoned', $7::jsonb, $8)`,
+          [
+            ctx.tenantId,
+            mintId('out'),
+            target.scopeId,
+            target.targetType,
+            target.targetId,
+            target.targetRevision ?? 1,
+            JSON.stringify({ tombstoneId, deletionEpoch: epoch }),
+            logPos,
+          ],
+        )
+      }
+
+      let status: DeletionReceiptRecord['status'] = 'tombstoned'
+      let purgedCounts: Record<string, number> = {}
+      let revalidatedFactIds: string[] = []
+      let completedAt: Date | null = null
+
+      if (!input.stopAfterTombstonePhase) {
+        const closure = await propagateClosureInTx(client, ctx.tenantId, sortedScopes)
+        purgedCounts = closure.purgedCounts
+        revalidatedFactIds = closure.revalidatedFactIds
+        status = revalidatedFactIds.length > 0 ? 'completed_with_survivors' : 'completed'
+
+        // Lift temporary read barriers once closure purge has committed.
+        await client.query(
+          `UPDATE memory.scope_state
+           SET read_barrier_until = NULL, updated_at = clock_timestamp()
+           WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+          [ctx.tenantId, sortedScopes],
+        )
+        const nowRes = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')
+        completedAt = nowRes.rows[0]?.now ?? new Date()
+      }
+
+      const receiptId = mintId('del')
+      const receiptRes = await client.query<DeletionReceiptRow>(
+        `INSERT INTO memory.deletion_receipts (
+           tenant_id, receipt_id, authorized_request_id, scope_ids, tombstone_ids,
+           deletion_epochs, status, purged_counts, revalidated_fact_ids,
+           backup_retention_notice, external_control_boundary_notice, completed_at
+         )
+         VALUES ($1, $2, $3, $4::text[], $5::text[], $6::jsonb, $7, $8::jsonb, $9::text[], $10, $11, $12)
+         RETURNING *`,
+        [
+          ctx.tenantId,
+          receiptId,
+          input.authorizedRequestId,
+          sortedScopes,
+          tombstoneIds,
+          JSON.stringify(deletionEpochs),
+          status,
+          JSON.stringify(purgedCounts),
+          revalidatedFactIds,
+          DEFAULT_BACKUP_NOTICE,
+          DEFAULT_EXTERNAL_BOUNDARY_NOTICE,
+          completedAt,
+        ],
+      )
+
+      await input.hooks?.beforeCommit?.()
+
+      const row = receiptRes.rows[0]
+      if (row === undefined) {
+        throw new ValidationError('Failed to persist deletion receipt')
+      }
+      return mapReceiptRow(row)
+    })
+  }
+
+  /**
+   * Complete Phase 2 closure propagation and lift read barriers for a previously tombstoned deletion.
+   * @param ctx - Authenticated tenant context.
+   * @param receiptId - Deletion receipt identifier from Phase 1.
+   * @returns Updated completed deletion receipt.
+   */
+  async finalizeDeletionClosure(
+    ctx: TenantContext,
+    receiptId: string,
+  ): Promise<DeletionReceiptRecord> {
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const existingRes = await client.query<DeletionReceiptRow>(
+        `SELECT * FROM memory.deletion_receipts
+         WHERE tenant_id = $1 AND receipt_id = $2
+         FOR UPDATE`,
+        [ctx.tenantId, receiptId],
+      )
+      const existing = existingRes.rows[0]
+      if (existing === undefined) {
+        throw new ValidationError(`Deletion receipt '${receiptId}' not found`)
+      }
+      const sortedScopes = sortUniqueIds(existing.scope_ids)
+      await lockScopeStates(client, ctx.tenantId, sortedScopes, 'update')
+      const closure = await propagateClosureInTx(client, ctx.tenantId, sortedScopes)
+      const status: DeletionReceiptRecord['status'] =
+        closure.revalidatedFactIds.length > 0 ? 'completed_with_survivors' : 'completed'
+
+      await client.query(
+        `UPDATE memory.scope_state
+         SET read_barrier_until = NULL, updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+        [ctx.tenantId, sortedScopes],
+      )
+
+      const updatedRes = await client.query<DeletionReceiptRow>(
+        `UPDATE memory.deletion_receipts
+         SET status = $3,
+             purged_counts = $4::jsonb,
+             revalidated_fact_ids = $5::text[],
+             completed_at = clock_timestamp()
+         WHERE tenant_id = $1 AND receipt_id = $2
+         RETURNING *`,
+        [
+          ctx.tenantId,
+          receiptId,
+          status,
+          JSON.stringify(closure.purgedCounts),
+          closure.revalidatedFactIds,
+        ],
+      )
+      const row = updatedRes.rows[0]
+      if (row === undefined) {
+        throw new ValidationError('Failed to update deletion receipt')
+      }
+      return mapReceiptRow(row)
+    })
+  }
+
+  /**
+   * Export durable tombstones for a tenant so they can be stored externally alongside backups.
+   * @param ctx - Authenticated tenant context.
+   * @returns Ordered durable tombstone entries.
+   */
+  async exportTombstones(ctx: TenantContext): Promise<DurableTombstoneEntry[]> {
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const res = await client.query<{
+        tenant_id: string
+        tombstone_id: string
+        scope_id: string
+        target_type: DeletionTarget['targetType']
+        target_id: string
+        target_revision: string | null
+        deletion_epoch: string
+        authorized_request_id: string
+        reason: string
+        deleted_at: Date
+      }>(
+        `SELECT * FROM memory.tombstones
+         WHERE tenant_id = $1
+         ORDER BY deleted_at ASC, tombstone_id ASC`,
+        [ctx.tenantId],
+      )
+      return res.rows.map(r => ({
+        tenantId: r.tenant_id,
+        tombstoneId: r.tombstone_id,
+        scopeId: r.scope_id,
+        targetType: r.target_type,
+        targetId: r.target_id,
+        targetRevision: r.target_revision !== null ? parsePgInt(r.target_revision) : null,
+        deletionEpoch: parsePgInt(r.deletion_epoch),
+        authorizedRequestId: r.authorized_request_id,
+        reason: r.reason,
+        deletedAt: r.deleted_at.toISOString(),
+      }))
+    })
+  }
+
+  /**
+   * Replay an external tombstone ledger after restoring an older database snapshot,
+   * re-applying `D_closure` and resetting projection offsets so deleted memories can NEVER
+   * resurrect after backup restore (Sections 18.4 & 22.4).
+   * @param ctx - Authenticated tenant context.
+   * @param entries - Durable tombstone entries exported after the snapshot was taken.
+   * @returns Replay summary with purged counts and affected scopes.
+   */
+  async replayExternalTombstones(
+    ctx: TenantContext,
+    entries: readonly DurableTombstoneEntry[],
+  ): Promise<{
+    readonly replayedCount: number
+    readonly purgedCounts: Readonly<Record<string, number>>
+    readonly revalidatedFactIds: readonly string[]
+  }> {
+    const tenantEntries = entries.filter(e => e.tenantId === ctx.tenantId)
+    if (tenantEntries.length === 0) {
+      return { replayedCount: 0, purgedCounts: {}, revalidatedFactIds: [] }
+    }
+    const sortedScopes = sortUniqueIds(tenantEntries.map(e => e.scopeId))
+
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      await lockScopeStates(client, ctx.tenantId, sortedScopes, 'update')
+
+      // Raise temporary read barrier during replay.
+      await client.query(
+        `UPDATE memory.scope_state
+         SET read_barrier_until = clock_timestamp() + interval '5 minutes',
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+        [ctx.tenantId, sortedScopes],
+      )
+
+      for (const e of tenantEntries) {
+        await client.query(
+          `INSERT INTO memory.tombstones (
+             tenant_id, tombstone_id, scope_id, target_type, target_id,
+             target_revision, deletion_epoch, authorized_request_id, reason, deleted_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+          [
+            ctx.tenantId,
+            e.tombstoneId,
+            e.scopeId,
+            e.targetType,
+            e.targetId,
+            e.targetRevision,
+            e.deletionEpoch,
+            e.authorizedRequestId,
+            e.reason,
+            new Date(e.deletedAt),
+          ],
+        )
+        await client.query(
+          `UPDATE memory.scope_state
+           SET deletion_epoch = GREATEST(deletion_epoch, $3) + 1,
+               updated_at = clock_timestamp()
+           WHERE tenant_id = $1 AND scope_id = $2`,
+          [ctx.tenantId, e.scopeId, e.deletionEpoch],
+        )
+      }
+
+      const closure = await propagateClosureInTx(client, ctx.tenantId, sortedScopes)
+
+      // Reset projection offsets on affected scopes so projections rebuild from post-replay state.
+      await client.query(
+        `UPDATE memory.projection_offsets
+         SET contiguous_position = 0,
+             completed_positions = '{}'::bigint[],
+             failed_positions = '{}'::bigint[],
+             last_error = 'reset_after_tombstone_replay',
+             updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+        [ctx.tenantId, sortedScopes],
+      )
+
+      // Lift barriers now that replay and closure purge are complete.
+      await client.query(
+        `UPDATE memory.scope_state
+         SET read_barrier_until = NULL, updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
+        [ctx.tenantId, sortedScopes],
+      )
+
+      return {
+        replayedCount: tenantEntries.length,
+        purgedCounts: closure.purgedCounts,
+        revalidatedFactIds: closure.revalidatedFactIds,
+      }
+    })
+  }
+}

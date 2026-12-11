@@ -1,0 +1,65 @@
+{
+  "audited_at_utc": "2026-12-10T09:18:00Z",
+  "spec_ledger": {
+    "status": "passed",
+    "spec_sha256_verified": true,
+    "ground_truth_counts": {
+      "chapters": 30,
+      "unique_display_tags": 122,
+      "mermaid_diagrams": 15,
+      "references": 130
+    },
+    "ledger_counts": {
+      "requirements_rows": 115,
+      "symbol_registry_rows": 251,
+      "traceability_rows": 232,
+      "algorithm_profiles": 15
+    },
+    "findings": [
+      "115/115 verbatim requirement excerpts verified against raw 309KB spec; R_note locked erratum_negative; Wave 2 added api_gemini_balanced_local_light & orsus_desktop_embedded_default (15 profiles); 0 Cantilune refs in authored docs/ledgers; ready for final Wave 2 --check --mode=full seal."
+    ]
+  },
+  "math_kernel": {
+    "status": "passed",
+    "package_dir": "packages/experimental/memory-math",
+    "summary": "44/44 Vitest PASS (100% Stmts/Funcs/Lines); 201/201 independent 50-digit Decimal Python oracle checks PASS; live GitHub FSRS-7 file SHA-256 matched; 9/9 adversarial checks PASS; 0 Cantilune refs; 0 AGENTS.md hygiene issues.",
+    "hygiene_issues": [],
+    "findings": []
+  },
+  "pg_infra": {
+    "status": "passed",
+    "package_dir": "packages/experimental/memory-pg + packages/experimental/memory-embedded",
+    "summary": "Wave 1+2 PASS (correctness): memory-pg 18/18 Vitest on real ParadeDB PG17 (:5439, memory_app NOBYPASSRLS), 8/8 (100%) targeted mutations KILLED, soak-and-dual-index-migration.spec.ts 2/2 PASS; latest on-disk soak_and_migration_report.json (2026-12-10T07:41:25Z, host contended by live Gemini eval + MPS worker) meets 9/12 targets: all correctness/safety/recovery/dual-index targets met, 3 P95 latency SLOs unmet (ingest 960ms vs <=150, read-gate 902ms vs <=100, consolidate 1589ms vs <=200; earlier uncontended Wave 1 run met 12/12), so latency SLOs are not demonstrated on the latest run; NEW Release zero-Docker memory-embedded (built-in node:sqlite, zero 3rd-party deps, FTS5 BM25 + space-isolated dense + D_closure + legacy memory.sqlite migration) 8/8 Vitest PASS + 8/8 (100%) targeted mutations KILLED (embedded_mutation_test_report.json). Combined mutation kill rate: 16/16 (100%). 0 AGENTS.md hygiene issues.",
+    "hygiene_issues": [],
+    "findings": [
+      "Wave 1 PG17 mutation test caught MUT-01 (deletion_epoch masked by tombstone) and MUT-05 (fence masked by worker_id); fixed in #23 and independently re-verified 8/8 KILLED.",
+      "Wave 2 Release node:sqlite memory-embedded independently verified 8/8 Vitest PASS and 8/8 (100%) targeted mutations KILLED on first pass."
+    ]
+  },
+  "model_runtime": {
+    "status": "passed",
+    "package_dir": "packages/experimental/memory-models",
+    "summary": "Wave 2 PASS: 20/20 Vitest PASS (6.59s); live doctor_report_gemini.json 7/7 REQUIRED CHECKS PASS (GeminiAdapter x-goog-api-key header auth, api_gemini_balanced_local_light, orsus_desktop_embedded_default, OrsusLocalModelManager Tier 0 0MB + optional Tier 1 compact GGUF with <8GiB RAM guard); live :8765 Apple M5 MPS hardened worker serving 4 models concurrently (Qwen3-Embedding-0.6B, fast BAAI/bge-reranker-v2-m3 22ms, Qwen3-Reranker-0.6B, mDeBERTa-v3) within 16GB RAM budget; 0 Cantilune refs; 0 hardcoded secrets; 0 AGENTS.md hygiene issues.",
+    "hygiene_issues": [],
+    "findings": [
+      "#52/#53 (FIXED & VERIFIED): Hardened :8765 Apple M5 MPS worker with asyncio.Lock + torch.mps.synchronize() eliminating concurrent PyTorch MPS Metal deadlock (9/9 burst PASS)."
+    ]
+  },
+  "pipeline_api": {
+    "status": "passed",
+    "package_dir": "packages/experimental/memory-pipeline",
+    "summary": "Wave 2 PASS: 4/4 Vitest files 24/24 tests PASS (incl. pg-live-integration.spec.ts 5/5 PASS on live PG17 + embedded SQLite + fast BAAI/bge-reranker-v2-m3, OrsusCtxLlmAdapter bound to Orsus ctx.llm with zero hardcoded keys, OrsusMemoryEnginePlugin + ctx.memoryEngine + ctx.memoryExtractionEvidence, Stage 6 anti-echo abstention, Stage 4/5 2-hop graph expansion & chronological update chains); memory-ctl.mjs --storage embedded|postgres ready; pnpm run build:artifacts 7/7 PASS; pnpm install --offline --frozen-lockfile PASS; 0 Cantilune refs; 0 AGENTS.md hygiene issues.",
+    "hygiene_issues": [],
+    "findings": [
+      "Wave 1 findings #35, #39 (4 pg-storage bugs), #40 (/internal/health), #44 (Stage 2 force_close_tail), #48 (Stage 6 multi-namespace Read Gate) all fixed & regression-tested.",
+      "Wave 2 LC-06-NEG anti-echo abstention verified live (37/37 Ch. 23.9+Ch. 24 lifecycle PASS)."
+    ]
+  },
+  "desktop_ui": {
+    "status": "passed",
+    "package_dir": "packages/experimental/client-ui-knowledge + memory + org-profile + org-system-profile + apps/desktop",
+    "summary": "Wave 2 Release Integration PASS: 13/13 Vitest files 190/190 tests PASS (client-ui-knowledge 85/85, org-profile 1/1 + loader-smoke e2e, org-system-profile 15/15, memory 89/89); verify-client-ui-i18n PASS (1,565 files, 0 hardcoded strings); verify-cordis-config PASS (374 files); verify-no-unknown-casts PASS (0 new); orsus-desktop Release build + 415-package Release closure includes all 8 memory packages with zero 3rd-party native .node addons; Memory Studio UI exposes Bitemporal Inspector, Conflict & Skill Review Queue, MemR3 Evidence Gaps, D_closure receipts, and zero-API-key Orsus Settings panel; 0 hardcoded API keys; 0 legacy Cantilune UI branding (only cantilune:// URI sanitizer regex in text-sanitize.ts).",
+    "hygiene_issues": [],
+    "findings": []
+  }
+}

@@ -8,6 +8,7 @@
   "include": [
     "src/client",
     "src/publication-locales.ts",
+    "src/text-sanitize.ts",
     "src/types.ts",
     "src/css-modules.d.ts"
   ],

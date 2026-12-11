@@ -1,0 +1,1277 @@
+{
+  "schema_version": "diagrams-map.v1",
+  "spec_sha256": "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273",
+  "diagram_count": 15,
+  "total_mapped_nodes": 128,
+  "diagrams": [
+    {
+      "fig_id": "fig-01",
+      "title": "图 01 · 总体架构图",
+      "chapter": 3,
+      "anchor_line": 267,
+      "line_range": [
+        271,
+        295
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "End-to-end closed-loop Agent Memory architecture spanning interactive path, learning path, maintenance path, authoritative DB, outbox projections, and isolated Model Gateway.",
+      "nodes_or_components": [
+        {
+          "node_id": "U",
+          "label": "用户、工具与环境",
+          "role": "External user/tool/environment event source",
+          "module_path": "external_actor"
+        },
+        {
+          "node_id": "A",
+          "label": "Agent Runtime",
+          "role": "Upstream agent runtime & Orsus bridge",
+          "module_path": "packages/experimental/memory-pipeline/src/cordis-bridge.ts"
+        },
+        {
+          "node_id": "API",
+          "label": "Memory API 与授权",
+          "role": "HTTP REST API, authentication, tenant/scope ACL enforcement",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "W",
+          "label": "工作状态与近期观测",
+          "role": "Synchronous working state & read-your-writes recent window",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "Q",
+          "label": "查询与证据控制器",
+          "role": "QueryPlan parser & MemR3 evidence-gap retrieval loop",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "I",
+          "label": "观测接入事务",
+          "role": "Idempotent observation ingestion & outbox commit",
+          "module_path": "packages/experimental/memory-pg/src/repos/observations.ts"
+        },
+        {
+          "node_id": "R",
+          "label": "混合召回与重排",
+          "role": "Parallel BM25 + dense ANN + RRF + cross-encoder reranker",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "C",
+          "label": "上下文组装",
+          "role": "Token-budgeted MMR/coverage Context Pack builder & read gate",
+          "module_path": "packages/experimental/memory-pipeline/src/compose.ts"
+        },
+        {
+          "node_id": "DB",
+          "label": "权威数据库与原始对象",
+          "role": "PostgreSQL authoritative tables + RLS + immutable source store",
+          "module_path": "packages/experimental/memory-pg/src/engine.ts"
+        },
+        {
+          "node_id": "O",
+          "label": "Outbox 与任务队列",
+          "role": "Transactional outbox, namespace_change_log, SKIP LOCKED jobs",
+          "module_path": "packages/experimental/memory-pg/src/repos/jobs.ts"
+        },
+        {
+          "node_id": "E",
+          "label": "事件分段与编码",
+          "role": "Stage 2 progressive segmentation & Stage 3 grounded encoding",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "K",
+          "label": "语义与经验归纳",
+          "role": "Stage 4 Predict-Calibrate, 5-gate validation, bitemporal commit",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "F",
+          "label": "行动结果与反馈归因",
+          "role": "Stage 7 5-component feedback ledger & attribution worker",
+          "module_path": "packages/experimental/memory-pg/src/repos/feedback.ts"
+        },
+        {
+          "node_id": "L",
+          "label": "复习与生命周期管理",
+          "role": "Stage 8 gated FSRS review, replay, archival, and deletion closure",
+          "module_path": "packages/experimental/memory-pipeline/src/stages/stage8-lifecycle.ts"
+        },
+        {
+          "node_id": "IDX",
+          "label": "向量、全文与图投影",
+          "role": "Rebuildable pgvector HNSW, ParadeDB BM25, and relation graph projections",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        },
+        {
+          "node_id": "MG",
+          "label": "模型网关",
+          "role": "Metered stateless Model Gateway (zero direct DB write privilege)",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        }
+      ],
+      "critical_edges": [
+        "U -> A -> API: All persistent writes routed through authenticated Memory API (LLMs never construct raw SQL)",
+        "API -> I -> DB -> O: Atomic observation + session seq + namespace_change_log + outbox commit",
+        "API -> W: Read-your-writes recent window covers index lag",
+        "Q -> R -> C -> A: Bounded interactive path with final read linearization gate",
+        "DB -> IDX -> R: Asynchronous rebuildable projections re-verified against live DB tombstones",
+        "E/K/R/F -> MG: All model calls metered through Model Gateway outside DB transactions"
+      ],
+      "transaction_boundaries": [
+        "Ingestion TX (I -> DB + O): atomic observation, seq, namespace_change_log, outbox, segment job",
+        "Consolidation TX (K -> DB + O): short commit TX after external LLM calls under scope_state FOR SHARE -> jobs -> sorted slot_key locks",
+        "Read Linearization Gate (C -> DB): short FOR SHARE scope_state check + exposure receipt",
+        "Lifecycle/Deletion TX (L -> DB): FOR UPDATE scope_state epoch bump + tombstones + outbox"
+      ],
+      "failure_branches": [
+        "Unauthorized/cross-tenant request rejected at API (401/403) before DB access",
+        "Model Gateway timeout degrades reranker to RRF or defers offline consolidation without corrupting DB",
+        "Projection lag falls back to recent working window W + authoritative DB recheck"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pipeline/tests/pg-live-integration.spec.ts",
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-02",
+      "title": "图 02 · 检索应有明确的“证据尚缺什么”状态",
+      "chapter": 4,
+      "anchor_line": 480,
+      "line_range": [
+        484,
+        494
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "MemR3 explicit evidence-and-gap iterative retrieval control loop with bounded budget and honest abstention.",
+      "nodes_or_components": [
+        {
+          "node_id": "Q",
+          "label": "原始查询与预算",
+          "role": "Initial raw query q_0 and multi-dimensional budget b_0=(tok,sec,call)",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "S",
+          "label": "证据与缺口状态",
+          "role": "MemR3 state chi_k=(q_0, E_k, G_k, V_k, b_k)",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "C",
+          "label": "证据是否充足",
+          "role": "Gap check G_k == empty",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "A",
+          "label": "带来源回答",
+          "role": "Grounded Context Pack handoff with citations",
+          "module_path": "packages/experimental/memory-pipeline/src/compose.ts"
+        },
+        {
+          "node_id": "B",
+          "label": "是否仍有预算",
+          "role": "Deterministic Stop_k check across tok/sec/call/K_max/stall_k",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "U",
+          "label": "报告未解决问题",
+          "role": "Abstain / return partial verified evidence + explicit unresolved[] gaps",
+          "module_path": "packages/experimental/memory-pipeline/src/compose.ts"
+        },
+        {
+          "node_id": "R",
+          "label": "重写查询并检索",
+          "role": "Bounded query rewrite or raw source window expansion",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "V",
+          "label": "校验并合并新证据",
+          "role": "ValidateAndMerge stripping unsupported claims & checking scope/time",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        }
+      ],
+      "critical_edges": [
+        "Q -> S: Initialize E_0=empty, V_0=empty, G_0=required_evidence",
+        "S -> C -> A: Halt immediately when all required evidence slots verified",
+        "C -> B -> U: Halt cleanly on any budget exhaustion, K_max, or stall_k >= H without hallucinating",
+        "B -> R -> V -> S: Metered rewrite/expand_source skipping visited_ids, validated before merging into E_{k+1}"
+      ],
+      "transaction_boundaries": [
+        "Read-only retrieval rounds run outside DB write locks; terminal Context Pack commits read receipt under short FOR SHARE scope_state lock"
+      ],
+      "failure_branches": [
+        "Any single budget axis (tok, sec, call) <= 0 terminates loop immediately (Stop_k = 1)",
+        "Consecutive non-improving rounds stall_k >= H breaks loop and reports unresolved gaps",
+        "Repeated visited_ids blocked unless explicit distinct local source window requested"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pipeline/tests/v3-recall-compose-lifecycle.spec.ts",
+        "packages/experimental/memory-math/tests/retrieval.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-03",
+      "title": "图 03 · 官方项目与文档：按职责选择组件",
+      "chapter": 4,
+      "anchor_line": 585,
+      "line_range": [
+        589,
+        601
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "Single authoritative data/version core supporting isolated memory strategy adapters under a shared causal evaluation harness.",
+      "nodes_or_components": [
+        {
+          "node_id": "IN",
+          "label": "统一观测与查询接口",
+          "role": "Normalized observation ingest & query interface",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "CORE",
+          "label": "权威事件和版本记录",
+          "role": "Single authoritative PostgreSQL event & bitemporal version layer",
+          "module_path": "packages/experimental/memory-pg/src/engine.ts"
+        },
+        {
+          "node_id": "BASE",
+          "label": "固定基准策略",
+          "role": "Pinned handwritten_baseline / plastmem_pinned strategy adapter",
+          "module_path": "memory-system/eval/runner/conditions.py"
+        },
+        {
+          "node_id": "FACT",
+          "label": "事实记忆适配器",
+          "role": "Bitemporal fact extraction & Predict-Calibrate adapter",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "GRAPH",
+          "label": "时序图适配器",
+          "role": "Optional authorized-subgraph temporal graph & PPR adapter",
+          "module_path": "packages/experimental/memory-math/src/retrieval.ts"
+        },
+        {
+          "node_id": "CTRL",
+          "label": "学习控制器实验",
+          "role": "Isolated offline-trained / bandit controller research adapter",
+          "module_path": "packages/experimental/memory-math/src/attribution.ts"
+        },
+        {
+          "node_id": "EVAL",
+          "label": "同协议评测器",
+          "role": "Frozen causal evaluation runner with isolated DB namespaces",
+          "module_path": "memory-system/eval/runner/eval_runner.py"
+        },
+        {
+          "node_id": "REPORT",
+          "label": "质量、成本、延迟与错误分析",
+          "role": "Paired cluster bootstrap CIs, stratified metrics, honest report",
+          "module_path": "memory-system/eval/runner/report_generator.py"
+        }
+      ],
+      "critical_edges": [
+        "IN -> CORE: All adapters consume identical causal observation streams",
+        "CORE -> BASE/FACT/GRAPH/CTRL: Each strategy executes in an isolated namespace without cross-contamination",
+        "BASE/FACT/GRAPH/CTRL -> EVAL -> REPORT: Same reader, judge, token budget, and causal cutoffs enforced"
+      ],
+      "transaction_boundaries": [
+        "Fresh isolated PostgreSQL tenant/namespace per experimental condition preventing state leakage across runs"
+      ],
+      "failure_branches": [
+        "Unpinned REQUIRED fields in evaluation_manifest abort run before execution",
+        "Blocked/unavailable datasets recorded honestly in blockers without silent fallback"
+      ],
+      "verification_tests": [
+        "memory-system/eval/runner/test_eval_runner.py",
+        "memory-system/eval/suites/validate_suites.py",
+        "memory-system/reports/final_evaluation_report.md"
+      ]
+    },
+    {
+      "fig_id": "fig-04",
+      "title": "图 04 · 模型服务与通信拓扑",
+      "chapter": 9,
+      "anchor_line": 1971,
+      "line_range": [
+        1975,
+        1991
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "Model service and communication topology enforcing strict separation between Model Gateway inference and transactional DB controller.",
+      "nodes_or_components": [
+        {
+          "node_id": "C",
+          "label": "Memory API",
+          "role": "Domain HTTP API entrypoint",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "G",
+          "label": "Model Gateway",
+          "role": "Role-alias resolution, metering, cache key, retry/backoff",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "R",
+          "label": "角色路由与预算",
+          "role": "Rule/risk router & exact pre-call token budget MATH-079",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "E",
+          "label": "Embedding 服务",
+          "role": "Local <=3B Qwen3-Embedding-0.6B / BGE-M3 pooling worker",
+          "module_path": "memory-system/model-worker/app.py"
+        },
+        {
+          "node_id": "K",
+          "label": "Reranker 服务",
+          "role": "Local <=3B Qwen3-Reranker-0.6B yes/no cross-encoder worker",
+          "module_path": "memory-system/model-worker/app.py"
+        },
+        {
+          "node_id": "L",
+          "label": "Writer / Resolver 服务",
+          "role": "Active profile GPT/DeepSeek API (>3B replacement) or vLLM self-hosted",
+          "module_path": "packages/experimental/memory-models/src/adapters.ts"
+        },
+        {
+          "node_id": "V",
+          "label": "向量索引",
+          "role": "pgvector HNSW/halfvec isolated per embedding_space_id",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "P",
+          "label": "候选排序",
+          "role": "Deterministic RRF + reranker ordering with ID tie-break",
+          "module_path": "packages/experimental/memory-math/src/retrieval.ts"
+        },
+        {
+          "node_id": "J",
+          "label": "Schema 与证据校验",
+          "role": "4-layer validator (Syntax -> JSON Schema -> Business -> Evidence)",
+          "module_path": "packages/experimental/memory-models/src/validator.ts"
+        },
+        {
+          "node_id": "T",
+          "label": "事务控制器",
+          "role": "Deterministic DB transaction commit controller",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "D",
+          "label": "PostgreSQL",
+          "role": "Authoritative relational & bitemporal state store",
+          "module_path": "packages/experimental/memory-pg/src/engine.ts"
+        },
+        {
+          "node_id": "O",
+          "label": "Outbox",
+          "role": "Transactional outbox driving async index projections",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        },
+        {
+          "node_id": "B",
+          "label": "BM25 索引",
+          "role": "ParadeDB pg_search BM25 (or OpenSearch BM25 adapter)",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "A",
+          "label": "调用账本与指标",
+          "role": "ModelRun audit table, token/USD/latency/cache_hit telemetry",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        }
+      ],
+      "critical_edges": [
+        "C -> G -> R -> E/K/L: Role alias resolves to exact pinned revision & template hash",
+        "L -> J -> T -> D + O: Model output NEVER writes directly to DB; passes 4-layer validation first",
+        "O -> V and O -> B: Projections updated asynchronously with contiguous watermark",
+        "G -> A: Every invocation (live or cache_hit) metered in ModelRun ledger"
+      ],
+      "transaction_boundaries": [
+        "Zero DB locks held during E/K/L inference; T opens short transaction only after J passes",
+        "T commits D + O atomically so vector V and BM25 B stay rebuildable"
+      ],
+      "failure_branches": [
+        "Invalid JSON triggers at most 1 bounded syntax/schema repair; repeated failure escalates or defers",
+        "Non-finite or near-zero embedding rejected at E before writing to V",
+        "Reranker timeout falls back to RRF ordering with degraded=true"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-models/tests/unit-and-fault-injection.spec.ts",
+        "packages/experimental/memory-models/tests/live-models.contract.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-05",
+      "title": "图 05 · 模型升级与双索引迁移",
+      "chapter": 9,
+      "anchor_line": 2154,
+      "line_range": [
+        2158,
+        2173
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Dual-index embedding space migration sequence with dual writes, shadow reads, verification gate, and deletion propagation to both spaces.",
+      "nodes_or_components": [
+        {
+          "node_id": "W (写入控制器)",
+          "label": "写入控制器",
+          "role": "Dual-write migration coordinator",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "O (旧空间)",
+          "label": "旧空间",
+          "role": "Old pinned embedding_space_id table/HNSW index",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "N (新空间)",
+          "label": "新空间",
+          "role": "New isolated embedding_space_id table/HNSW index",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "Q (查询服务)",
+          "label": "查询服务",
+          "role": "Production query router + async shadow read dispatcher",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "V (验收器)",
+          "label": "验收器",
+          "role": "Shadow recall@K, temporal accuracy, latency, and cost comparator",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        }
+      ],
+      "critical_edges": [
+        "W ->> O and W ->> N: Re-encode from authorized source content version (never approximate from old vectors!)",
+        "Q ->> O -->> Q: Production traffic served from validated old space during backfill",
+        "Q ->> N -->> V: Shadow reads compare Recall@K, temporal accuracy, and latency",
+        "V -->> Q: Cutover alias only after meeting gates; preserve rollback window"
+      ],
+      "transaction_boundaries": [
+        "Dual-write & deletion tombstones propagate atomically via outbox to BOTH old and new spaces",
+        "Backfill verifies count, content_sha256, source revision, ACL, and tombstones before shadow phase"
+      ],
+      "failure_branches": [
+        "RESOLVE_AND_PIN_BEFORE_DEPLOYMENT placeholder blocks deployment startup",
+        "Any deletion during migration immediately purges BOTH old and new spaces + caches",
+        "Shadow regression keeps production alias pinned to old space O"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/soak-and-dual-index-migration.spec.ts",
+        "memory-system/reports/soak_and_migration_report.json"
+      ]
+    },
+    {
+      "fig_id": "fig-06",
+      "title": "图 06 · 接入通信图",
+      "chapter": 11,
+      "anchor_line": 2390,
+      "line_range": [
+        2394,
+        2412
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Stage 1 ingestion sequence diagram guaranteeing source identity idempotency, receipt watermarks, lease/fence job claims, and async projection updates.",
+      "nodes_or_components": [
+        {
+          "node_id": "C (Client)",
+          "label": "Client",
+          "role": "Authorized caller supplying observations + idempotency_key",
+          "module_path": "external_actor"
+        },
+        {
+          "node_id": "A (Memory API)",
+          "label": "Memory API",
+          "role": "Auth, scope validation, canonicalization, receipt formatting",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "D (Database)",
+          "label": "Database",
+          "role": "PostgreSQL transactional observations, seq, namespace_change_log, outbox, jobs",
+          "module_path": "packages/experimental/memory-pg/src/repos/observations.ts"
+        },
+        {
+          "node_id": "W (Worker)",
+          "label": "Worker",
+          "role": "Background segmentation/encoding/projection worker",
+          "module_path": "packages/experimental/memory-pipeline/src/pipeline.ts"
+        },
+        {
+          "node_id": "X (Index)",
+          "label": "Index",
+          "role": "pgvector + ParadeDB BM25 versioned upsert targets",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        }
+      ],
+      "critical_edges": [
+        "C ->> A: Submit observation + source_event_id + idempotency_key",
+        "A ->> D -->> A: Atomic TX locking scope_state FOR SHARE + source identity -> commit obs, seq, log_pos, outbox, segment job",
+        "A -->> C: Return receipt with committed_sequence, knowledge_watermark, index_watermark",
+        "W ->> D: Claim job via FOR UPDATE SKIP LOCKED with lease + incremented fence",
+        "W ->> X -->> W ->> D: Versioned upsert -> contiguous projection watermark ack"
+      ],
+      "transaction_boundaries": [
+        "TX1 (A -> D): scope_state FOR SHARE -> source identity lock -> insert observation + namespace_change_log + outbox + unique segment job(scope, session_id, target_seq)",
+        "TX2 (W -> D): SKIP LOCKED claim increments fence & attempts; LLM executes OUTSIDE transaction",
+        "TX3 (W -> D): Short commit TX re-verifies lease, fence, clock_timestamp(), and writes derived records + outbox"
+      ],
+      "failure_branches": [
+        "Same (tenant, source_id, source_event_id) + same content_sha256 returns existing receipt (idempotent)",
+        "Same source identity + different content_sha256 returns 409 Conflict (never silently overwrites)",
+        "Worker crash lets lease expire; reaper moves to retry & increments fence; stale worker commit rejected"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-07",
+      "title": "图 07 · 归纳通信图",
+      "chapter": 14,
+      "anchor_line": 2639,
+      "line_range": [
+        2643,
+        2671
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Stage 4 consolidation sequence diagram showing cold-start vs Predict-Calibrate branching, external LLM validation, short version-checked TX, and CAS retry.",
+      "nodes_or_components": [
+        {
+          "node_id": "Q (Job Queue)",
+          "label": "Job Queue",
+          "role": "PostgreSQL durable jobs table with lease/fence",
+          "module_path": "packages/experimental/memory-pg/src/repos/jobs.ts"
+        },
+        {
+          "node_id": "W (Consolidation Worker)",
+          "label": "Consolidation Worker",
+          "role": "Stage 4 consolidation orchestrator",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "D (Database)",
+          "label": "Database",
+          "role": "Authoritative source store, fact_versions, scope_state, outbox",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "M (Model Gateway)",
+          "label": "Model Gateway",
+          "role": "Grounded extractor, restricted predictor, calibrator, embedder",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "I (Indexer)",
+          "label": "Indexer",
+          "role": "Outbox consumer updating BM25/vector/graph projections",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        }
+      ],
+      "critical_edges": [
+        "Q ->> W: Deliver episode_id + pipeline_version with fence token",
+        "W ->> D -->> W: Snapshot sources, prior facts, versions, and scope deletion_epochs",
+        "alt no prior facts: W ->> M grounded extraction; else: restricted prediction -> compare with actual evidence",
+        "W ->> W: 5-gate Accept(k) deterministic schema/evidence/scope/temporal/version validation",
+        "W ->> D: Short TX locking sorted scope_state (FOR SHARE) -> job -> sorted slot_keys -> recheck epochs/slots -> commit facts + completion + outbox"
+      ],
+      "transaction_boundaries": [
+        "All LLM & embedding calls run strictly OUTSIDE DB locks",
+        "Commit TX locks sorted scope_state FOR SHARE -> jobs FOR UPDATE (assert running, clock_timestamp() < leased_until, fence match) -> sorted pg_advisory_xact_lock(slot_key)",
+        "Facts, episode consolidation completion mark, job succeeded, and outbox commit atomically in ONE transaction"
+      ],
+      "failure_branches": [
+        "Revoked source / bumped deletion_epoch aborts commit (stale model outputs after deletion rejected)",
+        "Slot conflict or changed embedding text raises RetryFromFreshSnapshot without mutating facts",
+        "Lost ACK after DB commit converges idempotently via (episode_id, episode_version, pipeline_version)"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+        "packages/experimental/memory-pipeline/tests/v3-retain-reflect.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-08",
+      "title": "图 08 · 在线检索通信图",
+      "chapter": 15,
+      "anchor_line": 2840,
+      "line_range": [
+        2844,
+        2870
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Stage 5 online multi-channel retrieval sequence with parallel BM25+ANN, live DB tombstone verification, bounded rerank, iterative gap loop, and Context Pack delivery.",
+      "nodes_or_components": [
+        {
+          "node_id": "A (Agent Runtime)",
+          "label": "Agent Runtime",
+          "role": "Caller issuing query + authorized scope + deadline",
+          "module_path": "packages/experimental/memory-pipeline/src/cordis-bridge.ts"
+        },
+        {
+          "node_id": "C (Retrieval Controller)",
+          "label": "Retrieval Controller",
+          "role": "QueryPlan, RRF fusion, chunk collapsing, MemR3 loop, budget accounting",
+          "module_path": "packages/experimental/memory-pipeline/src/recall.ts"
+        },
+        {
+          "node_id": "S (Search Adapters)",
+          "label": "Search Adapters",
+          "role": "Parallel ParadeDB/OpenSearch BM25 and pgvector ANN adapters",
+          "module_path": "packages/experimental/memory-pg/src/repos/search.ts"
+        },
+        {
+          "node_id": "M (Model Gateway)",
+          "label": "Model Gateway",
+          "role": "Query embedding & bounded cross-encoder reranker",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "D (Evidence Store)",
+          "label": "Evidence Store",
+          "role": "Authoritative DB verifying live ACL, versions, lineage, tombstones, and read receipt",
+          "module_path": "packages/experimental/memory-pg/src/repos/read-gate.ts"
+        }
+      ],
+      "critical_edges": [
+        "A ->> C: Authorized query, scope, valid/recorded time cutoffs, deadline",
+        "C ->> M -->> C: Single metered query embedding with pinned embedding_space_id fingerprint",
+        "par: BM25 and ANN execute concurrently with pre-ranking ACL/time/tombstone filters",
+        "C ->> D -->> C: Live DB verification eliminating stale/revoked/tombstoned hits",
+        "C ->> M -->> C: Rerank bounded Top-40 candidates with deadline",
+        "loop: Iterative refined query / expand_source until gaps empty or Stop_k fires",
+        "C -->> A: Finalized Context Pack + unresolved[] gaps + read linearization receipt"
+      ],
+      "transaction_boundaries": [
+        "Final Read Linearization Gate: short TX acquiring FOR SHARE on sorted scope_state rows, rechecking ACL/versions/lineage/tombstones/epochs, and persisting memory_exposures"
+      ],
+      "failure_branches": [
+        "Dense/embedding failure degrades cleanly to BM25 + recent working window with degraded=true",
+        "Reranker timeout falls back to RRF ranking with degraded=true (never drops all candidates as 0 relevance)",
+        "Filtered ANN returning < K falls back to widened scan / exact authorized search (NEVER relaxes ACL filter!)",
+        "Deletion committed before read linearization point removes invalidated items at final gate"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+        "packages/experimental/memory-pipeline/tests/v3-recall-compose-lifecycle.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-09",
+      "title": "图 09 · 反馈通信图",
+      "chapter": 17,
+      "anchor_line": 3028,
+      "line_range": [
+        3032,
+        3055
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Stage 7 feedback attribution sequence separating exposure logging, judge/external attribution, factual revalidation, utility CAS update, and gated optional FSRS review.",
+      "nodes_or_components": [
+        {
+          "node_id": "A (Agent)",
+          "label": "Agent",
+          "role": "Reports presented IDs, citations, tool outcomes, and explicit user corrections",
+          "module_path": "packages/experimental/memory-pipeline/src/cordis-bridge.ts"
+        },
+        {
+          "node_id": "L (Interaction Ledger)",
+          "label": "Interaction Ledger",
+          "role": "Immutable retrieval_runs, memory_exposures, and feedback_events ledger",
+          "module_path": "packages/experimental/memory-pg/src/repos/feedback.ts"
+        },
+        {
+          "node_id": "J (Feedback Worker)",
+          "label": "Feedback Worker",
+          "role": "Asynchronous deduplication, attribution, routing, and checkpoint replay",
+          "module_path": "packages/experimental/memory-pg/src/repos/feedback.ts"
+        },
+        {
+          "node_id": "M (Judge)",
+          "label": "Judge",
+          "role": "Bounded attribution judge (secondary to external verified outcomes)",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "D (Memory Store)",
+          "label": "Memory Store",
+          "role": "Knowledge revalidation queue, memory_utility CAS, and review_history",
+          "module_path": "packages/experimental/memory-pg/src/repos/feedback.ts"
+        }
+      ],
+      "critical_edges": [
+        "A ->> L: Persist presented versions, tool execution IDs, outcomes, and user corrections",
+        "J ->> L -->> J: Claim complete feedback batch with exposure + usage + outcome",
+        "J ->> M -->> J: Bounded attribution outside DB locks",
+        "alt factual correction: enqueue knowledge revalidation (NEVER weight hack!); else: CAS utility update",
+        "opt FSRS enabled: 9-step deterministic gate (Ch.6.10) + idempotent review_id + CAS version check"
+      ],
+      "transaction_boundaries": [
+        "Judge LLM runs outside DB locks",
+        "Commit TX locks scope_state FOR SHARE -> asserts sources not revoked -> locks feedback_id -> re-checks processed(feedback_id, revision) -> applies atomic updates -> marks processed"
+      ],
+      "failure_branches": [
+        "Candidate-only (unpresented) items never receive negative utility or FSRS updates",
+        "Duplicate memory accesses within one task run merged into one feedback unit",
+        "Out-of-order or revised review_id replaces active revision and replays chronologically from checkpoint",
+        "Missing/unobserved feedback stays unknown (never coerced to failure)"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+        "packages/experimental/memory-pipeline/tests/v3-recall-compose-lifecycle.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-10",
+      "title": "图 10 · 生命周期状态图",
+      "chapter": 18,
+      "anchor_line": 3082,
+      "line_range": [
+        3086,
+        3107
+      ],
+      "diagram_type": "stateDiagram-v2",
+      "purpose": "12-state logical memory lifecycle state machine (separated physically into processing_status, epistemic_status, and retention_status).",
+      "nodes_or_components": [
+        {
+          "node_id": "Buffered",
+          "label": "Buffered",
+          "role": "Raw observations buffered prior to boundary proposal",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "Provisional",
+          "label": "Provisional",
+          "role": "Tentative tail segment awaiting closure or more context (no irreversible consolidation)",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "Finalized",
+          "label": "Finalized",
+          "role": "Committed contiguous episode_span with immutable observation IDs",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "Encoded",
+          "label": "Encoded",
+          "role": "Grounded summary, verified source refs, and validated embedding stored",
+          "module_path": "packages/experimental/memory-pipeline/src/reflect.ts"
+        },
+        {
+          "node_id": "Consolidated",
+          "label": "Consolidated",
+          "role": "Validated semantic/procedural actions committed atomically",
+          "module_path": "packages/experimental/memory-pipeline/src/retain.ts"
+        },
+        {
+          "node_id": "Active",
+          "label": "Active",
+          "role": "Live indexed memory eligible for authorized retrieval",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        },
+        {
+          "node_id": "Superseded",
+          "label": "Superseded",
+          "role": "Closed valid_to historical version replaced by newer valid version",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "Disputed",
+          "label": "Disputed",
+          "role": "Contradictory evidence recorded; preserved in candidate/conflict layer pending resolution",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "Invalidated",
+          "label": "Invalidated",
+          "role": "Contradicted or retracted fact excluded from default current view while keeping audit history",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "Archived",
+          "label": "Archived",
+          "role": "Cold-tier retention preserving exact ID, timestamps, sole evidence, and mandatory constraints",
+          "module_path": "packages/experimental/memory-pipeline/src/stages/stage8-lifecycle.ts"
+        },
+        {
+          "node_id": "Tombstoned",
+          "label": "Tombstoned",
+          "role": "Authorized deletion recorded; reads immediately blocked via epoch/barrier",
+          "module_path": "packages/experimental/memory-pg/src/repos/deletion.ts"
+        },
+        {
+          "node_id": "Purged",
+          "label": "Purged",
+          "role": "Terminal state after all derivatives, vectors, BM25, graph edges, and caches are scrubbed",
+          "module_path": "packages/experimental/memory-pg/src/repos/deletion.ts"
+        }
+      ],
+      "critical_edges": [
+        "Buffered -> Provisional <-> Buffered -> Finalized: Provisional tail can return to Buffered before locking",
+        "Finalized -> Encoded -> Consolidated -> Active: Monotone processing progression",
+        "Active -> Superseded / Disputed -> Active|Invalidated / Archived <-> Active: Epistemic & retention transitions",
+        "Active|Superseded|Invalidated|Archived -> Tombstoned -> Purged -> [*]: Authorized deletion terminal path"
+      ],
+      "transaction_boundaries": [
+        "Implemented as three orthogonal DB columns (processing_status, epistemic_status, retention_status) so processing stage never overwrites truth status",
+        "Every transition commits atomically with audit_log and outbox"
+      ],
+      "failure_branches": [
+        "Disputed cannot be silently overwritten to force single-value neatness",
+        "Archived cannot hide active mandatory constraints, sole evidence of active facts, or deletion audit records",
+        "Tombstoned is irreversible — cannot transition back to Active"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pipeline/tests/lifecycle-and-api.spec.ts",
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-11",
+      "title": "图 11 · 删除必须传播到后代",
+      "chapter": 18,
+      "anchor_line": 3144,
+      "line_range": [
+        3148,
+        3165
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Authorized deletion propagation sequence enforcing immediate tombstone/read-barrier, dependency closure D_closure, projection/cache purge, survivor revalidation, and honest completion receipt.",
+      "nodes_or_components": [
+        {
+          "node_id": "U (Authorized Request)",
+          "label": "Authorized Request",
+          "role": "Verified tenant/user deletion request with request_id",
+          "module_path": "external_actor"
+        },
+        {
+          "node_id": "A (Memory API)",
+          "label": "Memory API",
+          "role": "POST /v1/memories:forget handler & receipt issuer",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "D (Source Store)",
+          "label": "Source Store",
+          "role": "PostgreSQL scope_state, tombstones, deletion_receipts, evidence_edges",
+          "module_path": "packages/experimental/memory-pg/src/repos/deletion.ts"
+        },
+        {
+          "node_id": "W (Deletion Worker)",
+          "label": "Deletion Worker",
+          "role": "Recursive D_closure enumerator, purge dispatcher, survivor revalidator",
+          "module_path": "packages/experimental/memory-pipeline/src/stages/stage8-lifecycle.ts"
+        },
+        {
+          "node_id": "P (Projections and Cache)",
+          "label": "Projections and Cache",
+          "role": "pgvector, ParadeDB BM25, graph edges, model gateway cache",
+          "module_path": "packages/experimental/memory-pg/src/repos/projections.ts"
+        }
+      ],
+      "critical_edges": [
+        "U ->> A ->> D: Lock sorted scope_state FOR UPDATE -> bump deletion_epoch -> write tombstone, read_barrier_until, outbox",
+        "D -->> A -->> U: Reads immediately blocked; return deletion receipt stating controllable scope & backup policy",
+        "W ->> D: Enumerate least fixed-point closure D_closure across observations, episodes, facts, embeddings, edges",
+        "W ->> P -->> W: Purge versions & cached payloads across vector, BM25, graph, and model cache",
+        "W ->> D: Erase sources, revalidate facts retaining independent valid sources, record completion scope"
+      ],
+      "transaction_boundaries": [
+        "Sync Deletion TX: FOR UPDATE on sorted scope_state rows serializes against concurrent Consolidation (FOR SHARE) and Final Read Gate (FOR SHARE)",
+        "Backup restore script replays tombstone manifest and rebuilds projections before opening reads"
+      ],
+      "failure_branches": [
+        "In-flight consolidation returning after deletion sees bumped deletion_epoch and aborts",
+        "Backup restore without tombstone replay prevented by restore_with_tombstones.sh protocol",
+        "Already-delivered external bytes disclosed honestly as outside DB recall scope"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+        "memory-system/infra/restore_with_tombstones.sh"
+      ]
+    },
+    {
+      "fig_id": "fig-12",
+      "title": "图 12 · 数据关系图",
+      "chapter": 19,
+      "anchor_line": 3429,
+      "line_range": [
+        3433,
+        3468
+      ],
+      "diagram_type": "erDiagram",
+      "purpose": "Authoritative entity-relationship data model linking observations, episodes, bitemporal facts, typed relation edges, isolated embeddings, retrieval exposures, feedback, and FSRS reviews.",
+      "nodes_or_components": [
+        {
+          "node_id": "OBSERVATION",
+          "label": "OBSERVATION",
+          "role": "Immutable raw observation table (tenant, observation_id, seq, event_time, received_at, content_sha256)",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "EPISODE_SOURCE",
+          "label": "EPISODE_SOURCE",
+          "role": "Join/evidence link binding observations to episodes with code-point offsets",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "EPISODE",
+          "label": "EPISODE",
+          "role": "Versioned episode summary, status, and optional FSRS state",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "FACT_EVIDENCE",
+          "label": "FACT_EVIDENCE",
+          "role": "evidence_edges linking episodes/observations to fact versions with original_source_id dedup",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "FACT_VERSION",
+          "label": "FACT_VERSION",
+          "role": "Bitemporal fact versions (slot_key, valid_from/to, recorded_from/to, btree_gist exclusion)",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "RELATION_EDGE",
+          "label": "RELATION_EDGE",
+          "role": "Typed graph edges (mentions/supports/contradicts/supersedes/derived_from) inheriting ACL",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "EMBEDDING_RECORD",
+          "label": "EMBEDDING_RECORD",
+          "role": "Space-isolated embeddings FK-constrained via memory_object_versions registry",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "RETRIEVAL_RUN",
+          "label": "RETRIEVAL_RUN",
+          "role": "Logged query plan, policy version, budgets, and watermarks",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "EXPOSURE",
+          "label": "EXPOSURE",
+          "role": "memory_exposures recording per-channel ranks, presented flag, tokens, and used flag",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "FEEDBACK_EVENT",
+          "label": "FEEDBACK_EVENT",
+          "role": "Idempotent revisioned 5-tuple feedback ledger",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        },
+        {
+          "node_id": "REVIEW",
+          "label": "REVIEW",
+          "role": "review_history recording before/after FSRS state, algorithm_fingerprint, unique review_id",
+          "module_path": "packages/experimental/memory-pg/src/migrations/001_initial_schema.ts"
+        }
+      ],
+      "critical_edges": [
+        "OBSERVATION 1--* EPISODE_SOURCE *--1 EPISODE: Every episode grounded in immutable observations",
+        "EPISODE 1--* FACT_EVIDENCE *--1 FACT_VERSION: Independent evidence lineage graph",
+        "EPISODE & FACT_VERSION 1--* EMBEDDING_RECORD: Enforced via memory_object_versions FK (no loose untyped object_id!)",
+        "RETRIEVAL_RUN -> EXPOSURE -> FEEDBACK_EVENT -> REVIEW: Full causal attribution chain"
+      ],
+      "transaction_boundaries": [
+        "Foreign keys enforced across memory_object_versions preventing dangling embeddings or orphaned evidence",
+        "btree_gist exclusion constraint enforces single-cardinality valid-time non-overlap where recorded_to IS NULL AND epistemic_status='supported'"
+      ],
+      "failure_branches": [
+        "Dangling object_id strings rejected by relational FK constraints",
+        "Inverted valid_to <= valid_from or recorded_to <= recorded_from rejected by SQL CHECK"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/schema-and-rls.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-13",
+      "title": "图 13 · 多 Agent 写入通信图",
+      "chapter": 21,
+      "anchor_line": 3578,
+      "line_range": [
+        3582,
+        3599
+      ],
+      "diagram_type": "sequenceDiagram",
+      "purpose": "Multi-agent concurrent fact proposal & slot-lock conflict negotiation sequence preventing silent last-writer-wins overwrites.",
+      "nodes_or_components": [
+        {
+          "node_id": "A (Agent A)",
+          "label": "Agent A",
+          "role": "First proposing agent with grounded source IDs",
+          "module_path": "packages/experimental/memory-pipeline/src/multi-agent.ts"
+        },
+        {
+          "node_id": "B (Agent B)",
+          "label": "Agent B",
+          "role": "Concurrent proposing agent proposing conflicting value for same slot K",
+          "module_path": "packages/experimental/memory-pipeline/src/multi-agent.ts"
+        },
+        {
+          "node_id": "M (Memory API)",
+          "label": "Memory API",
+          "role": "POST /v1/facts:propose coordinator & conflict negotiator",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "D (Database)",
+          "label": "Database",
+          "role": "PostgreSQL slot advisory lock & version check store",
+          "module_path": "packages/experimental/memory-pg/src/repos/facts.ts"
+        },
+        {
+          "node_id": "V (Validator)",
+          "label": "Validator",
+          "role": "4-layer proposal & independent-origin validator",
+          "module_path": "packages/experimental/memory-models/src/validator.ts"
+        }
+      ],
+      "critical_edges": [
+        "A/B ->> M ->> V: Both agents submit grounded proposals with original source lineage",
+        "M ->> D: Lock slot K (pg_advisory_xact_lock on k_slot) -> commit Agent A's validated plan",
+        "M ->> D: Lock slot K for Agent B -> detect knowledge changed -> return 409 conflict + fresh versions",
+        "B ->> M: Agent B submits revised proposal or defers (never silent LWW overwrite)"
+      ],
+      "transaction_boundaries": [
+        "Serialized on value-free k_slot advisory lock + btree_gist single-cardinality exclusion constraint",
+        "Cross-agent handoff preserves original_source_id so two agents summarizing one log count as ONE source"
+      ],
+      "failure_branches": [
+        "Concurrent conflicting NEW proposals never phantom-insert two supported single-value facts",
+        "CRDT LWW explicitly rejected for mutually contradictory real-world facts"
+      ],
+      "verification_tests": [
+        "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+        "packages/experimental/memory-pipeline/tests/v3-recall-compose-lifecycle.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-14",
+      "title": "图 14 · 单机及双 GPU 参考部署",
+      "chapter": 22,
+      "anchor_line": 3632,
+      "line_range": [
+        3636,
+        3652
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "Single-machine and dual-GPU reference deployment topology with role-isolated inference services and OpenTelemetry observability.",
+      "nodes_or_components": [
+        {
+          "node_id": "Client",
+          "label": "Agent 与前端",
+          "role": "Orsus client UI, CLI, and Agent runtimes",
+          "module_path": "packages/experimental/client-ui-knowledge/src/text-sanitize.ts"
+        },
+        {
+          "node_id": "Gateway",
+          "label": "API 与授权网关",
+          "role": "HTTP API gateway with authN/authZ & rate limits",
+          "module_path": "packages/experimental/memory-pipeline/src/api/server.ts"
+        },
+        {
+          "node_id": "Core",
+          "label": "Memory Core",
+          "role": "Modular 8-stage pipeline service",
+          "module_path": "packages/experimental/memory-pipeline/src/pipeline.ts"
+        },
+        {
+          "node_id": "PG",
+          "label": "PostgreSQL 权威状态",
+          "role": "PostgreSQL + RLS + migrations (ParadeDB container)",
+          "module_path": "memory-system/infra/docker-compose.yml"
+        },
+        {
+          "node_id": "Search",
+          "label": "BM25 与向量索引",
+          "role": "ParadeDB pg_search BM25 + pgvector HNSW (optional OpenSearch)",
+          "module_path": "memory-system/infra/docker-compose.yml"
+        },
+        {
+          "node_id": "Queue",
+          "label": "持久任务与 Outbox",
+          "role": "PostgreSQL SKIP LOCKED jobs & outbox tables",
+          "module_path": "packages/experimental/memory-pg/src/repos/jobs.ts"
+        },
+        {
+          "node_id": "Workers",
+          "label": "编码、归纳与维护 Workers",
+          "role": "Background Stage 2/3/4/7/8 worker processes",
+          "module_path": "packages/experimental/memory-pipeline/src/pipeline.ts"
+        },
+        {
+          "node_id": "Router",
+          "label": "模型路由与配额",
+          "role": "Model Gateway with role routing, quotas, and budgets",
+          "module_path": "packages/experimental/memory-models/src/gateway.ts"
+        },
+        {
+          "node_id": "GPUA",
+          "label": "GPU 服务 A：生成模型",
+          "role": "Generation endpoint (vLLM in dual-GPU profile; GPT/DeepSeek API in active 16GB profile)",
+          "module_path": "packages/experimental/memory-models/src/adapters.ts"
+        },
+        {
+          "node_id": "GPUB",
+          "label": "GPU 服务 B：Embedding 与 Reranker",
+          "role": "Local <=3B Embedding/Reranker/NLI worker (MPS/CUDA/CPU across 6 archs)",
+          "module_path": "memory-system/model-worker/app.py"
+        },
+        {
+          "node_id": "Strong",
+          "label": "按需强模型适配器",
+          "role": "On-demand resolver/judge endpoint (GPT-4.1/DeepSeek-Reasoner or 27B vLLM)",
+          "module_path": "packages/experimental/memory-models/src/adapters.ts"
+        },
+        {
+          "node_id": "Blob",
+          "label": "原始媒体对象",
+          "role": "S3-compatible or managed local object volume for raw multimodal assets",
+          "module_path": "packages/experimental/memory-pg/src/repos/observations.ts"
+        },
+        {
+          "node_id": "Telemetry",
+          "label": "Trace、指标与日志",
+          "role": "OpenTelemetry spans/metrics/structured logs (no high-cardinality metric labels)",
+          "module_path": "packages/experimental/memory-pipeline/src/telemetry.ts"
+        }
+      ],
+      "critical_edges": [
+        "Client -> Gateway -> Core -> PG/Search/Router/Telemetry",
+        "PG -> Queue -> Workers -> Router/Blob/Telemetry",
+        "Router -> GPUA / GPUB / Strong: Role-isolated model serving preventing VRAM contention"
+      ],
+      "transaction_boundaries": [
+        "Non-owner NOBYPASSRLS DB role with SET LOCAL app.tenant_id / app.scope_set per transaction",
+        "Separate priority queues prevent offline maintenance workers from starving online retrieval"
+      ],
+      "failure_branches": [
+        "Independent processes never pool VRAM virtually; each enforces hard memory ceilings",
+        "High-cardinality IDs (user_id, memory_id) kept in traces/logs and forbidden on metric labels"
+      ],
+      "verification_tests": [
+        "memory-system/infra/docker-compose.yml",
+        "packages/experimental/memory-pipeline/tests/lifecycle-and-api.spec.ts"
+      ]
+    },
+    {
+      "fig_id": "fig-15",
+      "title": "图 15 · 评测通信图",
+      "chapter": 23,
+      "anchor_line": 3911,
+      "line_range": [
+        3915,
+        3930
+      ],
+      "diagram_type": "flowchart TD",
+      "purpose": "Continuous causal evaluation and release gating pipeline with frozen splits, frozen judges, paired cluster bootstrap CIs, and drift regression loop.",
+      "nodes_or_components": [
+        {
+          "node_id": "DS",
+          "label": "固定数据与时间切分",
+          "role": "User+time isolated public benchmarks (LoCoMo, LongMemEval, V2, MemoryAgentBench) + Ch.23.9 lifecycle & zh held-out sets",
+          "module_path": "memory-system/eval/datasets/manifest.json"
+        },
+        {
+          "node_id": "CFG",
+          "label": "模型、政策与预算快照",
+          "role": "Frozen evaluation_plan.yaml & manifest with exact git/HF revisions & SHA-256",
+          "module_path": "memory-system/eval/evaluation_plan.freeze.json"
+        },
+        {
+          "node_id": "BASE",
+          "label": "基线与消融运行",
+          "role": "Full baseline ladder & Ch.23.8 14-row ablation runner in isolated DB namespaces",
+          "module_path": "memory-system/eval/runner/eval_runner.py"
+        },
+        {
+          "node_id": "LOG",
+          "label": "状态变化、证据和成本日志",
+          "role": "Per-sample predictions, state diffs, traces, and separate write/read/gen/maint costs",
+          "module_path": "memory-system/reports/runs"
+        },
+        {
+          "node_id": "AUTO",
+          "label": "确定性校验与任务验收",
+          "role": "Executable/gold checks, forbidden_changes check, zero-denom NA metrics",
+          "module_path": "memory-system/eval/runner/run_live_lifecycle.ts"
+        },
+        {
+          "node_id": "JUDGE",
+          "label": "冻结评判器与人工抽样",
+          "role": "Frozen independent judge_llm + human-reviewable rubric & audit samples",
+          "module_path": "memory-system/eval/runner/eval_runner.py"
+        },
+        {
+          "node_id": "MET",
+          "label": "分层指标与置信区间",
+          "role": "Paired cluster bootstrap CIs, Holm/BH correction, age/lang/length/type stratification",
+          "module_path": "memory-system/eval/runner/aggregate_and_compare.py"
+        },
+        {
+          "node_id": "DEC",
+          "label": "是否满足预设门槛",
+          "role": "Pre-registered MDE / non-inferiority / cost / latency gate",
+          "module_path": "memory-system/eval/evaluation_plan.yaml"
+        },
+        {
+          "node_id": "REL",
+          "label": "小范围发布与监控",
+          "role": "Canary rollout with shadow monitoring and rollback path",
+          "module_path": "memory-system/reports/final_evaluation_report.md"
+        },
+        {
+          "node_id": "ERR",
+          "label": "错误归类与修正",
+          "role": "Per-stage error attribution feeding back into CFG (never tuning on frozen test split!)",
+          "module_path": "memory-system/reports/cross_audit_summary.json"
+        },
+        {
+          "node_id": "DRIFT",
+          "label": "漂移与回归集",
+          "role": "Production drift capture expanding regression dataset DS",
+          "module_path": "memory-system/eval/suites/ch23_9_lifecycle_suite.json"
+        }
+      ],
+      "critical_edges": [
+        "DS -> CFG -> BASE -> LOG: Frozen manifest & causal history visibility enforced",
+        "LOG -> AUTO + JUDGE -> MET -> DEC: Dual deterministic + frozen-judge verification",
+        "DEC(否) -> ERR -> CFG: Error analysis iterates on validation split only (frozen test never tuned)",
+        "DEC(是) -> REL -> DRIFT -> DS: Closed-loop regression expansion"
+      ],
+      "transaction_boundaries": [
+        "evaluation_plan.yaml frozen with git commit + SHA-256 prior to final test evaluation",
+        "Each ablation condition executes in a freshly isolated DB namespace"
+      ],
+      "failure_branches": [
+        "Synthetic smoke tests NEVER reported as public benchmark scores",
+        "Inconclusive or negative branches reported honestly alongside positive ones"
+      ],
+      "verification_tests": [
+        "memory-system/eval/runner/test_eval_runner.py",
+        "memory-system/eval/suites/validate_suites.py",
+        "memory-system/eval/runner/run_live_lifecycle.ts",
+        "memory-system/reports/final_evaluation_report.md"
+      ]
+    }
+  ]
+}

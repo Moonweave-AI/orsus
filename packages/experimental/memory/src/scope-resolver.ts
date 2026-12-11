@@ -218,6 +218,64 @@ export function resolveCanonicalMemoryScopes(input: CanonicalMemoryScopeInput = 
   }
 }
 
+/** Explicit default compile limits resolved by {@link resolveLayeredMemoryCompileSpec}. */
+export interface LayeredMemoryCompileDefaults {
+  readonly limit: number
+  readonly tokenBudget: number
+  readonly recordUse: boolean
+  readonly includeProcedures: boolean
+}
+
+/** Default layered compile limits (Spec Ch. 16 context packing budget defaults). */
+export const DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS: LayeredMemoryCompileDefaults = {
+  limit: 16,
+  tokenBudget: 1200,
+  recordUse: false,
+  includeProcedures: true,
+}
+
+/** Fully resolved layered compile specification free of implicit defaults. */
+export interface ResolvedLayeredMemoryCompileSpec {
+  readonly query: CompileQuery
+  readonly options: CompileOptions
+}
+
+/**
+ * Explicitly resolve layered compile query and budget options before calling `compile`.
+ * @param request - identity context, query text, and optional limit/budget overrides.
+ * @param defaults - explicit default limits (defaults to {@link DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS}).
+ * @returns resolved `CompileQuery` and `CompileOptions`.
+ */
+export function resolveLayeredMemoryCompileSpec(
+  request: LayeredMemoryCompileRequest,
+  defaults: LayeredMemoryCompileDefaults = DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS,
+): ResolvedLayeredMemoryCompileSpec {
+  const resolved = resolveCanonicalMemoryScopes(request)
+  const limit = request.limit !== undefined ? request.limit : defaults.limit
+  const tokenBudget = request.tokenBudget !== undefined ? request.tokenBudget : defaults.tokenBudget
+  const recordUse = request.recordUse !== undefined ? request.recordUse : defaults.recordUse
+  const includeProcedures = request.includeProcedures !== undefined ? request.includeProcedures : defaults.includeProcedures
+  const query: CompileQuery = {
+    resident: resolved.ownerId,
+    scopes: resolved.readScopes,
+    ...(request.layers === undefined ? {} : { layers: request.layers }),
+    ...(request.kinds === undefined ? {} : { kinds: request.kinds }),
+    text: request.query,
+    ...(request.entities === undefined ? {} : { entities: request.entities }),
+    limit,
+    ...(request.minTrust === undefined ? {} : { minTrust: request.minTrust }),
+    recordUse,
+    includeProcedures,
+    ...(request.clientId === undefined ? {} : { clientId: request.clientId }),
+  }
+  const options: CompileOptions = {
+    tokenBudget,
+    ...(request.asOf === undefined ? {} : { asOf: request.asOf }),
+    ...(request.recordedBy === undefined ? {} : { recordedBy: request.recordedBy }),
+  }
+  return { query, options }
+}
+
 /**
  * Compile budgeted 5-layer memory across canonical `session -> agent -> project -> space -> global` scopes.
  * @param compiler - memory service implementing `compile`.
@@ -228,28 +286,8 @@ export async function compileLayeredMemory(
   compiler: LayeredMemoryCompiler,
   request: LayeredMemoryCompileRequest,
 ): Promise<MemoryBundle> {
-  const resolved = resolveCanonicalMemoryScopes(request)
-  const limit = request.limit ?? 16
-  const tokenBudget = request.tokenBudget ?? 1200
-  const query: CompileQuery = {
-    resident: resolved.ownerId,
-    scopes: resolved.readScopes,
-    ...(request.layers === undefined ? {} : { layers: request.layers }),
-    ...(request.kinds === undefined ? {} : { kinds: request.kinds }),
-    text: request.query,
-    ...(request.entities === undefined ? {} : { entities: request.entities }),
-    limit,
-    ...(request.minTrust === undefined ? {} : { minTrust: request.minTrust }),
-    recordUse: request.recordUse ?? false,
-    includeProcedures: request.includeProcedures ?? true,
-    ...(request.clientId === undefined ? {} : { clientId: request.clientId }),
-  }
-  const options: CompileOptions = {
-    tokenBudget,
-    ...(request.asOf === undefined ? {} : { asOf: request.asOf }),
-    ...(request.recordedBy === undefined ? {} : { recordedBy: request.recordedBy }),
-  }
-  return await compiler.compile(query, options)
+  const spec = resolveLayeredMemoryCompileSpec(request)
+  return await compiler.compile(spec.query, spec.options)
 }
 
 /**

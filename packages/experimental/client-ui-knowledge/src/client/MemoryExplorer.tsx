@@ -9,15 +9,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
+  MemoryExplorerBackupResult,
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
+  MemoryExplorerDoctorRemediationAction,
+  MemoryExplorerDoctorReport,
+  MemoryExplorerEngineStatus,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
   MemoryExplorerGraphQueryResult,
   MemoryExplorerLayer,
   MemoryExplorerListRequest,
+  MemoryExplorerLocalModelActionRequest,
+  MemoryExplorerMentalModel,
+  MemoryExplorerRestoreResult,
   MemoryExplorerSnapshot,
+  MemoryExplorerTestPostgresResult,
   MemoryExplorerTraceResult,
+  MemoryExplorerUpdateEngineSettingsRequest,
 } from '../types.ts'
 import { failureKey } from './failure.ts'
 import type { KnowledgeKey } from './locales.ts'
@@ -43,6 +52,7 @@ import {
 import { MemorySidebar } from './memory/components/MemorySidebar.tsx'
 import { MemoryToolbar } from './memory/components/MemoryToolbar.tsx'
 import { MemoryList } from './memory/components/MemoryList.tsx'
+import { MemoryMentalModelsView } from './memory/components/MemoryMentalModelsView.tsx'
 import { MemoryInspector } from './memory/components/MemoryInspector.tsx'
 import { MemoryCommandPalette } from './memory/components/MemoryCommandPalette.tsx'
 import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
@@ -68,6 +78,8 @@ export interface MemoryExplorerProps {
   readonly initialSearch?: string | undefined
   /** Optional handler to jump from a session source card into its source session. */
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
+  /** Optional handler navigating directly to Orsus's global Settings -> Models section. */
+  readonly onOpenOrsusModelSettings?: (() => void) | undefined
   /** Optional callback invoked after navigating away from an embedded palette view. */
   readonly onClose?: (() => void) | undefined
 }
@@ -98,6 +110,7 @@ export function MemoryExplorer({
   t,
   initialSearch,
   onOpenSession,
+  onOpenOrsusModelSettings,
   onClose,
 }: MemoryExplorerProps): ReactElement {
   // Server data & pagination state
@@ -142,11 +155,15 @@ export function MemoryExplorer({
   const [timeTravelIndex, setTimeTravelIndex] = useState(Number.MAX_SAFE_INTEGER)
   const [graphOverride, setGraphOverride] = useState<MemoryExplorerGraphQueryResult | null>(null)
 
-  // Dialogs, Ask Memory & Fact History
+  // Dialogs, Ask Memory, Engine Status & Fact History
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteInitialTab, setPaletteInitialTab] = useState<'jump' | 'ask'>('jump')
   const [createOpen, setCreateOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [engineStatus, setEngineStatus] = useState<MemoryExplorerEngineStatus | null>(null)
+  const [mentalModels, setMentalModels] = useState<readonly MemoryExplorerMentalModel[]>([])
+  const [refreshingModels, setRefreshingModels] = useState(false)
+  const [inspectAsOf, setInspectAsOf] = useState<string | undefined>(undefined)
   const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | null>(null)
   const [asking, setAsking] = useState(false)
   const [factHistory, setFactHistory] = useState<MemoryExplorerFactHistoryResult | null>(null)
@@ -199,18 +216,33 @@ export function MemoryExplorer({
     return () => { window.removeEventListener('keydown', onKey, true) }
   }, [fullscreen])
 
+  const sectionLayer = useMemo((): MemoryExplorerLayer | undefined => {
+    switch (filters.section) {
+      case 'layer:session': return 'session'
+      case 'layer:agent': return 'agent'
+      case 'layer:project': return 'project'
+      case 'layer:space': return 'space'
+      case 'layer:global': return 'global'
+      default: return undefined
+    }
+  }, [filters.section])
+
   const serverQuery = useMemo((): MemoryExplorerListRequest & { readonly layer: 'all' | MemoryExplorerLayer } => ({
-    layer: filters.section.startsWith('layer:') ? filters.section.slice(6) as MemoryExplorerLayer : filters.layers.length === 1 ? filters.layers[0] ?? 'all' : 'all',
-    ...(!filters.section.startsWith('layer:') && filters.layers.length > 1 ? { layers: filters.layers } : {}),
+    layer: sectionLayer ?? (filters.layers.length === 1 ? filters.layers[0] ?? 'all' : 'all'),
+    ...(sectionLayer === undefined && filters.layers.length > 1 ? { layers: filters.layers } : {}),
     ...(filters.kinds.length > 0 ? { kinds: filters.kinds } : {}),
     ...(filters.trust === 'all' ? {} : { trust: filters.trust }),
     ...(filters.section === 'pinned' ? { pinnedOnly: true } : {}),
     ...(filters.status === 'paused' ? { pausedOnly: true } : {}),
     ...(filters.status === 'active' ? { includePaused: false } : {}),
     ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
+    ...(filters.asOf !== undefined && filters.asOf.length > 0 ? { asOf: filters.asOf, recordedBy: filters.asOf } : {}),
     includeArchived: filters.status === 'active' ? false : filters.includeArchived,
     limit: 150,
-  }), [filters.section, filters.layers, filters.kinds, filters.trust, filters.status, filters.search, filters.includeArchived])
+  }), [
+    filters.section, sectionLayer, filters.layers, filters.kinds, filters.trust,
+    filters.status, filters.search, filters.asOf, filters.includeArchived,
+  ])
 
   const searchMemories = useCallback((query: string, signal: AbortSignal) => port.listMemories({
     search: query, layer: 'all', includeArchived: filters.includeArchived, limit: 8, lite: true,
@@ -286,8 +318,12 @@ export function MemoryExplorer({
     }
   }, [snapshot?.next, loadingMore, lease, port, serverQuery, t])
 
-  // Fetch exact bi-temporal history whenever a fact is inspected
+  // Fetch exact bi-temporal history whenever a fact is inspected or its As-Of cutoff changes
   const inspectedFactId = selection.kind === 'fact' ? selection.id : null
+  useEffect(() => {
+    setInspectAsOf(undefined)
+  }, [inspectedFactId])
+
   useEffect(() => {
     if (inspectedFactId === null || typeof port.getFactHistory !== 'function') {
       setFactHistory(null)
@@ -297,7 +333,10 @@ export function MemoryExplorer({
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     setFactHistoryLoading(true)
-    void port.getFactHistory({ factId: inspectedFactId }, signal).then((res) => {
+    const historyReq = inspectAsOf === undefined
+      ? { factId: inspectedFactId }
+      : { factId: inspectedFactId, validAt: inspectAsOf, recordedAt: inspectAsOf }
+    void port.getFactHistory(historyReq, signal).then((res) => {
       if (signal.aborted) return
       if (res.ok) setFactHistory(res.value)
       else setFactHistory(null)
@@ -307,7 +346,69 @@ export function MemoryExplorer({
       if (!signal.aborted) setFactHistoryLoading(false)
     })
     return () => { controller.abort() }
-  }, [inspectedFactId, port, lease])
+  }, [inspectedFactId, inspectAsOf, port, lease])
+
+  // Load Orsus engine status on demand when Settings opens (and once on mount when supported)
+  const fetchEngineStatus = useCallback(async (signal: AbortSignal): Promise<void> => {
+    if (typeof port.getEngineStatus !== 'function') return
+    try {
+      const res = await port.getEngineStatus({}, signal)
+      if (!signal.aborted && res.ok) setEngineStatus(res.value)
+    } catch (_statusErr: unknown) {
+      // Optional engine status probe degrades cleanly on mock or legacy providers.
+    }
+  }, [port])
+
+  useEffect(() => {
+    if (!settingsOpen && engineStatus !== null) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    void fetchEngineStatus(signal)
+    return () => { controller.abort() }
+  }, [settingsOpen, engineStatus, lease, fetchEngineStatus])
+
+  const fetchMentalModels = useCallback(async (signal: AbortSignal): Promise<void> => {
+    if (typeof port.listMentalModels !== 'function') return
+    try {
+      const res = await port.listMentalModels({}, signal)
+      if (!signal.aborted && res.ok) setMentalModels(res.value.models)
+    } catch (_modelsErr: unknown) {
+      // Optional Mental Models probe degrades cleanly on legacy providers.
+    }
+  }, [port])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    void fetchMentalModels(signal)
+    return () => { controller.abort() }
+  }, [filters.section, lease, fetchMentalModels])
+
+  const handleTriggerReflect = useCallback(async (): Promise<void> => {
+    const signal = lease
+    if (signal.aborted || refreshingModels || typeof port.triggerReflect !== 'function') return
+    setRefreshingModels(true)
+    try {
+      const res = await port.triggerReflect({ force: true }, signal)
+      if (!res.ok) {
+        showToast(res.error.message)
+        return
+      }
+      if (res.value.llmNotConfigured === true) {
+        showToast(t('memory.models.llmRequiredNotice'))
+        void fetchEngineStatus(signal)
+        return
+      }
+      await fetchMentalModels(signal)
+      if (res.value.updatedModels.length > 0) {
+        showToast(t('memory.models.refreshedToast', { count: res.value.updatedModels.length }), 'success')
+      } else {
+        showToast(t('memory.models.skippedToast'))
+      }
+    } finally {
+      setRefreshingModels(false)
+    }
+  }, [lease, refreshingModels, port, showToast, t, fetchEngineStatus, fetchMentalModels])
 
   // Distinct sorted timestamps for bi-temporal graph time-travel
   const timeTravelTimestamps = useMemo(() => {
@@ -428,12 +529,158 @@ export function MemoryExplorer({
   const handleForgetFact = useCallback((factId: string): void => {
     void runMutation(
       () => port.forgetMemory({ factId }, lease),
-      () => {
+      (val) => {
         if (selection.kind === 'fact' && selection.id === factId) setSelection({ kind: 'none' })
-        showToast(t('memory.toast.archived'), 'success')
+        if (val.deletionReceipt !== undefined) {
+          showToast(t('memory.toast.deletedClosure', {
+            facts: val.deletionReceipt.purgedFactsCount,
+            edges: val.deletionReceipt.purgedEdgesCount,
+            chunks: val.deletionReceipt.purgedChunksCount,
+            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
+          }), 'success')
+        } else {
+          showToast(t('memory.toast.archived'), 'success')
+        }
       },
     )
   }, [port, lease, runMutation, selection, showToast, t])
+
+  const handleForgetSource = useCallback((episodeId: string): void => {
+    const fn = port.forgetSource
+    if (typeof fn !== 'function') return
+    void runMutation(
+      () => fn({ episodeId }, lease),
+      (val) => {
+        if (val.deletionReceipt !== undefined) {
+          showToast(t('memory.toast.deletedClosure', {
+            facts: val.deletionReceipt.purgedFactsCount,
+            edges: val.deletionReceipt.purgedEdgesCount,
+            chunks: val.deletionReceipt.purgedChunksCount,
+            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
+          }), 'success')
+        } else {
+          showToast(t('memory.toast.archived'), 'success')
+        }
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleUpdateEngineSettings = useCallback(async (patch: MemoryExplorerUpdateEngineSettingsRequest): Promise<void> => {
+    const fn = port.updateEngineSettings
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn(patch, lease),
+      (next) => {
+        setEngineStatus(next)
+        showToast(t('memory.toast.engineSaved'), 'success')
+      },
+      false,
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleTestPostgresConnection = useCallback(async (connectionString: string): Promise<MemoryExplorerTestPostgresResult | null> => {
+    const fn = port.testPostgresConnection
+    if (typeof fn !== 'function') return null
+    try {
+      const res = await fn({ connectionString }, lease)
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return null
+      }
+      return res.value
+    } catch (_pgErr: unknown) {
+      showToast(t('error.generic'))
+      return null
+    }
+  }, [port, lease, showToast, t])
+
+  const handleManageLocalModel = useCallback(async (action: MemoryExplorerLocalModelActionRequest): Promise<void> => {
+    const fn = port.manageLocalModel
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn(action, lease),
+      (next) => {
+        setEngineStatus(next)
+        showToast(t('memory.toast.localModelUpdated'), 'success')
+      },
+      false,
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleRunEngineDoctor = useCallback(async (): Promise<MemoryExplorerDoctorReport | null> => {
+    const fn = port.runEngineDoctor
+    if (typeof fn !== 'function') return null
+    try {
+      const res = await fn({}, lease)
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return null
+      }
+      setEngineStatus(prev => (prev === null ? prev : { ...prev, doctor: res.value }))
+      showToast(t('memory.toast.doctorDone'), 'success')
+      return res.value
+    } catch (_docErr: unknown) {
+      showToast(t('error.generic'))
+      return null
+    }
+  }, [port, lease, showToast, t])
+
+  const handleRepairEngine = useCallback(async (action: MemoryExplorerDoctorRemediationAction): Promise<void> => {
+    const fn = port.repairEngine
+    if (typeof fn !== 'function') return
+    await runMutation(
+      () => fn({ action }, lease),
+      (next) => {
+        setEngineStatus(next)
+        showToast(t('memory.toast.engineRepaired'), 'success')
+      },
+      false,
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleCreateBackup = useCallback(async (): Promise<MemoryExplorerBackupResult | null> => {
+    const fn = port.createBackup
+    if (typeof fn !== 'function') return null
+    try {
+      const res = await fn({}, lease)
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return null
+      }
+      showToast(
+        t('memory.toast.backupCreated', {
+          bytes: Math.max(1, Math.round(res.value.bytes / 1024)),
+          tombstones: res.value.tombstonesCount,
+        }),
+        'success',
+      )
+      return res.value
+    } catch (_bakErr: unknown) {
+      showToast(t('error.generic'))
+      return null
+    }
+  }, [port, lease, showToast, t])
+
+  const handleRestoreBackup = useCallback(async (backupPath: string): Promise<MemoryExplorerRestoreResult | null> => {
+    const fn = port.restoreBackup
+    if (typeof fn !== 'function') return null
+    try {
+      const res = await fn({ backupPath, replayTombstones: true }, lease)
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return null
+      }
+      showToast(
+        t('memory.toast.backupRestored', { purged: res.value.factsPurgedByTombstones }),
+        'success',
+      )
+      await fetchSnapshot({ silent: true })
+      return res.value
+    } catch (_restoreErr: unknown) {
+      showToast(t('error.generic'))
+      return null
+    }
+  }, [port, lease, showToast, t, fetchSnapshot])
 
   const handleRestoreFact = useCallback((factId: string): void => {
     void runMutation(
@@ -663,14 +910,6 @@ export function MemoryExplorer({
   }, [graphScope])
 
   // Sidebar & Toolbar derived metadata
-  const recentCount = useMemo(() => {
-    const cutoff = Date.now() - 7 * 86_400_000
-    return model.facts.filter(f => (Date.parse(f.validFrom) || 0) >= cutoff && f.invalidAt === undefined).length
-  }, [model.facts])
-  const pinnedCount = useMemo(
-    () => model.facts.filter(f => f.pinned && f.invalidAt === undefined).length,
-    [model.facts],
-  )
   const pendingReviewCount = useMemo(
     () => model.governanceQueue.filter(item => item.status === 'pending').length,
     [model.governanceQueue],
@@ -679,28 +918,30 @@ export function MemoryExplorer({
   const toolbarTitle = useMemo((): string => {
     const sec = filters.section
     if (sec === 'all') return t('memory.nav.all')
+    if (sec === 'models') return t('memory.nav.models')
     if (sec === 'recent') return t('memory.nav.recent')
     if (sec === 'pinned') return t('memory.nav.pinned')
     if (sec === 'review') return t('memory.nav.review')
     if (sec === 'entities') return t('memory.nav.entities')
     if (sec === 'sources') return t('memory.nav.sources')
-    if (sec.startsWith('layer:')) {
-      const layer = sec.slice(6) as MemoryExplorerLayer
-      return t(LAYER_TITLE_KEYS[layer])
+    if (sectionLayer !== undefined) {
+      return t(LAYER_TITLE_KEYS[sectionLayer])
     }
     if (sec.startsWith('comm:')) {
       return model.communityById.get(sec.slice(5))?.label ?? t('memory.nav.clusters')
     }
     return t('memory.nav.all')
-  }, [filters.section, model.communityById, t])
+  }, [filters.section, sectionLayer, model.communityById, t])
 
-  const toolbarCount = filters.section === 'review'
-    ? pendingReviewCount
-    : filters.section === 'sources'
-      ? model.episodes.length
-      : filters.section === 'entities' || view === 'graph'
-        ? derived.graphNodes.length
-        : derived.listFacts.length
+  const toolbarCount = filters.section === 'models'
+    ? mentalModels.length
+    : filters.section === 'review'
+      ? pendingReviewCount
+      : filters.section === 'sources'
+        ? model.episodes.length
+        : filters.section === 'entities' || view === 'graph'
+          ? derived.graphNodes.length
+          : derived.listFacts.length
 
   const selectedNodeIds = useMemo(() => {
     if (selection.kind === 'node') return new Set([selection.id])
@@ -709,7 +950,7 @@ export function MemoryExplorer({
   }, [selection])
 
   const selectedEdgeId = selection.kind === 'edge' ? selection.id : null
-  const isSpecialListSection = filters.section === 'review' || filters.section === 'sources'
+  const isSpecialListSection = filters.section === 'review' || filters.section === 'sources' || filters.section === 'models'
 
   const resetFilters = useCallback((): void => {
     setFilters(prev => ({
@@ -720,6 +961,7 @@ export function MemoryExplorer({
       trust: 'all',
       status: 'all',
       includeArchived: false,
+      asOf: undefined,
     }))
   }, [])
 
@@ -736,18 +978,19 @@ export function MemoryExplorer({
         t={t}
         collapsed={sidebarCollapsed}
         section={filters.section}
-        allCount={model.facts.length}
-        recentCount={recentCount}
-        pinnedCount={pinnedCount}
+        allCount={derived.allCount}
+        modelCount={mentalModels.length}
+        recentCount={derived.recentCount}
+        pinnedCount={derived.pinnedCount}
         reviewCount={pendingReviewCount}
         entityCount={model.nodes.length}
         sourceCount={model.episodes.length}
         layerCounts={derived.layerCounts}
-        communities={model.communities}
+        communities={derived.communities}
         onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
         onSelectSection={(nextSection: MemoryNavSection) => {
           setFilters(prev => ({ ...prev, section: nextSection }))
-          if (nextSection === 'review' || nextSection === 'sources') setView('list')
+          if (nextSection === 'review' || nextSection === 'sources' || nextSection === 'models') setView('list')
         }}
         onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
         onOpenSettings={() => { setSettingsOpen(true) }}
@@ -776,6 +1019,21 @@ export function MemoryExplorer({
         />
 
         <div className={css.stage}>
+          {filters.asOf !== undefined && filters.asOf.length > 0 && (
+            <div className={css.asOfBanner} role="status" data-asof-banner="">
+              <span className={css.asOfBannerLead}>
+                <MemoryIcon name="history" size={14} />
+                <span>{t('memory.filter.asOfBanner', { time: filters.asOf.slice(0, 16).replace('T', ' ') })}</span>
+              </span>
+              <button
+                type="button"
+                className={css.popoverLinkBtn}
+                onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
+              >
+                {t('memory.inspector.asOfReset')}
+              </button>
+            </div>
+          )}
           {loading && snapshot === null ? (
             <div className={css.emptyCenter} role="status">
               <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
@@ -788,6 +1046,15 @@ export function MemoryExplorer({
                 {t('retry')}
               </button>
             </div>
+          ) : filters.section === 'models' ? (
+            <MemoryMentalModelsView
+              t={t}
+              models={mentalModels}
+              refreshing={refreshingModels}
+              llmConfigured={engineStatus?.llm.configured ?? true}
+              onRefresh={() => { void handleTriggerReflect() }}
+              onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+            />
           ) : isSpecialListSection || view === 'list' ? (
             <MemoryList
               t={t}
@@ -821,6 +1088,7 @@ export function MemoryExplorer({
               onLoadMore={() => { void handleLoadMore() }}
               onClearFilters={resetFilters}
               onOpenCreate={() => { setCreateOpen(true) }}
+              onForgetSource={typeof port.forgetSource === 'function' ? handleForgetSource : undefined}
               onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
             />
           ) : (
@@ -902,6 +1170,9 @@ export function MemoryExplorer({
         visibleEdgeCount={derived.graphEdges.length}
         factHistory={factHistory}
         factHistoryLoading={factHistoryLoading}
+        bitemporalEnabled={true}
+        inspectAsOf={inspectAsOf}
+        onChangeInspectAsOf={setInspectAsOf}
         onClose={() => { setInspectorOpen(false) }}
         onResize={setInspectorWidth}
         onSelectFact={(id) => { handleSelectFact(id, false) }}
@@ -980,6 +1251,7 @@ export function MemoryExplorer({
         physics={physics}
         clientAcls={model.clientAcls}
         clientAnalytics={model.clientAnalytics}
+        engineStatus={engineStatus}
         onClose={() => { setSettingsOpen(false) }}
         onUpdateAppearance={(patch) => { setAppearance(prev => ({ ...prev, ...patch })) }}
         onUpdatePhysics={(patch) => { setPhysics(prev => ({ ...prev, ...patch })) }}
@@ -988,6 +1260,14 @@ export function MemoryExplorer({
         onConsolidate={handleConsolidate}
         onExport={handleExport}
         onSetClientAcl={handleSetClientAcl}
+        onUpdateEngineSettings={handleUpdateEngineSettings}
+        onTestPostgresConnection={handleTestPostgresConnection}
+        onManageLocalModel={handleManageLocalModel}
+        onRunEngineDoctor={handleRunEngineDoctor}
+        onRepairEngine={handleRepairEngine}
+        onCreateBackup={handleCreateBackup}
+        onRestoreBackup={handleRestoreBackup}
+        onOpenOrsusModelSettings={onOpenOrsusModelSettings}
       />
 
       {notice !== null && (

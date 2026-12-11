@@ -1,6 +1,6 @@
 /** Contend for extraction jobs through the real resident storage and Agent factory. */
 
-import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { createEmbeddedMemoryTestPlugin } from './memory-fixture.ts'
 import { ExtractionId } from '@moonweaveai/orsus-experimental-memory'
 import { expect, it, vi } from 'vitest'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -19,7 +19,7 @@ const config: EpisodeExtractionConfig = {
 async function sourceFixture(extra: ReturnType<typeof textResponse>[] = []) {
   const disk = await makeDisk()
   const host = await bootHost(disk, {
-    setup: async (ctx) => { await ctx.plugin(SqliteMemory, { path: ':memory:' }) },
+    setup: async (ctx) => { await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' }) },
     script: [textResponse('The work is done.'), ...extra],
   })
   const resident = await host.ctx.residents.provision(provisionRequest('Ada'), approval)

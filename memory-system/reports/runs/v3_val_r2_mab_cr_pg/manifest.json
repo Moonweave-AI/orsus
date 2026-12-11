@@ -1,0 +1,26 @@
+{
+  "run_id": "v3_val_r2_mab_cr_pg",
+  "provider": "gemini",
+  "storage_backend": "pg",
+  "suite": "mab_Conflict_Resolution",
+  "split": "val",
+  "seed": 17,
+  "reader_model": "gemini-3.8-flash",
+  "judge_model": "gemini-3.8-flash",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V3_orsus_full"
+  ],
+  "plan_freeze": {
+    "ok": true,
+    "mode": "freeze",
+    "plan_path": "memory-system/eval/evaluation_plan_gemini.yaml",
+    "plan_sha256": "fd99e90ab7da6571634cab8ea1025e5ec191bf944d5bff3487a7f753c4b8cc99",
+    "git_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
+    "baselines_count": 10,
+    "ablation_rows_count": 14,
+    "unresolved_model_pins": [],
+    "frozen_at_utc": "2026-12-10T07:10:17Z"
+  },
+  "executed_at_utc": "2026-12-10T23:25:25Z"
+}

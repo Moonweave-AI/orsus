@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "llamaCppRelease": {
+    "repository": "ggml-org/llama.cpp",
+    "tag": "b13132",
+    "publishedAt": "2026-12-09T22:07:55Z",
+    "targets": {
+      "darwin-arm64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-macos-arm64.tar.gz",
+        "archiveFormat": "tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-macos-arm64.tar.gz",
+        "bytes": 17266103,
+        "sha256": "32af61fb235f2cced4a291977c425926884e6f2dc59bdd72017fa8285cabe7db",
+        "binaryName": "llama-server"
+      },
+      "darwin-x64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-macos-x64.tar.gz",
+        "archiveFormat": "tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-macos-x64.tar.gz",
+        "bytes": 12840545,
+        "sha256": "74bfdbd08e8443ed6773c5027c9b2b9b71a5c557da68e95fffae665fa7d7cc34",
+        "binaryName": "llama-server"
+      },
+      "linux-x64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-ubuntu-x64.tar.gz",
+        "archiveFormat": "tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-ubuntu-x64.tar.gz",
+        "bytes": 23861853,
+        "sha256": "881768c96a88784bfd9e90e68855612ab3929a03c2e58c80b5492fa396588529",
+        "binaryName": "llama-server"
+      },
+      "linux-arm64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-ubuntu-arm64.tar.gz",
+        "archiveFormat": "tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-ubuntu-arm64.tar.gz",
+        "bytes": 19395987,
+        "sha256": "105f9a985ce132f829be58218726fa32b23a5ab438953769ae76ba25cec7bd1c",
+        "binaryName": "llama-server"
+      },
+      "win32-x64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-win-cpu-x64.zip",
+        "archiveFormat": "zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-win-cpu-x64.zip",
+        "bytes": 25646806,
+        "sha256": "a6e7c6fc3473e09dd2af53cb6a1ee5db97278afa27e8e423d88098e698819938",
+        "binaryName": "llama-server.exe"
+      },
+      "win32-arm64": {
+        "supported": true,
+        "archiveName": "llama-b13132-bin-win-cpu-arm64.zip",
+        "archiveFormat": "zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-win-cpu-arm64.zip",
+        "bytes": 13661978,
+        "sha256": "e85df35da88f54d442ac70f3189ed18a815c6b8f12c609590139e5003e5dfee0",
+        "binaryName": "llama-server.exe"
+      }
+    }
+  },
+  "defaultModelOrigins": [
+    "https://huggingface.co",
+    "https://hf-mirror.com"
+  ],
+  "modelAssets": [
+    {
+      "id": "qwen3_embedding_06b_q4_k_m",
+      "tier": "tier1_eco",
+      "role": "embedding",
+      "name": "Qwen3-Embedding-0.6B.Q4_K_M.gguf",
+      "repoId": "mradermacher/Qwen3-Embedding-0.6B-GGUF",
+      "revision": "8c605f43dcb0b43cf6e4afc7203888d912a67ace",
+      "urlPath": "/mradermacher/Qwen3-Embedding-0.6B-GGUF/resolve/8c605f43dcb0b43cf6e4afc7203888d912a67ace/Qwen3-Embedding-0.6B.Q4_K_M.gguf",
+      "sha256": "793cb15c8e0da4fe29f32ae0b3d604a92a9b1ecf5048cbfd65107faa38108b83",
+      "bytes": 396475040,
+      "estimatedRamMb": 550,
+      "dimensions": 1024,
+      "pooling": "last",
+      "queryInstruction": "Instruct: Retrieve prior user interactions and verified facts that provide evidence for the current request.\nQuery: ",
+      "optional": false
+    },
+    {
+      "id": "qwen3_embedding_06b_gguf",
+      "tier": "tier1_balanced",
+      "role": "embedding",
+      "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "repoId": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+      "revision": "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+      "urlPath": "/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+      "bytes": 639150592,
+      "estimatedRamMb": 720,
+      "dimensions": 1024,
+      "pooling": "last",
+      "queryInstruction": "Instruct: Retrieve prior user interactions and verified facts that provide evidence for the current request.\nQuery: ",
+      "optional": false
+    },
+    {
+      "id": "bge_reranker_v2_m3_gguf",
+      "tier": "tier1_balanced",
+      "role": "reranker",
+      "name": "bge-reranker-v2-m3-Q4_0.gguf",
+      "repoId": "gpustack/bge-reranker-v2-m3-GGUF",
+      "revision": "3093af03b1a635e67b084b1d8c03c5f5e020fd05",
+      "urlPath": "/gpustack/bge-reranker-v2-m3-GGUF/resolve/3093af03b1a635e67b084b1d8c03c5f5e020fd05/bge-reranker-v2-m3-Q4_0.gguf",
+      "sha256": "6d9e23b0765d4e250b697657ddaef1ca0b1fd7d150d910940eb35f673590e267",
+      "bytes": 422156704,
+      "estimatedRamMb": 520,
+      "dimensions": 0,
+      "pooling": "rank",
+      "queryInstruction": null,
+      "optional": true
+    }
+  ],
+  "defaults": {
+    "minRamMbForTier1Eco": 8192,
+    "minRamMbForTier1Balanced": 15360,
+    "minFreeDiskMbForTier1Eco": 600,
+    "minFreeDiskMbForTier1Balanced": 1536,
+    "idleEvictMinutes": 10,
+    "probeTimeoutMs": 4000,
+    "startupTimeoutMs": 30000,
+    "healthProbeTimeoutMs": 2000,
+    "healthPollIntervalMs": 150,
+    "stopGracePeriodMs": 3000,
+    "restartBackoffBaseMs": 500,
+    "restartBackoffMaxMs": 10000,
+    "maxRestartAttempts": 3,
+    "maxDownloadResumeAttempts": 5,
+    "defaultCtxSize": 2048
+  }
+}

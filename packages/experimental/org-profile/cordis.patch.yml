@@ -18,9 +18,13 @@
     - id: human-inbox
       name: '@moonweaveai/orsus-experimental-human-inbox'
 
-    - id: memory-sqlite
-      name: '@moonweaveai/orsus-experimental-memory-sqlite'
+    - id: memory-pipeline
+      name: '@moonweaveai/orsus-experimental-memory-pipeline'
       config:
+        storageMode: embedded
+        path: !!js dshHomePath('memory', 'agent-memory.sqlite')
+        legacySqlitePath: !!js dshHomePath('memory', 'memory.sqlite')
+        localModelDir: !!js dshHomePath('models', 'memory')
         consolidationCron: '0 3 * * *'
         untrustedRecallWeight: 0.3
 
