@@ -92,6 +92,11 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DESKTOP_SEARXNG_ORIGIN, startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
+import type { DesktopToHostScreenMessage } from './host-protocol.ts'
+import { SCREEN_BAR_HOST, SCREEN_OVERLAY_HOST } from './screen-ipc.ts'
+import { serveScreenBarDocument } from './screen-bar-window.ts'
+import { serveScreenOverlayDocument } from './screen-overlay-window.ts'
+import { DesktopScreenShell } from './screen-shell.ts'
 
 let focusPrimaryWindow = (): void => {}
 let handleDeepLink = (_url: string): void => {}
@@ -456,6 +461,7 @@ async function main(): Promise<void> {
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
   let policyAuth: DesktopPolicyTestAuth | undefined
   let tray: DesktopTray | undefined
+  let screenShell: DesktopScreenShell | undefined
   /**
    * The operating system is ending the session: the quit skips its confirmation. Windows sets it
    * on the definitive session-end message. macOS sets it on the power-off notification, which
@@ -571,10 +577,15 @@ async function main(): Promise<void> {
           ? feedBrowser.searchForHost(source, query, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
         detail: (source, flow, item, signal, expectedAccountKey) => hostFeedsAllowed()
           ? feedBrowser.readDetailForHost(source, flow, item, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
+      }, (screenMessage) => {
+        screenShell?.handleHostMessage(screenMessage)
       })
     return {
       start: async () => {
         const ready = await host.start()
+        if (screenShell !== undefined) {
+          host.sendScreenMessage({ type: 'screen.shortcut.status', status: screenShell.inspect().shortcutStatus })
+        }
         hostCookie = await authenticateWebHost(ready.url)
         hostUrl = ready.url
         if (queuedDeepLink !== undefined) {
@@ -662,6 +673,7 @@ async function main(): Promise<void> {
       },
       updateTasks: (action: 'inspect' | 'lock' | 'unlock') => host.updateTasks(action),
       inspectQuit: () => host.inspectQuit(),
+      sendScreenMessage: (message: DesktopToHostScreenMessage) => host.sendScreenMessage(message),
     }
   }, (state) => {
     if (state.phase === 'error') reportFatal(state.failure, 'host')
@@ -895,6 +907,8 @@ async function main(): Promise<void> {
     }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(), 'renderer'))
+    if (url.hostname === SCREEN_BAR_HOST) return Promise.resolve(serveScreenBarDocument(request))
+    if (url.hostname === SCREEN_OVERLAY_HOST) return Promise.resolve(serveScreenOverlayDocument(request))
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
@@ -909,10 +923,13 @@ async function main(): Promise<void> {
   })
 
   installDesktopDirectoryPicker(() => mainWindow)
-  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
+  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents, () => screenShell?.barWebContents())
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
-  app.on('will-quit', () => { shortcuts.dispose() })
+  app.on('will-quit', () => {
+    shortcuts.dispose()
+    screenShell?.dispose()
+  })
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
@@ -1251,7 +1268,11 @@ async function main(): Promise<void> {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
       tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
-        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() },
+        screen: {
+          toggleBar: () => { screenShell?.toggleBarFromTray() },
+          stop: () => { screenShell?.stopFromTray() },
+        } })
     } catch (error) { console.warn('desktop tray: unavailable', error) }
   }
   const backgroundNotice = process.platform === 'win32'
@@ -1396,7 +1417,10 @@ async function main(): Promise<void> {
       window.on('focus', () => { sessionEnding = false })
       window.on('show', () => { sessionEnding = false })
     }
-    window.on('closed', () => { if (mainWindow === window) mainWindow = undefined })
+    window.on('closed', () => {
+      if (mainWindow === window) mainWindow = undefined
+      if (process.platform === 'linux' && !isQuitting() && !recovery.active) screenShell?.dispose()
+    })
     // The page cancels unloading while it holds unsaved work. Electron then keeps the page without telling the user,
     // which would leave a quit or install stuck after the Host has stopped.
     window.webContents.on('will-prevent-unload', (event) => {
@@ -1654,6 +1678,7 @@ async function main(): Promise<void> {
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
+    screenShell?.dispose()
     tray?.dispose()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
@@ -1676,6 +1701,7 @@ async function main(): Promise<void> {
       shuttingDown = true
       quitConfirmation.dispose()
       backgroundNotice?.dispose()
+      screenShell?.dispose()
       updateJournal?.action('quit-requested')
       tray?.dispose()
       updateDialog.dispose()
@@ -1699,6 +1725,34 @@ async function main(): Promise<void> {
   })
 
   mainWindow = createMainWindow()
+  if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
+    try {
+      screenShell = new DesktopScreenShell({
+        barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
+        overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
+        sendToHost: (message) => { backend.host?.sendScreenMessage(message) },
+        onOpenConversation: () => { focusPrimaryWindow() },
+        onTraySessionChange: (next) => { tray?.setScreenSession(next) },
+      })
+      const status = screenShell.start()
+      if (status.conflict) {
+        console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
+      }
+      const inspectFile = process.env.ORSUS_DESKTOP_SCREEN_INSPECT_FILE
+      if (inspectFile !== undefined && inspectFile !== '') {
+        const activeShell = screenShell
+        void activeShell.probePermissions().then(
+          permissions => writeFile(inspectFile, `${JSON.stringify({ shell: activeShell.inspect(), permissions }, null, 2)}\n`),
+        ).catch((inspectError: unknown) => {
+          console.warn('desktop screen shell: failed writing inspection snapshot', inspectError)
+        })
+      }
+    } catch (screenShellError) {
+      console.warn('desktop screen shell: initialization failed; continuing without full-screen shell', screenShellError)
+      screenShell?.dispose()
+      screenShell = undefined
+    }
+  }
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.ORSUS_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged

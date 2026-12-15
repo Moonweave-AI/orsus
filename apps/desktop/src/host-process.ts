@@ -11,6 +11,11 @@ import {
 import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { FeedFlow, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
+import {
+  parseHostToDesktopScreenMessage,
+  type DesktopToHostScreenMessage,
+  type HostToDesktopScreenMessage,
+} from './host-protocol.ts'
 
 interface ReadyEvent {
   readonly type: 'ready'
@@ -246,6 +251,7 @@ export class DesktopHostProcess {
    * @param packageManager - Bundled pnpm entry and Node launcher directory, scoped to package operations.
    * @param onPlatformSession - Private credential updates for embedded Platform views.
    * @param feedHandlers - Shell operations on this child's IPC channel. Omission disables Host browser collection.
+   * @param onScreenMessage - Receives validated Host-to-Main screen-session messages.
    */
   constructor(
     private readonly node: string,
@@ -259,6 +265,7 @@ export class DesktopHostProcess {
 
     private readonly onPlatformSession?: (session: PlatformSession | null) => void,
     private readonly feedHandlers?: DesktopHostFeedHandlers,
+    private readonly onScreenMessage?: (message: HostToDesktopScreenMessage) => void,
   ) {}
 
   /**
@@ -292,6 +299,15 @@ export class DesktopHostProcess {
       if (feed !== undefined && this.feedHandlers !== undefined) {
         if (feed.type === 'desktop-feed-cancel') this.feedRequests.get(feed.requestId)?.abort()
         else void this.answerFeed(child, this.feedHandlers, feed)
+        return
+      }
+      const screenMessage = parseHostToDesktopScreenMessage(message)
+      if (screenMessage !== undefined) {
+        try {
+          this.onScreenMessage?.(screenMessage)
+        } catch (listenerError) {
+          console.error('desktop host screen listener failed', listenerError)
+        }
         return
       }
       if (!isDesktopHostEvent(message)) {
@@ -365,6 +381,18 @@ export class DesktopHostProcess {
   private cancelFeedRequests(): void {
     for (const request of this.feedRequests.values()) request.abort()
     this.feedRequests.clear()
+  }
+
+  /**
+   * Forward one typed screen-session control message to the running Host over Node IPC.
+   * @param message - Validated Main-to-Host screen message.
+   * @returns `true` if queued for delivery, `false` when the Host child is not connected.
+   */
+  sendScreenMessage(message: DesktopToHostScreenMessage): boolean {
+    const child = this.child
+    if (child === undefined || !child.connected || this.failureReported || this.stopping) return false
+    child.send(message, (error) => { if (error !== null && child.connected) console.warn('desktop host: failed sending screen message', error) })
+    return true
   }
 
   /**

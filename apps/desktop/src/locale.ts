@@ -251,6 +251,9 @@ export const en = {
   mandatoryCopyFailed: 'Could not copy the link. Select and copy it below.',
   mandatoryAddress: 'Download link',
   mandatoryNotification: 'Return to the application to confirm installation and restart.',
+  screenShowBar: 'Show the bar',
+  screenHideBar: 'Hide the bar',
+  screenStopSession: 'Stop',
 } as const
 
 /** Every Desktop locale supplies the complete English key set. */
@@ -507,6 +510,9 @@ export const zh = {
   mandatoryCopyFailed: '复制失败，请手动选择并复制下方链接。',
   mandatoryAddress: '下载链接',
   mandatoryNotification: '返回应用确认安装并重启。',
+  screenShowBar: '显示控制栏',
+  screenHideBar: '隐藏控制栏',
+  screenStopSession: '停止',
 } as const satisfies DesktopMessages
 
 /** Locale payload exposed to the Desktop-owned renderer. */

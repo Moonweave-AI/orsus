@@ -141,6 +141,7 @@ const harness = await vi.hoisted(async () => {
   class FakeHost {
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock') => false)
     readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
+    readonly sendScreenMessage = vi.fn(() => true)
     url = 'http://127.0.0.1:3080/?token=test'
     fetch = vi.fn(async () => Response.json({ hasApiKey: true, writable: true, localePreference: null }))
     readonly ready = deferred()
@@ -311,6 +312,24 @@ vi.mock('../src/background-notice.ts', () => ({ DesktopBackgroundNotice: class {
   constructor(options: { markerPath: string }) { harness.backgroundNotice.markerPath = options.markerPath }
   readonly close = harness.backgroundNotice.close
   readonly dispose = harness.backgroundNotice.dispose
+} }))
+vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
+  start() { return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } }
+  barWebContents() { return undefined }
+  handleHostMessage() {}
+  toggleBarFromTray() {}
+  stopFromTray() {}
+  probePermissions() { return Promise.resolve({ platform: 'win32' as const, status: 'not-required' as const, message: 'nothing to grant' as const, permissions: [] }) }
+  inspect() {
+    return {
+      shortcutStatus: { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const },
+      escapeRegistered: false,
+      bar: { created: true, visible: false, displayId: 1, snapPosition: 'center' as const, bounds: undefined },
+      overlays: [],
+      state: { kind: 'idle' as const },
+    }
+  }
+  dispose() {}
 } }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()

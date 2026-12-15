@@ -1,4 +1,894 @@
-/** Release metadata for the Desktop Host lifecycle protocol. */
+/** Release metadata, typed screen-session IPC messages, and binary PCM audio framing for the Desktop Host protocol. */
 
 /** Lifecycle protocol generation recorded in Desktop release metadata. */
 export const DESKTOP_HOST_PROTOCOL_VERSION = 4 as const
+
+/** Supported full-screen shortcut identifiers forwarded from Electron main to the Host. */
+export type ScreenShortcutId = 'toggle-bar' | 'escape'
+
+/** All full-screen session lifecycle state discriminants, including `idle` when no session is open. */
+export type ScreenSessionStateKind = 'idle' | 'ready' | 'teaching' | 'working' | 'paused' | 'review' | 'finished'
+
+/** Horizontal snap positions remembered per display for the floating screen bar. */
+export type ScreenBarSnapPosition = 'left' | 'center' | 'right'
+
+/** One numbered visual annotation mark drawn by the overlay during teach mode. */
+export interface ScreenMark {
+  readonly n: number
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+  readonly label: string
+}
+
+/** One active-step caption displayed by the screen bar while the agent works. */
+export interface ScreenStepCaption {
+  readonly label: string
+  readonly detail?: string
+}
+
+/** Snapshot of the full-screen session state mirrored to the bar, overlay, tray, and shortcut manager. */
+export type ScreenState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'ready'; readonly inputMode?: 'voice' | 'text' }
+  | { readonly kind: 'teaching'; readonly marks: readonly ScreenMark[]; readonly inputMode?: 'voice' | 'text' }
+  | { readonly kind: 'working'; readonly step?: ScreenStepCaption }
+  | { readonly kind: 'paused'; readonly by: 'mouse' | 'keyboard' | 'manual'; readonly pinned: boolean; readonly since: number }
+  | { readonly kind: 'review'; readonly approval: string }
+  | { readonly kind: 'finished'; readonly outcome: 'done' | 'stopped' | 'failed'; readonly summary?: string }
+
+/** Visual activity kinds rendered by the per-display screen overlay canvas. */
+export type ScreenOverlayActivityKind = 'idle' | 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate'
+
+/** Display-local point in logical display points. */
+export interface ScreenOverlayPoint {
+  readonly x: number
+  readonly y: number
+}
+
+/** Display-local rectangle in logical display points. */
+export interface ScreenOverlayBounds {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+/** Compact overlay drawing update forwarded from `cua/activity` to the overlay canvas. */
+export interface ScreenOverlayActivity {
+  readonly displayId?: number
+  readonly kind: ScreenOverlayActivityKind
+  readonly point?: ScreenOverlayPoint
+  readonly bounds?: ScreenOverlayBounds
+  readonly label?: string
+  readonly marks?: readonly ScreenMark[]
+}
+
+/** Structured outcome of registering the configurable global full-screen shortcut. */
+export type ScreenShortcutRegistrationStatus =
+  | {
+    readonly accelerator: string
+    readonly registered: true
+    readonly conflict: false
+  }
+  | {
+    readonly accelerator: string
+    readonly registered: false
+    readonly conflict: true
+    readonly reason: string
+  }
+
+/** Cross-platform OS permission identifiers probed for full-screen computer use. */
+export type ScreenPermissionKind = 'screen-recording' | 'accessibility' | 'input-monitoring' | 'microphone'
+
+/** Normalized authorization status for one OS permission. */
+export type ScreenPermissionStatus = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'not-required' | 'unknown'
+
+/** Single permission row returned by the desktop permission probe. */
+export interface ScreenPermissionEntry {
+  readonly kind: ScreenPermissionKind
+  readonly status: ScreenPermissionStatus
+  readonly required: boolean
+  readonly settingsUrl?: string
+  readonly detail?: string
+}
+
+/** Linux display server session kind derived from `XDG_SESSION_TYPE`. */
+export type LinuxSessionType = 'x11' | 'wayland' | 'unknown'
+
+/** Availability of XDG Desktop Portal interfaces required on Linux Wayland/desktop sessions. */
+export interface LinuxPortalAvailability {
+  readonly globalShortcuts: boolean
+  readonly screenCast: boolean
+  readonly remoteDesktop: boolean
+}
+
+/** Windows UIPI target-elevation status reported when an elevated window blocks non-elevated input. */
+export interface WindowsElevationStatus {
+  readonly processElevated: boolean
+  readonly targetElevated: boolean
+  readonly uipiBlocked: boolean
+  readonly notice?: string
+}
+
+/** Platform-specific structured permission probe output returned to Settings and the first-use sheet. */
+export type ScreenPermissionsReport =
+  | {
+    readonly platform: 'darwin'
+    readonly status: 'ready' | 'missing-permissions'
+    readonly permissions: readonly ScreenPermissionEntry[]
+  }
+  | {
+    readonly platform: 'win32'
+    readonly status: 'not-required'
+    readonly message: 'nothing to grant'
+    readonly permissions: readonly ScreenPermissionEntry[]
+    readonly elevation?: WindowsElevationStatus
+  }
+  | {
+    readonly platform: 'linux'
+    readonly status: 'ready' | 'degraded' | 'unavailable'
+    readonly sessionType: LinuxSessionType
+    readonly portals: LinuxPortalAvailability
+    readonly permissions: readonly ScreenPermissionEntry[]
+    readonly notice?: string
+  }
+  | {
+    readonly platform: 'unsupported'
+    readonly status: 'unavailable'
+    readonly message: string
+    readonly permissions: readonly ScreenPermissionEntry[]
+  }
+
+/** Commands emitted by the screen bar renderer or tray and forwarded to the Host. */
+export type ScreenBarCommand =
+  | { readonly action: 'send'; readonly text: string }
+  | { readonly action: 'stop' }
+  | { readonly action: 'pin'; readonly pinned: boolean }
+  | { readonly action: 'hide' }
+  | { readonly action: 'show' }
+  | { readonly action: 'openConversation'; readonly sessionId?: string }
+  | { readonly action: 'newTask' }
+  | { readonly action: 'approve'; readonly approvalId: string }
+  | { readonly action: 'deny'; readonly approvalId: string }
+  | { readonly action: 'snapPosition'; readonly position: ScreenBarSnapPosition; readonly displayId?: number }
+
+/** Main-to-Host message reporting a global shortcut activation. */
+export interface ScreenShortcutMessage {
+  readonly type: 'screen.shortcut'
+  readonly id: ScreenShortcutId
+  readonly accelerator: string
+  readonly timestamp: number
+}
+
+/** Main-to-Host message forwarding a validated bar or tray command. */
+export interface ScreenCommandMessage {
+  readonly type: 'screen.command'
+  readonly command: ScreenBarCommand
+  readonly timestamp: number
+}
+
+/** Main-to-Host message answering a permission query or reporting updated permission status. */
+export interface ScreenPermissionsStatusMessage {
+  readonly type: 'screen.permissions.status'
+  readonly requestId?: number
+  readonly report: ScreenPermissionsReport
+}
+
+/** Main-to-Host message reporting shortcut registration success or conflict. */
+export interface ScreenShortcutStatusMessage {
+  readonly type: 'screen.shortcut.status'
+  readonly requestId?: number
+  readonly status: ScreenShortcutRegistrationStatus
+}
+
+/** Union of all screen-session control messages sent from Electron main to the Host. */
+export type DesktopToHostScreenMessage =
+  | ScreenShortcutMessage
+  | ScreenCommandMessage
+  | ScreenPermissionsStatusMessage
+  | ScreenShortcutStatusMessage
+
+/** Host-to-Main message publishing the latest full-screen session state. */
+export interface ScreenStateMessage {
+  readonly type: 'screen.state'
+  readonly sessionId?: string
+  readonly displayId?: number
+  readonly state: ScreenState
+  readonly barVisible?: boolean
+}
+
+/** Host-to-Main message publishing an overlay cursor/bounds/marks update. */
+export interface ScreenOverlayMessage {
+  readonly type: 'screen.overlay'
+  readonly activity: ScreenOverlayActivity
+  readonly state?: ScreenState
+}
+
+/** Host-to-Main message requesting a permission probe, prompt, or Settings deep-link open. */
+export interface ScreenPermissionsQueryMessage {
+  readonly type: 'screen.permissions.query'
+  readonly requestId?: number
+  readonly openSettings?: ScreenPermissionKind
+  readonly prompt?: ScreenPermissionKind
+}
+
+/** Host-to-Main message updating the configurable full-screen shortcut accelerator at runtime. */
+export interface ScreenShortcutConfigureMessage {
+  readonly type: 'screen.shortcut.configure'
+  readonly requestId?: number
+  readonly accelerator: string
+}
+
+/** Union of all screen-session control messages sent from the Host to Electron main. */
+export type HostToDesktopScreenMessage =
+  | ScreenStateMessage
+  | ScreenOverlayMessage
+  | ScreenPermissionsQueryMessage
+  | ScreenShortcutConfigureMessage
+
+/** Supported streaming PCM sample rates in Hz. */
+export type ScreenAudioSampleRate = 16000 | 24000 | 48000
+
+/** Metadata attached to one binary PCM audio frame. */
+export interface ScreenAudioFrameMetadata {
+  readonly streamId: number
+  readonly sequence: number
+  readonly sampleRate: ScreenAudioSampleRate
+  readonly channels: number
+  readonly endOfStream?: boolean
+}
+
+/** Input payload for encoding one binary PCM audio frame without JSON stringification. */
+export interface ScreenAudioFrameInput extends ScreenAudioFrameMetadata {
+  readonly pcm: Int16Array | Uint8Array
+}
+
+/** Decoded binary PCM audio frame containing raw 16-bit little-endian samples. */
+export interface ScreenAudioFrame extends ScreenAudioFrameMetadata {
+  readonly endOfStream: boolean
+  readonly pcm: Int16Array
+}
+
+/** 4-byte ASCII magic header (`OAF1`) for binary screen audio frames. */
+export const SCREEN_AUDIO_FRAME_MAGIC = new Uint8Array([0x4f, 0x41, 0x46, 0x31])
+
+/** Binary audio frame wire header version. */
+export const SCREEN_AUDIO_FRAME_VERSION = 1
+
+/** Binary audio frame wire header length in bytes. */
+export const SCREEN_AUDIO_FRAME_HEADER_BYTES = 24
+
+/** Maximum PCM payload bytes allowed in one binary audio frame (1 MiB). */
+export const MAX_SCREEN_AUDIO_FRAME_BYTES = 1024 * 1024
+
+const AUDIO_FORMAT_PCM_S16LE = 1
+const AUDIO_FLAG_END_OF_STREAM = 1 << 0
+const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
+const VALID_SNAP_POSITIONS = new Set<string>(['left', 'center', 'right'])
+const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
+const VALID_PERMISSION_STATUSES = new Set<string>(['granted', 'denied', 'not-determined', 'restricted', 'not-required', 'unknown'])
+const VALID_OVERLAY_KINDS = new Set<string>(['idle', 'move', 'click', 'type', 'drag', 'scroll', 'annotate'])
+
+/** Machine-readable failure codes for binary audio frame encoding and decoding. */
+export type ScreenAudioFrameErrorCode =
+  | 'invalid-metadata'
+  | 'invalid-magic'
+  | 'unsupported-version'
+  | 'unsupported-format'
+  | 'invalid-length'
+  | 'truncated-frame'
+  | 'frame-too-large'
+
+/** Structured error thrown when a binary screen audio frame fails header or payload validation. */
+export class ScreenAudioFrameError extends Error {
+  /** Machine-readable failure discriminant. */
+  readonly code: ScreenAudioFrameErrorCode
+
+  /**
+   * @param code - Structured failure discriminant.
+   * @param message - Diagnostic describing the violated binary-frame rule.
+   */
+  constructor(code: ScreenAudioFrameErrorCode, message: string) {
+    super(message)
+    this.name = 'ScreenAudioFrameError'
+    this.code = code
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isSafeNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isUint32(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 0xffff_ffff
+}
+
+function parseOptionalRequestId(value: unknown): { ok: true; value?: number } | { ok: false } {
+  if (value === undefined) return { ok: true }
+  if (!isSafeNonNegativeInt(value)) return { ok: false }
+  return { ok: true, value }
+}
+
+function parsePermissionKind(value: unknown): ScreenPermissionKind | undefined {
+  return typeof value === 'string' && VALID_PERMISSION_KINDS.has(value) ? value as ScreenPermissionKind : undefined
+}
+
+function parseSnapPosition(value: unknown): ScreenBarSnapPosition | undefined {
+  return typeof value === 'string' && VALID_SNAP_POSITIONS.has(value) ? value as ScreenBarSnapPosition : undefined
+}
+
+function parseScreenMark(value: unknown): ScreenMark | undefined {
+  if (!isRecord(value)) return undefined
+  if (!isSafeNonNegativeInt(value.n) || !isFiniteNumber(value.x) || !isFiniteNumber(value.y)
+    || !isFiniteNumber(value.width) || !isFiniteNumber(value.height) || value.width < 0 || value.height < 0
+    || typeof value.label !== 'string') return undefined
+  return { n: value.n, x: value.x, y: value.y, width: value.width, height: value.height, label: value.label }
+}
+
+function parseScreenMarks(value: unknown): readonly ScreenMark[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const marks: ScreenMark[] = []
+  for (const item of value) {
+    const parsed = parseScreenMark(item)
+    if (parsed === undefined) return undefined
+    marks.push(parsed)
+  }
+  return marks
+}
+
+function parsePoint(value: unknown): ScreenOverlayPoint | undefined {
+  if (!isRecord(value) || !isFiniteNumber(value.x) || !isFiniteNumber(value.y)) return undefined
+  return { x: value.x, y: value.y }
+}
+
+function parseBounds(value: unknown): ScreenOverlayBounds | undefined {
+  if (!isRecord(value) || !isFiniteNumber(value.x) || !isFiniteNumber(value.y)
+    || !isFiniteNumber(value.width) || !isFiniteNumber(value.height)
+    || value.width < 0 || value.height < 0) return undefined
+  return { x: value.x, y: value.y, width: value.width, height: value.height }
+}
+
+function parseInputMode(value: unknown): { ok: true; value?: 'voice' | 'text' } | { ok: false } {
+  if (value === undefined) return { ok: true }
+  if (value === 'voice' || value === 'text') return { ok: true, value }
+  return { ok: false }
+}
+
+/**
+ * Validate a wire `ScreenState` value.
+ * @param value - Untrusted candidate payload.
+ * @returns Normalized `ScreenState`, or `undefined` when malformed.
+ */
+export function parseScreenState(value: unknown): ScreenState | undefined {
+  if (!isRecord(value) || typeof value.kind !== 'string') return undefined
+  switch (value.kind) {
+    case 'idle':
+      return { kind: 'idle' }
+    case 'ready': {
+      const mode = parseInputMode(value.inputMode)
+      if (!mode.ok) return undefined
+      return mode.value === undefined ? { kind: 'ready' } : { kind: 'ready', inputMode: mode.value }
+    }
+    case 'teaching': {
+      const marks = parseScreenMarks(value.marks)
+      const mode = parseInputMode(value.inputMode)
+      if (marks === undefined || !mode.ok) return undefined
+      return mode.value === undefined
+        ? { kind: 'teaching', marks }
+        : { kind: 'teaching', marks, inputMode: mode.value }
+    }
+    case 'working': {
+      if (value.step === undefined) return { kind: 'working' }
+      if (!isRecord(value.step) || typeof value.step.label !== 'string'
+        || (value.step.detail !== undefined && typeof value.step.detail !== 'string')) return undefined
+      return {
+        kind: 'working',
+        step: value.step.detail === undefined
+          ? { label: value.step.label }
+          : { label: value.step.label, detail: value.step.detail },
+      }
+    }
+    case 'paused': {
+      if ((value.by !== 'mouse' && value.by !== 'keyboard' && value.by !== 'manual')
+        || typeof value.pinned !== 'boolean' || !isFiniteNumber(value.since)) return undefined
+      return { kind: 'paused', by: value.by, pinned: value.pinned, since: value.since }
+    }
+    case 'review': {
+      if (typeof value.approval !== 'string' || value.approval.length === 0) return undefined
+      return { kind: 'review', approval: value.approval }
+    }
+    case 'finished': {
+      if ((value.outcome !== 'done' && value.outcome !== 'stopped' && value.outcome !== 'failed')
+        || (value.summary !== undefined && typeof value.summary !== 'string')) return undefined
+      return value.summary === undefined
+        ? { kind: 'finished', outcome: value.outcome }
+        : { kind: 'finished', outcome: value.outcome, summary: value.summary }
+    }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Validate a wire `ScreenBarCommand` value from the bar preload or IPC.
+ * @param value - Untrusted candidate command.
+ * @returns Normalized command, or `undefined` when malformed.
+ */
+export function parseScreenBarCommand(value: unknown): ScreenBarCommand | undefined {
+  if (!isRecord(value) || typeof value.action !== 'string') return undefined
+  switch (value.action) {
+    case 'send':
+      return typeof value.text === 'string' ? { action: 'send', text: value.text } : undefined
+    case 'stop':
+      return { action: 'stop' }
+    case 'pin':
+      return typeof value.pinned === 'boolean' ? { action: 'pin', pinned: value.pinned } : undefined
+    case 'hide':
+      return { action: 'hide' }
+    case 'show':
+      return { action: 'show' }
+    case 'openConversation':
+      if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
+      return value.sessionId === undefined
+        ? { action: 'openConversation' }
+        : { action: 'openConversation', sessionId: value.sessionId }
+    case 'newTask':
+      return { action: 'newTask' }
+    case 'approve':
+      return typeof value.approvalId === 'string' && value.approvalId.length > 0
+        ? { action: 'approve', approvalId: value.approvalId }
+        : undefined
+    case 'deny':
+      return typeof value.approvalId === 'string' && value.approvalId.length > 0
+        ? { action: 'deny', approvalId: value.approvalId }
+        : undefined
+    case 'snapPosition': {
+      const position = parseSnapPosition(value.position)
+      if (position === undefined) return undefined
+      if (value.displayId !== undefined && !isFiniteNumber(value.displayId)) return undefined
+      return value.displayId === undefined
+        ? { action: 'snapPosition', position }
+        : { action: 'snapPosition', position, displayId: value.displayId }
+    }
+    default:
+      return undefined
+  }
+}
+
+function parseOverlayActivity(value: unknown): ScreenOverlayActivity | undefined {
+  if (!isRecord(value) || typeof value.kind !== 'string' || !VALID_OVERLAY_KINDS.has(value.kind)) return undefined
+  if (value.displayId !== undefined && !isFiniteNumber(value.displayId)) return undefined
+  if (value.label !== undefined && typeof value.label !== 'string') return undefined
+  const point = value.point === undefined ? undefined : parsePoint(value.point)
+  if (value.point !== undefined && point === undefined) return undefined
+  const bounds = value.bounds === undefined ? undefined : parseBounds(value.bounds)
+  if (value.bounds !== undefined && bounds === undefined) return undefined
+  const marks = value.marks === undefined ? undefined : parseScreenMarks(value.marks)
+  if (value.marks !== undefined && marks === undefined) return undefined
+  return {
+    kind: value.kind as ScreenOverlayActivityKind,
+    ...(value.displayId === undefined ? {} : { displayId: value.displayId }),
+    ...(point === undefined ? {} : { point }),
+    ...(bounds === undefined ? {} : { bounds }),
+    ...(value.label === undefined ? {} : { label: value.label }),
+    ...(marks === undefined ? {} : { marks }),
+  }
+}
+
+function parsePermissionEntry(value: unknown): ScreenPermissionEntry | undefined {
+  if (!isRecord(value)) return undefined
+  const kind = parsePermissionKind(value.kind)
+  if (kind === undefined || typeof value.status !== 'string' || !VALID_PERMISSION_STATUSES.has(value.status)
+    || typeof value.required !== 'boolean') return undefined
+  if (value.settingsUrl !== undefined && typeof value.settingsUrl !== 'string') return undefined
+  if (value.detail !== undefined && typeof value.detail !== 'string') return undefined
+  return {
+    kind,
+    status: value.status as ScreenPermissionStatus,
+    required: value.required,
+    ...(value.settingsUrl === undefined ? {} : { settingsUrl: value.settingsUrl }),
+    ...(value.detail === undefined ? {} : { detail: value.detail }),
+  }
+}
+
+function parsePermissionEntries(value: unknown): readonly ScreenPermissionEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const entries: ScreenPermissionEntry[] = []
+  for (const item of value) {
+    const parsed = parsePermissionEntry(item)
+    if (parsed === undefined) return undefined
+    entries.push(parsed)
+  }
+  return entries
+}
+
+function parsePermissionsReport(value: unknown): ScreenPermissionsReport | undefined {
+  if (!isRecord(value) || typeof value.platform !== 'string') return undefined
+  const permissions = parsePermissionEntries(value.permissions)
+  if (permissions === undefined) return undefined
+  switch (value.platform) {
+    case 'darwin':
+      if (value.status !== 'ready' && value.status !== 'missing-permissions') return undefined
+      return { platform: 'darwin', status: value.status, permissions }
+    case 'win32': {
+      if (value.status !== 'not-required' || value.message !== 'nothing to grant') return undefined
+      let elevation: WindowsElevationStatus | undefined
+      if (value.elevation !== undefined) {
+        if (!isRecord(value.elevation) || typeof value.elevation.processElevated !== 'boolean'
+          || typeof value.elevation.targetElevated !== 'boolean'
+          || typeof value.elevation.uipiBlocked !== 'boolean'
+          || (value.elevation.notice !== undefined && typeof value.elevation.notice !== 'string')) return undefined
+        elevation = {
+          processElevated: value.elevation.processElevated,
+          targetElevated: value.elevation.targetElevated,
+          uipiBlocked: value.elevation.uipiBlocked,
+          ...(value.elevation.notice === undefined ? {} : { notice: value.elevation.notice }),
+        }
+      }
+      return {
+        platform: 'win32',
+        status: 'not-required',
+        message: 'nothing to grant',
+        permissions,
+        ...(elevation === undefined ? {} : { elevation }),
+      }
+    }
+    case 'linux': {
+      if ((value.status !== 'ready' && value.status !== 'degraded' && value.status !== 'unavailable')
+        || (value.sessionType !== 'x11' && value.sessionType !== 'wayland' && value.sessionType !== 'unknown')
+        || !isRecord(value.portals)
+        || typeof value.portals.globalShortcuts !== 'boolean'
+        || typeof value.portals.screenCast !== 'boolean'
+        || typeof value.portals.remoteDesktop !== 'boolean'
+        || (value.notice !== undefined && typeof value.notice !== 'string')) return undefined
+      return {
+        platform: 'linux',
+        status: value.status,
+        sessionType: value.sessionType,
+        portals: {
+          globalShortcuts: value.portals.globalShortcuts,
+          screenCast: value.portals.screenCast,
+          remoteDesktop: value.portals.remoteDesktop,
+        },
+        permissions,
+        ...(value.notice === undefined ? {} : { notice: value.notice }),
+      }
+    }
+    case 'unsupported':
+      if (value.status !== 'unavailable' || typeof value.message !== 'string') return undefined
+      return { platform: 'unsupported', status: 'unavailable', message: value.message, permissions }
+    default:
+      return undefined
+  }
+}
+
+function parseShortcutStatus(value: unknown): ScreenShortcutRegistrationStatus | undefined {
+  if (!isRecord(value) || typeof value.accelerator !== 'string'
+    || typeof value.registered !== 'boolean' || typeof value.conflict !== 'boolean') return undefined
+  if (value.registered && !value.conflict) {
+    return { accelerator: value.accelerator, registered: true, conflict: false }
+  }
+  if (!value.registered && value.conflict && typeof value.reason === 'string' && value.reason.length > 0) {
+    return { accelerator: value.accelerator, registered: false, conflict: true, reason: value.reason }
+  }
+  return undefined
+}
+
+/**
+ * Validate a screen-session message sent from Electron main to the Host.
+ * @param value - Untrusted candidate IPC message.
+ * @returns Validated message, or `undefined` when not a valid main-to-host screen message.
+ */
+export function parseDesktopToHostScreenMessage(value: unknown): DesktopToHostScreenMessage | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined
+  switch (value.type) {
+    case 'screen.shortcut':
+      if ((value.id !== 'toggle-bar' && value.id !== 'escape')
+        || typeof value.accelerator !== 'string' || value.accelerator.length === 0
+        || !isFiniteNumber(value.timestamp)) return undefined
+      return { type: 'screen.shortcut', id: value.id, accelerator: value.accelerator, timestamp: value.timestamp }
+    case 'screen.command': {
+      const command = parseScreenBarCommand(value.command)
+      if (command === undefined || !isFiniteNumber(value.timestamp)) return undefined
+      return { type: 'screen.command', command, timestamp: value.timestamp }
+    }
+    case 'screen.permissions.status': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      const report = parsePermissionsReport(value.report)
+      if (!requestId.ok || report === undefined) return undefined
+      return {
+        type: 'screen.permissions.status',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        report,
+      }
+    }
+    case 'screen.shortcut.status': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      const status = parseShortcutStatus(value.status)
+      if (!requestId.ok || status === undefined) return undefined
+      return {
+        type: 'screen.shortcut.status',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        status,
+      }
+    }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Validate a screen-session message sent from the Host to Electron main.
+ * @param value - Untrusted candidate IPC message.
+ * @returns Validated message, or `undefined` when not a valid host-to-main screen message.
+ */
+export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopScreenMessage | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined
+  switch (value.type) {
+    case 'screen.state': {
+      const state = parseScreenState(value.state)
+      if (state === undefined) return undefined
+      if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
+      if (value.displayId !== undefined && !isFiniteNumber(value.displayId)) return undefined
+      if (value.barVisible !== undefined && typeof value.barVisible !== 'boolean') return undefined
+      return {
+        type: 'screen.state',
+        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
+        ...(value.displayId === undefined ? {} : { displayId: value.displayId }),
+        state,
+        ...(value.barVisible === undefined ? {} : { barVisible: value.barVisible }),
+      }
+    }
+    case 'screen.overlay': {
+      const activity = parseOverlayActivity(value.activity)
+      if (activity === undefined) return undefined
+      const state = value.state === undefined ? undefined : parseScreenState(value.state)
+      if (value.state !== undefined && state === undefined) return undefined
+      return {
+        type: 'screen.overlay',
+        activity,
+        ...(state === undefined ? {} : { state }),
+      }
+    }
+    case 'screen.permissions.query': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      if (!requestId.ok) return undefined
+      const openSettings = value.openSettings === undefined ? undefined : parsePermissionKind(value.openSettings)
+      if (value.openSettings !== undefined && openSettings === undefined) return undefined
+      const prompt = value.prompt === undefined ? undefined : parsePermissionKind(value.prompt)
+      if (value.prompt !== undefined && prompt === undefined) return undefined
+      return {
+        type: 'screen.permissions.query',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        ...(openSettings === undefined ? {} : { openSettings }),
+        ...(prompt === undefined ? {} : { prompt }),
+      }
+    }
+    case 'screen.shortcut.configure': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      if (!requestId.ok || typeof value.accelerator !== 'string') return undefined
+      return {
+        type: 'screen.shortcut.configure',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        accelerator: value.accelerator,
+      }
+    }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Validate binary audio frame metadata before encoding or IPC forwarding.
+ * @param value - Untrusted metadata candidate.
+ * @returns Validated metadata, or `undefined` when invalid.
+ */
+export function parseScreenAudioFrameMetadata(value: unknown): ScreenAudioFrameMetadata | undefined {
+  if (!isRecord(value)) return undefined
+  if (!isUint32(value.streamId) || !isUint32(value.sequence)
+    || !isFiniteNumber(value.sampleRate) || !VALID_SAMPLE_RATES.has(value.sampleRate)
+    || !isSafeNonNegativeInt(value.channels) || value.channels < 1 || value.channels > 8
+    || (value.endOfStream !== undefined && typeof value.endOfStream !== 'boolean')) return undefined
+  return {
+    streamId: value.streamId,
+    sequence: value.sequence,
+    sampleRate: value.sampleRate as ScreenAudioSampleRate,
+    channels: value.channels,
+    ...(value.endOfStream === undefined ? {} : { endOfStream: value.endOfStream }),
+  }
+}
+
+function hostIsLittleEndian(): boolean {
+  const probe = new Uint16Array([0x0102])
+  return new Uint8Array(probe.buffer)[0] === 0x02
+}
+
+const LITTLE_ENDIAN_HOST = hostIsLittleEndian()
+
+/**
+ * Encode one PCM-S16LE audio frame into a length-prefixed binary packet (no JSON or base64 encoding).
+ * @param frame - Validated stream metadata and PCM sample payload.
+ * @returns Binary frame bytes beginning with {@link SCREEN_AUDIO_FRAME_MAGIC}.
+ */
+export function encodeScreenAudioFrame(frame: ScreenAudioFrameInput): Uint8Array {
+  if (!isUint32(frame.streamId) || !isUint32(frame.sequence)
+    || !VALID_SAMPLE_RATES.has(frame.sampleRate)
+    || !Number.isSafeInteger(frame.channels) || frame.channels < 1 || frame.channels > 8) {
+    throw new ScreenAudioFrameError('invalid-metadata', 'screen audio frame: invalid stream metadata')
+  }
+  const byteLength = frame.pcm.byteLength
+  if (byteLength > MAX_SCREEN_AUDIO_FRAME_BYTES) {
+    throw new ScreenAudioFrameError('frame-too-large', `screen audio frame: payload ${byteLength} exceeds ${MAX_SCREEN_AUDIO_FRAME_BYTES} bytes`)
+  }
+  if (byteLength % 2 !== 0) {
+    throw new ScreenAudioFrameError('invalid-length', `screen audio frame: PCM-S16LE payload length ${byteLength} must be even`)
+  }
+  const packet = new Uint8Array(SCREEN_AUDIO_FRAME_HEADER_BYTES + byteLength)
+  packet.set(SCREEN_AUDIO_FRAME_MAGIC, 0)
+  const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength)
+  view.setUint8(4, SCREEN_AUDIO_FRAME_VERSION)
+  view.setUint8(5, frame.channels)
+  view.setUint8(6, AUDIO_FORMAT_PCM_S16LE)
+  view.setUint8(7, frame.endOfStream === true ? AUDIO_FLAG_END_OF_STREAM : 0)
+  view.setUint32(8, frame.streamId, true)
+  view.setUint32(12, frame.sequence, true)
+  view.setUint32(16, frame.sampleRate, true)
+  view.setUint32(20, byteLength, true)
+  if (frame.pcm instanceof Uint8Array) {
+    packet.set(frame.pcm, SCREEN_AUDIO_FRAME_HEADER_BYTES)
+  } else if (LITTLE_ENDIAN_HOST) {
+    packet.set(new Uint8Array(frame.pcm.buffer, frame.pcm.byteOffset, frame.pcm.byteLength), SCREEN_AUDIO_FRAME_HEADER_BYTES)
+  } else {
+    for (let index = 0; index < frame.pcm.length; index++) {
+      view.setInt16(SCREEN_AUDIO_FRAME_HEADER_BYTES + index * 2, frame.pcm[index] ?? 0, true)
+    }
+  }
+  return packet
+}
+
+interface ParsedAudioHeader {
+  readonly streamId: number
+  readonly sequence: number
+  readonly sampleRate: ScreenAudioSampleRate
+  readonly channels: number
+  readonly endOfStream: boolean
+  readonly byteLength: number
+}
+
+function parseAudioFrameHeader(bytes: Uint8Array, offset: number): ParsedAudioHeader {
+  for (let index = 0; index < SCREEN_AUDIO_FRAME_MAGIC.length; index++) {
+    if (bytes[offset + index] !== SCREEN_AUDIO_FRAME_MAGIC[index]) {
+      throw new ScreenAudioFrameError('invalid-magic', 'screen audio frame: invalid magic header')
+    }
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset + offset, SCREEN_AUDIO_FRAME_HEADER_BYTES)
+  const version = view.getUint8(4)
+  if (version !== SCREEN_AUDIO_FRAME_VERSION) {
+    throw new ScreenAudioFrameError('unsupported-version', `screen audio frame: unsupported version ${version}`)
+  }
+  const channels = view.getUint8(5)
+  const format = view.getUint8(6)
+  const flags = view.getUint8(7)
+  if (format !== AUDIO_FORMAT_PCM_S16LE) {
+    throw new ScreenAudioFrameError('unsupported-format', `screen audio frame: unsupported format ${format}`)
+  }
+  const streamId = view.getUint32(8, true)
+  const sequence = view.getUint32(12, true)
+  const sampleRate = view.getUint32(16, true)
+  const byteLength = view.getUint32(20, true)
+  if (channels < 1 || channels > 8 || !VALID_SAMPLE_RATES.has(sampleRate)) {
+    throw new ScreenAudioFrameError('invalid-metadata', 'screen audio frame: unsupported channel count or sample rate')
+  }
+  if (byteLength > MAX_SCREEN_AUDIO_FRAME_BYTES) {
+    throw new ScreenAudioFrameError('frame-too-large', `screen audio frame: payload ${byteLength} exceeds ${MAX_SCREEN_AUDIO_FRAME_BYTES} bytes`)
+  }
+  if (byteLength % 2 !== 0) {
+    throw new ScreenAudioFrameError('invalid-length', `screen audio frame: payload length ${byteLength} must be even`)
+  }
+  return {
+    streamId,
+    sequence,
+    sampleRate: sampleRate as ScreenAudioSampleRate,
+    channels,
+    endOfStream: (flags & AUDIO_FLAG_END_OF_STREAM) !== 0,
+    byteLength,
+  }
+}
+
+function decodePcmPayload(bytes: Uint8Array, offset: number, byteLength: number): Int16Array {
+  const sampleCount = byteLength / 2
+  const pcm = new Int16Array(sampleCount)
+  if (LITTLE_ENDIAN_HOST) {
+    new Uint8Array(pcm.buffer).set(bytes.subarray(offset, offset + byteLength))
+  } else {
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, byteLength)
+    for (let index = 0; index < sampleCount; index++) pcm[index] = view.getInt16(index * 2, true)
+  }
+  return pcm
+}
+
+/**
+ * Decode a single complete binary screen audio frame packet.
+ * @param bytes - Complete framed binary packet.
+ * @returns Decoded metadata and PCM-S16LE sample buffer.
+ */
+export function decodeScreenAudioFrame(bytes: Uint8Array): ScreenAudioFrame {
+  if (bytes.byteLength < SCREEN_AUDIO_FRAME_HEADER_BYTES) {
+    throw new ScreenAudioFrameError('truncated-frame', 'screen audio frame: packet shorter than header')
+  }
+  const header = parseAudioFrameHeader(bytes, 0)
+  const expectedLength = SCREEN_AUDIO_FRAME_HEADER_BYTES + header.byteLength
+  if (bytes.byteLength < expectedLength) {
+    throw new ScreenAudioFrameError('truncated-frame', `screen audio frame: expected ${expectedLength} bytes, got ${bytes.byteLength}`)
+  }
+  if (bytes.byteLength > expectedLength) {
+    throw new ScreenAudioFrameError('invalid-length', `screen audio frame: trailing bytes after frame (${bytes.byteLength} > ${expectedLength})`)
+  }
+  return {
+    streamId: header.streamId,
+    sequence: header.sequence,
+    sampleRate: header.sampleRate,
+    channels: header.channels,
+    endOfStream: header.endOfStream,
+    pcm: decodePcmPayload(bytes, SCREEN_AUDIO_FRAME_HEADER_BYTES, header.byteLength),
+  }
+}
+
+/** Incremental decoder for binary screen audio frames carried over stream/socket transports. */
+export class ScreenAudioFrameDecoder {
+  private buffer: Uint8Array = new Uint8Array(0)
+
+  /** Pending buffered bytes awaiting completion of the next frame. */
+  get bufferedBytes(): number { return this.buffer.byteLength }
+
+  /**
+   * Append one incoming binary chunk and extract all complete frames.
+   * Rejects malformed headers or oversized lengths and discards corrupted buffered bytes.
+   * @param chunk - Next raw binary transport chunk.
+   * @returns All complete decoded frames extracted in arrival order.
+   */
+  push(chunk: Uint8Array): ScreenAudioFrame[] {
+    if (chunk.byteLength === 0) return []
+    const combined = new Uint8Array(this.buffer.byteLength + chunk.byteLength)
+    combined.set(this.buffer, 0)
+    combined.set(chunk, this.buffer.byteLength)
+    let offset = 0
+    const frames: ScreenAudioFrame[] = []
+    try {
+      while (combined.byteLength - offset >= SCREEN_AUDIO_FRAME_HEADER_BYTES) {
+        const header = parseAudioFrameHeader(combined, offset)
+        const total = SCREEN_AUDIO_FRAME_HEADER_BYTES + header.byteLength
+        if (combined.byteLength - offset < total) break
+        frames.push({
+          streamId: header.streamId,
+          sequence: header.sequence,
+          sampleRate: header.sampleRate,
+          channels: header.channels,
+          endOfStream: header.endOfStream,
+          pcm: decodePcmPayload(combined, offset + SCREEN_AUDIO_FRAME_HEADER_BYTES, header.byteLength),
+        })
+        offset += total
+      }
+      this.buffer = offset === combined.byteLength ? new Uint8Array(0) : combined.slice(offset)
+      return frames
+    } catch (error) {
+      this.buffer = new Uint8Array(0)
+      throw error
+    }
+  }
+
+  /** Discard any buffered partial frame bytes. */
+  reset(): void {
+    this.buffer = new Uint8Array(0)
+  }
+}
