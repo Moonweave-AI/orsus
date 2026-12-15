@@ -79,7 +79,58 @@ Adjacent passage reads use the stored fragment position to navigate within overs
 <a id="profile-configuration"></a>
 ## Profile configuration
 
-Supply operational overrides under `retain`, `reflect`, `recall`, `runtime`, and `maintenance`. Orsus supplies `schema_version: memory-system.v3` and `pipeline_version: pipeline.v9`. Any supplied version must match the running engine. Key V9 defaults include `retain.window_target_tokens: 6000`, `retain.window_max_tokens: 12000`, `retain.max_parallel_windows: 8`, `retain.recent_context_units: 8`, `retain.window_max_spans: 64`, `retain.reconcile_batch_max_input_tokens: 8000`, `retain.reconcile_candidates_per_search: 6`, `reflect.consolidation_trigger_tokens: 24000`, `reflect.community_max_input_tokens: 16000`, `recall.rerank_candidates: 96`, `recall.ppr_damping: 0.5`, `recall.ppr_query_temperature: 0.15`, `recall.max_gap_rounds: 3`, `recall.max_gap_queries_per_round: 2`, `recall.submodular_facet_count: 64`, `recall.submodular_cost_exponent: 0.5`, `runtime.transient_retry_attempts: 3`, and `runtime.transient_retry_base_ms: 1000`.
+Mount `OrsusMemoryEnginePlugin` in `cordis.yml` (`memory-pipeline`). The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-memory-pipeline) is the authoritative schema reference for Cordis plugin fields:
+
+| Cordis field | Default | Meaning |
+|---|---|---|
+| `storageMode` | `'embedded'` | Storage backend (`'embedded'` SQLite or `'postgres'` PG17). |
+| `path` | `<ORSUS_HOME>/memory/agent-memory.sqlite` | Embedded SQLite database path. |
+| `angularSearch` | storage default | Embedded dense search bounds (`probesPerSide`: 1–128, `candidateLimit`: 1–4096). |
+| `legacySqlitePath` | `<ORSUS_HOME>/memory.sqlite` | Legacy database path migrated on first start when present. |
+| `postgresUrl` | — | Non-superuser PostgreSQL URL without `BYPASSRLS`; required when `storageMode` is `'postgres'`. |
+| `postgresDenseSearch` | storage default | PostgreSQL dense search bounds (`efSearch`, `maxScanTuples`, `maxCandidates`, `candidateMultiplier`, `maxTopK`). |
+| `tenantId` | `'default'` | Tenant identifier for scoped storage and receipts. |
+| `llmRoleOverrides` | follow Orsus | Optional `provider/model` overrides for `router`, `writer`, `resolver`, `judge`, and `answer`. |
+| `localModelDir` | `<ORSUS_HOME>/models/memory` | Directory for compact Tier 1 GGUF packs and managed local runtime assets. |
+| `pipeline` | `DEFAULT_PIPELINE_CONFIG` | Operational `retain`, `reflect`, `recall`, `runtime`, and `maintenance` overrides validated by `resolvePipelineConfig`. |
+| `experimental.graphPprEnabled` | `true` | Enables graph personalized PageRank expansion in Recall. |
+| `experimental.bitemporalViewEnabled` | `true` | Enables bitemporal history inspection in Memory Studio. |
+
+Supply operational overrides under `config.pipeline` (`retain`, `reflect`, `recall`, `runtime`, and `maintenance`). Orsus supplies `schema_version: memory-system.v3` and `pipeline_version: pipeline.v9`; any supplied version must match the running engine. Complete `src/config.ts` defaults:
+
+| Pipeline field(s) | Default(s) | Meaning |
+|---|---|---|
+| `retain.window_target_tokens` / `window_max_tokens` / `max_parallel_windows` | `6000` / `12000` / `8` | Writer extraction window token target, hard cap, and parallel window concurrency. |
+| `retain.recent_context_units` / `window_max_spans` / `flush_observation_page_size` | `8` / `64` / `5000` | Read-only coreference context units, max current spans per window, and flush page size. |
+| `retain.session_hint_capacity` / `worker_observation_page_size` | `256` / `64` | In-process completed-window hint cache and background worker observation page size. |
+| `retain.worker_poll_ms` / `worker_lease_ms` / `worker_retry_ms` | `1000` / `300000` / `30000` | Background worker poll interval, lease duration, and retry backoff delay (ms). |
+| `retain.passage_target_tokens` / `passage_max_tokens` / `source_span_max_codepoints` | `768` / `1024` / `8192` | Passage token target/cap and max Unicode code points per indexed original-text span. |
+| `retain.max_observation_bytes` | `524288` | Maximum single observation payload size in bytes (512 KiB). |
+| `retain.working_goal_max_chars` / `constraint` / `unresolved` / `action` | `240` / `400` / `300` / `200` | Per-entry character limits for session working-state fields. |
+| `retain.working_state_max_recent` / `constraints` / `pending` / `unresolved` | `24` / `32` / `32` / `16` | Maximum retained entry counts per session working-state section. |
+| `retain.synthesis_enabled` / `synthesis_context_turns` | `true` / `2` | Enables cross-turn synthesis and sets prior same-session context turns. |
+| `retain.reconcile_batch_max_input_tokens` / `reconcile_subject_fact_limit` / `reconcile_candidates_per_search` | `8000` / `120` / `6` | Reconciliation prompt budget, active subject fact cap, and per-branch candidate limit. |
+| `reflect.active_fact_limit` / `existing_models_per_kind_limit` / `memcell_lookup_limit` | `400` / `100` / `64` | Active facts, existing models per kind, and MemCells loaded during Reflect. |
+| `reflect.prompt_fact_limit` / `prompt_memcell_limit` / `prompt_memcell_excerpt_chars` | `60` / `12` / `600` | Fact rows, MemCell excerpts, and excerpt character limit per synthesis prompt. |
+| `reflect.environment_observation_limit` / `max_entity_models_per_run` / `max_topic_models_per_run` | `500` / `8` / `6` | Environment observation scan cap and per-run entity/topic model refresh limits. |
+| `reflect.session_scenes_enabled` / `scene_prompt_max_tokens` / `scene_cue_max_tokens` | `true` / `8192` / `384` | Cross-session scene authoring toggle, prompt token cap, and cue token cap. |
+| `reflect.consolidation_trigger_tokens` / `community_max_input_tokens` | `24000` / `16000` | Token volume triggering Phase 3 consolidation and max community synthesis input tokens. |
+| `recall.update_chain_fact_limit` / `mental_model_candidate_limit` / `candidate_per_branch` | `12` / `20` / `60` | Chronological chain cap, Mental Model candidate cap, and per-channel discovery limit. |
+| `recall.rrf_k` / `reader_tokenizer` | `60` / `'model_port'` | Reciprocal rank fusion smoothing constant and reader tokenizer (`'model_port'` or `'o200k_base'`). |
+| `recall.rerank_candidates` / `max_returned_candidates` / `rerank_max_item_tokens` | `96` / `160` / `1500` | Cross-encoder shortlist size, total candidates returned to Compose, and per-item rerank token cap. |
+| `recall.max_context_tokens` / `max_retrieval_model_tokens` | `48000` / `48000` | Rendered memory section reader token budget and independent retrieval-model token allowance. |
+| `recall.graph_max_hops` / `graph_max_nodes` | `2` / `120` | Graph traversal hop cap and authorized node ceiling. |
+| `recall.source_neighbor_radius` / `local_window_max_tokens` / `bridge_subquery_max_entities` | `2` / `420` / `8` | Same-session neighbor radius, local window token cap, and bridge entity subquery limit. |
+| `recall.ppr_damping` / `ppr_query_temperature` / `ppr_max_iterations` / `ppr_tolerance` | `0.5` / `0.15` / `50` / `1e-6` | Query-aware Boltzmann Softmax PPR damping, temperature, iteration cap, and L1 tolerance. |
+| `recall.ppr_graph_max_facts` / `ppr_fact_seed_count` / `ppr_entity_seed_count` | `2000` / `16` / `16` | Source-backed PPR graph fact cap and dense fact/entity seed counts. |
+| `recall.ppr_synonymy_max_neighbors` / `ppr_synonymy_max_entities` / `ppr_graph_max_passages` | `3` / `64` / `2000` | Learned entity neighbor cap (`0` disables), embedded name limit, and PPR passage cap. |
+| `recall.max_gap_rounds` / `max_gap_queries_per_round` | `3` / `2` | Bounded evidence-gap reflection rounds (`0` disables) and supplementary queries per round. |
+| `recall.submodular_facet_count` / `submodular_cost_exponent` | `64` / `0.5` | CELF facility-location facet count and marginal-token cost exponent in `[0, 1]`. |
+| `runtime.embedding_space_id` / `embedding_dim` | `DEFAULT_EMBEDDING_SPACE_ID` / `1024` | Pinned embedding space (`emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade`) and vector dimension. |
+| `runtime.llm_deadline_ms` / `rerank_deadline_ms` | `180000` / `15000` | Per-call LLM request deadline and cross-encoder rerank deadline (ms). |
+| `runtime.retain_max_output_tokens` / `reflect_max_output_tokens` / `writer_diagnostic_max_rows` | `8192` / `8192` / `64` | Retain/Reflect structured output token caps and sampled rejected Writer rows per trace. |
+| `runtime.transient_retry_attempts` / `transient_retry_base_ms` | `3` / `1000` | Jittered exponential backoff retry attempts (`0` disables) and base delay (ms). |
+| `maintenance.max_replay_jobs_per_run` / `max_replay_token_budget` / `archive_inactive_days` | `25` / `32000` / `90` | Replay batch limit, replay token budget, and inactive memory archival window (days). |
 
 Set `pipeline.recall.max_context_tokens` under `config.pipeline` on the `memory-pipeline` row in `cordis.yml`. Its default is 48,000 tokens. An explicit caller budget takes precedence and covers the rendered memory section, including its framing. Search requests can override the reader allocation using `budget.memory_tokens`. The independent retrieval-model budget uses `pipeline.recall.max_retrieval_model_tokens` or the request’s `budget.retrieval_model_tokens` and defaults to 48,000 tokens. Set `pipeline.retain.source_span_max_codepoints` to bound the Unicode code points in each verbatim source span. The default is 8192. The source span limit applies to new sources and eligible untiled backfills. A retry or width change preserves existing exact spans. Model input windows have separate limits.
 

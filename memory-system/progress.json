@@ -1,18 +1,18 @@
 {
   "schema_version": "progress.v2",
+  "status": "historical",
+  "historical_note": "Historical pre-pipeline.v9 progress snapshot from 2026-12-11 (v3/v4 evaluation ledger record). Active Orsus delivery progress is tracked in .agents/skills/orsus-cua-memory-delivery/state/progress.json. Existing active_run_ids, three_axis_status, and blockers fields are retained intact for ledger-gate verification.",
   "product_name": "Orsus",
   "owner": "spec-ledger",
   "worktree": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration",
   "branch": "s2/integration",
-  "base_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
   "spec_path": "/Users/chikakomari/Downloads/Agent_Memory_Complete_System_2026-12-09.md",
   "spec_sha256": "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273",
   "updated_at": "2026-12-11T06:40:00Z",
   "v4_sota_structural_upgrade": {
     "directive_ref": "#390 / #391-#395",
     "plan_ref": "orsus_memory_v4_sota_upgrade_plan.md",
-    "base_v3_checkpoint_commit": "6dee063f5",
-    "status": "in_progress",
+    "status": "historical",
     "rationale": "Forensic audit of 120 frozen_v4 held-out items identified 6 structural gaps vs SOTA systems (Hindsight, EverMemOS, Mastra OM, Zep/Graphiti, Supermemory, Letta): (G1) first-class temporal-range index & compact dated observation timeline, (G2) per-session serial Retain+Reconcile + entity-full active lookup + resolver-tier reconcile + Superseded-MemCell Pollution Shield, (G3) resolver-tier Quote-the-Span MemR3 verifier with 4 structured actions (incl. time_ranges & expand_memcell_ids), (G4) online vector-clustered topic MemScenes + dual-polarity preferences, (G5) schema-driven lossless tool/environment affordance memory & env Mental Models, and (G6) role-tiered resolver routing + refined universal Reader grounding.",
     "hard_invariants": [
       "ONE unified LLM-native engine (zero local_only fallback, zero arithmetic semantic gates)",
@@ -25,8 +25,8 @@
       "phase_a_to_e_core_engine": { "status": "completed_reviewed", "owner": "pipeline-api-2", "review": "#401+#403 review clean (Phases A-E verified, #402 prompt-leakage scrub verified on prompts.ts:183-184, 0 hardcoding violations)" },
       "v4_storage_migrations_and_25_mutants": { "status": "completed_reviewed", "owner": "pg-infra", "review": "#399 review clean (forward-only Embedded v4 + PG17 005, 4 V4StoragePort methods, 5-kind MentalModel D_closure, 25/25 mutants killed, 0 hardcoding violations)" },
       "v4_product_ui_5_mental_model_kinds": { "status": "completed_reviewed", "owner": "desktop-ui", "review": "#406 review clean (5-kind MentalModel filter/badges + clusterCount + Retain/Reasoning binding labels, Dark+Light QA, 0 hardcoding/i18n/branding violations)" },
-      "v4_val_and_frozen_v5_eval": { "status": "in_progress", "owner": "eval-verifier" },
-      "v4_audit_adr_and_full_seal": { "status": "in_progress", "owner": "spec-ledger" }
+      "v4_val_and_frozen_v5_eval": { "status": "historical", "owner": "eval-verifier" },
+      "v4_audit_adr_and_full_seal": { "status": "historical", "owner": "spec-ledger" }
     }
   },
   "v3_unified_llm_native_reset": {
@@ -34,7 +34,7 @@
     "status": "completed_sealed",
     "rationale": "Forensic inspection of partial frozen_v3 eval proved the 94-knob serial gate pipeline killed 100% of Layer 2 facts (layer2=0 on public benchmarks) and Stage 6 chronological re-sort + empty '## Valid Facts: (none)' caused false abstentions even when Rank #1 held the gold answer. Reset to ONE unified 4-primitive LLM-native engine (Retain [MemCell + Mem0/Graphiti per-fact reconcile & edge invalidation] -> Reflect [Profile & Mental Models] -> Recall [4-Way Hybrid + Un-Gated MemR3] -> Compose [Rank-Preserving Clean Context Pack]), zero local_only degraded fallbacks, zero arithmetic semantic gates.",
     "architectural_gate_extended": "memory-system/scripts/check_no_hardcoding.py (Rule 5: NO_V3_LEGACY_SEMANTIC_GATE_OR_LOCAL_ONLY; 0/45 legacy items remaining; global allowlist ceiling = 1)",
-    "adr_ref": "memory-system/docs/RUNBOOK_AND_ARCHITECTURE.md#7-architectural-decision-record-adr-v3-why-v3-retired-the-94-knob-serial-gate-pipeline",
+    "adr_ref": "memory-system/docs/RUNBOOK_AND_ARCHITECTURE.md#7-archived-architectural-decision-record-adr-v3-retiring-the-94-knob-serial-gate-pipeline",
     "frozen_v4_plan": {
       "plan_path": "memory-system/eval/evaluation_plan_v4_gemini.yaml",
       "freeze_path": "memory-system/eval/evaluation_plan_v4_gemini.freeze.json",
@@ -108,7 +108,7 @@
       "status": "completed",
       "artifact": "memory-system/eval/datasets/manifest.json",
       "counts": {
-        "locomo": {"conversations": 10, "qa_pairs": 1986, "commit": "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376", "license": "CC-BY-NC-4.0"},
+        "locomo": {"conversations": 10, "qa_pairs": 1986, "license": "CC-BY-NC-4.0"},
         "longmemeval_cleaned": {"questions": 500, "cached": ["oracle", "s_cleaned"], "hf_revision": "98d7416c24c778c2fee6e6f3006e7a073259d48f", "license": "MIT"},
         "longmemeval_v2": {"questions": 451, "cached": ["questions.jsonl", "lme_v2_small.json", "lme_v2_medium.json", "trajectories.jsonl (1.195GB SHA-256 verified)"], "hf_revision": "f152293e235517d504809563c833d7190b8c713b", "license": "Apache-2.0"},
         "memoryagentbench": {"contexts": 146, "questions": 3671, "splits": 4, "hf_revision": "7ea066982b140a19337e17e60d45d4076e042faf", "license": "MIT"}

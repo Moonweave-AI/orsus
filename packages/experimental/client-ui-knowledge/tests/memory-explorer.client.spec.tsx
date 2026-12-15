@@ -955,7 +955,7 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(await screen.findByText(/12ms/i)).toBeTruthy()
   })
 
-  it('supports v3 unified Memory Settings (LLM_NOT_CONFIGURED CTA, token usage, 3-tier runtime, doctor repair, backup/restore) and Mental Models view', async () => {
+  it('supports unified Memory Settings (LLM_NOT_CONFIGURED CTA, token usage, 3-tier runtime, doctor repair, backup/restore) and 5-kind Summaries view', async () => {
     const initialEngineStatus = {
       storageMode: 'embedded' as const,
       embeddedPath: '/Users/demo/.orsus/agent-memory.sqlite',
@@ -1138,17 +1138,26 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     )
     expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
 
-    // 1. Mental Models / Consolidated Knowledge view (all 5 kinds + filter pills + clusterCount badge)
+    // 1. Summaries view (all 5 Mental Model kinds + plain filter pills + clusterCount badge)
     fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
     expect(await screen.findByText('Atlas Space Profile')).toBeTruthy()
     expect(screen.getByText(/Historical timelines remain available/u)).toBeTruthy()
+    for (const [kind, label] of [
+      ['profile', en['memory.models.kind.profile']],
+      ['timeline', en['memory.models.kind.timeline']],
+      ['topic', en['memory.models.kind.topic']],
+      ['entity', en['memory.models.kind.entity']],
+      ['environment', en['memory.models.kind.environment']],
+    ] as const) {
+      expect(document.querySelector(`[data-filter-kind="${kind}"]`)?.textContent).toContain(label)
+    }
     expect(screen.getByText('Space Chronological Timeline')).toBeTruthy()
     expect(screen.getByText('Local-First Storage MemScene')).toBeTruthy()
     expect(screen.getByText('Orsus Desktop UI Playbook')).toBeTruthy()
     expect(screen.getByText('6 facts · 14 observations')).toBeTruthy()
     expect(screen.getByText('4 clustered')).toBeTruthy()
     expect(document.querySelector('[data-models-llm-required]')).toBeTruthy()
-    // Filter by Topic MemScene -> shows only topic card; filter by Entity (0 items) -> shows filtered empty state
+    // Filter by Topic -> shows only topic card; filter by Entity (0 items) -> shows filtered empty state
     fireEvent.click(document.querySelector('[data-filter-kind="topic"]')!)
     expect(screen.getByText('Local-First Storage MemScene')).toBeTruthy()
     expect(screen.queryByText('Space Chronological Timeline')).toBeNull()

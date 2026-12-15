@@ -1370,7 +1370,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(doc.status).toBe('ready')
   })
 
-  it('exposes v3 unified settings, token usage, 3-tier local runtime, backup/tombstone restore, doctor repair, and Mental Models + Reflect RPCs', async () => {
+  it('exposes unified settings, token usage, 3-tier local runtime, backup/tombstone restore, doctor repair, and 5-kind Mental Models + Reflect RPCs', async () => {
     const { ctx, spaceId, asAlice } = await createHostFixture()
     let doctorStatus: 'ready' | 'degraded' = 'degraded'
     let llmConfigured = true
@@ -1594,7 +1594,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(initial.localModel.tiers?.length).toBe(3)
     expect(initial.doctor.remediationAction).toBe('reindex_storage')
 
-    // v4 Mental Models list sanitizes raw UUIDs, supports all 5 kinds, and exposes counts + clusterCount
+    // Mental Models list sanitizes raw UUIDs, supports all 5 kinds, and exposes counts + clusterCount
     const listedAll = await asAlice(signal => controller.listMentalModels({}, signal))
     expect(listedAll.models).toHaveLength(4)
     const listedProfile = await asAlice(signal => controller.listMentalModels({ kind: 'profile' }, signal))

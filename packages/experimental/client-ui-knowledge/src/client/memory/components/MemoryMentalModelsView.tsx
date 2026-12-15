@@ -1,6 +1,6 @@
 /**
- * Consolidated Knowledge & Mental Models view for Orsus Memory.
- * Renders evolving Scope Profile, Timeline, Topic MemScene, Entity, and Environment reflection pages
+ * Summaries view (backed by all five Mental Model kinds) for Orsus Memory.
+ * Renders evolving Profile, Timeline, Topic, Entity, and Environment summary pages
  * grounded in verified facts, with kind filter pills, manual LLM-native Reflect refresh, and
  * actionable `LLM_NOT_CONFIGURED` guidance.
  */
@@ -54,10 +54,10 @@ function formatShortTimestamp(iso: string): string {
 }
 
 /**
- * Render consolidated Mental Models (Scope Profile, Timeline, Topic MemScene, Entity, and Environment pages)
+ * Render memory summaries across all five Mental Model kinds (Profile, Timeline, Topic, Entity, and Environment)
  * with monochrome category filter pills and Reflect refresh.
  * @param props - models list, loading/LLM configuration state, and refresh/settings handlers.
- * @returns consolidated knowledge view element.
+ * @returns summaries view element.
  */
 export function MemoryMentalModelsView({
   t,
