@@ -7,16 +7,16 @@
  * 2. Legacy migration: seeds a v8 `memory.sqlite`, verifies backup-first `.bak.*` creation, multilingual migration,
  *    FTS5 BM25 searchability, and idempotency on repeat boot.
  * 3. Write / Read / Delete (`D_closure`): writes multilingual facts (`en`, `zh`, `ja`, code), reads back via
- *    `recall()` + `listCurrent()`, deletes via `forgetWithClosure()`, and confirms zero deleted leaks.
+ *    `listCurrent()`, deletes via `forgetWithClosure()`, and confirms zero deleted leaks.
  * 4. Restart persistence & tombstone-safe backup/restore: closes and reopens on disk, confirms survivors persist,
- *    deleted records stay absent, and `backupToFile` + `EmbeddedMemoryStorage.restoreWithTombstoneReplay` never
- *    resurrects tombstoned records.
+ *    that recall requires a model route, and that backup restoration keeps tombstoned records absent.
  *
  * Usage:
  *   node apps/desktop/scripts/memory-release-smoke.mjs
  */
 
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -217,12 +217,18 @@ async function main() {
     assert.ok(coldEngine, 'cold start must provide ctx.memoryEngine')
     const coldStatus = await coldEngine.getEngineStatus()
     assert.equal(coldStatus.storageMode, 'embedded')
+    assert.equal(coldStatus.localModel?.tier, 'tier0_bm25')
+    assert.equal(coldStatus.localModel?.rerankerActive, false)
     assert.equal(coldStatus.doctor.database.ready, true)
     assert.equal(coldStatus.doctor.indexes.ready, true)
     assert.equal(coldStatus.llm.configured, false, 'cold start without configured Orsus model must report llm.configured === false')
     if (typeof coldEngine.listMentalModels === 'function') {
       const initialModels = await coldEngine.listMentalModels(resident)
       assert.ok(Array.isArray(initialModels), 'listMentalModels must return an array on cold start')
+      for (const kind of ['profile', 'timeline', 'topic', 'entity', 'environment']) {
+        const filtered = await coldEngine.listMentalModels(resident, { kind })
+        assert.ok(Array.isArray(filtered), `listMentalModels must accept v4 kind "${kind}"`)
+      }
     }
     await coldCtx.fiber.dispose()
 
@@ -313,8 +319,42 @@ async function main() {
     assert.equal(afterRestart.items.some(f => f.id === survivorFactId), true, 'survivor fact must persist across restart')
     assert.equal(afterRestart.items.some(f => f.id === zhFactId), true, 'multilingual fact must persist across restart')
     assert.equal(afterRestart.items.some(f => f.id === deleteFactId), false, 'deleted fact must not return after restart')
-    const recalled = await restartCtx.memory.recall({ resident, text: 'node:sqlite', limit: 10 })
-    assert.ok(recalled.some(item => item.id === survivorFactId), 'BM25 recall must find survivor after restart')
+    const query = { resident, text: 'node:sqlite', limit: 10, kinds: ['fact'] }
+    const options = { tokenBudget: 1024 }
+    await assert.rejects(
+      restartCtx.memory.compile(query, options),
+      { code: 'LLM_NOT_CONFIGURED' },
+      'memory recall requires a configured Orsus model route',
+    )
+    restartCtx.provide('agentDefaultModel', {
+      currentSelection: () => ({ provider: 'smoke', model: 'resolver' }),
+    })
+    restartCtx.provide('llm', {
+      async prepareCall() {
+        assert.fail('memory recall must not invoke a generative model')
+      },
+    })
+    const recalled = await restartCtx.memory.compile(query, options)
+    assert.ok(recalled.facts.some(item => item.id === survivorFactId), 'recall must find the persisted fact')
+    assert.ok(recalled.renderedContext?.includes('node:sqlite'), 'Compose must include the current fact')
+    assert.equal(recalled.facts.some(item => item.id === deleteFactId), false, 'recall must omit the deleted fact')
+    assert.ok(recalled.tokens <= options.tokenBudget, 'Compose must honor the requested token budget')
+
+    const original = 'The micrometer measured a thickness of 2.14 mm for the brass shim. 📏'
+    const digest = createHash('sha256').update(original).digest('hex')
+    await restartCtx.memory.adoptWorkSessionSources(resident, 'ses-smoke-source', [{
+      seq: 1, speaker: 'Ari', role: 'user', at: new Date(), text: original,
+    }], false)
+    const sources = await restartCtx.memory.compile({ resident, text: 'micrometer brass shim', limit: 10 }, options)
+    const excerpt = sources.sourceEvidence?.find(item => item.sourceContentHash === digest)
+    assert.ok(excerpt, 'Tier 0 must recall the original source with its digest')
+    assert.equal(excerpt.ref.length > 0, true)
+    assert.equal(excerpt.text, original)
+    assert.equal(excerpt.start, 0)
+    assert.equal(excerpt.end, Array.from(original).length)
+    assert.equal(Array.from(sources.renderedContext).slice(excerpt.renderedStart, excerpt.renderedEnd).join(''), original)
+    assert.ok(sources.readerReceipt?.presentedIds.includes(excerpt.memoryVersionId))
+    assert.ok(sources.tokens <= options.tokenBudget, 'The source view must honor the requested token budget')
     await restartCtx.fiber.dispose()
 
     // Tombstone-safe restore replay against pre-delete backup
