@@ -18,6 +18,9 @@ import type {
   SnapshotActionClass,
 } from './ids.ts'
 import type {
+  ComputerInputLease,
+  ComputerInputLeaseSnapshot,
+  ComputerTakeoverReturnReason,
   EgressPosture,
   EnvironmentActor,
   EnvironmentApprovalOutcome,
@@ -48,6 +51,7 @@ import type {
   EnvironmentSuspendOptions,
   EnvironmentUsageSample,
   ExclusiveInputOptions,
+  InputLeaseTarget,
   ProbeResult,
   ProviderCreateResult,
   RuntimeAvailabilityReport,
@@ -61,6 +65,7 @@ import type {
   SandboxSnapshotOptions,
   SandboxStreamEndpoint,
   SandboxStreamSurface,
+  TargetInputGuard,
 } from './types.ts'
 
 /** Options accepted by {@link EnvironmentProvider.exec}. */
@@ -679,6 +684,14 @@ export interface EnvironmentService {
    */
   listProviders(): readonly EnvironmentProviderKind[]
   /**
+   * Acquire a shared in-flight guard for one agent operation on `target` (`host`, `environment`, or `tab`). Fails
+   * closed immediately with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.
+   * @param target - host, environment, or tab target.
+   * @param operation - dispatching provider and optional caller id.
+   * @returns an idempotent guard released in `finally`.
+   */
+  acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard
+  /**
    * Acquire a shared in-flight guard for one agent operation (browser or desktop). Fails closed immediately
    * with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.
    * @param id - target environment id.
@@ -687,11 +700,24 @@ export interface EnvironmentService {
    */
   acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard
   /**
+   * Request exclusive human input on `target` (`host`, `environment`, or `tab`). Synchronously blocks new agent
+   * input dispatches and drains already-admitted in-flight operations up to `drainTimeoutMs` before granting control.
+   * @param target - host, environment, or tab target.
+   * @param owner - exclusive owner identifier (such as a takeover id or screen session id).
+   * @param options - drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.
+   * @returns the granted exclusive input lease carrying its release token and pin/renew/release controls.
+   */
+  beginTargetExclusiveInput(
+    target: InputLeaseTarget,
+    owner: string,
+    options?: ExclusiveInputOptions,
+  ): Promise<ComputerInputLease>
+  /**
    * Request exclusive human input on `id`. Synchronously blocks all new agent input dispatches and drains
    * every already-admitted in-flight agent operation up to `drainTimeoutMs` before granting human input.
    * @param id - target environment id.
    * @param owner - exclusive owner identifier (such as a takeover id).
-   * @param options - bounded drain timeout and optional cancellation signal.
+   * @param options - drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.
    * @returns the granted exclusive input lease carrying its release token.
    */
   beginExclusiveInput(
@@ -700,12 +726,55 @@ export interface EnvironmentService {
     options?: ExclusiveInputOptions,
   ): Promise<EnvironmentExclusiveInputLease>
   /**
+   * Release an active exclusive human input lease on `target` matching `token`, allowing agent operations to resume.
+   * @param target - host, environment, or tab target.
+   * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+   * @param returnReason - why control returned; defaults to `'human'`.
+   * @returns `true` when the matching lease was released, `false` otherwise.
+   */
+  endTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    returnReason?: ComputerTakeoverReturnReason,
+  ): boolean
+  /**
    * Release an active exclusive human input lease matching `token`, allowing agent operations to resume.
    * @param id - target environment id.
    * @param token - token returned by {@link beginExclusiveInput}.
+   * @param returnReason - why control returned; defaults to `'human'`.
    * @returns `true` when the matching lease was released, `false` otherwise.
    */
-  endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean
+  endExclusiveInput(
+    id: EnvironmentId,
+    token: EnvironmentInputLeaseToken,
+    returnReason?: ComputerTakeoverReturnReason,
+  ): boolean
+  /**
+   * Pin or unpin an exclusive human input lease on `target`. Pinning suspends automatic expiry (`"Stay paused"`).
+   * @param target - host, environment, or tab target.
+   * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+   * @param pinned - `true` to hold without auto-timeout, `false` to resume auto-timeout.
+   * @returns `true` when the matching lease is active, `false` otherwise.
+   */
+  pinTargetExclusiveInput(target: InputLeaseTarget, token: EnvironmentInputLeaseToken, pinned: boolean): boolean
+  /**
+   * Reset the inactivity timeout on an active exclusive human input lease on `target` from now.
+   * @param target - host, environment, or tab target.
+   * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+   * @param autoReleaseAfterMs - optional replacement inactivity timeout in milliseconds.
+   * @returns `true` when the matching lease is active, `false` otherwise.
+   */
+  renewTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    autoReleaseAfterMs?: number,
+  ): boolean
+  /**
+   * Report whether agent input dispatches on `target` are currently blocked by a draining or active exclusive lease.
+   * @param target - host, environment, or tab target.
+   * @returns `true` while exclusive human input is draining or active.
+   */
+  isTargetInputBlocked(target: InputLeaseTarget): boolean
   /**
    * Report whether agent input dispatches on `id` are currently blocked by a draining or active exclusive lease.
    * @param id - target environment id.
@@ -713,11 +782,30 @@ export interface EnvironmentService {
    */
   isInputBlocked(id: EnvironmentId): boolean
   /**
+   * Count currently admitted in-flight shared agent input operations on `target`.
+   * @param target - host, environment, or tab target.
+   * @returns active shared operation count.
+   */
+  activeTargetInputCount(target: InputLeaseTarget): number
+  /**
    * Count currently admitted in-flight shared agent input operations on `id`.
    * @param id - target environment id.
    * @returns active shared operation count.
    */
   activeInputCount(id: EnvironmentId): number
+  /**
+   * Inspect the current draining or active exclusive input lease on `target`.
+   * @param target - host, environment, or tab target.
+   * @returns point-in-time lease snapshot, or `undefined` when unblocked.
+   */
+  activeTargetExclusiveInput(target: InputLeaseTarget): ComputerInputLeaseSnapshot | undefined
+  /**
+   * Wait until `target` has no draining or active exclusive human input lease.
+   * @param target - host, environment, or tab target.
+   * @param signal - cancels waiting.
+   * @returns resolution once no exclusive lease blocks `target`.
+   */
+  waitForTargetInputAvailable(target: InputLeaseTarget, signal?: AbortSignal): Promise<void>
   /**
    * Register a supervised Chromium instance running inside an environment so browser and desktop views share it.
    * @param browser - live supervised browser handle.

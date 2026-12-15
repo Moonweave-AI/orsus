@@ -1,22 +1,29 @@
 {
   "started": {
-    "type": "environment/takeover",
+    "type": "computer/takeover",
     "data": {
       "phase": "started",
       "takeoverId": "{{id:2}}",
+      "target": "environment",
+      "reason": "manual",
+      "startedAt": 1796428800000,
       "surface": "browser",
       "environmentId": "{{id:1}}"
     }
   },
   "returned": {
-    "type": "environment/takeover",
+    "type": "computer/takeover",
     "data": {
       "phase": "returned",
       "takeoverId": "{{id:2}}",
+      "target": "environment",
+      "reason": "manual",
+      "returnReason": "human",
+      "startedAt": 1796428800000,
+      "endedAt": 1796428800000,
+      "durationMs": 0,
       "surface": "browser",
       "environmentId": "{{id:1}}",
-      "reason": "human",
-      "durationMs": 0,
       "summary": "Browser takeover summary (cookie values are never shown).\nPage origins visited (2): https://accounts.example.com, https://app.example.com\nCookies set by domain (1): app.example.com: session\nWorkspace files touched: unknown."
     }
   },

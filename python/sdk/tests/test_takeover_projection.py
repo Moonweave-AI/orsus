@@ -25,11 +25,14 @@ def test_environment_takeover_start_return_and_summary_survive_sdk_notifications
         return client.next_notification().payload["event"]
 
     events = [project(row) for row in rows]
-    takeovers = [event for event in events if event["type"] == "environment/takeover"]
+    takeovers = [event for event in events if event["type"] == "computer/takeover"]
     assert len(takeovers) == 2
     started, returned = takeovers
     assert started["data"]["phase"] == "started"
+    assert started["data"]["target"] == "environment"
+    assert started["data"]["reason"] == "manual"
     assert returned["data"]["phase"] == "returned"
+    assert returned["data"]["returnReason"] == "human"
     assert finish_reason(events) == "completed"
     assert {
         "started": started,

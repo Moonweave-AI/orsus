@@ -544,6 +544,26 @@ export type EnvironmentLifecycleDetail = EnvironmentLifecycleEvent extends infer
   ? Event extends EnvironmentLifecycleBase ? Omit<Event, keyof EnvironmentLifecycleBase> : never
   : never
 
+/** Computer target kind governed by an exclusive input lease and `computer/takeover` Session events. */
+export type ComputerTakeoverTarget = 'host' | 'environment' | 'tab'
+
+/** Why a person acquired exclusive control over a computer target. */
+export type ComputerTakeoverReason = 'mouse' | 'keyboard' | 'manual' | 'signin'
+
+/** Why exclusive control returned from the person to the Agent. */
+export type ComputerTakeoverReturnReason = 'human' | 'timeout' | 'released'
+
+/**
+ * Discriminated target key for a shared or exclusive input lease.
+ * - `'host'`: the person's computer, optionally scoped to one display identifier.
+ * - `'environment'`: one isolated agent environment identified by its {@link EnvironmentId}.
+ * - `'tab'`: one agent browser tab identified by its opaque `tabId`.
+ */
+export type InputLeaseTarget =
+  | { readonly kind: 'host'; readonly displayId?: string | undefined }
+  | { readonly kind: 'environment'; readonly environmentId: EnvironmentId }
+  | { readonly kind: 'tab'; readonly tabId: string }
+
 /** Caller identity for one shared in-flight agent input operation. */
 export interface EnvironmentInputOperation {
   /** Provider or subsystem dispatching the operation (for example `'browser'` or `'computer'`). */
@@ -552,38 +572,162 @@ export interface EnvironmentInputOperation {
   readonly holderId?: string | undefined
 }
 
-/** Release handle for one admitted shared agent input operation. */
-export interface EnvironmentInputGuard {
-  /** Environment this guard belongs to. */
-  readonly environmentId: EnvironmentId
+/** Release handle for one admitted shared agent input operation on any computer target. */
+export interface TargetInputGuard {
+  /** Target this guard belongs to. */
+  readonly target: InputLeaseTarget
   /** Whether this guard is still held. */
   readonly active: boolean
   /** Release this in-flight operation; wakes an exclusive input drain once the last operation finishes. Idempotent. */
   release(): void
 }
 
-/** Options bounding the in-flight operation drain of {@link EnvironmentService.beginExclusiveInput}. */
+/** Release handle for one admitted shared agent input operation on an environment. */
+export interface EnvironmentInputGuard extends TargetInputGuard {
+  /** Environment target descriptor. */
+  readonly target: { readonly kind: 'environment'; readonly environmentId: EnvironmentId }
+  /** Environment this guard belongs to. */
+  readonly environmentId: EnvironmentId
+}
+
+/** Outcome reported once a granted exclusive input lease ends by release, auto-timeout, or disposal. */
+export interface ExclusiveInputRelease {
+  /** Opaque token of the ended exclusive lease. */
+  readonly token: EnvironmentInputLeaseToken
+  /** Target the lease governed. */
+  readonly target: InputLeaseTarget
+  /** Exclusive owner identifier. */
+  readonly owner: string
+  /** Why the person originally acquired exclusive control. */
+  readonly reason: ComputerTakeoverReason
+  /** Why exclusive control returned to the Agent. */
+  readonly returnReason: ComputerTakeoverReturnReason
+  /** Epoch milliseconds when exclusive input was requested. */
+  readonly requestedAt: number
+  /** Epoch milliseconds when in-flight operations finished draining and exclusive input was granted. */
+  readonly grantedAt: number
+  /** Epoch milliseconds when exclusive input ended. */
+  readonly endedAt: number
+  /** Non-negative milliseconds from `grantedAt` to `endedAt`. */
+  readonly durationMs: number
+}
+
+/** Options bounding drain, takeover reason, auto-expiry, pinning, and release notification of exclusive input. */
 export interface ExclusiveInputOptions {
-  /** Maximum milliseconds to wait for already-admitted operations to drain before failing with `ENVIRONMENT_INPUT_DRAIN_TIMEOUT`. */
+  /**
+   * Maximum milliseconds to wait for already-admitted operations to drain before failing with
+   * `ENVIRONMENT_INPUT_DRAIN_TIMEOUT`. When omitted, uses the controller's configured default drain timeout.
+   */
   readonly drainTimeoutMs?: number | undefined
-  /** Cancels waiting for in-flight operations to drain. */
+  /** Why the person acquired exclusive control. When omitted, defaults to `'manual'`. */
+  readonly reason?: ComputerTakeoverReason | undefined
+  /**
+   * Optional inactivity timeout in milliseconds after which an unpinned granted lease expires automatically
+   * with return reason `'timeout'`. When omitted, the lease stays held until released explicitly or disposed.
+   */
+  readonly autoReleaseAfterMs?: number | undefined
+  /**
+   * When `true`, starts pinned so `autoReleaseAfterMs` does not expire the lease until unpinned via `pin(false)`.
+   * When `false` or omitted, starts unpinned.
+   */
+  readonly pinned?: boolean | undefined
+  /**
+   * Optional observer called once when a granted exclusive lease ends (via release, auto-timeout, or disposal).
+   * When omitted, no callback runs. Exceptions thrown by the observer are caught and contained.
+   */
+  readonly onRelease?: ((release: ExclusiveInputRelease) => void) | undefined
+  /** Cancels waiting for in-flight operations to drain; when omitted, only `drainTimeoutMs` bounds the drain. */
   readonly signal?: AbortSignal | undefined
 }
 
-/** Active exclusive human input lease granted on an environment after in-flight agent operations drained. */
-export interface EnvironmentExclusiveInputLease {
-  /** Opaque token passed to {@link EnvironmentService.endExclusiveInput} to release exclusive control. */
+/** Explicit validated specification produced by resolving {@link ExclusiveInputOptions}. */
+export interface ResolvedExclusiveInputSpec {
+  /** Validated drain timeout in milliseconds. */
+  readonly drainTimeoutMs: number
+  /** Resolved acquisition reason. */
+  readonly reason: ComputerTakeoverReason
+  /** Validated auto-release timeout in milliseconds, or `undefined` when auto-expiry is disabled. */
+  readonly autoReleaseAfterMs: number | undefined
+  /** Whether the lease starts pinned against automatic timeout. */
+  readonly pinned: boolean
+  /** Optional release observer. */
+  readonly onRelease: ((release: ExclusiveInputRelease) => void) | undefined
+  /** Optional drain abort signal. */
+  readonly signal: AbortSignal | undefined
+}
+
+/** Point-in-time snapshot of an active or draining exclusive input lease on a computer target. */
+export interface ComputerInputLeaseSnapshot {
+  /** Opaque token identifying this exclusive lease. */
   readonly token: EnvironmentInputLeaseToken
-  /** Target environment id. */
-  readonly environmentId: EnvironmentId
+  /** Target governed by this lease. */
+  readonly target: InputLeaseTarget
+  /** Exclusive owner identifier. */
+  readonly owner: string
+  /** Why the person acquired control. */
+  readonly reason: ComputerTakeoverReason
+  /** Lifecycle phase: `'draining'` while waiting for in-flight agent operations, or `'granted'` once active. */
+  readonly phase: 'draining' | 'granted'
+  /** Epoch milliseconds when exclusive input was requested. */
+  readonly requestedAt: number
+  /** Epoch milliseconds when exclusive input was granted, or `undefined` while `'draining'`. */
+  readonly grantedAt: number | undefined
+  /** Whether automatic expiry is currently suspended (`"Stay paused"`). */
+  readonly pinned: boolean
+  /** Epoch milliseconds when an unpinned granted lease will auto-expire, or `undefined` when pinned, draining, or unbounded. */
+  readonly expiresAt: number | undefined
+}
+
+/** Active exclusive human input lease granted on a computer target after in-flight agent operations drained. */
+export interface ComputerInputLease {
+  /** Opaque token passed to release, pin, or renew operations. */
+  readonly token: EnvironmentInputLeaseToken
+  /** Target governed by this lease. */
+  readonly target: InputLeaseTarget
   /** Exclusive owner identifier (such as a takeover id or human id). */
   readonly owner: string
+  /** Why the person acquired exclusive control. */
+  readonly reason: ComputerTakeoverReason
   /** Epoch milliseconds when exclusive input was requested. */
   readonly requestedAt: number
   /** Epoch milliseconds when in-flight operations finished draining and exclusive input was granted. */
   readonly grantedAt: number
   /** Number of already-admitted agent operations that drained before exclusive input was granted. */
   readonly drainedOperations: number
+  /** Whether this exclusive lease is still active on its target. */
+  readonly active: boolean
+  /** Whether automatic expiry is currently paused (`"Stay paused"`). */
+  readonly pinned: boolean
+  /** Epoch milliseconds when an unpinned lease will auto-expire, or `undefined` when pinned, unbounded, or inactive. */
+  readonly expiresAt: number | undefined
+  /**
+   * Pin or unpin this lease. Pinning suspends automatic timeout until unpinned or released; unpinning rearms the
+   * configured `autoReleaseAfterMs` timer from now when present.
+   * @param pinned - `true` to hold without auto-timeout, `false` to resume auto-timeout.
+   * @returns `true` while this lease is active, `false` after it has ended.
+   */
+  pin(pinned: boolean): boolean
+  /**
+   * Reset the inactivity timer from now (for example after new person mouse or keyboard activity).
+   * While pinned, updates any supplied `autoReleaseAfterMs` without arming a timer.
+   * @param autoReleaseAfterMs - optional replacement timeout in milliseconds; when omitted, keeps the current timeout.
+   * @returns `true` while this lease is active, `false` after it has ended.
+   */
+  renew(autoReleaseAfterMs?: number): boolean
+  /**
+   * Release this exclusive lease immediately so agent operations can resume. Idempotent.
+   * @param returnReason - why control returned; defaults to `'human'`.
+   * @returns `true` when this call released the lease, `false` when it had already ended.
+   */
+  release(returnReason?: ComputerTakeoverReturnReason): boolean
+}
+
+/** Active exclusive human input lease granted on an environment after in-flight agent operations drained. */
+export interface EnvironmentExclusiveInputLease extends ComputerInputLease {
+  /** Environment target descriptor. */
+  readonly target: { readonly kind: 'environment'; readonly environmentId: EnvironmentId }
+  /** Target environment id. */
+  readonly environmentId: EnvironmentId
 }
 
 /** Handle to a supervised Chromium instance running in an environment, shared across browser and desktop consumers. */

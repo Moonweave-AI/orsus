@@ -48,6 +48,9 @@ import { waitUnlessAborted } from './single-flight-open.ts'
 import { LifecycleGate } from './lifecycle-gate.ts'
 import type { EnvironmentDomain } from './schema.ts'
 import type {
+  ComputerInputLease,
+  ComputerInputLeaseSnapshot,
+  ComputerTakeoverReturnReason,
   EgressPolicyRef,
   EgressPosture,
   EnvironmentActor,
@@ -77,6 +80,7 @@ import type {
   EnvironmentSuspendOptions,
   EnvironmentVolumeSpec,
   ExclusiveInputOptions,
+  InputLeaseTarget,
   ProbeResult,
   ProviderProbeOutcome,
   RuntimeAvailabilityReport,
@@ -90,6 +94,7 @@ import type {
   SandboxSnapshotOptions,
   SandboxStreamEndpoint,
   SandboxStreamSurface,
+  TargetInputGuard,
 } from './types.ts'
 
 /** Validated runtime configuration consumed by {@link EnvironmentServiceImpl}. */
@@ -439,7 +444,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       track: (operation) => { void this.trackOp(operation) },
       warn,
     })
-    this.inputLeases = new InputLeaseController(clock, config.inputDrainTimeoutMs ?? DEFAULT_INPUT_DRAIN_TIMEOUT_MS)
+    this.inputLeases = new InputLeaseController(
+      clock,
+      config.inputDrainTimeoutMs ?? DEFAULT_INPUT_DRAIN_TIMEOUT_MS,
+      (error) => { warn('An exclusive input lease release observer failed.', error) },
+    )
     this.meter = options.usageSink === undefined
       ? undefined
       : new EnvironmentMeter({
@@ -1688,9 +1697,25 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.activeLeases.get(id)?.size ?? 0
   }
 
+  acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard {
+    this.assertOpen()
+    return this.inputLeases.acquireTargetInputLease(target, operation)
+  }
+
   acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard {
     this.assertOpen()
     return this.inputLeases.acquireInputLease(id, operation)
+  }
+
+  beginTargetExclusiveInput(
+    target: InputLeaseTarget,
+    owner: string,
+    options?: ExclusiveInputOptions,
+  ): Promise<ComputerInputLease> {
+    if (this.disposed) {
+      return Promise.reject(new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED'))
+    }
+    return this.inputLeases.beginTargetExclusiveInput(target, owner, options)
   }
 
   beginExclusiveInput(
@@ -1704,16 +1729,59 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.inputLeases.beginExclusiveInput(id, owner, options)
   }
 
-  endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean {
-    return this.inputLeases.endExclusiveInput(id, token)
+  endTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    returnReason?: ComputerTakeoverReturnReason,
+  ): boolean {
+    return this.inputLeases.endTargetExclusiveInput(target, token, returnReason)
+  }
+
+  endExclusiveInput(
+    id: EnvironmentId,
+    token: EnvironmentInputLeaseToken,
+    returnReason?: ComputerTakeoverReturnReason,
+  ): boolean {
+    return this.inputLeases.endExclusiveInput(id, token, returnReason)
+  }
+
+  pinTargetExclusiveInput(target: InputLeaseTarget, token: EnvironmentInputLeaseToken, pinned: boolean): boolean {
+    return this.inputLeases.pinTargetExclusiveInput(target, token, pinned)
+  }
+
+  renewTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    autoReleaseAfterMs?: number,
+  ): boolean {
+    return this.inputLeases.renewTargetExclusiveInput(target, token, autoReleaseAfterMs)
+  }
+
+  isTargetInputBlocked(target: InputLeaseTarget): boolean {
+    return this.inputLeases.isTargetInputBlocked(target)
   }
 
   isInputBlocked(id: EnvironmentId): boolean {
     return this.inputLeases.isInputBlocked(id)
   }
 
+  activeTargetInputCount(target: InputLeaseTarget): number {
+    return this.inputLeases.activeTargetInputCount(target)
+  }
+
   activeInputCount(id: EnvironmentId): number {
     return this.inputLeases.activeInputCount(id)
+  }
+
+  activeTargetExclusiveInput(target: InputLeaseTarget): ComputerInputLeaseSnapshot | undefined {
+    return this.inputLeases.activeTargetExclusiveInput(target)
+  }
+
+  waitForTargetInputAvailable(target: InputLeaseTarget, signal?: AbortSignal): Promise<void> {
+    if (this.disposed) {
+      return Promise.reject(new EnvironmentError('Environment service is closed.', 'ENVIRONMENT_CLOSED'))
+    }
+    return this.inputLeases.waitForTargetInputAvailable(target, signal)
   }
 
   registerSupervisedBrowser(browser: EnvironmentSupervisedBrowser): () => void {

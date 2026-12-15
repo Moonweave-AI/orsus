@@ -48,15 +48,87 @@ describe('EnvironmentTakeover', () => {
 
   it('starts a takeover, logs it, and exposes the view and the list', () => {
     const emitted = vi.fn()
-    ctx.on('environment/takeover', emitted)
+    ctx.on('computer/takeover', emitted)
     const record = service.start(fake.agent, 'browser')
-    expect(record).toMatchObject({ sessionId: 's1', environmentId: 'env-a', surface: 'browser', startedAt: clock.now().getTime() })
+    const startedAt = clock.now().getTime()
+    expect(record).toMatchObject({
+      sessionId: 's1',
+      target: 'environment',
+      reason: 'manual',
+      environmentId: 'env-a',
+      surface: 'browser',
+      startedAt,
+    })
     expect(service.current(sid('s1'))).toBe(record)
     expect(service.list()).toEqual([record])
     expect(takeoverView(record)).toEqual({ id: record.id, surface: 'browser', startedAt: record.startedAt })
-    const started = { phase: 'started', takeoverId: record.id, surface: 'browser', environmentId: 'env-a' }
-    expect(fake.appended).toEqual([{ type: 'environment/takeover', data: started }])
+    const started = {
+      phase: 'started',
+      takeoverId: record.id,
+      target: 'environment',
+      reason: 'manual',
+      startedAt,
+      surface: 'browser',
+      environmentId: 'env-a',
+    }
+    expect(fake.appended).toEqual([{ type: 'computer/takeover', data: started }])
     expect(emitted).toHaveBeenCalledWith(sid('s1'), started)
+  })
+
+  it('logs target and reason overrides for host and tab takeovers without environmentId', async () => {
+    await ctx.fiber.dispose()
+    await mount({ allowHostBrowser: true })
+    const hostAgent = agentOf('s-host')
+    places.set(hostAgent.agent, { isolation: 'same-world', display: 'none' })
+    const t0 = clock.now().getTime()
+    const hostRecord = service.start(hostAgent.agent, 'browser', undefined, { reason: 'mouse' })
+    expect(hostRecord).toMatchObject({ target: 'host', reason: 'mouse', startedAt: t0 })
+    expect(hostAgent.appended[0]).toEqual({
+      type: 'computer/takeover',
+      data: { phase: 'started', takeoverId: hostRecord.id, target: 'host', reason: 'mouse', startedAt: t0, surface: 'browser' },
+    })
+    await clock.advance(1_500)
+    await service.returnControl(hostAgent.agent.id, 'timeout')
+    expect(hostAgent.appended[1]).toEqual({
+      type: 'computer/takeover',
+      data: {
+        phase: 'returned',
+        takeoverId: hostRecord.id,
+        target: 'host',
+        reason: 'mouse',
+        returnReason: 'timeout',
+        startedAt: t0,
+        endedAt: t0 + 1_500,
+        durationMs: 1_500,
+        surface: 'browser',
+      },
+    })
+
+    const tabAgent = agentOf('s-tab')
+    places.set(tabAgent.agent, { isolation: 'same-world', display: 'none' })
+    const tabStart = clock.now().getTime()
+    const tabRecord = service.start(tabAgent.agent, 'browser', undefined, { target: 'tab', reason: 'signin' })
+    expect(tabRecord).toMatchObject({ target: 'tab', reason: 'signin', startedAt: tabStart })
+    expect(tabAgent.appended[0]).toEqual({
+      type: 'computer/takeover',
+      data: { phase: 'started', takeoverId: tabRecord.id, target: 'tab', reason: 'signin', startedAt: tabStart, surface: 'browser' },
+    })
+    await clock.advance(500)
+    await service.returnControl(tabAgent.agent.id, 'human')
+    expect(tabAgent.appended[1]).toEqual({
+      type: 'computer/takeover',
+      data: {
+        phase: 'returned',
+        takeoverId: tabRecord.id,
+        target: 'tab',
+        reason: 'signin',
+        returnReason: 'human',
+        startedAt: tabStart,
+        endedAt: tabStart + 500,
+        durationMs: 500,
+        surface: 'browser',
+      },
+    })
   })
 
   it('tells start listeners about the new takeover, survives one that throws, and stops after disposal', () => {
@@ -156,7 +228,18 @@ describe('EnvironmentTakeover', () => {
     expect(first).toBe(record)
     expect(fake.appended.map(event => event.data)).toEqual([
       expect.objectContaining({ phase: 'started' }),
-      { phase: 'returned', takeoverId: record.id, surface: 'desktop', environmentId: 'env-a', reason: 'human', durationMs: 2500 },
+      {
+        phase: 'returned',
+        takeoverId: record.id,
+        target: 'environment',
+        reason: 'manual',
+        returnReason: 'human',
+        startedAt: record.startedAt,
+        endedAt: record.startedAt + 2500,
+        durationMs: 2500,
+        surface: 'desktop',
+        environmentId: 'env-a',
+      },
     ])
     expect(service.current(sid('s1'))).toBeUndefined()
     await expect(service.returnControl(sid('s1'), 'human')).rejects.toMatchObject({ code: 'VIEW_NO_TAKEOVER' })
@@ -238,14 +321,14 @@ describe('EnvironmentTakeover', () => {
     expect(service.current(sid('s1'))).toBeDefined()
     await clock.advance(1000)
     await vi.waitFor(() => { expect(service.current(sid('s1'))).toBeUndefined() })
-    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'timeout', durationMs: 120_000 })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'timeout', durationMs: 120_000 })
   })
 
   it('releases the takeover when the environment binding changes or the Agent is disposed', async () => {
     service.start(fake.agent, 'browser')
     ctx.emit('environment/changed', sid('s1'), CHANGED)
     await vi.waitFor(() => { expect(service.current(sid('s1'))).toBeUndefined() })
-    expect(fake.appended.at(-1)?.data).toMatchObject({ reason: 'released' })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ returnReason: 'released' })
     ctx.emit('environment/changed', sid('s1'), CHANGED)
     service.start(fake.agent, 'browser')
     ctx.emit(fakeOf<ThisParameterType<Events['agent/disposed']>>({}), 'agent/disposed', { agent: fake.agent })
@@ -285,7 +368,7 @@ describe('EnvironmentTakeover', () => {
     await service.returnControl(sid('s1'), 'human')
     await held
     expect(fake.appended.at(-1)?.data).toEqual(failedRecord)
-    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released', summary: 'observed work' })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'released', summary: 'observed work' })
     expect(summarized).toHaveBeenCalledOnce()
     expect(ran).toHaveBeenCalledWith(RAN)
   })
@@ -296,8 +379,8 @@ describe('EnvironmentTakeover', () => {
     service.start(fake.agent, 'browser')
     service.start(second.agent, 'desktop')
     await ctx.fiber.dispose()
-    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released' })
-    expect(second.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released' })
+    expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'released' })
+    expect(second.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'released' })
     expect(() => service.start(fake.agent, 'browser')).toThrow(expect.objectContaining({ code: 'VIEW_CLOSED' }))
   })
 

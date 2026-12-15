@@ -9745,6 +9745,9 @@ importers:
       '@moonweaveai/orsus-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -9827,9 +9830,6 @@ importers:
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time
-      '@moonweaveai/orsus-util-values':
-        specifier: workspace:*
-        version: link:../../util/values
       '@novnc/novnc':
         specifier: 1.5.0
         version: 1.5.0

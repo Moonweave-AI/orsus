@@ -108,10 +108,25 @@ describe('browser takeover audit', () => {
     await human.close()
     expect(returned.id).toBe(started.id)
 
-    expect(log.map(entry => `${entry.type}:${String(entry.data.phase)}`)).toEqual(['environment/takeover:started', 'environment/takeover:returned'])
+    expect(log.map(entry => `${entry.type}:${String(entry.data.phase)}`)).toEqual(['computer/takeover:started', 'computer/takeover:returned'])
     const [start, end] = log.map(entry => entry.data)
-    expect(start).toMatchObject({ takeoverId: started.id, surface: 'browser', environmentId: 'env-a' })
-    expect(end).toMatchObject({ takeoverId: started.id, reason: 'human', durationMs: expect.any(Number) as number })
+    expect(start).toMatchObject({
+      takeoverId: started.id,
+      target: 'environment',
+      reason: 'manual',
+      startedAt: started.startedAt,
+      surface: 'browser',
+      environmentId: 'env-a',
+    })
+    expect(end).toMatchObject({
+      takeoverId: started.id,
+      target: 'environment',
+      reason: 'manual',
+      returnReason: 'human',
+      startedAt: started.startedAt,
+      endedAt: expect.any(Number) as number,
+      durationMs: expect.any(Number) as number,
+    })
     const summary = String(end?.summary)
     expect(summary).toContain(`Page origins visited (1): ${siteUrl}`)
     expect(summary).toContain('Cookies set by domain (1): 127.0.0.1: session')
@@ -123,8 +138,8 @@ describe('browser takeover audit', () => {
     if (stream === undefined) throw new Error('The human inbox audit stream did not mount.')
     const audit = stream.read({ kind: 'environment-takeover', subject: 'env-a' })
     expect(audit.map(entry => entry.detail)).toEqual([
-      { phase: 'started', takeoverId: started.id, surface: 'browser' },
-      { phase: 'ended', takeoverId: started.id, surface: 'browser', reason: 'human', durationMs: 0 },
+      { phase: 'started', takeoverId: started.id, target: 'environment', reason: 'manual', surface: 'browser' },
+      { phase: 'ended', takeoverId: started.id, target: 'environment', reason: 'manual', surface: 'browser', returnReason: 'human', durationMs: 0 },
     ])
     expect(audit[1]?.summary).toContain('created statement.pdf')
     expect(audit[1]?.summary).toContain('Cookies set by domain (1): 127.0.0.1: session')
