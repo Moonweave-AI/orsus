@@ -1,6 +1,7 @@
 /** Recorded-session replay through the shipped headless `dsh` profile. */
 
 import { startHttpMcpFixture } from '../../packages/mcp/mcp-client/tests/http-fixture.ts'
+import { createHash } from 'node:crypto'
 import { cp, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -77,6 +78,12 @@ function snapshotMode(value: string | undefined): SnapshotMode {
 }
 
 const mode = snapshotMode(process.env.ORSUS_SNAPSHOT)
+const residentSourceContext = 'resident-source-context'
+const sourceContextBootstrap = process.env.ORSUS_HEADLESS_SOURCE_BOOTSTRAP === '1'
+if (sourceContextBootstrap && mode !== 'refresh') {
+  throw new Error('The source-context bootstrap must use the authored snapshot refresh lane')
+}
+const residentEpisodeScenarios = new Set(['resident-episode-extraction', 'resident-source-backed-extraction'])
 const RUNTIME_WORKSPACE_ENTRIES = ['.agents', '.dsh', '.snapshot-patches'] as const
 
 interface JsonObject {
@@ -184,6 +191,30 @@ function verifyToolResultWriterParity(fixture: string, actual: string): void {
   expect(written, 'native tool-result messages match migration output').toEqual(expected)
 }
 
+/** Compare run-specific receipt data after verifying the native bytes in the fixture. */
+function sourceContextComparable(rows: JsonObject[]): JsonObject[] {
+  for (const row of rows) {
+    if (row.type !== 'tool/result') continue
+    const data = row.data as JsonObject
+    const meta = data.meta as JsonObject | undefined
+    const receipt = meta?.readerReceipt as JsonObject | undefined
+    if (receipt === undefined) continue
+    const message = data.message as { content: { type: string; text?: string }[] }
+    const body = message.content.flatMap(part => part.type === 'text' && part.text !== undefined ? [part.text] : []).join('')
+    receipt.renderedHash = createHash('sha256').update(body, 'utf8').digest('hex')
+    const versions = receipt.presentedIds as string[]
+    receipt.contextPackId = '{{memory-pack}}'
+    receipt.queryId = '{{memory-query}}'
+    receipt.presentedIds = versions.map((_, index) => `{{presented:${String(index + 1)}}}`)
+    const trace = meta?.retrievalTrace as JsonObject | undefined
+    if (trace === undefined) continue
+    trace.durationMs = 0
+    const scopes = trace.scopesSearched as JsonObject[]
+    trace.scopesSearched = scopes.map((scope, index) => ({ ...scope, id: `{{scope:${String(index + 1)}}}` }))
+  }
+  return rows
+}
+
 function headerOf(log: string): JsonObject {
   return records(log)[0] ?? {}
 }
@@ -260,7 +291,8 @@ async function writeSessionFixtures(
     if (replacement.from === ctx.cwd) replacements.push({ from: ctx.cwd.split(sep).join('/'), to: replacement.to })
   }
   const fresh = actualLogs.map((log, index) => {
-    const residentWorkScenario = scenario.name === 'resident-episode-extraction' || scenario.name === 'duty-trigger-framing'
+    const residentWorkScenario = residentEpisodeScenarios.has(scenario.name) || scenario.name === residentSourceContext
+      || scenario.name === 'duty-trigger-framing'
       || scenario.name === 'resident-inbox-approval' || scenario.name === 'duty-triage' || scenario.name === 'duty-experiment-identity'
       || scenario.name === 'chat-direct-delivery' || scenario.name === 'heartbeat-tick'
     const workspaceCwd = residentWorkScenario && index > 0 ? ctx.cwd : undefined
@@ -932,7 +964,8 @@ async function verifyHeaders(scenario: HeadlessScenario, actualLogs: readonly Se
     childSchemas.set(index, [child.initial, ...child.changes])
   }
 
-  const independentChildIndex = scenario.name === 'resident-episode-extraction' ? 2 : scenario.name === 'duty-triage' ? 1 : undefined
+  const independentChildIndex = residentEpisodeScenarios.has(scenario.name) ? 2
+    : scenario.name === residentSourceContext || scenario.name === 'duty-triage' ? 1 : undefined
   const independentChild = independentChildIndex === undefined
     ? undefined
     : (await fixtureSessions(scenario))[independentChildIndex]
@@ -1236,26 +1269,33 @@ describe('headless recorded-session snapshots', () => {
       ? [{ scenario, retainedToolInput: 'session.v3.jsonl' }] : [],
   ])
   for (const { scenario, retainedToolInput } of runs) {
-    const skipped = scenario.manifest.platform === 'posix' && process.platform === 'win32'
+    const skipped = sourceContextBootstrap && scenario.name !== residentSourceContext
+      || scenario.manifest.platform === 'posix' && process.platform === 'win32'
       || scenario.manifest.platform === 'pwsh' && !hasPwsh
       || mode === 'record' && scenario.manifest.recording === 'authored'
       || mode === 'record' && scenario.manifest.sessionFormat !== undefined
     const scenarioTest = skipped ? it.skip : mode === 'replay' ? it.concurrent : it
     const inputLabel = retainedToolInput === undefined ? '' : ' from retained V3 input'
     scenarioTest(`${mode}s ${scenario.name}${inputLabel} through dsh --profile headless`, async () => {
-      let fixtureFiles = retainedToolInput === undefined
-        ? sessionFixtureNames(await readdir(scenario.dir)) : [retainedToolInput]
+      const bootstrap = sourceContextBootstrap && scenario.name === residentSourceContext
+      const scenarioFiles = await readdir(scenario.dir)
+      if (bootstrap && scenarioFiles.some(file => /^session(?:\.|$)|\.expected\./u.test(file))) {
+        throw new Error('Source context bootstrap refuses an existing Session generation or expected sidecar')
+      }
+      let fixtureFiles = bootstrap ? [] : retainedToolInput === undefined
+        ? sessionFixtureNames(scenarioFiles) : [retainedToolInput]
       let fixtures = await fixtureSessions(scenario, fixtureFiles)
-      const primaryFixture = fixtures[0]
+      const primaryFixture = fixtures[0] ?? (bootstrap ? '' : undefined)
       if (primaryFixture === undefined) throw new Error(`${scenario.name}: missing primary session fixture`)
-      const task = taskFromSession(primaryFixture) ?? scenario.manifest.input?.task
+      const task = bootstrap ? 'Confirm that the source context fixture is ready.'
+        : taskFromSession(primaryFixture) ?? scenario.manifest.input?.task
       if (task === undefined) throw new Error(`${scenario.name}: no accepted or exceptional task input`)
       const pin = pinOf(scenario)
       const ignoredWorkspaceEntries = scenario.manifest.workspace?.setup === 'git-worktree'
         ? [...RUNTIME_WORKSPACE_ENTRIES.filter(entry => entry !== '.agents'), '.git'] : RUNTIME_WORKSPACE_ENTRIES
       let model: { provider: string; model: string }
       try {
-        model = modelFromSession(primaryFixture)
+        model = bootstrap ? { provider: 'orsus-official', model: 'orsus-v4-flash' } : modelFromSession(primaryFixture)
       } catch {
         model = modelFromSession(await readFile(join(pin.dir, await primaryFixtureFile(pin.dir)), 'utf8'))
       }
@@ -1277,7 +1317,8 @@ describe('headless recorded-session snapshots', () => {
       let initialWorkspace: WorkspaceSnapshotEntry[] | undefined
       let finalWorkspace: WorkspaceSnapshotEntry[] | undefined
       const spillRoot = await mkdtemp(join(tmpdir(), 'acp-snap-spill-'))
-      const locatorRoot = snapshotSpillRoot(join(scenario.dir, fixtureFiles[0] as string))
+      const replayPrimary = fixtureFiles[0] ?? sessionFixtureName(0, SESSION_FORMAT_VERSION)
+      const locatorRoot = snapshotSpillRoot(join(scenario.dir, replayPrimary))
       const mcpDemo = scenario.name === 'plugin-manager-mcp' ? await startHttpMcpFixture() : undefined
       let result: Awaited<ReturnType<typeof runLoaderSmoke>>
       try {
@@ -1295,7 +1336,7 @@ describe('headless recorded-session snapshots', () => {
             task,
           ],
           tsconfigPath,
-          expectedExitCode: turnReasonFromSession(primaryFixture)?.kind === 'completed'
+          expectedExitCode: bootstrap || turnReasonFromSession(primaryFixture)?.kind === 'completed'
             || turnReasonFromSession(primaryFixture) === undefined && scenario.manifest.input?.task !== undefined
             ? 0
             : 1,
@@ -1305,7 +1346,9 @@ describe('headless recorded-session snapshots', () => {
             ORSUS_SNAPSHOT_MODEL: model.model,
             ORSUS_SNAPSHOT_SPILL_ROOT: spillRoot,
             ORSUS_SNAPSHOT_SPILL_LOCATOR_ROOT: locatorRoot,
-            ORSUS_SNAPSHOT_FILE: join(scenario.dir, fixtureFiles[0] as string),
+            ORSUS_SNAPSHOT_FILE: join(scenario.dir, replayPrimary),
+            ...(bootstrap ? { ORSUS_HEADLESS_SOURCE_BOOTSTRAP: '1',
+              ORSUS_SNAPSHOT_OVERRIDE: join(scenario.dir, 'bootstrap-parent.json') } : {}),
             ...(replaying && fixtureFiles.length > 1
               ? { ORSUS_SNAPSHOT_CHILD_FILES: fixtureFiles.slice(1).map(file => join(scenario.dir, file)).join(delimiter) }
               : {}),
@@ -1341,7 +1384,7 @@ describe('headless recorded-session snapshots', () => {
           },
           inspect: async (cwd) => {
             actualLogs = await persistedSessions(cwd)
-            if (scenario.name === 'resident-episode-extraction') {
+            if (residentEpisodeScenarios.has(scenario.name)) {
               const work = actualLogs.find(log => log.header.agentPreset === 'episode-fixture')
               const maintenance = actualLogs.find(log => parseSessionLog(log.content)
                 .some(event => event.type === 'user/message' && event.data.source.kind === 'resident-extraction'))
@@ -1349,6 +1392,13 @@ describe('headless recorded-session snapshots', () => {
                 throw new Error('Episode extraction replay requires one headless, work, and maintenance Session.')
               }
               actualLogs = [...actualLogs.filter(log => log !== work && log !== maintenance), work, maintenance]
+            }
+            if (scenario.name === residentSourceContext) {
+              const work = actualLogs.find(log => log.header.agentPreset === 'resident-source-context-fixture')
+              if (work === undefined || actualLogs.length !== 2) {
+                throw new Error('Source context replay requires only Headless and ordinary Resident work Sessions.')
+              }
+              actualLogs = [...actualLogs.filter(log => log !== work), work]
             }
             if (retainedToolInput !== undefined) {
               verifyToolResultWriterParity(primaryFixture, actualLogs[0]!.content)
@@ -1457,7 +1507,12 @@ describe('headless recorded-session snapshots', () => {
             sessionHeaderVersion(expected[index] as string, 'session-reference-spill fixture'),
           )
           : records(expectedSnapshots[index] as string)
-        expect(actualRecords, `${scenario.name}: session ${index}`).toEqual(expectedRecords)
+        if (scenario.name === residentSourceContext && index === 1) {
+          expect(sourceContextComparable(actualRecords), `${scenario.name}: session ${index}`)
+            .toEqual(sourceContextComparable(expectedRecords))
+        } else {
+          expect(actualRecords, `${scenario.name}: session ${index}`).toEqual(expectedRecords)
+        }
       }
       await verifyHeaders(scenario, actualLogs, actualContext)
 

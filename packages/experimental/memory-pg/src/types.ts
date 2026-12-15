@@ -1,5 +1,61 @@
 /** Strongly-typed domain records, transaction options, and repository contracts for PostgreSQL memory storage. */
 
+import type { PgAtomicDiscourseSpan } from './discourse.ts'
+
+/** Structural disposition of one source observation in a completed Retain interval. */
+export interface RetainSourceDisposition {
+  readonly sequence: number
+  /** Source-only means the current writer recorded no claim, evidence contribution, or blocker for this source. */
+  readonly disposition: 'grounded' | 'nonassertion' | 'unsupported' | 'unresolved' | 'source_only'
+  /** Model validation made an unresolved source ineligible for consolidation. */
+  readonly cause?: 'invalid_model_result'
+}
+
+/** Durable authored-source outcomes, keyed by the enclosing scoped Retain window. */
+export interface RetainWindowSourceReceipt {
+  readonly schema_version: 'retain-window-sources.v1' | 'retain-window-sources.v2'
+  readonly seq_start: number
+  readonly seq_end: number
+  readonly source_dispositions: readonly RetainSourceDisposition[]
+}
+
+interface RetainSessionSourceCounts {
+  readonly unknown_prefix: boolean
+  readonly completed_through_sequence: number
+  /** Number of authored sources accounted for by instrumented completions. */
+  readonly expected_source_count: number
+  readonly grounded_source_count: number
+  readonly nonassertion_source_count: number
+  readonly unsupported_source_count: number
+  readonly unresolved_source_count: number
+}
+
+/** Counted dispositions through the last completed interval in the active scope epoch. */
+export type RetainSessionSourceSummary = RetainSessionSourceCounts & (
+  | { readonly schema_version: 'retain-session-sources.v1' }
+  | { readonly schema_version: 'retain-session-sources.v2'; readonly source_only_source_count: number }
+)
+
+/** Scoped Retain cursor. A null passage list means the reserved source interval is incomplete. */
+export interface RetainCheckpoint {
+  readonly tenant_id: string
+  readonly namespace: string
+  readonly session_id: string
+  readonly seq_start: number
+  readonly seq_end: number
+  readonly passage_target_tokens: number
+  readonly passage_max_tokens: number
+  readonly prepared_plan?: string | undefined
+  readonly prepared_scope_epoch?: number | undefined
+  readonly completed_memcell_ids: readonly string[] | null
+  readonly completed_source_receipt?: RetainWindowSourceReceipt | undefined
+  readonly completed_source_summary?: RetainSessionSourceSummary | undefined
+  /** Cumulative unresolved transitions from completed instrumented windows in the current scope epoch. */
+  readonly unresolved_transition_count?: number | undefined
+  /** Unresolved transitions finalized in the last completed interval. */
+  readonly window_unresolved_transition_count?: number | undefined
+}
+
 /** Allowed memory namespace categories per Specification Section 10.3 & 21. */
 export type NamespaceKind =
   | 'user'
@@ -46,11 +102,12 @@ export type TimeQuality =
 /** Speaker roles for observations (Section 10.1). */
 export type SpeakerRole = 'user' | 'assistant' | 'tool' | 'system' | 'external'
 
-/** Source kind classifications for observations (Section 11.1). */
+/** Source kind classifications for observations (Section 11.1, v4 Phase E). */
 export type SourceKind =
   | 'direct_statement'
   | 'quote'
   | 'tool_result'
+  | 'tool_output'
   | 'agent_output'
   | 'document'
   | 'imported_record'
@@ -63,8 +120,8 @@ export type Modality = 'text' | 'image' | 'audio' | 'video' | 'structured' | 'mu
 /** Fact cardinality determining whether single-value slot exclusion applies (Section 14.3 & 19.4). */
 export type FactCardinality = 'single' | 'multiple'
 
-/** Proposition polarity (Section 10.2). */
-export type Polarity = 'positive' | 'negative'
+/** Proposition polarity (Section 10.2, v4 Phase C dual-polarity). */
+export type Polarity = 'positive' | 'negative' | 'neutral'
 
 /** Epistemic classification separating observed/reported facts from inferences and plans (Section 14.4). */
 export type EpistemicKind =
@@ -118,6 +175,20 @@ export type GraphRelationType =
 /** Supported physical vector storage routes in `memory.embedding_records` (Section 9.6.2). */
 export type EmbeddingStorageType = 'vector_1024' | 'halfvec_2048' | 'vector_generic'
 
+/** Deployment limits for pgvector candidate retrieval and exact candidate reranking. */
+export interface PgDenseSearchConfig {
+  /** HNSW initial search effort, from 1 to 1000. Default 64. */
+  readonly efSearch?: number
+  /** Approximate ANN iteration visit budget, excluding the initial search. Default 20000. */
+  readonly maxScanTuples?: number
+  /** Candidate count as a multiple of the requested result count. Default 4. */
+  readonly candidateMultiplier?: number
+  /** Maximum number of candidates scored exactly. Default 512. */
+  readonly maxCandidates?: number
+  /** Maximum result count accepted per dense query. Default 128 or a smaller candidate limit. */
+  readonly maxTopK?: number
+}
+
 /** PostgreSQL connection settings for migrator and least-privilege application roles. */
 export interface PgConnectionConfig {
   /** Hostname or IP address of PostgreSQL server. */
@@ -138,6 +209,10 @@ export interface PgConnectionConfig {
   readonly maxPoolSize?: number
   /** Statement timeout in milliseconds for short operational transactions. */
   readonly statementTimeoutMs?: number
+  /** Indexed dense retrieval limits applied to all four PostgreSQL stores. */
+  readonly denseSearch?: PgDenseSearchConfig
+  /** Maximum Unicode code points per source span for ingestion and backfill. */
+  readonly sourceSpanMaxCodePoints?: number
 }
 
 /** Tenant and optional scope restriction bound transaction-locally for RLS (Section 22.5). */
@@ -165,10 +240,46 @@ export interface ScopeStateRecord {
 /** Unicode code-point span referencing an authoritative observation (Sections 10.2 & 13). */
 export interface SourceOffsetRef {
   readonly observationId: string
+  readonly passageId?: string | undefined
+  /** Membership in complete alternative assertion bundles. */
+  readonly derivationGroups?: readonly { readonly id: string; readonly memberCount: number }[] | undefined
   readonly start?: number
   readonly end?: number
   readonly sourceContentHash?: string
+  readonly sourceCoordinateSpace?: 'canonical_v1' | 'literal_v2'
+  readonly originalSourceId?: string
+  readonly evidenceFamilyId?: string
+  /** Revoking this observation purges the fact that depends on it. */
+  readonly requiredForDerivation?: true | undefined
   readonly toolPath?: string
+}
+
+/** Sources associated with working-state fields in array order. */
+export interface WorkingStateSourceIds {
+  readonly activeGoal: string | null
+  readonly constraints: readonly string[]
+  readonly pendingActions: readonly string[]
+  readonly unresolvedQuestions: readonly string[]
+}
+
+/** Working state fields and their exact observation lineage inside the ingest transaction. */
+export interface WorkingStateProjection {
+  readonly activeGoal: string | null
+  readonly constraints: readonly unknown[]
+  readonly pendingActions: readonly unknown[]
+  readonly unresolvedQuestions: readonly unknown[]
+  readonly sourceIds: WorkingStateSourceIds
+  readonly recentObservationIds: readonly string[]
+}
+
+/** Working state projected from the authorized session after checking its source observations. */
+export interface WorkingStateRecord extends WorkingStateProjection {
+  readonly tenantId: string
+  readonly sessionId: string
+  readonly namespace: string
+  readonly recentObservations: readonly ObservationRecord[]
+  readonly version: number
+  readonly updatedAt: Date
 }
 
 /** Input payload for Stage 1 observation ingestion (Section 11 & 25.9). */
@@ -198,6 +309,17 @@ export interface IngestObservationInput {
   readonly metadata?: Readonly<Record<string, unknown>>
   /** Whether to enqueue a per-`(scope, session, target_seq)` segmentation job. Default true. */
   readonly enqueueSegmentation?: boolean
+  readonly retainProjection?: true
+  /** Resolved code-point limit for this new original observation. */
+  readonly sourceSpanMaxCodePoints?: number | undefined
+  /** Pre-computed ICU UAX #29 discourse spans for L0 source passage materialization. */
+  readonly sourceDiscourseSpans?: readonly PgAtomicDiscourseSpan[] | undefined
+  /** Authorized scope epoch for native Session adoption. */
+  readonly expectedScopeEpoch?: number | undefined
+  /** Trusted Session recording instant, or null for unknown. Omit for ordinary ingest. */
+  readonly nativeSourceRecordedAt?: string | null | undefined
+  /** Enqueue extraction for an explicit instruction in the observation transaction. */
+  readonly fastPathInstruction?: 'remember' | 'correct' | 'forget'
   /** Optional working state updates applied atomically for read-your-writes. */
   readonly workingStateUpdate?: {
     readonly activeGoal?: string | null
@@ -205,6 +327,11 @@ export interface IngestObservationInput {
     readonly pendingActions?: readonly unknown[]
     readonly unresolvedQuestions?: readonly unknown[]
   }
+  /** Run a pure projection update against the stored state and the sequenced observation. */
+  readonly reduceWorkingState?: (
+    previous: WorkingStateRecord | null,
+    observation: ObservationRecord,
+  ) => WorkingStateProjection
 }
 
 /** Stored observation record from `memory.observations`. */
@@ -231,6 +358,11 @@ export interface ObservationRecord {
   readonly content: string | null
   readonly objectUri: string | null
   readonly contentSha256: string
+  /** The exact-text generation. Absent for legacy rows with canonical coordinates. */
+  readonly contentCoordinateSpace?: 'literal_v2'
+  readonly parentObservationId?: string | null
+  readonly toolExecutionId?: string | null
+  readonly retentionPolicyId?: string
   readonly aclVersion: number
   readonly processingStatus: ObservationProcessingStatus
   readonly retentionStatus: RetentionStatus
@@ -249,9 +381,15 @@ export interface IngestionWatermarks {
 /** Receipt returned by Stage 1 observation ingestion (Section 11.1 & 25.9). */
 export interface IngestObservationReceipt {
   readonly observation: ObservationRecord
+  /** Independently committed original source availability. */
+  readonly sourceMaterialization?: 'searchable_text' | 'locator_only' | undefined
   readonly deduplicated: boolean
   readonly segmentationJobId: string | null
+  /** Durable dense projection job for a committed searchable source atom. */
+  readonly sourceEmbeddingJobId?: string | undefined
   readonly segmentationIdempotencyKey: string | null
+  readonly fastPathJobId: string | null
+  readonly workingStateVersion: number
   readonly watermarks: IngestionWatermarks
 }
 
@@ -282,6 +420,8 @@ export interface FactVersionRecord {
   readonly recordedFrom: Date
   readonly recordedTo: Date | null
   readonly sourceRefs: readonly SourceOffsetRef[]
+  /** Exact source spans supporting this revision's dated end or retraction. */
+  readonly closureSourceRefs: readonly SourceOffsetRef[]
   readonly confidence: number | null
   readonly confidenceKind: string
   readonly judgeConfidence: number | null
@@ -293,6 +433,9 @@ export interface FactVersionRecord {
   readonly fsrsState: Readonly<Record<string, unknown>> | null
   readonly fsrsVersion: number
   readonly isLatest?: boolean
+  readonly sourceMemcellId?: string | null
+  readonly memoryKind?: 'fact' | 'preference' | 'experience' | 'constraint' | null
+  readonly relationKind?: 'updates' | 'extends' | 'derives' | null
 }
 
 /** Evidence link metadata attached to a fact action during consolidation. */
@@ -317,6 +460,8 @@ export interface NewFactAction {
   readonly predicate: string
   readonly value: unknown
   readonly qualifiers?: Readonly<Record<string, unknown>>
+  /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
+  readonly canonicalClaimQualifiers?: Readonly<Record<string, unknown>>
   readonly polarity?: Polarity
   readonly modality?: string
   readonly category?: string
@@ -335,8 +480,14 @@ export interface NewFactAction {
   readonly judgeConfidence?: number | null
   readonly mandatoryConstraint?: boolean
   readonly modelRunId?: string | null
-  /** Policy when an identical proposition already exists in the slot. Default `'convert_to_reinforce'`. */
-  readonly onEquivalentExists?: 'convert_to_reinforce' | 'reject'
+  readonly sourceMemcellId?: string | null
+  readonly memoryKind?: 'fact' | 'preference' | 'experience' | 'constraint' | null
+  readonly relationKind?: 'updates' | 'extends' | 'derives' | null
+  /**
+   * Defaults to `'convert_to_reinforce'`. Using `'create_distinct'` requires
+   * a supplied fact ID and either `'multiple'` cardinality or explicit `'deferred'` status.
+   */
+  readonly onEquivalentExists?: 'convert_to_reinforce' | 'reject' | 'create_distinct'
   /** Policy when a conflicting value overlaps in a single-value slot. Default `'reject'`. */
   readonly onConflictValue?: 'reject' | 'record_disputed'
 }
@@ -348,7 +499,8 @@ export interface NewFactAction {
 export interface UpdateFactAction {
   readonly kind: 'update'
   readonly targetFactId: string
-  readonly expectedRevision: number
+  /** Pin the current revision. Omit to select the target inside the locked write transaction. */
+  readonly expectedRevision?: number | undefined
   readonly newFactId?: string
   readonly namespace: string
   readonly cardinality: FactCardinality
@@ -356,40 +508,59 @@ export interface UpdateFactAction {
   readonly predicate: string
   readonly value: unknown
   readonly qualifiers?: Readonly<Record<string, unknown>>
+  /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
+  readonly canonicalClaimQualifiers?: Readonly<Record<string, unknown>>
+  /** Preserve the predecessor's claim identity when replaying a same-slot legacy update. */
+  readonly inheritCanonicalClaimSlot?: true
   readonly polarity?: Polarity
   readonly modality?: string
   readonly category?: string
   readonly epistemicKind: EpistemicKind
   readonly statement: string
-  /** Effective time when the reality changed (closes prior row's `valid_to` and opens new row's `valid_from`). */
+  /** Replacement's validity start. A supersession also ends the prior interval at or before this time. */
   readonly changeValidAt: Date | string
   readonly newValidTo?: Date | string | null
+  readonly timePrecision?: string
+  readonly timeBasis?: string
   /** System observation time for the bitemporal revision (`recorded_to` of old row, `recorded_from` of revised + new rows). */
   readonly recordedAt?: Date | string
   readonly relationToPrior: 'supersedes' | 'corrects'
   readonly sourceRefs: readonly SourceOffsetRef[]
+  /** Independent evidence for closing the predecessor revision. */
+  readonly closureSourceRefs?: readonly SourceOffsetRef[] | undefined
   readonly evidenceLinks: readonly FactEvidenceLink[]
   readonly mandatoryConstraint?: boolean
   readonly modelRunId?: string | null
+  readonly sourceMemcellId?: string | null
+  readonly memoryKind?: 'fact' | 'preference' | 'experience' | 'constraint' | null
+  readonly relationKind?: 'updates' | 'extends' | 'derives' | null
 }
 
 /** Candidate `reinforce` action attaching new independent evidence without overwriting content (Section 14.5). */
 export interface ReinforceFactAction {
   readonly kind: 'reinforce'
   readonly targetFactId: string
-  readonly expectedRevision: number
+  /** Pin the current revision. Omit to select the target inside the locked write transaction. */
+  readonly expectedRevision?: number | undefined
   readonly namespace: string
+  readonly recordedAt?: Date | string
+  readonly modelRunId?: string | null
   readonly evidenceLinks: readonly FactEvidenceLink[]
 }
 
-/** Candidate `invalidate` action marking a fact invalidated while preserving history (Section 14.5). */
+/** Fact retraction or dated end that preserves transaction-time history (Section 14.5). */
 export interface InvalidateFactAction {
   readonly kind: 'invalidate'
   readonly targetFactId: string
-  readonly expectedRevision: number
+  /** Pin the current revision. Omit to select the target inside the locked write transaction. */
+  readonly expectedRevision?: number | undefined
   readonly namespace: string
+  /** Effective end of the claim. An absent date retracts the whole claim. */
+  readonly changeValidAt?: Date | string
   readonly recordedAt?: Date | string
   readonly reason: string
+  /** Independent evidence for closing the target revision. */
+  readonly closureSourceRefs?: readonly SourceOffsetRef[] | undefined
   readonly evidenceLinks?: readonly FactEvidenceLink[]
 }
 
@@ -404,6 +575,12 @@ export type ConsolidationFactAction =
 export interface ConsolidationCommitRequest {
   /** Expected `deletion_epoch` for every scope read during the snapshot phase. */
   readonly expectedScopeEpochs: Readonly<Record<string, number>>
+  /** Expected ACL versions for Retain writes authorized before model inference. */
+  readonly expectedAclVersions?: Readonly<Record<string, number>>
+  /** Identifies a prepared Retain write in one epoch-fenced scope. */
+  readonly retainActionKey?: string
+  /** Check overlap before a replayable Retain write. Ordinary assertions may cite live observations without text. */
+  readonly guardRetainFallback?: true | 'assertion'
   /** Optional job lease verified under row lock with `clock_timestamp()` until COMMIT. */
   readonly jobLease?: {
     readonly jobId: string
@@ -438,11 +615,15 @@ export interface AppliedFactActionResult {
   readonly revision: number
   readonly supersededFactId?: string
   readonly supersededRevisedRevision?: number
+  /** Exact predecessor of a newly recorded corroboration, absent for a receipt replay of an older in-place corroboration. */
+  readonly corroboratedPreviousRevision?: number
   readonly independentEvidenceAdded: number
 }
 
 /** Receipt returned after a consolidation transaction commits. */
 export interface ConsolidationCommitResult {
+  /** Durable overlap outcome of a guarded Retain fallback. */
+  readonly fallbackDeferral?: 'slot_overlap' | 'legacy_occurrence_unknown'
   readonly results: readonly AppliedFactActionResult[]
   readonly outboxEventIds: readonly string[]
   readonly namespaceLogPositions: Readonly<Record<string, number>>
@@ -510,7 +691,7 @@ export interface SearchCandidateHit {
   readonly scopeId: string
   readonly score: number
   readonly rank: number
-  readonly engine: 'paradedb_bm25' | 'opensearch_bm25' | 'pgvector_hnsw' | 'pgvector_exact_fallback'
+  readonly engine: 'paradedb_bm25' | 'opensearch_bm25' | 'pgvector_hnsw'
   readonly embeddingSpaceId?: string
 }
 
@@ -526,7 +707,10 @@ export interface ReadGateCandidate {
   readonly rerankRank?: number | null
   readonly rerankScore?: number | null
   readonly presented: boolean
+  readonly presentedIfLogUnavailable?: boolean
   readonly presentedTokens: number
+  /** Preserve the previously verified fact-proof snapshot under the scope log lock. */
+  readonly proofLogPosition?: number | undefined
   /** Whether removing this item creates an unfulfilled mandatory evidence gap. */
   readonly mandatoryEvidenceSlot?: string | null
   /** Optional lineage ancestor IDs that must remain non-tombstoned. */
@@ -536,9 +720,47 @@ export interface ReadGateCandidate {
   }[]
 }
 
+/** Authenticated reader and primary scope of a Context Pack. */
+export interface ContextPackReader {
+  readonly principalId: string
+  readonly actorType: 'user' | 'agent' | 'service' | 'verifier'
+  readonly primaryScopeId: string
+}
+
+/** Durable receipt for the exact evidence selected for one reader’s Context Pack. */
+export interface ContextPackExposureReceipt {
+  readonly receiptId: string
+  readonly queryId: string
+  readonly contextPackId: string
+  readonly linearizedAt: Date
+  readonly scopeEpochs: Readonly<Record<string, number>>
+  readonly retrievedIds: readonly string[]
+  readonly presentedIds: readonly string[]
+  readonly readerPresentedIds?: readonly string[] | undefined
+  /** Validated by the pipeline reader adapter. */
+  readonly readerEvidence?: unknown
+  readonly removedIds: readonly string[]
+}
+
 /** Request to the Final Read Linearization Gate transaction (Section 19.5). */
 export interface ReadLinearizationRequest {
   readonly queryId: string
+  /** When supplied, use immutable receipt and exposure keys specific to this pack. */
+  readonly contextPack?: {
+    readonly contextPackId: string
+    readonly reader: ContextPackReader
+    readonly retrievedIds: readonly string[]
+    readonly rejectedIds: readonly string[]
+    readonly resolveReaderPresentedIds?: ((admittedIds: readonly string[]) => readonly string[]) | undefined
+    readonly resolveReaderEvidence?: ((admittedIds: readonly string[]) => {
+      readonly reader_presented_ids: readonly string[]
+      readonly supporting_navigation_ids: readonly string[]
+      readonly presented_source_groups: readonly {
+        readonly anchor_memory_version_id: string
+        readonly member_memory_version_ids: readonly string[]
+      }[]
+    }) | undefined
+  } | undefined
   readonly scopeSet: readonly string[]
   readonly rawQuery: string
   readonly parsedPlan: Readonly<Record<string, unknown>>
@@ -549,12 +771,41 @@ export interface ReadLinearizationRequest {
   readonly expectedAclVersions?: Readonly<Record<string, number>>
   readonly degraded?: boolean
   readonly candidates: readonly ReadGateCandidate[]
+  /** Retrieved passages, trajectories, and retained excerpts fenced by the same scope locks as core candidates. */
+  readonly derivedObjects?: readonly {
+    readonly key: string
+    readonly objectType: 'passage' | 'trajectory' | 'memcell'
+    readonly objectId: string
+    readonly scopeId?: string | undefined
+    readonly presented?: boolean | undefined
+    readonly presentedIfLogUnavailable?: boolean | undefined
+  }[]
+  readonly derivedRecordedBefore?: string
+  /** A required model was unavailable before its stored revision could be checked. */
+  readonly completePresentationMissing?: boolean
+  readonly mentalModels?: readonly {
+    readonly key: string
+    readonly modelId: string
+    readonly scopeId?: string | undefined
+    readonly requiredRevision?: number | undefined
+    readonly requiredForCompletePresentation?: boolean
+    readonly presented: boolean
+    readonly presentedIfLogUnavailable: boolean
+  }[]
+  /** V9 multi-scale nodes (`L1:`, `L2:`, `L3:`) verified inside the same scope-locked read gate. */
+  readonly v9Nodes?: readonly {
+    readonly key: string
+    readonly scopeId?: string | undefined
+    readonly presented: boolean
+    readonly presentedIfLogUnavailable: boolean
+  }[]
   readonly hooks?: TransactionBarrierHooks
 }
 
 /** Linearized read receipt returned by the Final Read Linearization Gate. */
 export interface ReadLinearizationReceipt {
   readonly queryId: string
+  readonly contextPack?: ContextPackExposureReceipt | undefined
   readonly linearizedAt: Date
   readonly scopeEpochs: Readonly<Record<string, number>>
   readonly acceptedPresented: readonly ReadGateCandidate[]
@@ -564,6 +815,16 @@ export interface ReadLinearizationReceipt {
   }[]
   readonly unresolvedGaps: readonly string[]
   readonly readBarrierTriggered: boolean
+  readonly usedFallback: boolean
+  readonly derivedObjects?: {
+    readonly liveKeys: readonly string[]
+    readonly rejectedKeys: readonly string[]
+  }
+  readonly mentalModels?: {
+    readonly presentedKeys: readonly string[]
+    readonly rejectedKeys: readonly string[]
+    readonly usedFallback: boolean
+  }
 }
 
 /** Deletion target specification for Stage 8 Deletion Closure (`D_closure`, Section 18.4). */
@@ -604,4 +865,22 @@ export interface TransactionBarrierHooks {
   readonly afterAdvisoryLock?: () => Promise<void>
   /** Called immediately before COMMIT after all mutations have executed. */
   readonly beforeCommit?: () => Promise<void>
+}
+
+/** A live model revision and its refresh state. */
+export interface MentalModelRevisionMatch {
+  readonly model_id: string
+  readonly version: number
+  readonly dirty: boolean
+}
+
+/** Expected live evidence and target for an atomic Reflect commit. */
+export interface MentalModelWriteFence {
+  readonly scope_epoch: number
+  /** Require the authorizing scope revision for this projection. */
+  readonly scope_acl_version?: number | undefined
+  /** Null expects no active target model for the key. */
+  readonly previous_model: MentalModelRevisionMatch | null
+  readonly source_models: readonly MentalModelRevisionMatch[]
+  readonly source_facts: readonly { readonly fact_id: string; readonly revision: number }[]
 }

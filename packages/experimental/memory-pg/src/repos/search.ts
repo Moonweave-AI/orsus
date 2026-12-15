@@ -1,4 +1,4 @@
-/** Real ParadeDB BM25 search, optional OpenSearch BM25 adapter, and space-isolated pgvector HNSW + exact fallback search. */
+/** Real ParadeDB BM25 search, optional OpenSearch BM25 adapter, and space-isolated pgvector HNSW with bounded exact reranking. */
 
 import {
   parsePgInt,
@@ -6,12 +6,20 @@ import {
   sortUniqueIds,
   toUtcDate,
 } from '../connection.ts'
+import {
+  configureDenseSearch,
+  denseSearchSql,
+  inferDenseStorageType,
+  resolveDenseSearchPolicy,
+  resolveDenseSearchSpace,
+} from '../dense-search.ts'
 import { EmbeddingSpaceError, ValidationError } from '../errors.ts'
 import { computeVectorL2Norm, formatPgVectorLiteral, sha256Hex } from '../hashing.ts'
 import type {
   EmbeddingSpaceRecord,
   EmbeddingStorageType,
   MemoryObjectType,
+  PgDenseSearchConfig,
   SearchCandidateHit,
   TenantContext,
 } from '../types.ts'
@@ -46,6 +54,10 @@ export interface UpsertEmbeddingInput {
   readonly chunkTextHash: string
   readonly validFrom?: Date | string | null
   readonly validTo?: Date | string | null
+  /** Omit to use the database clock on insert and preserve the start on update. */
+  readonly recordedFrom?: Date | string | undefined
+  /** Omit to preserve the end on update. Pass null to write an open recorded interval. */
+  readonly recordedTo?: Date | string | null | undefined
 }
 
 /** Input for upserting a ParadeDB BM25 document (Section 9.6.1). */
@@ -73,26 +85,38 @@ export interface Bm25SearchQuery {
   /** Optional code-identifier query routed to `search_text_code` (`pdb.source_code`). */
   readonly codeQuery?: string
   readonly scopeIds: readonly string[]
+  /** Require an authoritative fact revision at the recorded cutoff before lexical ranking. */
+  readonly factCandidates?: 'active' | 'current_revision' | undefined
   readonly objectTypes?: readonly MemoryObjectType[]
   readonly entityIds?: readonly string[]
   readonly validAt?: Date | string
+  /** Exclusive lower overlap bound for fact candidates. */
+  readonly factValidFrom?: Date | string
+  /** Exclusive upper overlap bound for fact candidates. */
+  readonly factValidTo?: Date | string
   readonly recordedAt?: Date | string
   readonly topK: number
 }
 
-/** Query parameters for pgvector space-isolated dense search with automatic exact fallback. */
+/** Query parameters for space-isolated, bounded pgvector candidate search. */
 export interface DenseSearchQuery {
   readonly embeddingSpaceId: string
   readonly queryVector: readonly number[]
   readonly scopeIds: readonly string[]
+  /** Require an authoritative fact revision at the recorded cutoff before candidate selection. */
+  readonly factCandidates?: 'active' | 'current_revision' | undefined
   readonly objectTypes?: readonly MemoryObjectType[]
+  /** Restrict vector scoring to these object IDs. An empty list matches no objects. */
+  readonly objectIds?: readonly string[]
   readonly validAt?: Date | string
+  /** Exclusive lower overlap bound for fact candidates. */
+  readonly factValidFrom?: Date | string
+  /** Exclusive upper overlap bound for fact candidates. */
+  readonly factValidTo?: Date | string
   readonly recordedAt?: Date | string
   readonly topK: number
   /** Optional HNSW `ef_search` override (default 64). */
   readonly efSearch?: number
-  /** Disable exact fallback only when testing HNSW recall behavior explicitly. Default true. */
-  readonly enableExactFallback?: boolean
 }
 
 /** Result of atomically switching the active embedding space (Section 9.10). */
@@ -114,26 +138,22 @@ export interface ShadowReadComparisonResult {
   readonly shadowLatencyMs: number
 }
 
-function inferStorageType(dimensions: number, explicit?: EmbeddingStorageType): EmbeddingStorageType {
-  if (explicit !== undefined) return explicit
-  if (dimensions === 1024) return 'vector_1024'
-  if (dimensions === 2048) return 'halfvec_2048'
-  return 'vector_generic'
-}
-
 /**
  * Repository owning real ParadeDB BM25 lexical search (`pg_search`), pgvector space-isolated
- * HNSW (`vector(1024)` + `halfvec(2048)`) with iterative scan + exact fallback, and dual-index
+ * HNSW with bounded candidate reranking and dual-index
  * space registration (Sections 9.6, 9.10, 15.3, 15.4).
  */
 export class SearchRepository {
   readonly #conn: PgConnectionManager
+  readonly #dense: Required<PgDenseSearchConfig>
 
   /**
    * Create a search repository bound to a connection manager.
    * @param conn - PostgreSQL connection manager.
+   * @param dense - Optional deployment retrieval limits.
    */
-  constructor(conn: PgConnectionManager) {
+  constructor(conn: PgConnectionManager, dense?: PgDenseSearchConfig) {
+    this.#dense = resolveDenseSearchPolicy(dense)
     this.#conn = conn
   }
 
@@ -159,7 +179,8 @@ export class SearchRepository {
         { embeddingSpaceId: input.embeddingSpaceId },
       )
     }
-    const storageType = inferStorageType(input.dimensions, input.storageType)
+    const inferredStorage = inferDenseStorageType(input.dimensions)
+    const storageType = input.storageType ?? inferredStorage
     if (
       (storageType === 'vector_1024' && input.dimensions !== 1024)
       || (storageType === 'halfvec_2048' && input.dimensions !== 2048)
@@ -284,6 +305,9 @@ export class SearchRepository {
       ? toUtcDate(input.validTo, 'validTo')
       : null
 
+    const recordedFrom = input.recordedFrom === undefined ? null : toUtcDate(input.recordedFrom, 'recordedFrom')
+    const recordedTo = input.recordedTo != null ? toUtcDate(input.recordedTo, 'recordedTo') : null
+
     await this.#conn.withTenantTransaction(ctx, async (client) => {
       const spaceRes = await client.query<{
         dimensions: number
@@ -318,15 +342,15 @@ export class SearchRepository {
       const vectorSha = sha256Hex(`${input.embeddingSpaceId}:${literal}`)
 
       await client.query(
-        `INSERT INTO memory.embedding_records (
+        `INSERT INTO memory.embedding_records AS stored (
            tenant_id, object_type, object_id, object_revision, embedding_space_id, chunk_index,
            namespace, dimensions, vector_1024, halfvec_2048, vector_raw,
-           vector_sha256, l2_norm, chunk_text_hash, valid_from, valid_to
+           vector_sha256, l2_norm, chunk_text_hash, valid_from, valid_to, recorded_from, recorded_to
          )
          VALUES (
            $1, $2, $3, $4, $5, $6,
            $7, $8, $9::vector(1024), $10::halfvec(2048), $11::vector,
-           $12, $13, $14, $15, $16
+           $12, $13, $14, $15, $16, ${recordedFrom === null ? 'DEFAULT' : '$17::timestamptz'}, $18::timestamptz
          )
          ON CONFLICT (tenant_id, object_type, object_id, object_revision, embedding_space_id, chunk_index)
          DO UPDATE SET
@@ -337,7 +361,9 @@ export class SearchRepository {
            l2_norm = EXCLUDED.l2_norm,
            chunk_text_hash = EXCLUDED.chunk_text_hash,
            valid_from = EXCLUDED.valid_from,
-           valid_to = EXCLUDED.valid_to`,
+           valid_to = EXCLUDED.valid_to,
+           recorded_from = CASE WHEN $17::timestamptz IS NULL THEN stored.recorded_from ELSE EXCLUDED.recorded_from END,
+           recorded_to = CASE WHEN $19::boolean THEN EXCLUDED.recorded_to ELSE stored.recorded_to END`,
         [
           ctx.tenantId,
           input.objectType,
@@ -355,26 +381,22 @@ export class SearchRepository {
           input.chunkTextHash,
           validFrom,
           validTo,
+          recordedFrom,
+          recordedTo,
+          input.recordedTo !== undefined,
         ],
       )
     })
   }
 
   /**
-   * Perform pgvector cosine search strictly isolated to a single `embedding_space_id` and
-   * authorized scope set. Enables `hnsw.iterative_scan = 'strict_order'` for pgvector 0.8.x
-   * and falls back to an exact sequential cosine scan within the SAME authorized filter if
-   * filtered ANN recall returns fewer than `topK` while more authorized rows exist (Section 9.6.2).
+   * Retrieve pgvector candidates in one embedding space and rerank only the bounded authorized set.
    * @param ctx - Authenticated tenant context.
    * @param query - Dense search query parameters.
-   * @returns Ranked candidate hits with deterministic tie-breaking.
+   * @returns Ranked hits with deterministic tie-breaking. A selective query can return fewer than `topK`.
    */
   async searchDense(ctx: TenantContext, query: DenseSearchQuery): Promise<SearchCandidateHit[]> {
-    if (query.topK <= 0) {
-      throw new ValidationError('topK must be positive', { topK: query.topK })
-    }
-    if (query.scopeIds.length === 0) return []
-
+    if (query.scopeIds.length === 0 || query.objectIds?.length === 0) return []
     let norm: number
     let literal: string
     try {
@@ -393,135 +415,88 @@ export class SearchRepository {
     }
 
     const scopes = sortUniqueIds(query.scopeIds)
-    const validAt = query.validAt !== undefined ? toUtcDate(query.validAt, 'validAt') : null
-    const recordedAt = query.recordedAt !== undefined ? toUtcDate(query.recordedAt, 'recordedAt') : null
+    const validAt = query.validAt === undefined ? null : toUtcDate(query.validAt, 'validAt')
+    const recordedAt = query.recordedAt === undefined ? null : toUtcDate(query.recordedAt, 'recordedAt')
+    const factValidFrom = query.factValidFrom === undefined ? null : toUtcDate(query.factValidFrom, 'factValidFrom')
+    const factValidTo = query.factValidTo === undefined ? null : toUtcDate(query.factValidTo, 'factValidTo')
+    const dimensions = query.queryVector.length
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const spaceRes = await client.query<{
-        dimensions: number
-        storage_type: EmbeddingStorageType
-      }>(
-        `SELECT dimensions, storage_type
-         FROM memory.embedding_spaces
-         WHERE tenant_id = $1 AND embedding_space_id = $2`,
-        [ctx.tenantId, query.embeddingSpaceId],
-      )
-      const space = spaceRes.rows[0]
-      if (space === undefined) {
-        throw new EmbeddingSpaceError(
-          `Unknown embedding_space_id '${query.embeddingSpaceId}'`,
-          { embeddingSpaceId: query.embeddingSpaceId },
-        )
+      const codec = await resolveDenseSearchSpace(client, ctx.tenantId, query.embeddingSpaceId, dimensions)
+      if (codec === null) {
+        throw new EmbeddingSpaceError(`Unknown embedding_space_id '${query.embeddingSpaceId}'`, {
+          embeddingSpaceId: query.embeddingSpaceId,
+        })
       }
-      if (query.queryVector.length !== space.dimensions) {
-        throw new EmbeddingSpaceError(
-          `Query vector dimension ${String(query.queryVector.length)} mismatches space '${query.embeddingSpaceId}' (${String(space.dimensions)})`,
-          {
-            embeddingSpaceId: query.embeddingSpaceId,
-            expectedDimensions: space.dimensions,
-            actualDimensions: query.queryVector.length,
-          },
-        )
-      }
-
-      const colExpr = space.storage_type === 'vector_1024'
-        ? { col: 'er.vector_1024', cast: '::vector(1024)' }
-        : space.storage_type === 'halfvec_2048'
-          ? { col: 'er.halfvec_2048', cast: '::halfvec(2048)' }
-          : { col: 'er.vector_raw', cast: '::vector' }
-
+      const candidateCount = await configureDenseSearch(client, this.#dense, query.topK, query.efSearch)
+      const vector = denseSearchSql(codec, 'er', dimensions, '$4')
       const whereClauses = [
-        'er.tenant_id = $1',
-        'er.embedding_space_id = $2',
-        'er.namespace = ANY($3::text[])',
-        `${colExpr.col} IS NOT NULL`,
-        'mov.retention_status IN (\'active\', \'archived\')',
+        'er.tenant_id = $1', 'er.embedding_space_id = $2', 'er.namespace = ANY($3::text[])',
+        vector.predicate, 'er.dimensions = $6',
+        `EXISTS (
+          SELECT 1 FROM memory.memory_object_versions mov
+          WHERE mov.tenant_id = er.tenant_id AND mov.scope_id = er.namespace
+            AND mov.object_type = er.object_type AND mov.object_id = er.object_id AND mov.object_revision = er.object_revision
+            AND mov.retention_status IN ('active', 'archived')
+          OFFSET 0
+        )`,
         `NOT EXISTS (
-           SELECT 1 FROM memory.tombstones t
-           WHERE t.tenant_id = er.tenant_id
-             AND (
-               (t.target_type = er.object_type AND t.target_id = er.object_id)
-               OR (t.target_type = 'scope' AND t.scope_id = er.namespace)
-             )
-         )`,
+          SELECT 1 FROM memory.tombstones t
+          WHERE t.tenant_id = er.tenant_id AND (
+            (t.target_type = er.object_type AND t.target_id = er.object_id)
+            OR (t.target_type = 'scope' AND t.scope_id = er.namespace)
+          )
+          OFFSET 0
+        )`,
       ]
-      const params: unknown[] = [ctx.tenantId, query.embeddingSpaceId, scopes, literal, query.topK]
-
+      const params: unknown[] = [ctx.tenantId, query.embeddingSpaceId, scopes, literal, candidateCount,
+        dimensions, query.topK, validAt, recordedAt]
+      const projectionTime = `($8::timestamptz IS NULL OR
+        ((er.valid_from IS NULL OR er.valid_from <= $8) AND (er.valid_to IS NULL OR $8 < er.valid_to)))
+        AND ($9::timestamptz IS NULL OR (er.recorded_from <= $9 AND (er.recorded_to IS NULL OR $9 < er.recorded_to)))`
+      const factTime = `memory.retain_fact_candidate_is_live(
+        er.tenant_id, er.namespace, er.object_id, er.object_revision, $8, $9, $10, $11, $12
+      )`
+      if (query.factCandidates !== undefined) {
+        params.push(query.factCandidates === 'active', factValidFrom, factValidTo)
+        whereClauses.push("er.object_type = 'fact'", factTime)
+      } else if (factValidFrom !== null || factValidTo !== null) {
+        params.push(false, factValidFrom, factValidTo)
+        whereClauses.push(`CASE WHEN er.object_type = 'fact' THEN ${factTime} ELSE ${projectionTime} END`)
+      } else {
+        whereClauses.push(projectionTime)
+      }
       if (query.objectTypes !== undefined && query.objectTypes.length > 0) {
         params.push([...query.objectTypes])
         whereClauses.push(`er.object_type = ANY($${String(params.length)}::text[])`)
       }
-      if (validAt !== null) {
-        params.push(validAt)
-        const p = `$${String(params.length)}`
-        whereClauses.push(`(er.valid_from IS NULL OR er.valid_from <= ${p}) AND (er.valid_to IS NULL OR ${p} < er.valid_to)`)
+      if (query.objectIds !== undefined) {
+        params.push([...query.objectIds])
+        whereClauses.push(`er.object_id = ANY($${String(params.length)}::text[])`)
       }
-      if (recordedAt !== null) {
-        params.push(recordedAt)
-        const p = `$${String(params.length)}`
-        whereClauses.push(`er.recorded_from <= ${p} AND (er.recorded_to IS NULL OR ${p} < er.recorded_to)`)
-      }
-
-      const sql = `
-        SELECT er.object_type, er.object_id, er.object_revision, er.chunk_index, er.namespace,
-               1.0 - (${colExpr.col} <=> $4${colExpr.cast}) AS cosine_similarity
-        FROM memory.embedding_records er
-        JOIN memory.memory_object_versions mov
-          ON mov.tenant_id = er.tenant_id
-         AND mov.object_type = er.object_type
-         AND mov.object_id = er.object_id
-         AND mov.object_revision = er.object_revision
-        WHERE ${whereClauses.join(' AND ')}
-        ORDER BY (${colExpr.col} <=> $4${colExpr.cast}) ASC,
-                 er.object_id ASC,
-                 er.object_revision DESC,
-                 er.chunk_index ASC
-        LIMIT $5
-      `
-
-      const useHnsw = space.storage_type !== 'vector_generic'
-      if (useHnsw) {
-        const efSearch = Math.max(10, Math.min(1000, Math.trunc(query.efSearch ?? 64)))
-        // Ensure pgvector extension GUCs are loaded in this backend before SET LOCAL.
-        await client.query('SELECT \'[1]\'::vector')
-        await client.query('SELECT set_config(\'hnsw.iterative_scan\', \'strict_order\', true)')
-        await client.query('SELECT set_config(\'hnsw.ef_search\', $1, true)', [String(efSearch)])
-      }
-
-      const annRes = await client.query<{
+      const { rows } = await client.query<{
         object_type: MemoryObjectType
         object_id: string
         object_revision: string
         chunk_index: number
         namespace: string
         cosine_similarity: number
-      }>(sql, params)
-
-      let rows = annRes.rows
-      let engine: SearchCandidateHit['engine'] = useHnsw
-        ? 'pgvector_hnsw'
-        : 'pgvector_exact_fallback'
-
-      // Exact fallback within the SAME authorized filter if ANN recall returned < topK (Section 9.6.2).
-      if (useHnsw && (query.enableExactFallback ?? true) && rows.length < query.topK) {
-        await client.query('SET LOCAL enable_indexscan = off')
-        await client.query('SET LOCAL enable_bitmapscan = off')
-        const exactRes = await client.query<{
-          object_type: MemoryObjectType
-          object_id: string
-          object_revision: string
-          chunk_index: number
-          namespace: string
-          cosine_similarity: number
-        }>(sql, params)
-        await client.query('SET LOCAL enable_indexscan = on')
-        await client.query('SET LOCAL enable_bitmapscan = on')
-        if (exactRes.rows.length > rows.length) {
-          rows = exactRes.rows
-          engine = 'pgvector_exact_fallback'
-        }
-      }
-
+      }>(
+        `WITH candidates AS MATERIALIZED (
+          SELECT er.object_type, er.object_id, er.object_revision, er.chunk_index, er.namespace,
+                 er.vector_1024, er.halfvec_2048, er.vector_raw
+          FROM memory.embedding_records er
+          WHERE ${whereClauses.join(' AND ')}
+          ORDER BY ${vector.coarseDistance}
+          LIMIT $5
+        )
+        SELECT er.object_type, er.object_id, er.object_revision, er.chunk_index, er.namespace,
+               1.0 - (${vector.exactDistance}) AS cosine_similarity
+        FROM candidates er
+        ORDER BY cosine_similarity DESC, er.object_id ASC, er.object_revision DESC, er.chunk_index ASC
+        LIMIT $7`,
+        params,
+      )
       return rows.map((row, idx) => ({
         objectType: row.object_type,
         objectId: row.object_id,
@@ -530,7 +505,7 @@ export class SearchRepository {
         scopeId: row.namespace,
         score: row.cosine_similarity,
         rank: idx + 1,
-        engine,
+        engine: 'pgvector_hnsw',
         embeddingSpaceId: query.embeddingSpaceId,
       }))
     })
@@ -621,7 +596,8 @@ export class SearchRepository {
     if (query.topK <= 0) {
       throw new ValidationError('topK must be positive', { topK: query.topK })
     }
-    if (query.scopeIds.length === 0) return []
+    if (query.scopeIds.length === 0 || (query.factCandidates !== undefined && query.objectTypes !== undefined
+      && query.objectTypes.length > 0 && !query.objectTypes.includes('fact'))) return []
     const textQuery = query.query.trim()
     const codeQuery = (query.codeQuery ?? '').trim()
     if (textQuery === '' && codeQuery === '') return []
@@ -629,8 +605,22 @@ export class SearchRepository {
     const scopes = sortUniqueIds(query.scopeIds)
     const validAt = query.validAt !== undefined ? toUtcDate(query.validAt, 'validAt') : null
     const recordedAt = query.recordedAt !== undefined ? toUtcDate(query.recordedAt, 'recordedAt') : null
+    const factValidFrom = query.factValidFrom === undefined ? null : toUtcDate(query.factValidFrom, 'factValidFrom')
+    const factValidTo = query.factValidTo === undefined ? null : toUtcDate(query.factValidTo, 'factValidTo')
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const bitemporal = query.factCandidates !== undefined || factValidFrom !== null || factValidTo !== null
+      const functionCall = bitemporal
+        ? `memory.search_bitemporal_bm25($1::text, $2::text, $3::text[], $4::text[], $5::timestamptz, $6::timestamptz,
+            $7::integer, $8::boolean, $9::timestamptz, $10::timestamptz, $11::text[])`
+        : 'memory.search_bm25($1::text, $2::text, $3::text[], $4::text[], $5::text[], $6::timestamptz, $7::timestamptz, $8::integer)'
+      const params = bitemporal
+        ? [
+          textQuery, codeQuery, scopes, query.entityIds ?? null, validAt, recordedAt, query.topK,
+          query.factCandidates === undefined ? null : query.factCandidates === 'active',
+          factValidFrom, factValidTo, query.objectTypes ?? null,
+        ]
+        : [textQuery, codeQuery, scopes, query.objectTypes ?? null, query.entityIds ?? null, validAt, recordedAt, query.topK]
       const res = await client.query<{
         object_type: MemoryObjectType
         object_id: string
@@ -639,27 +629,8 @@ export class SearchRepository {
         scope_id: string
         bm25_score: number
       }>(
-        `SELECT object_type, object_id, object_revision, chunk_index, scope_id, bm25_score
-         FROM memory.search_bm25(
-           $1::text,
-           $2::text,
-           $3::text[],
-           $4::text[],
-           $5::text[],
-           $6::timestamptz,
-           $7::timestamptz,
-           $8::integer
-         )`,
-        [
-          textQuery,
-          codeQuery,
-          scopes,
-          query.objectTypes !== undefined ? [...query.objectTypes] : null,
-          query.entityIds !== undefined ? [...query.entityIds] : null,
-          validAt,
-          recordedAt,
-          query.topK,
-        ],
+        `SELECT object_type, object_id, object_revision, chunk_index, scope_id, bm25_score FROM ${functionCall}`,
+        params,
       )
 
       return res.rows.map((row, idx) => ({

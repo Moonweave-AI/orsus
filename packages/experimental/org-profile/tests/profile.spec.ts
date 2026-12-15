@@ -35,8 +35,6 @@ describe('organization profile bundle', () => {
     })
     expect(inserted.find(entry => entry.id === 'memory-pipeline')?.config).toMatchObject({
       storageMode: 'embedded',
-      consolidationCron: '0 3 * * *',
-      untrustedRecallWeight: 0.3,
     })
   })
 })

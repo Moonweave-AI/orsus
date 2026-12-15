@@ -13,15 +13,18 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   createEmbeddedMemoryStorage,
+  isQualifiedNamespace,
+  type EmbeddedAngularSearchConfig,
   type EmbeddedMemoryStorage,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import {
   ModelGateway,
-  PINNED_LOCAL_MODEL_REVISIONS,
   loadRuntimeCredentials,
   type NamedProfileId,
 } from '@moonweaveai/orsus-experimental-memory-models'
-import { createPgMemoryEngine, type PgMemoryEngine } from '@moonweaveai/orsus-experimental-memory-pg'
+import {
+  createPgMemoryEngine, resolveDenseSearchPolicy, type PgDenseSearchConfig, type PgMemoryEngine,
+} from '@moonweaveai/orsus-experimental-memory-pg'
 import { createMemoryMathAdapter } from './adapters/math-adapter.ts'
 import { createModelGatewayAdapter } from './adapters/model-gateway.ts'
 import { PgStorageAdapter } from './adapters/pg-storage.ts'
@@ -30,13 +33,11 @@ import {
   type HttpPrincipalAuthenticator,
   type MemoryHttpServerHandle,
 } from './api/server.ts'
+import { resolvePipelineConfig } from './config.ts'
+import { MemoryPipelineError } from './errors.ts'
 import { MemoryPipeline } from './pipeline.ts'
-import type { MemoryStoragePort } from './ports.ts'
+import type { CompleteMemoryStoragePort } from './ports.ts'
 import type { PrincipalContext, QualifiedNamespace } from './types.ts'
-
-/** Pinned `Qwen/Qwen3-Embedding-0.6B` space identifier shared across frozen profiles. */
-export const DEFAULT_LIVE_EMBEDDING_SPACE_ID =
-  'emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade'
 
 /** Configuration options for {@link startLiveMemoryServer}. */
 export interface LiveMemoryServerOptions {
@@ -48,6 +49,8 @@ export interface LiveMemoryServerOptions {
   readonly storageMode?: 'embedded' | 'postgres' | undefined
   /** SQLite file path when `storageMode === 'embedded'` (default `<ORSUS_HOME>/memory/agent-memory.sqlite`). */
   readonly embeddedDbPath?: string | undefined
+  /** Optional SQLite angular index search effort. */
+  readonly angularSearch?: EmbeddedAngularSearchConfig | undefined
   /** Model & pipeline profile (default `api_gemini_balanced_local_light` or `api_deepseek_local_06b`). */
   readonly profile?: NamedProfileId | undefined
   /** Optional PostgreSQL host (default `MEMORY_PG_HOST` or `127.0.0.1`). */
@@ -56,10 +59,14 @@ export interface LiveMemoryServerOptions {
   readonly pgPort?: number | undefined
   /** Optional PostgreSQL database name (default `POSTGRES_DB` or `agent_memory`). */
   readonly pgDatabase?: string | undefined
+  /** Indexed PostgreSQL candidate search and reranking limits. */
+  readonly postgresDenseSearch?: PgDenseSearchConfig | undefined
   /** Optional explicit `.env` search paths for credential loading. */
   readonly envFilePaths?: readonly string[] | undefined
   /** Optional pipeline configuration overrides merged through `resolvePipelineConfig`. */
   readonly configOverrides?: Readonly<Record<string, unknown>> | undefined
+  /** Trusted in-process engine clock for isolated replay. HTTP requests cannot override the clock. */
+  readonly now?: (() => Date) | undefined
   /** Optional shared bearer token required on `Authorization: Bearer <token>` requests. */
   readonly bearerToken?: string | undefined
   /**
@@ -72,6 +79,8 @@ export interface LiveMemoryServerOptions {
   readonly enableCaching?: boolean | undefined
   /** Optional custom principal authenticator overriding the default header/Bearer resolver. */
   readonly authenticate?: HttpPrincipalAuthenticator | undefined
+  /** Trusted scoped service grants for startup replay and background projection. */
+  readonly retainWorkerPrincipals?: readonly PrincipalContext[] | undefined
 }
 
 /** Running live server handle returned by {@link startLiveMemoryServer}. */
@@ -81,7 +90,7 @@ export interface LiveMemoryServerHandle {
   readonly port: number
   readonly storageMode: 'embedded' | 'postgres'
   readonly pipeline: MemoryPipeline
-  readonly storage: MemoryStoragePort
+  readonly storage: CompleteMemoryStoragePort
   readonly engine: PgMemoryEngine | null
   readonly embeddedStorage: EmbeddedMemoryStorage | null
   readonly gateway: ModelGateway
@@ -101,37 +110,13 @@ function constantTimeEquals(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB)
 }
 
-function parseQualifiedNamespace(raw: string): QualifiedNamespace | undefined {
-  const trimmed = raw.trim()
-  const colonIdx = trimmed.indexOf(':')
-  if (colonIdx <= 0 || colonIdx >= trimmed.length - 1) return undefined
-  const prefix = trimmed.slice(0, colonIdx)
-  const suffix = trimmed.slice(colonIdx + 1)
-  switch (prefix) {
-    case 'user':
-      return `user:${suffix}`
-    case 'project':
-      return `project:${suffix}`
-    case 'session':
-      return `session:${suffix}`
-    case 'team':
-      return `team:${suffix}`
-    case 'agent_private':
-      return `agent_private:${suffix}`
-    case 'environment':
-      return `environment:${suffix}`
-    default:
-      return undefined
-  }
-}
-
 function parseQualifiedScopes(raw: string | string[] | undefined): readonly QualifiedNamespace[] {
   if (raw === undefined) return []
   const text = Array.isArray(raw) ? raw.join(',') : raw
   const scopes: QualifiedNamespace[] = []
   for (const piece of text.split(',')) {
-    const parsed = parseQualifiedNamespace(piece)
-    if (parsed !== undefined) {
+    const parsed = piece.trim()
+    if (isQualifiedNamespace(parsed)) {
       scopes.push(parsed)
     }
   }
@@ -153,8 +138,8 @@ function defaultEnvPaths(): readonly string[] {
  * Start a live Ch. 20.1 HTTP REST API server backed by either zero-Docker embedded `node:sqlite`
  * (`storageMode: 'embedded'`) or real PostgreSQL 17 (`storageMode: 'postgres'`), paired with
  * real `@moonweaveai/orsus-experimental-memory-math` and {@link ModelGateway}.
- * Lazily registers the pinned `Qwen3-Embedding-0.6B` embedding space per tenant and indexes newly ingested
- * observations synchronously so interactive and benchmark clients can search immediately after ingest.
+ * Registers the selected embedding space for authorized background tenants and indexes canonical source
+ * spans asynchronously. Newly committed verbatim source text is immediately available to lexical search.
  * @param options - host, port, storage mode, profile, database connection, and authentication settings.
  * @returns running {@link LiveMemoryServerHandle}.
  */
@@ -169,6 +154,7 @@ export async function startLiveMemoryServer(
   const modelProfile: NamedProfileId = options.profile ?? 'api_deepseek_local_06b'
   const allowEvalHeaders = options.allowEvalHeaders ?? isLoopbackHost(host)
   const expectedToken = options.bearerToken ?? process.env['MEMORY_API_TOKEN']
+  const postgresDenseSearch = resolveDenseSearchPolicy(options.postgresDenseSearch)
 
   const envFilePaths = options.envFilePaths ?? defaultEnvPaths()
   const credentials = loadRuntimeCredentials({ envFilePaths })
@@ -178,15 +164,28 @@ export async function startLiveMemoryServer(
     enableCaching: options.enableCaching ?? true,
   })
 
+  const selectedSpace = gateway.profile.embeddingSpace
+  const resolvedConfig = resolvePipelineConfig(options.configOverrides)
+  const runtimeOverrides = options.configOverrides?.['runtime']
+  if (typeof runtimeOverrides === 'object' && runtimeOverrides !== null
+    && ((Object.hasOwn(runtimeOverrides, 'embedding_space_id') && resolvedConfig.runtime.embedding_space_id !== selectedSpace.spaceId)
+      || (Object.hasOwn(runtimeOverrides, 'embedding_dim') && resolvedConfig.runtime.embedding_dim !== selectedSpace.dimensions))) {
+    throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Live pipeline embedding configuration must match the selected model profile.' })
+  }
+  const pipelineConfig = {
+    ...resolvedConfig,
+    runtime: { ...resolvedConfig.runtime, embedding_space_id: selectedSpace.spaceId, embedding_dim: selectedSpace.dimensions },
+  }
   let pgEngine: PgMemoryEngine | null = null
-  let pgAdapter: PgStorageAdapter | null = null
   let embeddedStorage: EmbeddedMemoryStorage | null = null
-  let storage: MemoryStoragePort
+  let storage: CompleteMemoryStoragePort
 
   if (storageMode === 'embedded') {
     const defaultDb = join(process.env['ORSUS_HOME'] ?? join(homedir(), '.orsus'), 'memory', 'agent-memory.sqlite')
     embeddedStorage = createEmbeddedMemoryStorage({
       dbPath: options.embeddedDbPath ?? process.env['MEMORY_EMBEDDED_DB_PATH'] ?? defaultDb,
+      angularSearch: options.angularSearch,
+      sourceSpanMaxCodePoints: pipelineConfig.retain.source_span_max_codepoints,
     })
     storage = embeddedStorage
   } else {
@@ -200,10 +199,11 @@ export async function startLiveMemoryServer(
       migratorPassword: process.env['MEMORY_PG_MIGRATOR_PASSWORD'] ?? 'memory_migrator_dev',
       maxPoolSize: 12,
       statementTimeoutMs: 20_000,
+      denseSearch: postgresDenseSearch,
+      sourceSpanMaxCodePoints: pipelineConfig.retain.source_span_max_codepoints,
     })
     await pgEngine.migrate()
-    pgAdapter = new PgStorageAdapter(pgEngine)
-    storage = pgAdapter
+    storage = new PgStorageAdapter(pgEngine)
   }
 
   const models = createModelGatewayAdapter({ gateway })
@@ -212,15 +212,12 @@ export async function startLiveMemoryServer(
     storage,
     models,
     math,
-    config: options.configOverrides,
+    config: pipelineConfig,
+    ...(options.now === undefined ? {} : { now: options.now }),
   })
 
-  const embeddingSpaceId = pipeline.config.runtime.embedding_space_id
   const registeredTenants = new Set<string>()
   const inflightRegistrations = new Map<string, Promise<void>>()
-  const qwenEmbedRevision =
-    PINNED_LOCAL_MODEL_REVISIONS['Qwen/Qwen3-Embedding-0.6B']
-    ?? '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3'
 
   const ensureTenantEmbeddingSpace = async (
     tenantId: string,
@@ -237,18 +234,17 @@ export async function startLiveMemoryServer(
         await pgEngine.search.registerEmbeddingSpace(
           { tenantId, scopeSet: scopes.length > 0 ? scopes : ['project:default'] },
           {
-            embeddingSpaceId,
-            modelId: 'Qwen/Qwen3-Embedding-0.6B',
-            modelRevision: qwenEmbedRevision,
-            tokenizerRevision: qwenEmbedRevision,
-            dimensions: pipeline.config.runtime.embedding_dim,
-            storageType: pipeline.config.runtime.embedding_dim === 1024 ? 'vector_1024' : 'vector_generic',
-            pooling: 'last_valid_token',
-            normalize: true,
-            queryTemplateVersion: 'memory-query-v1',
-            documentTemplateVersion: 'none',
-            maxInputTokens: 8192,
-            outputDtype: 'float16',
+            embeddingSpaceId: selectedSpace.spaceId,
+            modelId: selectedSpace.modelId,
+            modelRevision: selectedSpace.modelRevision,
+            tokenizerRevision: selectedSpace.tokenizerRevision,
+            dimensions: selectedSpace.dimensions,
+            pooling: selectedSpace.pooling,
+            normalize: selectedSpace.normalize,
+            queryTemplateVersion: selectedSpace.queryTemplateVersion,
+            documentTemplateVersion: selectedSpace.documentTemplateVersion,
+            maxInputTokens: selectedSpace.maxInputTokens,
+            outputDtype: selectedSpace.outputDtype,
             distanceMetric: 'cosine',
             status: 'active',
           },
@@ -256,15 +252,15 @@ export async function startLiveMemoryServer(
       } else if (embeddedStorage !== null) {
         await embeddedStorage.registerEmbeddingSpace({
           tenant_id: tenantId,
-          embedding_space_id: embeddingSpaceId,
-          model_id: 'Qwen/Qwen3-Embedding-0.6B',
-          model_revision: qwenEmbedRevision,
-          tokenizer_revision: qwenEmbedRevision,
-          dimensions: pipeline.config.runtime.embedding_dim,
-          pooling: 'last_valid_token',
-          normalize: true,
-          query_template_version: 'memory-query-v1',
-          document_template_version: 'none',
+          embedding_space_id: selectedSpace.spaceId,
+          model_id: selectedSpace.modelId,
+          model_revision: selectedSpace.modelRevision,
+          tokenizer_revision: selectedSpace.tokenizerRevision,
+          dimensions: selectedSpace.dimensions,
+          pooling: selectedSpace.pooling,
+          normalize: selectedSpace.normalize,
+          query_template_version: selectedSpace.queryTemplateVersion,
+          document_template_version: selectedSpace.documentTemplateVersion,
           status: 'active',
           created_at: new Date().toISOString(),
         })
@@ -279,6 +275,7 @@ export async function startLiveMemoryServer(
     }
   }
 
+  const defaultScopes: readonly QualifiedNamespace[] = ['project:default', 'user:default', 'session:default']
   const defaultAuthenticate: HttpPrincipalAuthenticator = async (
     req: IncomingMessage,
   ): Promise<PrincipalContext | null> => {
@@ -296,9 +293,7 @@ export async function startLiveMemoryServer(
       const tenantId = typeof tenantHeader === 'string' && tenantHeader.trim().length > 0
         ? tenantHeader.trim()
         : 'default'
-      const scopes: readonly QualifiedNamespace[] = parsedScopes.length > 0
-        ? parsedScopes
-        : ['project:default', 'user:default', 'session:default']
+      const scopes: readonly QualifiedNamespace[] = parsedScopes.length > 0 ? parsedScopes : defaultScopes
       await ensureTenantEmbeddingSpace(tenantId, scopes)
       return {
         tenant_id: tenantId,
@@ -342,28 +337,16 @@ export async function startLiveMemoryServer(
       return principal
     }
 
-  const httpServer = createMemoryHttpServer({
-    pipeline,
-    authenticate,
-    onObservationIngested: async (principal, observationId) => {
-      if (pgAdapter === null) return
-      const [obs] = await storage.getObservationsByIds(principal.tenant_id, [observationId])
-      if (obs === undefined || obs.content === null || obs.content.trim().length === 0) return
-      let vector: readonly number[] | null = null
-      try {
-        const embedded = await models.embed({
-          texts: [obs.content],
-          role: 'document',
-          embedding_space_id: embeddingSpaceId,
-        })
-        vector = embedded.vectors[0] ?? null
-      } catch (_embedError: unknown) {
-        // Section 9.9.3: if embedding worker is unavailable, preserve durable observation and BM25 index.
-        vector = null
-      }
-      await pgAdapter.indexObservationForSearch(obs, embeddingSpaceId, vector)
-    },
-  })
+  const retainWorkerPrincipals: readonly PrincipalContext[] = options.retainWorkerPrincipals ?? (customAuth === undefined ? [{
+    tenant_id: 'default',
+    principal_id: 'memory-projection-worker',
+    actor_type: 'service',
+    acl_version: 1,
+    allowed_namespaces: defaultScopes,
+    writable_namespaces: defaultScopes,
+    deletable_namespaces: [],
+  }] : [])
+  const httpServer = createMemoryHttpServer({ pipeline, authenticate, retainWorkerPrincipals })
 
   const closeStorage = async (): Promise<void> => {
     if (pgEngine !== null) await pgEngine.close()
@@ -371,6 +354,11 @@ export async function startLiveMemoryServer(
   }
 
   try {
+    for (const principal of retainWorkerPrincipals) {
+      if (principal.actor_type !== 'service') continue
+      const writableScopes = principal.allowed_namespaces.filter(namespace => principal.writable_namespaces.includes(namespace))
+      if (writableScopes.length > 0) await ensureTenantEmbeddingSpace(principal.tenant_id, writableScopes)
+    }
     const info = await httpServer.listen(port, host)
     return {
       url: info.url,

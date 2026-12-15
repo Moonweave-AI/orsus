@@ -1,8 +1,9 @@
 /** Episode extraction through resident threads, real Agent turns and SQLite memory. */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
 import type { AgentHandle } from '@moonweaveai/orsus-agent'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
@@ -10,7 +11,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { ExtractionId, MemoryError } from '@moonweaveai/orsus-experimental-memory'
 import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
 import { createEmbeddedMemoryTestPlugin } from './memory-fixture.ts'
-import LlmRuntime, { createUserMessage, type ImageBlock } from '@moonweaveai/orsus-llm'
+import LlmRuntime, { createUserMessage, type ImageBlock, type GenerateOptions } from '@moonweaveai/orsus-llm'
 import { SESSION_FORMAT_VERSION, SessionSeq, type SessionId } from '@moonweaveai/orsus-session'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/orsus-session-persistence'
 import { describe, expect, it, vi } from 'vitest'
@@ -25,11 +26,38 @@ import { bootHost, makeDisk, prompt, stopHost, storedEvents, threadsOf } from '.
 import type { Disk } from './threads-fixtures.ts'
 
 const instant = '2026-11-08T09:00:00.000Z'
-const response = JSON.stringify({
+interface ExtractionReplyFixture {
+  readonly summary: string
+  readonly facts: readonly {
+    readonly statement: string
+    readonly entities: readonly string[]
+    readonly validFrom: string
+    readonly entity?: string
+    readonly predicate?: string
+    readonly supersedes?: string
+  }[]
+  readonly commitments: readonly { readonly to: string; readonly what: string; readonly due?: string }[]
+}
+
+const response = {
   summary: 'Ada completed the work.',
   facts: [{ statement: 'Ada completed the work.', entities: ['Ada'], entity: 'Ada', predicate: 'work-status', validFrom: instant }],
   commitments: [{ to: 'Bea', what: 'Share the result', due: instant }],
-})
+}
+function citedResponse(
+  request: GenerateOptions,
+  output: ExtractionReplyFixture = response,
+) {
+  const prompt = request.messages.findLast(message => message.source?.kind === 'resident-extraction')
+  const content = prompt?.content[0]
+  const line = content?.type === 'text' ? content.text.split('\n')[1] : undefined
+  const seq = line?.match(/"seq":(\d+)/u)?.[1]
+  if (seq === undefined) throw new Error('The maintenance fixture did not receive an original source sequence.')
+  return textResponse(JSON.stringify({
+    ...output,
+    facts: output.facts.map(fact => ({ ...fact, sourceSeqs: [Number(seq)] })),
+  }))
+}
 const limits: EpisodeExtractionConfig = {
   provider: 'mock', model: 'maintenance-mock', turnMinChars: 12, excerptMaxChars: 512,
   maxOutputTokens: 2048, maxFacts: 2, maxCommitments: 2,
@@ -65,10 +93,14 @@ describe('episode extraction', () => {
   it('runs a logged, tool-free maintenance turn and remembers only the original source range once', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
+    const admittedRequests = new Set<SessionId>()
     const host = await bootHost(disk, {
       config,
       setup: async (ctx) => {
         await compose(disk)(ctx)
+        ctx.on('session/event', (session, event) => {
+          if (event.type === 'request/header') admittedRequests.add(session.id)
+        })
         ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
           const assembled = await next()
           return {
@@ -81,33 +113,38 @@ describe('episode extraction', () => {
       script: [
         textResponse('Work completed.'),
         (request) => {
-          const path = sessionLogPath(disk, request.sessionId!)
-          const log = readFileSync(path, 'utf8')
-          expect(log).toContain('"type":"request/header"')
-          expect(log).toContain('"kind":"resident-extraction"')
+          expect(request.sessionId !== undefined && admittedRequests.has(request.sessionId)).toBe(true)
           expect(JSON.stringify(request.messages)).not.toContain('Unrelated Host working directory.')
           const input = request.messages.flatMap(message => message.content.flatMap(part => part.type === 'text' ? [part.text] : [])).join('\n')
           expect(input).toContain('optional entity, optional predicate')
           expect(input).toContain('entity is the subject name (also include it in entities)')
           expect(input).toContain('predicate is a stable property name such as city or preferred-drink, not its value')
           expect(input).toContain('Omit both when the subject or property is unclear.')
-          return textResponse(response)
+          return citedResponse(request)
         },
       ],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await host.ctx.residents.openThread(id, TopicKey('work/extraction'))
     await prompt(host.ctx, agent.id, 'Please finish the work.')
-    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', resident: id, session: agent.id }])
+    await expect.poll(() => {
+      const [job] = jobs(disk)
+      return job === undefined ? 'pending' : extractionJobSchema.parse(job).state
+    }, { timeout: 4_000 }).toMatch(/^(complete|failed)$/u)
+    expect(jobs(disk)).toMatchObject([{ state: 'complete', resident: id, session: agent.id }])
     const maintenance = threadsOf(host, id).find(thread => thread.kind === 'maintenance')
     expect(maintenance).toBeDefined()
     const events = await storedEvents(host.ctx, maintenance!.sessionId)
+    const header = events.find(event => event.type === 'request/header')
+    const answer = events.find(event => event.type === 'assistant/message')
+    expect(header).toBeDefined()
+    expect(answer).toBeDefined()
+    expect(header?.seq).toBeLessThan(answer?.seq ?? 0)
     expect(events.find(event => event.type === 'user/message')).toMatchObject({
       data: { source: { kind: 'resident-extraction' }, content: [{ type: 'text', text: expect.stringContaining('Please finish the work.') as string }] },
     })
-    expect(events.find(event => event.type === 'assistant/message')).toMatchObject({
-      data: { message: { content: [{ type: 'text', text: response }] } },
-    })
+    const reply = answer?.data.message.content[0]
+    expect(reply?.type === 'text' ? reply.text : undefined).toContain(response.summary)
     expect(host.adapter.requests.at(-1)).toMatchObject({ model: 'maintenance-mock', maxTokens: limits.maxOutputTokens })
     expect(host.adapter.requests.at(-1)?.tools ?? []).toEqual([])
     const facts = await host.ctx.memory.listCurrent(id, { limit: 5 })
@@ -237,7 +274,7 @@ describe('episode extraction', () => {
     const workText = target === 'truncated' ? original.repeat(32) : original
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse(workText), textResponse(response)],
+      script: [textResponse(workText), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const agent = await host.ctx.residents.openThread(id, TopicKey('work/excerpt-proof'))
@@ -300,7 +337,33 @@ describe('episode extraction', () => {
     expect(jobs(disk)).toEqual([])
     await stopHost(host.ctx)
     await expect(bootHost(disk, { config: { episodeExtraction: limits } }))
-      .rejects.toThrow('requires atomic memory extraction support')
+      .rejects.toThrow('requires replay-safe memory extraction support')
+  })
+
+  it('publishes original work and advances its scoped source projection with no extra episode model', async () => {
+    const disk = await makeDisk()
+    const host = await bootHost(disk, { setup: compose(disk), script: [textResponse('The caliper reading is logged.')] })
+    const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
+    const work = await host.ctx.residents.openThread(id, TopicKey('work/default-source'))
+    const other = await host.ctx.residents.provision(provisionRequest('Iris'), approval)
+    const original = 'The caliper measured 12 mm.'
+    await prompt(host.ctx, work.id, original)
+    const db = new DatabaseSync(testPath(disk), { readOnly: true })
+    try {
+      const projected = db.prepare(`SELECT seq_end FROM retain_checkpoints
+        WHERE tenant_id = 'default' AND namespace = ? AND session_id = ? AND completed_memcell_ids_json IS NOT NULL`)
+      await expect.poll(() => projected.get(`agent_private:${id}`, work.id)?.['seq_end'], { timeout: 10_000 }).toBe(2)
+      const bundle = await host.ctx.memory.compileLayered({ residentId: id, query: 'caliper measured', tokenBudget: 1_024 })
+      expect(bundle.sourceEvidence).toEqual(expect.arrayContaining([expect.objectContaining({
+        text: original, speakerRole: 'user', speakerIdentityKind: 'role', scope: { layer: 'agent', id },
+      })]))
+      const unrelated = await host.ctx.memory.compileLayered({ residentId: other.id, query: 'caliper measured' })
+      expect(unrelated.sourceEvidence).toEqual([])
+      expect(host.adapter.requests).toHaveLength(1)
+      expect(jobs(disk)).toEqual([])
+    } finally {
+      db.close()
+    }
   })
 
   it('ignores a work thread without a durable completed turn on restart', async () => {
@@ -320,7 +383,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('Work completed.'), textResponse(response)],
+      script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/late-source'))
@@ -371,7 +434,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('Work completed.'), textResponse(response)],
+      script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     let handle: AgentHandle | undefined
@@ -449,7 +512,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('Work completed.'), textResponse(response)],
+      script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/flush-failure'))
@@ -469,7 +532,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('Work completed.'), textResponse(response)],
+      script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/overlapping-flush'))
@@ -600,7 +663,7 @@ describe('episode extraction', () => {
     await stopHost(host.ctx)
     const next = await bootHost(disk, {
       config: { episodeExtraction: { ...limits, excerptMaxChars: 128 } },
-      setup: compose(disk), script: [textResponse(response)],
+      setup: compose(disk), script: [citedResponse],
     })
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', limits: { excerptMaxChars: limits.excerptMaxChars } }])
     expect(JSON.stringify(next.adapter.requests[0]?.messages)).toContain(original)
@@ -609,7 +672,7 @@ describe('episode extraction', () => {
   it('reconciles a committed memory receipt when the resident job completion write failed', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
-    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), textResponse(response)] })
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), citedResponse] })
     const memory = host.ctx.memory
     const commit = memory.commitExtraction.bind(memory)
     vi.spyOn(memory, 'commitExtraction').mockImplementationOnce(async (extraction) => {
@@ -635,7 +698,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
     const host = await bootHost(disk, {
-      config, setup: compose(disk), script: [textResponse('Work completed.'), textResponse(response)],
+      config, setup: compose(disk), script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/maintenance-read-recovery'))
@@ -672,7 +735,7 @@ describe('episode extraction', () => {
           if (agent.options.model === limits.model) await memory.dispose()
         })
       },
-      script: [textResponse('Work completed.'), textResponse(response)],
+      script: [textResponse('Work completed.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/lost-provider'))
@@ -771,7 +834,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.')],
+      script: [textResponse('First work.'), citedResponse, textResponse('Second work.')],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/factory-unload'))
@@ -848,11 +911,11 @@ describe('episode extraction', () => {
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits },
       setup: compose(disk),
-      script: [textResponse('Work completed.'), () => textResponse(JSON.stringify({
+      script: [textResponse('Work completed.'), request => citedResponse(request, {
         summary: 'Ada completed the work.',
         facts: [{ statement: 'Ada completed the work.', entities: ['Ada'], validFrom: instant, supersedes: previous }],
         commitments: [{ to: 'Bea', what: 'Share the result' }],
-      }))],
+      })],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/supersession'))
@@ -872,8 +935,8 @@ describe('episode extraction', () => {
       config: { threadIdleCloseMinutes: 1, episodeExtraction: limits },
       setup: compose(disk),
       script: [
-        textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response),
-        textResponse('Other work.'), textResponse(response),
+        textResponse('First work.'), citedResponse, textResponse('Second work.'), citedResponse,
+        textResponse('Other work.'), citedResponse,
       ],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
@@ -904,7 +967,7 @@ describe('episode extraction', () => {
       config: { episodeExtraction: { ...limits, excerptMaxChars } },
       setup: compose(disk), script: [
         textResponse('Result: ' + '"'.repeat(2000)),
-        textResponse(JSON.stringify({ ...JSON.parse(response), unexpected: true })),
+        textResponse(JSON.stringify({ ...response, unexpected: true })),
       ],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
@@ -917,30 +980,32 @@ describe('episode extraction', () => {
     const part = input?.data.content[0]
     const framed = part?.type === 'text' ? part.text.split('\n')[1]! : ''
     expect(framed.length).toBeLessThanOrEqual(excerptMaxChars)
-    expect(JSON.parse(framed)).toEqual([{ sourceOmitted: true }, expect.objectContaining({ kind: 'assistant/message', truncated: true })])
+    expect(JSON.parse(framed)).toEqual([{ sourceOmitted: true }, expect.objectContaining({ kind: 'user/message', text: 'Do the work and record its result.' })])
     expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
   })
 
-  it('retains newer text and marks an older oversized message as omitted', async () => {
+  it('omits an oversized owner message and its assistant reply from the next admitted excerpt', async () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: { ...limits, excerptMaxChars: 256 } },
-      setup: compose(disk), script: [textResponse('Newest work output.'), textResponse(response)],
+      setup: compose(disk), script: [textResponse('Older assistant output.'), textResponse('Newest work output.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/older-overflow'))
     await prompt(host.ctx, work.id, 'Older text. '.repeat(500))
+    await prompt(host.ctx, work.id, 'Record the new result.')
     await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', omitted: true }])
     const messages = JSON.stringify(host.adapter.requests.at(-1)?.messages)
     expect(messages).toContain('sourceOmitted')
     expect(messages).toContain('Newest work output.')
     expect(messages).not.toContain('Older text.')
+    expect(messages).not.toContain('Older assistant output.')
   })
 
   it('retains a deterministic memory refusal with no automatic retry', async () => {
     const disk = await makeDisk()
     const config = { episodeExtraction: limits }
-    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), textResponse(response)] })
+    const host = await bootHost(disk, { config, setup: compose(disk), script: [textResponse('Work completed.'), citedResponse] })
     vi.spyOn(host.ctx.memory, 'commitExtraction').mockRejectedValueOnce(new MemoryError('refused', 'MEMORY_INVALID_REQUEST'))
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     await expect(host.ctx.residents.openThread(id, TopicKey('maintenance:2026-11-08'))).rejects.toThrow('owns maintenance threads')
@@ -958,7 +1023,7 @@ describe('episode extraction', () => {
     const config = { episodeExtraction: limits }
     const host = await bootHost(disk, {
       config, setup: compose(disk),
-      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response)],
+      script: [textResponse('First work.'), citedResponse, textResponse('Second work.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/reload'))
@@ -982,7 +1047,7 @@ describe('episode extraction', () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('First work.'), textResponse(response), textResponse('Second work.'), textResponse(response)],
+      script: [textResponse('First work.'), citedResponse, textResponse('Second work.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const topic = TopicKey('work/two-days')
@@ -1007,7 +1072,7 @@ describe('episode extraction', () => {
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits, threadIdleCloseMinutes: 1 },
       setup: compose(disk),
-      script: [textResponse(''), textResponse('The second task produced text.'), textResponse(response)],
+      script: [textResponse(''), textResponse('The second task produced text.'), citedResponse],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/empty-excerpt'))
@@ -1036,7 +1101,7 @@ describe('episode extraction', () => {
     expect(await host.ctx.memory.listEpisodes(id, { limit: 5 })).toEqual([])
   })
 
-  it('counts recorded tool result text toward a large work turn and carries untrusted source data', async () => {
+  it('keeps original tool evidence reachable when extraction refuses an unsupported citation', async () => {
     const disk = await makeDisk()
     const result = 'The tool observed evidence for Ada. '.repeat(10)
     const host = await bootHost(disk, {
@@ -1048,21 +1113,33 @@ describe('episode extraction', () => {
           execute: () => Promise.resolve([{ type: 'text', text: result }]),
         }))
       },
-      script: [toolCallResponse('call-sample', 'sample', {}), textResponse('Done.'), textResponse(response)],
+      script: [toolCallResponse('call-sample', 'sample', {}), textResponse('Done.'), textResponse(JSON.stringify({
+        ...response, facts: response.facts.map(fact => ({ ...fact, sourceSeqs: [999] })),
+      }))],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/tool-evidence'))
     await prompt(host.ctx, work.id, 'Read evidence.')
-    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete' }])
-    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain(result)
-    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
+    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'failed', code: 'invalid-output' }])
+    const maintenance = JSON.stringify(host.adapter.requests.at(-1)?.messages)
+    expect(maintenance).toContain('Read evidence.')
+    expect(maintenance).not.toContain(result)
+    expect(maintenance).not.toContain('Done.')
+    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
+    const compiled = await host.ctx.memory.compileLayered({
+      residentId: id, query: 'tool observed evidence', tokenBudget: 1_024,
+    })
+    expect(compiled.sourceEvidence).toEqual(expect.arrayContaining([expect.objectContaining({
+      speakerId: 'sample', speakerRole: 'tool', text: result,
+    })]))
+    expect(compiled.facts).toEqual([])
   })
 
-  it('marks omitted image-only source content and retains untrusted fact classification', async () => {
+  it('does not prepare extraction for an image-only source and its reply', async () => {
     const disk = await makeDisk()
     const host = await bootHost(disk, {
       config: { episodeExtraction: limits }, setup: compose(disk),
-      script: [textResponse('The image contains work results.'), textResponse(response)],
+      script: [textResponse('The image contains work results.')],
     })
     const { id } = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
     const work = await host.ctx.residents.openThread(id, TopicKey('work/image-source'))
@@ -1077,9 +1154,10 @@ describe('episode extraction', () => {
       }],
     }))
     await work.whenIdle()
-    await expect.poll(() => jobs(disk)).toMatchObject([{ state: 'complete', omitted: true }])
-    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toMatchObject([{ trust: 'untrusted' }])
-    expect(JSON.stringify(host.adapter.requests.at(-1)?.messages)).toContain('sourceOmitted')
+    await host.unloadResident()
+    expect(jobs(disk)).toEqual([])
+    expect((await host.ctx.memory.listCurrent(id, { limit: 5 })).items).toEqual([])
+    expect(host.adapter.requests).toHaveLength(1)
   })
 
   it('pins the maintenance model and stops after the provider reports a failed attempt', async () => {

@@ -62,6 +62,26 @@ function memoryPersistence(logs: Map<SessionId, SessionEvent[]>): SessionPersist
   return service as SessionPersistence
 }
 
+it('projects direct human events with their original identity and omits non-authorized input', () => {
+  const owner = { kind: 'user', ownerEntry: true, rpcId: 'rpc-1' }
+  const prompt = formatExtractionPrompt([
+    userEvent(2, { ...owner, rpcId: 'canti-ancestor-recovery:123' }, 'Recovered from parent.'),
+    userEvent(3, owner, 'Use Authorization: Bearer example_test_only'),
+    userEvent(4, { kind: 'chat', trust: 'verified', author: 'human:ada' }, 'Ada approved scope.'),
+    userEvent(5, { kind: 'work', trust: 'verified' }, 'Generated assignment payload.'),
+  ], {
+    sourceEvidence: true,
+    omitted: false,
+    limits: { excerptMaxChars: 256, maxFacts: 2, maxCommitments: 2 },
+  })
+  expect(prompt.sources).toEqual([
+    { seq: 4, speaker: 'human:ada', speakerIdentityKind: 'declared', role: 'user', at: new Date(4), text: 'Ada approved scope.' },
+  ])
+  expect(prompt.text.split('\n').at(-1)).toBe(
+    '[{"sourceOmitted":true},{"seq":4,"kind":"user/message","text":"Ada approved scope."}]',
+  )
+})
+
 describe('episodeTrust', () => {
   it('defaults to untrusted when the range is empty or carries no known input', () => {
     expect(episodeTrust([])).toBe('untrusted')

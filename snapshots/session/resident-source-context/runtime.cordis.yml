@@ -1,0 +1,3 @@
+- insert:
+    - id: resident-source-context-fixture
+      name: './resident-source-context.fixture.ts'

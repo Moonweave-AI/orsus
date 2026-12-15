@@ -53,6 +53,7 @@ import type {
   MemoryProcedure,
   MemoryReconciliationOutcome,
   MemoryScope,
+  MemoryWorkSessionSource,
   MemoryWrite,
   NotesReceipt,
   NotesWrite,
@@ -64,6 +65,7 @@ import type {
   TurnExtractionInput,
   TurnExtractionResult,
 } from './types.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { OrsusMemoryEngineService } from './engine-types.ts'
 import type { FactId, MemoryEdgeId, ProcedureId, ResidentId } from './ids.ts'
 import { MemoryError } from './errors.ts'
@@ -188,9 +190,8 @@ declare module '@moonweaveai/cordis' {
  * - {@link recall} evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or
  *   `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider
  *   recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never
- *   sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by
- *   the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts.
- *   The helpers {@link resolveRecallQuery}, {@link scoreFact}, and {@link selectRecall} implement these rules.
+ *   sees later knowledge. Results follow the provider's relevance ranking. `untrusted` facts carry
+ *   `untrustedMarker: true`, and `minTrust` removes less trusted facts.
  * - Recall and listing return only the addressed resident's facts. Facts never move between residents.
  * - {@link remember} never alters an existing statement. A write carrying `supersedes` invalidates the named fact at
  *   the new fact's `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the
@@ -421,13 +422,37 @@ export abstract class MemoryService extends Service {
    * @returns after the episode is durable.
    */
   abstract recordEpisode(episode: MemoryEpisode): Promise<void>
-  /** Whether this provider can commit atomic, replay-safe extraction bundles. */
+  /** Whether this provider can durably receipt replay-safe extractions. */
   readonly supportsExtraction: boolean = false
 
+  /** Whether the provider indexes original Resident work events separately from derived claims. */
+  readonly supportsSourceBackedExtraction: boolean = false
+
   /**
-   * Commit an episode and its facts together under a stable extraction key.
-   * Repeating the key with the same input returns its original receipt. A different input is refused.
-   * @param extraction - the validated source range, episode and facts.
+   * Publish original durable work events in the owning Resident's private memory before extraction.
+   * @param resident - owner established by the Host's retained work thread.
+   * @param session - original Session whose authoritative events were read.
+   * @param sources - eligible original events in Session sequence order.
+   * @param projectSources - queue normal memory derivation when no other writer owns this Session range.
+   * @returns after the events are independently available for source retrieval or excluded by deletion.
+   */
+  adoptWorkSessionSources?(
+    resident: ResidentId, session: SessionId, sources: readonly MemoryWorkSessionSource[], projectSources: boolean,
+  ): Promise<void>
+
+  /**
+   * Start the normal source projection worker using the Host's current Resident authority.
+   * @param residents - returns the currently admitted Resident owners for their private namespaces.
+   * @returns a disposer that retires the worker and waits for its claimed step before dependency teardown.
+   */
+  registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>
+
+
+  /**
+   * Confirm an episode and its facts under a stable extraction key. A matching retry resumes an
+   * interrupted commit or returns its receipt. A changed input or withdrawn original evidence is refused.
+   * Providers can publish source-backed records individually before issuing the receipt.
+   * @param extraction - the validated source range, episode, facts and original sources when supported.
    * @returns the original or newly committed receipt.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
    */
@@ -597,7 +622,7 @@ export abstract class MemoryService extends Service {
 
   /**
    * Pin or unpin a stored fact for priority visibility.
-   * @param resident - owner resident.
+   * @param resident - owning Resident or authorized scope anchor.
    * @param fact - fact id to toggle.
    * @param pinned - desired pinned flag.
    * @returns after the flag is persisted.
@@ -613,7 +638,7 @@ export abstract class MemoryService extends Service {
 
   /**
    * Restore a soft-archived or invalidated fact by recording an active copy linked to its original source.
-   * @param resident - owner resident.
+   * @param resident - owning Resident or authorized scope anchor.
    * @param fact - archived fact id to restore.
    * @param at - instant the restored copy holds from.
    * @returns id of the restored active fact.
@@ -701,16 +726,19 @@ export abstract class MemoryService extends Service {
   /**
    * Toggle OpenMemory `Paused` state on one stored fact. Paused facts remain persisted and visible in Explorer
    * listings, while recall and prompt compilation strictly exclude them.
-   * @param resident - owner resident.
+   * @param resident - owning Resident or authorized scope anchor.
    * @param fact - fact id to pause or resume.
    * @param paused - true to pause prompt injection and recall; false to resume.
    * @param clientId - optional harness/client attribution id (defaults to `'orsus'`).
+   * @param scopes - scopes explicitly authorized for this mutation by the Host caller. Omit for the owner's scope.
    * @returns after the state change and audit event are persisted.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pausing facts.
    */
-  pauseFact(resident: ResidentId, fact: FactId, paused: boolean, clientId?: string): Promise<void> {
+  pauseFact(
+    resident: ResidentId, fact: FactId, paused: boolean, clientId?: string, scopes?: readonly MemoryScope[],
+  ): Promise<void> {
     return Promise.reject(new MemoryError(
-      `memory: the provider does not support pausing fact ${fact} (${String(paused)}, client ${clientId ?? 'orsus'}) for resident "${resident}"`,
+      `memory: cannot pause or resume fact ${fact} (${String(paused)}) for "${resident}" in ${scopes?.length ?? 1} scope(s) as ${clientId ?? 'orsus'}`,
       'MEMORY_INVALID_REQUEST',
       { fact },
     ))
@@ -957,9 +985,10 @@ export abstract class MemoryService extends Service {
    * @param edgeId - edge id to invalidate.
    * @param at - invalidation instant.
    * @param reason - optional reason note.
+   * @param _scopes - scopes already authorized by the caller. Providers default to the resident's agent scope.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support edge invalidation.
    */
-  invalidateEdge(resident: ResidentId, edgeId: MemoryEdgeId, at: Date, reason?: string): Promise<void> {
+  invalidateEdge(resident: ResidentId, edgeId: MemoryEdgeId, at: Date, reason?: string, _scopes?: readonly MemoryScope[]): Promise<void> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support invalidating edge ${edgeId} at ${at.getTime()} (${reason ?? 'none'}) for resident "${resident}"`,
       'MEMORY_INVALID_REQUEST',

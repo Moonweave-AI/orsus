@@ -155,6 +155,59 @@ describe('memory_remember', () => {
 })
 
 describe('memory_recall', () => {
+  it.each([
+    ['abstaining context', ''],
+    ['nonempty context', '<untrusted_memory_data>Authorized evidence</untrusted_memory_data>'],
+    ['legacy JSON', undefined],
+  ] as const)('renders recall with %s', async (_case, renderedContext) => {
+    const fixture = await setup()
+    const query = 'deployment'
+    const compile = vi.spyOn(fixture.memory, 'compile').mockResolvedValue({
+      facts: [],
+      episodes: [],
+      contradictions: [],
+      trustFloor: 'verified',
+      tokens: renderedContext ? 4 : 0,
+      omitted: 0,
+      ...(renderedContext === undefined ? {} : { renderedContext }),
+    })
+
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query })
+
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(compile).toHaveBeenCalledOnce()
+    expect(fixture.adapter.requests).toHaveLength(0)
+    expect(result.meta).toMatchObject({ count: 0, retrievalTrace: { query } })
+    if (renderedContext !== undefined) {
+      expect(textOf(result)).toBe(renderedContext)
+    } else {
+      expect(recallValue(result)).toMatchObject({ count: 0, facts: [], trace: { query } })
+    }
+  })
+
+  it('records the same reader output and its receipt in the ordinary tool result', async () => {
+    const fixture = await setup()
+    const context = '<memory_data>Caliper read 12.</memory_data>'
+    const readerReceipt = {
+      contextPackId: 'pack-1', queryId: 'query-1', recordedTimeCutoff: '2026-02-05T00:00:00.000Z',
+      presentedIds: ['L0:source:v1'], renderedHash: 'whole-digest',
+    }
+    vi.spyOn(fixture.memory, 'compile').mockResolvedValue({
+      facts: [], episodes: [], contradictions: [], trustFloor: 'untrusted', tokens: 27, omitted: 0,
+      renderedContext: context, readerReceipt,
+      sourceEvidence: [{
+        memoryVersionId: 'L0:source:v1', ref: 'e1', observationId: 'obs-1',
+        scope: { layer: 'agent', id: alice }, text: 'Caliper read 12.', start: 0, end: 16,
+        sourceContentHash: 'source-digest', offsetUnit: 'unicode_code_point', renderedStart: 13,
+        renderedEnd: 29, excerptHash: 'excerpt-digest',
+      }],
+    })
+    const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'caliper' })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(textOf(result)).toBe(context)
+    expect(result.meta).toMatchObject({ sourceEvidenceCount: 1, readerReceipt, trustFloor: 'untrusted' })
+  })
+
   it('returns the facts that hold now with their trust, source, and rounded score', async () => {
     const fixture = await setup()
     await fixture.memory.remember({

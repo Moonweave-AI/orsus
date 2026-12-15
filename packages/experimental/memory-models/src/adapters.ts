@@ -9,15 +9,18 @@
  * @module @moonweaveai/orsus-experimental-memory-models/adapters
  */
 
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   type BackoffConfig,
   DEFAULT_BACKOFF_CONFIG,
   computeBackoffDelayMs,
+  estimateTokensConservative,
   isRetryableHttpStatus,
 } from './budget_and_cache.ts'
 import {
   type ChatMessage,
   type EmbeddingSpaceId,
+  type GenerativeModelRole,
   type JsonSchemaDefinition,
   type JsonSchemaNode,
   type ModelBackendKind,
@@ -39,14 +42,12 @@ export interface HttpTransportOptions {
   readonly fetchImpl?: FetchLike
   readonly backoff?: BackoffConfig
   readonly defaultTimeoutMs?: number
-  readonly sleepImpl?: (ms: number) => Promise<void>
+  readonly sleepImpl?: (ms: number, signal: AbortSignal) => Promise<void>
   readonly randomUnitImpl?: () => number
 }
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolveTimer) => {
-    setTimeout(resolveTimer, ms)
-  })
+function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return sleep(ms, undefined, { signal })
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -85,13 +86,20 @@ function readErrorMessageFromBody(rawText: string): { readonly message: string; 
   return { message: rawText.slice(0, 400) }
 }
 
+/** Numeric size estimates recorded only when a structured generation has a transport failure. */
+interface GenerationDiagnostics {
+  readonly role?: GenerativeModelRole | undefined
+  readonly estimatedInputTokens: number
+}
+
 /**
- * Execute an HTTP JSON request with per-attempt timeout, total deadline ceiling,
- * and bounded jittered exponential backoff on transient failures (408/429/5xx/network).
- * Never retries 401/403/400/422 and never includes Authorization headers in error details.
+ * Execute an HTTP JSON request with a total deadline covering headers, body, and backoff.
+ * Generation can repeat after an explicit rate-limit rejection. An interrupted generation may
+ * have reached the provider and is terminal. Repeatable retrieval and health calls retain
+ * transient retries within the same deadline.
  *
- * @param params - URL, method, headers, JSON body, deadline, and transport hooks.
- * @returns parsed JSON response plus latency and attempt count.
+ * @param params - URL, method, headers, JSON body, optional parent signal, deadline, and transport hooks.
+ * @returns Parsed JSON response plus latency and attempt count.
  */
 export async function fetchJsonWithRetry(params: {
   readonly url: string
@@ -99,6 +107,8 @@ export async function fetchJsonWithRetry(params: {
   readonly headers: Readonly<Record<string, string>>
   readonly body?: unknown
   readonly deadlineMs?: number | undefined
+  readonly signal?: AbortSignal | undefined
+  readonly generation?: GenerationDiagnostics | undefined
   readonly transport?: HttpTransportOptions | undefined
 }): Promise<{ readonly status: number; readonly json: unknown; readonly latencyMs: number; readonly attempts: number }> {
   const fetchFn = params.transport?.fetchImpl ?? globalThis.fetch
@@ -110,127 +120,114 @@ export async function fetchJsonWithRetry(params: {
   const startMs = Date.now()
   const deadlineEpochMs = startMs + totalDeadlineMs
   const maxAttempts = Math.max(1, backoff.maxRetries + 1)
+  const body = params.body === undefined ? undefined : JSON.stringify(params.body)
+  const payloadBytes = body === undefined ? 0 : Buffer.byteLength(body)
+  const deadline = new AbortController()
+  const deadlineReason = new DOMException('Model request deadline exceeded', 'TimeoutError')
+  const signal = params.signal === undefined ? deadline.signal : AbortSignal.any([params.signal, deadline.signal])
+  const remainingMs = () => deadlineEpochMs - Date.now()
+  const checkAbort = () => {
+    if (remainingMs() <= 0 && !signal.aborted) deadline.abort(deadlineReason)
+    signal.throwIfAborted()
+  }
+  const timer = setTimeout(() => {
+    deadline.abort(deadlineReason)
+  }, Math.max(0, remainingMs()))
+  let attempt = 0
+  let pendingSettlement = false
 
-  let lastError: ModelGatewayError | undefined
+  const transportDetails = () => ({
+    attempt,
+    settlement: pendingSettlement ? 'unknown' : 'not_dispatched',
+    deadlineMs: totalDeadlineMs,
+    elapsedMs: Date.now() - startMs,
+    payloadBytes,
+    ...(params.generation?.role === undefined ? {} : { role: params.generation.role }),
+    ...(params.generation === undefined ? {} : { estimatedInputTokens: params.generation.estimatedInputTokens }),
+  })
+  try {
+    while (attempt < maxAttempts) {
+      checkAbort()
+      attempt += 1
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const remainingMs = deadlineEpochMs - Date.now()
-    if (remainingMs <= 0) {
-      throw (
-        lastError ??
-        new ModelGatewayError('TIMEOUT', `Request deadline (${totalDeadlineMs}ms) exceeded for ${params.url}`, {
-          retryable: true,
+      let failure: ModelGatewayError
+      try {
+        pendingSettlement = true
+        const response = await fetchFn(params.url, {
+          method: params.method,
+          headers: params.headers,
+          ...(body === undefined ? {} : { body }),
+          signal,
         })
-      )
-    }
-
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      controller.abort(new Error(`Timeout after ${remainingMs}ms`))
-    }, remainingMs)
-
-    try {
-      const init: RequestInit = {
-        method: params.method,
-        headers: params.headers,
-        signal: controller.signal,
-      }
-      if (params.body !== undefined) {
-        init.body = JSON.stringify(params.body)
-      }
-      const response = await fetchFn(params.url, init)
-      clearTimeout(timer)
-
-      const rawText = await response.text()
-      if (!response.ok) {
+        const rawText = await response.text()
+        checkAbort()
+        if (response.ok) {
+          let json: unknown
+          try {
+            json = JSON.parse(rawText)
+          } catch (cause) {
+            throw new ModelGatewayError('HTTP_ERROR', 'Model endpoint returned a non-JSON success response', {
+              cause,
+            })
+          }
+          return { status: response.status, json, latencyMs: Date.now() - startMs, attempts: attempt }
+        }
         const parsedErr = readErrorMessageFromBody(rawText)
-        if (response.status === 401 || response.status === 403) {
-          throw new ModelGatewayError(
-            'AUTH_ERROR',
-            `HTTP ${response.status} authentication failure at ${params.url}: ${parsedErr.message}`,
-            {
-              status: response.status,
-              retryable: false,
-              details: { providerErrorCode: parsedErr.code ?? null },
-            },
-          )
-        }
-        if (response.status === 422) {
-          throw new ModelGatewayError(
-            'VALIDATION_FAILED',
-            `HTTP 422 validation failure at ${params.url}: ${parsedErr.message}`,
-            { status: 422, retryable: false },
-          )
-        }
-        if (response.status === 501) {
-          throw new ModelGatewayError(
-            'UNSUPPORTED_OPERATION',
-            `HTTP 501 unsupported operation at ${params.url}: ${parsedErr.message}`,
-            { status: 501, retryable: false },
-          )
-        }
-
-        const retryable = isRetryableHttpStatus(response.status)
-        const errorCode = response.status === 429 ? 'RATE_LIMITED' : 'HTTP_ERROR'
-        const err = new ModelGatewayError(
-          errorCode,
-          `HTTP ${response.status} at ${params.url}: ${parsedErr.message}`,
+        const { status } = response
+        pendingSettlement = status === 408 || status >= 500
+        const retryable = isRetryableHttpStatus(status) && (params.generation === undefined || status === 429)
+        const code =
+          status === 401 || status === 403 ? 'AUTH_ERROR'
+            : status === 422 ? 'VALIDATION_FAILED'
+              : status === 501 ? 'UNSUPPORTED_OPERATION'
+                : status === 429 ? 'RATE_LIMITED'
+                  : 'HTTP_ERROR'
+        failure = new ModelGatewayError(
+          code,
+          pendingSettlement && params.generation !== undefined
+            ? `The model provider returned HTTP ${status} before confirming the generation outcome`
+            : `HTTP ${status} at ${params.url}: ${parsedErr.message}`,
           {
-            status: response.status,
+            status,
             retryable,
-            details: { providerErrorCode: parsedErr.code ?? null, attempt },
+            details: pendingSettlement && params.generation !== undefined
+              ? { ...transportDetails(), transportCause: 'provider_http' }
+              : {
+                providerErrorCode: parsedErr.code ?? null,
+                attempt,
+                ...(params.generation === undefined ? {} : { settlement: 'model_rejected' }),
+              },
           },
         )
-        if (!retryable || attempt >= maxAttempts) {
-          throw err
-        }
-        lastError = err
-      } else {
-        let json: unknown
-        try {
-          json = JSON.parse(rawText)
-        } catch (parseErr) {
-          throw new ModelGatewayError(
-            'HTTP_ERROR',
-            `Endpoint ${params.url} returned non-JSON HTTP 200 payload`,
-            { retryable: false, cause: parseErr },
-          )
-        }
-        return {
-          status: response.status,
-          json,
-          latencyMs: Date.now() - startMs,
-          attempts: attempt,
-        }
+      } catch (cause) {
+        checkAbort()
+        if (cause instanceof ModelGatewayError) throw cause
+        failure = new ModelGatewayError('NETWORK_ERROR', 'The model connection ended without a complete response', {
+          retryable: params.generation === undefined,
+          cause,
+          details: { ...transportDetails(), transportCause: 'network' },
+        })
       }
-    } catch (caught) {
-      clearTimeout(timer)
-      if (caught instanceof ModelGatewayError) {
-        if (!caught.retryable || attempt >= maxAttempts) throw caught
-        lastError = caught
-      } else {
-        const isAbort =
-          caught instanceof Error &&
-          (caught.name === 'AbortError' || caught.name === 'TimeoutError')
-        const wrapped = new ModelGatewayError(
-          isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
-          `${isAbort ? 'Timeout' : 'Network error'} calling ${params.url}: ${caught instanceof Error ? caught.message : String(caught)}`,
-          { retryable: true, cause: caught, details: { attempt } },
-        )
-        if (attempt >= maxAttempts) throw wrapped
-        lastError = wrapped
-      }
-    }
 
-    const delayMs = computeBackoffDelayMs(attempt - 1, backoff, randFn())
-    const leftMs = deadlineEpochMs - Date.now()
-    if (leftMs <= 0) {
-      throw lastError
+      if (!failure.retryable || attempt >= maxAttempts) throw failure
+      const delayMs = computeBackoffDelayMs(attempt - 1, backoff, randFn())
+      checkAbort()
+      await sleepFn(Math.min(delayMs, remainingMs()), signal)
     }
-    await sleepFn(Math.min(delayMs, leftMs))
+    throw new ModelGatewayError('NETWORK_ERROR', 'The model connection exhausted its allowed attempts')
+  } catch (cause) {
+    if (!signal.aborted) throw cause
+    const isDeadline = signal.reason === deadlineReason
+    throw new ModelGatewayError(
+      isDeadline ? 'TIMEOUT' : 'CANCELLED',
+      isDeadline ? 'The model request reached its local deadline' : 'The caller cancelled the model request',
+      {
+        details: { ...transportDetails(), transportCause: isDeadline ? 'local_deadline' : 'parent_cancelled' },
+      },
+    )
+  } finally {
+    clearTimeout(timer)
   }
-
-  throw lastError ?? new ModelGatewayError('NETWORK_ERROR', `Exhausted retries calling ${params.url}`, { retryable: false })
 }
 
 /** Input parameters for executing a chat completion on a generative backend. */
@@ -248,13 +245,17 @@ export interface ChatCompletionInvokeParams {
   readonly jsonSchema?: JsonSchemaDefinition | undefined
   readonly preferJsonObjectFallback?: boolean | undefined
   readonly deadlineMs?: number | undefined
+  /** Optional cancellation for the entire generation request. */
+  readonly signal?: AbortSignal | undefined
+  /** Gateway role attached to redacted transport failure diagnostics. */
+  readonly role?: GenerativeModelRole | undefined
   readonly transport?: HttpTransportOptions | undefined
 }
 
 /**
  * Convert a JSON Schema subset node into Google Gemini API's OpenAPI-subset `responseSchema`.
  * Translates union nullability (`["string", "null"]` -> `{ type: "STRING", nullable: true }`)
- * and omits `additionalProperties` (enforced strictly client-side in Layer 2 validation).
+ * and projects `anyOf` recursively. Layer 2 enforces `additionalProperties`.
  *
  * @param node - canonical JSON Schema node.
  * @returns Gemini-compatible `responseSchema` object.
@@ -293,10 +294,21 @@ export function convertJsonSchemaToGeminiSchema(node: JsonSchemaNode): Record<st
     out.items = convertJsonSchemaToGeminiSchema(node.items)
   }
 
+  if (node.anyOf !== undefined) {
+    out.anyOf = node.anyOf.map(convertJsonSchemaToGeminiSchema)
+  }
+
   // Intentionally omit minItems/maxItems/minimum/maximum from Gemini's grammar-compiled
   // responseSchema to avoid FSM state-explosion HTTP 400 errors on nested schemas;
   // Layer 2 validateStructuredOutput enforces all numeric and length bounds deterministically.
   return out
+}
+
+function generationDiagnostics(params: Pick<ChatCompletionInvokeParams, 'role' | 'messages'>): GenerationDiagnostics {
+  return {
+    role: params.role,
+    estimatedInputTokens: params.messages.reduce((sum, message) => sum + estimateTokensConservative(message.content), 0),
+  }
 }
 
 function mapGeminiFinishReason(rawReason: string): string {
@@ -390,6 +402,8 @@ export async function invokeGeminiGenerateContent(
     },
     body,
     deadlineMs: params.deadlineMs,
+    signal: params.signal,
+    generation: generationDiagnostics(params),
     transport: params.transport,
   })
 
@@ -397,11 +411,8 @@ export async function invokeGeminiGenerateContent(
     throw new ModelGatewayError('HTTP_ERROR', 'gemini response root is not a JSON object')
   }
   const candidates = json.candidates
-  if (!Array.isArray(candidates) || candidates.length === 0 || !isRecord(candidates[0])) {
-    throw new ModelGatewayError('HTTP_ERROR', 'gemini response missing candidates[0]')
-  }
-  const first = candidates[0]
-  const contentObj = isRecord(first.content) ? first.content : {}
+  const first = Array.isArray(candidates) && isRecord(candidates[0]) ? candidates[0] : undefined
+  const contentObj = isRecord(first?.content) ? first.content : {}
   const parts = Array.isArray(contentObj.parts) ? contentObj.parts : []
   const answerTexts: string[] = []
   const thoughtTexts: string[] = []
@@ -415,7 +426,11 @@ export async function invokeGeminiGenerateContent(
     }
   }
 
-  const finishReason = mapGeminiFinishReason(readStr(first.finishReason, 'UNKNOWN'))
+  const promptFeedback = isRecord(json.promptFeedback) ? json.promptFeedback : {}
+  const blocked = readStr(promptFeedback.blockReason, '') !== ''
+  const finishReason = first === undefined
+    ? (blocked ? 'content_filter' : 'stop')
+    : mapGeminiFinishReason(readStr(first.finishReason, 'UNKNOWN'))
   const resolvedModel = readStr(json.modelVersion, params.model)
   const usage = isRecord(json.usageMetadata) ? json.usageMetadata : {}
   const promptTokens = typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : 0
@@ -584,18 +599,16 @@ function buildChatCompletionRequestBody(params: ChatCompletionInvokeParams): Rec
     }
   }
 
-  if (params.jsonSchema) {
-    if (params.preferJsonObjectFallback) {
-      payload.response_format = { type: 'json_object' }
-    } else {
-      payload.response_format = {
-        type: 'json_schema',
-        json_schema: {
-          name: params.jsonSchema.name,
-          strict: true,
-          schema: params.jsonSchema.schema,
-        },
-      }
+  if (params.preferJsonObjectFallback) {
+    payload.response_format = { type: 'json_object' }
+  } else if (params.jsonSchema) {
+    payload.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: params.jsonSchema.name,
+        strict: true,
+        schema: params.jsonSchema.schema,
+      },
     }
   }
 
@@ -625,7 +638,9 @@ function parseChatCompletionResponse(
   const content = typeof message.content === 'string' ? message.content : ''
   const reasoningContent =
     typeof message.reasoning_content === 'string' ? message.reasoning_content : undefined
-  const finishReason = typeof first.finish_reason === 'string' ? first.finish_reason : 'unknown'
+  const finishReason = typeof message.refusal === 'string' && message.refusal.length > 0
+    ? 'refusal'
+    : typeof first.finish_reason === 'string' ? first.finish_reason : 'unknown'
   const resolvedModel = typeof json.model === 'string' ? json.model : requestedModel
   const providerRequestId = typeof json.id === 'string' ? json.id : undefined
 
@@ -694,6 +709,8 @@ export async function invokeChatCompletionAdapter(
     headers,
     body,
     deadlineMs: params.deadlineMs,
+    signal: params.signal,
+    generation: generationDiagnostics(params),
     transport: params.transport,
   })
 

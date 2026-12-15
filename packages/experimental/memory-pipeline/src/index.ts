@@ -1,20 +1,26 @@
 /**
- * Public entrypoint for `@moonweaveai/orsus-experimental-memory-pipeline`:
- * Unified Orsus Memory v3 LLM-native engine (`Retain -> Reflect -> Recall -> Compose`),
- * REST API server, OpenTelemetry-compatible tracing/metrics, multi-agent procedural contracts,
- * CLI dispatcher, and Orsus Cordis `ctx.memory` / `ctx.memoryEngine` engine plugin.
+ * Public Orsus Memory API, Cordis services, storage and model adapters, and HTTP server.
  * @module @moonweaveai/orsus-experimental-memory-pipeline
  */
 
 export * from './types.ts'
 export * from './errors.ts'
 export * from './config.ts'
+export * from './reader-tokens.ts'
+export { SOURCE_DOCUMENT_VERSION, sourceDocumentText } from './source-document.ts'
 export * from './utils.ts'
 export * from './telemetry.ts'
+export * from './writer-diagnostics.ts'
 export * from './prompts.ts'
 export * from './ports.ts'
+export * from './discourse.ts'
+export * from './extract.ts'
+export * from './reconcile.ts'
 export * from './retain.ts'
-export * from './reflect.ts'
+export * from './consolidate.ts'
+export * from './graph-ppr.ts'
+export * from './reflect-gap.ts'
+export * from './submodular-pack.ts'
 export * from './recall.ts'
 export * from './compose.ts'
 export * from './stages/stage8-lifecycle.ts'
@@ -22,7 +28,6 @@ export * from './multi-agent.ts'
 export * from './pipeline.ts'
 export * from './api/server.ts'
 export * from './live-server.ts'
-export * from './cli.ts'
 export * from './cordis-bridge.ts'
 export { default } from './cordis-bridge.ts'
 export * from './adapters/in-memory-storage.ts'

@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   createEmbeddedMemoryStorage,
   EmbeddedMemoryStorage,
+  isQualifiedNamespace,
   sha256Hex,
   type EpisodeRecord,
   type FeedbackEvent,
@@ -23,6 +24,13 @@ import {
   type QualifiedNamespace,
   type WorkingState,
 } from '../src/index.ts'
+
+it('preserves opaque session identifiers that contain colons', () => {
+  expect(isQualifiedNamespace('session:来源:a:b')).toBe(true)
+  expect(isQualifiedNamespace('session:')).toBe(false)
+  expect(isQualifiedNamespace('workspace:a:b')).toBe(false)
+  expect(isQualifiedNamespace('toString:a:b')).toBe(false)
+})
 
 const tempDirs: string[] = []
 
@@ -341,6 +349,17 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       })
       expect(disputed?.epistemic_status).toBe('disputed')
 
+      const priorEmbeddings = [
+        ['sqlite-history-primary', [1, 0]],
+        ['sqlite-history-shadow', [0, 1]],
+      ] as const
+      for (const [embeddingSpaceId, vector] of priorEmbeddings) {
+        await store.upsertEmbeddingRecord({
+          tenant_id: 'tenant_a', namespace: 'project:orsus', object_kind: 'fact', object_id: f1.fact_id,
+          revision: f1.revision, embedding_space_id: embeddingSpaceId, vector,
+        })
+      }
+
       // Exact 3-step Ch. 14.5/24.3 bitemporal update on 2026-06-10.
       const [f2] = await store.commitConsolidation({
         tenant_id: 'tenant_a',
@@ -399,7 +418,7 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       expect(asKnownJune5.some(r => r.fact_id === f1.fact_id && r.revision === 1)).toBe(true)
       expect(asKnownJune5.some(r => r.fact_id === f2?.fact_id)).toBe(false)
 
-      // 2) As known on 2026-06-15 about 2026-06-05 -> historical closed row (SQLite, superseded, valid_to=2026-06-10).
+      // The later update preserves the prior claim during its earlier validity interval.
       const histJune5 = await store.listFacts({
         tenant_id: 'tenant_a',
         namespaces: ['project:orsus'],
@@ -407,7 +426,36 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
         valid_time: { relation: 'at', at_utc: '2026-06-05T00:00:00.000Z' },
         recorded_time_cutoff: '2026-06-15T00:00:00.000Z',
       })
-      expect(histJune5.some(r => r.fact_id === f1.fact_id && r.epistemic_status === 'superseded' && r.valid_to === '2026-06-10T00:00:00.000Z')).toBe(true)
+      expect(histJune5.find(r => r.fact_id === f1.fact_id)).toMatchObject({
+        epistemic_status: 'supported',
+        valid_to: '2026-06-10T00:00:00.000Z',
+        is_latest: false,
+      })
+
+      for (const [embeddingSpaceId, vector] of priorEmbeddings) {
+        const historicDenseQuery = {
+          tenant_id: 'tenant_a', namespaces: ['project:orsus'], query_vector: vector, embedding_space_id: embeddingSpaceId,
+          valid_time: { relation: 'at', at_utc: '2026-06-05T00:00:00.000Z' }, limit: 4,
+        } as const
+        const beforeClosure = await store.searchDense({
+          ...historicDenseQuery, recorded_time_cutoff: '2026-06-05T12:00:00.000Z',
+        })
+        const revisedAlias = await store.searchDense({
+          ...historicDenseQuery, recorded_time_cutoff: '2026-06-15T00:00:00.000Z',
+        })
+        const explicitAlias = await store.searchDense({
+          ...historicDenseQuery, recorded_time_cutoff: '2026-06-15T00:00:00.000Z',
+          fact_ids: [f1.fact_id], factCandidates: 'current_revision',
+        })
+        expect(beforeClosure.map(hit => [hit.object_id, hit.revision, hit.raw_score])).toEqual([[f1.fact_id, 1, 1]])
+        expect(revisedAlias.map(hit => [hit.object_id, hit.revision, hit.raw_score])).toEqual([[f1.fact_id, 2, 1]])
+        expect(explicitAlias).toEqual(revisedAlias)
+        const expiredAlias = await store.searchDense({
+          ...historicDenseQuery, valid_time: { relation: 'at', at_utc: '2026-06-10T00:00:00.000Z' },
+          recorded_time_cutoff: '2026-06-15T00:00:00.000Z', fact_ids: [f1.fact_id],
+        })
+        expect(expiredAlias).toEqual([])
+      }
 
       // 3) As known on 2026-06-15 about 2026-06-12 -> PostgreSQL 17.
       const curJune12 = await store.listFacts({
@@ -419,6 +467,45 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       })
       expect(curJune12.some(r => r.fact_id === f2?.fact_id && r.epistemic_status === 'supported')).toBe(true)
       expect(curJune12.some(r => r.fact_id === f1.fact_id)).toBe(false)
+      if (f2 === undefined) throw new Error('Expected replacement claim')
+      const end = '2026-06-13T00:00:00.000Z'
+      const write = {
+        tenant_id: 'tenant_a', namespace: 'project:orsus' as const, episode_id: null, pipeline_version: '1.0',
+        expected_scope_epoch: scope.deletion_epoch, source_observation_ids: ['obs_b'],
+      }
+      const datedEnd = {
+        slot_key: f2.slot_key, proposition_key: f2.proposition_key, independent_families: [], model_run_id: null,
+        action: {
+          kind: 'invalidate' as const, target_fact_id: f2.fact_id, expected_target_revision: f2.revision,
+          proposition: f2, relation_to_prior: 'contradicts' as const, valid_from: end, valid_to: end,
+          time_precision: 'day' as const, time_basis: 'event_timestamp' as const, source_refs: f2.source_refs,
+          reason_code: 'correction' as const, brief_justification: 'Dated ending', uncertainty: 'low' as const,
+        },
+      }
+      const [ended] = await store.commitConsolidation({
+        ...write, now_iso: '2026-06-16T00:00:00.000Z', actions: [datedEnd], retain_action_key: 'dated-end',
+      })
+      expect(ended).toMatchObject({ valid_to: end, epistemic_status: 'supported', is_latest: false })
+      const [retried] = await store.commitConsolidation({
+        ...write, now_iso: '2026-06-16T00:00:00.000Z', actions: [datedEnd], retain_action_key: 'dated-end',
+      })
+      expect(retried).toEqual(ended)
+      const atEnd = await store.listFacts({
+        tenant_id: write.tenant_id,
+        namespaces: [write.namespace],
+        valid_time: { relation: 'at', at_utc: end },
+        recorded_time_cutoff: '2026-06-16T00:00:00.000Z',
+      })
+      expect(atEnd.map(row => row.fact_id)).not.toContain(f2.fact_id)
+      const [retracted] = await store.commitConsolidation({
+        ...write,
+        now_iso: '2026-06-17T00:00:00.000Z',
+        actions: [{
+          ...datedEnd,
+          action: { ...datedEnd.action, expected_target_revision: 2, valid_from: null, valid_to: null },
+        }],
+      })
+      expect(retracted).toMatchObject({ valid_to: end, epistemic_status: 'invalidated', is_latest: false })
     } finally {
       store.close()
     }
@@ -719,6 +806,7 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
           namespaces: ['project:orsus'],
           query_id: 'q_barrier',
           context_pack_id: 'cp_1',
+          reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: 'project:orsus' },
           retrieved_ids: ['F:f1:v1'],
           presented_ids: ['F:f1:v1'],
           now_iso: '2026-06-01T10:30:00.000Z',
@@ -940,8 +1028,7 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       }
       const firstFb = await store.applyFeedbackAtomic({ event: fbRev1 })
       expect(firstFb.applied).toBe(true)
-      const dupFb = await store.applyFeedbackAtomic({ event: fbRev1 })
-      expect(dupFb.duplicate).toBe(true)
+      await expect(store.applyFeedbackAtomic({ event: fbRev1 })).resolves.toMatchObject({ duplicate: true })
       // Revision 2 corrects reward from +1.0 to -0.5; replay replaces rev1 instead of double-counting (feedback_count === 1!).
       const rev2Fb = await store.applyFeedbackAtomic({
         event: {
@@ -1296,13 +1383,20 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
         namespaces: ['project:orsus'],
         query_id: 'q_gate',
         context_pack_id: 'cp_gate',
+        reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: 'project:orsus' },
         retrieved_ids: [`F:${liveFact.fact_id}:v1`, 'o1'],
         presented_ids: [`F:${liveFact.fact_id}:v1`, 'o1'],
         now_iso: '2026-06-01T10:31:00.000Z',
       })
       expect(receipt.presented_ids).toEqual([`F:${liveFact.fact_id}:v1`])
       expect(receipt.removed_at_gate_ids).toEqual(['o1'])
-      const persistedReceipt = await store.getExposureReceipt('tenant_a', 'q_gate', 'cp_gate')
+      const persistedReceipt = await store.getExposureReceipt({
+        tenant_id: 'tenant_a',
+        query_id: 'q_gate',
+        context_pack_id: 'cp_gate',
+        namespaces: ['project:orsus'],
+        reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: 'project:orsus' },
+      })
       expect(persistedReceipt?.exposure_receipt_id).toBe(receipt.exposure_receipt_id)
     } finally {
       store.close()

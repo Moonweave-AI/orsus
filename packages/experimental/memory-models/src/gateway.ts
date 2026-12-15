@@ -23,12 +23,14 @@ import {
   type OrsusLocalModelManager,
 } from './local-manager.ts'
 import {
+  type TokenBudgetCheckResult,
   DeletionAwareModelCache,
   ModelRunLedger,
   checkAndTrimTokenBudget,
   computeEmbeddingCacheKey,
   computeGenerationCacheKey,
   estimateRunCostUsd,
+  planTokenBudget,
   sha256Hex,
 } from './budget_and_cache.ts'
 import {
@@ -37,29 +39,81 @@ import {
   loadRuntimeCredentials,
   resolveModelProfile,
 } from './model_registry.ts'
+import { compileOpenAiSchema } from './openai-schema.ts'
 import {
   type ChatMessage,
   type EmbedBatchRequest,
   type EmbedBatchResult,
   type GenerativeModelRole,
+  type JsonSchemaNode,
   ModelGatewayError,
   type ModelProfile,
+  type FourLayerValidationResult,
   type ModelRunRecord,
+  type RawChatCompletionResult,
   type NamedProfileId,
   type NliBatchRequest,
   type NliBatchResult,
   type RerankBatchRequest,
   type RerankBatchResult,
   type RoleModelBinding,
+  type StructuredAttemptRecord,
   type StructuredGenerationRequest,
   type StructuredGenerationResult,
+  asEmbeddingSpaceId,
   asModelRunId,
 } from './types.ts'
 import {
   buildSyntaxSchemaRepairPrompt,
+  canRepairStructuredOutput,
   routeDeterministicEscalation,
   validateStructuredOutput,
 } from './validator.ts'
+
+function redactSchemaPath(path: string, schema: JsonSchemaNode): string {
+  let result = '$'
+  let node = schema
+  for (const key of path.split('/').slice(1)) {
+    if (node.items !== undefined && /^\d+$/.test(key)) {
+      node = node.items
+      result += '/*'
+      continue
+    }
+    const property = key.replaceAll('~1', '/').replaceAll('~0', '~')
+    const properties = node.properties
+    if (properties === undefined || !Object.hasOwn(properties, property)) return `${result}/*`
+    const child = properties[property]
+    if (child === undefined) return `${result}/*`
+    node = child
+    result += `/${key}`
+  }
+  return result
+}
+
+function recordStructuredAttempt(
+  schema: JsonSchemaNode,
+  rawFinishReason: string,
+  validation: FourLayerValidationResult,
+): StructuredAttemptRecord {
+  let finishReason: StructuredAttemptRecord['finishReason']
+  switch (rawFinishReason) {
+    case 'stop':
+    case 'length':
+    case 'refusal':
+    case 'content_filter':
+    case 'tool_calls':
+      finishReason = rawFinishReason
+      break
+    default:
+      finishReason = 'unknown'
+  }
+  return {
+    finishReason,
+    failedLayer: validation.failedLayer,
+    issueCount: validation.issues.length,
+    issues: validation.issues.slice(0, 16).map(({ code, path }) => ({ code, path: redactSchemaPath(path, schema) })),
+  }
+}
 
 /** Configuration options for constructing a {@link ModelGateway}. */
 export interface ModelGatewayOptions {
@@ -245,6 +299,59 @@ export class ModelGateway {
     return binding
   }
 
+  private prepareStructuredBudget(request: StructuredGenerationRequest) {
+    const binding = this.requireRoleBinding(request.role)
+    if (binding.backend === 'local_worker') {
+      throw new ModelGatewayError(
+        'CONFIGURATION_ERROR',
+        `Generative role '${request.role}' cannot be bound to local_worker`,
+      )
+    }
+    const chatBackend = binding.backend
+    const wire = chatBackend === 'openai' && binding.supportsStrictJsonSchema ? compileOpenAiSchema(request.schema) : undefined
+    const providerSchema = binding.supportsStrictJsonSchema ? wire?.schema ?? request.schema : undefined
+    const auditedSchema = (providerSchema ?? request.schema).schema
+    const schemaProjection = wire === undefined ? {} : { schemaProjection: wire.version }
+    const systemPrompt = wire === undefined ? request.systemPrompt : `${request.systemPrompt}\n\nUse JSON null for an unset optional field required by the response format.`
+    const requestedOutputTokens = request.maxOutputTokens ?? binding.maxOutputTokens
+    const schemaJsonText = JSON.stringify(auditedSchema)
+    const priorPrefix = '\n\n[PRIOR_CONTEXT]'
+    const priorItems = (request.priorContext ?? []).map((text, index) => ({
+      id: `prior-${String(index)}`,
+      text: `\n${text}`,
+    }))
+    // OpenAI counts strict json_schema grammar tokens in context; llama.cpp/vLLM enforce GBNF/xgrammar outside prompt tokens.
+    const schemaInjectedIntoPrompt = binding.backend === 'openai'
+      || (!binding.supportsStrictJsonSchema && request.systemPromptIncludesSchema !== true)
+    const budgetInput = {
+      systemPrompt,
+      inputContent: request.userContent,
+      priorItems,
+      priorPrefix,
+      schemaJsonText,
+      schemaInjectedIntoPrompt,
+      systemPromptIncludesSchema: request.systemPromptIncludesSchema === true,
+      reserveOutputTokens: requestedOutputTokens,
+      ...(request.useRoleOutputFallback === true ? { fallbackReserveOutputTokens: binding.maxOutputTokens } : {}),
+      serveContextLimitTokens: binding.contextLimitTokens,
+    }
+    return {
+      binding, chatBackend, wire, providerSchema, auditedSchema,
+      schemaProjection, systemPrompt, priorPrefix, priorItems, budgetInput,
+    }
+  }
+
+  /**
+   * Plan MATH-079 token accounting for a structured generation request against the bound role's real context limit.
+   * Never dispatches HTTP or throws on input overflow; callers inspect `withinBudget` and `availableInputTokens`.
+   * @param request - structured generation request whose prompt and schema will be budgeted.
+   * @returns exact or conservative token accounting matching {@link generateStructured}.
+   */
+  async planStructured(request: StructuredGenerationRequest): Promise<TokenBudgetCheckResult> {
+    const { budgetInput } = this.prepareStructuredBudget(request)
+    return planTokenBudget(budgetInput)
+  }
+
   /**
    * Execute a structured JSON generative call with:
    * - MATH-079 pre-call token budget check
@@ -254,50 +361,46 @@ export class ModelGateway {
    * - Full metered {@link ModelRunRecord} ledger entry
    *
    * @param request - structured generation request, JSON Schema, and optional Layer 3/4 context.
-   * @returns validated {@link StructuredGenerationResult}.
+   * @returns Validated JSON as `unknown`, with validation and model run metadata. Narrow it before domain use.
    */
-  async generateStructured<T = unknown>(
+  async generateStructured(
     request: StructuredGenerationRequest,
-  ): Promise<StructuredGenerationResult<T>> {
-    const binding = this.requireRoleBinding(request.role)
-    if (binding.backend === 'local_worker') {
-      throw new ModelGatewayError(
-        'CONFIGURATION_ERROR',
-        `Generative role '${request.role}' cannot be bound to local_worker`,
-      )
+  ): Promise<StructuredGenerationResult> {
+    if (request.signal?.aborted === true) {
+      throw new ModelGatewayError('CANCELLED', 'The caller cancelled the model request', {
+        details: { transportCause: 'parent_cancelled', settlement: 'not_dispatched', role: request.role },
+      })
     }
-    const chatBackend = binding.backend
+    const {
+      binding,
+      chatBackend,
+      wire,
+      providerSchema,
+      auditedSchema,
+      schemaProjection,
+      systemPrompt,
+      priorPrefix,
+      priorItems,
+      budgetInput,
+    } = this.prepareStructuredBudget(request)
 
     const temperature = request.temperature ?? binding.temperature
-    const maxOutputTokens = request.maxOutputTokens ?? binding.maxOutputTokens
     const policyVersion = request.policyVersion ?? 'policy.v1'
     const aclEpoch = request.aclEpoch ?? 0
     const snapshotVersion = request.snapshotVersion ?? 0
-    const schemaJsonText = JSON.stringify(request.schema.schema)
 
-    // Pre-call MATH-079 budget verification.
-    await checkAndTrimTokenBudget({
-      systemPrompt: request.systemPrompt,
-      inputContent: request.userContent,
-      priorItems: (request.priorContext ?? []).map((text, idx) => ({
-        id: `prior-${idx}`,
-        text,
-      })),
-      schemaJsonText,
-      schemaInjectedIntoPrompt: binding.backend !== 'vllm',
-      reserveOutputTokens: maxOutputTokens,
-      serveContextLimitTokens: binding.contextLimitTokens,
-    })
-
-    const combinedUserContent =
-      request.priorContext && request.priorContext.length > 0
-        ? `${request.userContent}\n\n[PRIOR_CONTEXT]\n${request.priorContext.join('\n')}`
-        : request.userContent
+    const budget = await checkAndTrimTokenBudget(budgetInput)
+    const maxOutputTokens = budget.reserveTokens
+    const keptPriorIds = new Set(budget.keptPriorIds)
+    const keptPriorText = priorItems.filter(item => keptPriorIds.has(item.id))
+    const combinedUserContent = keptPriorText.length === 0 ? request.userContent
+      : request.userContent + priorPrefix + keptPriorText.map(item => item.text).join('')
 
     const inputHash = sha256Hex({
-      systemPrompt: request.systemPrompt,
+      systemPrompt,
       userContent: combinedUserContent,
       schema: request.schema,
+      ...(wire === undefined ? {} : { wireSchemaVersion: wire.version }),
     })
 
     const cacheKey = computeGenerationCacheKey({
@@ -324,8 +427,9 @@ export class ModelGateway {
       const hit = this.cache.get(cacheKey, request.tenantId)
       if (hit && isCachedStructuredEnvelope(hit.value)) {
         const cached = hit.value
-        const revalidated = validateStructuredOutput<T>(cached.rawContent, request.schema, {
+        const revalidated = validateStructuredOutput(cached.rawContent, request.schema, {
           context: request.validationContext,
+          wire,
         })
         if (revalidated.valid && revalidated.parsed !== null) {
           const runId = asModelRunId(request.requestId ?? `run-${randomUUID()}`)
@@ -345,6 +449,7 @@ export class ModelGateway {
             cacheKey,
             cacheHit: true,
             attempt: 0,
+            ...schemaProjection,
             status: 'succeeded',
             validationStatus: 'validated',
             promptTokens: 0,
@@ -372,8 +477,11 @@ export class ModelGateway {
             cacheHit: true,
             cacheKey,
             repairAttempted: cached.repairAttempted,
-            attempts: cached.attempts,
-            usage: cached.usage,
+            attempts: 0,
+            temperature,
+            maxOutputTokens,
+            inputHash,
+            usage: { promptTokens: 0, completionTokens: 0, reasoningTokens: 0, totalTokens: 0 },
             estimatedCostUsd: 0,
             latencyMs: 0,
           }
@@ -382,7 +490,7 @@ export class ModelGateway {
     }
 
     const baseMessages: ChatMessage[] = [
-      { role: 'system', content: request.systemPrompt },
+      { role: 'system', content: systemPrompt },
       { role: 'user', content: combinedUserContent },
     ]
 
@@ -394,8 +502,13 @@ export class ModelGateway {
     let totalReasoningTokens = 0
     let totalHttpAttempts = 0
     let repairAttempted = false
+    const structuredAttempts: StructuredAttemptRecord[] = []
 
     const executeAttempt = async (messages: readonly ChatMessage[]) => {
+      const remaining = request.deadlineMs === undefined ? undefined : request.deadlineMs - (Date.now() - startEpoch)
+      if (remaining !== undefined && remaining <= 0) {
+        throw new ModelGatewayError('TIMEOUT', 'Structured model generation exceeded its deadline')
+      }
       const invoked = await invokeChatCompletionAdapter({
         backend: chatBackend,
         baseUrl: binding.baseUrl,
@@ -406,9 +519,11 @@ export class ModelGateway {
         temperature,
         maxOutputTokens,
         thinkingMode: binding.thinkingMode,
-        jsonSchema: binding.supportsStrictJsonSchema ? request.schema : undefined,
-        preferJsonObjectFallback: !binding.supportsStrictJsonSchema,
-        deadlineMs: request.deadlineMs,
+        jsonSchema: providerSchema,
+        preferJsonObjectFallback: chatBackend === 'openai' && !binding.supportsStrictJsonSchema,
+        deadlineMs: remaining,
+        signal: request.signal,
+        role: request.role,
         transport: this.transport,
       })
       totalHttpAttempts += invoked.attempts
@@ -418,9 +533,33 @@ export class ModelGateway {
       return invoked.result
     }
 
-    let rawResult
+    let rawResult: RawChatCompletionResult
+    let validation: FourLayerValidationResult
     try {
       rawResult = await executeAttempt(baseMessages)
+      validation = validateStructuredOutput(rawResult.content, request.schema, {
+        finishReason: rawResult.finishReason,
+        context: request.validationContext,
+        wire,
+      })
+      structuredAttempts.push(recordStructuredAttempt(auditedSchema, rawResult.finishReason, validation))
+      if (request.skipSyntaxSchemaRepair !== true && this.maxSyntaxSchemaRepairs === 1
+        && canRepairStructuredOutput(validation, rawResult.finishReason)) {
+        repairAttempted = true
+        const repairPrompt = buildSyntaxSchemaRepairPrompt(validation.issues, rawResult.content)
+        rawResult = await executeAttempt([
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `${combinedUserContent}
+
+${repairPrompt}` },
+        ])
+        validation = validateStructuredOutput(rawResult.content, request.schema, {
+          finishReason: rawResult.finishReason,
+          context: request.validationContext,
+          wire,
+        })
+        structuredAttempts.push(recordStructuredAttempt(auditedSchema, rawResult.finishReason, validation))
+      }
     } catch (err) {
       const code = err instanceof ModelGatewayError ? err.code : 'HTTP_ERROR'
       this.ledger.record({
@@ -438,7 +577,9 @@ export class ModelGateway {
         inputHash,
         cacheKey,
         cacheHit: false,
-        attempt: Math.max(1, totalHttpAttempts),
+        attempt: totalHttpAttempts + 1,
+        ...schemaProjection,
+        structuredAttempts,
         status: 'failed',
         validationStatus: 'rejected',
         promptTokens: totalPromptTokens,
@@ -460,31 +601,6 @@ export class ModelGateway {
       throw err
     }
 
-    let validation = validateStructuredOutput<T>(rawResult.content, request.schema, {
-      finishReason: rawResult.finishReason,
-      context: request.validationContext,
-    })
-
-    // Bounded max-1 syntax/schema repair ONLY when syntax/schema fails AND output was NOT truncated.
-    if (
-      !validation.valid &&
-      this.maxSyntaxSchemaRepairs === 1 &&
-      rawResult.finishReason !== 'length' &&
-      (validation.failedLayer === 'syntax' || validation.failedLayer === 'schema')
-    ) {
-      repairAttempted = true
-      const repairPrompt = buildSyntaxSchemaRepairPrompt(validation.issues, rawResult.content)
-      rawResult = await executeAttempt([
-        ...baseMessages,
-        { role: 'assistant', content: rawResult.content },
-        { role: 'user', content: repairPrompt },
-      ])
-      validation = validateStructuredOutput<T>(rawResult.content, request.schema, {
-        finishReason: rawResult.finishReason,
-        context: request.validationContext,
-      })
-    }
-
     const totalTokens = totalPromptTokens + totalCompletionTokens
     const estimatedCostUsd = estimateRunCostUsd(
       totalPromptTokens,
@@ -496,7 +612,9 @@ export class ModelGateway {
 
     if (!validation.valid || validation.parsed === null) {
       const errorCode =
-        rawResult.finishReason === 'length' ? 'TRUNCATED_OUTPUT' : 'VALIDATION_FAILED'
+        rawResult.finishReason === 'length' ? 'TRUNCATED_OUTPUT'
+          : rawResult.finishReason !== 'stop' ? 'OUTPUT_INCOMPLETE'
+            : 'VALIDATION_FAILED'
       this.ledger.record({
         runId,
         tenantId: request.tenantId,
@@ -513,6 +631,8 @@ export class ModelGateway {
         cacheKey,
         cacheHit: false,
         attempt: totalHttpAttempts,
+        ...schemaProjection,
+        structuredAttempts,
         status: 'failed',
         validationStatus: 'rejected',
         promptTokens: totalPromptTokens,
@@ -558,6 +678,8 @@ export class ModelGateway {
       cacheKey,
       cacheHit: false,
       attempt: totalHttpAttempts,
+      ...schemaProjection,
+      structuredAttempts,
       status: 'succeeded',
       validationStatus: repairAttempted ? 'repaired' : 'validated',
       promptTokens: totalPromptTokens,
@@ -573,7 +695,7 @@ export class ModelGateway {
     }
     this.ledger.record(ledgerRecord)
 
-    const result: StructuredGenerationResult<T> = {
+    const result: StructuredGenerationResult = {
       runId,
       role: request.role,
       backend: binding.backend,
@@ -588,6 +710,9 @@ export class ModelGateway {
       cacheKey,
       repairAttempted,
       attempts: totalHttpAttempts,
+      temperature,
+      maxOutputTokens,
+      inputHash,
       usage: {
         promptTokens: totalPromptTokens,
         completionTokens: totalCompletionTokens,
@@ -613,12 +738,12 @@ export class ModelGateway {
    * `router_llm -> writer_llm -> resolver_llm -> defer` on validation failures.
    *
    * @param request - initial structured generation request.
-   * @returns either a validated result or a structured `deferred` outcome when the ladder exhausts.
+   * @returns A validated JSON result whose data the caller narrows, or a `deferred` outcome when the ladder exhausts.
    */
-  async generateWithEscalation<T = unknown>(
+  async generateWithEscalation(
     request: StructuredGenerationRequest,
   ): Promise<
-    | { readonly outcome: 'succeeded'; readonly result: StructuredGenerationResult<T>; readonly escalatedFrom: readonly GenerativeModelRole[] }
+    | { readonly outcome: 'succeeded'; readonly result: StructuredGenerationResult; readonly escalatedFrom: readonly GenerativeModelRole[] }
     | { readonly outcome: 'deferred'; readonly reason: string; readonly triedRoles: readonly GenerativeModelRole[]; readonly lastError: ModelGatewayError }
   > {
     const triedRoles: GenerativeModelRole[] = []
@@ -627,7 +752,7 @@ export class ModelGateway {
     while (true) {
       triedRoles.push(activeRole)
       try {
-        const result = await this.generateStructured<T>({
+        const result = await this.generateStructured({
           ...request,
           role: activeRole,
         })
@@ -678,6 +803,42 @@ export class ModelGateway {
   async embed(request: EmbedBatchRequest): Promise<EmbedBatchResult> {
     const binding = this.requireRoleBinding('embedding_text')
     const modelId = request.model ?? binding.modelId
+    const runId = asModelRunId(request.requestId ?? `emb-${randomUUID()}`)
+    if (binding.backend === 'llamacpp' && this.localManager !== undefined) {
+      const managedRes = await this.localManager.embed({
+        texts: request.texts,
+        role: request.role,
+        instruction: request.instruction,
+        expectedDim: request.truncateDim,
+        deadlineMs: request.deadlineMs,
+      })
+      const spaceId = asEmbeddingSpaceId(managedRes.space.id)
+      if (request.expectedSpaceId !== undefined) assertMatchingEmbeddingSpace(request.expectedSpaceId, spaceId)
+      return {
+        runId,
+        modelId: managedRes.space.modelId,
+        modelRevision: managedRes.space.modelRevision,
+        tokenizerRevision: managedRes.modelRevision,
+        chatTemplateHash: 'llamacpp-managed',
+        embeddingSpaceId: spaceId,
+        pooling: managedRes.space.pooling,
+        role: request.role,
+        dimensions: managedRes.dimensions,
+        rawDimensions: managedRes.dimensions,
+        normalize: true,
+        dtype: 'gguf',
+        device: 'llamacpp-managed',
+        vectors: managedRes.vectors,
+        rawNorms: managedRes.rawNorms,
+        tokenCounts: request.texts.map(() => 0),
+        truncatedIndices: [],
+        sparseType: null,
+        sparseWeights: null,
+        cacheHit: false,
+        latencyMs: managedRes.latencyMs,
+      }
+    }
+
     const expectedSpaceId =
       request.expectedSpaceId ??
       (request.truncateDim === undefined && modelId === this.profile.embeddingSpace.modelId
@@ -708,7 +869,6 @@ export class ModelGateway {
       inputHash,
     })
 
-    const runId = asModelRunId(request.requestId ?? `emb-${randomUUID()}`)
     const useCache = this.enableCaching && request.bypassCache !== true
     if (useCache) {
       const hit = this.cache.get(cacheKey, request.tenantId)
@@ -792,39 +952,6 @@ export class ModelGateway {
       const dim = request.truncateDim ?? this.profile.embeddingSpace.dimensions
       const spaceId = this.profile.embeddingSpace.spaceId
       if (expectedSpaceId) assertMatchingEmbeddingSpace(expectedSpaceId, spaceId)
-
-      if (this.localManager !== undefined) {
-        const managedRes = await this.localManager.embed({
-          texts: request.texts,
-          role: request.role,
-          instruction: request.instruction,
-          expectedDim: request.truncateDim,
-          deadlineMs: request.deadlineMs,
-        })
-        return {
-          runId,
-          modelId: managedRes.modelId,
-          modelRevision: managedRes.modelRevision,
-          tokenizerRevision: managedRes.modelRevision,
-          chatTemplateHash: 'llamacpp-managed',
-          embeddingSpaceId: spaceId,
-          pooling: this.profile.embeddingSpace.pooling,
-          role: request.role,
-          dimensions: managedRes.dimensions,
-          rawDimensions: managedRes.dimensions,
-          normalize: true,
-          dtype: 'gguf',
-          device: 'llamacpp-managed',
-          vectors: managedRes.vectors,
-          rawNorms: managedRes.rawNorms,
-          tokenCounts: request.texts.map(() => 0),
-          truncatedIndices: [],
-          sparseType: null,
-          sparseWeights: null,
-          cacheHit: false,
-          latencyMs: managedRes.latencyMs,
-        }
-      }
 
       const llamaRes = await invokeLlamaCppEmbeddings({
         baseUrl: binding.baseUrl,
@@ -1265,9 +1392,11 @@ export class ModelGateway {
    * @returns {@link ManagedLocalRetrievalPort}.
    */
   createRetrievalPort(tenantId: string): ManagedLocalRetrievalPort {
+    const managed = this.profile.roles.embedding_text?.backend === 'llamacpp' ? this.localManager?.createLocalRetrievalPort() : undefined
     return {
-      isEmbeddingReady: () => this.profile.roles.embedding_text !== undefined,
-      isRerankerReady: () => this.profile.roles.reranker_text !== undefined,
+      currentEmbeddingSpace: () => managed?.currentEmbeddingSpace?.(),
+      isEmbeddingReady: () => managed?.isEmbeddingReady() ?? this.profile.roles.embedding_text !== undefined,
+      isRerankerReady: () => managed?.isRerankerReady() ?? this.profile.roles.reranker_text !== undefined,
       refresh: async () => {
         if (this.localManager !== undefined) {
           const doc = await this.localManager.runLocalDoctor()
@@ -1280,6 +1409,7 @@ export class ModelGateway {
           tenantId,
           role: input.role,
           texts: input.texts,
+          ...(input.embedding_space_id === '' ? {} : { expectedSpaceId: asEmbeddingSpaceId(input.embedding_space_id) }),
           deadlineMs: input.deadline_ms,
         })
         return {

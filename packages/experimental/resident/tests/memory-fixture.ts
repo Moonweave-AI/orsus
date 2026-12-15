@@ -49,24 +49,16 @@ function createDeterministicTestModelPort(): MemoryModelPort {
         latency_ms: 0,
       }
     },
-    async generateJson<T>(input: {
-      readonly role: 'router_llm' | 'writer_llm' | 'resolver_llm' | 'judge_llm'
-      readonly task_type: string
-      readonly prompt_version: string
-      readonly schema_version: string
-      readonly system: string
-      readonly user: string
-      readonly input_source_ids: readonly string[]
-      readonly max_output_tokens?: number | undefined
-      readonly deadline_ms?: number | undefined
-    }) {
-      const payload = input.task_type === 'recall_reflect'
-        ? { status: 'sufficient', known_summary: '', missing_gaps: [], follow_up_queries: [], focus_entities: [] }
-        : input.task_type === 'reflect_scope' || input.task_type === 'reflect_entity' || input.task_type === 'reflect_topic'
-          ? { title: 'Test Profile', content: 'Test reflection summary.' }
-          : { memories: [], relations: [], operations: [] }
+    async generateJson(input) {
+      const payload = input.task_type === 'retain_window'
+        ? { claims: [], blocked: [] }
+        : input.task_type === 'recall_reflect'
+          ? { status: 'sufficient', known_summary: '', missing_gaps: [], follow_up_queries: [], focus_entities: [] }
+          : input.task_type === 'reflect_scope' || input.task_type === 'reflect_entity' || input.task_type === 'reflect_topic'
+            ? { title: 'Test Profile', content: 'Test reflection summary.' }
+            : { memories: [], relations: [], operations: [] }
       return {
-        data: payload as T,
+        data: payload,
         model_run: {
           run_id: `run_test_${randomUUID().slice(0, 12)}`,
           task_type: input.task_type,

@@ -22,6 +22,8 @@ import {
   type ValidTimeFilter,
   type WorkingState,
 } from '../src/index.ts'
+import { passageScopeToken } from '../src/lexical.ts'
+import { setHistoricalFixtureSchema } from './historical-schema.ts'
 
 const tempDirs: string[] = []
 const VALID_ANY: ValidTimeFilter = { relation: 'any' }
@@ -176,16 +178,7 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
 
     // Simulate a legacy v1 file on disk by dropping v2 tables and rolling meta/migrations back to v1.
     const raw = new DatabaseSync(dbPath)
-    raw.exec(`
-      DROP TABLE IF EXISTS layer0_tombstones;
-      DROP TABLE IF EXISTS trajectories_fts;
-      DROP TABLE IF EXISTS trajectories;
-      DROP TABLE IF EXISTS passage_embeddings;
-      DROP TABLE IF EXISTS passages_fts;
-      DROP TABLE IF EXISTS raw_passages;
-      DELETE FROM schema_migrations WHERE version >= 2;
-      UPDATE meta SET schema_version = 1 WHERE singleton = 1;
-    `)
+    setHistoricalFixtureSchema(raw, 1)
     raw.close()
 
     // 2. Reopen with v2 storage; verify forward migration upgrades to v2 and preserves v1 data.
@@ -195,7 +188,6 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
       const metaRow = inspectDb.prepare('SELECT schema_version FROM meta WHERE singleton = 1').get()
       inspectDb.close()
       expect(metaRow).toEqual({ schema_version: EMBEDDED_SCHEMA_VERSION })
-      expect(EMBEDDED_SCHEMA_VERSION).toBe(3)
 
       const preserved = await upgraded.getObservationsByIds(obs.tenant_id, [obs.observation_id])
       expect(preserved[0]?.content).toBe('Existing v1 observation preserved across forward migration.')
@@ -212,6 +204,78 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
       expect(commitRes.dedup_count).toBe(0)
     } finally {
       upgraded.close()
+    }
+  })
+
+  it('intersects canonical source postings by exact tenant and namespace on a v15 upgrade and on new intake', async () => {
+    const dbPath = join(makeTempDir(), 'v15-source-postings.sqlite')
+    const source = makeObservation({
+      source_event_id: 'source-allowed',
+      namespace: 'project:authorized',
+      content: '基準 point loadDocument cache',
+    })
+    const predecessor = createEmbeddedMemoryStorage({ dbPath })
+    for (const observation of [
+      source,
+      makeObservation({ ...source, tenant_id: 'tenant_other', dedup_key: 'other', source_event_id: 'other' }),
+      makeObservation({
+        ...source, namespace: 'project:unauthorized', source_event_id: 'outside', observation_id: 'outside', dedup_key: 'outside',
+      }),
+    ]) {
+      await predecessor.commitObservation({
+        observation, working_state: makeWorkingState(observation), enqueue_segmentation_job: false,
+      })
+    }
+    predecessor.close()
+
+    const legacy = new DatabaseSync(dbPath)
+    legacy.exec(`
+      ALTER TABLE passages_fts RENAME TO successor_passages_fts;
+      CREATE VIRTUAL TABLE passages_fts USING fts5 (
+        passage_id UNINDEXED, tenant_id UNINDEXED, namespace UNINDEXED,
+        observation_id UNINDEXED, session_id UNINDEXED, sequence UNINDEXED, cjk_text, code_text,
+        tokenize = 'unicode61 tokenchars ''_.-:/'''
+      );
+      INSERT INTO passages_fts
+      SELECT passage_id, tenant_id, namespace, observation_id, session_id, sequence, cjk_text, code_text
+      FROM successor_passages_fts;
+      DROP TABLE successor_passages_fts;
+      DROP INDEX fact_evidence_original_source_idx;
+      DELETE FROM schema_migrations WHERE version >= 16;
+      UPDATE meta SET schema_version = 15;
+    `)
+    legacy.close()
+
+    const storage = createEmbeddedMemoryStorage({ dbPath })
+    try {
+      const newSource = makeObservation({
+        ...source, source_event_id: 'new-allowed', observation_id: 'new-allowed', dedup_key: 'new-allowed', sequence: 1,
+      })
+      await storage.commitObservation({
+        observation: newSource, working_state: makeWorkingState(newSource), enqueue_segmentation_job: false,
+      })
+      const sql = new DatabaseSync(dbPath, { readOnly: true })
+      try {
+        const text = 'cjk_text:"基準"'
+        const match = sql.prepare('SELECT observation_id FROM passages_fts WHERE passages_fts MATCH ? ORDER BY observation_id')
+        expect(match.all(text)).toHaveLength(4)
+        const scoped = `${text} AND source_scope:${passageScopeToken(source.tenant_id, source.namespace)}`
+        expect(match.all(scoped)).toEqual([{ observation_id: 'new-allowed' }, { observation_id: source.observation_id }]
+          .sort((a, b) => (a.observation_id < b.observation_id ? -1 : 1)))
+        expect(sql.prepare('SELECT schema_version FROM meta').get()).toEqual({ schema_version: EMBEDDED_SCHEMA_VERSION })
+        expect(sql.prepare("SELECT name FROM sqlite_schema WHERE name = 'fact_evidence_original_source_idx'").get())
+          .toEqual({ name: 'fact_evidence_original_source_idx' })
+      } finally {
+        sql.close()
+      }
+      const hits = await storage.searchPassagesBm25({
+        tenant_id: source.tenant_id, namespaces: [source.namespace], query: '基準 loadDocument',
+        valid_time: VALID_ANY, recorded_time_cutoff: FUTURE_CUTOFF, limit: 5, source_atoms_only: true,
+      })
+      expect(hits.map(hit => hit.observation_id).sort()).toEqual(['new-allowed', source.observation_id].sort())
+      expect(hits.every(hit => hit.raw_score > 0)).toBe(true)
+    } finally {
+      storage.close()
     }
   })
 
@@ -405,21 +469,23 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
           content: `Allowed turn ${String(seq)}`,
           received_at: `2026-08-01T12:0${String(seq)}:00.000Z`,
         })
-        await storage.commitObservation({
+        const committed = await storage.commitObservation({
           observation: obs,
           working_state: makeWorkingState(obs, seq + 1),
           enqueue_segmentation_job: false,
         })
+        const published = seq === 4 ? { ...committed.observation, received_at: '2026-08-01T12:05:00.000Z' }
+          : committed.observation
         await storage.commitRawPassages({
           tenant_id: tenantA,
           namespace: nsAllowed,
           observation_id: obs.observation_id,
           passages: [
-            makePassage(obs, 0, `Allowed turn ${String(seq)} chunk A`),
-            makePassage(obs, 1, `Allowed turn ${String(seq)} chunk B`),
+            makePassage(published, 0, `Allowed turn ${String(seq)} chunk A`),
+            makePassage(published, 1, `Allowed turn ${String(seq)} chunk B`),
           ],
         })
-        obsList.push(obs)
+        obsList.push(committed.observation)
       }
 
       // Decoy in SAME session_id & sequence 2, DIFFERENT namespace (project:secret).
@@ -490,20 +556,33 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         expect(p.namespace).toBe(nsAllowed)
       }
 
-      // recorded_time_cutoff excludes sequence 3 (recorded at 12:03).
+      const originals = await storage.fetchPassageNeighborWindow({
+        tenant_id: tenantA, namespace: nsAllowed, session_id: sharedSession, center_sequence: 2, window_radius: 1,
+        recorded_time_cutoff: FUTURE_CUTOFF, max_passages: 20, source_atoms_only: true,
+      })
+      expect(originals.map(p => p.text)).toEqual(['Allowed turn 0', 'Allowed turn 1', 'Allowed turn 2'])
+      expect(originals.every(p => p.tenant_id === tenantA && p.namespace === nsAllowed)).toBe(true)
+
+      // recorded_time_cutoff excludes sequence 3 (recorded at 12:02).
       const asOfWindow = await storage.fetchPassageNeighborWindow({
         tenant_id: tenantA,
         namespace: nsAllowed,
         session_id: sharedSession,
         center_sequence: 2,
         window_radius: 1,
-        recorded_time_cutoff: '2026-08-01T12:02:30.000Z',
+        recorded_time_cutoff: '2026-08-01T12:01:30.000Z',
         max_passages: 20,
       })
       expect(asOfWindow.map(p => p.sequence)).toEqual([1, 1, 2, 2])
 
+      const beforePublication = await storage.fetchPassageNeighborWindow({
+        tenant_id: tenantA, namespace: nsAllowed, session_id: sharedSession, center_sequence: 5, window_radius: 0,
+        recorded_time_cutoff: '2026-08-01T12:04:30.000Z', max_passages: 1,
+      })
+      expect(beforePublication.map(p => p.text)).toEqual(['Allowed turn 4'])
+
       // Delete observation at sequence 2 -> neighbor window MUST exclude deleted sequence 2 passages.
-      const obsSeq2 = obsList[2]
+      const obsSeq2 = obsList[1]
       expect(obsSeq2).toBeDefined()
       if (!obsSeq2) {
         throw new Error('Expected obs at seq 2')
@@ -563,7 +642,16 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
       await storage.commitObservation({ observation: obs1, working_state: makeWorkingState(obs1, 1), enqueue_segmentation_job: false })
       await storage.commitObservation({ observation: obs2, working_state: makeWorkingState(obs2, 2), enqueue_segmentation_job: false })
 
-      const p1 = makePassage(obs1, 0, 'Kubernetes CrashLoopBackOff secret_token_omega99')
+      const p1: RawPassageRecord = {
+        ...makePassage(obs1, 0, 'Kubernetes CrashLoopBackOff secret_token_omega99'),
+        resolved_time_anchors: [{
+          original_expression: 'secret_token_omega99 at noon',
+          resolved_utc_iso: '2026-08-01T12:00:00Z',
+          time_precision: 'hour',
+          time_basis: 'relative_expression',
+          resolution_method: 'llm_structured',
+        }],
+      }
       const p2 = makePassage(obs2, 0, 'Surviving diagnostic note stable_anchor_delta42')
       await storage.commitRawPassages({
         tenant_id: tenant,
@@ -577,6 +665,14 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         observation_id: obs2.observation_id,
         passages: [p2],
       })
+      const originals = await storage.getSourcePassages({
+        tenant_id: tenant, namespaces: [ns], recorded_time_cutoff: FUTURE_CUTOFF,
+        source_time: { kind: 'event', valid_time: VALID_ANY }, limit: 4,
+        sources: [{ namespace: ns, observation_id: obs1.observation_id }, { namespace: ns, observation_id: obs2.observation_id }],
+      })
+      const [original1, original2] = originals
+      if (original1 === undefined || original2 === undefined) throw new Error('Expected two original source passages')
+      expect(originals.map(p => p.text)).toEqual([obs1.content, obs2.content])
       await storage.upsertPassageEmbeddings({
         tenant_id: tenant,
         namespace: ns,
@@ -584,9 +680,45 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         model_fingerprint: 'ops-fp',
         embeddings: [
           { passage_id: p1.passage_id, vector: [1, 0, 0, 0] },
+          { passage_id: original1.passage_id, vector: [1, 0, 0, 0] },
           { passage_id: p2.passage_id, vector: [0, 1, 0, 0] },
         ],
       })
+      storage.runInTransaction((db) => {
+        db.prepare(
+          "INSERT INTO model_runs (tenant_id, run_id, task_type, input_source_ids_json, record_json, created_at) VALUES (?, ?, 'recall', ?, '{}', ?)",
+        ).run(tenant, 'deleted_passage_run', JSON.stringify([`L0:${p1.passage_id}:v1`]), obs1.received_at)
+      })
+
+      const inspectPassage = (path: string, deleted: boolean) => {
+        const db = new DatabaseSync(path, { readOnly: true })
+        try {
+          const row = db.prepare(
+            'SELECT text, indexed_text, resolved_time_anchors_json, record_json FROM raw_passages WHERE tenant_id = ? AND passage_id = ?',
+          ).get(tenant, p1.passage_id)
+          expect(row?.text).toBe(deleted ? '' : p1.text)
+          expect(row?.indexed_text).toBe(deleted ? '' : p1.indexed_text)
+          if (deleted) expect(row?.record_json).not.toContain('secret_token_omega99')
+          expect(row?.resolved_time_anchors_json).toBe(JSON.stringify(deleted ? [] : p1.resolved_time_anchors))
+          const original = db.prepare('SELECT text, indexed_text, record_json FROM raw_passages WHERE tenant_id = ? AND passage_id = ?')
+            .get(tenant, original1.passage_id)
+          expect(original?.text).toBe(deleted ? '' : original1.text)
+          expect(original?.indexed_text).toBe(deleted ? '' : original1.indexed_text)
+          if (deleted) expect(original?.record_json).not.toContain('secret_token_omega99')
+          const publishedIds = deleted ? [p2.passage_id] : [p1.passage_id, p2.passage_id]
+          const encodingIds = deleted ? publishedIds : [...publishedIds, original1.passage_id]
+          const originalIds = deleted ? [original2.passage_id] : [original1.passage_id, original2.passage_id]
+          for (const [table, ids] of [['passages_fts', [...publishedIds, ...originalIds]], ['passage_embeddings', encodingIds]] as const) {
+            expect(db.prepare(`SELECT passage_id FROM ${table} WHERE tenant_id = ? ORDER BY passage_id`).all(tenant))
+              .toEqual(ids.toSorted().map(passage_id => ({ passage_id })))
+          }
+          expect(db.prepare("SELECT run_id FROM model_runs WHERE tenant_id = ? AND run_id = 'deleted_passage_run'").all(tenant))
+            .toHaveLength(deleted ? 0 : 1)
+        } finally {
+          db.close()
+        }
+      }
+      inspectPassage(dbPath, false)
 
       const traj1: TrajectoryRecord = {
         trajectory_id: 'traj_k8s_1',
@@ -604,7 +736,7 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         state_after: 'Pod Running 1/1 Ready',
         outcome: 'succeeded',
         pitfall_or_constraint: 'Do not lower readiness timeout below 5s',
-        preconditions: ['helm_v3', 'kubectl_admin'],
+        preconditions: ['helm_v3', 'kubectl_admin', ' ΟΣ '],
         source_refs: [
           {
             observation_id: obs1.observation_id,
@@ -638,6 +770,66 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
       })
       expect(trajHits).toHaveLength(1)
       expect(trajHits[0]?.trajectory_id).toBe('traj_k8s_1')
+      const list = {
+        tenant_id: tenant, namespaces: [ns], recorded_time_cutoff: FUTURE_CUTOFF, limit: 1,
+      }
+      expect((await storage.searchTrajectories({ ...list, query: '' })).map(row => row.trajectory_id)).toEqual([traj1.trajectory_id])
+      const exact = { ...list, query: 'irrelevantxyz' }
+      expect((await storage.searchTrajectories({ ...exact, preconditions: ['ος'] })).map(row => row.trajectory_id))
+        .toEqual([traj1.trajectory_id])
+      expect(await storage.searchTrajectories({ ...exact, preconditions: ['οσ'] })).toEqual([])
+      expect(await storage.searchTrajectories({ ...exact, namespaces: ['project:elsewhere'], preconditions: ['ος'] })).toEqual([])
+      const indexReader = new DatabaseSync(dbPath, { readOnly: true })
+      try {
+        const postingPlan = indexReader.prepare(`EXPLAIN QUERY PLAN SELECT trajectory_id FROM trajectory_preconditions
+          WHERE tenant_id = ? AND namespace = ? AND precondition = ? LIMIT 1`).all(tenant, ns, 'ος')
+        expect(JSON.stringify(postingPlan)).toContain('sqlite_autoindex_trajectory_preconditions_1')
+      } finally {
+        indexReader.close()
+      }
+      const v11Path = join(makeTempDir(), 'trajectory-v11.sqlite')
+      await storage.backupToFile(v11Path)
+      const v11 = new DatabaseSync(v11Path)
+      try {
+        v11.exec(`
+          DROP TRIGGER purge_trajectory_preconditions;
+          DROP TRIGGER IF EXISTS index_trajectory_preconditions;
+          DROP TABLE trajectory_preconditions;
+          DROP INDEX trajectories_recent_idx;
+          DROP INDEX fact_versions_normalized_subject_idx;
+          DROP INDEX memcells_temporal_effective_start_idx;
+          DROP TRIGGER IF EXISTS orsus_angular_v1_passage_source_classification;
+          DROP TRIGGER IF EXISTS orsus_angular_v1_passage_embeddings_insert;
+          DROP TRIGGER IF EXISTS orsus_angular_v1_passage_embeddings_update;
+          DROP TRIGGER IF EXISTS orsus_angular_v1_passage_embeddings_delete;
+          DROP INDEX IF EXISTS angular_vector_index_v1_source_passage;
+          ALTER TABLE angular_vector_index_v1 DROP COLUMN source_atom;
+          DELETE FROM schema_migrations WHERE version > 11;
+          UPDATE meta SET schema_version = 11 WHERE singleton = 1;
+        `)
+        const migrated = createEmbeddedMemoryStorage({ dbPath: v11Path })
+        try {
+          expect((await migrated.searchTrajectories({ ...exact, preconditions: ['ος'] })).map(row => row.trajectory_id))
+            .toEqual([traj1.trajectory_id])
+          expect(await migrated.searchTrajectories({ ...exact, preconditions: ['οσ'] })).toEqual([])
+          const oldInsert = () => v11.prepare(`
+            INSERT INTO trajectories (
+              tenant_id, trajectory_id, namespace, observation_id, episode_id, session_id, sequence, environment_id,
+              domain, goal, outcome, content_hash, retention_status, event_time, recorded_at, record_json
+            )
+            SELECT tenant_id, 'traj_stale', namespace, observation_id, episode_id, session_id, sequence, environment_id,
+              domain, goal, outcome, 'stale-hash', retention_status, event_time, recorded_at,
+              json_set(record_json, '$.trajectory_id', 'traj_stale', '$.content_hash', 'stale-hash')
+            FROM trajectories WHERE trajectory_id = ? AND tenant_id = ?
+          `).run(traj1.trajectory_id, tenant)
+          expect(oldInsert).toThrow(/no such function: orsus_trajectory_preconditions_v1/u)
+          expect(v11.prepare("SELECT 1 FROM trajectories WHERE trajectory_id = 'traj_stale'").get()).toBeUndefined()
+        } finally {
+          migrated.close()
+        }
+      } finally {
+        v11.close()
+      }
 
       // Verify L0: and T: liveness BEFORE deletion.
       const l0VersionId = `L0:${p1.passage_id}:v1`
@@ -661,8 +853,9 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         now_iso: '2026-08-01T16:00:00.000Z',
       })
       expect(delRes.closure.observation_ids).toContain(obs1.observation_id)
-      expect(delRes.closure.passage_ids).toContain(p1.passage_id)
+      expect(delRes.closure.passage_ids).toEqual(expect.arrayContaining([p1.passage_id, original1.passage_id]))
       expect(delRes.closure.trajectory_ids).toContain(traj1.trajectory_id)
+      inspectPassage(dbPath, true)
 
       // Post-deletion: BM25, dense, trajectories, getPassagesByIds, and linearization gate MUST exclude p1 & traj1.
       expect(
@@ -694,6 +887,7 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
           limit: 5,
         }),
       ).toHaveLength(0)
+      expect(await storage.searchTrajectories({ ...exact, preconditions: ['ος'] })).toEqual([])
       expect(await storage.getPassagesByIds(tenant, [ns], [p1.passage_id, p2.passage_id])).toHaveLength(1)
 
       const lin = await storage.finalizeReadLinearization({
@@ -701,6 +895,7 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         namespaces: [ns],
         query_id: 'q_l0_lin',
         context_pack_id: 'cp_l0_lin',
+        reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: ns },
         retrieved_ids: [l0VersionId, tVersionId, `L0:${p2.passage_id}:v1`],
         presented_ids: [l0VersionId, tVersionId, `L0:${p2.passage_id}:v1`],
         now_iso: '2026-08-01T16:05:00.000Z',
@@ -719,8 +914,17 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
         tombstones,
         nowIso: '2026-08-01T16:10:00.000Z',
       })
-      expect(restoreReport.passagesPurged).toBeGreaterThanOrEqual(1)
+      expect(restoreReport.passagesPurged).toBe(2)
       expect(restoreReport.trajectoriesPurged).toBeGreaterThanOrEqual(1)
+      inspectPassage(restoredPath, true)
+
+      const passageOnlyPath = join(dir, 'restored-passage-only.sqlite')
+      await EmbeddedMemoryStorage.restoreWithTombstoneReplay({
+        backupPath,
+        targetPath: passageOnlyPath,
+        tombstones: tombstones.filter(t => t.target_type === 'passage'),
+      })
+      inspectPassage(passageOnlyPath, true)
 
       const restored = createEmbeddedMemoryStorage({ dbPath: restoredPath })
       try {

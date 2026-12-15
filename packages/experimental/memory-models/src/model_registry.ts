@@ -79,7 +79,7 @@ export function computeEmbeddingSpaceId(params: {
   readonly modelId: string
   readonly modelRevision: string
   readonly dimensions: number
-  readonly pooling: 'last_valid_token' | 'cls_token'
+  readonly pooling: 'last_valid_token' | 'cls_token' | 'mean_token'
   readonly queryTemplateVersion: string
   readonly documentTemplateVersion: string
 }): EmbeddingSpaceId {

@@ -57,6 +57,26 @@ export interface ResolvedEmbeddedVectorGuardSpec {
   readonly minCosineDenominator: number
 }
 
+/** Bounds for candidate selection from the persisted angular index. */
+export interface EmbeddedAngularSearchConfig {
+  /** Maximum rows inspected in each band and seek direction per scope, space, and kind (default 32, range 1–128). */
+  readonly probesPerSide?: number | undefined
+  /** Maximum candidates passed on for exact scoring by one angular lookup (default 256, range 1–4096). */
+  readonly candidateLimit?: number | undefined
+  /**
+   * Maximum partition vector count scanned exactly on band 0 before falling back to directional signature probes
+   * (default 8192, range 0–65536; 0 disables exact scan).
+   */
+  readonly exactScanMaxVectors?: number | undefined
+}
+
+/** Validated angular search effort applied before exact vector scoring. */
+export interface ResolvedEmbeddedAngularSearchSpec {
+  readonly probesPerSide: number
+  readonly candidateLimit: number
+  readonly exactScanMaxVectors: number
+}
+
 /** Job lease, retry, and feedback replay defaults (Sections 19.3 & 17 / MATH-015). */
 export interface EmbeddedRuntimePolicyConfig {
   /** Minimum job lease duration in milliseconds (default `100`, Section 19.3). */
@@ -92,6 +112,10 @@ export interface OpenEmbeddedDbOptions {
   readonly ftsTokenizer?: EmbeddedFtsTokenizerConfig | undefined
   /** Optional embedding vector numerical guard thresholds (Section 9.6.2). */
   readonly vectorGuard?: EmbeddedVectorGuardConfig | undefined
+  /** Optional limits for persisted angular candidate selection. */
+  readonly angularSearch?: EmbeddedAngularSearchConfig | undefined
+  /** Maximum Unicode code points per source span for direct ingest and backfill. */
+  readonly sourceSpanMaxCodePoints?: number | undefined
   /** Optional job lease, feedback EMA, and restore barrier parameters (Sections 17.3, 18.4, 19.3). */
   readonly runtimePolicy?: EmbeddedRuntimePolicyConfig | undefined
 }
@@ -104,6 +128,8 @@ export interface ResolvedEmbeddedMemorySpec {
   readonly busyTimeoutMs: number
   readonly ftsTokenizer: ResolvedEmbeddedFtsTokenizerSpec
   readonly vectorGuard: ResolvedEmbeddedVectorGuardSpec
+  readonly angularSearch: ResolvedEmbeddedAngularSearchSpec
+  readonly sourceSpanMaxCodePoints: number
   readonly runtimePolicy: ResolvedEmbeddedRuntimePolicySpec
 }
 
@@ -225,6 +251,16 @@ export function resolveEmbeddedMemoryConfig(options: OpenEmbeddedDbOptions): Res
     ),
   }
 
+  const angularSearch: ResolvedEmbeddedAngularSearchSpec = {
+    probesPerSide: requirePositiveInt('angularSearch.probesPerSide', options.angularSearch?.probesPerSide ?? 32, 1, 128),
+    candidateLimit: requirePositiveInt('angularSearch.candidateLimit', options.angularSearch?.candidateLimit ?? 256, 1, 4096),
+    exactScanMaxVectors: requirePositiveInt(
+      'angularSearch.exactScanMaxVectors',
+      options.angularSearch?.exactScanMaxVectors ?? 8192,
+      0,
+      65_536,
+    ),
+  }
   const rp = options.runtimePolicy
   const defaultUtilityPolicyVersion = (rp?.defaultUtilityPolicyVersion ?? 'utility.v1').trim()
   if (defaultUtilityPolicyVersion.length === 0) {
@@ -268,6 +304,10 @@ export function resolveEmbeddedMemoryConfig(options: OpenEmbeddedDbOptions): Res
     busyTimeoutMs,
     ftsTokenizer,
     vectorGuard,
+    angularSearch,
+    sourceSpanMaxCodePoints: requirePositiveInt(
+      'sourceSpanMaxCodePoints', options.sourceSpanMaxCodePoints ?? 768, 1, Number.MAX_SAFE_INTEGER,
+    ),
     runtimePolicy,
   }
 }

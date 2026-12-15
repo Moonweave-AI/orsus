@@ -1,5 +1,6 @@
 /** Memory requests, records, and results shared by providers, model tools, and clients. Types only. */
 
+import type { ToolCallId } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { MemoryEpistemicStatus } from './engine-types.ts'
 import type {
@@ -143,7 +144,7 @@ export interface MemoryFact {
 
 /** A fact returned by {@link MemoryService.recall} with its query-relative rank. */
 export interface MemoryItem extends MemoryFact {
-  /** Relevance after trust weighting; larger is more relevant. Scores are comparable only within one result. */
+  /** Provider's relevance score. Larger is more relevant within one result. */
   readonly score: number
   /** True exactly when {@link trust} is `untrusted`; consumers must show or forward the marker with the statement. */
   readonly untrustedMarker: boolean
@@ -162,7 +163,7 @@ export interface RecallQuery {
   readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements. */
   readonly text: string
-  /** Entities that add exact matches ahead of text matches. */
+  /** Entity names offered for exact fact lookup. */
   readonly entities?: readonly string[] | undefined
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date | undefined
@@ -238,10 +239,34 @@ export interface MemoryEpisode {
   readonly trust?: Trust | undefined
 }
 
+/** Original text from one eligible appended event in the extraction's own work Session. */
+export interface MemoryExtractionSource {
+  readonly seq: number
+  readonly speaker: string
+  readonly speakerIdentityKind?: 'declared' | 'role' | 'unavailable' | undefined
+  readonly role: 'user' | 'assistant'
+  readonly at: Date
+  readonly text: string
+}
+
+/** A source event independently authorized for the owning Resident's original work Session. */
+export type MemoryWorkSessionSource = MemoryExtractionSource | (Omit<MemoryExtractionSource, 'role'> & {
+  readonly role: 'tool'
+  readonly toolCallId: ToolCallId
+})
+
+/** Original excerpt and fact-specific citations, in extraction fact order. */
+export interface MemoryExtractionEvidenceInput {
+  readonly sources: readonly MemoryExtractionSource[]
+  readonly factSourceSeqs: readonly (readonly number[])[]
+}
+
 /** The episode and all facts accepted from one validated extraction. */
 export interface MemoryExtraction {
   readonly id: ExtractionId
   readonly episode: MemoryEpisode
+  /** Present on source-backed extractions. Omitted inputs are used by previously admitted jobs. */
+  readonly evidence?: MemoryExtractionEvidenceInput | undefined
   readonly facts: readonly (Omit<MemoryWrite, 'resident' | 'source' | 'trust'> & { readonly trust: Exclude<Trust, 'verified'> })[]
 }
 
@@ -329,7 +354,7 @@ export interface CompileQuery {
   readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements and episode summaries. */
   readonly text: string
-  /** Entities that add exact fact matches ahead of text matches. */
+  /** Entity names offered for exact fact lookup. */
   readonly entities?: readonly string[] | undefined
   /** Maximum number of candidate facts and, separately, candidate episodes considered; a positive safe integer. */
   readonly limit: number
@@ -349,7 +374,7 @@ export interface CompileOptions {
   readonly asOf?: Date
   /** Knowledge cutoff for facts, invalidations, and episodes; defaults to the resolved `asOf`. See {@link RecallQuery.recordedBy}. */
   readonly recordedBy?: Date
-  /** Estimated tokens the bundle's statements and summaries may use in total; a positive safe integer. */
+  /** Maximum estimated tokens in the compiled memory, including framing when the provider renders context. */
   readonly tokenBudget: number
 }
 
@@ -463,6 +488,42 @@ export interface RecallWithTraceResult {
   readonly trace: RetrievalTrace
 }
 
+/** A verbatim source excerpt selected for the authorized reader context. */
+export interface MemorySourceEvidence {
+  /** The memory version exposed in the read receipt. Several excerpts can share this version. */
+  readonly memoryVersionId: string
+  /** Unique citation label rendered for this slice. */
+  readonly ref: string
+  readonly observationId: string
+  readonly scope: MemoryScope
+  readonly text: string
+  /** Half-open offsets in Unicode code points of the observation identified by the digest. */
+  readonly start: number
+  readonly end: number
+  readonly sourceContentHash: string
+  readonly offsetUnit: 'unicode_code_point'
+  readonly sourceCoordinateSpace?: 'canonical_v1' | 'literal_v2' | undefined
+  /** Half-open Unicode code-point offsets in the rendered context. */
+  readonly renderedStart: number
+  readonly renderedEnd: number
+  readonly excerptHash: string
+  readonly eventTime?: string | undefined
+  readonly recordedAt?: string | undefined
+  readonly speakerId?: string | undefined
+  readonly speakerRole?: string | undefined
+  readonly speakerIdentityKind?: MemoryExtractionSource['speakerIdentityKind']
+}
+
+/** Identifies an authorized, budgeted memory read and the versions presented to its reader. */
+export interface MemoryReaderReceipt {
+  readonly contextPackId: string
+  readonly queryId: string
+  readonly recordedTimeCutoff: string
+  readonly presentedIds: readonly string[]
+  /** SHA-256 of the emitted reader context. */
+  readonly renderedHash?: string | undefined
+}
+
 /**
  * The result of {@link MemoryService.compile}: what a resident knows about a query at one instant, within a token
  * budget. A fact in a contradiction is always included together with every other member of that contradiction.
@@ -475,12 +536,18 @@ export interface MemoryBundle {
   /** Reusable procedures that fit the budget alongside facts and episodes. */
   readonly procedures?: readonly MemoryProcedureItem[] | undefined
   readonly contradictions: readonly MemoryContradiction[]
-  /** The least trusted level among the returned facts, episodes, and procedures; `verified` for an empty bundle. */
+  /** The least trusted level among the returned evidence; `verified` for an empty bundle. */
   readonly trustFloor: Trust
-  /** Estimated tokens the returned statements, summaries, and procedures use; at most the budget. */
+  /** Estimated tokens in the rendered context, or in the returned statements, summaries, and procedures when absent. */
   readonly tokens: number
   /** Number of ranked facts (or whole contradictions), episodes, and procedures dropped because they did not fit the budget. */
   readonly omitted: number
+  /** Provider-rendered context from the final authorized pack, within the same requested budget. */
+  readonly renderedContext?: string | undefined
+  /** Verbatim source excerpts selected within the rendered context budget, in display order. */
+  readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined
+  /** The receipt for the rendered context, when the provider records reader exposure. */
+  readonly readerReceipt?: MemoryReaderReceipt | undefined
   /** Structured retrieval pipeline trace emitted by providers that support hybrid graph/vector scoring. */
   readonly trace?: RetrievalTrace | undefined
 }

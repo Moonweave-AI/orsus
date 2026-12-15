@@ -54,6 +54,14 @@ export class ConflictError extends MemoryPgError {
   }
 }
 
+/** Rejects a source event retry whose namespace, session, or content differs. */
+export class ObservationIdentityConflictError extends ConflictError {
+  /** Create a conflict that omits details about the original observation. */
+  constructor() {
+    super('Source event cannot be reused with different content, namespace, or session')
+  }
+}
+
 /** Raised when a worker attempts to commit with an expired lease, wrong owner, or stale fence (HTTP 409). */
 export class StaleLeaseError extends MemoryPgError {
   /**

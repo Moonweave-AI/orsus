@@ -16,6 +16,7 @@ import { ReadGateRepository } from './repos/read-gate.ts'
 import { SearchRepository } from './repos/search.ts'
 import { ScopeRepository } from './repos/scopes.ts'
 import { MemCellAndMentalModelRepository } from './repos/v3-memcells.ts'
+import { V9UnifiedClsRepository } from './repos/v9-unified-cls.ts'
 import type { PgConnectionConfig } from './types.ts'
 
 /** Readiness report returned by `PgMemoryEngine.healthReady()` (Sections 20.1 & 26.1). */
@@ -47,6 +48,8 @@ export class PgMemoryEngine {
   readonly passages: PassageAndTrajectoryRepository
   /** v3 MemCell, consolidated Mental Model, and Graphiti edge invalidation repository. */
   readonly v3: MemCellAndMentalModelRepository
+  /** V9 Unified CLS (`v9_episodes`, `memory_entity_incidences`, `v9_syntheses`) repository. */
+  readonly v9: V9UnifiedClsRepository
   /** Stage 2/3 episode span and episode repository. */
   readonly episodes: EpisodeRepository
   /** Stage 4 transactional consolidation & bitemporal fact repository. */
@@ -55,7 +58,7 @@ export class PgMemoryEngine {
   readonly jobs: JobRepository
   /** Namespace change log, contiguous projection offsets, and outbox repository. */
   readonly projections: ProjectionRepository
-  /** ParadeDB BM25 and space-isolated pgvector HNSW/exact search repository. */
+  /** ParadeDB BM25 and space-isolated pgvector HNSW and bounded candidate reranking repository. */
   readonly search: SearchRepository
   /** Final Read Linearization Gate & exposure receipt repository. */
   readonly readGate: ReadGateRepository
@@ -66,21 +69,25 @@ export class PgMemoryEngine {
   /** Procedures, entity aliases, graph projection, write policies, model runs, and audit repository. */
   readonly auxiliary: AuxiliaryRepository
 
+  readonly #sourceSpanMaxCodePoints: number | undefined
+
   /**
    * Construct a PostgreSQL memory engine from connection settings.
    * @param config - PostgreSQL migrator and least-privilege application connection configuration.
    */
   constructor(config: PgConnectionConfig) {
+    this.#sourceSpanMaxCodePoints = config.sourceSpanMaxCodePoints
     this.conn = new PgConnectionManager(config)
     this.scopes = new ScopeRepository(this.conn)
-    this.observations = new ObservationRepository(this.conn)
-    this.passages = new PassageAndTrajectoryRepository(this.conn)
-    this.v3 = new MemCellAndMentalModelRepository(this.conn)
+    this.observations = new ObservationRepository(this.conn, this.#sourceSpanMaxCodePoints)
+    this.passages = new PassageAndTrajectoryRepository(this.conn, {}, config.denseSearch)
+    this.v3 = new MemCellAndMentalModelRepository(this.conn, {}, config.denseSearch)
+    this.v9 = new V9UnifiedClsRepository(this.conn)
     this.episodes = new EpisodeRepository(this.conn)
     this.facts = new FactRepository(this.conn)
     this.jobs = new JobRepository(this.conn)
     this.projections = new ProjectionRepository(this.conn)
-    this.search = new SearchRepository(this.conn)
+    this.search = new SearchRepository(this.conn, config.denseSearch)
     this.readGate = new ReadGateRepository(this.conn)
     this.feedback = new FeedbackRepository(this.conn)
     this.deletion = new DeletionRepository(this.conn)
@@ -92,7 +99,7 @@ export class PgMemoryEngine {
    * @returns Applied and already-applied migration versions.
    */
   async migrate(): Promise<MigrationRunSummary> {
-    return this.conn.withMigratorClient(client => runMigrations(client))
+    return this.conn.withMigratorClient(client => runMigrations(client, this.#sourceSpanMaxCodePoints))
   }
 
   /**

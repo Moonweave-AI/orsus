@@ -31,7 +31,10 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
   it('verifies real PG17 extensions, idempotent migrations, and non-owner NOBYPASSRLS app role', async () => {
     const secondRun = await engine.migrate()
     expect(secondRun.applied).toEqual([])
-    expect(secondRun.alreadyApplied).toEqual(['001', '002', '003', '004'])
+    expect(secondRun.alreadyApplied).toEqual([
+      '001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '018', '019', '020',
+      '021', '022', '023', '024', '025', '026', '027', '028', '029', '030', '031', '032', '033', '034', '035',
+    ])
 
     const health = await engine.healthReady()
     expect(health.ready).toBe(true)
@@ -42,7 +45,10 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     expect(health.appRole.roleName).toBe('memory_app')
     expect(health.appRole.isSuperuser).toBe(false)
     expect(health.appRole.canBypassRls).toBe(false)
-    expect(health.schemaMigrations).toEqual(['001', '002', '003', '004'])
+    expect(health.schemaMigrations).toEqual([
+      '001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '018', '019', '020',
+      '021', '022', '023', '024', '025', '026', '027', '028', '029', '030', '031', '032', '033', '034', '035',
+    ])
 
     // Verify all 42 tables exist (41 tenant-scoped with RLS + schema_migrations).
     const tables = await engine.conn.queryUnbound<{ tablename: string; rowsecurity: boolean }>(
@@ -53,6 +59,65 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     for (const t of tenantTables) {
       expect(t.rowsecurity).toBe(true)
     }
+  })
+
+  it('upserts embedding vectors and recorded bounds atomically without clearing omitted bounds', async () => {
+    const scope = 'project:embedding-clock'
+    const tenant = createTestTenant('embedding_clock', [scope])
+    const space = 'embedding-clock-space'
+    const started = '2026-01-02T00:00:00.000Z'
+    const earlier = '2026-01-01T00:00:00.000Z'
+    const closed = '2026-01-04T00:00:00.000Z'
+    await engine.scopes.ensureScope(tenant, { scopeId: scope, namespaceKind: 'project' })
+    await engine.search.registerEmbeddingSpace(tenant, {
+      embeddingSpaceId: space, modelId: 'fixture', modelRevision: '1', tokenizerRevision: '1',
+      dimensions: 4, storageType: 'vector_generic', pooling: 'mean', normalize: true,
+      queryTemplateVersion: '1', documentTemplateVersion: '1', maxInputTokens: 100,
+      outputDtype: 'float32', distanceMetric: 'cosine', status: 'active',
+    })
+    const { observation } = await engine.observations.ingest(tenant, {
+      namespace: scope, ownerId: 'owner', sessionId: 'embedding-clock', sourceId: 'fixture', sourceEventId: 'vector',
+      speakerId: 'owner', speakerRole: 'user', sourceKind: 'direct_statement', content: 'calibration', enqueueSegmentation: false,
+    })
+    const target = {
+      objectType: 'observation' as const, objectId: observation.observationId,
+      objectRevision: 1, embeddingSpaceId: space, namespace: scope, vector: [1, 0, 0, 0], chunkTextHash: 'original',
+    }
+    const read = async (chunkIndex = 0) => {
+      const { rows: [row] } = await engine.conn.withTenantTransaction(tenant, client => client.query<{
+        readonly default_start: boolean
+        readonly recorded_from: Date
+        readonly recorded_to: Date | null
+        readonly chunk_text_hash: string
+      }>(`SELECT recorded_from = created_at AS default_start, recorded_from, recorded_to, chunk_text_hash
+         FROM memory.embedding_records WHERE tenant_id = $1 AND namespace = $2
+           AND object_type = 'observation' AND object_id = $3 AND object_revision = 1
+           AND embedding_space_id = $4 AND chunk_index = $5`,
+      [tenant.tenantId, scope, target.objectId, space, chunkIndex]))
+      return row
+    }
+    await engine.search.upsertEmbedding(tenant, { ...target, chunkIndex: 1, validFrom: closed })
+    expect(await read(1)).toMatchObject({ default_start: true, recorded_to: null })
+    await engine.search.upsertEmbedding(tenant, { ...target, recordedFrom: started, recordedTo: new Date(closed) })
+    expect(await read()).toMatchObject({ recorded_from: new Date(started), recorded_to: new Date(closed) })
+
+    const queryVector = [0, 1, 0, 0]
+    await engine.search.upsertEmbedding(tenant, { ...target, vector: queryVector, chunkTextHash: 'replayed' })
+    expect(await read()).toMatchObject({
+      recorded_from: new Date(started), recorded_to: new Date(closed), chunk_text_hash: 'replayed',
+    })
+    const lookup = (recordedAt: string) => engine.search.searchDense(tenant, {
+      embeddingSpaceId: space, queryVector, scopeIds: [scope], validAt: started, topK: 3, recordedAt,
+    })
+    expect(await lookup(earlier)).toEqual([])
+    expect(await lookup(started)).toMatchObject([{ objectId: target.objectId, chunkIndex: 0, score: 1 }])
+    expect(await lookup(closed)).toEqual([])
+
+    await engine.search.upsertEmbedding(tenant, { ...target, recordedFrom: new Date(earlier) })
+    expect(await read()).toMatchObject({ recorded_from: new Date(earlier), recorded_to: new Date(closed) })
+    await engine.search.upsertEmbedding(tenant, { ...target, recordedTo: null })
+    expect(await read()).toMatchObject({ recorded_from: new Date(earlier), recorded_to: null })
+    expect(await lookup(closed)).toMatchObject([{ objectId: target.objectId, chunkIndex: 0 }])
   })
 
   it('enforces strict RLS tenant and scope isolation across pooled connection reuse (pool max=1)', async () => {
@@ -416,8 +481,7 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     expect(vlHits[0]?.objectId).toBe(obsQwen.observation.observationId)
     expect(vlHits[0]?.score).toBeCloseTo(1.0, 2)
 
-    // Filtered recall exact fallback: populate minority scope with 3 items and verify
-    // strict authorized scope filter returns all 3 without ever leaking project:main items.
+    // Filtered ANN permits a short result and keeps the authorized scope.
     const minorityIds: string[] = []
     for (let i = 0; i < 3; i += 1) {
       const obs = await engine.observations.ingest(tenant, {
@@ -449,11 +513,134 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
       scopeIds: ['project:minority'],
       topK: 5,
       efSearch: 10,
-      enableExactFallback: true,
     })
     expect(minorityHits).toHaveLength(3)
     expect(minorityHits.every(h => h.scopeId === 'project:minority')).toBe(true)
     expect(minorityHits[0]?.objectId).toBe(minorityIds[1])
+    const subset = await engine.search.searchDense(tenant, {
+      embeddingSpaceId: 'text-qwen3-06b-d1024-v1',
+      queryVector: makeUnitBasisVector(1024, 101),
+      scopeIds: ['project:minority'],
+      objectTypes: ['observation'],
+      objectIds: minorityIds.slice(2).concat(obsQwen.observation.observationId),
+      topK: 1,
+    })
+    expect(subset.map(hit => hit.objectId)).toEqual(minorityIds.slice(2))
+  })
+
+  it('selects authoritative active and finite fact revisions before lexical and vector limits', async () => {
+    const namespace = 'project:fact-candidate-scope'
+    const tenant = createTestTenant('fact_candidates', [namespace])
+    const recorded = '2026-02-01T00:00:00.000Z'
+    const transition = '2026-02-02T00:00:00.000Z'
+    const cutoff = '2026-02-03T00:00:00.000Z'
+    const embeddingSpaceId = 'fact-candidate-space'
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    await engine.search.registerEmbeddingSpace(tenant, {
+      embeddingSpaceId, modelId: 'fixture-model', modelRevision: 'fixture-v1', tokenizerRevision: 'fixture-v1',
+      dimensions: 4, pooling: 'mean', normalize: true, queryTemplateVersion: 'v1', documentTemplateVersion: 'v1',
+      maxInputTokens: 256, outputDtype: 'float32', distanceMetric: 'cosine',
+    })
+    const factDraft = {
+      kind: 'new', namespace, subjectId: 'Switch', predicate: 'handle', cardinality: 'single', statement: 'cerulean latch',
+      epistemicKind: 'reported_fact', recordedAt: recorded, sourceRefs: [], evidenceLinks: [],
+    } as const
+    await engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { [namespace]: 0 }, actorId: 'fixture',
+      actions: [
+        { ...factDraft, factId: 'finite-revision', value: 'closed', validFrom: recorded, validTo: transition },
+        { ...factDraft, factId: 'active-revision', value: 'open', validFrom: transition },
+      ],
+    })
+    const observation = await engine.observations.ingest(tenant, {
+      namespace, ownerId: 'fixture', sessionId: 'fixture', sourceId: 'fixture', sourceEventId: 'decoy',
+      sourceKind: 'direct_statement', speakerId: 'fixture', speakerRole: 'user', content: 'cerulean latch',
+      enqueueSegmentation: false,
+    })
+    const revokedSource = observation.observation.observationId
+    const excludedIds = ['archived-revision', 'quarantined-revision', 'assertion-withdrawn', 'closure-withdrawn']
+    await engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { [namespace]: 0 }, actorId: 'fixture',
+      actions: excludedIds.map(factId => ({
+        ...factDraft, factId, predicate: factId, value: 'blocked', validFrom: recorded,
+        sourceRefs: factId === 'assertion-withdrawn' ? [{ observationId: revokedSource }] : [],
+      })),
+    })
+    const queryVector = [1, 0, 0, 0]
+    const projections = [
+      { objectType: 'observation', objectId: observation.observation.observationId, validFrom: recorded, validTo: null,
+        searchText: 'cerulean cerulean cerulean', vector: queryVector },
+      { objectType: 'fact', objectId: 'finite-revision', validFrom: recorded, validTo: transition,
+        searchText: 'cerulean latch', vector: [0, 1, 0, 0] },
+      { objectType: 'fact', objectId: 'active-revision', validFrom: transition, validTo: null,
+        searchText: 'cerulean latch', vector: [0, 1, 0, 0] },
+      ...excludedIds.map(objectId => ({
+        objectType: 'fact' as const, objectId, validFrom: recorded, validTo: null, searchText: 'cerulean', vector: queryVector,
+      })),
+    ] as const
+    for (const { searchText, vector, ...projection } of projections) {
+      await engine.search.upsertSearchDocument(tenant, {
+        ...projection, scopeId: namespace, objectRevision: 1, searchText, recordedFrom: recorded,
+      })
+      await engine.search.upsertEmbedding(tenant, {
+        ...projection, namespace, objectRevision: 1, embeddingSpaceId, vector, chunkTextHash: 'fixture',
+      })
+    }
+
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      // Leave the old projections visible to search while their authoritative versions are withdrawn.
+      await client.query(
+        `UPDATE memory.fact_versions SET retention_status = 'archived'
+         WHERE tenant_id = $1 AND namespace = $2 AND fact_id = 'archived-revision'`, [tenant.tenantId, namespace],
+      )
+      await client.query(
+        `UPDATE memory.fact_versions SET epistemic_status = 'pending_revalidation'
+         WHERE tenant_id = $1 AND namespace = $2 AND fact_id = 'quarantined-revision'`, [tenant.tenantId, namespace],
+      )
+      await client.query(
+        `UPDATE memory.fact_versions SET closure_dependency_ids = ARRAY[$3::text]
+         WHERE tenant_id = $1 AND namespace = $2 AND fact_id = 'closure-withdrawn'`, [tenant.tenantId, namespace, revokedSource],
+      )
+      await client.query(
+        `INSERT INTO memory.tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, 'fixture-pending-withdrawal', $2, 'observation', $3, 1, 'fixture', 'Fixture authority changed')`,
+        [tenant.tenantId, namespace, revokedSource],
+      )
+      await client.query(
+        'UPDATE memory.embedding_records SET recorded_from = $4 WHERE tenant_id = $1 AND namespace = $2 AND embedding_space_id = $3',
+        [tenant.tenantId, namespace, embeddingSpaceId, recorded],
+      )
+    })
+    const options = { scopeIds: [namespace], recordedAt: cutoff, topK: 1 }
+    const lexical = (factCandidates: 'active' | 'current_revision', validAt: string) =>
+      engine.search.searchBm25(tenant, { ...options, query: 'cerulean', factCandidates, validAt })
+    const dense = (factCandidates: 'active' | 'current_revision', validAt: string) =>
+      engine.search.searchDense(tenant, { ...options, embeddingSpaceId, queryVector, factCandidates, validAt })
+    for (const search of [lexical, dense]) {
+      expect((await search('current_revision', recorded)).map(hit => hit.objectId)).toEqual(['finite-revision'])
+      expect(await search('active', recorded)).toEqual([])
+      expect((await search('active', cutoff)).map(hit => hit.objectId)).toEqual(['active-revision'])
+    }
+
+    const mixedObservation = await engine.observations.ingest(tenant, {
+      namespace, ownerId: 'fixture', sessionId: 'fixture', sourceId: 'fixture', sourceEventId: 'code-only',
+      sourceKind: 'direct_statement', speakerId: 'fixture', speakerRole: 'user', content: 'HATCH-120',
+      enqueueSegmentation: false,
+    })
+    const rawId = mixedObservation.observation.observationId
+    await engine.search.upsertSearchDocument(tenant, {
+      scopeId: namespace, objectType: 'observation', objectId: rawId, objectRevision: 1,
+      searchText: 'mechanical hatch', searchTextCode: 'HATCH-120', validFrom: recorded, recordedFrom: recorded,
+    })
+    const mixedQuery = { ...options, query: '', codeQuery: 'HATCH-120', factValidFrom: recorded, factValidTo: transition } as const
+    expect(await engine.search.searchBm25(tenant, mixedQuery)).toMatchObject([{ objectId: rawId, objectType: 'observation' }])
+    expect(await engine.search.searchBm25(tenant, { ...mixedQuery, query: 'mechanical' })).toMatchObject([{ objectId: rawId }])
+    expect(await engine.search.searchBm25(tenant, {
+      ...mixedQuery, query: 'cerulean', codeQuery: '', objectTypes: ['observation'],
+    })).toEqual([])
+    expect(await engine.search.searchBm25({ ...tenant, scopeSet: ['project:unrelated'] }, mixedQuery)).toEqual([])
+    expect(await engine.search.searchBm25(createTestTenant('other_fact_candidates', [namespace]), mixedQuery)).toEqual([])
   })
 
   it('enforces typed memory_object_versions FKs, verified procedures, episode_spans non-overlap, bitemporal history (Ch 24.3), and disputed candidates', async () => {
@@ -696,6 +883,113 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     expect(allSlotFacts.some(f => f.factId === 'fact_staging_mysql_disputed' && f.epistemicStatus === 'disputed')).toBe(true)
   })
 
+  it('separates dated endings from corrections without extending validity or losing earlier knowledge', async () => {
+    const namespace = 'project:time'
+    const tenant = createTestTenant('dated_facts')
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const reportTime = '2026-01-02T00:00:00Z'
+    const nextReport = '2026-03-01T00:00:00Z'
+    const knownStart = '2026-01-01T00:00:00Z'
+    const knownEnd = '2026-02-01T00:00:00Z'
+    const transition = '2026-02-10T00:00:00Z'
+    const claim = {
+      namespace,
+      cardinality: 'multiple' as const,
+      subjectId: 'artifact',
+      predicate: 'condition',
+      epistemicKind: 'observed_fact' as const,
+      sourceRefs: [],
+      evidenceLinks: [],
+    }
+    const write = { expectedScopeEpochs: { [namespace]: 0 }, actorId: 'fixture' }
+    await engine.facts.commitConsolidation(tenant, {
+      ...write,
+      actions: ['expired', 'retracted', 'ongoing'].map(factId => ({
+        ...claim, kind: 'new', factId, value: factId, statement: factId,
+        validFrom: knownStart, validTo: factId === 'expired' ? knownEnd : null, recordedAt: reportTime,
+      })),
+    })
+    await engine.facts.commitConsolidation(tenant, {
+      ...write,
+      actions: [{
+        ...claim, kind: 'update', targetFactId: 'expired', expectedRevision: 1,
+        newFactId: 'replacement', value: 'replacement', statement: 'replacement',
+        changeValidAt: transition, recordedAt: nextReport, relationToPrior: 'supersedes',
+        timePrecision: 'day', timeBasis: 'event_timestamp',
+      }, {
+        ...claim, kind: 'update', targetFactId: 'retracted', expectedRevision: 1,
+        newFactId: 'correction', value: 'correction', statement: 'correction',
+        changeValidAt: knownStart, recordedAt: nextReport, relationToPrior: 'corrects',
+      }, {
+        kind: 'invalidate', namespace, targetFactId: 'ongoing', expectedRevision: 1,
+        changeValidAt: knownEnd, recordedAt: nextReport, reason: 'Dated ending',
+      }],
+    })
+    const expired = await engine.facts.getFactHistory(tenant, 'expired')
+    expect(expired[1]).toMatchObject({ validTo: new Date(knownEnd), epistemicStatus: 'supported', isLatest: false })
+    const corrected = await engine.facts.getFactHistory(tenant, 'retracted')
+    expect(corrected[0]).toMatchObject({ recordedTo: new Date(nextReport), epistemicStatus: 'supported' })
+    expect(corrected[1]).toMatchObject({ validTo: null, epistemicStatus: 'invalidated', isLatest: false })
+    const replacement = await engine.facts.getFactHistory(tenant, 'replacement')
+    expect(replacement[0]).toMatchObject({ timePrecision: 'day', timeBasis: 'event_timestamp' })
+    const knownBeforeEnding = await engine.facts.queryAsOf(tenant, {
+      namespace, validAt: '2026-01-10T00:00:00Z', recordedAt: nextReport, epistemicStatuses: ['supported'],
+    })
+    expect(knownBeforeEnding.map(row => row.factId)).toContain('ongoing')
+    const knownAtEnding = await engine.facts.queryAsOf(tenant, {
+      namespace, validAt: knownEnd, recordedAt: nextReport, epistemicStatuses: ['supported'],
+    })
+    expect(knownAtEnding.map(row => row.factId)).not.toContain('ongoing')
+    await engine.facts.commitConsolidation(tenant, {
+      ...write,
+      actions: [{
+        kind: 'invalidate', namespace, targetFactId: 'ongoing', expectedRevision: 2,
+        recordedAt: '2026-04-01T00:00:00Z', reason: 'Whole-claim retraction',
+      }],
+    })
+    const afterRetraction = await engine.facts.getFactHistory(tenant, 'ongoing')
+    expect(afterRetraction[2]).toMatchObject({ validTo: new Date(knownEnd), epistemicStatus: 'invalidated', isLatest: false })
+  })
+
+  it('commits one Retain receipt and outbox entry when identical writes overlap', async () => {
+    const namespace = 'project:retry'
+    const tenant = createTestTenant('retain_receipts', [namespace])
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const request = {
+      retainActionKey: 'prepared-write',
+      expectedScopeEpochs: { [namespace]: 0 },
+      actorId: 'fixture',
+      actions: [{
+        kind: 'new' as const, factId: 'stable-write', namespace, cardinality: 'multiple' as const,
+        subjectId: 'artifact', predicate: 'condition', value: 'ready', statement: 'Artifact ready.',
+        epistemicKind: 'observed_fact' as const, validFrom: '2026-01-01T00:00:00Z',
+        sourceRefs: [], evidenceLinks: [],
+      }],
+    }
+    const [first, retry] = await Promise.all([
+      engine.facts.commitConsolidation(tenant, request),
+      engine.facts.commitConsolidation(tenant, request),
+    ])
+    expect(retry).toEqual(first)
+    expect(first.results).toHaveLength(1)
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      const original = await client.query(
+        "SELECT event_id FROM memory.outbox WHERE tenant_id = $1 AND object_type = 'fact' AND object_id = 'stable-write'",
+        [tenant.tenantId],
+      )
+      expect(original.rows).toEqual([{ event_id: first.outboxEventIds[0] }])
+    })
+    await engine.deletion.executeDeletion(tenant, {
+      authorizedRequestId: 'withdraw-scope',
+      targets: [{ scopeId: namespace, targetType: 'scope', targetId: namespace }],
+    })
+    await expect(engine.facts.commitConsolidation(tenant, request)).rejects.toThrow('deletion_epoch changed')
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      const stored = await client.query('SELECT action_key FROM memory.retain_action_receipts WHERE tenant_id = $1', [tenant.tenantId])
+      expect(stored.rows).toEqual([])
+    })
+  })
+
   it('enforces BM25 RLS fail-closed + scope intersection, working-state read-your-writes, and authorized graph counter-evidence separation', async () => {
     const tenant = createTestTenant('aux_checks')
     await engine.scopes.ensureScope(tenant, { scopeId: 'project:open', namespaceKind: 'project' })
@@ -718,9 +1012,14 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
       enqueueSegmentation: false,
     })
 
-    const ws = await engine.observations.getWorkingState(tenant, 'sess_ws')
+    const ws = await engine.observations.getWorkingState(tenant, 'project:restricted', 'sess_ws')
     expect(ws?.activeGoal).toBe('Verify read-your-writes working state')
     expect(ws?.recentObservationIds).toContain(obs.observation.observationId)
+    expect(ws?.recentObservations[0]?.seq).toBe(obs.observation.seq)
+    expect(ws?.version).toBe(obs.workingStateVersion)
+    expect(await engine.observations.getWorkingState(tenant, 'project:open', 'sess_ws')).toBeNull()
+    expect(await engine.observations.getWorkingState({ ...tenant, scopeSet: ['project:open'] },
+      'project:restricted', 'sess_ws')).toBeNull()
 
     await engine.search.upsertSearchDocument(tenant, {
       scopeId: 'project:restricted',

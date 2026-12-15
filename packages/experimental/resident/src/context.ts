@@ -152,7 +152,6 @@ export function registerResidentIdentity(
               cwd: typeof meta?.cwd === 'string' ? meta.cwd : undefined,
               query: turnQuery.query,
               limit: 12,
-              tokenBudget: 1200,
               recordUse: false,
               includeProcedures: true,
             })
@@ -164,8 +163,9 @@ export function registerResidentIdentity(
                 interpolate: false,
               })
             }
-          } catch {
-            // Layered memory lookup during resident prompt assembly is best-effort; self-summary still renders.
+          } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === 'LLM_NOT_CONFIGURED') throw error
+            agent.ctx.logger.warn('Resident memory lookup failed during prompt assembly.', error)
           }
         }
       }

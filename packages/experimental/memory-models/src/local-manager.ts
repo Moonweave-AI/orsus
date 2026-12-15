@@ -41,7 +41,7 @@ import {
   invokeLlamaCppEmbeddings,
   invokeLlamaCppRerank,
 } from './adapters.ts'
-import { detectHostPlatformTarget, isSupportedPlatformTarget } from './model_registry.ts'
+import { computeEmbeddingSpaceId, detectHostPlatformTarget, isSupportedPlatformTarget } from './model_registry.ts'
 import {
   type HardwareTierId,
   type LocalModelAssetSpec,
@@ -196,8 +196,38 @@ export interface TierInstallResult {
   readonly assetPaths: Readonly<Record<string, string>>
 }
 
+/** Space that isolates vectors produced by one verified GGUF asset and its paired encoding protocol. */
+export interface ManagedEmbeddingSpace {
+  readonly id: string
+  readonly modelId: string
+  readonly modelRevision: string
+  readonly dimensions: number
+  readonly maxInputTokens: number
+  readonly pooling: 'last_valid_token' | 'cls_token' | 'mean_token'
+  readonly queryTemplateVersion: string
+  readonly documentTemplateVersion: string
+}
+
+function embeddingSpaceForAsset(asset: LocalModelAssetSpec, instruction: string, maxInputTokens: number): ManagedEmbeddingSpace {
+  if (asset.dimensions === undefined || asset.dimensions <= 0 || asset.pooling === 'rank') {
+    throw new ModelGatewayError('CONFIGURATION_ERROR', 'Managed embedding asset needs positive dimensions and embedding pooling')
+  }
+  const pooling = asset.pooling === 'cls' ? 'cls_token' : asset.pooling === 'mean' ? 'mean_token' : 'last_valid_token'
+  const space: Omit<ManagedEmbeddingSpace, 'id'> = {
+    modelId: `${asset.repoId}/${asset.name}`,
+    modelRevision: asset.revision,
+    dimensions: asset.dimensions,
+    maxInputTokens,
+    pooling,
+    queryTemplateVersion: createHash('sha256').update(instruction).update(asset.sha256).digest('hex'),
+    documentTemplateVersion: 'none',
+  }
+  return { ...space, id: computeEmbeddingSpaceId(space) }
+}
+
 /** Result returned by {@link OrsusLocalModelManager.embed}. */
 export interface ManagedEmbedResult {
+  readonly space: ManagedEmbeddingSpace
   readonly vectors: readonly (readonly number[])[]
   readonly rawNorms: readonly number[]
   readonly dimensions: number
@@ -218,6 +248,8 @@ export interface ManagedRerankResult {
 
 /** Structural local retrieval port consumed by `memory-pipeline` or `ModelGateway`. */
 export interface ManagedLocalRetrievalPort {
+  /** Report the currently running managed embedding space, when available. */
+  currentEmbeddingSpace?(): ManagedEmbeddingSpace | undefined
   isEmbeddingReady(): boolean
   isRerankerReady(): boolean
   refresh(): Promise<boolean>
@@ -1142,6 +1174,7 @@ export class OrsusLocalModelManager {
   private lastActivityAt: string | null = null
   private lastError: string | null = null
   private restartCount = 0
+  private tierGeneration = 0
   private lastStartOptions: {
     readonly tier?: LocalRetrievalTier | undefined
     readonly allowLowRamOverride?: boolean | undefined
@@ -1516,16 +1549,19 @@ export class OrsusLocalModelManager {
   }
 
   /**
-   * Select active retrieval tier; automatically stops managed Tier 1 child processes when switching to Tier 0.
+   * Select the retrieval tier and stop any child processes using the previous tier.
    * @param tier - target tier.
    * @returns void.
    */
   async setActiveTier(tier: LocalRetrievalTier): Promise<void> {
-    this.activeTier = tier
-    this.resolvedHardwareTier = normalizeHardwareTier(tier)
-    if (tier === 'tier0_zero_download') {
+    const resolved = normalizeHardwareTier(tier)
+    if (tier === 'tier0_zero_download' || this.resolvedHardwareTier !== resolved) {
+      this.tierGeneration += 1
+      this.lastStartOptions = null
       await this.stopRuntime()
     }
+    this.activeTier = tier
+    this.resolvedHardwareTier = resolved
   }
 
   /**
@@ -1828,35 +1864,39 @@ export class OrsusLocalModelManager {
     })
 
     const deadline = Date.now() + this.spec.startupTimeoutMs
-    while (Date.now() < deadline) {
-      params.signal?.throwIfAborted()
-      if (exitState.exited) {
-        const detail = stderrTail.trim()
-        throw new ModelGatewayError(
-          'NETWORK_ERROR',
-          `llama-server (${params.role}) exited (code=${String(exitState.code)}) before passing /health readiness check${detail.length > 0 ? `: ${detail}` : ''}`,
-        )
-      }
-      try {
-        const res = await this.spec.fetchImpl(`${baseRoot}/health`, {
-          method: 'GET',
-          signal: AbortSignal.timeout(this.spec.healthProbeTimeoutMs),
-        })
-        if (res.ok) {
-          return handle
+    try {
+      while (Date.now() < deadline) {
+        params.signal?.throwIfAborted()
+        if (exitState.exited) {
+          const detail = stderrTail.trim()
+          throw new ModelGatewayError(
+            'NETWORK_ERROR',
+            `llama-server (${params.role}) exited (code=${String(exitState.code)}) before passing /health readiness check${detail.length > 0 ? `: ${detail}` : ''}`,
+          )
         }
-      } catch (_notReadyYet) {
-        // Continue polling until startupTimeoutMs.
+        let ready = false
+        try {
+          const res = await this.spec.fetchImpl(`${baseRoot}/health`, {
+            method: 'GET',
+            signal: AbortSignal.timeout(this.spec.healthProbeTimeoutMs),
+          })
+          ready = res.ok
+        } catch (_notReadyYet) {
+          // Continue polling until startupTimeoutMs.
+        }
+        params.signal?.throwIfAborted()
+        if (ready) return handle
+        await this.spec.sleepImpl(this.spec.healthPollIntervalMs)
       }
-      await this.spec.sleepImpl(this.spec.healthPollIntervalMs)
+      throw new ModelGatewayError(
+        'TIMEOUT',
+        `Timed out waiting for local llama-server (${params.role}) readiness at ${baseRoot}/health`,
+        { retryable: true },
+      )
+    } catch (error) {
+      await terminateManagedServer(handle, this.spec.stopGracePeriodMs)
+      throw error
     }
-
-    await terminateManagedServer(handle, this.spec.stopGracePeriodMs)
-    throw new ModelGatewayError(
-      'TIMEOUT',
-      `Timed out waiting for local llama-server (${params.role}) readiness at ${baseRoot}/health`,
-      { retryable: true },
-    )
   }
 
   /**
@@ -1876,9 +1916,13 @@ export class OrsusLocalModelManager {
     readonly ctxSize?: number | undefined
     readonly signal?: AbortSignal | undefined
   }): Promise<string> {
+    const requestedTier = options?.tier
     if (this.runtimeState === 'running' && this.embedServer !== null) {
-      this.touchActivity()
-      return this.embedServer.endpointUrl
+      if (requestedTier === undefined || normalizeHardwareTier(requestedTier) === this.resolvedHardwareTier) {
+        this.touchActivity()
+        return this.embedServer.endpointUrl
+      }
+      await this.stopRuntime()
     }
 
     const rec = this.recommendTier()
@@ -1893,7 +1937,6 @@ export class OrsusLocalModelManager {
       })
     }
 
-    const requestedTier = options?.tier
     let resolvedTier: HardwareTierId
     if (requestedTier !== undefined && requestedTier !== 'tier0_zero_download') {
       resolvedTier = normalizeHardwareTier(requestedTier)
@@ -1916,6 +1959,8 @@ export class OrsusLocalModelManager {
     if (!primaryEmbed) {
       throw new ModelGatewayError('CONFIGURATION_ERROR', `No primary Tier 1 embedding asset configured for '${resolvedTier}'`)
     }
+    const ctxSize = options?.ctxSize ?? this.spec.defaultCtxSize
+    embeddingSpaceForAsset(primaryEmbed, primaryEmbed.queryInstruction ?? '', ctxSize)
     const embedModelPath = join(this.storageDir, primaryEmbed.name)
     if (!(await verifyAssetOnDisk(embedModelPath, primaryEmbed, options?.signal))) {
       throw new ModelGatewayError(
@@ -1933,7 +1978,6 @@ export class OrsusLocalModelManager {
     }
 
     const embedPort = options?.port ?? (await allocateLoopbackPort())
-    const ctxSize = options?.ctxSize ?? this.spec.defaultCtxSize
 
     this.runtimeState = 'starting'
     this.runtimeBinaryPath = runtimeInfo.binaryPath
@@ -1998,13 +2042,15 @@ export class OrsusLocalModelManager {
       return existing
     }
 
-    if (this.lastStartOptions === null) {
+    const restartOptions = this.lastStartOptions
+    if (restartOptions === null) {
       throw new ModelGatewayError(
         'CONFIGURATION_ERROR',
         `Local llama-server (${role}) is not running; call startRuntime() first.`,
       )
     }
 
+    const restartGeneration = this.tierGeneration
     while (this.restartCount < this.spec.maxRestartAttempts) {
       const delayMs = Math.min(
         this.spec.restartBackoffMaxMs,
@@ -2012,8 +2058,11 @@ export class OrsusLocalModelManager {
       )
       this.restartCount += 1
       await this.spec.sleepImpl(delayMs)
+      if (restartGeneration !== this.tierGeneration) {
+        throw new ModelGatewayError('CONFIGURATION_ERROR', 'The selected local model changed while the runtime was restarting')
+      }
       try {
-        await this.startRuntime(this.lastStartOptions)
+        await this.startRuntime(restartOptions)
         const restarted = role === 'embedding' ? this.embedServer : this.rerankServer
         if (restarted !== null) return restarted
       } catch (err) {
@@ -2044,10 +2093,9 @@ export class OrsusLocalModelManager {
     readonly deadlineMs?: number | undefined
   }): Promise<ManagedEmbedResult> {
     const handle = await this.ensureServerWithRestartBackoff('embedding')
-    const queryPrefix =
-      input.role === 'query'
-        ? (input.instruction ?? handle.modelAsset.queryInstruction ?? '')
-        : ''
+    const instruction = input.instruction ?? handle.modelAsset.queryInstruction ?? ''
+    const space = embeddingSpaceForAsset(handle.modelAsset, instruction, handle.ctxSize)
+    const queryPrefix = input.role === 'query' ? instruction : ''
     const formattedTexts = queryPrefix.length > 0
       ? input.texts.map(text => `${queryPrefix}${text}`)
       : input.texts
@@ -2064,6 +2112,7 @@ export class OrsusLocalModelManager {
     })
     this.touchActivity()
     return {
+      space,
       vectors: res.vectors,
       rawNorms: res.rawNorms,
       dimensions: res.dimensions,
@@ -2113,6 +2162,11 @@ export class OrsusLocalModelManager {
    */
   createLocalRetrievalPort(): ManagedLocalRetrievalPort {
     return {
+      currentEmbeddingSpace: () => this.runtimeState === 'running' && this.embedServer !== null
+        ? embeddingSpaceForAsset(
+          this.embedServer.modelAsset, this.embedServer.modelAsset.queryInstruction ?? '', this.embedServer.ctxSize,
+        )
+        : undefined,
       isEmbeddingReady: () => this.runtimeState === 'running' && this.embedServer !== null,
       isRerankerReady: () => this.runtimeState === 'running' && this.rerankServer !== null,
       refresh: async () => {
@@ -2125,11 +2179,14 @@ export class OrsusLocalModelManager {
           role: input.role,
           deadlineMs: input.deadline_ms,
         })
+        if (input.embedding_space_id !== res.space.id) {
+          throw new ModelGatewayError('EMBEDDING_SPACE_MISMATCH', 'The active managed embedding space changed during memory retrieval')
+        }
         return {
           vectors: res.vectors,
-          embedding_space_id: input.embedding_space_id,
-          model_id: res.modelId,
-          model_revision: res.modelRevision,
+          embedding_space_id: res.space.id,
+          model_id: res.space.modelId,
+          model_revision: res.space.modelRevision,
           tokens_used: 0,
           latency_ms: res.latencyMs,
           cache_hit: false,
@@ -2196,10 +2253,7 @@ export class OrsusLocalModelManager {
    * @returns list of removed file/directory paths.
    */
   async uninstallTier1(options?: { readonly removeRuntime?: boolean | undefined }): Promise<readonly string[]> {
-    await this.stopRuntime()
-    this.activeTier = 'tier0_zero_download'
-    this.resolvedHardwareTier = 'tier0_zero_download'
-    this.lastStartOptions = null
+    await this.setActiveTier('tier0_zero_download')
     const removed: string[] = []
     for (const asset of this.assets) {
       const dest = join(this.storageDir, asset.name)
@@ -2399,6 +2453,6 @@ export class OrsusLocalModelManager {
    */
   async dispose(): Promise<void> {
     this.cancelDownload()
-    await this.stopRuntime()
+    await this.setActiveTier('tier0_zero_download')
   }
 }

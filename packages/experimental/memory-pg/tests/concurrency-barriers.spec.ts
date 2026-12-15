@@ -223,7 +223,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
     expect(rB.observation.observationId).toBe(rA.observation.observationId)
     expect(rB.observation.seq).toBe(rA.observation.seq)
 
-    const allObs = await engine.observations.listBySession(tenant, 's1')
+    const allObs = await engine.observations.listBySession(tenant, payload.namespace, 's1')
     expect(allObs).toHaveLength(1)
 
     // Same (source_id, source_event_id) with DIFFERENT content MUST fail 409 Conflict!
@@ -541,6 +541,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
           epistemicKind: 'reported_fact',
           statement: 'Derived before deletion acquired lock',
           validFrom: '2026-12-09T00:00:00Z',
+          recordedAt: '2099-01-01T00:00:00Z',
           sourceRefs: [{ observationId: obsB.observation.observationId }],
           evidenceLinks: [
             {
@@ -789,6 +790,65 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
     expect(gateAfterPurge.unresolvedGaps).toContain('token_hint:retention_purged')
   })
 
+  it('chooses the ranked presentation when a required log revision is no longer live', async () => {
+    const tenant = createTestTenant('log_read_scope')
+    const scopeId = 'project:log'
+    await engine.scopes.ensureScope(tenant, { scopeId, namespaceKind: 'project' })
+
+    const [one, two] = await Promise.all(['first', 'second'].map(id => engine.v3.upsertMentalModel(tenant, {
+      modelId: id,
+      namespace: scopeId,
+      modelKey: `obslog:${id}`,
+      modelKind: 'timeline',
+      title: id,
+      content: id,
+      sourceFactIds: [],
+      sourceMemcellIds: [],
+      sourceObservationIds: [],
+      version: 1,
+      dirty: false,
+      contentHash: id,
+      embeddingSpaceId: '',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })))
+    if (one === undefined || two === undefined) throw new Error('Expected two stored log revisions')
+    const request = {
+      queryId: 'complete_log',
+      scopeSet: [scopeId],
+      rawQuery: 'What happened?',
+      parsedPlan: {},
+      policyVersion: 'retrieval.v1',
+      budget: {},
+      candidates: [],
+      mentalModels: [
+        {
+          key: 'one', modelId: one.modelId, scopeId, requiredRevision: one.version,
+          requiredForCompletePresentation: true, presented: true, presentedIfLogUnavailable: false,
+        },
+        { key: 'two', modelId: two.modelId, scopeId, requiredRevision: two.version, presented: true, presentedIfLogUnavailable: true },
+      ],
+    }
+    const admitted = await engine.readGate.linearizeRead(tenant, request)
+    expect(admitted.mentalModels).toEqual({ presentedKeys: ['one', 'two'], rejectedKeys: [], usedFallback: false })
+
+    const stale = await engine.readGate.linearizeRead(tenant, {
+      ...request,
+      queryId: 'stale_log',
+      mentalModels: request.mentalModels.map(model =>
+        model.key === 'one' ? { ...model, requiredRevision: model.requiredRevision + 1 } : model,
+      ),
+    })
+    expect(stale.mentalModels).toEqual({ presentedKeys: ['two'], rejectedKeys: ['one'], usedFallback: true })
+    const staleRanked = await engine.readGate.linearizeRead(tenant, {
+      ...request,
+      queryId: 'stale_ranked',
+      mentalModels: request.mentalModels.map(model =>
+        model.key === 'two' ? { ...model, requiredRevision: model.requiredRevision + 1 } : model,
+      ),
+    })
+    expect(staleRanked.mentalModels).toEqual({ presentedKeys: ['one'], rejectedKeys: ['two'], usedFallback: false })
+  })
+
   it('Barrier 6: tracks contiguous projection watermark prefix and NEVER advances past failed position 41', async () => {
     const tenant = createTestTenant('proj_gap')
     await engine.scopes.ensureScope(tenant, { scopeId: 'project:wm', namespaceKind: 'project' })
@@ -976,9 +1036,10 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
     })
 
     releaseFbA.release()
-    const [resA, resB] = await Promise.all([fbA, fbB])
-    expect(resA.alreadyProcessed).toBe(false)
-    expect(resB.alreadyProcessed).toBe(true)
+    await expect(Promise.all([fbA, fbB])).resolves.toMatchObject([
+      { alreadyProcessed: false },
+      { alreadyProcessed: true },
+    ])
 
     // 2. Apply second chronological review rev_B (rating 4 at T2).
     await engine.feedback.applyFeedback(tenant, {
@@ -1221,6 +1282,16 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       relationType: 'mentions',
       validFrom: '2026-12-09T00:00:00Z',
     })
+    await engine.auxiliary.createRelationEdge(tenant, {
+      namespace: 'project:del',
+      sourceType: 'entity',
+      sourceId: 'project',
+      targetType: 'entity',
+      targetId: 'shared-policy',
+      relationType: 'related_to',
+      validFrom: '2026-12-09T00:00:00Z',
+      evidenceRef: { label: 'discussed', fact_id: 'fact_shared' },
+    })
     await engine.auxiliary.recordModelRun(tenant, {
       scopeId: 'project:del',
       taskType: 'fact_calibration',
@@ -1257,7 +1328,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
     expect(receipt.purgedCounts.facts).toBe(1)
     expect(receipt.purgedCounts.embeddings).toBe(1)
     expect(receipt.purgedCounts.searchDocuments).toBe(1)
-    expect(receipt.purgedCounts.relationEdges).toBe(1)
+    expect(receipt.purgedCounts.relationEdges).toBe(2)
     expect(receipt.purgedCounts.modelRunsCache).toBe(1)
     expect(receipt.backupRetentionNotice).toContain('tombstone')
 
@@ -1290,6 +1361,72 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
     )
   })
 
+  it('purges and fences graph edges whose source is deleted while both entities remain live', async () => {
+    const scope = 'project:graph-sources'
+    const tenant = createTestTenant('graph_sources', [scope])
+    await engine.scopes.ensureScope(tenant, { scopeId: scope, namespaceKind: 'project' })
+
+    const source = await engine.observations.ingest(tenant, {
+      namespace: scope,
+      ownerId: 'writer',
+      sessionId: 'session',
+      sourceId: 'chat',
+      sourceEventId: 'relation',
+      speakerId: 'writer',
+      speakerRole: 'user',
+      sourceKind: 'direct_statement',
+      content: 'A private association.',
+      enqueueSegmentation: false,
+    })
+    const recordedAt = '2026-12-10T00:00:00Z'
+    const relation = {
+      namespace: scope,
+      sourceType: 'entity',
+      sourceId: 'subject',
+      targetType: 'entity',
+      targetId: 'object',
+      relationType: 'related_to',
+      validFrom: '2026-12-09T00:00:00Z',
+      recordedFrom: '2026-12-09T00:00:00Z',
+      idempotent: true,
+    } as const
+    const grounded = {
+      ...relation,
+      edgeId: 'relation_grounded',
+      evidenceRef: { source_refs: [{ observation_id: source.observation.observationId, start: 0, end: 5 }] },
+    }
+    const independent = { ...relation, edgeId: 'relation_independent' }
+    const hiddenLegacy = {
+      ...relation,
+      sourceType: 'fact',
+      targetType: 'fact',
+      edgeId: 'edge_0123456789abcdefab',
+    } as const
+    await engine.auxiliary.createRelationEdge(tenant, grounded)
+    await engine.auxiliary.createRelationEdge(tenant, grounded)
+    await engine.auxiliary.createRelationEdge(tenant, independent)
+    await engine.auxiliary.createRelationEdge(tenant, hiddenLegacy)
+
+    const query = { scopeIds: [scope], validAt: recordedAt, recordedAt, activeOnly: true }
+    const before = await engine.auxiliary.queryAuthorizedSubgraph(tenant, query)
+    expect(before.propagationEdges.map(e => e.edgeId)).toEqual([grounded.edgeId, independent.edgeId])
+    expect(before.propagationEdges[0]?.evidenceRef).toEqual(grounded.evidenceRef)
+
+    const receipt = await engine.deletion.executeDeletion(tenant, {
+      authorizedRequestId: 'erase-edge-source',
+      targets: [{ scopeId: scope, targetType: 'observation', targetId: source.observation.observationId }],
+    })
+    expect(receipt.purgedCounts.relationEdges).toBe(1)
+    for (const activeOnly of [true, false]) {
+      const after = await engine.auxiliary.queryAuthorizedSubgraph(tenant, { ...query, activeOnly })
+      expect(after.propagationEdges.map(e => e.edgeId)).toEqual([independent.edgeId])
+    }
+    await expect(engine.auxiliary.createRelationEdge(tenant, grounded)).rejects.toThrow('deleted scope or source')
+    const stored = await engine.conn.withTenantTransaction(tenant, client =>
+      client.query('SELECT edge_id FROM memory.relation_edges WHERE tenant_id = $1 ORDER BY edge_id', [tenant.tenantId]))
+    expect(stored.rows).toEqual([{ edge_id: hiddenLegacy.edgeId }, { edge_id: independent.edgeId }])
+  })
+
   it('Barrier 10: real backup.sh + restore_with_tombstones.sh prevents deleted memories from resurrecting after restoring a pre-deletion pg_dump', async () => {
     const tenant = createTestTenant('backup_nonres')
     await engine.scopes.ensureScope(tenant, { scopeId: 'project:bak', namespaceKind: 'project' })
@@ -1306,6 +1443,18 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       speakerRole: 'user',
       sourceKind: 'direct_statement',
       content: `Top secret payload ${uniqueToken}`,
+      enqueueSegmentation: false,
+    })
+    const independent = await engine.observations.ingest(tenant, {
+      namespace: 'project:bak',
+      ownerId: 'u1',
+      sessionId: 's_bak',
+      sourceId: 'chat',
+      sourceEventId: 'bak_2',
+      speakerId: 'u1',
+      speakerRole: 'user',
+      sourceKind: 'direct_statement',
+      content: 'The retained source for a directly deleted fact.',
       enqueueSegmentation: false,
     })
     await engine.facts.commitConsolidation(tenant, {
@@ -1337,6 +1486,31 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
         },
       ],
     })
+    await engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { 'project:bak': 0 },
+      actorId: 'w1',
+      actions: [{
+        kind: 'new',
+        factId: 'directly_deleted_fact',
+        cardinality: 'single',
+        namespace: 'project:bak',
+        subjectId: 'project',
+        predicate: 'direct_note',
+        value: uniqueToken,
+        epistemicKind: 'reported_fact',
+        statement: `A separate fact ${uniqueToken}`,
+        validFrom: '2026-12-09T00:00:00Z',
+        sourceRefs: [{ observationId: independent.observation.observationId }],
+        evidenceLinks: [{
+          parentType: 'observation',
+          parentId: independent.observation.observationId,
+          parentRevision: 1,
+          relation: 'supports',
+          originalSourceId: independent.observation.observationId,
+          evidenceFamilyId: independent.observation.observationId,
+        }],
+      }],
+    })
     await engine.search.upsertSearchDocument(tenant, {
       scopeId: 'project:bak',
       objectType: 'fact',
@@ -1344,12 +1518,71 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       objectRevision: 1,
       searchText: `Derived fact containing ${uniqueToken}`,
     })
+    const graph = {
+      namespace: 'project:bak',
+      sourceType: 'entity',
+      sourceId: 'project',
+      targetType: 'entity',
+      targetId: uniqueToken,
+      relationType: 'related_to',
+      validFrom: '2026-12-09T00:00:00Z',
+    } as const
+    await engine.auxiliary.createRelationEdge(tenant, {
+      ...graph,
+      edgeId: 'based_on_deleted_source',
+      evidenceRef: { source_refs: [{ observation_id: obs.observation.observationId }] },
+    })
+    await engine.auxiliary.createRelationEdge(tenant, {
+      ...graph,
+      edgeId: 'independent_association',
+      targetId: 'public',
+    })
+    await engine.auxiliary.createRelationEdge(tenant, {
+      ...graph,
+      edgeId: 'based_on_deleted_fact',
+      evidenceRef: { label: 'based on a fact', fact_id: 'directly_deleted_fact' },
+    })
     await engine.projections.recordPositionOutcome(tenant, {
       indexName: 'bm25',
       scopeId: 'project:bak',
       position: 1,
       outcome: 'applied',
     })
+
+    const readHistoryGrants = (database: PgMemoryEngine) => database.conn.queryUnbound<{
+      name: string
+      app_select: boolean
+      app_insert: boolean
+      app_update: boolean
+      app_delete: boolean
+      readonly_select: boolean
+      readonly_insert: boolean
+    }>(`
+      SELECT name,
+             has_table_privilege('memory_app', name, 'SELECT') AS app_select,
+             has_table_privilege('memory_app', name, 'INSERT') AS app_insert,
+             has_table_privilege('memory_app', name, 'UPDATE') AS app_update,
+             has_table_privilege('memory_app', name, 'DELETE') AS app_delete,
+             has_table_privilege('memory_readonly', name, 'SELECT') AS readonly_select,
+             has_table_privilege('memory_readonly', name, 'INSERT') AS readonly_insert
+      FROM unnest(ARRAY['memory.schema_migrations', 'memory.context_pack_receipts', 'memory.retain_action_receipts']) AS tbl(name)
+      ORDER BY name
+    `)
+    const freshGrants = await readHistoryGrants(engine)
+    expect(freshGrants.rows).toEqual([
+      {
+        name: 'memory.context_pack_receipts', app_select: true, app_insert: true, app_update: false, app_delete: false,
+        readonly_select: true, readonly_insert: false,
+      },
+      {
+        name: 'memory.retain_action_receipts', app_select: true, app_insert: true, app_update: false, app_delete: true,
+        readonly_select: true, readonly_insert: false,
+      },
+      {
+        name: 'memory.schema_migrations', app_select: true, app_insert: false, app_update: false, app_delete: false,
+        readonly_select: true, readonly_insert: false,
+      },
+    ])
 
     const tmpDir = await mkdtemp(join(tmpdir(), 'orsus-mem-pg-bak-'))
     const restoredDb = `agent_memory_restore_${tenant.tenantId.slice(-8)}`
@@ -1372,6 +1605,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
             targetType: 'observation',
             targetId: obs.observation.observationId,
           },
+          { scopeId: 'project:bak', targetType: 'fact', targetId: 'directly_deleted_fact' },
         ],
       })
       const postDeletionTombstones = await engine.deletion.exportTombstones(tenant)
@@ -1405,6 +1639,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       // 5. Connect to restored DB as memory_app and PROVE the deleted memory did NOT resurrect!
       const restoredEngine = createPgMemoryEngine(getTestPgConfig({ database: restoredDb }))
       try {
+        expect((await readHistoryGrants(restoredEngine)).rows).toEqual(freshGrants.rows)
         const restoredObs = await restoredEngine.observations.getById(
           tenant,
           obs.observation.observationId,
@@ -1415,6 +1650,13 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
         const restoredFact = await restoredEngine.facts.getFactHistory(tenant, 'fact_bak_secret')
         expect(restoredFact[0]?.retentionStatus).toBe('purged')
         expect(restoredFact[0]?.statement).toBe('[PURGED]')
+
+        expect((await restoredEngine.facts.getFactHistory(tenant, 'directly_deleted_fact'))[0]?.retentionStatus).toBe('purged')
+        expect((await restoredEngine.observations.getById(tenant, independent.observation.observationId))?.retentionStatus).toBe('active')
+
+        const graphRows = await restoredEngine.conn.withTenantTransaction(tenant, client =>
+          client.query('SELECT edge_id FROM memory.relation_edges WHERE tenant_id = $1', [tenant.tenantId]))
+        expect(graphRows.rows).toEqual([{ edge_id: 'independent_association' }])
 
         const restoredBm25 = await restoredEngine.search.searchBm25(tenant, {
           query: uniqueToken,

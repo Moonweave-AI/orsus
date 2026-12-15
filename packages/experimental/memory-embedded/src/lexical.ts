@@ -17,6 +17,15 @@ import { EmbeddedMemoryError } from './errors.ts'
 import type { FactVersionRecord, ValidTimeFilter } from './types.ts'
 
 /**
+ * Select the initial status of an authored new fact.
+ * @param kind - Epistemic kind assigned to the assertion.
+ * @returns A hypothesis for inferences and predictions, or a supported assertion.
+ */
+export function initialAuthoredFactStatus(kind: FactVersionRecord['epistemic_kind']): 'supported' | 'hypothesis' {
+  return kind === 'inference' || kind === 'prediction' ? 'hypothesis' : 'supported'
+}
+
+/**
  * Mint a prefixed opaque random identifier without touching browser-restricted `crypto.randomUUID`.
  * @param prefix - Entity prefix such as `'obs'`, `'fact'`, `'job'`, `'psg'`.
  * @returns Prefixed hexadecimal identifier.
@@ -32,6 +41,16 @@ export function mintId(prefix: string): string {
  */
 export function sha256Hex(input: string): string {
   return createHash('sha256').update(input, 'utf8').digest('hex')
+}
+
+/**
+ * Encode one exact tenant/namespace pair as an FTS5 posting token.
+ * @param tenantId - Stored tenant identity.
+ * @param namespace - Stored qualified namespace.
+ * @returns One unicode61 token independent of the namespace's punctuation or script.
+ */
+export function passageScopeToken(tenantId: string, namespace: string): string {
+  return `s${sha256Hex(JSON.stringify([tenantId, namespace]))}`
 }
 
 /**
@@ -226,6 +245,24 @@ export function encodeVectorFloat32Blob(values: readonly number[]): Uint8Array {
 }
 
 /**
+ * Decode a stored little-endian Float32 BLOB back into a finite number array.
+ * @param blob - Stored float32 little-endian bytes.
+ * @returns Decoded numeric vector, or `null` if byte length is empty or not divisible by 4.
+ */
+export function decodeVectorFloat32Blob(blob: Uint8Array): readonly number[] | null {
+  if (blob.byteLength === 0 || blob.byteLength % 4 !== 0) return null
+  const dims = blob.byteLength / 4
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+  const out: number[] = []
+  for (let i = 0; i < dims; i += 1) {
+    const val = view.getFloat32(i * 4, true)
+    if (!Number.isFinite(val)) return null
+    out.push(val)
+  }
+  return out
+}
+
+/**
  * Compute exact cosine similarity between a Float32 BLOB and a query vector with precomputed norm.
  * @param blob - Stored float32 little-endian bytes.
  * @param query - Query vector.
@@ -251,6 +288,79 @@ export function cosineSimilarityBlob(
   }
   const denom = Math.sqrt(docSq) * queryNorm
   return denom <= guard.minCosineDenominator ? null : dot / denom
+}
+
+/**
+ * Resolve inclusive event bounds for an indivisible evidence passage.
+ * @param filter - Valid time clause for the evidence request.
+ * @param recordedCutoff - System time cutoff used when an at-time is omitted.
+ * @returns Earliest start and latest end, with undefined for an open bound.
+ */
+export function passageEventBounds(filter: ValidTimeFilter, recordedCutoff: string): {
+  readonly earliestEventAt?: string | undefined
+  readonly latestEventAt?: string | undefined
+} {
+  switch (filter.relation) {
+    case 'at': return { latestEventAt: filter.at_utc ?? recordedCutoff }
+    case 'before': return { latestEventAt: filter.to_utc ?? filter.at_utc }
+    case 'after': return { earliestEventAt: filter.from_utc ?? filter.at_utc }
+    case 'between': return { earliestEventAt: filter.from_utc, latestEventAt: filter.to_utc }
+    case 'any': return {}
+  }
+}
+
+/**
+ * Bind a normalized system cutoff and optional inclusive event bounds to a passage query.
+ * @param recordedColumn - Qualified SQL column for system time from the owning query.
+ * @param startExpr - Fixed SQL expression for the earliest event.
+ * @param endExpr - Fixed SQL expression for the latest event.
+ * @param filter - Valid-time selector.
+ * @param cutoff - Inclusive system cutoff.
+ * @returns SQL conditions and normalized timestamp parameters, or a false condition for invalid times.
+ */
+export function passageTimeSql(
+  recordedColumn: string,
+  startExpr: string,
+  endExpr: string,
+  filter: ValidTimeFilter,
+  cutoff: string,
+): { readonly clause: string; readonly values: readonly string[] } {
+  const bounds = passageEventBounds(filter, cutoff)
+  const predicates = [[recordedColumn, '<=', cutoff], [
+    startExpr, '>=', bounds.earliestEventAt,
+  ], [endExpr, '<=', bounds.latestEventAt]] as const
+  const clauses: string[] = []
+  const values: string[] = []
+  for (const [expr, op, time] of predicates) {
+    if (time === undefined) continue
+    const ms = Date.parse(time)
+    if (!Number.isFinite(ms)) return { clause: 'AND 0', values: [] }
+    clauses.push(`${expr} ${op} ?`)
+    values.push(new Date(ms).toISOString())
+  }
+  return { clause: `AND ${clauses.join(' AND ')}`, values }
+}
+
+/**
+ * Check the system time and whole event span of an indivisible evidence passage.
+ * @param start - Earliest event in the passage.
+ * @param end - Latest event in the passage.
+ * @param recorded - Time when the passage became available.
+ * @param filter - Valid time clause for the evidence request.
+ * @param cutoff - Latest system time visible to the request.
+ * @returns Whether the passage can be presented whole within the time view.
+ */
+export function isPassageBitemporallyVisible(
+  start: string,
+  end: string,
+  recorded: string,
+  filter: ValidTimeFilter,
+  cutoff: string,
+): boolean {
+  const { earliestEventAt, latestEventAt } = passageEventBounds(filter, cutoff)
+  return Date.parse(recorded) <= Date.parse(cutoff)
+    && (earliestEventAt === undefined || Date.parse(start) >= Date.parse(earliestEventAt))
+    && (latestEventAt === undefined || Date.parse(end) <= Date.parse(latestEventAt))
 }
 
 /**

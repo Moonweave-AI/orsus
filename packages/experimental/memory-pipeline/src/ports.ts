@@ -1,33 +1,76 @@
 /**
- * Explicit adapter ports separating the 8-stage pipeline from concrete storage (`memory-pg`),
+ * Adapter ports for memory orchestration over concrete storage (`memory-pg` or `memory-embedded`),
  * model runtime (`memory-models`), and math (`memory-math`) implementations.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/ports
  */
 
 import type {
-  BitemporalAsOfSpec,
-  ChronologicalSupersessionRecord,
-  ChronologicalTimelineResult,
-  ChronologicalTimelineSpec,
-  EvidenceGapCoverageResult,
-  EvidenceGapSlot,
-  EvidenceSlotObservation,
-  GapCoverageQuantity,
-  MemR3ControllerSpec,
-  MemR3LoopState,
-  MemR3RoundProgressResult,
-  MemR3StopDecision,
-  MultiLayerRankedItem,
-  MultiLayerRankedList,
-  MultiLayerRrfFusedEntry,
-  MultiLayerRrfSpec,
-} from '@moonweaveai/orsus-experimental-memory-math'
+  AdjacentMemCellsInput,
+  AtomicIngestCommitInput,
+  ClaimRetainJobInput,
+  ClaimedRetainJob,
+  AtomicIngestCommitResult,
+  CommitMemCellResult,
+  CommitRawPassagesInput,
+  CommitRawPassagesResult,
+  FactByIdReadOptions,
+  FactControlRead,
+  FactControlSnapshot,
+  FactControlWrite,
+  FetchPassageWindowInput,
+  InvalidateGraphEdgesInput,
+  ListActiveFactsBySubjectInput,
+  ListMentalModelsInput,
+  MarkMemCellsSupersededInput,
+  MarkMentalModelsDirtyInput,
+  MemCellBm25SearchInput,
+  MemCellDenseSearchInput,
+  MemCellSearchHit,
+  MentalModelBm25SearchInput,
+  MentalModelDenseSearchInput,
+  MentalModelSearchHit,
+  MentalModelWriteFence,
+  PassageBm25SearchInput,
+  SourceEmbeddingPageInput,
+  SourceEmbeddingPageRow,
+  SourcePassageLookupInput,
+  PassageDenseSearchInput,
+  PassageSearchHit,
+  ReaderFeedbackEffects,
+  ReaderEvidenceReceipt,
+  RetainFallbackCommitResult,
+  RetainMemCellFence,
+  RetainScopeFence,
+  SettleRetainJobInput,
+  StorageBm25SearchInput,
+  StorageDenseSearchInput,
+  StorageSearchHit,
+  TimeRangeSearchInput,
+  TimeRangeSearchResult,
+  TrajectorySearchInput,
+  UpsertMemCellEmbeddingsInput,
+  UpsertPassageEmbeddingsInput,
+  V9ActiveConsolidationGraph,
+  V9CommitWindowInput,
+  V9CommitWindowResult,
+  V9EligibleIncidenceMatch,
+  V9ListEligibleIncidencesInput,
+  V9SynthesisRecord,
+  V9TemporalWindow,
+  V9UnifiedBm25SearchInput,
+  V9UnifiedDenseSearchInput,
+  V9UnifiedStorageHit,
+  V9UnifiedTemporalSearchInput,
+  V9UpsertSynthesisInput,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
+
+import type { JsonSchemaNode, ManagedEmbeddingSpace } from '@moonweaveai/orsus-experimental-memory-models'
 import type {
   DeletionClosure,
   EpisodeChunk,
   EpisodeRecord,
-  EpisodeSpan,
   ExposureReceipt,
+  ExposureReceiptReader,
   FactVersionRecord,
   FeedbackEvent,
   FsrsMemoryState,
@@ -35,9 +78,9 @@ import type {
   GraphRelationEdge,
   HealthReadinessReport,
   MemCellRecord,
+  EnqueueMemoryJobInput,
   MemoryJobRecord,
   MemoryUtilityRecord,
-  MentalModelKind,
   MentalModelRecord,
   ModelRunRecord,
   ObservationRecord,
@@ -45,153 +88,150 @@ import type {
   ProposedKnowledgeAction,
   QualifiedNamespace,
   RawPassageRecord,
+  RetainCheckpoint,
+  RetainWindowSourceReceipt,
+  SourceRef,
   RetrievalCandidate,
   ReviewHistoryEntry,
-  TrajectoryOutcome,
   TrajectoryRecord,
   ValidTimeFilter,
   WatermarkSnapshot,
   WorkingState,
-  WritePolicyRecord,
 } from './types.ts'
 
-/** Ranked search hit returned by a lexical (BM25) or dense vector index adapter. */
-export interface StorageSearchHit {
-  readonly memory_version_id: string
-  readonly object_id: string
-  readonly revision: number
-  readonly object_kind: 'fact' | 'episode' | 'procedure' | 'raw_passage' | 'trajectory' | 'memcell' | 'mental_model'
-  readonly namespace: QualifiedNamespace
-  readonly raw_score: number
-  readonly rank: number
-  readonly chunk_offset?: { readonly start: number; readonly end: number } | undefined
-}
+export type {
+  AdjacentMemCellsInput,
+  AtomicDiscourseSpan,
+  AtomicIngestCommitInput,
+  AtomicIngestCommitResult,
+  CommitMemCellResult,
+  CommitRawPassagesInput,
+  CommitRawPassagesResult,
+  FactByIdReadOptions,
+  FactReadSnapshot,
+  FetchPassageWindowInput,
+  InvalidateGraphEdgesInput,
+  ListActiveFactsBySubjectInput,
+  ListMentalModelsInput,
+  MarkMemCellsSupersededInput,
+  MarkMentalModelsDirtyInput,
+  MemCellBm25SearchInput,
+  MemCellDenseSearchInput,
+  MemCellSearchHit,
+  MentalModelBm25SearchInput,
+  MentalModelDenseSearchInput,
+  MentalModelRevisionMatch,
+  MentalModelSearchHit,
+  MentalModelWriteFence,
+  PassageBm25SearchInput,
+  SourceEmbeddingPageInput,
+  SourceEmbeddingPageRow,
+  SourcePassageLookupInput,
+  PassageDenseSearchInput,
+  PassageSearchHit,
+  RetainMemCellFence,
+  RetainScopeFence,
+  StorageBm25SearchInput,
+  StorageDenseSearchInput,
+  StorageSearchHit,
+  TimeRangeSearchInput,
+  TimeRangeSearchResult,
+  TrajectorySearchInput,
+  UpsertMemCellEmbeddingsInput,
+  UpsertPassageEmbeddingsInput,
+  V9ActiveConsolidationGraph,
+  V9CommitEpisodeInput,
+  V9CommitWindowInput,
+  V9CommitWindowResult,
+  V9EligibleIncidenceMatch,
+  V9EntityIncidenceRecord,
+  V9EpisodeRecord,
+  V9ListEligibleIncidencesInput,
+  V9MemoryGranularity,
+  V9ReconcileCommitAction,
+  V9RelationTriple,
+  V9SynthesisRecord,
+  V9TemporalWindow,
+  V9UnifiedBm25SearchInput,
+  V9UnifiedDenseSearchInput,
+  V9UnifiedSearchBaseInput,
+  V9UnifiedStorageHit,
+  V9UnifiedTemporalSearchInput,
+  V9UpsertSynthesisInput,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
 
-/** Ranked v3 MemCell search hit returned by BM25 or dense vector search. */
-export interface MemCellSearchHit {
-  readonly memory_version_id: string
-  readonly memcell_id: string
-  readonly session_id: string
-  readonly seq_start: number
-  readonly seq_end: number
-  readonly namespace: QualifiedNamespace
-  readonly raw_score: number
-  readonly rank: number
-  readonly memcell: MemCellRecord
-}
+/** Temporal search, adjacent passages, exact subject lookup, and stale-evidence tracking. */
+export interface V4StoragePort extends V3MemCellAndMentalModelStoragePort {
+  /** Query non-tombstoned MemCells and facts overlapping `[start_utc, end_utc]` within authorized scopes. */
+  searchByTimeRange(input: TimeRangeSearchInput): Promise<TimeRangeSearchResult>
 
-/** Ranked v3 MentalModel search hit returned by BM25 or dense vector search. */
-export interface MentalModelSearchHit {
-  readonly memory_version_id: string
-  readonly model_id: string
-  readonly model_key: string
-  readonly model_kind: MentalModelKind
-  readonly namespace: QualifiedNamespace
-  readonly raw_score: number
-  readonly rank: number
-  readonly model: MentalModelRecord
-}
+  /** Fetch `±radius` immediately preceding/following non-tombstoned MemCells in the same session. */
+  getAdjacentMemCells(input: AdjacentMemCellsInput): Promise<readonly MemCellRecord[]>
 
-/** Result of committing one v3 MemCell idempotently by `(tenant_id, namespace, content_hash)`. */
-export interface CommitMemCellResult {
-  readonly memcell: MemCellRecord
-  readonly dedup_hit: boolean
-}
+  /** List ALL active (`is_latest=true`, `valid_to IS NULL`, `recorded_to IS NULL`) facts matching exact normalized `subject_ids`. */
+  listActiveFactsBySubject(input: ListActiveFactsBySubjectInput): Promise<readonly FactVersionRecord[]>
 
-/** Input passed when attaching or refreshing dense vectors on v3 MemCells. */
-export interface UpsertMemCellEmbeddingsInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly embedding_space_id: string
-  readonly model_fingerprint: string
-  readonly embeddings: readonly {
-    readonly memcell_id: string
-    readonly vector: readonly number[]
-  }[]
-}
-
-/** Input for lexical (BM25/FTS) search over active, non-tombstoned v3 MemCells. */
-export interface MemCellBm25SearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query: string
-  readonly valid_time: ValidTimeFilter
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly session_id?: string | undefined
-}
-
-/** Input for dense vector search over active, non-tombstoned v3 MemCells bound to one embedding space. */
-export interface MemCellDenseSearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query_vector: readonly number[]
-  readonly embedding_space_id: string
-  readonly valid_time: ValidTimeFilter
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly session_id?: string | undefined
-}
-
-/** Input for listing consolidated Mental Models in authorized scopes. */
-export interface ListMentalModelsInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly model_kind?: MentalModelKind | undefined
-  readonly model_key?: string | undefined
-  readonly dirty_only?: boolean | undefined
-  readonly limit?: number | undefined
-}
-
-/** Input for lexical (BM25/FTS) search over active, non-tombstoned v3 Mental Models. */
-export interface MentalModelBm25SearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query: string
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly model_kind?: MentalModelKind | undefined
-}
-
-/** Input for dense vector search over active, non-tombstoned v3 Mental Models bound to one embedding space. */
-export interface MentalModelDenseSearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query_vector: readonly number[]
-  readonly embedding_space_id: string
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly model_kind?: MentalModelKind | undefined
-}
-
-/** Input for marking Mental Models dirty when any referenced fact, MemCell, or observation changes. */
-export interface MarkMentalModelsDirtyInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly fact_ids?: readonly string[] | undefined
-  readonly memcell_ids?: readonly string[] | undefined
-  readonly observation_ids?: readonly string[] | undefined
-}
-
-/** Input for closing `valid_to` on conflicting active entity graph edges (Graphiti Edge Invalidation). */
-export interface InvalidateGraphEdgesInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly source_id: string
-  readonly relation?: string | undefined
-  readonly valid_to: string
-  readonly now_iso: string
+  /** Idempotently append `superseded_fact_id` onto `memcells.superseded_fact_ids` for Compose pollution shielding. */
+  markMemCellsSupersededByFact(input: MarkMemCellsSupersededInput, fence?: RetainScopeFence): Promise<number>
 }
 
 /**
- * Required v3 MemCell and MentalModel storage contract implemented by
- * InMemory, Embedded `node:sqlite` (schema v3), and PostgreSQL 17 (migration `004`) adapters.
- * Every adapter must also support `MC:<memcell_id>:v1` and `MM:<model_id>:v1` inside
- * `verifyLiveCandidates`, `finalizeReadLinearization`, and `executeDeletionClosure`.
+ * Passage and Mental Model storage, including Retain checkpoints. Implementations exposing
+ * these records support `MC:<memcell_id>:v1` and `MM:<model_id>:v1` during verification,
+ * read finalization, and deletion.
  */
 export interface V3MemCellAndMentalModelStoragePort {
-  /** Commit one coherent multi-turn MemCell idempotently by `(tenant_id, namespace, content_hash)`. */
-  commitMemCell(record: MemCellRecord): Promise<CommitMemCellResult>
+  /**
+   * Commit one passage idempotently and add any newly completed Retain batch identities.
+   * @param record - passage and completion metadata.
+   * @param fence - optional scope epoch and source observations to verify in the write transaction.
+   * @returns persisted passage and content deduplication status.
+   */
+  commitMemCell(record: MemCellRecord, fence?: RetainMemCellFence): Promise<CommitMemCellResult>
+
+  /**
+   * Read the last retained or pending source interval for one session.
+   * @param tenantId - owning tenant.
+   * @param namespace - target namespace.
+   * @param sessionId - target session.
+   * @returns durable checkpoint, when an interval has been reserved.
+   */
+  getRetainCheckpoint(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<RetainCheckpoint | null>
+
+  /**
+   * Read a completed source disposition for this scope's active deletion epoch.
+   * @param tenantId - owning tenant.
+   * @param namespace - target namespace.
+   * @param sessionId - target session.
+   * @param sequenceOrStart - authored sequence, or start of an exact interval.
+   * @param seqEnd - inclusive end of an exact interval. Omit for point lookup.
+   * @returns recorded receipt or null for an uninstrumented, missing or revoked interval.
+   */
+  getRetainWindowSourceReceipt(
+    tenantId: string, namespace: QualifiedNamespace, sessionId: string, sequenceOrStart: number, seqEnd?: number,
+  ): Promise<RetainWindowSourceReceipt | null>
+
+  /**
+   * Reserve the next interval or complete the pending interval under its source deletion fence.
+   * @param checkpoint - source interval and optional completion IDs.
+   * @param fence - scope epoch and participating source observation IDs.
+   * @returns authoritative checkpoint, including an existing reservation on retry.
+   */
+  saveRetainCheckpoint(checkpoint: RetainCheckpoint, fence: RetainMemCellFence): Promise<RetainCheckpoint>
+
+  /**
+   * Seek bounded MemCell identities intersecting one source in its exact completed Retain interval.
+   * @param tenantId - owning tenant.
+   * @param namespace - one authorized namespace.
+   * @param sessionId - source session.
+   * @param windowStart - start sequence of the durable window receipt.
+   * @param sequence - source sequence to project.
+   * @param limit - maximum identities to return.
+   * @returns candidate MemCell identities for authorized hydration.
+   */
+  getRetainSourceMemCellIds(
+    tenantId: string, namespace: QualifiedNamespace, sessionId: string, windowStart: number, sequence: number, limit: number,
+  ): Promise<readonly string[]>
 
   /** Attach or update dense embeddings on existing active MemCells bound to `(embedding_space_id, model_fingerprint)`. */
   upsertMemCellEmbeddings(input: UpsertMemCellEmbeddingsInput): Promise<number>
@@ -210,8 +250,48 @@ export interface V3MemCellAndMentalModelStoragePort {
     recordedTimeCutoff?: string,
   ): Promise<readonly MemCellRecord[]>
 
-  /** Upsert one evolving Mental Model keyed by `(tenant_id, namespace, model_key)`, incrementing version monotonically. */
-  upsertMentalModel(record: MentalModelRecord): Promise<MentalModelRecord>
+  /**
+   * List live passages by newest recorded arrival within the authorized namespaces.
+   * @param tenantId - owning tenant.
+   * @param namespaces - authorized namespaces.
+   * @param limit - maximum matching passages.
+   * @param recordedTimeCutoff - include passages recorded through this instant.
+   * @param offset - number of live ordered matches to skip.
+   * @returns live matching passages ordered by recorded arrival.
+   */
+  listRecentMemCells(
+    tenantId: string,
+    namespaces: readonly QualifiedNamespace[],
+    limit: number,
+    recordedTimeCutoff: string,
+    offset?: number,
+  ): Promise<readonly MemCellRecord[]>
+
+  /**
+   * Upsert one evolving Mental Model by tenant, namespace, and model key.
+   * @param record - model and its source dependencies.
+   * @param expectedScopeEpoch - when supplied, reject a changed scope epoch or tombstoned dependencies.
+   * @returns the persisted model with its assigned identity and version.
+   */
+  upsertMentalModel(record: MentalModelRecord, expectedScopeEpoch?: number, expectedAclVersion?: number): Promise<MentalModelRecord>
+
+  /**
+   * Commit Reflect output atomically while every expected revision remains current.
+   * @param record - derived model and source dependencies.
+   * @param fence - scope epoch, expected target, and exact source revisions.
+   * @returns the persisted model, or null when a same-epoch revision changed.
+   */
+  upsertMentalModelIfCurrent(record: MentalModelRecord, fence: MentalModelWriteFence): Promise<MentalModelRecord | null>
+
+  /**
+   * Commit all scoped scene memberships and selections as one fenced transaction.
+   * @param changes - ordered records and the expected pre-commit target and evidence revisions.
+   * @returns matching committed rows in input order, or null if a competing write won.
+   */
+  commitSceneModels(changes: readonly {
+    readonly record: MentalModelRecord
+    readonly fence: MentalModelWriteFence
+  }[]): Promise<readonly MentalModelRecord[] | null>
 
   /** List active, non-tombstoned Mental Models filtered by optional kind, key, or dirty flag. */
   listMentalModels(input: ListMentalModelsInput): Promise<readonly MentalModelRecord[]>
@@ -223,106 +303,18 @@ export interface V3MemCellAndMentalModelStoragePort {
   searchMentalModelsDense(input: MentalModelDenseSearchInput): Promise<readonly MentalModelSearchHit[]>
 
   /** Mark any Mental Models citing any of the specified source IDs as `dirty: true`. */
-  markMentalModelsDirtyForSources(input: MarkMentalModelsDirtyInput): Promise<number>
+  markMentalModelsDirtyForSources(input: MarkMentalModelsDirtyInput, fence?: RetainScopeFence): Promise<number>
 
   /** Fetch exact latest visible fact versions by `fact_id` in authorized namespaces (no recency cap). */
   getFactsByIds(
     tenantId: string,
     namespaces: readonly QualifiedNamespace[],
     factIds: readonly string[],
-    options?: { readonly activeOnly?: boolean | undefined },
+    options?: FactByIdReadOptions,
   ): Promise<readonly FactVersionRecord[]>
 
   /** Close `valid_to` on active conflicting entity graph edges for Graphiti-style Edge Invalidation. */
   invalidateGraphEdges(input: InvalidateGraphEdgesInput): Promise<number>
-}
-
-/** Ranked Layer 0 passage search hit returned by BM25 or dense passage search. */
-export interface PassageSearchHit {
-  readonly memory_version_id: string
-  readonly passage_id: string
-  readonly observation_id: string
-  readonly session_id: string
-  readonly sequence: number
-  readonly passage_ordinal: number
-  readonly namespace: QualifiedNamespace
-  readonly raw_score: number
-  readonly rank: number
-  readonly passage: RawPassageRecord
-}
-
-/** Input passed when committing deterministic Layer 0 passages for an observation. */
-export interface CommitRawPassagesInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly observation_id: string
-  readonly passages: readonly RawPassageRecord[]
-}
-
-/** Result of committing Layer 0 passages idempotently. */
-export interface CommitRawPassagesResult {
-  readonly committed: readonly RawPassageRecord[]
-  readonly inserted_count: number
-  readonly dedup_count: number
-}
-
-/** Input passed when asynchronously attaching dense vectors to committed Layer 0 passages. */
-export interface UpsertPassageEmbeddingsInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly embedding_space_id: string
-  readonly model_fingerprint: string
-  readonly embeddings: readonly {
-    readonly passage_id: string
-    readonly vector: readonly number[]
-  }[]
-}
-
-/** Input for lexical (BM25/FTS) search over Layer 0 raw passages. */
-export interface PassageBm25SearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query: string
-  readonly valid_time: ValidTimeFilter
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly session_id?: string | undefined
-}
-
-/** Input for dense vector search over Layer 0 raw passages bound to one embedding space. */
-export interface PassageDenseSearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query_vector: readonly number[]
-  readonly embedding_space_id: string
-  readonly valid_time: ValidTimeFilter
-  readonly recorded_time_cutoff: string
-  readonly limit: number
-  readonly session_id?: string | undefined
-}
-
-/** Input for fetching `±window_radius` neighboring passages around a session sequence anchor. */
-export interface FetchPassageWindowInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly session_id: string
-  readonly center_sequence: number
-  readonly window_radius: number
-  readonly recorded_time_cutoff: string
-  readonly max_passages: number
-}
-
-/** Input for structured environment/workflow trajectory retrieval. */
-export interface TrajectorySearchInput {
-  readonly tenant_id: string
-  readonly namespaces: readonly QualifiedNamespace[]
-  readonly query: string
-  readonly environment_id?: string | undefined
-  readonly domain?: string | undefined
-  readonly outcome?: TrajectoryOutcome | undefined
-  readonly preconditions?: readonly string[] | undefined
-  readonly recorded_time_cutoff: string
-  readonly limit: number
 }
 
 /**
@@ -333,11 +325,17 @@ export interface Layer0AndTrajectoryStoragePort {
   /** Commit Layer 0 passages synchronously and idempotently by ordinal and `content_hash`. */
   commitRawPassages(input: CommitRawPassagesInput): Promise<CommitRawPassagesResult>
 
+  /** Read a bounded keyset of canonical source spans and the selected space's existing encodings. */
+  getSourceEmbeddingPage(input: SourceEmbeddingPageInput): Promise<readonly SourceEmbeddingPageRow[]>
+
   /** Attach or update dense embeddings on existing Layer 0 passages bound to `(embedding_space_id, model_fingerprint)`. */
   upsertPassageEmbeddings(input: UpsertPassageEmbeddingsInput): Promise<number>
 
   /** Run synchronous BM25/FTS lexical search over active, non-tombstoned Layer 0 passages. */
   searchPassagesBm25(input: PassageBm25SearchInput): Promise<readonly PassageSearchHit[]>
+
+  /** Seek live canonical source passages by scoped observation ID and optional exact span overlap. */
+  getSourcePassages(input: SourcePassageLookupInput): Promise<readonly RawPassageRecord[]>
 
   /** Run dense cosine/vector search over active, non-tombstoned Layer 0 passages matching `embedding_space_id`. */
   searchPassagesDense(input: PassageDenseSearchInput): Promise<readonly PassageSearchHit[]>
@@ -360,22 +358,14 @@ export interface Layer0AndTrajectoryStoragePort {
   searchTrajectories(input: TrajectorySearchInput): Promise<readonly TrajectoryRecord[]>
 }
 
-/** Input passed when atomically committing one observation in Stage 1. */
-export interface AtomicIngestCommitInput {
-  readonly observation: ObservationRecord
-  readonly working_state: WorkingState
-  readonly enqueue_segmentation_job: boolean
-  readonly fast_path_instruction?: 'remember' | 'correct' | 'forget' | undefined
-}
+export type { RetainFallbackCommitResult } from '@moonweaveai/orsus-experimental-memory-embedded'
 
-/** Result of an atomic observation commit transaction. */
-export interface AtomicIngestCommitResult {
-  readonly observation: ObservationRecord
-  readonly dedup_hit: boolean
-  readonly watermarks: WatermarkSnapshot
-  readonly segmentation_job_id: string | null
-  readonly fast_path_job_id: string | null
-  readonly working_state_version: number
+/** Internal action receipt metadata for an exact same-fact corroboration. */
+export const retainCorroboratedPreviousRevision = Symbol('retainCorroboratedPreviousRevision')
+
+/** Committed fact revision with an optional certified corroboration predecessor. */
+export type ConsolidatedFactVersion = FactVersionRecord & {
+  readonly [retainCorroboratedPreviousRevision]?: number
 }
 
 /** Input passed when committing Stage 4 consolidation actions atomically. */
@@ -386,9 +376,26 @@ export interface AtomicConsolidationCommitInput {
   readonly episode_revision?: number | undefined
   readonly pipeline_version: string
   readonly expected_scope_epoch: number
+  readonly expected_acl_version?: number | undefined
+  /** Identifies the same prepared Retain write across retries within the authorized scope. */
+  readonly retain_action_key?: string | undefined
   readonly source_observation_ids: readonly string[]
   readonly actions: readonly {
     readonly action: ProposedKnowledgeAction
+    /** Stable ID for a newly created fact or successor when the caller owns replay. */
+    readonly new_fact_id?: string | undefined
+    /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
+    readonly canonical_claim_qualifiers?: Readonly<Record<string, unknown>>
+    /** Preserve the predecessor’s claim identity when replaying a same-slot legacy update. */
+    readonly inherit_canonical_claim_slot?: true
+    /** Preserve a newly authored hypothesis without treating it as a supported claim. */
+    readonly new_epistemic_status?: 'hypothesis'
+    /** Keep a plan-owned multiple-cardinality or hypothesized fact distinct from equivalent propositions. */
+    readonly on_equivalent_exists?: 'create_distinct' | 'reject'
+    /** Evidence for closing the predecessor, separate from the successor assertion. */
+    readonly closure_source_refs?: readonly SourceRef[]
+    /** Check a new successor's slot without creating a closure witness for a historical assertion. */
+    readonly enforce_successor_slot?: true
     readonly slot_key: string
     readonly proposition_key: string
     readonly independent_families: readonly string[]
@@ -405,8 +412,75 @@ export interface AtomicConsolidationCommitInput {
   readonly now_iso: string
 }
 
-/** Storage port satisfied by PostgreSQL (`memory-pg`) or the deterministic in-memory adapter for unit tests. */
-export interface MemoryStoragePort {
+/**
+ * OrsusMem V9 Unified CLS multi-scale storage operations implemented identically by
+ * Embedded SQLite (`EmbeddedMemoryStorage`) and PostgreSQL 17 (`PgStorageAdapter`).
+ */
+export interface V9UnifiedClsStoragePort {
+  /** Commit one Phase 1-2 extraction and reconciliation window atomically with scope epoch fencing. */
+  commitV9ExtractionAndReconciliation(input: V9CommitWindowInput): Promise<V9CommitWindowResult>
+
+  /** Execute space-isolated dense vector search across eligible `L0 ∪ L1 ∪ L2 ∪ L3` records. */
+  searchUnifiedDense(input: V9UnifiedDenseSearchInput): Promise<readonly V9UnifiedStorageHit[]>
+
+  /** Execute multilingual CJK + code BM25 search across eligible `L0 ∪ L1 ∪ L2 ∪ L3` records. */
+  searchUnifiedBm25(input: V9UnifiedBm25SearchInput): Promise<readonly V9UnifiedStorageHit[]>
+
+  /** Execute first-class temporal interval overlap search across eligible `L0 ∪ L1 ∪ L2 ∪ L3` records. */
+  searchUnifiedTemporal(input: V9UnifiedTemporalSearchInput): Promise<readonly V9UnifiedStorageHit[]>
+
+  /** Hydrate homogeneous V9 records by canonical `node_id` (`L0:`, `L1:`, `L2:`, `L3:`). */
+  getV9NodesByIds(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly node_ids: readonly string[]
+    readonly temporal_window: V9TemporalWindow
+    readonly recorded_time_cutoff: string
+    readonly embedding_space_id?: string | undefined
+  }): Promise<ReadonlyMap<string, V9UnifiedStorageHit>>
+
+  /** Query symmetric forward and reverse entity incidences satisfying bitemporal eligibility `E`. */
+  listEligibleIncidencesByEntities(input: V9ListEligibleIncidencesInput): Promise<readonly V9EligibleIncidenceMatch[]>
+
+  /** Load the active scope graph (`L1`, `L2`, incidences, and existing syntheses) for Phase 3 consolidation. */
+  listActiveGraphForConsolidation(tenantId: string, namespace: QualifiedNamespace): Promise<V9ActiveConsolidationGraph>
+
+  /** List active latest L3 `v9_syntheses` across authorized namespaces. */
+  listV9Syntheses(
+    tenantId: string,
+    namespaces: readonly QualifiedNamespace[],
+    communityKey?: string,
+    dirtyOnly?: boolean,
+  ): Promise<readonly V9SynthesisRecord[]>
+
+  /** Commit a new revision of an L3 community synthesis or scope rolling summary atomically. */
+  upsertV9Synthesis(input: V9UpsertSynthesisInput): Promise<V9SynthesisRecord>
+}
+
+type StorageCapabilities = Layer0AndTrajectoryStoragePort & V4StoragePort & V9UnifiedClsStoragePort
+type RetainCheckpointMethod = 'getRetainCheckpoint' | 'saveRetainCheckpoint'
+
+// Custom adapters can explicitly set an unavailable operation to undefined.
+type OptionalStorageCapabilities = {
+  [Method in Exclude<keyof StorageCapabilities, RetainCheckpointMethod>]?: StorageCapabilities[Method] | undefined
+}
+
+/** Core storage operations for consumers that do not construct a complete memory engine. */
+export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheckpointMethod>, OptionalStorageCapabilities {
+  /** Exact ID and subject lookup support independent valid-time and recorded-time cutoffs. */
+  readonly supportsFactReadSnapshots?: true
+
+  /**
+   * Compute the stored digest of an observation with text. Absent for adapters that hash the stored text directly.
+   * @param content - Stored observation text.
+   * @param objectUri - Stored optional object reference.
+   * @returns Lowercase hexadecimal SHA-256 for comparison with the ingest receipt.
+   */
+  readonly observationContentDigest?: ((content: string, objectUri: string | null) => string) | undefined
+
+  /** Ensure the managed space exists before a storage search or write that requires registration. */
+  ensureManagedEmbeddingSpace?(tenantId: string, space: ManagedEmbeddingSpace): Promise<void>
+
   /** Ensure a `scope_state` control row exists and return its current deletion epoch and ACL version. */
   getScopeState(tenantId: string, namespace: QualifiedNamespace): Promise<{
     readonly deletion_epoch: number
@@ -414,23 +488,23 @@ export interface MemoryStoragePort {
     readonly read_barrier_until: string | null
   }>
 
-  /** Atomically commit an observation, session sequence, namespace log position, outbox, and optional jobs. */
+  /**
+   * Commit an observation and return its existing receipt on an identical source identity retry.
+   * @param input - Observation, working state, and job options.
+   * @returns Authoritative observation and session watermarks.
+   * @throws An identity conflict if the original observation has different content, namespace, or session.
+   */
   commitObservation(input: AtomicIngestCommitInput): Promise<AtomicIngestCommitResult>
 
   /** Fetch current Working State for a session (returns null before the first observation). */
   getWorkingState(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<WorkingState | null>
 
-  /** Upsert Working State for a session. */
-  saveWorkingState(state: WorkingState): Promise<WorkingState>
-
-  /** Fetch the active write policy for a namespace, if configured. */
-  getWritePolicy(tenantId: string, namespace: QualifiedNamespace): Promise<WritePolicyRecord | null>
-
-  /** Save or update a versioned write policy for a namespace. */
-  saveWritePolicy(policy: WritePolicyRecord): Promise<void>
-
-  /** Fetch observations by explicit IDs within a tenant (excluding tombstoned/purged rows). */
-  getObservationsByIds(tenantId: string, observationIds: readonly string[]): Promise<readonly ObservationRecord[]>
+  /** Fetch live observations by ID in requested order, restricted to the supplied namespaces when present. */
+  getObservationsByIds(
+    tenantId: string,
+    observationIds: readonly string[],
+    namespaces?: readonly QualifiedNamespace[],
+  ): Promise<readonly ObservationRecord[]>
 
   /** Fetch ordered session observations starting at `fromSeq` up to `limit` (inclusive). */
   listSessionObservations(
@@ -441,37 +515,14 @@ export interface MemoryStoragePort {
     limit: number,
   ): Promise<readonly ObservationRecord[]>
 
-  /** Fetch surrounding raw observation window around one anchor observation for `expand_source`. */
-  expandObservationWindow(
-    tenantId: string,
-    namespace: QualifiedNamespace,
-    observationId: string,
-    windowRadius: number,
-  ): Promise<readonly ObservationRecord[]>
-
-  /** Read and advance the session segmentation cursor and provisional tail buffer. */
-  getSegmentationCursor(
-    tenantId: string,
-    namespace: QualifiedNamespace,
-    sessionId: string,
-  ): Promise<{ readonly next_segment_start_seq: number; readonly provisional_span: EpisodeSpan | null }>
-
-  /** Atomically persist finalized/provisional spans, advance cursor, and enqueue Stage 3 encode jobs. */
-  commitSegmentation(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly session_id: string
-    readonly finalized_spans: readonly EpisodeSpan[]
-    readonly provisional_span: EpisodeSpan | null
-    readonly next_segment_start_seq: number
-    readonly late_revisions: readonly EpisodeSpan[]
-  }): Promise<{ readonly encode_job_ids: readonly string[] }>
-
-  /** List finalized spans already committed for a session (for late-message revision checks). */
-  listFinalizedSpans(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<readonly EpisodeSpan[]>
-
   /** Persist an encoded episode record, its chunks, evidence edges, and enqueue consolidation. */
   commitEpisode(episode: EpisodeRecord, chunks: readonly EpisodeChunk[]): Promise<void>
+
+  /** Read scoped pin/pause policy and paused-fact evidence matches in a single storage snapshot. */
+  readFactControls(input: FactControlRead): Promise<FactControlSnapshot>
+
+  /** Persist an idempotent scoped flag and audit record. Returns false if the fact or its evidence is unavailable. */
+  writeFactControl(input: FactControlWrite): Promise<boolean>
 
   /** Retrieve an episode by ID (latest non-tombstoned revision). */
   getEpisode(tenantId: string, episodeId: string): Promise<EpisodeRecord | null>
@@ -479,12 +530,13 @@ export interface MemoryStoragePort {
   /** List active episodes in authorized namespaces. */
   listEpisodes(tenantId: string, namespaces: readonly QualifiedNamespace[], limit: number): Promise<readonly EpisodeRecord[]>
 
-  /** List facts visible under bitemporal cutoffs and authorized namespaces. */
+  /** List authorized visible facts in recording-time order, breaking ties by fact ID and revision. */
   listFacts(input: {
     readonly tenant_id: string
     readonly namespaces: readonly QualifiedNamespace[]
     readonly valid_time?: ValidTimeFilter | undefined
     readonly recorded_time_cutoff?: string | undefined
+    /** Include closed revisions when no recorded-time cutoff is supplied. */
     readonly include_superseded?: boolean | undefined
     readonly include_tombstoned?: boolean | undefined
     /** When true, restrict strictly to active current-state rows (`valid_to IS NULL` and `is_latest !== false`). */
@@ -493,6 +545,8 @@ export interface MemoryStoragePort {
     readonly slot_key?: string | undefined
     readonly fact_id?: string | undefined
     readonly limit?: number | undefined
+    /** Skip this many visible revisions before taking the page. */
+    readonly offset?: number | undefined
   }): Promise<readonly FactVersionRecord[]>
 
   /** Return all bitemporal revisions of a single fact (or episode) for `GET /v1/memories/{id}/history`. */
@@ -508,32 +562,23 @@ export interface MemoryStoragePort {
   } | null>
 
   /** Atomically validate slot locks, scope epoch, and source tombstones, then commit Stage 4 actions. */
-  commitConsolidation(input: AtomicConsolidationCommitInput): Promise<readonly FactVersionRecord[]>
+  commitConsolidation(input: AtomicConsolidationCommitInput): Promise<readonly ConsolidatedFactVersion[]>
+
+  /**
+   * Commit one sourced Retain fallback if no incompatible current claim overlaps its authored slot and valid interval.
+   * @param input - Single new action with a reserved fact ID, source observations, and a replay key.
+   * @param evidence - The ordinary assertion path can cite a live observation without text.
+   * @returns The exact committed fact or a durable deferral receipt.
+   */
+  commitRetainFallback(
+    input: AtomicConsolidationCommitInput, evidence?: 'assertion',
+  ): Promise<RetainFallbackCommitResult>
 
   /** Execute real BM25 lexical search over authorized facts, episodes, and procedures. */
-  searchBm25(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query: string
-    readonly valid_time: ValidTimeFilter
-    readonly recorded_time_cutoff: string
-    readonly limit: number
-    /** When true, filter out superseded/invalidated facts (`valid_to IS NULL` and `is_latest !== false`). */
-    readonly activeOnly?: boolean | undefined
-  }): Promise<readonly StorageSearchHit[]>
+  searchBm25(input: StorageBm25SearchInput): Promise<readonly StorageSearchHit[]>
 
   /** Execute real dense vector search strictly within one `embedding_space_id`. */
-  searchDense(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query_vector: readonly number[]
-    readonly embedding_space_id: string
-    readonly valid_time: ValidTimeFilter
-    readonly recorded_time_cutoff: string
-    readonly limit: number
-    /** When true, filter out superseded/invalidated facts (`valid_to IS NULL` and `is_latest !== false`). */
-    readonly activeOnly?: boolean | undefined
-  }): Promise<readonly StorageSearchHit[]>
+  searchDense(input: StorageDenseSearchInput): Promise<readonly StorageSearchHit[]>
 
   /** Authoritatively re-verify live versions, ACL, lineage, and tombstones for candidate IDs. */
   verifyLiveCandidates(
@@ -544,25 +589,63 @@ export interface MemoryStoragePort {
     recordedCutoffIso: string,
   ): Promise<ReadonlyMap<string, RetrievalCandidate>>
 
-  /** Execute the final read linearization gate transaction and persist exposure receipt (Ch. 19.5). */
+  /**
+   * Validate proposed retrieved versions against current storage and persist the exposure receipt.
+   * @param input - At least one authorized scope, proposed versions, and optional candidate assertions.
+   * @returns Receipt with versions admitted for presentation and proposed versions removed during finalization.
+   */
   finalizeReadLinearization(input: {
     readonly tenant_id: string
     readonly namespaces: readonly QualifiedNamespace[]
     readonly query_id: string
     readonly context_pack_id: string
+    readonly reader: ExposureReceiptReader
     readonly retrieved_ids: readonly string[]
     readonly presented_ids: readonly string[]
+    /** Render the admitted selection and identify exactly the versions delivered to the reader. */
+    readonly resolve_reader_presented_ids?: ((admittedIds: readonly string[]) => readonly string[]) | undefined
+    /** Resolve exact reader output only from versions admitted under the final read locks. */
+    readonly resolve_reader_evidence?: ((admittedIds: readonly string[]) => ReaderEvidenceReceipt) | undefined
+    /** Each fact proof remains valid only while the log position at its checked scope is unchanged. */
+    readonly proof_candidate_log_positions?: Readonly<Record<string, number>> | undefined
+    /** Scope claimed by the retrieval candidate. Absent entries use the stored scope. */
     readonly candidate_namespaces?: Readonly<Record<string, QualifiedNamespace>> | undefined
+    /** Revision claimed by the retrieval candidate. For stable Mental Model IDs this is the stored model version. */
+    readonly candidate_revisions?: Readonly<Record<string, number>> | undefined
+    /** Present the primary selection only if every required mental-model revision is live. */
+    readonly complete_presentation?: {
+      readonly mental_model_revisions: Readonly<Record<string, number>>
+      readonly fallback_presented_ids: readonly string[]
+    } | undefined
     readonly now_iso: string
   }): Promise<ExposureReceipt>
 
-  /** Check whether an exposure receipt exists and return its recorded presented/retrieved IDs. */
-  getExposureReceipt(tenantId: string, queryId: string, contextPackId: string): Promise<ExposureReceipt | null>
+  /**
+   * Read an exact Context Pack receipt bound to its reader, primary namespace, and readable scopes.
+   * @param input - Tenant, query and pack identifiers, authenticated reader, and currently readable namespaces.
+   * @returns The receipt, or null when absent, unbound, or inaccessible.
+   */
+  getExposureReceipt(input: {
+    readonly tenant_id: string
+    readonly query_id: string
+    readonly context_pack_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly reader: ExposureReceiptReader
+  }): Promise<ExposureReceipt | null>
 
-  /** Persist a graph relation edge. */
-  saveGraphEdge(edge: GraphRelationEdge): Promise<void>
+  /** Persist a graph relation edge once per tenant and edge ID, rejecting deleted sources. */
+  saveGraphEdge(edge: GraphRelationEdge, fence?: RetainScopeFence): Promise<void>
 
-  /** Query authorized subgraph edges (filtering ACL/time/status BEFORE propagation per Ch. 15.8). */
+  /** Record the first invalidation of a live edge within the authorized namespaces. */
+  invalidateGraphEdge(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly edge_id: string
+    readonly invalidated_at: string
+    readonly recorded_at: string
+  }): Promise<boolean>
+
+  /** Query authorized subgraph edges at a single time. Range predicates are unsupported. */
   listAuthorizedGraphEdges(input: {
     readonly tenant_id: string
     readonly namespaces: readonly QualifiedNamespace[]
@@ -570,6 +653,8 @@ export interface MemoryStoragePort {
     readonly recorded_time_cutoff: string
     /** When true, return only currently active edges (`valid_to IS NULL`). */
     readonly activeOnly?: boolean | undefined
+    /** Retain invalidated and ended edges for entity graph history. */
+    readonly include_history?: boolean | undefined
   }): Promise<readonly GraphRelationEdge[]>
 
   /** Build a bounded graph projection for `GET /v1/graph`. */
@@ -593,11 +678,13 @@ export interface MemoryStoragePort {
     readonly include_unvalidated?: boolean | undefined
   }): Promise<readonly ProceduralMemoryRecord[]>
 
-  /** Check whether `(feedback_event_id, revision)` was already processed. */
-  isFeedbackProcessed(tenantId: string, feedbackEventId: string, revision: number): Promise<boolean>
-
-  /** Persist a feedback event revision atomically. */
-  recordFeedbackEvent(event: FeedbackEvent): Promise<void>
+  /**
+   * Persist a scoped feedback revision without changing a committed duplicate or another namespace’s feedback.
+   * @param event - Authorized feedback event.
+   * @param effects - Exact reader effects and scope epochs selected by the pipeline.
+   * @returns True when the revision was already committed, false after a new commit.
+   */
+  recordFeedbackEvent(event: FeedbackEvent, effects: ReaderFeedbackEffects): Promise<boolean>
 
   /** Fetch task-family utility state for one memory. */
   getMemoryUtility(
@@ -626,11 +713,25 @@ export interface MemoryStoragePort {
   /** Fetch current FSRS state of a memory object. */
   getFsrsState(tenantId: string, memoryId: string): Promise<FsrsMemoryState | null>
 
-  /** Enqueue or fetch a durable background job by `(tenant_id, job_type, idempotency_key)`. */
-  enqueueJob(job: Omit<MemoryJobRecord, 'job_id' | 'attempts' | 'fence' | 'leased_until' | 'lease_owner' | 'result_ref'>): Promise<MemoryJobRecord>
+  /** Enqueue or fetch a durable job by idempotency key. Omit availability for immediate work on the storage clock. */
+  enqueueJob(job: EnqueueMemoryJobInput): Promise<MemoryJobRecord>
 
-  /** Read a background job by ID for `GET /v1/jobs/{id}`. */
-  getJob(tenantId: string, jobId: string): Promise<MemoryJobRecord | null>
+  /** Claim one ready or expired Retain trigger in the worker's authorized scopes. */
+  claimRetainJob(input: ClaimRetainJobInput): Promise<ClaimedRetainJob | null>
+
+  /** Apply one scoped, fenced Retain worker settlement. */
+  settleRetainJob(input: SettleRetainJobInput): Promise<void>
+
+  /**
+   * Read a background job by ID within the supplied tenant and namespaces.
+   * @param input - Authenticated tenant, job identifier, and readable namespaces. An empty list grants no access.
+   * @returns Job record or null when absent or inaccessible.
+   */
+  getJob(input: {
+    readonly tenant_id: string
+    readonly job_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+  }): Promise<MemoryJobRecord | null>
 
   /** Update retention status (`active` | `archived`) on a memory object. */
   setRetentionStatus(tenantId: string, memoryId: string, status: 'active' | 'archived'): Promise<void>
@@ -666,76 +767,72 @@ export interface MemoryStoragePort {
 
   /** Check database & index readiness without leaking credentials (Ch. 20.1). */
   checkHealth(): Promise<HealthReadinessReport['components']['database'] & { readonly index_ready: boolean }>
+}
 
-  /** Optional Layer 0 passage commit (required by `Layer0AndTrajectoryStoragePort`). */
-  commitRawPassages?: Layer0AndTrajectoryStoragePort['commitRawPassages'] | undefined
+/** Storage required to construct the memory engine, including passage and reflection operations. */
+export type CompleteMemoryStoragePort = MemoryStoragePort & StorageCapabilities
 
-  /** Optional Layer 0 dense embedding attachment (required by `Layer0AndTrajectoryStoragePort`). */
-  upsertPassageEmbeddings?: Layer0AndTrajectoryStoragePort['upsertPassageEmbeddings'] | undefined
+/** Settlement state for a structured model call that did not return a validated response. */
+export type StructuredFailureSettlement = 'not_dispatched' | 'dispatched_unacknowledged' | 'model_rejected'
 
-  /** Optional Layer 0 BM25/FTS lexical search (required by `Layer0AndTrajectoryStoragePort`). */
-  searchPassagesBm25?: Layer0AndTrajectoryStoragePort['searchPassagesBm25'] | undefined
+/** Input for preflight structured request budget negotiation against the live bound model. */
+export interface PlanStructuredModelRequestInput {
+  readonly role: 'router_llm' | 'writer_llm' | 'resolver_llm' | 'judge_llm' | 'answer_llm'
+  readonly task_type: string
+  readonly prompt_version: string
+  readonly schema_version: string
+  readonly response_schema?: JsonSchemaNode | undefined
+  readonly system: string
+  readonly user: string
+  readonly max_output_tokens?: number | undefined
+}
 
-  /** Optional Layer 0 dense vector search (required by `Layer0AndTrajectoryStoragePort`). */
-  searchPassagesDense?: Layer0AndTrajectoryStoragePort['searchPassagesDense'] | undefined
-
-  /** Optional Layer 0 passage batch lookup (required by `Layer0AndTrajectoryStoragePort`). */
-  getPassagesByIds?: Layer0AndTrajectoryStoragePort['getPassagesByIds'] | undefined
-
-  /** Optional Layer 0 `±n` neighbor window fetch (required by `Layer0AndTrajectoryStoragePort`). */
-  fetchPassageNeighborWindow?: Layer0AndTrajectoryStoragePort['fetchPassageNeighborWindow'] | undefined
-
-  /** Optional trajectory record persistence (required by `Layer0AndTrajectoryStoragePort`). */
-  saveTrajectory?: Layer0AndTrajectoryStoragePort['saveTrajectory'] | undefined
-
-  /** Optional trajectory search (required by `Layer0AndTrajectoryStoragePort`). */
-  searchTrajectories?: Layer0AndTrajectoryStoragePort['searchTrajectories'] | undefined
-
-  /** Optional v3 MemCell commit (required by `V3MemCellAndMentalModelStoragePort`). */
-  commitMemCell?: V3MemCellAndMentalModelStoragePort['commitMemCell'] | undefined
-
-  /** Optional v3 MemCell dense embedding attachment (required by `V3MemCellAndMentalModelStoragePort`). */
-  upsertMemCellEmbeddings?: V3MemCellAndMentalModelStoragePort['upsertMemCellEmbeddings'] | undefined
-
-  /** Optional v3 MemCell BM25/FTS lexical search (required by `V3MemCellAndMentalModelStoragePort`). */
-  searchMemCellsBm25?: V3MemCellAndMentalModelStoragePort['searchMemCellsBm25'] | undefined
-
-  /** Optional v3 MemCell dense vector search (required by `V3MemCellAndMentalModelStoragePort`). */
-  searchMemCellsDense?: V3MemCellAndMentalModelStoragePort['searchMemCellsDense'] | undefined
-
-  /** Optional v3 MemCell batch lookup (required by `V3MemCellAndMentalModelStoragePort`). */
-  getMemCellsByIds?: V3MemCellAndMentalModelStoragePort['getMemCellsByIds'] | undefined
-
-  /** Optional v3 Mental Model upsert (required by `V3MemCellAndMentalModelStoragePort`). */
-  upsertMentalModel?: V3MemCellAndMentalModelStoragePort['upsertMentalModel'] | undefined
-
-  /** Optional v3 Mental Model list (required by `V3MemCellAndMentalModelStoragePort`). */
-  listMentalModels?: V3MemCellAndMentalModelStoragePort['listMentalModels'] | undefined
-
-  /** Optional v3 Mental Model BM25/FTS lexical search (required by `V3MemCellAndMentalModelStoragePort`). */
-  searchMentalModelsBm25?: V3MemCellAndMentalModelStoragePort['searchMentalModelsBm25'] | undefined
-
-  /** Optional v3 Mental Model dense vector search (required by `V3MemCellAndMentalModelStoragePort`). */
-  searchMentalModelsDense?: V3MemCellAndMentalModelStoragePort['searchMentalModelsDense'] | undefined
-
-  /** Optional v3 Mental Model dirty-marking on source mutations (required by `V3MemCellAndMentalModelStoragePort`). */
-  markMentalModelsDirtyForSources?: V3MemCellAndMentalModelStoragePort['markMentalModelsDirtyForSources'] | undefined
-
-  /** Optional v3 batch fetch of exact latest visible facts by `fact_id` (required by `V3MemCellAndMentalModelStoragePort`). */
-  getFactsByIds?: V3MemCellAndMentalModelStoragePort['getFactsByIds'] | undefined
-
-  /** Optional Graphiti-style active graph edge invalidation (required by `V3MemCellAndMentalModelStoragePort`). */
-  invalidateGraphEdges?: V3MemCellAndMentalModelStoragePort['invalidateGraphEdges'] | undefined
+/** Redacted per-request token budget plan returned by {@link MemoryModelPort.planStructuredRequest}. */
+export interface StructuredModelRequestPlan {
+  readonly system_tokens: number
+  readonly user_tokens: number
+  readonly schema_tokens: number
+  readonly reserve_output_tokens: number
+  readonly framing_tokens: number
+  readonly total_tokens: number
+  readonly serve_limit_tokens: number
+  readonly available_user_tokens: number
+  readonly within_budget: boolean
 }
 
 /** Model runtime port satisfied by `@moonweaveai/orsus-experimental-memory-models` or deterministic test adapters. */
 export interface MemoryModelPort {
+  /** Report the managed encoding space at the start of a new memory operation. */
+  currentEmbeddingSpace?(): ManagedEmbeddingSpace | undefined
+
+  /**
+   * Refresh a managed route if needed before an operation pins its encoder.
+   * @returns The active managed space, or undefined when it is unavailable.
+   */
+  resolveEmbeddingSpace?(): Promise<ManagedEmbeddingSpace | undefined>
+
+  /** Pinned document encoder identity for fixed model routes, if available in this space. */
+  documentEmbeddingEncoder?(spaceId: string): {
+    readonly modelId: string
+    readonly modelRevision: string
+    readonly documentTemplateVersion: string
+    readonly maxInputTokens: number
+  } | undefined
+
+  /**
+   * Assert that a configured LLM is available even when a request can finish without a model call.
+   * @param role - LLM role used by the operation.
+   */
+  assertLlmConfigured?(role: 'resolver_llm' | 'writer_llm'): Promise<void>
+
   /** Embed query or document texts strictly following the model's paired encoding protocol. */
   embed(input: {
     readonly texts: readonly string[]
     readonly role: 'query' | 'document'
     readonly embedding_space_id: string
     readonly deadline_ms?: number | undefined
+    /** Avoid caching vectors derived from uncommitted source-dependent content. */
+    readonly bypass_cache?: boolean | undefined
   }): Promise<{
     readonly vectors: readonly (readonly number[])[]
     readonly embedding_space_id: string
@@ -760,30 +857,47 @@ export interface MemoryModelPort {
     readonly latency_ms: number
   }>
 
-  /** Optional NLI triage returning normalized probabilities keyed dynamically by label. */
-  nli?(input: {
-    readonly pairs: readonly { readonly premise: string; readonly hypothesis: string }[]
-  }): Promise<readonly { readonly entailment: number; readonly contradiction: number; readonly neutral: number }[]>
+  /**
+   * Plan token usage for a structured JSON request against the bound model's real context limit and output reserve.
+   * Never dispatches a network call or throws on input overflow.
+   * @param input - role, task metadata, prompt text, optional response schema, and output ceiling.
+   * @returns redacted token accounting, available user-token headroom, and `within_budget` flag.
+   */
+  planStructuredRequest?(
+    input: PlanStructuredModelRequestInput,
+  ): Promise<StructuredModelRequestPlan> | StructuredModelRequestPlan
 
-  /** Structured JSON generation for a named role (`router_llm` | `writer_llm` | `resolver_llm` | `judge_llm`). */
-  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- callers specify the typed JSON schema response.
-  generateJson<T>(input: {
-    readonly role: 'router_llm' | 'writer_llm' | 'resolver_llm' | 'judge_llm'
+  /**
+   * Generate structured JSON for a named model role and validate its schema. Retain requests use the anchored v14 claim envelope.
+   * @param input - prompt, response schema, source IDs, and model budget.
+   * @returns schema-validated JSON for the caller to narrow and the model run metadata.
+   */
+  generateJson(input: {
+    readonly role: 'router_llm' | 'writer_llm' | 'resolver_llm' | 'judge_llm' | 'answer_llm'
     readonly task_type: string
     readonly prompt_version: string
     readonly schema_version: string
+    /** Structured response fields tied to the candidates offered in this request. */
+    readonly response_schema?: JsonSchemaNode
     readonly system: string
     readonly user: string
     readonly input_source_ids: readonly string[]
+    /** Caller output ceiling. A bound role may use a smaller configured reserve when the mandatory input cannot fit. */
     readonly max_output_tokens?: number | undefined
     readonly deadline_ms?: number | undefined
   }): Promise<{
-    readonly data: T
+    readonly data: unknown
     readonly model_run: Omit<ModelRunRecord, 'tenant_id'>
   }>
 
-  /** Exact token counter for the target answer model (falls back to conservative CJK estimator if omitted). */
+  /**
+   * Count text for internal budgets and for reader text when no reader encoding is configured.
+   * @param text - text whose tokens count against the relevant budget.
+   * @returns token count or estimate. If omitted, the pipeline estimates the count.
+   */
   countTokens?(text: string): number
+  /** Built-in approximate counter identity. An unlabeled model-port count is reported as unspecified. */
+  readonly countTokensMeasurement?: 'estimated:conservative-cjk' | undefined
 
   /** Invalidate model response caches associated with deleted object IDs (Ch. 18.4, 20.4). */
   purgeCacheForObjects?(tenantId: string, objectIds: readonly string[]): Promise<number>
@@ -794,36 +908,13 @@ export interface MemoryModelPort {
 
 /** Mathematical primitives port bound directly to `@moonweaveai/orsus-experimental-memory-math`. */
 export interface MemoryMathPort {
-  /** Compute RRF score from 1-based channel ranks with explicit `k` (`30` or `60`). */
+  /**
+   * Compute RRF score for one candidate.
+   * @param ranks - one weighted 1-based rank per contributing channel.
+   * @param k - positive smoothing constant resolved from Recall configuration.
+   * @returns the sum of weighted reciprocal ranks.
+   */
   computeRrf(ranks: readonly { readonly rank: number; readonly weight: number }[], k: number): number
-
-  /** Compute cosine similarity between two unit-normalized vectors (rejecting non-finite / near-zero). */
-  cosineSimilarity(a: readonly number[], b: readonly number[]): number
-
-  /** Compute FSRS-6 retrievability `R_6(deltaDays, stabilityDays)`. */
-  fsrsRetrievability(deltaDays: number, stabilityDays: number): number
-
-  /** Apply FSRS-6 state transition from OLD `(S, D)` and rating `G in {1,2,3,4}`. */
-  fsrsStep(input: {
-    readonly state: FsrsMemoryState | null
-    readonly rating: 1 | 2 | 3 | 4
-    readonly elapsed_days: number
-    readonly same_day_enabled: boolean
-    readonly surprise_boost?: number | undefined
-  }): {
-    readonly stability_days: number
-    readonly difficulty: number
-    readonly retrievability: number
-    readonly parameter_hash: string
-  }
-
-  /** Apply FSRS activation gate `s_base * [epsilon + (1 - epsilon) * R]^gamma` rejecting negative `s_base`. */
-  applyFsrsActivationGate(
-    baseScore: number,
-    retrievability: number,
-    epsilon: number,
-    gamma: number,
-  ): number
 
   /** Compute authorized subgraph Personalized PageRank (`RET-08`) with dangling mass return to `seedDist`. */
   runAuthorizedPpr(input: {
@@ -835,9 +926,6 @@ export interface MemoryMathPort {
     readonly tolerance: number
   }): { readonly scores: ReadonlyMap<string, number>; readonly converged: boolean; readonly iterations: number }
 
-  /** Compute task-family utility EMA update `(1 - eta) * u_old + eta * r` (`MATH-015`, `FB-02`). */
-  updateUtilityEma(currentEstimate: number, reward: number, learningRate: number): number
-
   /** Compute replay priority score `s_replay` (`LIFE-01`). */
   computeReplayPriority(input: {
     readonly importance: number
@@ -846,43 +934,4 @@ export interface MemoryMathPort {
     readonly drift_value: number
     readonly cost_estimate: number
   }): number
-
-  /** Compute BOCPD boundary changepoint probability over a sequence of adjacent topic distances. */
-  detectChangepointIndices(topicDistances: readonly number[], threshold?: number): readonly number[]
-
-  /** Convert a cosine similarity in `[-1, 1]` to normalized novelty `(1 - s) / 2` in `[0, 1]` (MATH-018). */
-  noveltyFromCosine(cosine: number): number
-
-  /** Fuse N weighted ranked lists across memory layers with explicit dedup key (B-06, MATH-052 / RET-04). */
-  fuseMultiLayerRrf<T>(
-    lists: readonly MultiLayerRankedList<T>[],
-    spec: MultiLayerRrfSpec,
-    getDedupKey: (item: MultiLayerRankedItem<T>, listId: string) => string,
-  ): readonly MultiLayerRrfFusedEntry<T>[]
-
-  /** Evaluate weighted MemR3 evidence-gap coverage and unresolved required slot set (MATH-010, Ch. 15.9). */
-  evaluateEvidenceGapCoverage(
-    slots: readonly EvidenceGapSlot[],
-    evidenceItems: readonly EvidenceSlotObservation[],
-    spec: MemR3ControllerSpec,
-  ): EvidenceGapCoverageResult
-
-  /** Compute round-to-round marginal coverage progress and stall counter update (MATH-011 / MATH-013). */
-  evaluateMemR3RoundProgress(
-    previousCoverage: GapCoverageQuantity,
-    currentCoverage: GapCoverageQuantity,
-    newlyAcceptedEvidenceCount: number,
-    previousStallRounds: number,
-    spec: MemR3ControllerSpec,
-  ): MemR3RoundProgressResult
-
-  /** Evaluate deterministic MemR3 stopping condition `Stop_k` and MATH-012 action recommendation. */
-  evaluateMemR3Stop(state: MemR3LoopState, spec: MemR3ControllerSpec): MemR3StopDecision
-
-  /** Sort and classify bitemporal supersession records at an As-Of point `(validAtMs, recordedAtMs)` (MATH-030 / MATH-031). */
-  orderChronologicalTimeline<T extends ChronologicalSupersessionRecord>(
-    records: readonly T[],
-    asOf: BitemporalAsOfSpec,
-    spec: ChronologicalTimelineSpec,
-  ): ChronologicalTimelineResult<T>
 }

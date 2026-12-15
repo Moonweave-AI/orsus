@@ -41,9 +41,13 @@ export function presentRecallCall(args: { readonly query: string }): ToolCallVie
  * Completed card of `memory_recall`.
  * @param _args - validated arguments.
  * @param result - the logged result with its persisted metadata.
- * @returns a title with the number of facts, or undefined to keep the raw result.
+ * @returns a title with the number of source excerpts or facts, or undefined to keep the raw result.
  */
 export function presentRecallResult(_args: { readonly query: string }, result: ToolResult): ToolResultView | undefined {
+  const excerpts = metaField(result, 'sourceEvidenceCount')
+  if (typeof excerpts === 'number' && excerpts > 0) {
+    return { card: 'generic', title: excerpts === 1 ? 'Recalled 1 source excerpt' : `Recalled ${excerpts} source excerpts` }
+  }
   const count = metaField(result, 'count')
   if (typeof count !== 'number') return undefined
   return { card: 'generic', title: count === 1 ? 'Recalled 1 fact' : `Recalled ${count} facts` }

@@ -148,6 +148,40 @@ export class MemoryPipelineError extends Error {
   }
 }
 
+/** Structural reasons a resolver plan cannot be committed. */
+export type ReconciliationFailureReason =
+  | 'missing_decisions' | 'invalid_candidate' | 'unknown_candidate' | 'missing_candidate' | 'invalid_operation'
+  | 'invalid_target' | 'missing_additional_targets' | 'invalid_additional_targets' | 'invalid_additional_target'
+  | 'invalid_change_kind' | 'invalid_writer_target' | 'unmatched_state_change' | 'missing_target_record'
+  | 'input_budget' | 'truncated_output' | 'invalid_response_syntax' | 'invalid_response_schema'
+  | 'duplicate_mutation' | 'missing_state_predecessor' | 'state_change_precedes_target' | 'invalid_validity_interval'
+
+type ReconciliationFailurePath = '$/operations/*/target_ref' | '$/operations/*/valid_until' | '$' | '$/decisions' | '$/decisions/*'
+  | `$/decisions/*/${'op' | 'target' | 'target/ref' | 'change_kind' | 'additional_invalidate_refs' | 'additional_invalidate_refs/*'}`
+
+/** Safe structural diagnostics for a rejected reconciliation plan. */
+export class FactReconciliationError extends MemoryPipelineError {
+  /** Fixed code for the condition that prevented the reconciliation plan from committing. */
+  readonly reason: ReconciliationFailureReason
+  /** Static JSON path for response failures, with wildcards in place of decision keys. */
+  readonly path?: ReconciliationFailurePath | undefined
+
+  /**
+   * Create a reconciliation error without model text or source identifiers.
+   * @param reason - Fixed structural failure code.
+   * @param path - Static response JSON path, with wildcard row keys.
+   */
+  constructor(reason: ReconciliationFailureReason, path?: ReconciliationFailurePath) {
+    super({
+      code: 'VALIDATION_FAILED',
+      message: 'Fact reconciliation did not produce a complete valid plan. The original observations are still stored.',
+      details: { reason, ...(path === undefined ? {} : { path }) },
+    })
+    this.reason = reason
+    this.path = path
+  }
+}
+
 /**
  * Narrow an arbitrary caught value to a {@link MemoryPipelineError}, wrapping unexpected failures safely.
  * @param error - unknown thrown error value.
@@ -161,4 +195,28 @@ export function toPipelineError(error: unknown): MemoryPipelineError {
     message,
     cause: error,
   })
+}
+
+const RECOVERABLE_STRUCTURED_OUTPUT_CODES: ReadonlySet<string> = new Set([
+  'TRUNCATED_OUTPUT',
+  'OUTPUT_TRUNCATED',
+  'VALIDATION_FAILED',
+  'SCHEMA_VALIDATION_FAILED',
+  'SCHEMA_VIOLATION',
+  'LLM_OUTPUT_INVALID',
+  'INVALID_JSON',
+])
+
+/**
+ * Whether a model-call failure is a malformed or truncated structured output that the caller may
+ * recover from by splitting its input or skipping one derived record. Configuration, auth, and
+ * transport failures (including `LLM_NOT_CONFIGURED`) are never recoverable.
+ * @param err - error thrown by a model port call.
+ * @returns true for recoverable structured-output failures.
+ */
+export function isRecoverableStructuredOutputError(err: unknown): boolean {
+  if (err instanceof MemoryPipelineError) return err.code === 'VALIDATION_FAILED'
+  if (typeof err !== 'object' || err === null || !('code' in err)) return false
+  const code = err.code
+  return typeof code === 'string' && RECOVERABLE_STRUCTURED_OUTPUT_CODES.has(code)
 }

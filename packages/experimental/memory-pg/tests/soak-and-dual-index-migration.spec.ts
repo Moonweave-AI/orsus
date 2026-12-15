@@ -1,6 +1,7 @@
 /** Section 8F real PG17 soak, scale, crash-recovery & Ch. 9.10 live dual-index embedding upgrade/rollback suite. */
 
 import { mkdir, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { EmbeddingSpaceError, StaleLeaseError } from '../src/index.ts'
@@ -11,10 +12,8 @@ import {
   waitUntil,
 } from './helpers/pg-test-env.ts'
 
-const REPORT_PATH = resolve(
-  import.meta.dirname,
-  '../../../../memory-system/reports/soak_and_migration_report.json',
-)
+const requestedReport = process.env.MEMORY_SOAK_REPORT_OUT?.trim()
+const REPORT_PATH = requestedReport ? resolve(requestedReport) : undefined
 const MODEL_WORKER_URL = process.env.MEMORY_MODEL_WORKER_URL ?? 'http://127.0.0.1:8765'
 
 interface WorkerEmbedResponse {
@@ -317,6 +316,7 @@ const DUAL_INDEX_QUERIES: readonly {
 
 describe('Section 8F Soak, Scale, Recovery & Ch. 9.10 Live Dual-Index Embedding Migration', () => {
   let engine: PgMemoryEngine
+  let engineReady = false
 
   const reportData: {
     generated_at: string
@@ -340,7 +340,11 @@ describe('Section 8F Soak, Scale, Recovery & Ch. 9.10 Live Dual-Index Embedding 
   }
 
   beforeAll(async () => {
+    if (REPORT_PATH !== undefined && existsSync(REPORT_PATH)) {
+      throw new Error(`The soak report already exists: ${REPORT_PATH}`)
+    }
     engine = await createMigratedTestEngine({ maxPoolSize: 20, statementTimeoutMs: 30_000 })
+    engineReady = true
     const health = await engine.healthReady()
     reportData.environment = {
       pg_server_version: health.serverVersion,
@@ -351,12 +355,17 @@ describe('Section 8F Soak, Scale, Recovery & Ch. 9.10 Live Dual-Index Embedding 
   })
 
   afterAll(async () => {
-    reportData.generated_at = new Date().toISOString()
-    reportData.overall_passed = reportData.targets_evaluated.length > 0
-      && reportData.targets_evaluated.every(t => t.met)
-    await mkdir(dirname(REPORT_PATH), { recursive: true })
-    await writeFile(REPORT_PATH, `${JSON.stringify(reportData, null, 2)}\n`, 'utf8')
-    await engine.close()
+    try {
+      if (REPORT_PATH !== undefined && engineReady) {
+        reportData.generated_at = new Date().toISOString()
+        reportData.overall_passed = reportData.targets_evaluated.length > 0
+          && reportData.targets_evaluated.every(t => t.met)
+        await mkdir(dirname(REPORT_PATH), { recursive: true })
+        await writeFile(REPORT_PATH, `${JSON.stringify(reportData, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
+      }
+    } finally {
+      if (engineReady) await engine.close()
+    }
   })
 
   it('runs a 600-memory concurrent multi-tenant soak, measures real PG17 storage & P50/P95/P99 latency, and verifies worker crash/lease-reaper recovery', async () => {

@@ -26,6 +26,7 @@ import { ResidentRegistry } from './registry.ts'
 import type { ResidentAdmissionOwner } from './service.ts'
 import { ResidentThreads } from './threads.ts'
 import { ResidentToolPolicySeat } from './tool-policy.ts'
+import type { ResidentId } from './types.ts'
 
 export { ResidentMaintenance, type MaintenanceRequest } from './maintenance.ts'
 export { residentBindingForSession, storedResidentOf, type ResidentBindingService } from './binding.ts'
@@ -191,7 +192,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     for (const service of ['agents', 'agentPresets', 'agentDefaultModel', 'sessions', 'sessionPersistence', 'systemPrompt', 'tools'] as const) {
       if (ctx.get(service) === undefined) throw new Error(`Resident episode extraction requires ctx.${service}.`)
     }
-    if (!ctx.get('memory')?.supportsExtraction) throw new Error('Resident episode extraction requires atomic memory extraction support.')
+    if (!ctx.get('memory')?.supportsExtraction) throw new Error('Resident episode extraction requires replay-safe memory extraction support.')
     await llm.resolveCallConfig({
       provider: extraction.provider, model: extraction.model, maxTokens: extraction.maxOutputTokens,
     })
@@ -325,7 +326,20 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   })
   ctx.provide('residentCharters', registry)
   ctx.provide('residentControls', controls)
+  const mayAdopt = (id: ResidentId) => domain.table('residents').get(id)?.state === 'active' && !controls.isResidentFrozen(id)
   if (maintenance !== undefined) {
-    lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config)
+    lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config, mayAdopt)
+  } else {
+    ctx.inject(['memory', 'sessions', 'sessionPersistence'], (sourceCtx) => {
+      const memory = sourceCtx.memory
+      if (memory.adoptWorkSessionSources === undefined || memory.registerWorkSourceProjection === undefined) return
+      const stopProjection = memory.registerWorkSourceProjection(() => [...domain.table('residents').entries()]
+        .map(([, resident]) => resident.id).filter(mayAdopt))
+      const sources = new ResidentEpisodes(sourceCtx, sourceCtx, domain, threads, options.clock, undefined, mayAdopt)
+      return async () => {
+        await sources.close()
+        await stopProjection()
+      }
+    })
   }
 }

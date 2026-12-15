@@ -6,14 +6,12 @@
  * @module @moonweaveai/orsus-experimental-memory-models/validator
  */
 
+import { isPlainRecord, validateSchemaNode } from './json-schema-validation.ts'
 import type {
   BusinessValidationContext,
   FourLayerValidationResult,
   GenerativeModelRole,
   JsonSchemaDefinition,
-  JsonSchemaNode,
-  MemoryActionProposal,
-  MemoryActionsEnvelope,
   ModelProfile,
   ValidationIssue,
 } from './types.ts'
@@ -91,161 +89,25 @@ export const SPEC_WRITER_SYSTEM_PROMPT = [
   '- 只输出 schema 允许的 JSON；解释使用简短 reason_code，不输出推理过程。',
 ].join('\n')
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function matchesSingleJsonType(value: unknown, expectedType: string): boolean {
-  switch (expectedType) {
-    case 'null':
-      return value === null
-    case 'boolean':
-      return typeof value === 'boolean'
-    case 'string':
-      return typeof value === 'string'
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value)
-    case 'integer':
-      return typeof value === 'number' && Number.isInteger(value)
-    case 'array':
-      return Array.isArray(value)
-    case 'object':
-      return isPlainRecord(value)
-    default:
-      return false
-  }
-}
-
-/**
- * Recursively validate a parsed JSON value against a {@link JsonSchemaNode} (Layer 2).
- * @param value - parsed JSON value.
- * @param node - JSON Schema node.
- * @param path - JSON Pointer path for diagnostics.
- * @param issues - accumulator array for schema violations.
- * @returns void.
- */
-function validateSchemaNode(
-  value: unknown,
-  node: JsonSchemaNode,
-  path: string,
-  issues: ValidationIssue[],
-): void {
-  if (node.type !== undefined) {
-    const allowedTypes: readonly string[] = typeof node.type === 'string' ? [node.type] : node.type
-    const matches = allowedTypes.some(t => matchesSingleJsonType(value, t))
-    if (!matches) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'TYPE_MISMATCH',
-        message: `Expected type ${allowedTypes.join('|')} at ${path}`,
-      })
-      return
+function hasDuplicateJsonKeys(json: string): boolean {
+  // Syntax is already checked. Strings are single tokens so braces inside values do not affect nesting.
+  const scopes: (Set<string> | null)[] = []
+  for (const token of json.matchAll(/("(?:[^"\\]|\\.)*")\s*(:)?|[{}\[\]]/gu)) {
+    if (token[0] === '{') {
+      scopes.push(new Set())
+    } else if (token[0] === '[') {
+      scopes.push(null)
+    } else if (token[0] === '}' || token[0] === ']') {
+      scopes.pop()
+    } else if (token[1] !== undefined && token[2] !== undefined) {
+      const key: unknown = JSON.parse(token[1])
+      const scope = scopes.at(-1)
+      if (scope === null || scope === undefined || typeof key !== 'string') continue
+      if (scope.has(key)) return true
+      scope.add(key)
     }
   }
-
-  if (node.enum !== undefined) {
-    const allowed = node.enum.some(entry => entry === value)
-    if (!allowed) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'ENUM_MISMATCH',
-        message: `Value at ${path} is not in allowed enum [${node.enum.map(String).join(', ')}]`,
-      })
-    }
-  }
-
-  if (typeof value === 'string') {
-    if (node.minLength !== undefined && value.length < node.minLength) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MIN_LENGTH',
-        message: `String length ${value.length} < minLength ${node.minLength} at ${path}`,
-      })
-    }
-    if (node.maxLength !== undefined && value.length > node.maxLength) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MAX_LENGTH',
-        message: `String length ${value.length} > maxLength ${node.maxLength} at ${path}`,
-      })
-    }
-  }
-
-  if (typeof value === 'number') {
-    if (node.minimum !== undefined && value < node.minimum) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MINIMUM',
-        message: `Number ${value} < minimum ${node.minimum} at ${path}`,
-      })
-    }
-    if (node.maximum !== undefined && value > node.maximum) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MAXIMUM',
-        message: `Number ${value} > maximum ${node.maximum} at ${path}`,
-      })
-    }
-  }
-
-  if (Array.isArray(value)) {
-    if (node.minItems !== undefined && value.length < node.minItems) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MIN_ITEMS',
-        message: `Array length ${value.length} < minItems ${node.minItems} at ${path}`,
-      })
-    }
-    if (node.maxItems !== undefined && value.length > node.maxItems) {
-      issues.push({
-        layer: 'schema',
-        path,
-        code: 'MAX_ITEMS',
-        message: `Array length ${value.length} > maxItems ${node.maxItems} at ${path}`,
-      })
-    }
-    if (node.items !== undefined) {
-      for (let idx = 0; idx < value.length; idx += 1) {
-        validateSchemaNode(value[idx], node.items, `${path}/${idx}`, issues)
-      }
-    }
-  }
-
-  if (isPlainRecord(value)) {
-    const properties = node.properties ?? {}
-    for (const reqKey of node.required ?? []) {
-      if (!(reqKey in value)) {
-        issues.push({
-          layer: 'schema',
-          path: `${path}/${reqKey}`,
-          code: 'REQUIRED_FIELD_MISSING',
-          message: `Missing required property '${reqKey}' at ${path}`,
-        })
-      }
-    }
-    for (const [k, v] of Object.entries(value)) {
-      const childSchema = properties[k]
-      if (childSchema === undefined) {
-        if (node.additionalProperties === false) {
-          issues.push({
-            layer: 'schema',
-            path: `${path}/${k}`,
-            code: 'ADDITIONAL_PROPERTY_FORBIDDEN',
-            message: `Unexpected property '${k}' forbidden by additionalProperties: false at ${path}`,
-          })
-        }
-        continue
-      }
-      validateSchemaNode(v, childSchema, `${path}/${k}`, issues)
-    }
-  }
+  return false
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))?$/
@@ -256,35 +118,41 @@ function parseIsoTimestampMs(raw: string): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
-function isMemoryActionsShape(value: unknown): value is MemoryActionsEnvelope {
-  if (!isPlainRecord(value)) return false
-  return (
-    typeof value.episode_id === 'string' &&
-    typeof value.snapshot_version === 'number' &&
-    Array.isArray(value.actions)
-  )
+function readActionForEvidence(value: unknown) {
+  if (!isPlainRecord(value)) return undefined
+  const { op, target_id, valid_from, valid_until, source_message_ids } = value
+  if (typeof op !== 'string' || !(target_id === null || typeof target_id === 'string')
+    || !(valid_from === null || typeof valid_from === 'string')
+    || !(valid_until === null || typeof valid_until === 'string')
+    || !Array.isArray(source_message_ids)
+    || !source_message_ids.every((sourceId: unknown) => typeof sourceId === 'string')) return undefined
+  return { op, target_id, valid_from, valid_until, source_message_ids }
 }
 
 /**
  * Validate raw model output through all 4 layers from Spec Section 9.5.1:
  * 1. Syntax (untruncated strict JSON — never regex-salvaged)
- * 2. JSON Schema (types, enums, required keys, bounds, additionalProperties: false)
+ * 2. JSON Schema (types, enums, alternatives, required keys, bounds, additionalProperties: false)
  * 3. Business constraints (episode_id, snapshot_version, target_id rules, temporal ordering, scope)
  * 4. Source evidence verification (every cited source ID exists; anti-self-confirmation check)
  *
  * @param rawContent - raw string returned by the generative model.
  * @param schema - target {@link JsonSchemaDefinition}.
  * @param options - finishReason and optional Layer 3/4 {@link BusinessValidationContext}.
- * @returns structured {@link FourLayerValidationResult}.
+ * @returns validation issues or schema-validated JSON for the caller to narrow.
  */
-export function validateStructuredOutput<T = unknown>(
+export function validateStructuredOutput(
   rawContent: string,
   schema: JsonSchemaDefinition,
   options?: {
     readonly finishReason?: string | undefined
     readonly context?: BusinessValidationContext | undefined
+    readonly wire?: {
+      readonly schema: JsonSchemaDefinition
+      readonly restore: (data: unknown) => unknown
+    } | undefined
   },
-): FourLayerValidationResult<T> {
+): FourLayerValidationResult {
   // Layer 1: Syntax & non-truncation guard.
   if (options?.finishReason === 'length') {
     return {
@@ -299,6 +167,24 @@ export function validateStructuredOutput<T = unknown>(
           message: 'Model output ended with finish_reason=length; truncated JSON must not be committed.',
         },
       ],
+    }
+  }
+
+  if (options?.finishReason === 'refusal') {
+    return {
+      valid: false,
+      failedLayer: 'syntax',
+      parsed: null,
+      issues: [{ layer: 'syntax', path: '$', code: 'MODEL_REFUSAL', message: 'The provider refused the request.' }],
+    }
+  }
+
+  if (options?.finishReason !== undefined && options.finishReason !== 'stop') {
+    return {
+      valid: false,
+      failedLayer: 'syntax',
+      parsed: null,
+      issues: [{ layer: 'syntax', path: '$', code: 'OUTPUT_INCOMPLETE', message: 'Model output did not end normally.' }],
     }
   }
 
@@ -338,9 +224,23 @@ export function validateStructuredOutput<T = unknown>(
     }
   }
 
+  if (schema.schema.additionalProperties === false && hasDuplicateJsonKeys(trimmed)) {
+    return {
+      valid: false,
+      failedLayer: 'syntax',
+      parsed: null,
+      issues: [{ layer: 'syntax', path: '$', code: 'DUPLICATE_JSON_KEY', message: 'A JSON object repeats a property.' }],
+    }
+  }
+
   // Layer 2: JSON Schema validation.
   const schemaIssues: ValidationIssue[] = []
-  validateSchemaNode(parsed, schema.schema, '$', schemaIssues)
+  const wire = options?.wire
+  if (wire !== undefined) {
+    validateSchemaNode(parsed, wire.schema.schema, '$', schemaIssues)
+    if (schemaIssues.length === 0) parsed = wire.restore(parsed)
+  }
+  if (schemaIssues.length === 0) validateSchemaNode(parsed, schema.schema, '$', schemaIssues)
   if (schemaIssues.length > 0) {
     return {
       valid: false,
@@ -352,7 +252,8 @@ export function validateStructuredOutput<T = unknown>(
 
   // Layer 3 & 4: Business constraints & source evidence verification.
   const ctx = options?.context
-  if (ctx && isMemoryActionsShape(parsed)) {
+  if (ctx && isPlainRecord(parsed) && typeof parsed.episode_id === 'string'
+    && typeof parsed.snapshot_version === 'number' && Array.isArray(parsed.actions)) {
     const businessIssues: ValidationIssue[] = []
     const evidenceIssues: ValidationIssue[] = []
 
@@ -377,7 +278,7 @@ export function validateStructuredOutput<T = unknown>(
       })
     }
 
-    if (ctx.expectedScope !== undefined && isPlainRecord(parsed) && typeof parsed.scope === 'string') {
+    if (ctx.expectedScope !== undefined && typeof parsed.scope === 'string') {
       if (parsed.scope !== ctx.expectedScope) {
         businessIssues.push({
           layer: 'business',
@@ -389,9 +290,19 @@ export function validateStructuredOutput<T = unknown>(
     }
 
     for (let i = 0; i < parsed.actions.length; i += 1) {
-      const action: MemoryActionProposal | undefined = parsed.actions[i]
-      if (!action) continue
       const basePath = `$/actions/${i}`
+      const action = readActionForEvidence(parsed.actions[i])
+      if (action === undefined) {
+        return {
+          valid: false,
+          failedLayer: 'business',
+          parsed: null,
+          issues: [{
+            layer: 'business', path: basePath, code: 'INVALID_MEMORY_ACTION',
+            message: 'The action must specify the operation, target, validity interval, and source IDs.',
+          }],
+        }
+      }
 
       // Cross-field target_id constraints per Spec 9.5.2.
       if (action.op === 'new' && action.target_id !== null) {
@@ -516,9 +427,21 @@ export function validateStructuredOutput<T = unknown>(
   return {
     valid: true,
     failedLayer: null,
-    parsed: parsed as T,
+    parsed,
     issues: [],
   }
+}
+
+/**
+ * Decide whether one more call may repair an otherwise completed structured response.
+ * @param validation - syntax, schema, and optional domain validation result.
+ * @param finishReason - normalized provider finish reason.
+ * @returns true when the response finished normally but its syntax or schema failed.
+ */
+export function canRepairStructuredOutput(validation: FourLayerValidationResult, finishReason: string): boolean {
+  return finishReason === 'stop' && !validation.valid
+    && (validation.failedLayer === 'syntax' || validation.failedLayer === 'schema')
+    && !validation.issues.some(issue => issue.code === 'DUPLICATE_JSON_KEY')
 }
 
 /**
@@ -543,8 +466,8 @@ export function buildSyntaxSchemaRepairPrompt(
     'Validation errors:',
     formattedIssues,
     '',
-    'Previous invalid output:',
-    previousRawOutput,
+    'Previous invalid output (JSON string data):',
+    JSON.stringify(previousRawOutput),
     '',
     'Return ONLY a single valid JSON object matching the schema.',
   ].join('\n')

@@ -1,18 +1,20 @@
 /**
- * Unified Orsus Memory v3 LLM-native engine orchestrator exposing the 4 core primitives
- * (`Retain`, `Reflect`, `Recall`, `Compose`) alongside hard engineering invariants
- * (tenant/namespace ACL, bitemporal history, recursive `D_closure` deletion closure,
- * graph projections, multi-agent handoff/procedures, health readiness, and telemetry).
+ * Orsus Memory service for scoped observation writes, time-aware reads, feedback, and deletion.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/pipeline
  */
 
+import { randomUUID } from 'node:crypto'
+import { EmbeddedMemoryError } from '@moonweaveai/orsus-experimental-memory-embedded'
 import {
   composeContextPack,
+  ContextPackCitationBinding,
   verifyAnswerCitations,
   type BuildContextPackRequest,
+  type VerifyAnswerCitationsInput,
 } from './compose.ts'
 import { resolvePipelineConfig } from './config.ts'
 import { MemoryPipelineError } from './errors.ts'
+import { planReaderFeedback } from './feedback.ts'
 import {
   createAgentHandoffArtifact,
   matchExecutableProcedures,
@@ -22,16 +24,20 @@ import {
   type RegisterProcedureInput,
   type SlotConflictNegotiationResult,
 } from './multi-agent.ts'
-import type { MemoryMathPort, MemoryModelPort, MemoryStoragePort } from './ports.ts'
-import { recallMemory, type MemorySearchRequest } from './recall.ts'
-import { reflectScope, type ReflectScopeInput } from './reflect.ts'
+import type { CompleteMemoryStoragePort, MemoryMathPort, MemoryModelPort } from './ports.ts'
+import { recallMemory, type MemorySearchRequest, type RecallExecutionOptions } from './recall.ts'
+import { projectSourceScenes, ReflectionScan, reflectScope, toMentalModelProjection, type ProjectSourceScenesInput, type ReflectScopeInput } from './consolidate.ts'
 import {
   flushSessionMemCells,
+  flushSessionsMemCells,
   ingestObservation,
   ingestObservationBatch,
   proposeStructuredFacts,
   RetainSessionBuffer,
 } from './retain.ts'
+import { processNextRetainJob } from './retain-worker.ts'
+import { getSourceEmbeddingIdentity } from './source-embeddings.ts'
+import { selectEmbeddingSpace } from './embedding-selection.ts'
 import {
   executeForgetWithClosure,
   runSafeArchivalSweep,
@@ -50,6 +56,7 @@ import type {
   DeletionRequest,
   EpisodeRecord,
   FactVersionRecord,
+  FeedbackEvent,
   FlushSessionResult,
   GraphProjectionResult,
   HealthReadinessReport,
@@ -64,17 +71,18 @@ import type {
   ProceduralMemoryRecord,
   ProcedureValidationStatus,
   ProposedKnowledgeAction,
+  PropositionPolarity,
   QualifiedNamespace,
   ReflectScopeResult,
   RetrievalResult,
   SourceRef,
   WorkingState,
 } from './types.ts'
-import { authorizeNamespace, codePointLength } from './utils.ts'
+import { authorizeNamespace, codePointLength, sha256Hex } from './utils.ts'
 
-/** Options for constructing a unified v3 {@link MemoryPipeline} instance. */
+/** Options for constructing a {@link MemoryPipeline} instance. */
 export interface MemoryPipelineOptions {
-  readonly storage: MemoryStoragePort
+  readonly storage: CompleteMemoryStoragePort
   readonly models: MemoryModelPort
   readonly math: MemoryMathPort
   readonly config?: PipelineConfig | Readonly<Record<string, unknown>> | undefined
@@ -90,7 +98,7 @@ export interface CorrectMemoryRequest {
   readonly expected_revision?: number | undefined
   readonly corrected_statement: string
   readonly corrected_value?: unknown
-  readonly corrected_polarity?: 'positive' | 'negative' | undefined
+  readonly corrected_polarity?: PropositionPolarity | undefined
   readonly valid_from?: string | null | undefined
   readonly change_type?: 'supersedes' | 'corrects' | undefined
   readonly source_observation_ids: readonly string[]
@@ -98,25 +106,23 @@ export interface CorrectMemoryRequest {
 }
 
 /**
- * Unified Orsus Memory v3 LLM-native engine facade (`Retain -> Reflect -> Recall -> Compose`)
- * consumed by the REST API server, CLI, benchmark harness, and Orsus Cordis bridge.
+ * Coordinates durable memory reads, writes, and deletion for the HTTP API and Cordis services.
  */
 export class MemoryPipeline {
-  /** Validated unified v3 operational configuration. */
+  /** Validated operational configuration. */
   readonly config: PipelineConfig
-  /** Durable storage port (Embedded SQLite v3, PostgreSQL 17, or in-memory test store). */
-  readonly storage: MemoryStoragePort
+  /** Durable storage port (embedded SQLite, PostgreSQL 17, or in-memory test store). */
+  readonly storage: CompleteMemoryStoragePort
   /** Model runtime port for LLM JSON calls, embeddings, and cross-encoder reranking. */
   readonly models: MemoryModelPort
   /** Verified mathematical primitives port bound to `memory-math`. */
   readonly math: MemoryMathPort
   /** Instance-scoped OpenTelemetry-compatible tracer and cardinality-safe metrics registry. */
   readonly telemetry: MemoryTelemetry
-  readonly #now: () => Date
-  readonly #retainBuffer = new RetainSessionBuffer()
+  readonly #deps
 
   /**
-   * Create a unified v3 {@link MemoryPipeline} instance with validated operational config and ports.
+   * Create a {@link MemoryPipeline} instance with validated operational config and ports.
    * @param options - storage, models, math kernel, optional config overrides, telemetry, and clock.
    */
   constructor(options: MemoryPipelineOptions) {
@@ -124,30 +130,30 @@ export class MemoryPipeline {
     this.storage = options.storage
     this.models = options.models
     this.math = options.math
-    this.telemetry = options.telemetry ?? new MemoryTelemetry({ now: () => (options.now ?? (() => new Date()))().getTime() })
-    this.#now = options.now ?? (() => new Date())
+    const now = options.now ?? (() => new Date())
+    this.telemetry = options.telemetry ?? new MemoryTelemetry({ now: () => now().getTime() })
+    this.#deps = {
+      storage: this.storage,
+      models: this.models,
+      math: this.math,
+      config: this.config,
+      telemetry: this.telemetry,
+      now,
+      buffer: new RetainSessionBuffer(this.config.retain.session_hint_capacity),
+      reflectionScan: new ReflectionScan(),
+      citationBinding: new ContextPackCitationBinding(),
+    }
   }
 
   /**
-   * Primitive 1 (`Retain`): Ingest one observation atomically (`POST /v1/observations`),
-   * buffering contiguous session turns into MemCells and auto-flushing on window target or user directive.
+   * Primitive 1 (`Retain`): Commit an observation and its durable projection triggers.
+   * A direct remember or correct instruction also attempts ordered convergence.
    * @param principal - server-authenticated principal.
    * @param request - observation ingestion payload.
    * @returns durable {@link IngestReceipt}.
    */
   async ingest(principal: PrincipalContext, request: IngestObservationRequest): Promise<IngestReceipt> {
-    return ingestObservation(
-      {
-        storage: this.storage,
-        models: this.models,
-        config: this.config,
-        telemetry: this.telemetry,
-        buffer: this.#retainBuffer,
-        now: this.#now,
-      },
-      principal,
-      request,
-    )
+    return ingestObservation(this.#deps, principal, request)
   }
 
   /**
@@ -157,18 +163,115 @@ export class MemoryPipeline {
    * @returns per-item ingestion summary and namespace watermarks.
    */
   async ingestBatch(principal: PrincipalContext, batch: BatchIngestRequest): Promise<BatchIngestReceipt> {
-    return ingestObservationBatch(
-      {
-        storage: this.storage,
-        models: this.models,
-        config: this.config,
-        telemetry: this.telemetry,
-        buffer: this.#retainBuffer,
-        now: this.#now,
-      },
-      principal,
-      batch,
-    )
+    return ingestObservationBatch(this.#deps, principal, batch)
+  }
+
+  /**
+   * Advance one durable source projection job for an authorized maintenance service.
+   * @param principal - Current trusted service principal with explicit scope grants.
+   * @param workerId - Identity holding the durable job lease.
+   * @param options - Restrict a maintenance sweep to one independent projection.
+   * @returns Whether a scheduled source projection step was claimed.
+   */
+  async processNextRetainJob(
+    principal: PrincipalContext,
+    workerId: string,
+    options: { readonly jobType?: 'segment' | 'encode' } = {},
+  ): Promise<boolean> {
+    return processNextRetainJob(this.#deps, principal, workerId, {
+      jobType: options.jobType,
+      projectScenes: input => this.projectSourceScenes(principal, input),
+    })
+  }
+
+  /**
+   * Advance ready authoring and scene jobs for one authorized session using the background worker.
+   * @param principal - maintenance service with read and write grants for the exact session scope.
+   * @param input - session and its owning namespace.
+   * @returns Number of leases handled and whether no additional work was ready within this sweep.
+   */
+  async drainSessionDerivations(
+    principal: PrincipalContext,
+    input: { readonly namespace: QualifiedNamespace; readonly session_id: string },
+  ): Promise<{ readonly processed: number; readonly ready_queue_empty: boolean }> {
+    authorizeNamespace(principal, input.namespace, 'read')
+    authorizeNamespace(principal, input.namespace, 'write')
+    const workerId = randomUUID()
+    const scoped = { ...principal, allowed_namespaces: [input.namespace], writable_namespaces: [input.namespace] }
+    const limit = this.config.maintenance.max_replay_jobs_per_run
+    for (let processed = 0; processed < limit; processed += 1) {
+      if (!(await processNextRetainJob(this.#deps, scoped, workerId, {
+        jobType: 'segment', sessionId: input.session_id,
+        projectScenes: source => this.projectSourceScenes(scoped, source),
+      }))) return { processed, ready_queue_empty: true }
+    }
+    return { processed: limit, ready_queue_empty: false }
+  }
+
+  /**
+   * Ensure one durable reindex for the selected document encoder and live scope generation.
+   * @param principal - Trusted maintenance service with read and write grants.
+   * @param namespace - Exact authorized namespace whose source spans may be indexed.
+   * @returns The existing or newly queued reindex, or null when no source encoder is configured.
+   */
+  async scheduleSourceEncodingReindex(principal: PrincipalContext, namespace: QualifiedNamespace): Promise<MemoryJobRecord | null> {
+    if (principal.actor_type !== 'service') {
+      throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Source reindexing requires a maintenance service grant.' })
+    }
+    authorizeNamespace(principal, namespace, 'read')
+    const { tenant_id } = authorizeNamespace(principal, namespace, 'write')
+    const identity = getSourceEmbeddingIdentity(await selectEmbeddingSpace(this.#deps.models, this.config))
+    if (identity === undefined) return null
+    const { acl_version, deletion_epoch } = await this.storage.getScopeState(tenant_id, namespace)
+    const generation = sha256Hex(JSON.stringify([
+      namespace, acl_version, deletion_epoch, identity.embedding_space_id, identity.model_fingerprint,
+    ]))
+    return this.storage.enqueueJob({
+      tenant_id,
+      job_type: 'encode',
+      idempotency_key: `source-reindex:${generation}`,
+      payload: { projection: 'retain.v8', stage: 'source_dense_scope', namespace, acl_version, deletion_epoch, ...identity },
+      status: 'pending',
+    })
+  }
+
+  /**
+   * Advance available canonical source encoding jobs in one scope within the maintenance step limit.
+   * @param principal - Trusted maintenance service with read and write access to the namespace.
+   * @param namespace - Exact namespace whose source encoding jobs may be leased.
+   * @returns Claimed steps and whether the available queue ended within this invocation.
+   */
+  async drainSourceEncoding(principal: PrincipalContext, namespace: QualifiedNamespace): Promise<{
+    readonly steps: number
+    readonly idle: boolean
+  }> {
+    if (principal.actor_type !== 'service') {
+      throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Source encoding requires a maintenance service grant.' })
+    }
+    authorizeNamespace(principal, namespace, 'read')
+    authorizeNamespace(principal, namespace, 'write')
+    const scoped = { ...principal, allowed_namespaces: [namespace], writable_namespaces: [namespace] }
+    const limit = this.config.maintenance.max_replay_jobs_per_run
+    const concurrency = Math.min(4, Math.max(1, this.config.retain.max_parallel_windows), limit)
+    let claimed = 0
+    let exhausted = false
+    const runWorker = async (): Promise<void> => {
+      const worker = randomUUID()
+      for (;;) {
+        if (exhausted || claimed >= limit) return
+        claimed += 1
+        const didWork = await processNextRetainJob(this.#deps, scoped, worker, { jobType: 'encode' })
+        if (!didWork) {
+          claimed -= 1
+          exhausted = true
+          return
+        }
+      }
+    }
+    const workers: Promise<void>[] = []
+    for (let i = 0; i < concurrency; i += 1) workers.push(runWorker())
+    await Promise.all(workers)
+    return { steps: claimed, idle: exhausted }
   }
 
   /**
@@ -186,18 +289,25 @@ export class MemoryPipeline {
       readonly session_id: string
     },
   ): Promise<FlushSessionResult> {
-    return flushSessionMemCells(
-      {
-        storage: this.storage,
-        models: this.models,
-        config: this.config,
-        telemetry: this.telemetry,
-        buffer: this.#retainBuffer,
-        now: this.#now,
-      },
-      principal,
-      input,
-    )
+    return flushSessionMemCells(this.#deps, principal, input)
+  }
+
+  /**
+   * Primitive 1 (`Retain`): Flush multiple ordered sessions within one namespace using
+   * cross-session parallel Phase 1 Map extraction and strict causal sequential Phase 2 Reduce.
+   * @param principal - server-authenticated principal.
+   * @param input - target namespace, ordered `session_ids`, and optional `tenant_id`.
+   * @returns per-session flush results in causal order.
+   */
+  async flushSessions(
+    principal: PrincipalContext,
+    input: {
+      readonly tenant_id?: string | undefined
+      readonly namespace: QualifiedNamespace
+      readonly session_ids: readonly string[]
+    },
+  ): Promise<readonly FlushSessionResult[]> {
+    return flushSessionsMemCells(this.#deps, principal, input)
   }
 
   /**
@@ -208,18 +318,25 @@ export class MemoryPipeline {
    * @returns updated Mental Models, optional skip reason, and audited model run IDs.
    */
   async reflect(principal: PrincipalContext, input: ReflectScopeInput): Promise<ReflectScopeResult> {
-    return reflectScope(
-      {
-        storage: this.storage,
-        models: this.models,
-        config: this.config,
-        telemetry: this.telemetry,
-        buffer: this.#retainBuffer,
-        now: this.#now,
-      },
-      principal,
-      input,
-    )
+    return reflectScope(this.#deps, principal, input)
+  }
+
+  /**
+   * Await all active asynchronous Phase 3 consolidation tasks scheduled by `flushSession`.
+   * @returns Resolves once every in-flight background consolidation coroutine has settled.
+   */
+  async waitForConsolidation(): Promise<void> {
+    await this.#deps.reflectionScan.waitForAll()
+  }
+
+  /**
+   * Project semantic scene memberships from one committed source.
+   * @param principal - authenticated source actor with write access.
+   * @param input - the exact source identity and the job's scope and ACL fence.
+   * @returns once the incremental source projection settles.
+   */
+  async projectSourceScenes(principal: PrincipalContext, input: ProjectSourceScenesInput): Promise<void> {
+    return projectSourceScenes(this.#deps, principal, input)
   }
 
   /**
@@ -245,14 +362,36 @@ export class MemoryPipeline {
       const s = authorizeNamespace(principal, extra, 'read', input.tenant_id)
       if (!namespaces.includes(s.namespace)) namespaces.push(s.namespace)
     }
-    if (this.storage.listMentalModels === undefined) return []
-    return this.storage.listMentalModels({
-      tenant_id: primary.tenant_id,
-      namespaces,
-      model_kind: input.model_kind,
-      model_key: input.model_key,
-      limit: input.limit,
-    })
+    const [legacyModels, consolidationGraphs] = await Promise.all([
+      this.storage.listMentalModels({
+        tenant_id: primary.tenant_id,
+        namespaces,
+        model_kind: input.model_kind,
+        model_key: input.model_key,
+        limit: input.limit,
+      }),
+      Promise.all(
+        namespaces.map(ns => this.storage.listActiveGraphForConsolidation(primary.tenant_id, ns)),
+      ),
+    ])
+    const mergedById = new Map<string, MentalModelRecord>()
+    for (const model of legacyModels) {
+      mergedById.set(model.model_id, model)
+    }
+    for (const graph of consolidationGraphs) {
+      for (const syn of graph.existing_syntheses) {
+        const projected = toMentalModelProjection(syn)
+        if (input.model_kind !== undefined && projected.model_kind !== input.model_kind) continue
+        if (input.model_key !== undefined && projected.model_key !== input.model_key) continue
+        if (!mergedById.has(projected.model_id)) {
+          mergedById.set(projected.model_id, projected)
+        }
+      }
+    }
+    const ordered = [...mergedById.values()].sort(
+      (a, b) => b.updated_at.localeCompare(a.updated_at) || a.model_id.localeCompare(b.model_id),
+    )
+    return input.limit === undefined ? ordered : ordered.slice(0, Math.max(0, input.limit))
   }
 
   /**
@@ -285,29 +424,25 @@ export class MemoryPipeline {
       readonly actions: readonly ProposedKnowledgeAction[]
     },
   ): Promise<ConsolidationResult> {
-    return proposeStructuredFacts(
-      { storage: this.storage, models: this.models, config: this.config, telemetry: this.telemetry, now: this.#now },
-      principal,
-      request,
-    )
+    return proposeStructuredFacts(this.#deps, principal, request)
   }
 
   /**
    * Run explicit factual correction (`POST /v1/memories:correct`), closing the old row's bitemporal
-   * intervals and invalidating conflicting active entity edges.
+   * intervals using the caller’s change type. Corrections default to retracting the prior assertion.
    * @param principal - server-authenticated principal.
    * @param request - target fact ID, corrected content, and supporting raw observation IDs.
    * @returns consolidation result containing the corrected bitemporal fact version.
    */
   async correctMemory(principal: PrincipalContext, request: CorrectMemoryRequest): Promise<ConsolidationResult> {
     const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
-    const nowIso = this.#now().toISOString()
+    const nowIso = this.#deps.now().toISOString()
     const existing = await this.storage.listFacts({
       tenant_id: scope.tenant_id,
       namespaces: [scope.namespace],
       fact_id: request.target_fact_id,
       include_superseded: false,
-      limit: 5,
+      limit: 1,
     })
     const current = existing.find(f => f.recorded_to === null)
     if (current === undefined) {
@@ -324,10 +459,11 @@ export class MemoryPipeline {
       })
     }
     const obsList = await this.storage.getObservationsByIds(scope.tenant_id, request.source_observation_ids)
-    if (obsList.length === 0) {
+    if (obsList.length === 0 || obsList.length !== new Set(request.source_observation_ids).size
+      || obsList.some(obs => obs.namespace !== scope.namespace)) {
       throw new MemoryPipelineError({
         code: 'VALIDATION_FAILED',
-        message: 'Correction requires at least one accessible supporting source observation',
+        message: 'Correction requires every cited observation to be available in this namespace',
       })
     }
     const sourceRefs: SourceRef[] = obsList.map(obs => ({
@@ -340,8 +476,7 @@ export class MemoryPipeline {
     }))
 
     const effectiveValidFrom = request.valid_from ?? nowIso
-    const inferredChangeType: 'supersedes' | 'corrects' = request.change_type
-      ?? (Date.parse(effectiveValidFrom) > Date.parse(current.valid_from) ? 'supersedes' : 'corrects')
+    const changeType = request.change_type ?? 'corrects'
     const action: ProposedKnowledgeAction = {
       kind: 'update',
       target_fact_id: current.fact_id,
@@ -358,92 +493,137 @@ export class MemoryPipeline {
         cardinality: current.cardinality,
         epistemic_kind: obsList.some(o => o.source_kind === 'tool_result') ? 'observed_fact' : 'reported_fact',
       },
-      relation_to_prior: inferredChangeType === 'supersedes' ? 'temporally_supersedes' : 'contradicts',
+      relation_to_prior: changeType === 'supersedes' ? 'temporally_supersedes' : 'contradicts',
       valid_from: effectiveValidFrom,
       valid_to: null,
       time_precision: current.time_precision,
       time_basis: current.time_basis,
       source_refs: sourceRefs,
-      reason_code: inferredChangeType === 'supersedes' ? 'state_change' : 'correction',
-      change_type: inferredChangeType,
+      reason_code: changeType === 'supersedes' ? 'state_change' : 'correction',
+      change_type: changeType,
       brief_justification: request.reason,
       uncertainty: 'low',
       mandatory_constraint: current.mandatory_constraint,
     }
     const res = await this.proposeFacts(principal, { namespace: scope.namespace, actions: [action] })
-    if (this.storage.invalidateGraphEdges !== undefined) {
-      await this.storage.invalidateGraphEdges({
+    if (current.source_memcell_id != null) {
+      await this.storage.markMemCellsSupersededByFact({
         tenant_id: scope.tenant_id,
         namespace: scope.namespace,
-        source_id: current.subject_id,
-        valid_to: effectiveValidFrom,
-        now_iso: nowIso,
+        memcell_ids: [current.source_memcell_id],
+        superseded_fact_id: current.fact_id,
       })
     }
-    if (this.storage.markMentalModelsDirtyForSources !== undefined) {
-      await this.storage.markMentalModelsDirtyForSources({
-        tenant_id: scope.tenant_id,
-        namespace: scope.namespace,
-        fact_ids: [current.fact_id],
-        observation_ids: request.source_observation_ids,
-      })
-    }
+    await this.storage.markMentalModelsDirtyForSources({
+      tenant_id: scope.tenant_id,
+      namespace: scope.namespace,
+      fact_ids: [current.fact_id],
+      observation_ids: request.source_observation_ids,
+    })
     return res
   }
 
   /**
-   * Primitive 3 (`Recall`): Execute 4-way parallel search + uniform RRF + `bge-reranker-v2-m3`
-   * + un-gated MemR3 Reflective Loop (`POST /v1/memory:search`).
+   * Discover authorized sources or requested fact versions at the supplied valid and recorded times.
    * @param principal - server-authenticated principal.
-   * @param request - search query, filters, and optional round cap.
-   * @returns relevance-sorted candidates, genuine update chains, reflective status, and watermarks.
+   * @param request - search query, filters and resource limits.
+   * @param options - optional caller reference time and admission policy.
+   * @returns ranked candidates, optional fact update chains, actual retrieval costs and watermarks.
    */
-  async search(principal: PrincipalContext, request: MemorySearchRequest): Promise<RetrievalResult> {
-    return recallMemory(
-      { storage: this.storage, models: this.models, math: this.math, config: this.config, telemetry: this.telemetry, now: this.#now },
-      principal,
-      request,
-    )
+  async search(
+    principal: PrincipalContext, request: MemorySearchRequest, options?: RecallExecutionOptions,
+  ): Promise<RetrievalResult> {
+    return recallMemory(this.#deps, principal, request, options)
   }
 
   /**
-   * Primitive 4 (`Compose`): Build a relevance-ordered, noise-free Context Pack and commit the
-   * mandatory Security Read Linearization Gate (`POST /v1/context:build`).
+   * Record feedback against a Context Pack whose receipt and items are visible to the caller.
+   * @param principal - Server-authenticated caller with read and write access to the feedback namespace.
+   * @param event - Assessment of versions retrieved or presented in the named Context Pack.
+   * @returns Whether the scoped feedback revision had already been committed.
+   */
+  async recordFeedback(principal: PrincipalContext, event: FeedbackEvent): Promise<boolean> {
+    const scope = authorizeNamespace(principal, event.namespace, 'write', event.tenant_id)
+    authorizeNamespace(principal, event.namespace, 'read')
+    const receipt = await this.storage.getExposureReceipt({
+      tenant_id: scope.tenant_id,
+      query_id: event.query_id,
+      context_pack_id: event.context_pack_id,
+      namespaces: principal.allowed_namespaces,
+      reader: { principal_id: principal.principal_id, actor_type: principal.actor_type, namespace: scope.namespace },
+    })
+    if (receipt === null) {
+      throw new MemoryPipelineError({
+        code: 'NOT_FOUND',
+        message: 'Context Pack is unavailable for feedback in this namespace. Build a new Context Pack.',
+      })
+    }
+    const retrieved = new Set(receipt.retrieved_ids)
+    if (receipt.reader_presented_ids === undefined && (event.items.length > 0 || event.factual_correction !== undefined)) {
+      throw new MemoryPipelineError({
+        code: 'VALIDATION_FAILED',
+        message: 'Feedback about displayed evidence requires a Context Pack with a recorded reader presentation',
+      })
+    }
+    const presented = new Set(receipt.reader_presented_ids)
+    for (const [index, item] of event.items.entries()) {
+      if (!retrieved.has(item.memory_version_id) || item.presented !== presented.has(item.memory_version_id)
+        || (item.utilized === true && !item.presented)) {
+        throw new MemoryPipelineError({
+          code: 'VALIDATION_FAILED',
+          message: 'Feedback items must match the Context Pack’s retrieved and presented versions',
+          details: { field: `items[${index}]` },
+        })
+      }
+    }
+    const correction = event.factual_correction
+    if (correction !== undefined) {
+      const sources = new Set(correction.source_observation_ids)
+      const observations = await this.storage.getObservationsByIds(scope.tenant_id, [...sources])
+      const targetPrefix = `F:${correction.target_fact_id}:v`
+      const targetWasPresented = [...presented].some(version =>
+        version.startsWith(targetPrefix) && /^\d+$/u.test(version.slice(targetPrefix.length)))
+      if (!targetWasPresented || sources.size === 0 || observations.length !== sources.size
+        || observations.some(observation => observation.namespace !== scope.namespace)) {
+        throw new MemoryPipelineError({
+          code: 'VALIDATION_FAILED',
+          message: 'Factual feedback requires a presented fact and source observations from the feedback namespace',
+          details: { field: 'factual_correction' },
+        })
+      }
+    }
+    try {
+      const effects = await planReaderFeedback(this.storage, principal, receipt, event, this.#deps.now().toISOString())
+      return await this.storage.recordFeedbackEvent({ ...event, tenant_id: scope.tenant_id, namespace: scope.namespace }, effects)
+    } catch (error: unknown) {
+      if (error instanceof EmbeddedMemoryError && error.code === 'VERSION_CONFLICT') {
+        throw new MemoryPipelineError({ code: 'VERSION_CONFLICT', message: error.message, cause: error })
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Render budgeted evidence and record the versions authorized at presentation.
    * @param principal - server-authenticated principal.
-   * @param request - retrieval result, tokenizer budget, and optional session ID.
+   * @param request - retrieval result and reader token budget.
    * @returns budgeted {@link ContextPack} with clean untrusted prompt section and exposure receipt.
    */
   async buildContext(principal: PrincipalContext, request: BuildContextPackRequest): Promise<ContextPack> {
-    return composeContextPack(
-      { storage: this.storage, models: this.models, config: this.config, telemetry: this.telemetry, now: this.#now },
-      principal,
-      request,
-    )
+    return composeContextPack(this.#deps, principal, request)
   }
 
   /**
-   * Verify answer claims and live citations against a Context Pack and authoritative store.
+   * Verify answer claims using the configured judge and a live Context Pack issued to this reader by this instance.
    * @param principal - server-authenticated principal.
    * @param input - target namespace, Context Pack, and claims with cited refs.
    * @returns per-claim and overall verification verdict.
    */
   async verifyAnswer(
     principal: PrincipalContext,
-    input: {
-      readonly namespace: QualifiedNamespace
-      readonly context_pack: ContextPack
-      readonly claims: readonly {
-        readonly statement: string
-        readonly cited_refs: readonly string[]
-        readonly claimed_as_executed?: boolean | undefined
-      }[]
-    },
+    input: VerifyAnswerCitationsInput,
   ): Promise<AnswerVerificationResult> {
-    return verifyAnswerCitations(
-      { storage: this.storage, models: this.models, config: this.config, telemetry: this.telemetry, now: this.#now },
-      principal,
-      input,
-    )
+    return verifyAnswerCitations(this.#deps, principal, input)
   }
 
   /**
@@ -465,30 +645,25 @@ export class MemoryPipeline {
     principal: PrincipalContext,
     namespace: QualifiedNamespace,
   ): Promise<ReturnType<typeof runSafeArchivalSweep>> {
-    return runSafeArchivalSweep(
-      { storage: this.storage, models: this.models, math: this.math, config: this.config, telemetry: this.telemetry, now: this.#now },
-      principal,
-      namespace,
-    )
+    return runSafeArchivalSweep(this.#deps, principal, namespace)
   }
 
   /**
    * Execute recursive deletion closure `D_closure` (`POST /v1/memories:forget`), purging observations,
-   * MemCells, Mental Models, facts, edges, vectors, BM25, caches, and any in-memory session buffers.
+   * MemCells, Mental Models, facts, edges, vectors, BM25, and caches.
    * @param principal - server-authenticated principal with delete authorization.
    * @param request - deletion target IDs or namespace forget request.
    * @returns deletion completion receipt with closure and retention notices.
    */
   async forget(principal: PrincipalContext, request: DeletionRequest): Promise<DeletionReceipt> {
     const receipt = await executeForgetWithClosure(
-      { storage: this.storage, models: this.models, math: this.math, config: this.config, telemetry: this.telemetry, now: this.#now },
+      this.#deps,
       principal,
       request,
     )
+    this.#deps.buffer.invalidateScope(principal.tenant_id, request.namespace, request.delete_entire_namespace === true)
     if (request.delete_entire_namespace === true) {
-      this.#retainBuffer.purgeNamespace(principal.tenant_id, request.namespace)
-    } else if (receipt.closure.observation_ids.length > 0) {
-      this.#retainBuffer.purgeObservations(new Set(receipt.closure.observation_ids))
+      this.#deps.reflectionScan.clearScope(principal.tenant_id, request.namespace)
     }
     return receipt
   }
@@ -526,10 +701,15 @@ export class MemoryPipeline {
    * Read one durable job state (`GET /v1/jobs/{id}`).
    * @param principal - server-authenticated principal.
    * @param jobId - durable job identifier.
-   * @returns durable background job record.
+   * @returns durable background job record in a readable namespace.
+   * @throws {MemoryPipelineError} `NOT_FOUND` for unknown or inaccessible jobs.
    */
   async getJob(principal: PrincipalContext, jobId: string): Promise<MemoryJobRecord> {
-    const job = await this.storage.getJob(principal.tenant_id, jobId)
+    const job = await this.storage.getJob({
+      tenant_id: principal.tenant_id,
+      job_id: jobId,
+      namespaces: principal.allowed_namespaces,
+    })
     if (job === null) {
       throw new MemoryPipelineError({
         code: 'NOT_FOUND',
@@ -555,12 +735,17 @@ export class MemoryPipeline {
     },
   ): Promise<GraphProjectionResult> {
     const scope = authorizeNamespace(principal, input.namespace, 'read')
+    const maxHops = Math.min(input.max_hops ?? this.config.recall.graph_max_hops, this.config.recall.graph_max_hops)
+    const maxNodes = Math.min(input.max_nodes ?? this.config.recall.graph_max_nodes, this.config.recall.graph_max_nodes)
+    if (![maxHops, maxNodes].every(limit => Number.isSafeInteger(limit) && limit > 0)) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Graph limits must be positive integers' })
+    }
     return this.storage.getGraphProjection({
       tenant_id: scope.tenant_id,
       namespace: scope.namespace,
       center_id: input.center_id ?? null,
-      max_hops: Math.min(4, Math.max(1, input.max_hops ?? this.config.recall.graph_max_hops)),
-      max_nodes: Math.min(200, Math.max(1, input.max_nodes ?? this.config.recall.graph_max_nodes)),
+      max_hops: maxHops,
+      max_nodes: maxNodes,
     })
   }
 
@@ -589,7 +774,6 @@ export class MemoryPipeline {
 
     return {
       status,
-      profile: 'unified_v3',
       pipeline_version: this.config.pipeline_version,
       components: {
         database: {
@@ -603,7 +787,7 @@ export class MemoryPipeline {
           detail: dbHealth.index_ready ? 'bm25_and_dense_ready' : 'index_degraded',
         },
       },
-      checked_at: this.#now().toISOString(),
+      checked_at: this.#deps.now().toISOString(),
     }
   }
 
@@ -617,7 +801,7 @@ export class MemoryPipeline {
     principal: PrincipalContext,
     input: Parameters<typeof createAgentHandoffArtifact>[1],
   ): AgentHandoffArtifact {
-    return createAgentHandoffArtifact(principal, input, this.#now().toISOString())
+    return createAgentHandoffArtifact(principal, input, this.#deps.now().toISOString())
   }
 
   /**
@@ -647,7 +831,7 @@ export class MemoryPipeline {
     principal: PrincipalContext,
     input: RegisterProcedureInput,
   ): Promise<ProceduralMemoryRecord> {
-    return registerProceduralSkill(this.storage, principal, input, this.#now().toISOString())
+    return registerProceduralSkill(this.storage, principal, input, this.#deps.now().toISOString())
   }
 
   /**
@@ -667,7 +851,7 @@ export class MemoryPipeline {
       verifierPrincipal,
       procedure,
       nextStatus,
-      this.#now().toISOString(),
+      this.#deps.now().toISOString(),
     )
   }
 

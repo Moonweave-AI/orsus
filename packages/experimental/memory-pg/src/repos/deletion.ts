@@ -17,6 +17,8 @@ import type {
   TransactionBarrierHooks,
 } from '../types.ts'
 import { enqueueJobInTx } from './jobs.ts'
+import { pruneWorkingStatesInTx } from './observations.ts'
+import { purgeV9ClosureInTx } from './v9-unified-cls.ts'
 
 /** Input for initiating and executing recursive deletion closure `D_closure` (Sections 18.4 & 19.5). */
 export interface ExecuteDeletionInput {
@@ -28,6 +30,14 @@ export interface ExecuteDeletionInput {
   /** If true, stops after Phase 1 (tombstones + epoch bump + active read barrier) without lifting barrier yet. */
   readonly stopAfterTombstonePhase?: boolean
   readonly hooks?: TransactionBarrierHooks
+}
+
+/** Exact predecessor and revised version to fence when a closure witness is revoked. */
+export interface FactClosureFence {
+  readonly fact_id: string
+  readonly prior_revision: number
+  readonly revised_revision: number
+  readonly recorded_cutoff: string
 }
 
 /** External tombstone entry exported for backup-restore non-resurrection replay (Section 18.4). */
@@ -42,6 +52,32 @@ export interface DurableTombstoneEntry {
   readonly authorizedRequestId: string
   readonly reason: string
   readonly deletedAt: string
+  readonly closureFences?: readonly FactClosureFence[] | undefined
+}
+
+async function applyFactClosureFences(
+  client: PoolClient,
+  tenantId: string,
+  scopes: readonly string[],
+  tombstoneIds: readonly string[],
+): Promise<number> {
+  await client.query(
+    `UPDATE memory.retain_checkpoints SET unresolved_transition_count = NULL, window_unresolved_transition_count = NULL,
+         source_summary_json = NULL, source_summary_epoch = NULL
+     WHERE tenant_id = $1 AND namespace = ANY($2::text[])
+       AND (unresolved_transition_count IS NOT NULL OR window_unresolved_transition_count IS NOT NULL
+         OR source_summary_json IS NOT NULL)`,
+    [tenantId, scopes],
+  )
+  await client.query(
+    'DELETE FROM memory.retain_window_source_receipts WHERE tenant_id = $1 AND namespace = ANY($2::text[])',
+    [tenantId, scopes],
+  )
+  const result = await client.query<{ count: string }>(
+    'SELECT memory.revoke_fact_closure_versions($1, $2::text[], $3::text[]) AS count',
+    [tenantId, scopes, tombstoneIds],
+  )
+  return parsePgInt(result.rows[0]?.count ?? '0')
 }
 
 interface DeletionReceiptRow {
@@ -103,7 +139,9 @@ async function propagateClosureInTx(
 }> {
   // Compute recursive closure from all tombstones in the affected scopes.
   const closureRes = await client.query<{ obj_type: string; obj_id: string }>(
-    `WITH RECURSIVE seed AS (
+    `WITH RECURSIVE unsupported AS MATERIALIZED (
+       SELECT * FROM memory.unsupported_grouped_fact_assertions($1, $2::text[])
+     ), seed AS (
        SELECT target_type AS obj_type, target_id AS obj_id
        FROM memory.tombstones
        WHERE tenant_id = $1
@@ -135,7 +173,7 @@ async function propagateClosureInTx(
        WHERE p.tenant_id = $1 AND p.namespace = ANY($2::text[])
      ),
      closure(obj_type, obj_id) AS (
-       SELECT obj_type, obj_id FROM seed
+       (SELECT obj_type, obj_id FROM seed UNION SELECT 'fact', fact_id FROM unsupported)
        UNION
        SELECT ee.child_type, ee.child_id
        FROM memory.evidence_edges ee
@@ -143,6 +181,12 @@ async function propagateClosureInTx(
          ON ee.tenant_id = $1
         AND ee.parent_type = c.obj_type
         AND ee.parent_id = c.obj_id
+       WHERE c.obj_type <> 'fact'
+         OR EXISTS (SELECT 1 FROM seed WHERE obj_type = 'fact' AND obj_id = c.obj_id)
+         OR EXISTS (SELECT 1 FROM unsupported lost WHERE lost.scope_id = ee.scope_id AND lost.fact_id = c.obj_id
+           AND lost.revision = ee.parent_revision)
+         OR NOT EXISTS (SELECT 1 FROM memory.fact_versions f WHERE f.tenant_id = ee.tenant_id
+           AND f.namespace = ee.scope_id AND f.fact_id = c.obj_id AND f.assertion_grouped)
      )
      SELECT DISTINCT obj_type, obj_id FROM closure`,
     [tenantId, [...scopeIds]],
@@ -162,10 +206,23 @@ async function propagateClosureInTx(
   // Direct fact tombstones are unconditionally purged even if another source exists.
   const directFactTombRes = await client.query<{ target_id: string }>(
     `SELECT target_id FROM memory.tombstones
-     WHERE tenant_id = $1 AND scope_id = ANY($2::text[]) AND target_type = 'fact'`,
+     WHERE tenant_id = $1 AND scope_id = ANY($2::text[]) AND target_type = 'fact'
+     UNION SELECT f.fact_id FROM memory.fact_versions f JOIN memory.tombstones t
+       ON t.tenant_id = f.tenant_id AND t.scope_id = f.namespace AND t.target_type = 'scope'
+     WHERE f.tenant_id = $1 AND f.namespace = ANY($2::text[])`,
     [tenantId, [...scopeIds]],
   )
   const directTombstonedFacts = new Set(directFactTombRes.rows.map(r => r.target_id))
+  const grouped = await client.query<{ fact_id: string }>(
+    `SELECT DISTINCT f.fact_id FROM memory.fact_versions f
+     WHERE f.tenant_id = $1 AND f.namespace = ANY($2::text[]) AND f.fact_id = ANY($3::text[]) AND f.assertion_grouped`,
+    [tenantId, [...scopeIds], [...closureFact]],
+  )
+  const groupedIdentities = new Set(grouped.rows.map(row => row.fact_id))
+  const prunedGrouped = await client.query<{ count: string }>(
+    'SELECT memory.prune_grouped_fact_assertions($1, $2::text[]) AS count', [tenantId, [...scopeIds]],
+  )
+  const retiredGroupedCount = Number(prunedGrouped.rows[0]?.count ?? 0)
 
   // Identify survivor facts: in closure via an upstream parent, NOT directly tombstoned,
   // and retaining at least one supporting evidence edge whose parent AND original_source_id
@@ -179,27 +236,35 @@ async function propagateClosureInTx(
       purgedFacts.add(factId)
       continue
     }
+    if (groupedIdentities.has(factId)) continue
     const edgesRes = await client.query<{
       scope_id: string
       parent_type: string
       parent_id: string
       original_source_id: string
+      required_for_derivation: boolean | null
     }>(
-      `SELECT scope_id, parent_type, parent_id, original_source_id
+      `SELECT scope_id, parent_type, parent_id, original_source_id,
+              source_offsets @> '{"requiredForDerivation":true}'::jsonb AS required_for_derivation
        FROM memory.evidence_edges
        WHERE tenant_id = $1 AND child_type = 'fact' AND child_id = $2
          AND relation IN ('supports', 'derived_from')`,
       [tenantId, factId],
     )
-    const survivingEdge = edgesRes.rows.find((e) => {
+    const isRemoved = (e: typeof edgesRes.rows[number]): boolean => {
       const parentDeleted =
         (e.parent_type === 'observation' && closureObs.has(e.parent_id))
         || (e.parent_type === 'episode' && closureEp.has(e.parent_id))
         || (e.parent_type === 'fact' && directTombstonedFacts.has(e.parent_id))
         || (e.parent_type === 'procedure' && closureProc.has(e.parent_id))
       const originalDeleted = allDeletedIds.has(e.original_source_id)
-      return !parentDeleted && !originalDeleted
-    })
+      return parentDeleted || originalDeleted
+    }
+    if (edgesRes.rows.some(edge => edge.required_for_derivation === true && isRemoved(edge))) {
+      purgedFacts.add(factId)
+      continue
+    }
+    const survivingEdge = edgesRes.rows.find(edge => !isRemoved(edge))
     if (survivingEdge !== undefined) {
       survivorFacts.push({ factId, scopeId: survivingEdge.scope_id })
     } else {
@@ -222,7 +287,7 @@ async function propagateClosureInTx(
     passageEmbeddings: 0,
     trajectories: 0,
     episodes: 0,
-    facts: 0,
+    facts: retiredGroupedCount,
     procedures: 0,
     embeddings: 0,
     searchDocuments: 0,
@@ -250,19 +315,6 @@ async function propagateClosureInTx(
     )
     purgedCounts.searchDocuments = delDocs.rowCount ?? 0
 
-    // 3. Purge graph relation edges touching purged objects.
-    const delRel = await client.query(
-      `DELETE FROM memory.relation_edges re
-       WHERE re.tenant_id = $1
-         AND EXISTS (
-           SELECT 1 FROM unnest($2::text[], $3::text[]) AS p(obj_type, obj_id)
-           WHERE (re.source_type = p.obj_type AND re.source_id = p.obj_id)
-              OR (re.target_type = p.obj_type AND re.target_id = p.obj_id)
-         )`,
-      [tenantId, purgedTypes, purgedIds],
-    )
-    purgedCounts.relationEdges = delRel.rowCount ?? 0
-
     // 4. Purge evidence edges touching purged objects (including revoked parent edges of survivor facts).
     const delEv = await client.query(
       `DELETE FROM memory.evidence_edges ee
@@ -276,20 +328,7 @@ async function propagateClosureInTx(
     )
     purgedCounts.evidenceEdges = delEv.rowCount ?? 0
 
-    // 5. Purge model_runs cache rows whose input_source_ids referenced any purged object.
-    const delCache = await client.query(
-      `DELETE FROM memory.model_runs mr
-       WHERE mr.tenant_id = $1
-         AND EXISTS (
-           SELECT 1 FROM unnest(mr.input_source_ids) AS src(raw_id)
-           WHERE split_part(src.raw_id, ':', 1) = ANY($2::text[])
-              OR src.raw_id = ANY($2::text[])
-         )`,
-      [tenantId, [...new Set(purgedIds)]],
-    )
-    purgedCounts.modelRunsCache = delCache.rowCount ?? 0
-
-    // 6. Mark memory_object_versions purged.
+    // Mark memory_object_versions purged.
     await client.query(
       `UPDATE memory.memory_object_versions mov
        SET retention_status = 'purged', content_hash = NULL
@@ -308,6 +347,21 @@ async function propagateClosureInTx(
     [tenantId, [...scopeIds]],
   )
   const deletedScopes = scopeTombRes.rows.map(r => r.scope_id)
+  await client.query(
+    `UPDATE memory.retain_checkpoints SET prepared_plan = NULL, prepared_scope_epoch = NULL
+     WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND prepared_plan IS NOT NULL`,
+    [tenantId, [...scopeIds]],
+  )
+  await client.query(
+    'DELETE FROM memory.retain_action_receipts WHERE tenant_id = $1 AND namespace = ANY($2::text[])',
+    [tenantId, [...scopeIds]],
+  )
+  if (deletedScopes.length > 0) {
+    await client.query(
+      'DELETE FROM memory.retain_checkpoints WHERE tenant_id = $1 AND namespace = ANY($2::text[])',
+      [tenantId, deletedScopes],
+    )
+  }
   const epochByScopeRes = await client.query<{ scope_id: string; deletion_epoch: string }>(
     `SELECT scope_id, deletion_epoch FROM memory.scope_state
      WHERE tenant_id = $1 AND scope_id = ANY($2::text[])`,
@@ -351,12 +405,39 @@ async function propagateClosureInTx(
     purgedCounts.passageEmbeddings = delPassEmb.rowCount ?? 0
     const purgePass = await client.query(
       `UPDATE memory.raw_passages
-       SET text = '', indexed_text = '', search_text_code = '', retention_status = 'purged'
+       SET text = '', indexed_text = '', search_text_code = '',
+           resolved_time_anchors = '[]'::jsonb, retention_status = 'purged'
        WHERE tenant_id = $1 AND passage_id = ANY($2::text[])`,
       [tenantId, passageIds],
     )
     purgedCounts.passages = purgePass.rowCount ?? 0
   }
+
+  const delRelations = await client.query(
+    `DELETE FROM memory.relation_edges re
+     WHERE re.tenant_id = $1 AND re.namespace = ANY($2::text[])
+       AND (
+         re.namespace = ANY($3::text[])
+         OR EXISTS (
+           SELECT 1 FROM unnest($4::text[], $5::text[]) AS p(obj_type, obj_id)
+           WHERE (re.source_type = p.obj_type AND re.source_id = p.obj_id)
+              OR (re.target_type = p.obj_type AND re.target_id = p.obj_id)
+         )
+         OR re.evidence_ref->>'fact_id' = ANY($7::text[])
+         OR EXISTS (
+           SELECT 1 FROM jsonb_path_query(re.evidence_ref, '$.source_refs[*]') AS src(ref)
+           WHERE src.ref->>'observation_id' = ANY($6::text[])
+              OR src.ref->>'original_source_id' = ANY($5::text[])
+              OR EXISTS (
+                SELECT 1 FROM memory.layer0_tombstones t
+                WHERE t.tenant_id = re.tenant_id AND t.target_type = 'passage'
+                  AND t.target_id = src.ref->>'passage_id'
+              )
+         )
+       )`,
+    [tenantId, [...scopeIds], deletedScopes, purgedTypes, purgedIds, [...closureObs], [...closureFact]],
+  )
+  purgedCounts.relationEdges = delRelations.rowCount ?? 0
 
   const trajectoriesToPurgeRes = await client.query<{ trajectory_id: string; namespace: string }>(
     `SELECT tr.trajectory_id, tr.namespace
@@ -390,7 +471,8 @@ async function propagateClosureInTx(
     const purgeTraj = await client.query(
       `UPDATE memory.trajectories
        SET goal = '[PURGED]', state_before = '', action_taken = '', state_after = '',
-           pitfall_or_constraint = NULL, search_text = '', search_text_code = '', retention_status = 'purged'
+           pitfall_or_constraint = NULL, search_text = '', search_text_code = '', preconditions = ARRAY[]::text[],
+           retention_status = 'purged'
        WHERE tenant_id = $1 AND trajectory_id = ANY($2::text[])`,
       [tenantId, trajectoryIds],
     )
@@ -481,11 +563,46 @@ async function propagateClosureInTx(
     const purgeMm = await client.query(
       `UPDATE memory.mental_models
        SET title = '[PURGED]', content = '', search_text = '', search_text_code = '',
+           centroid_vector = NULL, cluster_count = 1,
            dirty = true, retention_status = 'purged'
        WHERE tenant_id = $1 AND model_id = ANY($2::text[])`,
       [tenantId, purgedMentalModelIds],
     )
     purgedCounts.mentalModels = purgeMm.rowCount ?? 0
+  }
+
+  const v9Purged = await purgeV9ClosureInTx(
+    client,
+    tenantId,
+    scopeIds,
+    deletedScopes,
+    purgedFacts,
+    epochByScope,
+  )
+  if (v9Purged.v9Episodes > 0) purgedCounts.v9Episodes = v9Purged.v9Episodes
+  if (v9Purged.v9Incidences > 0) purgedCounts.v9Incidences = v9Purged.v9Incidences
+  if (v9Purged.v9Syntheses > 0) purgedCounts.v9Syntheses = v9Purged.v9Syntheses
+
+  const cacheSourceIds = new Set([
+    ...purgedIds,
+    ...passagesToPurgeRes.rows.map(row => row.passage_id),
+    ...trajectoriesToPurgeRes.rows.map(row => row.trajectory_id),
+    ...purgedMemCellIds,
+    ...purgedMentalModelIds,
+  ])
+  if (cacheSourceIds.size > 0) {
+    const delCache = await client.query(
+      `DELETE FROM memory.model_runs mr
+       WHERE mr.tenant_id = $1
+         AND EXISTS (
+           SELECT 1 FROM unnest(mr.input_source_ids) AS src(raw_id)
+           WHERE src.raw_id = ANY($2::text[])
+              OR split_part(src.raw_id, ':', 1) = ANY($2::text[])
+              OR substring(src.raw_id FROM '^(?:F|E|O|P|L0|T|MC|MM):(.+):v[0-9]+$') = ANY($2::text[])
+         )`,
+      [tenantId, [...cacheSourceIds]],
+    )
+    purgedCounts.modelRunsCache = delCache.rowCount ?? 0
   }
 
   if (closureObs.size > 0) {
@@ -498,6 +615,7 @@ async function propagateClosureInTx(
     )
     purgedCounts.observations = res.rowCount ?? 0
   }
+  await pruneWorkingStatesInTx(client, tenantId, scopeIds)
   if (closureEp.size > 0) {
     const res = await client.query(
       `UPDATE memory.episodes
@@ -509,22 +627,24 @@ async function propagateClosureInTx(
     purgedCounts.episodes = res.rowCount ?? 0
   }
   if (purgedFacts.size > 0) {
+    await client.query('DELETE FROM memory.fact_controls WHERE tenant_id = $1 AND fact_id = ANY($2::text[])',
+      [tenantId, [...purgedFacts]])
     const res = await client.query(
       `UPDATE memory.fact_versions
-       SET statement = '[PURGED]', value = 'null'::jsonb, source_refs = '[]'::jsonb,
+       SET statement = '[PURGED]', value = 'null'::jsonb, source_refs = '[]'::jsonb, closure_source_refs = '[]'::jsonb, closure_dependency_ids = '{}'::text[],
            epistemic_status = 'invalidated', retention_status = 'purged',
            is_latest = false,
-           recorded_to = COALESCE(recorded_to, clock_timestamp())
+           recorded_to = COALESCE(recorded_to, GREATEST(clock_timestamp(), recorded_from + interval '1 microsecond'))
        WHERE tenant_id = $1 AND fact_id = ANY($2::text[])`,
       [tenantId, [...purgedFacts]],
     )
-    purgedCounts.facts = res.rowCount ?? 0
+    purgedCounts.facts = retiredGroupedCount + (res.rowCount ?? 0)
   }
   if (closureProc.size > 0) {
     const res = await client.query(
       `UPDATE memory.procedure_versions
        SET title = '[PURGED]', steps = '[]'::jsonb, retention_status = 'purged',
-           recorded_to = COALESCE(recorded_to, clock_timestamp())
+           recorded_to = COALESCE(recorded_to, GREATEST(clock_timestamp(), recorded_from + interval '1 microsecond'))
        WHERE tenant_id = $1 AND procedure_id = ANY($2::text[])`,
       [tenantId, [...closureProc]],
     )
@@ -535,17 +655,66 @@ async function propagateClosureInTx(
   const revalidatedFactIds: string[] = []
   for (const survivor of survivorFacts) {
     await client.query(
+      `WITH versions AS (
+         SELECT f.revision,
+                COALESCE(jsonb_agg(src.ref ORDER BY src.ordinal) FILTER (WHERE NOT src.revoked), '[]'::jsonb) AS surviving_refs,
+                bool_or(src.revoked) AS affected
+         FROM memory.fact_versions f
+         CROSS JOIN LATERAL (
+           SELECT ref, ordinal, COALESCE(ref->>'observationId' = ANY($4::text[]), false)
+             OR COALESCE(ref->>'originalSourceId' = ANY($4::text[]), false) AS revoked
+           FROM jsonb_array_elements(f.source_refs) WITH ORDINALITY AS source(ref, ordinal)
+         ) src
+         WHERE f.tenant_id = $1 AND f.namespace = $2 AND f.fact_id = $3
+         GROUP BY f.revision
+       ), states AS (
+         SELECT v.*, v.surviving_refs = '[]'::jsonb AND NOT EXISTS (
+           SELECT 1 FROM memory.evidence_edges e
+           WHERE e.tenant_id = $1 AND e.scope_id = $2 AND e.child_type = 'fact'
+             AND e.child_id = $3 AND e.child_revision = v.revision AND e.relation IN ('supports', 'derived_from')
+             AND NOT (e.original_source_id = ANY($4::text[]))
+         ) AS purge
+         FROM versions v WHERE v.affected
+       ), amended AS (
+         UPDATE memory.fact_versions f
+         SET source_refs = s.surviving_refs,
+             statement = CASE WHEN s.purge THEN '[PURGED]' ELSE f.statement END,
+             value = CASE WHEN s.purge THEN 'null'::jsonb ELSE f.value END,
+             retention_status = CASE WHEN s.purge THEN 'purged' ELSE f.retention_status END,
+             epistemic_status = CASE WHEN s.purge THEN 'invalidated' ELSE f.epistemic_status END,
+             is_latest = CASE WHEN s.purge THEN false ELSE f.is_latest END,
+             recorded_to = CASE WHEN s.purge THEN
+               COALESCE(f.recorded_to, GREATEST(clock_timestamp(), f.recorded_from + interval '1 microsecond')) ELSE f.recorded_to END
+         FROM states s WHERE f.tenant_id = $1 AND f.namespace = $2 AND f.fact_id = $3 AND f.revision = s.revision
+         RETURNING f.revision, f.retention_status
+       )
+       UPDATE memory.memory_object_versions v SET retention_status = 'purged', content_hash = NULL
+       FROM amended a WHERE a.retention_status = 'purged' AND v.tenant_id = $1 AND v.scope_id = $2
+         AND v.object_type = 'fact' AND v.object_id = $3 AND v.object_revision = a.revision`,
+      [tenantId, survivor.scopeId, survivor.factId, [...closureObs]],
+    )
+    await client.query(
       `UPDATE memory.fact_versions
        SET epistemic_status = 'pending_revalidation'
-       WHERE tenant_id = $1 AND fact_id = $2 AND recorded_to IS NULL`,
-      [tenantId, survivor.factId],
+       WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND recorded_to IS NULL
+         AND retention_status IN ('active', 'archived')`,
+      [tenantId, survivor.scopeId, survivor.factId],
     )
-    // Remove survivor's stale search document & embedding until revalidation completes so
-    // it cannot present deleted source snippets while revalidation is pending.
+    // Earlier independently supported versions retain their search projections.
     await client.query(
-      `DELETE FROM memory.search_documents
-       WHERE tenant_id = $1 AND object_type = 'fact' AND object_id = $2`,
-      [tenantId, survivor.factId],
+      `WITH pending AS (
+         SELECT tenant_id, namespace, fact_id, revision FROM memory.fact_versions
+         WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3
+           AND (retention_status = 'purged' OR (recorded_to IS NULL AND epistemic_status = 'pending_revalidation'))
+       ), documents AS (
+         DELETE FROM memory.search_documents sd USING pending f
+         WHERE sd.tenant_id = f.tenant_id AND sd.scope_id = f.namespace
+           AND sd.object_type = 'fact' AND sd.object_id = f.fact_id AND sd.object_revision = f.revision
+       )
+       DELETE FROM memory.embedding_records er USING pending f
+       WHERE er.tenant_id = f.tenant_id AND er.namespace = f.namespace
+         AND er.object_type = 'fact' AND er.object_id = f.fact_id AND er.object_revision = f.revision`,
+      [tenantId, survivor.scopeId, survivor.factId],
     )
     await enqueueJobInTx(client, tenantId, {
       scopeId: survivor.scopeId,
@@ -710,14 +879,16 @@ export class DeletionRepository {
         )
       }
 
+      const retiredClosures = await applyFactClosureFences(client, ctx.tenantId, sortedScopes, tombstoneIds)
       let status: DeletionReceiptRecord['status'] = 'tombstoned'
-      let purgedCounts: Record<string, number> = {}
+      const closureCounts: Record<string, number> = retiredClosures === 0 ? {} : { factClosureVersions: retiredClosures }
+      let purgedCounts = closureCounts
       let revalidatedFactIds: string[] = []
       let completedAt: Date | null = null
 
       if (!input.stopAfterTombstonePhase) {
         const closure = await propagateClosureInTx(client, ctx.tenantId, sortedScopes)
-        purgedCounts = closure.purgedCounts
+        purgedCounts = { ...closure.purgedCounts, ...closureCounts }
         revalidatedFactIds = closure.revalidatedFactIds
         status = revalidatedFactIds.length > 0 ? 'completed_with_survivors' : 'completed'
 
@@ -730,6 +901,8 @@ export class DeletionRepository {
         )
         const nowRes = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')
         completedAt = nowRes.rows[0]?.now ?? new Date()
+      } else {
+        await pruneWorkingStatesInTx(client, ctx.tenantId, sortedScopes)
       }
 
       const receiptId = mintId('del')
@@ -813,7 +986,7 @@ export class DeletionRepository {
           ctx.tenantId,
           receiptId,
           status,
-          JSON.stringify(closure.purgedCounts),
+          JSON.stringify({ ...existing.purged_counts, ...closure.purgedCounts }),
           closure.revalidatedFactIds,
         ],
       )
@@ -843,6 +1016,7 @@ export class DeletionRepository {
         authorized_request_id: string
         reason: string
         deleted_at: Date
+        closure_fences: readonly FactClosureFence[]
       }>(
         `SELECT * FROM memory.tombstones
          WHERE tenant_id = $1
@@ -860,6 +1034,7 @@ export class DeletionRepository {
         authorizedRequestId: r.authorized_request_id,
         reason: r.reason,
         deletedAt: r.deleted_at.toISOString(),
+        ...(r.closure_fences.length === 0 ? {} : { closureFences: r.closure_fences }),
       }))
     })
   }
@@ -902,10 +1077,17 @@ export class DeletionRepository {
         await client.query(
           `INSERT INTO memory.tombstones (
              tenant_id, tombstone_id, scope_id, target_type, target_id,
-             target_revision, deletion_epoch, authorized_request_id, reason, deleted_at
+             target_revision, deletion_epoch, authorized_request_id, reason, deleted_at, closure_fences
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-           ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+           ON CONFLICT (tenant_id, tombstone_id) DO UPDATE
+           SET closure_fences = COALESCE((
+             SELECT jsonb_agg(DISTINCT fence)
+             FROM jsonb_array_elements(memory.tombstones.closure_fences || excluded.closure_fences) AS entry(fence)
+           ), '[]'::jsonb)
+           WHERE memory.tombstones.scope_id = excluded.scope_id
+             AND memory.tombstones.target_type = excluded.target_type
+             AND memory.tombstones.target_id = excluded.target_id`,
           [
             ctx.tenantId,
             e.tombstoneId,
@@ -917,6 +1099,7 @@ export class DeletionRepository {
             e.authorizedRequestId,
             e.reason,
             new Date(e.deletedAt),
+            JSON.stringify(e.closureFences ?? []),
           ],
         )
         await client.query(
@@ -928,6 +1111,8 @@ export class DeletionRepository {
         )
       }
 
+      const tombstoneIds = tenantEntries.map(entry => entry.tombstoneId)
+      const retiredClosures = await applyFactClosureFences(client, ctx.tenantId, sortedScopes, tombstoneIds)
       const closure = await propagateClosureInTx(client, ctx.tenantId, sortedScopes)
 
       // Reset projection offsets on affected scopes so projections rebuild from post-replay state.
@@ -952,7 +1137,7 @@ export class DeletionRepository {
 
       return {
         replayedCount: tenantEntries.length,
-        purgedCounts: closure.purgedCounts,
+        purgedCounts: retiredClosures === 0 ? closure.purgedCounts : { ...closure.purgedCounts, factClosureVersions: retiredClosures },
         revalidatedFactIds: closure.revalidatedFactIds,
       }
     })

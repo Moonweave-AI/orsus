@@ -16,7 +16,26 @@ export {
 } from './connection.ts'
 export type { PgDatabaseErrorLike } from './connection.ts'
 
+export { partitionPgDiscourseUnits, type PgAtomicDiscourseSpan } from './discourse.ts'
+export {
+  V9UnifiedClsRepository,
+  type PgV9CommitEpisodeInput,
+  type PgV9CommitWindowInput,
+  type PgV9CommitWindowResult,
+  type PgV9EntityIncidenceRow,
+  type PgV9EpisodeRow,
+  type PgV9Granularity,
+  type PgV9IncidenceMatch,
+  type PgV9ReconcileActionInput,
+  type PgV9RelationTriple,
+  type PgV9SourceRef,
+  type PgV9SynthesisRow,
+  type PgV9TemporalWindow,
+  type PgV9UnifiedHit,
+  type PgV9UpsertSynthesisInput,
+} from './repos/v9-unified-cls.ts'
 export { PgMemoryEngine, createPgMemoryEngine } from './engine.ts'
+export { resolveDenseSearchPolicy } from './dense-search.ts'
 export type { PgHealthReport } from './engine.ts'
 
 export {
@@ -26,6 +45,7 @@ export {
   EmbeddingSpaceError,
   MemoryPgError,
   NotFoundError,
+  ObservationIdentityConflictError,
   ReadBarrierActiveError,
   StaleLeaseError,
   ValidationError,
@@ -57,7 +77,7 @@ export {
 export type { MigrationRunSummary, SqlMigration } from './migrations/index.ts'
 
 export { DeletionRepository } from './repos/deletion.ts'
-export type { DurableTombstoneEntry, ExecuteDeletionInput } from './repos/deletion.ts'
+export type { DurableTombstoneEntry, ExecuteDeletionInput, FactClosureFence } from './repos/deletion.ts'
 
 export { EpisodeRepository } from './repos/episodes.ts'
 export type {
@@ -182,8 +202,11 @@ export type {
   ObservationProcessingStatus,
   ObservationRecord,
   PgConnectionConfig,
+  PgDenseSearchConfig,
   Polarity,
   ProjectionOffsetRecord,
+  ContextPackExposureReceipt,
+  ContextPackReader,
   ReadGateCandidate,
   ReadLinearizationReceipt,
   ReadLinearizationRequest,

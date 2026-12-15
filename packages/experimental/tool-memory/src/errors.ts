@@ -10,9 +10,9 @@ import { HarnessError } from '@moonweaveai/orsus-llm'
  *
  * - `MEMORY_TOOL_NO_AGENT`: the call carries no calling Agent, so no Session can be named as the source.
  * - `MEMORY_TOOL_NOT_RESIDENT`: the calling Session belongs to no resident; memory belongs to residents.
- * - `MEMORY_TOOL_INVALID_ARGUMENT`: an argument is empty, too long, or not a valid instant.
+ * - `MEMORY_TOOL_INVALID_ARGUMENT`: an argument is invalid or requests a scope outside the calling Session’s workspace.
  * - `MEMORY_TOOL_NO_SOURCE_EVENT`: no observed `tool/call` event in the calling Session can serve as the fact's source.
- * - `MEMORY_TOOL_TURN_UNAVAILABLE`: a recall returned untrusted facts but the turn could not be marked untrusted; the facts were withheld.
+ * - `MEMORY_TOOL_TURN_UNAVAILABLE`: the turn could not be marked untrusted, so the tool withheld the recalled evidence.
  * - `MEMORY_TOOL_CONFIRMATION_UNAVAILABLE`: `requestVerified` was set and no confirmation inbox exists; nothing was stored.
  * - `MEMORY_TOOL_CONFIRMATION_FAILED`: the fact was stored but its confirmation request could not be posted.
  * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.

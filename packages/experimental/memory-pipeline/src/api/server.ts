@@ -1,5 +1,5 @@
 /**
- * HTTP REST API Server implementing all 12 Section 20.1 endpoints with strict principal authentication,
+ * Memory HTTP API with strict principal authentication,
  * Section 20.2 error status codes (400/422/401/403/404/409/429/503/504/202), strict JSON boundary parsers,
  * and OpenTelemetry tracing. Uses Node.js built-in `node:http` with zero native dependencies across all 6 OS×Arch targets.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/api/server
@@ -10,23 +10,28 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { BuildContextPackRequest } from '../compose.ts'
 import { MemoryPipelineError, toPipelineError } from '../errors.ts'
 import type { CorrectMemoryRequest, MemoryPipeline } from '../pipeline.ts'
-import type { MemorySearchRequest } from '../recall.ts'
+import type { MemorySearchRequest, RecallExecutionOptions } from '../recall.ts'
+import { describeRetainProjection } from '../retain-projection.ts'
+import { startRetainWorker } from '../retain-worker.ts'
+import { normalizeUtcTimestamp, parseEvidenceTimestamp } from '../utils.ts'
 import type {
   BatchIngestRequest,
   DeletionRequest,
   FeedbackEvent,
   FeedbackItemVector,
   IngestObservationRequest,
+  IngestReceipt,
   MentalModelKind,
+  NormalizedProposition,
   MultimodalEvidenceRef,
   PrincipalContext,
   ProposedKnowledgeAction,
   QualifiedNamespace,
-  QueryIntent,
+  RecallRetrievalMode,
   RetrievalBudget,
   RetrievalResult,
-  SearchChannel,
   SourceKind,
+  SourceRef,
   TimeBasis,
   TimePrecision,
   TimeQuality,
@@ -48,13 +53,10 @@ export interface MemoryHttpServerOptions {
   readonly authenticate: HttpPrincipalAuthenticator
   readonly rateLimiter?: HttpRateLimiter | undefined
   readonly maxBodyBytes?: number | undefined
-  /** Optional in-memory cache of recent search results so `POST /v1/context:build` can accept `query_id`. */
+  /** Number of authenticated search results retained for `POST /v1/context:build`. */
   readonly maxCachedQueries?: number | undefined
-  /**
-   * Optional post-ingest hook (used by live server mode to index newly ingested observations
-   * into BM25 + pgvector immediately when no separate async worker daemon is attached).
-   */
-  readonly onObservationIngested?: ((principal: PrincipalContext, observationId: string) => Promise<void>) | undefined
+  /** Trusted service grants for background memory derivation. HTTP callers cannot add grants. */
+  readonly retainWorkerPrincipals?: readonly PrincipalContext[] | undefined
 }
 
 /** Running handle returned by {@link createMemoryHttpServer}. */
@@ -135,22 +137,13 @@ function optStringArray(obj: Record<string, unknown>, key: string): readonly str
   return val
 }
 
-function isRetrievalResult(val: unknown): val is RetrievalResult {
-  if (!isRecord(val)) return false
-  return typeof val['query_id'] === 'string'
-    && isRecord(val['plan'])
-    && Array.isArray(val['candidates'])
-    && Array.isArray(val['counter_evidence'])
-    && isRecord(val['evidence_state'])
-    && Array.isArray(val['watermarks'])
-}
-
 const DEFAULT_MAX_CACHED_QUERIES = 256
 
 const VALID_SOURCE_KINDS: readonly SourceKind[] = [
   'direct_statement',
   'quote',
   'tool_result',
+  'tool_output',
   'agent_output',
   'external_doc',
   'imported_record',
@@ -187,25 +180,8 @@ const VALID_TIME_QUALITIES: readonly TimeQuality[] = [
 
 const VALID_RELATIONS: readonly ValidTimeFilter['relation'][] = ['at', 'before', 'after', 'between', 'any']
 
-const VALID_SEARCH_CHANNELS: readonly SearchChannel[] = [
-  'semantic_current',
-  'semantic_history',
-  'episodic',
-  'procedural',
-  'raw_evidence',
-  'raw_passages',
-  'trajectory',
-  'graph_ppr',
-]
-
-const VALID_QUERY_INTENTS: readonly QueryIntent[] = [
-  'current_fact',
-  'historical_decision',
-  'procedural',
-  'preference',
-  'exact_quote',
-  'multi_hop',
-]
+const RECALL_MODES: readonly RecallRetrievalMode[] = ['hybrid', 'bm25_only', 'dense_only']
+const SEARCH_BUDGET_KEYS = ['memory_tokens', 'retrieval_model_tokens', 'max_calls', 'deadline_ms'] as const
 
 function parseEnumOrUndefined<T extends string>(raw: string | undefined, allowed: readonly T[]): T | undefined {
   if (raw === undefined) return undefined
@@ -253,107 +229,174 @@ function parseMultimodalRefs(raw: unknown): readonly MultimodalEvidenceRef[] | u
   return refs
 }
 
-function parseProposedKnowledgeAction(raw: unknown, idx: number): ProposedKnowledgeAction {
-  if (!isRecord(raw) || !isRecord(raw['proposition'])) {
-    throw new MemoryPipelineError({
-      code: 'VALIDATION_FAILED',
-      message: `Action at index ${idx} must be an object with a proposition field`,
-    })
-  }
-  const prop = raw['proposition']
-  const kindRaw = optString(raw, 'kind')
-  const kind: ProposedKnowledgeAction['kind'] = kindRaw === 'new'
-    || kindRaw === 'reinforce'
-    || kindRaw === 'update'
-    || kindRaw === 'invalidate'
-    || kindRaw === 'noop'
-    || kindRaw === 'defer'
-    ? kindRaw
-    : 'defer'
-  const relationRaw = optString(raw, 'relation_to_prior')
-  const relation: ProposedKnowledgeAction['relation_to_prior'] = relationRaw === 'equivalent'
-    || relationRaw === 'refines'
-    || relationRaw === 'contradicts'
-    || relationRaw === 'temporally_supersedes'
-    || relationRaw === 'independent'
-    || relationRaw === 'unknown'
-    ? relationRaw
-    : 'independent'
-  const reasonRaw = optString(raw, 'reason_code')
-  const reasonCode: ProposedKnowledgeAction['reason_code'] = reasonRaw === 'new_evidence'
-    || reasonRaw === 'confirmation'
-    || reasonRaw === 'state_change'
-    || reasonRaw === 'correction'
-    || reasonRaw === 'insufficient_evidence'
-    ? reasonRaw
-    : 'new_evidence'
-  const uncertaintyRaw = optString(raw, 'uncertainty')
-  const uncertainty: ProposedKnowledgeAction['uncertainty'] = uncertaintyRaw === 'low'
-    || uncertaintyRaw === 'medium'
-    || uncertaintyRaw === 'high'
-    ? uncertaintyRaw
-    : 'medium'
-  const epistemicRaw = optString(prop, 'epistemic_kind')
-  const epistemicKind: ProposedKnowledgeAction['proposition']['epistemic_kind'] = epistemicRaw === 'reported_fact'
-    || epistemicRaw === 'observed_fact'
-    || epistemicRaw === 'inference'
-    || epistemicRaw === 'opinion'
-    || epistemicRaw === 'plan'
-    || epistemicRaw === 'prediction'
-    || epistemicRaw === 'declared_policy'
-    ? epistemicRaw
-    : 'reported_fact'
-  const polarityRaw = optString(prop, 'polarity')
-  const polarity: 'positive' | 'negative' = polarityRaw === 'negative' ? 'negative' : 'positive'
-  const cardinalityRaw = optString(prop, 'cardinality')
-  const cardinality: 'single' | 'multiple' = cardinalityRaw === 'single' ? 'single' : 'multiple'
-  const changeTypeRaw = optString(raw, 'change_type')
-  const changeType: 'supersedes' | 'corrects' | undefined = changeTypeRaw === 'supersedes' || changeTypeRaw === 'corrects'
-    ? changeTypeRaw
-    : undefined
+const PROPOSITION_POLARITIES = ['positive', 'negative', 'neutral'] as const
+const FACT_CHANGE_TYPES = ['supersedes', 'corrects'] as const
 
-  const sourceRefsRaw = Array.isArray(raw['source_refs']) ? raw['source_refs'] : []
-  const sourceRefs = sourceRefsRaw
-    .filter(isRecord)
-    .map(r => ({
-      observation_id: optString(r, 'observation_id') ?? '',
-      start: typeof r['start'] === 'number' ? r['start'] : 0,
-      end: typeof r['end'] === 'number' ? r['end'] : 0,
-      source_content_hash: optString(r, 'source_content_hash') ?? '',
-      ...(optString(r, 'original_source_id') === undefined ? {} : { original_source_id: optString(r, 'original_source_id') }),
-      ...(optString(r, 'evidence_family_id') === undefined ? {} : { evidence_family_id: optString(r, 'evidence_family_id') }),
-      ...(optString(r, 'tool_result_path') === undefined ? {} : { tool_result_path: optString(r, 'tool_result_path') }),
-      ...(optString(r, 'passage_id') === undefined ? {} : { passage_id: optString(r, 'passage_id') }),
-    }))
+function invalidField(field: string, requirement: string): MemoryPipelineError {
+  return new MemoryPipelineError({
+    code: 'VALIDATION_FAILED',
+    message: `Field "${field}" ${requirement}`,
+    details: { field },
+  })
+}
 
-  return {
-    kind,
-    target_fact_id: optNullableString(raw, 'target_fact_id') ?? null,
-    ...(typeof raw['expected_target_revision'] === 'number' ? { expected_target_revision: raw['expected_target_revision'] } : {}),
-    proposition: {
-      subject_id: optString(prop, 'subject_id') ?? '',
-      predicate: optString(prop, 'predicate') ?? '',
-      value: prop['value'],
-      statement: optString(prop, 'statement') ?? '',
-      polarity,
-      modality: optString(prop, 'modality') ?? epistemicKind,
-      qualifiers: isRecord(prop['qualifiers']) ? prop['qualifiers'] : {},
-      category: optString(prop, 'category') ?? 'project',
-      cardinality,
-      epistemic_kind: epistemicKind,
-    },
-    relation_to_prior: relation,
-    valid_from: optNullableString(raw, 'valid_from') ?? null,
-    valid_to: optNullableString(raw, 'valid_to') ?? null,
-    time_precision: parseEnumOrUndefined(optString(raw, 'time_precision'), VALID_TIME_PRECISIONS) ?? 'instant',
-    time_basis: parseEnumOrUndefined(optString(raw, 'time_basis'), VALID_TIME_BASES) ?? 'event_timestamp',
-    source_refs: sourceRefs,
-    reason_code: reasonCode,
-    ...(changeType === undefined ? {} : { change_type: changeType }),
-    brief_justification: optString(raw, 'brief_justification') ?? '',
-    uncertainty,
-    ...(typeof raw['mandatory_constraint'] === 'boolean' ? { mandatory_constraint: raw['mandatory_constraint'] } : {}),
+function oneOf<T extends string>(allowed: readonly T[]): (value: unknown, field: string) => T {
+  return (value, field) => {
+    const match = allowed.find(item => item === value)
+    if (match === undefined) throw invalidField(field, `must be one of ${allowed.join(', ')}`)
+    return match
   }
+}
+
+function optional<T>(parse: (value: unknown, field: string) => T): (value: unknown, field: string) => T | undefined {
+  return (value, field) => value === undefined ? undefined : parse(value, field)
+}
+
+function nullable<T>(parse: (value: unknown, field: string) => T): (value: unknown, field: string) => T | null {
+  return (value, field) => value === null ? null : parse(value, field)
+}
+
+function jsonRecord(value: unknown, field: string): Record<string, unknown> {
+  if (!isRecord(value)) throw invalidField(field, 'must be an object')
+  return value
+}
+
+function jsonValue(value: unknown, field: string): unknown {
+  if (value === undefined) throw invalidField(field, 'is required and may be null')
+  const remaining: unknown[] = [value]
+  while (remaining.length > 0) {
+    const item = remaining.pop()
+    if (typeof item === 'number' && !Number.isFinite(item)) throw invalidField(field, 'must contain only finite numbers')
+    if (typeof item === 'object' && item !== null) {
+      for (const child of Object.values(item)) remaining.push(child)
+    }
+  }
+  return value
+}
+
+function jsonQualifiers(value: unknown, field: string): Readonly<Record<string, unknown>> {
+  const record = jsonRecord(value, field)
+  jsonValue(record, field)
+  return record
+}
+
+function jsonString(value: unknown, field: string): string {
+  if (typeof value !== 'string') throw invalidField(field, 'must be a string')
+  return value
+}
+
+function nonemptyString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) throw invalidField(field, 'must be a non-empty string')
+  return value
+}
+
+function jsonBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') throw invalidField(field, 'must be a boolean')
+  return value
+}
+
+function requiredForDerivation(value: unknown, field: string): true {
+  if (value !== true) throw invalidField(field, 'must be true when supplied')
+  return value
+}
+
+function boundedInteger(value: unknown, field: string, minimum: number): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) {
+    throw invalidField(field, `must be a safe integer greater than or equal to ${minimum}`)
+  }
+  return value
+}
+
+function revision(value: unknown, field: string): number {
+  return boundedInteger(value, field, 1)
+}
+
+function isoTimestamp(value: unknown, field: string): string {
+  const instant = parseEvidenceTimestamp(jsonString(value, field))
+  if (instant !== undefined) return instant
+  throw invalidField(field, 'must be an ISO-8601 date or a timestamp with an explicit timezone')
+}
+
+function jsonArray<T>(value: unknown, field: string, parse: (item: unknown, path: string) => T): readonly T[] {
+  if (!Array.isArray(value)) throw invalidField(field, 'must be an array')
+  return value.map((item: unknown, index) => parse(item, `${field}[${index}]`))
+}
+
+type ReadJsonField = <T>(key: string, parse: (value: unknown, field: string) => T) => T
+
+function strictFields<T extends object>(
+  value: unknown,
+  path: string,
+  parse: (field: ReadJsonField) => T,
+): T {
+  const record = jsonRecord(value, path)
+  const fieldPath = (key: string): string => path.length === 0 ? key : `${path}.${key}`
+  const result = parse((key, decode) => decode(record[key], fieldPath(key)))
+  for (const key of Object.keys(record)) {
+    if (!Object.hasOwn(result, key)) throw invalidField(fieldPath(key), 'is unknown')
+  }
+  return result
+}
+
+function parseSourceRef(value: unknown, path: string): SourceRef {
+  const ref = strictFields(value, path, field => ({
+    observation_id: field('observation_id', nonemptyString),
+    start: field('start', (raw, key) => boundedInteger(raw, key, 0)),
+    end: field('end', (raw, key) => boundedInteger(raw, key, 1)),
+    source_content_hash: field('source_content_hash', (raw, key) => {
+      if (typeof raw !== 'string' || !/^[a-f0-9]{64}$/u.test(raw)) throw invalidField(key, 'must be a lowercase SHA-256 hex digest')
+      return raw
+    }),
+    source_coordinate_space: field('source_coordinate_space', optional(oneOf(['canonical_v1', 'literal_v2'] as const))),
+    required_for_derivation: field('required_for_derivation', optional(requiredForDerivation)),
+    original_source_id: field('original_source_id', optional(nonemptyString)),
+    evidence_family_id: field('evidence_family_id', optional(nonemptyString)),
+    tool_result_path: field('tool_result_path', optional(jsonString)),
+    passage_id: field('passage_id', optional(nonemptyString)),
+  }))
+  if (ref.end <= ref.start) throw invalidField(`${path}.end`, 'must be greater than start')
+  return ref
+}
+
+function parseProposition(value: unknown, path: string): NormalizedProposition {
+  return strictFields(value, path, field => ({
+    subject_id: field('subject_id', nonemptyString),
+    predicate: field('predicate', nonemptyString),
+    value: field('value', jsonValue),
+    statement: field('statement', nonemptyString),
+    polarity: field('polarity', oneOf(PROPOSITION_POLARITIES)),
+    modality: field('modality', nonemptyString),
+    qualifiers: field('qualifiers', jsonQualifiers),
+    category: field('category', nonemptyString),
+    cardinality: field('cardinality', oneOf(['single', 'multiple'])),
+    epistemic_kind: field('epistemic_kind', oneOf([
+      'reported_fact', 'observed_fact', 'inference', 'opinion', 'plan', 'prediction', 'declared_policy',
+    ])),
+  }))
+}
+
+function parseProposedKnowledgeAction(value: unknown, path: string): ProposedKnowledgeAction {
+  return strictFields(value, path, field => ({
+    kind: field('kind', oneOf(['new', 'reinforce', 'update', 'invalidate', 'noop', 'defer'])),
+    target_fact_id: field('target_fact_id', nullable(nonemptyString)),
+    expected_target_revision: field('expected_target_revision', optional(revision)),
+    proposition: field('proposition', parseProposition),
+    relation_to_prior: field('relation_to_prior', oneOf([
+      'equivalent', 'refines', 'contradicts', 'temporally_supersedes', 'independent', 'unknown',
+    ])),
+    valid_from: field('valid_from', nullable(isoTimestamp)),
+    valid_to: field('valid_to', nullable(isoTimestamp)),
+    time_precision: field('time_precision', oneOf(VALID_TIME_PRECISIONS)),
+    time_basis: field('time_basis', oneOf(VALID_TIME_BASES)),
+    source_refs: field('source_refs', (raw, key) => jsonArray(raw, key, parseSourceRef)),
+    reason_code: field('reason_code', oneOf([
+      'new_evidence', 'confirmation', 'state_change', 'correction', 'insufficient_evidence',
+    ])),
+    change_type: field('change_type', optional(oneOf(FACT_CHANGE_TYPES))),
+    brief_justification: field('brief_justification', jsonString),
+    uncertainty: field('uncertainty', oneOf(['low', 'medium', 'high'])),
+    mandatory_constraint: field('mandatory_constraint', optional(jsonBoolean)),
+  }))
 }
 
 function assertQualifiedNamespace(raw: unknown, fieldName = 'namespace'): QualifiedNamespace {
@@ -380,10 +423,7 @@ function assertQualifiedNamespace(raw: unknown, fieldName = 'namespace'): Qualif
       }
     }
   }
-  throw new MemoryPipelineError({
-    code: 'VALIDATION_FAILED',
-    message: `${fieldName} must be a qualified namespace (<kind>:<id>)`,
-  })
+  throw invalidField(fieldName, 'must be a qualified namespace (<kind>:<id>)')
 }
 
 function parseIngestRequest(body: Record<string, unknown>): IngestObservationRequest {
@@ -488,26 +528,100 @@ function parseBatchIngestRequest(body: Record<string, unknown>): BatchIngestRequ
   }
 }
 
+function parseEvidenceMode(body: Record<string, unknown>): 'source' | 'fact' {
+  const mode = optString(body, 'evidence_mode')
+  if (mode === undefined) return 'source'
+  if (mode === 'source' || mode === 'fact') return mode
+  throw new MemoryPipelineError({
+    code: 'VALIDATION_FAILED',
+    message: 'evidence_mode must be source or fact',
+    details: { field: 'evidence_mode' },
+  })
+}
+
+function optionalSearchObject(obj: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+  const value = obj[key]
+  if (value === undefined || isRecord(value)) return value
+  throw new MemoryPipelineError({
+    code: 'VALIDATION_FAILED', message: `Field "${key}" must be an object`, details: { field: key },
+  })
+}
+
+function parseSearchBudget(body: Record<string, unknown>): Partial<RetrievalBudget> | undefined {
+  const budget = optionalSearchObject(body, 'budget')
+  if (budget === undefined) return undefined
+  const limits: { -readonly [K in keyof RetrievalBudget]?: number } = {}
+  for (const key of Object.keys(budget)) {
+    const limit = SEARCH_BUDGET_KEYS.find(name => name === key)
+    if (limit === undefined) {
+      throw new MemoryPipelineError({
+        code: 'VALIDATION_FAILED', message: 'Unknown Recall budget field', details: { field: `budget.${key}` },
+      })
+    }
+    limits[limit] = reqNumber(budget, limit)
+  }
+  return limits
+}
+
+function parseSearchBoolean(body: Record<string, unknown>, field: string): boolean | undefined {
+  const value = body[field]
+  return value === undefined ? undefined : jsonBoolean(value, field)
+}
+
+function parseRetrievalRoutes(body: Record<string, unknown>): Pick<MemorySearchRequest, 'retrieval_mode' | 'graph_expansion'> {
+  const mode = optString(body, 'retrieval_mode')
+  const parsed = parseEnumOrUndefined(mode, RECALL_MODES)
+  if (mode !== undefined && parsed === undefined) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED', message: 'Unknown retrieval mode', details: { field: 'retrieval_mode' },
+    })
+  }
+  const channels = optStringArray(body, 'channels')
+  if (channels !== undefined && (channels.length === 0
+    || channels.some(lane => lane !== 'bm25' && lane !== 'dense' && lane !== 'graph_ppr'))) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED',
+      message: 'Search channels must select bm25, dense, or graph_ppr; use retrieval_mode for sparse and dense settings',
+      details: { field: 'channels' },
+    })
+  }
+  const bm25 = channels?.includes('bm25') === true
+  const dense = channels?.includes('dense') === true
+  const aliasMode = bm25 ? (dense ? 'hybrid' : 'bm25_only') : dense ? 'dense_only' : undefined
+  const aliasGraph = channels?.includes('graph_ppr') === true
+  const graph = parseSearchBoolean(body, 'graph_expansion')
+  if ((parsed !== undefined && aliasMode !== undefined && parsed !== aliasMode)
+    || (aliasGraph && graph === false) || (aliasGraph && (parsed ?? aliasMode) === 'bm25_only')) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED', message: 'Recall route settings conflict', details: { field: 'channels' },
+    })
+  }
+  return { retrieval_mode: parsed ?? aliasMode, graph_expansion: graph ?? (aliasGraph ? true : undefined) }
+}
+
 function parseSearchRequest(body: Record<string, unknown>): MemorySearchRequest {
+  for (const field of ['intent', 'task_family', 'preconditions', 'environment_id', 'rewrites', 'bypass_fsrs_activation']) {
+    if (!Object.hasOwn(body, field)) continue
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED', message: 'Retired Recall request field', details: { field },
+    })
+  }
   const namespace = assertQualifiedNamespace(body['namespace'])
   const query = reqString(body, 'query')
   const additionalRaw = optStringArray(body, 'additional_namespaces')
   const additionalNamespaces = additionalRaw?.map(ns => assertQualifiedNamespace(ns, 'additional_namespaces'))
-  const budgetObj = isRecord(body['budget']) ? body['budget'] : undefined
-  const budget: Partial<RetrievalBudget> | undefined = budgetObj === undefined
-    ? undefined
-    : {
-      ...(typeof budgetObj['max_rounds'] === 'number' ? { max_rounds: budgetObj['max_rounds'] } : {}),
-      ...(typeof budgetObj['memory_tokens'] === 'number' ? { memory_tokens: budgetObj['memory_tokens'] } : {}),
-      ...(typeof budgetObj['deadline_ms'] === 'number' ? { deadline_ms: budgetObj['deadline_ms'] } : {}),
-      ...(typeof budgetObj['max_calls'] === 'number' ? { max_calls: budgetObj['max_calls'] } : {}),
-      ...(typeof budgetObj['stall_limit'] === 'number' ? { stall_limit: budgetObj['stall_limit'] } : {}),
-    }
-  const validTimeObj = isRecord(body['valid_time']) ? body['valid_time'] : undefined
+  const budget = parseSearchBudget(body)
+  const validTimeObj = optionalSearchObject(body, 'valid_time')
+  if (validTimeObj?.['anchor_fact_id'] !== undefined) {
+    throw invalidField('valid_time.anchor_fact_id', 'is unsupported. Supply an explicit valid-time predicate')
+  }
   const rawRelation = validTimeObj === undefined ? undefined : reqString(validTimeObj, 'relation')
-  const mappedRelation = rawRelation === 'as_of'
-    ? 'at'
-    : parseEnumOrUndefined(rawRelation, VALID_RELATIONS)
+  const mappedRelation = rawRelation === 'as_of' ? 'at' : parseEnumOrUndefined(rawRelation, VALID_RELATIONS)
+  if (rawRelation !== undefined && mappedRelation === undefined) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED', message: 'Unknown valid-time relation', details: { field: 'valid_time.relation' },
+    })
+  }
   const validTime: ValidTimeFilter | undefined = validTimeObj === undefined || mappedRelation === undefined
     ? undefined
     : {
@@ -515,49 +629,86 @@ function parseSearchRequest(body: Record<string, unknown>): MemorySearchRequest 
       at_utc: optString(validTimeObj, 'at_utc'),
       from_utc: optString(validTimeObj, 'from_utc'),
       to_utc: optString(validTimeObj, 'to_utc'),
-      anchor_fact_id: optString(validTimeObj, 'anchor_fact_id'),
     }
-
-  const rawChannels = optStringArray(body, 'channels')
-  const retrievalMode: MemorySearchRequest['retrieval_mode'] = rawChannels !== undefined
-    && rawChannels.length === 1
-    && rawChannels[0] === 'bm25'
-    ? 'bm25_only'
-    : rawChannels !== undefined && rawChannels.length === 1 && rawChannels[0] === 'dense'
-      ? 'dense_only'
-      : undefined
-  const filteredChannels: SearchChannel[] = []
-  if (rawChannels !== undefined) {
-    for (const ch of rawChannels) {
-      if (ch === 'bm25' || ch === 'dense') continue
-      const parsedCh = parseEnumOrUndefined(ch, VALID_SEARCH_CHANNELS)
-      if (parsedCh !== undefined) filteredChannels.push(parsedCh)
-    }
-  }
 
   return {
     tenant_id: optString(body, 'tenant_id'),
-    namespace,
-    additional_namespaces: additionalNamespaces,
-    query,
-    intent: parseEnumOrUndefined(optString(body, 'intent'), VALID_QUERY_INTENTS),
+    namespace, additional_namespaces: additionalNamespaces, query,
     entities: optStringArray(body, 'entities'),
     required_evidence: optStringArray(body, 'required_evidence'),
     valid_time: validTime,
     recorded_time_cutoff: optString(body, 'recorded_time_cutoff'),
-    channels: filteredChannels.length > 0 ? filteredChannels : undefined,
-    budget,
-    task_family: optString(body, 'task_family'),
-    graph_expansion: typeof body['graph_expansion'] === 'boolean' ? body['graph_expansion'] : undefined,
-    environment_id: optString(body, 'environment_id'),
-    preconditions: optStringArray(body, 'preconditions'),
-    ...(retrievalMode === undefined ? {} : { retrieval_mode: retrievalMode }),
-    ...(typeof body['disable_reranker'] === 'boolean' ? { disable_reranker: body['disable_reranker'] } : {}),
-    ...(typeof body['include_mental_models'] === 'boolean' ? { include_mental_models: body['include_mental_models'] } : {}),
+    budget, ...parseRetrievalRoutes(body),
+    navigate_sources: parseSearchBoolean(body, 'navigate_sources'),
+    disable_reranker: parseSearchBoolean(body, 'disable_reranker'),
+    include_mental_models: parseSearchBoolean(body, 'include_mental_models'),
   }
 }
 
+function parseInlineRecallPlan(
+  retrieval: Record<string, unknown>,
+  principal: PrincipalContext,
+  namespace: QualifiedNamespace,
+  tenantId: string | undefined,
+): { readonly search: MemorySearchRequest; readonly options: RecallExecutionOptions } {
+  const plan = retrieval['plan']
+  const scope = isRecord(plan) ? plan['scope'] : undefined
+  if (!isRecord(plan) || !isRecord(scope)) {
+    throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'An inline retrieval requires a search plan with a scope' })
+  }
+  if (scope['tenant_id'] !== principal.tenant_id || scope['namespace'] !== namespace) {
+    throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Recall scope does not match the context request' })
+  }
+
+  const validTime = plan['valid_time']
+  const factTime = plan['fact_valid_time']
+  const recordedTime = optString(plan, 'recorded_time_cutoff')
+  const legacy = plan['retrieval_mode'] === undefined
+  const modernDefault = isRecord(factTime) && factTime['relation'] === 'at'
+    && typeof recordedTime === 'string' && factTime['at_utc'] === recordedTime
+  const defaultTime = isRecord(validTime) && validTime['relation'] === 'any'
+    && (legacy ? plan['intent'] !== 'historical_decision' : modernDefault)
+  const referenceTime = defaultTime ? normalizeUtcTimestamp(recordedTime).utc_iso : null
+  const archivedChannels = legacy ? optStringArray(plan, 'channels') : undefined
+  const aliases = archivedChannels?.filter(lane => lane === 'bm25' || lane === 'dense')
+  const budget = optionalSearchObject(plan, 'budget')
+  const replayBudget = budget === undefined ? undefined
+    : Object.fromEntries(SEARCH_BUDGET_KEYS.filter(key => Object.hasOwn(budget, key)).map(key => [key, budget[key]]))
+  return {
+    options: {
+      evidenceMode: parseEvidenceMode(plan),
+      ...(referenceTime === null ? {} : { referenceTime: new Date(referenceTime) }),
+    },
+    search: parseSearchRequest({
+      tenant_id: tenantId, namespace, query: plan['raw_query'], additional_namespaces: plan['authorized_namespaces'],
+      entities: plan['entities'], required_evidence: plan['required_evidence'],
+      valid_time: defaultTime ? undefined : validTime,
+      recorded_time_cutoff: defaultTime ? undefined : recordedTime,
+      retrieval_mode: plan['retrieval_mode'],
+      ...(aliases === undefined || aliases.length === 0 ? {} : { channels: aliases }),
+      graph_expansion: !legacy ? plan['graph_expansion'] : archivedChannels?.includes('graph_ppr'),
+      disable_reranker: plan['disable_reranker'],
+      include_mental_models: plan['include_mental_models'],
+      navigate_sources: plan['navigate_sources'],
+      budget: replayBudget,
+    }),
+  }
+}
+
+function queryNotFound(): MemoryPipelineError {
+  return new MemoryPipelineError({
+    code: 'NOT_FOUND',
+    message: 'Query ID is unavailable for this context request. Run POST /v1/memory:search again.',
+  })
+}
+
 function parseBudgetInput(raw: Record<string, unknown>): BuildContextPackRequest['budget'] {
+  if (Object.hasOwn(raw, 'memory_tokens')) {
+    if (Object.keys(raw).length !== 1) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Use one context budget representation per request' })
+    }
+    return { memory_tokens: reqNumber(raw, 'memory_tokens') }
+  }
   return {
     c_ctx: reqNumber(raw, 'c_ctx'),
     b_sys: reqNumber(raw, 'b_sys'),
@@ -640,9 +791,7 @@ function parseFeedbackEvent(body: Record<string, unknown>, principalTenant: stri
 
   return {
     feedback_event_id: reqString(body, 'feedback_event_id'),
-    revision: typeof body['revision'] === 'number' && Number.isInteger(body['revision']) && body['revision'] >= 1
-      ? body['revision']
-      : 1,
+    revision: optional(revision)(body['revision'], 'revision') ?? 1,
     supersedes_feedback_id: optString(body, 'supersedes_feedback_id'),
     tenant_id: optString(body, 'tenant_id') ?? principalTenant,
     namespace: assertQualifiedNamespace(body['namespace']),
@@ -662,20 +811,16 @@ function parseFeedbackEvent(body: Record<string, unknown>, principalTenant: stri
 }
 
 function parseCorrectRequest(body: Record<string, unknown>): CorrectMemoryRequest {
-  const polarityRaw = optString(body, 'corrected_polarity')
-  const correctedPolarity = polarityRaw === 'positive' || polarityRaw === 'negative' ? polarityRaw : undefined
-  const changeTypeRaw = optString(body, 'change_type')
-  const changeType = changeTypeRaw === 'supersedes' || changeTypeRaw === 'corrects' ? changeTypeRaw : undefined
   return {
     tenant_id: optString(body, 'tenant_id'),
     namespace: assertQualifiedNamespace(body['namespace']),
     target_fact_id: reqString(body, 'target_fact_id'),
-    expected_revision: typeof body['expected_revision'] === 'number' ? body['expected_revision'] : undefined,
+    expected_revision: optional(revision)(body['expected_revision'], 'expected_revision'),
     corrected_statement: reqString(body, 'corrected_statement'),
-    corrected_value: body['corrected_value'],
-    corrected_polarity: correctedPolarity,
-    valid_from: optNullableString(body, 'valid_from'),
-    ...(changeType === undefined ? {} : { change_type: changeType }),
+    corrected_value: optional(jsonValue)(body['corrected_value'], 'corrected_value'),
+    corrected_polarity: optional(oneOf(PROPOSITION_POLARITIES))(body['corrected_polarity'], 'corrected_polarity'),
+    valid_from: optional(nullable(isoTimestamp))(body['valid_from'], 'valid_from'),
+    change_type: optional(oneOf(FACT_CHANGE_TYPES))(body['change_type'], 'change_type'),
     source_observation_ids: optStringArray(body, 'source_observation_ids') ?? [],
     reason: optString(body, 'reason') ?? 'explicit_user_correction',
   }
@@ -746,23 +891,68 @@ function sendJson(res: ServerResponse, status: number, payload: unknown, headers
 }
 
 /**
- * Create the complete Ch. 20.1 REST API HTTP server exposing all 12 memory endpoints.
+ * Create the HTTP server for memory writes, reads, feedback, and administration.
  * All authentication is resolved server-side via {@link MemoryHttpServerOptions.authenticate};
  * client payloads can never override `tenant_id` or bypass ACLs.
+ * Invalid fact proposal fields return HTTP 422 with a field path before the pipeline receives the batch.
+ * Job lookup returns HTTP 404 when the job is missing or its namespace is inaccessible.
  * @param options - pipeline instance, authenticator, optional rate limiter, and limits.
  * @returns lifecycle-managed {@link MemoryHttpServerHandle}.
  */
 export function createMemoryHttpServer(options: MemoryHttpServerOptions): MemoryHttpServerHandle {
   const { pipeline, authenticate, rateLimiter } = options
+  const principals = options.retainWorkerPrincipals ?? []
+  let stopWorker: (() => Promise<void>) | undefined
+  const reportScheduling = (tenantId: string, namespace: QualifiedNamespace, receipt: IngestReceipt): IngestReceipt => {
+    if (receipt.dedup_hit || receipt.segmentation_job_id === null || receipt.derivation_failure?.code === 'DERIVATION_OUTCOME_UNKNOWN') {
+      return receipt
+    }
+    const serviced = principals.some(principal => principal.tenant_id === tenantId
+      && principal.allowed_namespaces.includes(namespace) && principal.writable_namespaces.includes(namespace))
+    return { ...receipt, derivation_scheduling: serviced ? 'queued' : 'worker_unavailable' }
+  }
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
   const maxCachedQueries = options.maxCachedQueries ?? DEFAULT_MAX_CACHED_QUERIES
-  const queryCache = new Map<string, { readonly tenant_id: string; readonly retrieval: RetrievalResult }>()
+  const queryCache = new Map<string, {
+    readonly owner: Pick<PrincipalContext, 'tenant_id' | 'principal_id' | 'actor_type'>
+    readonly retrieval: RetrievalResult
+  }>()
 
-  const cacheRetrieval = (tenantId: string, retrieval: RetrievalResult): void => {
-    queryCache.set(retrieval.query_id, { tenant_id: tenantId, retrieval })
+  const cacheRetrieval = (principal: PrincipalContext, retrieval: RetrievalResult): void => {
+    const { tenant_id, principal_id, actor_type } = principal
+    queryCache.set(retrieval.query_id, { owner: { tenant_id, principal_id, actor_type }, retrieval })
     if (queryCache.size > maxCachedQueries) {
       const oldest = queryCache.keys().next().value
       if (oldest !== undefined) queryCache.delete(oldest)
+    }
+  }
+
+  const findCachedRetrieval = (
+    queryId: string,
+    principal: PrincipalContext,
+    namespace: QualifiedNamespace,
+  ): RetrievalResult | undefined => {
+    const cached = queryCache.get(queryId)
+    if (cached === undefined) return undefined
+    if (
+      cached.owner.tenant_id !== principal.tenant_id
+      || cached.owner.principal_id !== principal.principal_id
+      || cached.owner.actor_type !== principal.actor_type
+      || cached.retrieval.plan.scope.namespace !== namespace
+    ) {
+      throw queryNotFound()
+    }
+    return cached.retrieval
+  }
+
+  const checkRateLimit = (principal: PrincipalContext, endpoint: string): void => {
+    const limit = rateLimiter?.(principal, endpoint)
+    if (limit?.allowed === false) {
+      throw new MemoryPipelineError({
+        code: 'RATE_LIMITED',
+        message: 'Request quota exceeded; obey Retry-After header',
+        retryAfterMs: limit.retryAfterMs,
+      })
     }
   }
 
@@ -788,7 +978,17 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
           if (method === 'GET' && pathname === '/v1/health/ready') {
             const report = await pipeline.checkHealth()
             const status = report.status === 'not_ready' ? 503 : 200
-            sendJson(res, status, report, { 'x-request-id': requestId })
+            const { database, models, indexes } = report.components
+            sendJson(res, status, {
+              status: report.status,
+              pipeline_version: report.pipeline_version,
+              checked_at: report.checked_at,
+              components: {
+                database: { ready: database.ready, latency_ms: database.latency_ms },
+                models: { ready: models.ready, degraded: models.degraded },
+                indexes: { ready: indexes.ready },
+              },
+            }, { 'x-request-id': requestId })
             return
           }
 
@@ -801,15 +1001,17 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
             })
           }
 
-          if (rateLimiter !== undefined) {
-            const limit = rateLimiter(principal, pathname)
-            if (!limit.allowed) {
-              throw new MemoryPipelineError({
-                code: 'RATE_LIMITED',
-                message: 'Request quota exceeded; obey Retry-After header',
-                retryAfterMs: limit.retryAfterMs,
-              })
+          checkRateLimit(principal, pathname)
+
+          if (method === 'GET' && pathname === '/v1/working-state') {
+            const namespace = assertQualifiedNamespace(parsedUrl.searchParams.get('namespace'), 'namespace query parameter')
+            const sessionId = parsedUrl.searchParams.get('session_id')
+            if (sessionId === null || sessionId.trim().length === 0) {
+              throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'session_id query parameter is required' })
             }
+            const state = await pipeline.getWorkingState(principal, namespace, sessionId)
+            sendJson(res, 200, { working_state: state }, { 'x-request-id': requestId })
+            return
           }
 
           // Endpoint 1: POST /v1/observations
@@ -817,11 +1019,8 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
             const body = await readJsonBody(req, maxBodyBytes)
             const parsed = parseIngestRequest(body)
             const receipt = await pipeline.ingest(principal, parsed)
-            if (!receipt.dedup_hit && options.onObservationIngested !== undefined) {
-              await options.onObservationIngested(principal, receipt.observation_id)
-            }
             const status = receipt.dedup_hit ? 200 : 202
-            sendJson(res, status, receipt, { 'x-request-id': requestId })
+            sendJson(res, status, reportScheduling(principal.tenant_id, parsed.namespace, receipt), { 'x-request-id': requestId })
             return
           }
 
@@ -830,15 +1029,14 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
             const body = await readJsonBody(req, maxBodyBytes)
             const parsed = parseBatchIngestRequest(body)
             const receipt = await pipeline.ingestBatch(principal, parsed)
-            if (options.onObservationIngested !== undefined) {
-              for (const item of receipt.results) {
-                if (item.status === 'ok' && item.receipt !== undefined) {
-                  await options.onObservationIngested(principal, item.receipt.observation_id)
-                }
-              }
-            }
             const status = receipt.succeeded > 0 ? 202 : 200
-            sendJson(res, status, receipt, { 'x-request-id': requestId })
+            sendJson(res, status, {
+              ...receipt,
+              results: receipt.results.map(item => item.receipt === undefined ? item : {
+                ...item,
+                receipt: reportScheduling(principal.tenant_id, item.receipt.watermarks.namespace, item.receipt),
+              }),
+            }, { 'x-request-id': requestId })
             return
           }
 
@@ -846,8 +1044,8 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
           if (method === 'POST' && pathname === '/v1/memory:search') {
             const body = await readJsonBody(req, maxBodyBytes)
             const parsed = parseSearchRequest(body)
-            const result = await pipeline.search(principal, parsed)
-            cacheRetrieval(principal.tenant_id, result)
+            const result = await pipeline.search(principal, parsed, { evidenceMode: parseEvidenceMode(body) })
+            cacheRetrieval(principal, result)
             sendJson(res, 200, result, { 'x-request-id': requestId })
             return
           }
@@ -865,44 +1063,43 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
             }
             const budget = parseBudgetInput(budgetRaw)
             const queryId = optString(body, 'query_id')
+            const tenantId = optString(body, 'tenant_id')
+            const inlineRetrieval = body['retrieval']
             let retrieval: RetrievalResult | undefined
             if (queryId !== undefined) {
-              const cached = queryCache.get(queryId)
-              if (cached !== undefined && cached.tenant_id === principal.tenant_id) {
-                retrieval = cached.retrieval
+              retrieval = findCachedRetrieval(queryId, principal, namespace)
+            } else if (isRecord(inlineRetrieval)) {
+              retrieval = findCachedRetrieval(reqString(inlineRetrieval, 'query_id'), principal, namespace)
+              if (retrieval === undefined) {
+                // Re-run the search under current authorization before accepting any retrieval evidence.
+                const { search, options } = parseInlineRecallPlan(inlineRetrieval, principal, namespace, tenantId)
+                checkRateLimit(principal, '/v1/memory:search')
+                retrieval = await pipeline.search(principal, search, options)
+                cacheRetrieval(principal, retrieval)
               }
-            } else if (isRetrievalResult(body['retrieval'])) {
-              retrieval = body['retrieval']
             }
-            if (retrieval === undefined) {
-              throw new MemoryPipelineError({
-                code: 'NOT_FOUND',
-                message: 'Referenced query_id was not found; run POST /v1/memory:search first or pass retrieval payload',
-              })
-            }
+            if (retrieval === undefined) throw queryNotFound()
             const pack = await pipeline.buildContext(principal, {
-              tenant_id: optString(body, 'tenant_id'),
+              tenant_id: tenantId,
               namespace,
-              session_id: optString(body, 'session_id'),
               retrieval,
               budget,
             })
-            const presentedSet = new Set(pack.exposure_receipt.presented_ids)
-            const sourceObsIds = [...new Set(
-              retrieval.candidates
-                .filter(c => presentedSet.has(c.memory_version_id))
-                .flatMap(c => c.source_refs.flatMap(r => [
-                  r.observation_id,
-                  ...(r.original_source_id === undefined ? [] : [r.original_source_id]),
-                ])),
-            )]
+            const sourceObsIds = [...new Set(pack.presented_source_spans?.map(span => span.observation_id) ?? [])]
             sendJson(
               res,
               200,
               {
                 ...pack,
                 rendered_text: pack.rendered_untrusted_section,
-                retrieved_ids: pack.exposure_receipt.presented_ids,
+                exposure_receipt: {
+                  exposure_receipt_id: pack.exposure_receipt.exposure_receipt_id,
+                  query_id: pack.exposure_receipt.query_id,
+                  context_pack_id: pack.exposure_receipt.context_pack_id,
+                  linearized_at: pack.exposure_receipt.linearized_at,
+                  scope_epochs: pack.exposure_receipt.scope_epochs,
+                  reader_presented_ids: pack.reader_presented_ids,
+                },
                 source_observation_ids: sourceObsIds,
                 abstention_required: pack.abstention_required === true,
                 chronological_chains: pack.chronological_chains ?? [],
@@ -922,7 +1119,13 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
               namespace,
               session_id: sessionId,
             })
-            sendJson(res, 200, flushed, { 'x-request-id': requestId })
+            const retainProjection = describeRetainProjection(flushed)
+            sendJson(res, flushed.derivation_failure?.code === 'LLM_NOT_CONFIGURED' ? 503 : 200, {
+              ...flushed,
+              retain_projection: flushed.session_unresolved_transition_count === 0 ? retainProjection : {
+                ...retainProjection, unresolved_transition_count: flushed.session_unresolved_transition_count,
+              },
+            }, { 'x-request-id': requestId })
             return
           }
 
@@ -944,7 +1147,13 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
             const namespace = assertQualifiedNamespace(parsedUrl.searchParams.get('namespace'), 'namespace query parameter')
             const rawKind = parsedUrl.searchParams.get('model_kind') ?? undefined
             const modelKind: MentalModelKind | undefined =
-              rawKind === 'profile' || rawKind === 'entity' || rawKind === 'topic' ? rawKind : undefined
+              rawKind === 'profile'
+              || rawKind === 'entity'
+              || rawKind === 'topic'
+              || rawKind === 'timeline'
+              || rawKind === 'environment'
+                ? rawKind
+                : undefined
             const modelKey = parsedUrl.searchParams.get('model_key') ?? undefined
             const limitRaw = parsedUrl.searchParams.get('limit')
             const limit = limitRaw === null ? undefined : Number(limitRaw)
@@ -962,10 +1171,7 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
           if (method === 'POST' && pathname === '/v1/feedback') {
             const body = await readJsonBody(req, maxBodyBytes)
             const event = parseFeedbackEvent(body, principal.tenant_id)
-            const duplicate = await pipeline.storage.isFeedbackProcessed(principal.tenant_id, event.feedback_event_id, event.revision)
-            if (!duplicate) {
-              await pipeline.storage.recordFeedbackEvent(event)
-            }
+            const duplicate = await pipeline.recordFeedback(principal, event)
             sendJson(
               res,
               200,
@@ -987,20 +1193,12 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
           // Endpoint 6: POST /v1/facts:propose
           if (method === 'POST' && pathname === '/v1/facts:propose') {
             const body = await readJsonBody(req, maxBodyBytes)
-            const namespace = assertQualifiedNamespace(body['namespace'])
-            const actionsRaw = body['actions']
-            if (!Array.isArray(actionsRaw)) {
-              throw new MemoryPipelineError({
-                code: 'VALIDATION_FAILED',
-                message: 'actions array is required for POST /v1/facts:propose',
-              })
-            }
-            const parsedActions = actionsRaw.map((item, idx) => parseProposedKnowledgeAction(item, idx))
-            const result = await pipeline.proposeFacts(principal, {
-              tenant_id: optString(body, 'tenant_id'),
-              namespace,
-              actions: parsedActions,
-            })
+            const parsed = strictFields(body, '', field => ({
+              tenant_id: field('tenant_id', optional(nonemptyString)),
+              namespace: field('namespace', assertQualifiedNamespace),
+              actions: field('actions', (value, path) => jsonArray(value, path, parseProposedKnowledgeAction)),
+            }))
+            const result = await pipeline.proposeFacts(principal, parsed)
             sendJson(res, 200, result, { 'x-request-id': requestId })
             return
           }
@@ -1097,6 +1295,14 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
         server.once('error', reject)
         server.listen(port, host, () => {
           server.off('error', reject)
+          stopWorker = startRetainWorker({
+            pipeline,
+            principals,
+            reportFailure: () => {
+              pipeline.telemetry.incrementCounter('memory_retain_worker_failure_total', 1)
+              console.error('Memory background projection failed to settle a job. The durable lease can be reclaimed.')
+            },
+          })
           const rawAddr = server.address()
           const actualPort = rawAddr !== null && typeof rawAddr === 'object' ? rawAddr.port : port
           const actualHost = rawAddr !== null && typeof rawAddr === 'object' ? rawAddr.address : host
@@ -1104,13 +1310,16 @@ export function createMemoryHttpServer(options: MemoryHttpServerOptions): Memory
         })
       })
     },
-    close(): Promise<void> {
-      return new Promise((resolve, reject) => {
-        server.close((err) => {
-          if (err !== undefined) reject(err)
-          else resolve()
-        })
-      })
+    async close(): Promise<void> {
+      await Promise.all([
+        stopWorker?.(),
+        new Promise<void>((resolve, reject) => {
+          server.close((err) => {
+            if (err !== undefined) reject(err)
+            else resolve()
+          })
+        }),
+      ])
     },
   }
 }

@@ -6,8 +6,8 @@
 
 import {
   FactId,
-  compileLayeredMemory,
   resolveCanonicalMemoryScopes,
+  scopeKey,
   type CanonicalMemoryScopeInput,
   type MemoryKind,
   type MemoryRelationLink,
@@ -113,7 +113,7 @@ const VALID_TRUSTS = new Set<Trust>(['verified', 'internal', 'untrusted'])
 const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   {
     name: 'search_memory',
-    description: 'Search scoped long-term memory across global, space, project, agent, and session vaults using hybrid FTS5, vector cosine, and HippoRAG PPR.',
+    description: 'Search stored facts across authorized global, space, project, agent, and session scopes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -207,7 +207,7 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   },
   {
     name: 'trace_memory',
-    description: 'Run hybrid retrieval and layered token-budget compilation with full per-stage score breakdown and HippoRAG PPR paths.',
+    description: 'Read budgeted, dated source evidence with citations and a scoped retrieval trace.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,6 +216,8 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
         layers: { type: 'array', items: { type: 'string', enum: ['session', 'agent', 'project', 'space', 'global'] } },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         tokenBudget: { type: 'integer', minimum: 64, maximum: 32000 },
+        asOf: { type: 'string', description: 'Valid-time cutoff as an ISO 8601 timestamp.' },
+        recordedBy: { type: 'string', description: 'Recorded-time cutoff as an ISO 8601 timestamp.' },
         spaceId: { type: 'string' },
         projectId: { type: 'string' },
         residentId: { type: 'string' },
@@ -368,6 +370,8 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
   const version = optString(options.serverVersion) ?? '1.0.0'
   const now = options.now ?? (() => new Date())
   const baseScope = options.defaultScope ?? {}
+  const configured = resolveCanonicalMemoryScopes(baseScope)
+  const writableScopeKeys = new Set(configured.readScopes.map(scopeKey))
 
   const resolveForCall = (args: Readonly<Record<string, unknown>>) => {
     const layers = optLayers(args['layers'])
@@ -524,7 +528,9 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const factId = optString(rawArgs['factId'])
         if (factId === undefined) return errorResult('pause_memory requires a non-empty factId string')
         if (typeof rawArgs['paused'] !== 'boolean') return errorResult('pause_memory requires a boolean paused flag')
-        await memory.pauseFact(canonical.ownerId, FactId(factId), rawArgs['paused'], clientId)
+        const authorized = canonical.readScopes.filter(scope => writableScopeKeys.has(scopeKey(scope)))
+        if (authorized.length === 0) return errorResult('No configured memory scope admits this fact control.')
+        await memory.pauseFact(configured.ownerId, FactId(factId), rawArgs['paused'], clientId, authorized)
         return okResult({
           ok: true,
           clientId,
@@ -539,24 +545,34 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const limit = optPositiveInt(rawArgs['limit'], 12, 1, 100)
         const tokenBudget = optPositiveInt(rawArgs['tokenBudget'], 1200, 64, 32_000)
         const entities = optStringArray(rawArgs['entities'])
-        const layers = optLayers(rawArgs['layers'])
-        const bundle = await compileLayeredMemory(memory, {
-          ...baseScope,
-          principalId: canonical.globalId,
-          ...(canonical.spaceId === undefined ? {} : { spaceId: canonical.spaceId }),
-          ...(canonical.projectId === undefined ? {} : { projectId: canonical.projectId }),
-          ...(canonical.residentId === undefined ? {} : { residentId: canonical.residentId }),
-          ...(canonical.sessionId === undefined ? {} : { sessionId: canonical.sessionId }),
-          ...(layers === undefined ? {} : { layers }),
+        if (canonical.readScopes.some(scope => !writableScopeKeys.has(scopeKey(scope)))) {
+          return errorResult('trace_memory scope is outside this server’s configured grants')
+        }
+        const asOfText = optString(rawArgs['asOf'])
+        const recordedByText = optString(rawArgs['recordedBy'])
+        const asOf = asOfText === undefined ? undefined : new Date(asOfText)
+        const recordedBy = recordedByText === undefined ? undefined : new Date(recordedByText)
+        if (rawArgs['asOf'] !== undefined && (asOf === undefined || Number.isNaN(asOf.getTime()))) {
+          return errorResult('asOf must be a valid timestamp')
+        }
+        if (rawArgs['recordedBy'] !== undefined && (recordedBy === undefined || Number.isNaN(recordedBy.getTime()))) {
+          return errorResult('recordedBy must be a valid timestamp')
+        }
+        const bundle = await memory.compile({
+          resident: configured.ownerId,
+          scopes: canonical.readScopes,
           ...(entities === undefined ? {} : { entities }),
-          query,
+          text: query,
           limit,
-          tokenBudget,
           recordUse: false,
           includeProcedures: true,
           clientId,
+        }, {
+          tokenBudget,
+          ...(asOf === undefined ? {} : { asOf }),
+          ...(recordedBy === undefined ? {} : { recordedBy }),
         })
-        return okResult({
+        const result = {
           clientId,
           query,
           compiledFactsCount: bundle.facts.length,
@@ -565,6 +581,9 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
           tokenBudgetUsed: bundle.tokens,
           tokenBudgetMax: tokenBudget,
           contradictions: bundle.contradictions,
+          ...(bundle.renderedContext === undefined ? {} : { context: bundle.renderedContext }),
+          ...(bundle.sourceEvidence === undefined ? {} : { sourceEvidence: bundle.sourceEvidence }),
+          ...(bundle.readerReceipt === undefined ? {} : { readerReceipt: bundle.readerReceipt }),
           ...(bundle.trace === undefined ? {} : { trace: bundle.trace }),
           facts: bundle.facts.map(fact => ({
             id: fact.id,
@@ -572,7 +591,9 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
             scope: fact.scope,
             score: fact.score,
           })),
-        })
+        }
+        if (bundle.renderedContext === undefined) return okResult(result)
+        return { content: [{ type: 'text', text: bundle.renderedContext }], structuredContent: result }
       }
 
       if (toolName === 'forget_memory') {

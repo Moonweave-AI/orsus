@@ -148,6 +148,8 @@ export interface PiAiProviderProfile {
    * to answer instead.
    */
   defaultInput?: PiAiModality[]
+  /** Exact model IDs whose configured endpoint supports OpenAI strict JSON Schema output. */
+  jsonSchemaOutputModels?: string[]
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
   /** Provider-neutral pi-ai reasoning level. */
@@ -334,6 +336,7 @@ const profile = z.object({
   defaultContextWindow: z.number().step(1).min(1).default(DEFAULT_CONTEXT_WINDOW),
   defaultMaxTokens: z.number().step(1).min(1).default(DEFAULT_MAX_TOKENS),
   defaultInput: z.array(z.union(MODALITIES)).default([...DEFAULT_INPUT]),
+  jsonSchemaOutputModels: z.array(z.string().min(1)),
   headers: z.dict(z.string()),
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
@@ -492,6 +495,14 @@ export function resolveProfiles(
         defaultContextWindow: source.defaultContextWindow ?? DEFAULT_CONTEXT_WINDOW,
         defaultMaxTokens: source.defaultMaxTokens ?? DEFAULT_MAX_TOKENS,
       }, validation)
+      for (const modelId of source.jsonSchemaOutputModels ?? []) {
+        const model = catalog.models.find(item => item.id === modelId)
+        if (model?.api !== 'openai-responses' && model?.api !== 'openai-completions') {
+          throw new PiAiCatalogError(
+            `llm-pi-ai: provider "${provider}" jsonSchemaOutputModels names "${modelId}", which must resolve to OpenAI Responses or Chat Completions`,
+          )
+        }
+      }
       catalogError = catalog.modelErrors.values().next().value
       piProvider = buildProvider({
         provider,
@@ -516,6 +527,7 @@ export function resolveProfiles(
       requestImagePixelBudget,
       requestImageMaxBytes,
       retryPolicy: resolveRetryPolicy(retryPolicy, `llm-pi-ai: provider "${provider}" retryPolicy`),
+      ...rest.jsonSchemaOutputModels === undefined ? {} : { jsonSchemaOutputModels: [...rest.jsonSchemaOutputModels] },
       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),

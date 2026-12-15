@@ -110,7 +110,7 @@ export class EpisodeRepository {
   }
 
   /**
-   * Create an episode span. Overlapping finalized spans for the same session are rejected
+   * Create an episode span. Overlapping finalized spans for the same namespace and session are rejected
    * by the PostgreSQL `btree_gist` exclusion constraint with `ConflictError`.
    * @param ctx - Authenticated tenant context.
    * @param input - Episode span parameters.

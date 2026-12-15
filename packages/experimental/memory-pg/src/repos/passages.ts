@@ -5,10 +5,18 @@
  */
 
 import type { PoolClient } from 'pg'
-import { parsePgInt, PgConnectionManager, sortUniqueIds, toUtcDate } from '../connection.ts'
-import { ConflictError, EmbeddingSpaceError, ValidationError } from '../errors.ts'
+import { lockScopeStates, parsePgInt, PgConnectionManager, sortUniqueIds, toUtcDate } from '../connection.ts'
+import {
+  configureDenseSearch,
+  denseSearchSql,
+  inferDenseStorageType,
+  resolveDenseSearchPolicy,
+  resolveDenseSearchSpace,
+} from '../dense-search.ts'
+import { AuthorizationError, ConflictError, DeletionEpochConflictError, EmbeddingSpaceError, ValidationError } from '../errors.ts'
 import { computeVectorL2Norm, formatPgVectorLiteral, sha256Hex } from '../hashing.ts'
-import type { RetentionStatus, TenantContext } from '../types.ts'
+import { indexTrajectoryPreconditions, trajectoryPrecondition, trajectoryPreconditionPostings } from '../trajectory-preconditions.ts'
+import type { PgDenseSearchConfig, RetentionStatus, TenantContext } from '../types.ts'
 
 /** Validated configuration for {@link PassageAndTrajectoryRepository}. */
 export interface PassageRepositoryConfig {
@@ -51,8 +59,8 @@ export function resolvePassageRepositoryConfig(
     throw new ValidationError('bm25OverfetchFloor must be a positive integer')
   }
   const defaultHnswEfSearch = config.defaultHnswEfSearch ?? 64
-  if (!Number.isSafeInteger(defaultHnswEfSearch) || defaultHnswEfSearch < 1) {
-    throw new ValidationError('defaultHnswEfSearch must be a positive integer')
+  if (!Number.isSafeInteger(defaultHnswEfSearch) || defaultHnswEfSearch < 1 || defaultHnswEfSearch > 1_000) {
+    throw new ValidationError('defaultHnswEfSearch must be an integer from 1 to 1000')
   }
   return { minVectorL2Norm, bm25OverfetchMultiplier, bm25OverfetchFloor, defaultHnswEfSearch }
 }
@@ -287,13 +295,17 @@ function extractCodeTokens(text: string): string {
 export class PassageAndTrajectoryRepository {
   readonly #conn: PgConnectionManager
   readonly #spec: ResolvedPassageRepositorySpec
+  readonly #densePolicy: ReturnType<typeof resolveDenseSearchPolicy>
 
   /**
    * Create a Layer 0 passage & trajectory repository.
    * @param conn - PostgreSQL connection manager.
    * @param config - Optional validated search/vector guard config.
+   * @param denseSearch - Shared bounded dense-search policy.
    */
-  constructor(conn: PgConnectionManager, config: PassageRepositoryConfig = {}) {
+  constructor(conn: PgConnectionManager, config: PassageRepositoryConfig = {}, denseSearch?: PgDenseSearchConfig) {
+    this.#densePolicy = resolveDenseSearchPolicy(config.defaultHnswEfSearch === undefined
+      ? denseSearch : { ...denseSearch, efSearch: config.defaultHnswEfSearch })
     this.#conn = conn
     this.#spec = resolvePassageRepositoryConfig(config)
   }
@@ -317,8 +329,9 @@ export class PassageAndTrajectoryRepository {
       for (const p of input.passages) {
         const existingOrd = await client.query<RawPassageDbRow>(
           `SELECT * FROM memory.raw_passages
-           WHERE tenant_id = $1 AND namespace = $2 AND observation_id = $3 AND passage_ordinal = $4`,
-          [ctx.tenantId, input.namespace, input.observationId, p.passageOrdinal],
+           WHERE tenant_id = $1 AND namespace = $2 AND observation_id = $3 AND ((NOT source_atom AND passage_ordinal = $4) OR (source_atom AND passage_id = $5))
+           ORDER BY passage_id = $5 DESC LIMIT 1`,
+          [ctx.tenantId, input.namespace, input.observationId, p.passageOrdinal, p.passageId],
         )
         const ordRow = existingOrd.rows[0]
         if (ordRow !== undefined) {
@@ -336,8 +349,9 @@ export class PassageAndTrajectoryRepository {
         const existingHash = await client.query<RawPassageDbRow>(
           `SELECT * FROM memory.raw_passages
            WHERE tenant_id = $1 AND namespace = $2 AND observation_id = $3 AND content_hash = $4
+             AND (NOT source_atom OR (start_code_point = $5 AND end_code_point = $6))
            LIMIT 1`,
-          [ctx.tenantId, input.namespace, input.observationId, p.contentHash],
+          [ctx.tenantId, input.namespace, input.observationId, p.contentHash, p.startCodePoint, p.endCodePoint],
         )
         const hashRow = existingHash.rows[0]
         if (hashRow !== undefined) {
@@ -446,22 +460,12 @@ export class PassageAndTrajectoryRepository {
       })
     }
 
-    const spaceRes = await client.query<{ dimensions: number; storage_type: string }>(
-      `SELECT dimensions, storage_type FROM memory.embedding_spaces
-       WHERE tenant_id = $1 AND embedding_space_id = $2`,
-      [tenantId, input.embeddingSpaceId],
-    )
-    const space = spaceRes.rows[0]
-    if (space !== undefined && space.dimensions !== input.vector.length) {
-      throw new EmbeddingSpaceError(
-        `Passage vector dimension ${String(input.vector.length)} does not match space '${input.embeddingSpaceId}' (${String(space.dimensions)})`,
-        { embeddingSpaceId: input.embeddingSpaceId, expected: space.dimensions, actual: input.vector.length },
-      )
-    }
-
-    const v1024 = input.vector.length === 1024 ? literal : null
-    const hv2048 = input.vector.length === 2048 ? literal : null
-    const vRaw = v1024 === null && hv2048 === null ? literal : null
+    const dimensions = input.vector.length
+    const registeredCodec = await resolveDenseSearchSpace(client, tenantId, input.embeddingSpaceId, dimensions)
+    const codec = registeredCodec ?? inferDenseStorageType(dimensions)
+    const v1024 = codec === 'vector_1024' ? literal : null
+    const hv2048 = codec === 'halfvec_2048' ? literal : null
+    const vRaw = codec === 'vector_generic' ? literal : null
     const digest = sha256Hex(`${input.embeddingSpaceId}:${input.modelFingerprint}:${literal}`)
 
     await client.query(
@@ -497,6 +501,81 @@ export class PassageAndTrajectoryRepository {
   }
 
   /**
+   * Read a bounded page of live source spans and the existing encoder fingerprint for one space.
+   * @param ctx - Authenticated tenant context.
+   * @param input - Namespace, optional observation and cursor, and page size.
+   * @returns Authoritative source text and cursor fields.
+   */
+  async getSourceEmbeddingPage(ctx: TenantContext, input: {
+    readonly namespace: string
+    readonly observationId?: string | undefined
+    readonly after?: { readonly passage_id: string; readonly start_code_point: number } | undefined
+    readonly embeddingSpaceId: string
+    readonly limit: number
+  }): Promise<readonly {
+    readonly passage_id: string
+    readonly observation_id: string
+    readonly start_code_point: number
+    readonly text: string
+    readonly content_hash: string
+    readonly speaker_id: string
+    readonly speaker_role: PgRawPassageRow['speakerRole']
+    readonly speaker_identity_kind: 'declared' | 'role' | 'unavailable' | null
+    readonly event_time: string | null
+    readonly model_fingerprint: string | null
+  }[]> {
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const byObservation = input.observationId !== undefined
+      const parameters: (number | string)[] = [ctx.tenantId, input.namespace, input.embeddingSpaceId]
+      const observationClause = input.observationId === undefined ? '' : `AND p.observation_id = $${String(parameters.push(input.observationId))}`
+      let cursorClause = ''
+      if (input.after !== undefined) {
+        if (byObservation) {
+          const start = parameters.push(input.after.start_code_point)
+          const id = parameters.push(input.after.passage_id)
+          cursorClause = `AND (p.start_code_point, p.passage_id) > ($${String(start)}, $${String(id)})`
+        } else {
+          cursorClause = `AND p.passage_id > $${String(parameters.push(input.after.passage_id))}`
+        }
+      }
+      const limit = parameters.push(input.limit)
+      const result = await client.query<{
+        passage_id: string
+        observation_id: string
+        start_code_point: number
+        text: string
+        content_hash: string
+        speaker_id: string
+        speaker_role: PgRawPassageRow['speakerRole']
+        speaker_identity_kind: 'declared' | 'role' | 'unavailable' | null
+        event_time: Date | null
+        model_fingerprint: string | null
+      }>(`
+        SELECT p.passage_id, p.observation_id, p.start_code_point, p.text, p.content_hash, e.model_fingerprint,
+               p.speaker_id, p.speaker_role, p.event_time,
+               CASE WHEN o.metadata->>'speaker_identity_kind' IN ('declared', 'role', 'unavailable')
+                 THEN o.metadata->>'speaker_identity_kind' END AS speaker_identity_kind
+        FROM memory.raw_passages p
+        JOIN memory.observations o ON o.tenant_id = p.tenant_id AND o.namespace = p.namespace
+          AND o.observation_id = p.observation_id AND o.parent_observation_id IS NULL AND o.retention_status = 'active'
+        LEFT JOIN memory.passage_embeddings e ON e.tenant_id = p.tenant_id AND e.namespace = p.namespace
+          AND e.passage_id = p.passage_id AND e.embedding_space_id = $3
+        WHERE p.tenant_id = $1 AND p.namespace = $2 AND p.source_atom AND p.retention_status = 'active'
+          ${observationClause}
+          ${cursorClause}
+          AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = o.tenant_id AND t.scope_id = o.namespace
+            AND (t.target_type = 'scope' OR (t.target_type = 'observation'
+              AND t.target_id IN (o.observation_id, o.metadata->>'original_source_id'))))
+          AND NOT EXISTS (SELECT 1 FROM memory.layer0_tombstones t WHERE t.tenant_id = p.tenant_id
+            AND ((t.target_type = 'passage' AND t.target_id = p.passage_id)
+              OR (t.target_type = 'observation' AND t.target_id IN (o.observation_id, o.metadata->>'original_source_id'))))
+        ORDER BY ${byObservation ? 'p.start_code_point, p.passage_id' : 'p.passage_id'} LIMIT $${String(limit)}
+      `, parameters)
+      return result.rows.map(row => ({ ...row, event_time: row.event_time?.toISOString() ?? null }))
+    })
+  }
+
+  /**
    * Attach or update dense embeddings on active, non-tombstoned Layer 0 passages bound to
    * `(embeddingSpaceId, modelFingerprint)`.
    * @param ctx - Authenticated tenant context.
@@ -509,27 +588,62 @@ export class PassageAndTrajectoryRepository {
       readonly namespace: string
       readonly embeddingSpaceId: string
       readonly modelFingerprint: string
-      readonly embeddings: readonly { readonly passageId: string; readonly vector: readonly number[] }[]
+      readonly expectedScopeEpoch?: number | undefined
+      readonly expectedAclVersion?: number | undefined
+      readonly embeddings: readonly {
+        readonly passageId: string
+        readonly vector: readonly number[]
+        readonly expectedContentHash?: string | undefined
+      }[]
     },
   ): Promise<number> {
     return this.#conn.withTenantTransaction(ctx, async (client) => {
+      if (input.expectedScopeEpoch !== undefined || input.expectedAclVersion !== undefined) {
+        const [scope] = await lockScopeStates(client, ctx.tenantId, [input.namespace], 'share')
+        if (input.expectedAclVersion !== undefined && scope?.aclVersion !== input.expectedAclVersion) {
+          throw new AuthorizationError('Source projection authorization changed')
+        }
+        if (input.expectedScopeEpoch !== undefined && scope?.deletionEpoch !== input.expectedScopeEpoch) {
+          throw new DeletionEpochConflictError('Source scope changed before dense indexing', { scopeId: input.namespace })
+        }
+      }
       let updated = 0
       for (const item of input.embeddings) {
-        const pRes = await client.query<{ observation_id: string; retention_status: RetentionStatus }>(
-          `SELECT observation_id, retention_status FROM memory.raw_passages
-           WHERE tenant_id = $1 AND namespace = $2 AND passage_id = $3`,
+        const pRes = await client.query<{
+          observation_id: string
+          retention_status: RetentionStatus
+          source_status: RetentionStatus | null
+          original_source_id: string | null
+          source_atom: boolean
+          content_hash: string
+        }>(
+          `SELECT p.observation_id, p.retention_status, p.source_atom, p.content_hash,
+                  o.retention_status AS source_status, o.metadata->>'original_source_id' AS original_source_id
+           FROM memory.raw_passages p LEFT JOIN memory.observations o ON o.tenant_id = p.tenant_id
+             AND o.namespace = p.namespace AND o.observation_id = p.observation_id
+           WHERE p.tenant_id = $1 AND p.namespace = $2 AND p.passage_id = $3`,
           [ctx.tenantId, input.namespace, item.passageId],
         )
         const pRow = pRes.rows[0]
         if (pRow === undefined || pRow.retention_status !== 'active') continue
+        if (input.expectedScopeEpoch !== undefined) {
+          if (pRow.source_status !== 'active') continue
+          if (!pRow.source_atom || item.expectedContentHash !== pRow.content_hash) {
+            throw new DeletionEpochConflictError('The source span changed before dense indexing')
+          }
+        }
         const tombRes = await client.query<{ found: number }>(
           `SELECT 1 AS found FROM memory.layer0_tombstones
            WHERE tenant_id = $1 AND target_type = 'passage' AND target_id = $2
            UNION ALL
            SELECT 1 AS found FROM memory.tombstones
-           WHERE tenant_id = $1 AND target_type = 'observation' AND target_id = $3
+           WHERE tenant_id = $1 AND ((target_type = 'observation' AND target_id IN ($3, $4))
+             OR (target_type = 'scope' AND scope_id = $5))
+           UNION ALL
+           SELECT 1 AS found FROM memory.layer0_tombstones
+           WHERE tenant_id = $1 AND target_type = 'observation' AND target_id IN ($3, $4)
            LIMIT 1`,
-          [ctx.tenantId, item.passageId, pRow.observation_id],
+          [ctx.tenantId, item.passageId, pRow.observation_id, pRow.original_source_id, input.namespace],
         )
         if (tombRes.rows.length > 0) continue
 
@@ -554,8 +668,7 @@ export class PassageAndTrajectoryRepository {
   }
 
   /**
-   * Execute ParadeDB BM25 lexical search over active, non-tombstoned Layer 0 passages via the
-   * fail-closed `SECURITY DEFINER` function `memory.search_passages_bm25`.
+   * Execute ParadeDB BM25 over passages that are in scope and visible within the requested time bounds.
    * @param ctx - Authenticated tenant context.
    * @param input - Passage BM25 search query.
    * @returns Ranked hits hydrated with full {@link PgRawPassageRow}.
@@ -567,7 +680,10 @@ export class PassageAndTrajectoryRepository {
       readonly scopeIds: readonly string[]
       readonly sessionId?: string
       readonly recordedAt?: Date | string
+      readonly earliestEventAt?: Date | string | undefined
+      readonly latestEventAt?: Date | string | undefined
       readonly topK: number
+      readonly sourceAtomsOnly?: true | undefined
     },
   ): Promise<readonly { readonly passage: PgRawPassageRow; readonly score: number; readonly rank: number }[]> {
     if (input.scopeIds.length === 0 || input.topK <= 0) return []
@@ -575,40 +691,35 @@ export class PassageAndTrajectoryRepository {
     const codeQuery = extractCodeTokens(textQuery)
     if (textQuery.length === 0 && codeQuery.length === 0) return []
     const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
-    const rawLimit = Math.max(input.topK * this.#spec.bm25OverfetchMultiplier, this.#spec.bm25OverfetchFloor)
+    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
+    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
 
+    const searchFunction = input.sourceAtomsOnly === true ? 'search_source_passages_bm25' : 'search_passages_bm25'
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const bm25Res = await client.query<{ passage_id: string; bm25_score: number }>(
-        `SELECT passage_id, bm25_score
-         FROM memory.search_passages_bm25($1, $2, $3::text[], $4, $5, $6)`,
-        [textQuery, codeQuery, [...sortUniqueIds(input.scopeIds)], input.sessionId ?? null, recordedAt, rawLimit],
+      const res = await client.query<RawPassageDbRow & { score: number }>(
+        `SELECT p.*, h.bm25_score AS score
+         FROM memory.${searchFunction}($1, $2, $3::text[], $4, $5, $6, $7, $8) h
+         JOIN memory.raw_passages p ON p.tenant_id = $9 AND p.passage_id = h.passage_id
+         WHERE p.retention_status = 'active'
+         ORDER BY h.bm25_score DESC, p.passage_id ASC`,
+        [
+          textQuery, codeQuery, sortUniqueIds(input.scopeIds), input.sessionId ?? null,
+          recordedAt, input.topK, earliest, latest, ctx.tenantId,
+        ],
       )
-      if (bm25Res.rows.length === 0) return []
-      const ids = bm25Res.rows.map(r => r.passage_id)
-      const scoreById = new Map(bm25Res.rows.map(r => [r.passage_id, r.bm25_score]))
-      const rowsRes = await client.query<RawPassageDbRow>(
-        `SELECT * FROM memory.raw_passages
-         WHERE tenant_id = $1 AND passage_id = ANY($2::text[]) AND retention_status = 'active'`,
-        [ctx.tenantId, ids],
-      )
-      const byId = new Map(rowsRes.rows.map(r => [r.passage_id, mapPassageRow(r)]))
-      const out: { readonly passage: PgRawPassageRow; readonly score: number; readonly rank: number }[] = []
-      for (const pid of ids) {
-        if (out.length >= input.topK) break
-        const passage = byId.get(pid)
-        const score = scoreById.get(pid) ?? 0
-        if (passage === undefined || score <= 0) continue
-        out.push({ passage, score, rank: out.length + 1 })
-      }
-      return out
+      return res.rows.map((row, index) => ({
+        passage: mapPassageRow(row),
+        score: row.score,
+        rank: index + 1,
+      }))
     })
   }
 
   /**
-   * Execute space-isolated pgvector cosine search over active, non-tombstoned Layer 0 passages.
+   * Search a bounded pgvector candidate set of active, non-tombstoned Layer 0 passages.
    * @param ctx - Authenticated tenant context.
    * @param input - Dense passage search query.
-   * @returns Ranked hits strictly within `input.embeddingSpaceId`.
+   * @returns Exact cosine reranking within `input.embeddingSpaceId`. A scoped search may return fewer than `topK`.
    */
   async searchPassagesDense(
     ctx: TenantContext,
@@ -618,7 +729,11 @@ export class PassageAndTrajectoryRepository {
       readonly scopeIds: readonly string[]
       readonly sessionId?: string
       readonly recordedAt?: Date | string
+      readonly earliestEventAt?: Date | string | undefined
+      readonly latestEventAt?: Date | string | undefined
       readonly topK: number
+      readonly sourceAtomsOnly?: true | undefined
+      readonly sourceModelFingerprint?: string | undefined
     },
   ): Promise<readonly { readonly passage: PgRawPassageRow; readonly score: number; readonly rank: number }[]> {
     if (input.scopeIds.length === 0 || input.topK <= 0) return []
@@ -639,58 +754,62 @@ export class PassageAndTrajectoryRepository {
       })
     }
     const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
+    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
+    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const spaceRes = await client.query<{ dimensions: number }>(
-        `SELECT dimensions FROM memory.embedding_spaces
-         WHERE tenant_id = $1 AND embedding_space_id = $2`,
-        [ctx.tenantId, input.embeddingSpaceId],
-      )
-      const space = spaceRes.rows[0]
-      if (space !== undefined && space.dimensions !== input.queryVector.length) {
-        throw new EmbeddingSpaceError(
-          `Query vector dimension ${String(input.queryVector.length)} does not match space '${input.embeddingSpaceId}' (${String(space.dimensions)})`,
-          { embeddingSpaceId: input.embeddingSpaceId, expected: space.dimensions, actual: input.queryVector.length },
-        )
-      }
-
-      const distanceExpr = input.queryVector.length === 1024
-        ? 'pe.vector_1024 <=> $3::vector(1024)'
-        : input.queryVector.length === 2048
-          ? 'pe.halfvec_2048 <=> $3::halfvec(2048)'
-          : 'pe.vector_raw <=> $3::vector'
-      const nonNullCol = input.queryVector.length === 1024
-        ? 'pe.vector_1024 IS NOT NULL'
-        : input.queryVector.length === 2048
-          ? 'pe.halfvec_2048 IS NOT NULL'
-          : 'pe.vector_raw IS NOT NULL'
-
-      await client.query(`SET LOCAL hnsw.ef_search = ${String(this.#spec.defaultHnswEfSearch)}`)
+      const dimensions = input.queryVector.length
+      const codec = await resolveDenseSearchSpace(client, ctx.tenantId, input.embeddingSpaceId, dimensions)
+      const distance = denseSearchSql(codec ?? inferDenseStorageType(dimensions), 'pe', dimensions, '$3')
+      const candidateLimit = await configureDenseSearch(client, this.#densePolicy, input.topK)
       const res = await client.query<RawPassageDbRow & { similarity: number }>(
-        `SELECT rp.*, (1.0 - (${distanceExpr}))::double precision AS similarity
-         FROM memory.passage_embeddings pe
-         INNER JOIN memory.raw_passages rp
-           ON rp.tenant_id = pe.tenant_id AND rp.passage_id = pe.passage_id
-         WHERE pe.tenant_id = $1
-           AND pe.embedding_space_id = $2
-           AND pe.namespace = ANY($4::text[])
-           AND ${nonNullCol}
-           AND rp.retention_status = 'active'
-           AND ($5::text IS NULL OR rp.session_id = $5)
-           AND ($6::timestamptz IS NULL OR rp.recorded_at <= $6)
-           AND NOT EXISTS (
-             SELECT 1 FROM memory.layer0_tombstones lt
-             WHERE lt.tenant_id = $1 AND lt.target_type = 'passage' AND lt.target_id = rp.passage_id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM memory.tombstones t
-             WHERE t.tenant_id = $1
-               AND (
-                 (t.target_type = 'observation' AND t.target_id = rp.observation_id)
-                 OR (t.target_type = 'scope' AND t.scope_id = rp.namespace)
-               )
-           )
-         ORDER BY ${distanceExpr} ASC, rp.passage_id ASC
+        `WITH nearest AS MATERIALIZED (
+           SELECT pe.passage_id, pe.namespace
+           FROM memory.passage_embeddings pe
+           WHERE pe.tenant_id = $1 AND pe.embedding_space_id = $2 AND pe.namespace = ANY($4::text[])
+             AND pe.dimensions = $11 AND ${distance.predicate}
+             ${input.sourceAtomsOnly === true ? "AND pe.model_fingerprint LIKE 'source-encoder:v1:%'" : ''}
+             AND ($12::text IS NULL OR pe.model_fingerprint = $12)
+             AND EXISTS (
+               SELECT 1 FROM memory.raw_passages rp
+               WHERE rp.tenant_id = pe.tenant_id AND rp.passage_id = pe.passage_id AND rp.namespace = pe.namespace
+                 AND rp.retention_status = 'active'
+                 ${input.sourceAtomsOnly === true ? `AND rp.source_atom AND pe.observation_id = rp.observation_id
+                   AND EXISTS (
+                     SELECT 1 FROM memory.observations o
+                     WHERE o.tenant_id = rp.tenant_id AND o.namespace = rp.namespace AND o.observation_id = rp.observation_id
+                       AND o.retention_status = 'active' AND o.parent_observation_id IS NULL
+                       AND NOT EXISTS (
+                         SELECT 1 FROM memory.tombstones t
+                         WHERE t.tenant_id = o.tenant_id AND t.target_type = 'observation'
+                           AND t.target_id = (o.metadata->>'original_source_id')
+                       )
+                   )` : `AND memory.passage_visible_in_publication_view(
+                     rp.tenant_id, rp.namespace, rp.session_id, rp.observation_id, rp.source_atom, $6, $8, $9)`}
+                 AND ($5::text IS NULL OR rp.session_id = $5)
+                 AND ($6::timestamptz IS NULL OR rp.recorded_at <= $6)
+                 AND ($8::timestamptz IS NULL OR COALESCE(rp.event_time, rp.recorded_at) >= $8)
+                 AND ($9::timestamptz IS NULL OR COALESCE(rp.event_time, rp.recorded_at) <= $9)
+                 AND NOT EXISTS (
+                   SELECT 1 FROM memory.layer0_tombstones lt
+                   WHERE lt.tenant_id = $1 AND lt.target_type = 'passage' AND lt.target_id = rp.passage_id
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM memory.tombstones t
+                   WHERE t.tenant_id = $1 AND (
+                     (t.target_type = 'observation' AND t.target_id = rp.observation_id)
+                     OR (t.target_type = 'scope' AND t.scope_id = rp.namespace)
+                   )
+                 )
+               OFFSET 0
+             )
+           ORDER BY ${distance.coarseDistance} ASC LIMIT $10
+         )
+         SELECT rp.*, (1.0 - (${distance.exactDistance}))::double precision AS similarity FROM nearest
+         JOIN memory.passage_embeddings pe
+           ON pe.tenant_id = $1 AND pe.embedding_space_id = $2 AND pe.passage_id = nearest.passage_id AND pe.namespace = nearest.namespace
+         JOIN memory.raw_passages rp ON rp.tenant_id = $1 AND rp.namespace = nearest.namespace AND rp.passage_id = nearest.passage_id
+         ORDER BY similarity DESC, rp.passage_id ASC
          LIMIT $7`,
         [
           ctx.tenantId,
@@ -700,6 +819,11 @@ export class PassageAndTrajectoryRepository {
           input.sessionId ?? null,
           recordedAt,
           input.topK,
+          earliest,
+          latest,
+          candidateLimit,
+          dimensions,
+          input.sourceAtomsOnly === true ? (input.sourceModelFingerprint ?? null) : null,
         ],
       )
       return res.rows.map((r, idx) => ({
@@ -707,6 +831,79 @@ export class PassageAndTrajectoryRepository {
         score: r.similarity,
         rank: idx + 1,
       }))
+    })
+  }
+
+  /**
+   * Retrieve canonical source passages through an indexed point seek on their authorized observation.
+   * @param ctx - Authenticated tenant context and scopes.
+   * @param input - Scoped source locator and temporal bounds.
+   * @returns Live atoms capped in locator order.
+   */
+  async getSourcePassages(ctx: TenantContext, input: {
+    readonly scopes: readonly string[]
+    readonly sources: readonly {
+      readonly namespace: string
+      readonly observation_id: string
+      readonly start?: number | undefined
+      readonly end?: number | undefined
+    }[]
+    readonly recordedAt: Date | string
+    readonly earliestEventAt?: Date | string | undefined
+    readonly latestEventAt?: Date | string | undefined
+    readonly requireOffsets: boolean
+    readonly limit: number
+  }): Promise<readonly PgRawPassageRow[]> {
+    if (input.limit <= 0 || input.scopes.length === 0) return []
+    const allowed = new Set(input.scopes)
+    const cutoff = toUtcDate(input.recordedAt, 'recordedAt')
+    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
+    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
+    const locators = input.sources.flatMap((source, ordinal) => {
+      const start = source.start ?? null
+      const end = source.end ?? null
+      if (!allowed.has(source.namespace) || (input.requireOffsets
+        && (start === null || end === null || start < 0 || end <= start
+          || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)))) return []
+      return [{ namespace: source.namespace, observation_id: source.observation_id, start, end, ordinal }]
+    })
+    if (locators.length === 0) return []
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const { rows } = await client.query<RawPassageDbRow>(`WITH matching AS (
+        SELECT DISTINCT ON (p.passage_id) p.*, locator.ordinal
+        FROM jsonb_to_recordset($2::jsonb) AS locator(
+          namespace text, observation_id text, start bigint, "end" bigint, ordinal bigint
+        )
+        CROSS JOIN LATERAL (
+          SELECT rp.* FROM memory.raw_passages rp
+          JOIN memory.observations o ON o.tenant_id = rp.tenant_id AND o.namespace = rp.namespace
+            AND o.observation_id = rp.observation_id
+          WHERE rp.tenant_id = $1 AND rp.namespace = locator.namespace AND rp.observation_id = locator.observation_id
+            AND rp.source_atom AND rp.retention_status = 'active'
+            AND o.retention_status = 'active' AND o.parent_observation_id IS NULL
+            AND rp.recorded_at <= $3
+            AND ($4::timestamptz IS NULL OR coalesce(rp.event_time, rp.recorded_at) >= $4)
+            AND ($5::timestamptz IS NULL OR coalesce(rp.event_time, rp.recorded_at) <= $5)
+            AND rp.start_code_point >= coalesce((
+              SELECT max(prev.start_code_point) FROM memory.raw_passages prev
+              WHERE prev.tenant_id = rp.tenant_id AND prev.namespace = rp.namespace
+                AND prev.observation_id = rp.observation_id AND prev.source_atom AND prev.retention_status = 'active'
+                AND prev.start_code_point <= locator.start
+            ), 0)
+            AND (locator.start IS NULL OR rp.end_code_point > locator.start)
+            AND (locator."end" IS NULL OR rp.start_code_point < locator."end")
+            AND NOT EXISTS (SELECT 1 FROM memory.layer0_tombstones t
+              WHERE t.tenant_id = rp.tenant_id AND t.target_type = 'passage' AND t.target_id = rp.passage_id)
+            AND NOT EXISTS (SELECT 1 FROM memory.tombstones t
+              WHERE t.tenant_id = rp.tenant_id AND ((t.target_type = 'scope' AND t.scope_id = rp.namespace)
+                OR (t.target_type = 'observation' AND t.target_id IN (rp.observation_id, o.metadata->>'original_source_id'))))
+          ORDER BY rp.start_code_point, rp.passage_id LIMIT $6
+        ) p
+        ORDER BY p.passage_id, locator.ordinal
+      )
+      SELECT * FROM matching ORDER BY ordinal, start_code_point, passage_id LIMIT $6`,
+      [ctx.tenantId, JSON.stringify(locators), cutoff, earliest, latest, input.limit])
+      return rows.map(mapPassageRow)
     })
   }
 
@@ -774,6 +971,9 @@ export class PassageAndTrajectoryRepository {
       readonly windowRadius: number
       readonly recordedAt: Date | string
       readonly maxPassages: number
+      readonly sourceAtomsOnly?: true | undefined
+      readonly earliestEventAt?: Date | string | undefined
+      readonly latestEventAt?: Date | string | undefined
     },
   ): Promise<readonly PgRawPassageRow[]> {
     if (input.maxPassages <= 0) return []
@@ -781,6 +981,8 @@ export class PassageAndTrajectoryRepository {
     const lowSeq = Math.max(0, Math.trunc(input.centerSequence) - radius)
     const highSeq = Math.trunc(input.centerSequence) + radius
     const cutoff = toUtcDate(input.recordedAt, 'recordedAt')
+    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
+    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const res = await client.query<RawPassageDbRow>(
@@ -790,7 +992,16 @@ export class PassageAndTrajectoryRepository {
            AND rp.session_id = $3
            AND rp.sequence BETWEEN $4 AND $5
            AND rp.retention_status = 'active'
+           ${input.sourceAtomsOnly === true ? `AND rp.source_atom AND EXISTS (
+             SELECT 1 FROM memory.observations o WHERE o.tenant_id = rp.tenant_id AND o.namespace = rp.namespace
+               AND o.observation_id = rp.observation_id AND o.retention_status = 'active' AND o.parent_observation_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = o.tenant_id
+                 AND t.target_type = 'observation' AND t.target_id = o.metadata->>'original_source_id')
+           )` : `AND memory.passage_visible_in_publication_view(
+             rp.tenant_id, rp.namespace, rp.session_id, rp.observation_id, rp.source_atom, $6, $8, $9, $4, $5)`}
            AND rp.recorded_at <= $6
+           AND ($8::timestamptz IS NULL OR coalesce(rp.event_time, rp.recorded_at) >= $8)
+           AND ($9::timestamptz IS NULL OR coalesce(rp.event_time, rp.recorded_at) <= $9)
            AND NOT EXISTS (
              SELECT 1 FROM memory.layer0_tombstones lt
              WHERE lt.tenant_id = $1 AND lt.target_type = 'passage' AND lt.target_id = rp.passage_id
@@ -803,9 +1014,9 @@ export class PassageAndTrajectoryRepository {
                  OR (t.target_type = 'scope' AND t.scope_id = rp.namespace)
                )
            )
-         ORDER BY rp.sequence ASC, rp.passage_ordinal ASC
+         ORDER BY rp.sequence ASC, rp.passage_ordinal ASC, rp.passage_id ASC
          LIMIT $7`,
-        [ctx.tenantId, input.namespace, input.sessionId, lowSeq, highSeq, cutoff, input.maxPassages],
+        [ctx.tenantId, input.namespace, input.sessionId, lowSeq, highSeq, cutoff, input.maxPassages, earliest, latest],
       )
       return res.rows.map(mapPassageRow)
     })
@@ -846,18 +1057,20 @@ export class PassageAndTrajectoryRepository {
       const searchTextCode = extractCodeTokens(searchText)
       const eventTime = input.eventTime === null ? null : toUtcDate(input.eventTime, 'eventTime')
       const recordedAt = toUtcDate(input.recordedAt, 'recordedAt')
+      const postings = input.retentionStatus === 'active' || input.retentionStatus === 'archived'
+        ? trajectoryPreconditionPostings(input.preconditions) : []
 
       await client.query(
         `INSERT INTO memory.trajectories (
            doc_id, tenant_id, trajectory_id, namespace, observation_id, episode_id, session_id, sequence,
            environment_id, domain, goal, state_before, action_taken, state_after, outcome,
            pitfall_or_constraint, preconditions, source_refs, content_hash, search_text, search_text_code,
-           retention_status, event_time, recorded_at
+           retention_status, event_time, recorded_at, normalized_precondition_count
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
            $9, $10, $11, $12, $13, $14, $15,
            $16, $17::text[], $18::jsonb, $19, $20, $21,
-           $22, $23, $24
+           $22, $23, $24, $25
          )`,
         [
           `${ctx.tenantId}:${input.trajectoryId}`,
@@ -884,8 +1097,12 @@ export class PassageAndTrajectoryRepository {
           input.retentionStatus,
           eventTime,
           recordedAt,
+          postings.length,
         ],
       )
+      await indexTrajectoryPreconditions(client, [{
+        tenant_id: ctx.tenantId, namespace: input.namespace, trajectory_id: input.trajectoryId, postings,
+      }])
       return { trajectoryId: input.trajectoryId, dedupHit: false }
     })
   }
@@ -910,82 +1127,73 @@ export class PassageAndTrajectoryRepository {
       readonly topK: number
     },
   ): Promise<readonly PgTrajectoryRow[]> {
-    if (input.scopeIds.length === 0 || input.topK <= 0) return []
+    if (input.scopeIds.length === 0 || !Number.isSafeInteger(input.topK) || input.topK <= 0) return []
     const cutoff = toUtcDate(input.recordedAt, 'recordedAt')
     const sortedScopes = [...sortUniqueIds(input.scopeIds)]
     const textQuery = input.query.trim()
     const codeQuery = extractCodeTokens(textQuery)
+    const search = textQuery.length > 0 || codeQuery.length > 0
+    const wanted = [...new Set((input.preconditions ?? []).map(trajectoryPrecondition).filter(Boolean))]
+    const lexicalLimit = Math.max(input.topK * this.#spec.bm25OverfetchMultiplier, this.#spec.bm25OverfetchFloor)
+    const exactSql = wanted.length === 0
+      ? 'SELECT NULL::text AS trajectory_id, NULL::timestamptz AS recorded_at, 0.0 AS score WHERE false'
+      : `SELECT tr.trajectory_id, tr.recorded_at, sum(p.occurrences)::double precision / $13 AS score
+         FROM jsonb_to_recordset($12::jsonb) AS w(digest text, precondition text)
+         JOIN memory.trajectory_preconditions p ON p.digest = w.digest AND p.precondition = w.precondition
+         JOIN eligible tr USING (tenant_id, namespace, trajectory_id)
+         WHERE p.tenant_id = $1 AND p.namespace = ANY($2::text[])
+         GROUP BY tr.trajectory_id, tr.recorded_at`
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const bm25Scores = new Map<string, number>()
-      if (textQuery.length > 0 || codeQuery.length > 0) {
-        const bm25Res = await client.query<{ trajectory_id: string; bm25_score: number }>(
-          `SELECT trajectory_id, bm25_score
-           FROM memory.search_trajectories_bm25($1, $2, $3::text[], $4, $5, $6, $7, $8)`,
-          [
-            textQuery,
-            codeQuery,
-            sortedScopes,
-            input.environmentId ?? null,
-            input.domain ?? null,
-            input.outcome ?? null,
-            cutoff,
-            Math.max(input.topK * this.#spec.bm25OverfetchMultiplier, this.#spec.bm25OverfetchFloor),
-          ],
-        )
-        for (const r of bm25Res.rows) {
-          bm25Scores.set(r.trajectory_id, r.bm25_score)
-        }
-      }
-
-      const rowsRes = await client.query<TrajectoryDbRow>(
-        `SELECT tr.* FROM memory.trajectories tr
-         WHERE tr.tenant_id = $1
-           AND tr.namespace = ANY($2::text[])
-           AND tr.retention_status = 'active'
-           AND tr.recorded_at <= $3
-           AND ($4::text IS NULL OR tr.environment_id = $4)
-           AND ($5::text IS NULL OR tr.domain = $5)
-           AND ($6::text IS NULL OR tr.outcome = $6)
-           AND NOT EXISTS (
-             SELECT 1 FROM memory.layer0_tombstones lt
-             WHERE lt.tenant_id = $1 AND lt.target_type = 'trajectory' AND lt.target_id = tr.trajectory_id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM memory.tombstones t
-             WHERE t.tenant_id = $1
-               AND (
-                 (t.target_type = 'observation' AND t.target_id = tr.observation_id)
-                 OR (t.target_type = 'scope' AND t.scope_id = tr.namespace)
-               )
-           )`,
-        [ctx.tenantId, sortedScopes, cutoff, input.environmentId ?? null, input.domain ?? null, input.outcome ?? null],
+      const result = await client.query<TrajectoryDbRow>(
+        `WITH eligible AS NOT MATERIALIZED (
+           SELECT tr.* FROM memory.trajectories tr
+           WHERE tr.tenant_id = $1 AND tr.namespace = ANY($2::text[])
+             AND tr.retention_status = 'active' AND tr.recorded_at <= $3
+             AND ($4::text IS NULL OR tr.environment_id = $4)
+             AND ($5::text IS NULL OR tr.domain = $5)
+             AND ($6::text IS NULL OR tr.outcome = $6)
+             AND NOT EXISTS (
+               SELECT 1 FROM memory.layer0_tombstones t
+               WHERE t.tenant_id = tr.tenant_id AND t.target_type = 'trajectory' AND t.target_id = tr.trajectory_id
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = tr.tenant_id
+                 AND ((t.target_type = 'observation' AND t.target_id = tr.observation_id)
+                   OR (t.target_type = 'scope' AND t.scope_id = tr.namespace))
+             )
+         ), lexical AS MATERIALIZED (
+           SELECT trajectory_id, bm25_score FROM memory.search_trajectories_bm25(
+             $8, $9, $2::text[], $4, $5, $6, $3, $10
+           ) WHERE $11::boolean AND bm25_score > 0
+         ), exact_matches AS MATERIALIZED (
+           ${exactSql}
+         ), precondition_top AS (
+           SELECT trajectory_id FROM exact_matches ORDER BY score DESC, recorded_at DESC, trajectory_id LIMIT $7
+         ), recent AS (
+           SELECT r.trajectory_id FROM unnest($2::text[]) AS authorized_scope(namespace)
+           CROSS JOIN LATERAL (
+             SELECT tr.trajectory_id FROM eligible tr WHERE tr.namespace = authorized_scope.namespace
+             ORDER BY tr.recorded_at DESC, tr.trajectory_id LIMIT $7
+           ) r WHERE NOT $11::boolean
+         ), candidates AS (
+           SELECT trajectory_id FROM lexical
+           UNION SELECT trajectory_id FROM precondition_top
+           UNION SELECT trajectory_id FROM recent
+         )
+         SELECT tr.* FROM candidates c JOIN eligible tr USING (trajectory_id)
+         LEFT JOIN lexical l USING (trajectory_id) LEFT JOIN exact_matches e USING (trajectory_id)
+         ORDER BY coalesce(l.bm25_score, 0) + coalesce(e.score, 0) DESC, tr.recorded_at DESC, tr.trajectory_id
+         LIMIT $7`,
+        [
+          ctx.tenantId, sortedScopes, cutoff, input.environmentId ?? null, input.domain ?? null, input.outcome ?? null,
+          input.topK, textQuery, codeQuery, lexicalLimit, search,
+          ...(wanted.length === 0 ? [] : [
+            JSON.stringify(wanted.map(precondition => ({ precondition, digest: sha256Hex(precondition) }))), wanted.length,
+          ]),
+        ],
       )
-
-      const wantedPre = new Set((input.preconditions ?? []).map(p => p.trim().toLowerCase()).filter(p => p.length > 0))
-      const scored: { readonly row: PgTrajectoryRow; readonly score: number }[] = []
-      for (const dbRow of rowsRes.rows) {
-        const mapped = mapTrajectoryRow(dbRow)
-        const bm25 = bm25Scores.get(mapped.trajectoryId) ?? 0
-        let preOverlap = 0
-        if (wantedPre.size > 0 && mapped.preconditions.length > 0) {
-          let matched = 0
-          for (const pre of mapped.preconditions) {
-            if (wantedPre.has(pre.trim().toLowerCase())) matched += 1
-          }
-          preOverlap = matched / wantedPre.size
-        }
-        if ((textQuery.length > 0 || codeQuery.length > 0) && bm25 <= 0 && preOverlap <= 0) continue
-        scored.push({ row: mapped, score: bm25 + preOverlap })
-      }
-
-      scored.sort(
-        (a, b) =>
-          b.score - a.score
-          || b.row.recordedAt.getTime() - a.row.recordedAt.getTime()
-          || a.row.trajectoryId.localeCompare(b.row.trajectoryId),
-      )
-      return scored.slice(0, input.topK).map(s => s.row)
+      return result.rows.map(mapTrajectoryRow)
     })
   }
 }

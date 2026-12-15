@@ -8,16 +8,19 @@ import { createHash } from 'node:crypto'
 import { MemoryPipelineError } from './errors.ts'
 import type {
   AuthorizedScope,
-  FactVersionRecord,
   NormalizedTimestamp,
   PrincipalContext,
   QualifiedNamespace,
-  SourceRef,
   TimeBasis,
   TimePrecision,
   TimeQuality,
-  ValidTimeFilter,
 } from './types.ts'
+
+export {
+  isFactBitemporallyVisible,
+  isPassageBitemporallyVisible,
+  passageEventBounds,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
 
 /**
  * Compute lowercase hexadecimal SHA-256 over UTF-8 encoded input text.
@@ -103,25 +106,10 @@ export function computeSlotKey(
 export function computePropositionKey(
   slotKey: string,
   value: unknown,
-  polarity: 'positive' | 'negative',
+  polarity: 'positive' | 'negative' | 'neutral',
   modality: string,
 ): string {
   return sha256Hex(canonicalJson(['prop.v1', slotKey, value, polarity, modality]))
-}
-
-/**
- * Slice a string by 0-based Unicode code-point offsets `[start, end)` per Section 10.2.
- * Correctly handles astral-plane characters (surrogate pairs, emoji, rare CJK extensions).
- * @param text - source UTF-16 JavaScript string.
- * @param start - inclusive 0-based Unicode code-point index.
- * @param end - exclusive Unicode code-point index.
- * @returns sliced substring, or undefined when offsets are out of bounds.
- */
-export function sliceByCodePoints(text: string, start: number, end: number): string | undefined {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return undefined
-  const cps = Array.from(text)
-  if (end > cps.length) return undefined
-  return cps.slice(start, end).join('')
 }
 
 /**
@@ -133,34 +121,21 @@ export function codePointLength(text: string): number {
   return Array.from(text).length
 }
 
+const ISO_DATE_OR_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/u
+
 /**
- * Verify a {@link SourceRef} against an authoritative observation's canonical content and SHA-256 hash.
- * Rejects stale offsets when content changed or offsets lie outside Unicode code-point bounds (Ch. 10.2).
- * @param ref - candidate source reference.
- * @param canonicalContent - canonical content of the referenced observation.
- * @param expectedContentSha256 - authoritative content SHA-256 stored on the observation.
- * @returns `{ valid: true, excerpt }` when verified, or `{ valid: false, reason }` otherwise.
+ * Parse an evidence date or explicitly zoned instant using the shared wire grammar.
+ * @param value - Untrusted date field from an assertion or an API request.
+ * @returns UTC instant, or undefined for invalid dates, times or offsets.
  */
-export function verifySourceRef(
-  ref: SourceRef,
-  canonicalContent: string | null,
-  expectedContentSha256: string,
-): { readonly valid: true; readonly excerpt: string } | { readonly valid: false; readonly reason: string } {
-  const matchesStoredHash = ref.source_content_hash === expectedContentSha256
-  const matchesRawContentHash = canonicalContent !== null
-    && ref.source_content_hash === sha256Hex(canonicalContent.normalize('NFC').replace(/\r\n?/gu, '\n'))
-  if (!matchesStoredHash && !matchesRawContentHash) {
-    return { valid: false, reason: 'source_content_hash_mismatch' }
-  }
-  if (canonicalContent === null) {
-    if (ref.start === 0 && ref.end === 0) return { valid: true, excerpt: '' }
-    return { valid: false, reason: 'binary_observation_nonzero_text_offset' }
-  }
-  const excerpt = sliceByCodePoints(canonicalContent, ref.start, ref.end)
-  if (excerpt === undefined) {
-    return { valid: false, reason: 'code_point_offset_out_of_bounds' }
-  }
-  return { valid: true, excerpt }
+export function parseEvidenceTimestamp(value: string): string | undefined {
+  if (!ISO_DATE_OR_TIMESTAMP.test(value)) return undefined
+  const day = value.slice(0, 10)
+  const calendarDate = new Date(`${day}T00:00:00.000Z`)
+  const instant = new Date(value)
+  return Number.isFinite(instant.getTime()) && Number.isFinite(calendarDate.getTime())
+    && calendarDate.toISOString().slice(0, 10) === day ? instant.toISOString() : undefined
 }
 
 /**
@@ -257,46 +232,6 @@ export function authorizeNamespace(
 }
 
 /**
- * Evaluate bitemporal visibility `Visible(f; tau_v, tau_r) = 1[v_s <= tau_v < v_e] * 1[r_s <= tau_r < r_e]` (DATA-01).
- * Treats null upper bounds (`valid_to === null`, `recorded_to === null`) as +infinity.
- * @param fact - bitemporal fact version row.
- * @param validFilter - valid-time filter predicate.
- * @param recordedCutoffIso - recorded-time cutoff (`tau_r`).
- * @returns true when the fact version is visible under both axes.
- */
-export function isFactBitemporallyVisible(
-  fact: Pick<FactVersionRecord, 'valid_from' | 'valid_to' | 'recorded_from' | 'recorded_to'>,
-  validFilter: ValidTimeFilter,
-  recordedCutoffIso: string,
-): boolean {
-  const tauR = Date.parse(recordedCutoffIso)
-  const rStart = Date.parse(fact.recorded_from)
-  const rEnd = fact.recorded_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.recorded_to)
-  if (!(rStart <= tauR && tauR < rEnd)) return false
-
-  const vStart = Date.parse(fact.valid_from)
-  const vEnd = fact.valid_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.valid_to)
-
-  if (validFilter.relation === 'any') return true
-  if (validFilter.relation === 'at') {
-    const tauV = Date.parse(validFilter.at_utc ?? recordedCutoffIso)
-    return vStart <= tauV && tauV < vEnd
-  }
-  if (validFilter.relation === 'before') {
-    const bound = Date.parse(validFilter.to_utc ?? validFilter.at_utc ?? recordedCutoffIso)
-    return vStart < bound
-  }
-  if (validFilter.relation === 'after') {
-    const bound = Date.parse(validFilter.from_utc ?? validFilter.at_utc ?? recordedCutoffIso)
-    return vEnd > bound
-  }
-  // relation === 'between': half-open interval overlap [from, to) with [vStart, vEnd)
-  const fromMs = validFilter.from_utc === undefined ? Number.NEGATIVE_INFINITY : Date.parse(validFilter.from_utc)
-  const toMs = validFilter.to_utc === undefined ? Number.POSITIVE_INFINITY : Date.parse(validFilter.to_utc)
-  return vStart < toMs && fromMs < vEnd
-}
-
-/**
  * Conservative CJK-aware token estimator used when a model-specific tokenizer callback is not injected.
  * CJK characters count as ~1.5 tokens/char; ASCII words/symbols count as ~1 token per 3.5 chars.
  * @param text - text string to measure.
@@ -354,65 +289,106 @@ export function tokenizeLexical(text: string): string[] {
   return tokens
 }
 
-/**
- * Extract language-agnostic literal preservation tokens (numeric literals with optional attached symbols,
- * ISO-8601 dates/timestamps, and alphanumeric technical identifiers) for Stage 3 verification (Ch. 13.1).
- * Polarity/contradiction verification is delegated to NLI or structured schema fields rather than
- * language-specific keyword regexes.
- * @param text - source or summary prose.
- * @returns structured sets of extracted preservation tokens.
- */
-export function extractPreservationTokens(text: string): {
-  readonly numbersAndUnits: ReadonlySet<string>
-  readonly dates: ReadonlySet<string>
-  readonly negations: ReadonlySet<string>
-  readonly identifiers: ReadonlySet<string>
-} {
-  const numbersAndUnits = new Set<string>(
-    (text.match(/\b\d+(?:\.\d+)?(?:%|[A-Za-z]{1,6})?\b/gu) ?? [])
-      .map(s => s.toLowerCase().replace(/\s+/gu, '')),
-  )
-  const dates = new Set<string>(
-    (text.match(/\b\d{4}-\d{2}-\d{2}\b/gu) ?? []),
-  )
-  const negations = new Set<string>()
-  const identifiers = new Set<string>(
-    (text.match(/\b[A-Za-z][A-Za-z0-9_-]*\d+[A-Za-z0-9_.-]*\b|\b[A-Z][a-zA-Z0-9_]+(?:\/[A-Za-z0-9_.-]+)+\b/gu) ?? []),
-  )
-  return { numbersAndUnits, dates, negations, identifiers }
+function readObjectField(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null || !(key in value)) return undefined
+  return Object.getOwnPropertyDescriptor(value, key)?.value
 }
 
 /**
- * Compute the unified model cache key hashing the UNION of MATH-085 (`generation_config`, `snapshot_version`)
- * and COMM-01 (`prompt_version`, `schema_version`, `policy_version`, `acl_epoch`) so neither prompt/ACL drift
- * nor generation/snapshot drift can ever produce a stale cache collision.
- * @param input - complete cache-key inputs across MATH-085 and COMM-01.
- * @returns deterministic SHA-256 hex digest.
+ * Determine whether an error signals that no LLM provider is configured for the requested role.
+ * @param err - Caught error value.
+ * @returns True iff the failure indicates an unconfigured LLM role.
  */
-export function computeUnifiedModelCacheKey(input: {
-  readonly tenant_id: string
-  readonly task_type: string
-  readonly model_id: string
-  readonly model_revision: string
-  readonly prompt_version: string
-  readonly schema_version: string
-  readonly policy_version: string
-  readonly acl_epoch: number
-  readonly snapshot_version: number
-  readonly generation_config: Readonly<Record<string, unknown>>
-  readonly input_hash: string
-}): string {
-  return sha256Hex(canonicalJson({
-    tenant_id: input.tenant_id,
-    task_type: input.task_type,
-    model_id: input.model_id,
-    model_revision: input.model_revision,
-    prompt_version: input.prompt_version,
-    schema_version: input.schema_version,
-    policy_version: input.policy_version,
-    acl_epoch: input.acl_epoch,
-    snapshot_version: input.snapshot_version,
-    generation_config: input.generation_config,
-    input_hash: input.input_hash,
+export function isLlmNotConfiguredError(err: unknown): boolean {
+  if (err instanceof MemoryPipelineError) return err.code === 'LLM_NOT_CONFIGURED'
+  const code = readObjectField(err, 'code')
+  return code === 'LLM_NOT_CONFIGURED'
+}
+
+const TRANSIENT_ERROR_CODES: ReadonlySet<string> = new Set([
+  'RATE_LIMITED',
+  'DEPENDENCY_UNAVAILABLE',
+  'DEADLINE_EXCEEDED',
+  'MODEL_TIMEOUT',
+  'TIMEOUT',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'FETCH_FAILED',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_SOCKET',
+])
+
+const TRANSIENT_HTTP_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504])
+
+/**
+ * Determine whether a caught model/transport error is transient and safe to retry with backoff.
+ * Deterministic auth, scope, validation, and unconfigured-LLM errors are never transient.
+ * @param err - Caught error value.
+ * @returns True for rate-limit, timeout, connection reset, and 502/503/504 failures.
+ */
+export function isTransientModelError(err: unknown): boolean {
+  if (isLlmNotConfiguredError(err)) return false
+  if (err instanceof MemoryPipelineError) {
+    if (
+      err.code === 'VALIDATION_FAILED'
+      || err.code === 'FORBIDDEN_SCOPE'
+      || err.code === 'UNAUTHENTICATED'
+      || err.code === 'SOURCE_REVOKED'
+    ) {
+      return false
+    }
+    return TRANSIENT_ERROR_CODES.has(err.code) || TRANSIENT_HTTP_STATUSES.has(err.status)
+  }
+  const code = readObjectField(err, 'code')
+  if (typeof code === 'string' && TRANSIENT_ERROR_CODES.has(code)) return true
+  const status = readObjectField(err, 'status') ?? readObjectField(err, 'statusCode')
+  if (typeof status === 'number' && TRANSIENT_HTTP_STATUSES.has(status)) return true
+  if (err instanceof Error) {
+    return /\b(?:429|502|503|504|ECONNRESET|ETIMEDOUT|MODEL_TIMEOUT)\b/iu.test(err.message)
+  }
+  return false
+}
+
+/**
+ * Execute an asynchronous operation with bounded jittered exponential backoff for transient errors.
+ * Non-transient errors propagate immediately on the first attempt without delay.
+ * @param operation - Asynchronous function returning a value.
+ * @param options - Retry attempt ceiling, base backoff delay, and optional sleep override for tests.
+ * @returns Result of the first successful attempt.
+ */
+export async function withTransientRetry<T>(
+  operation: () => Promise<T>,
+  options: {
+    readonly maxRetries: number
+    readonly baseMs: number
+    readonly sleep?: ((ms: number) => Promise<void>) | undefined
+  },
+): Promise<T> {
+  const attempts = Math.max(0, options.maxRetries)
+  const baseMs = Math.max(1, options.baseMs)
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    timer.unref()
   }))
+
+  let lastError: unknown
+  for (let attempt = 0; attempt <= attempts; attempt += 1) {
+    try {
+      return await operation()
+    } catch (error: unknown) {
+      lastError = error
+      if (attempt >= attempts || !isTransientModelError(error)) {
+        throw error
+      }
+      const retryAfter = error instanceof MemoryPipelineError ? error.retryAfterMs : undefined
+      const jitter = 0.75 + Math.random() * 0.5
+      const computed = Math.round(baseMs * Math.pow(2, attempt) * jitter)
+      const waitMs = Math.min(30_000, Math.max(computed, retryAfter ?? 0))
+      await sleep(waitMs)
+    }
+  }
+  throw lastError
 }

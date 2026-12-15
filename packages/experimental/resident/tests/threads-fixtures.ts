@@ -152,7 +152,8 @@ export async function stopHost(ctx: Context): Promise<void> {
 export async function prompt(ctx: Context, id: SessionId, text: string): Promise<void> {
   const agent = ctx.agents.get(id)
   if (agent === undefined) throw new Error(`no live Agent '${id}'`)
-  agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+  const source = { kind: 'user' as const, ownerEntry: true, rpcId: 'test-owner-prompt' }
+  agent.followup(createUserMessage({ content: [{ type: 'text', text }], source }))
   await agent.whenIdle()
 }
 

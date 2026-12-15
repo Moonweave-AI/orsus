@@ -9,10 +9,13 @@ import {
 } from '../connection.ts'
 import { ConflictError, DeletionEpochConflictError, ValidationError } from '../errors.ts'
 import type { TenantContext, TransactionBarrierHooks } from '../types.ts'
+import { sha256Hex } from '../hashing.ts'
+import type { PoolClient } from 'pg'
 import { enqueueJobInTx } from './jobs.ts'
 
 /** Observed utility contribution for a single memory inside a feedback event. */
 export interface UtilityFeedbackItem {
+  readonly scopeId?: string | undefined
   readonly memoryType: 'episode' | 'fact' | 'procedure'
   readonly memoryId: string
   readonly taskFamily: string
@@ -27,11 +30,22 @@ export interface UtilityFeedbackItem {
 /** FSRS review candidate generated from a feedback event (Section 17.3). */
 export interface ReviewFeedbackItem {
   readonly reviewId: string
+  readonly scopeId?: string | undefined
   readonly memoryType: 'episode' | 'fact' | 'procedure'
   readonly memoryId: string
   readonly rating: 1 | 2 | 3 | 4
   readonly reviewedAt: Date | string
   readonly algorithmFingerprint: string
+}
+
+interface ReaderFeedbackTarget {
+  readonly memoryType: UtilityFeedbackItem['memoryType']
+  readonly memoryId: string
+  readonly versionId: string
+  readonly revision: number
+  readonly scopeId: string
+  readonly reward: number | null
+  readonly rating?: ReviewFeedbackItem['rating'] | undefined
 }
 
 /** Input payload for Stage 7 locked feedback application (Section 25.10). */
@@ -42,6 +56,8 @@ export interface ApplyFeedbackInput {
   readonly expectedScopeEpoch?: number
   readonly taskRunId: string
   readonly queryId?: string | null
+  /** Exact Context Pack for reader feedback. Omit for service-managed feedback without a pack. */
+  readonly contextPackId?: string | null
   readonly supersedesFeedbackId?: string | null
   readonly supersedesRevision?: number | null
   readonly sourceType: string
@@ -51,6 +67,14 @@ export interface ApplyFeedbackInput {
     readonly targetFactId: string
     readonly correctionEvidence: Readonly<Record<string, unknown>>
   } | null
+  /** Targets from an authenticated reader receipt that must be checked inside this transaction. */
+  readonly readerEffects?: {
+    readonly scopeEpochs: Readonly<Record<string, number>>
+    readonly writableScopes: readonly string[]
+    readonly targets: readonly ReaderFeedbackTarget[]
+    readonly taskFamily: string
+    readonly environmentVersion: string
+  } | undefined
   readonly utilityItems?: readonly UtilityFeedbackItem[]
   readonly reviewItems?: readonly ReviewFeedbackItem[]
   /** Deterministic state transition invoked during review insert or checkpoint replay. */
@@ -109,6 +133,42 @@ export interface MemoryUtilityRecord {
   readonly utilityEstimate: number | null
   readonly policyVersion: string
   readonly version: number
+}
+
+async function liveReaderTargets(
+  client: PoolClient, tenantId: string, queryId: string | null, packId: string | null, targets: readonly ReaderFeedbackTarget[],
+): Promise<readonly ReaderFeedbackTarget[]> {
+  if (targets.length === 0 || queryId === null || packId === null) return []
+  const { rows } = await client.query<{ version_id: string }>(
+    `SELECT submitted."versionId" AS version_id
+     FROM jsonb_to_recordset($4::jsonb) AS submitted(
+       "versionId" text, "memoryType" text, "memoryId" text, revision bigint, "scopeId" text
+     ) JOIN memory.context_pack_receipts c ON c.tenant_id = $1 AND c.query_id = $2 AND c.context_pack_id = $3
+     JOIN memory.memory_exposures e ON e.tenant_id = c.tenant_id AND e.query_id = c.query_id
+       AND e.context_pack_id = c.context_pack_id AND e.object_type = submitted."memoryType" AND e.object_id = submitted."memoryId"
+       AND e.object_revision = submitted.revision AND e.scope_id = submitted."scopeId"
+     JOIN memory.memory_object_versions v ON v.tenant_id = e.tenant_id AND v.object_type = e.object_type
+       AND v.object_id = e.object_id AND v.object_revision = e.object_revision AND v.scope_id = e.scope_id
+     WHERE e.presented AND submitted."versionId" = ANY(c.reader_presented_ids)
+       AND v.retention_status = 'active'
+       AND NOT EXISTS (SELECT 1 FROM memory.memory_object_versions newer
+         WHERE newer.tenant_id = v.tenant_id AND newer.object_type = v.object_type AND newer.object_id = v.object_id
+           AND newer.scope_id = v.scope_id AND newer.object_revision > v.object_revision)`,
+    [tenantId, queryId, packId, JSON.stringify(targets)],
+  )
+  const valid = new Set(rows.map(row => row.version_id))
+  return targets.filter(target => valid.has(target.versionId))
+}
+
+function priorReaderTargets(value: unknown): ReaderFeedbackTarget[] {
+  if (typeof value !== 'object' || value === null || !('readerTargets' in value) || !Array.isArray(value.readerTargets)) return []
+  return value.readerTargets.filter((target: unknown): target is ReaderFeedbackTarget =>
+    typeof target === 'object' && target !== null && 'memoryType' in target
+    && (target.memoryType === 'fact' || target.memoryType === 'episode' || target.memoryType === 'procedure')
+    && 'memoryId' in target && typeof target.memoryId === 'string' && 'scopeId' in target && typeof target.scopeId === 'string'
+    && 'versionId' in target && typeof target.versionId === 'string' && 'revision' in target && typeof target.revision === 'number'
+    && 'reward' in target && (target.reward === null || typeof target.reward === 'number')
+    && (!('rating' in target) || target.rating === 1 || target.rating === 2 || target.rating === 3 || target.rating === 4))
 }
 
 function defaultReviewTransition(
@@ -212,12 +272,22 @@ export class FeedbackRepository {
         revision: input.revision,
       })
     }
+    const contextPackId = input.contextPackId ?? null
+    const queryId = input.queryId ?? null
+    if (contextPackId !== null && queryId === null) {
+      throw new ValidationError('Context Pack feedback requires the corresponding query ID')
+    }
     const occurredAt = toUtcDate(input.occurredAt, 'occurredAt')
     const transition = input.computeNextReviewState ?? defaultReviewTransition
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       // Step 1: Lock scope_state FOR SHARE and verify deletion_epoch.
-      const [scope] = await lockScopeStates(client, ctx.tenantId, [input.scopeId], 'share')
+      const expectedEpochs = input.readerEffects?.scopeEpochs
+      const locked = await lockScopeStates(client, ctx.tenantId, [...new Set([input.scopeId, ...Object.keys(expectedEpochs ?? {})])], 'share')
+      const scope = locked.find(row => row.scopeId === input.scopeId)
+      const writable = new Set(input.readerEffects?.writableScopes ?? [])
+      const eligible = new Set(locked
+        .filter(row => writable.has(row.scopeId) && expectedEpochs?.[row.scopeId] === row.deletionEpoch).map(row => row.scopeId))
       if (
         scope !== undefined
         && input.expectedScopeEpoch !== undefined
@@ -231,21 +301,39 @@ export class FeedbackRepository {
       }
       await input.hooks?.afterScopeLock?.()
 
+      const effects = input.readerEffects
+      const targets = effects === undefined ? [] : await liveReaderTargets(
+        client, ctx.tenantId, queryId, contextPackId, effects.targets.filter(target => eligible.has(target.scopeId)),
+      )
+      const readerReviews = targets.flatMap((item): ReviewFeedbackItem[] => item.rating === undefined ? [] : [{
+        reviewId: sha256Hex(JSON.stringify([ctx.tenantId, input.feedbackId, item.memoryType, item.memoryId])),
+        memoryType: item.memoryType, memoryId: item.memoryId, scopeId: item.scopeId,
+        rating: item.rating, reviewedAt: occurredAt, algorithmFingerprint: 'fsrs6-default',
+      }])
+      const reviewItems = [...(input.reviewItems ?? []), ...readerReviews]
       // Step 2: Acquire sorted advisory locks on feedbackId and touched memory review timelines.
       const lockKeys = [input.feedbackId]
-      for (const r of input.reviewItems ?? []) {
+      for (const r of reviewItems) {
         lockKeys.push(`review:${r.memoryType}:${r.memoryId}`)
+      }
+      for (const target of effects?.targets ?? []) {
+        lockKeys.push(JSON.stringify(['utility', target.memoryType, target.memoryId, effects?.taskFamily, effects?.environmentVersion]))
       }
       await lockAdvisoryKeys(client, 'feedback', lockKeys)
       await input.hooks?.afterAdvisoryLock?.()
 
       // Step 3: Re-check inside lock whether this exact (feedbackId, revision) is already processed.
-      const exactRes = await client.query<{ processed_at: Date | null }>(
-        `SELECT processed_at FROM memory.feedback_events
+      const exactRes = await client.query<{ processed_at: Date | null; query_id: string | null; context_pack_id: string | null }>(
+        `SELECT processed_at, query_id, context_pack_id FROM memory.feedback_events
          WHERE tenant_id = $1 AND feedback_id = $2 AND revision = $3`,
         [ctx.tenantId, input.feedbackId, input.revision],
       )
-      if (exactRes.rows[0]?.processed_at !== null && exactRes.rows[0] !== undefined) {
+      const exact = exactRes.rows[0]
+      if (exact !== undefined && (exact.context_pack_id !== contextPackId
+        || (contextPackId !== null && exact.query_id !== queryId))) {
+        throw new ConflictError('Feedback ID is already in use')
+      }
+      if (exact !== undefined && exact.processed_at !== null) {
         return {
           feedbackId: input.feedbackId,
           revision: input.revision,
@@ -257,12 +345,28 @@ export class FeedbackRepository {
       }
 
       // Step 4: Verify incoming revision is strictly newer than any existing active revision.
-      const activeRes = await client.query<{ revision: string }>(
-        `SELECT revision FROM memory.feedback_events
+      const activeRes = await client.query<{
+        revision: string
+        query_id: string | null
+        context_pack_id: string | null
+        attribution: unknown
+        occurred_at: Date
+      }>(
+        `SELECT revision, query_id, context_pack_id, attribution, occurred_at FROM memory.feedback_events
          WHERE tenant_id = $1 AND feedback_id = $2 AND is_active = true`,
         [ctx.tenantId, input.feedbackId],
       )
-      const activeRev = activeRes.rows[0] !== undefined ? parsePgInt(activeRes.rows[0].revision) : 0
+      const active = activeRes.rows[0]
+      if (active !== undefined && (active.context_pack_id !== contextPackId
+        || (contextPackId !== null && active.query_id !== queryId))) {
+        throw new ConflictError('Feedback ID is already in use')
+      }
+      if (active !== undefined && effects !== undefined && typeof active.attribution === 'object' && active.attribution !== null
+        && 'taskFamily' in active.attribution && 'environmentVersion' in active.attribution
+        && (active.attribution.taskFamily !== effects.taskFamily || active.attribution.environmentVersion !== effects.environmentVersion)) {
+        throw new ConflictError('Feedback ID is already in use')
+      }
+      const activeRev = active === undefined ? 0 : parsePgInt(active.revision)
       if (input.revision <= activeRev) {
         throw new ConflictError(
           `Feedback revision ${String(input.revision)} is not newer than active revision ${String(activeRev)}`,
@@ -278,20 +382,34 @@ export class FeedbackRepository {
         )
       }
 
+      const priorTargets = priorReaderTargets(active?.attribution)
+      const byObject = (item: ReaderFeedbackTarget) => JSON.stringify([item.memoryType, item.memoryId])
+      const latestTargets = new Map(targets.map(item => [byObject(item), item]))
+      const oldRewards = priorTargets.filter(item => item.reward !== null && eligible.has(item.scopeId)
+        && (latestTargets.get(byObject(item))?.reward ?? null) === null)
+      const utilityItems = effects === undefined ? input.utilityItems ?? [] : [
+        ...targets.filter(item => item.reward !== null), ...oldRewards.map(item => ({ ...item, reward: null })),
+      ].map((item): UtilityFeedbackItem => ({
+        ...item,
+        taskFamily: effects.taskFamily,
+        environmentVersion: effects.environmentVersion,
+      }))
+
       await client.query(
         `INSERT INTO memory.feedback_events (
-           tenant_id, feedback_id, revision, scope_id, task_run_id, query_id,
+           tenant_id, feedback_id, revision, scope_id, task_run_id, query_id, context_pack_id,
            supersedes_feedback_id, supersedes_revision, source_type, task_outcome,
            explicit_correction, attribution, is_active, occurred_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, true, $13)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, true, $14)`,
         [
           ctx.tenantId,
           input.feedbackId,
           input.revision,
           input.scopeId,
           input.taskRunId,
-          input.queryId ?? null,
+          queryId,
+          contextPackId,
           input.supersedesFeedbackId ?? null,
           input.supersedesRevision ?? null,
           input.sourceType,
@@ -300,8 +418,11 @@ export class FeedbackRepository {
             ? JSON.stringify(input.explicitCorrection)
             : null,
           JSON.stringify({
-            utilityItemCount: input.utilityItems?.length ?? 0,
-            reviewItemCount: input.reviewItems?.length ?? 0,
+            utilityItemCount: utilityItems.length,
+            reviewItemCount: reviewItems.length,
+            readerTargets: targets,
+            ...(effects === undefined ? {} : { taskFamily: effects.taskFamily, environmentVersion: effects.environmentVersion }),
+
           }),
           occurredAt,
         ],
@@ -328,8 +449,9 @@ export class FeedbackRepository {
       // Step 6: Deduplicated observed utility updates (Section 17.4 & 17.5).
       let utilityUpdatesApplied = 0
       const seenUtilityKeys = new Set<string>()
-      for (const item of input.utilityItems ?? []) {
-        if (item.reward === null || !Number.isFinite(item.reward)) continue
+      for (const item of utilityItems) {
+        if (item.reward === null ? effects === undefined : !Number.isFinite(item.reward)) continue
+        const effectScope = item.scopeId ?? input.scopeId
         const dedupKey = `${item.memoryType}:${item.memoryId}:${item.taskFamily}:${item.environmentVersion}`
         if (seenUtilityKeys.has(dedupKey)) continue
         seenUtilityKeys.add(dedupKey)
@@ -348,13 +470,14 @@ export class FeedbackRepository {
           `SELECT observed_feedback_count, utility_estimate, version, checkpoint_state
            FROM memory.memory_utility
            WHERE tenant_id = $1 AND memory_type = $2 AND memory_id = $3
-             AND task_family = $4 AND environment_version = $5
+             AND task_family = $4 AND environment_version = $5 AND scope_id = $6
            FOR UPDATE`,
-          [ctx.tenantId, item.memoryType, item.memoryId, item.taskFamily, item.environmentVersion],
+          [ctx.tenantId, item.memoryType, item.memoryId, item.taskFamily, item.environmentVersion, effectScope],
         )
 
         const existing = utilRes.rows[0]
         if (existing === undefined) {
+          if (item.reward === null) continue
           const appliedRewards: Record<string, number> = { [input.feedbackId]: item.reward }
           await client.query(
             `INSERT INTO memory.memory_utility (
@@ -368,7 +491,7 @@ export class FeedbackRepository {
               item.memoryId,
               item.taskFamily,
               item.environmentVersion,
-              input.scopeId,
+              effectScope,
               item.reward,
               item.policyVersion ?? this.#spec.defaultPolicyVersion,
               JSON.stringify({ appliedRewards, eta }),
@@ -378,17 +501,18 @@ export class FeedbackRepository {
           // Replay EMA deterministically from stored reward ledger so correcting a feedback
           // event replaces its prior reward instead of double-counting (Section 17.3).
           const prevRewardsRaw = existing.checkpoint_state.appliedRewards
-          const appliedRewards: Record<string, number> = {}
+          const appliedRewards = new Map<string, number>()
           if (typeof prevRewardsRaw === 'object' && prevRewardsRaw !== null && !Array.isArray(prevRewardsRaw)) {
             for (const [k, v] of Object.entries(prevRewardsRaw)) {
-              if (typeof v === 'number' && Number.isFinite(v)) appliedRewards[k] = v
+              if (typeof v === 'number' && Number.isFinite(v)) appliedRewards.set(k, v)
             }
           }
-          appliedRewards[input.feedbackId] = item.reward
-          const orderedIds = Object.keys(appliedRewards).sort()
+          if (item.reward === null) appliedRewards.delete(input.feedbackId)
+          else appliedRewards.set(input.feedbackId, item.reward)
+          const orderedIds = [...appliedRewards.keys()].sort()
           let estimate: number | null = null
           for (const fid of orderedIds) {
-            const r = appliedRewards[fid]
+            const r = appliedRewards.get(fid)
             if (r === undefined) continue
             estimate = estimate === null ? r : (1 - eta) * estimate + eta * r
           }
@@ -410,7 +534,7 @@ export class FeedbackRepository {
               item.environmentVersion,
               orderedIds.length,
               estimate,
-              JSON.stringify({ appliedRewards, eta }),
+              JSON.stringify({ appliedRewards: Object.fromEntries(appliedRewards), eta }),
               expectedVersion,
             ],
           )
@@ -426,10 +550,25 @@ export class FeedbackRepository {
       // Step 7: Logical review_id revision replacement & chronological checkpoint replay (Section 17.3).
       let reviewsReplayed = 0
       const touchedMemories = new Set<string>()
-      for (const item of input.reviewItems ?? []) {
+      const logicalReviewId = (item: ReaderFeedbackTarget) =>
+        sha256Hex(JSON.stringify([ctx.tenantId, input.feedbackId, item.memoryType, item.memoryId]))
+      for (const previous of priorTargets) {
+        if (
+          previous.rating === undefined || !eligible.has(previous.scopeId) || latestTargets.get(byObject(previous))?.rating !== undefined
+        ) {
+          continue
+        }
+        await client.query(
+          `UPDATE memory.review_history SET is_active = false
+           WHERE tenant_id = $1 AND scope_id = $2 AND review_id = $3 AND is_active`,
+          [ctx.tenantId, previous.scopeId, logicalReviewId(previous)],
+        )
+        touchedMemories.add(`${previous.memoryType}\u0000${previous.memoryId}`)
+      }
+      for (const item of reviewItems) {
         const reviewedAt = toUtcDate(item.reviewedAt, 'reviewedAt')
-        const existingRevRes = await client.query<{ revision: string }>(
-          `SELECT COALESCE(MAX(revision), 0) AS revision
+        const existingRevRes = await client.query<{ revision: string; reviewed_at: Date | null }>(
+          `SELECT COALESCE(MAX(revision), 0) AS revision, MIN(reviewed_at) AS reviewed_at
            FROM memory.review_history
            WHERE tenant_id = $1 AND review_id = $2`,
           [ctx.tenantId, item.reviewId],
@@ -458,11 +597,11 @@ export class FeedbackRepository {
             ctx.tenantId,
             item.reviewId,
             nextRevision,
-            input.scopeId,
+            item.scopeId ?? input.scopeId,
             item.memoryType,
             item.memoryId,
             item.rating,
-            reviewedAt,
+            effects === undefined ? reviewedAt : existingRevRes.rows[0]?.reviewed_at ?? reviewedAt,
             input.feedbackId,
             input.revision,
             item.algorithmFingerprint,
@@ -492,6 +631,33 @@ export class FeedbackRepository {
 
         let state: Readonly<Record<string, unknown>> | null = null
         let stateVersion = 0
+        if (effects !== undefined && memoryType === 'fact') {
+          const { rows: [checkpoint] } = await client.query<{
+            state: Readonly<Record<string, unknown>> | null
+            version: string
+          }>(
+            `SELECT state_before AS state, state_version_before AS version
+             FROM memory.review_history
+             WHERE tenant_id = $1 AND memory_id = $2 AND memory_type = 'fact' AND state_after ? 'algorithm'
+             ORDER BY reviewed_at, review_id, revision LIMIT 1`,
+            [ctx.tenantId, memoryId],
+          )
+          if (checkpoint === undefined) {
+            const { rows: [current] } = await client.query<{
+              fsrs_state: Readonly<Record<string, unknown>> | null
+              fsrs_version: string
+            }>(
+              `SELECT fsrs_state, fsrs_version FROM memory.fact_versions
+               WHERE tenant_id = $1 AND fact_id = $2 AND recorded_to IS NULL ORDER BY revision DESC LIMIT 1`,
+              [ctx.tenantId, memoryId],
+            )
+            state = current?.fsrs_state ?? null
+            stateVersion = parsePgInt(current?.fsrs_version ?? '0')
+          } else {
+            state = checkpoint.state?.['algorithm'] === undefined ? null : checkpoint.state
+            stateVersion = parsePgInt(checkpoint.version)
+          }
+        }
         for (const revRow of timelineRes.rows) {
           const beforeState = state ?? {}
           const nextState = transition(state, {
@@ -501,7 +667,8 @@ export class FeedbackRepository {
             algorithmFingerprint: revRow.algorithm_fingerprint,
           })
           const beforeVersion = stateVersion
-          stateVersion += 1
+          stateVersion = effects !== undefined && typeof nextState['state_version'] === 'number'
+            ? nextState['state_version'] : stateVersion + 1
           await client.query(
             `UPDATE memory.review_history
              SET state_version_before = $4,
@@ -524,12 +691,12 @@ export class FeedbackRepository {
         }
 
         // Persist replayed final state onto the owning domain table (fact_versions or episodes).
-        if (state !== null && memoryType === 'fact') {
+        if ((state !== null || effects !== undefined) && memoryType === 'fact') {
           await client.query(
             `UPDATE memory.fact_versions
              SET fsrs_state = $3::jsonb, fsrs_version = $4
              WHERE tenant_id = $1 AND fact_id = $2 AND recorded_to IS NULL`,
-            [ctx.tenantId, memoryId, JSON.stringify(state), stateVersion],
+            [ctx.tenantId, memoryId, state === null ? null : JSON.stringify(state), stateVersion],
           )
         } else if (state !== null && memoryType === 'episode') {
           await client.query(

@@ -36,7 +36,7 @@ import { createUserMessage, freezeMessage } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
 import type { ProviderRequestId } from './brand.ts'
-import { callConfigEquals } from './call-config.ts'
+import { callConfigEquals, isAgentLoopRequest } from './call-config.ts'
 import type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
 import { HarnessError, INVALID_CREDENTIAL_CODE } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
@@ -184,6 +184,8 @@ export interface PreparedLlmCall {
   readonly systemPromptUpdate?: SystemPromptUpdate
   /** Exact model tool update mode captured with the adapter dispatch generation. */
   readonly toolUpdate?: ToolUpdate
+  /** The captured adapter and model accept one-shot strict JSON Schema output. */
+  readonly supportsJsonSchemaOutput?: true
   /** Config fields materialized by the captured adapter rather than proposed by the caller. */
   readonly adapterDefaults: LlmCallConfigAdapterDefaults
   /**
@@ -986,6 +988,7 @@ export class LlmRuntime extends TypertRemoteService {
       ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
       ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
       ...resolved.toolUpdate === undefined ? {} : { toolUpdate: resolved.toolUpdate },
+      ...resolved.supportsJsonSchemaOutput === true ? { supportsJsonSchemaOutput: true } : {},
     }
     const reasoning = resolved.reasoning
     if (reasoning === undefined) return info
@@ -1143,6 +1146,7 @@ export class LlmRuntime extends TypertRemoteService {
         : { inputModalities: Object.freeze([...modelInfo.inputModalities]) },
       ...modelInfo.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: modelInfo.systemPromptUpdate },
       ...modelInfo.toolUpdate === undefined ? {} : { toolUpdate: modelInfo.toolUpdate },
+      ...modelInfo.supportsJsonSchemaOutput === true ? { supportsJsonSchemaOutput: true as const } : {},
       stream: (options: GenerateOptions): AsyncIterable<StreamChunk> => {
         if (dispatched) {
           throw new LlmError('a prepared LLM call can only be dispatched once', 'INVALID_PREPARED_CALL')
@@ -1244,6 +1248,15 @@ export class LlmRuntime extends TypertRemoteService {
         : Object.isFrozen(options)
           ? deepFreeze({ ...options, ...resolvedConfig })
           : { ...options, ...resolvedConfig }
+      if (resolvedOptions.jsonSchemaOutput !== undefined) {
+        if (options.sessionId !== undefined || isAgentLoopRequest(options)
+          || (options.tools?.length ?? 0) > 0 || options.toolHistory !== undefined) {
+          throw new LlmError('Native JSON Schema output requires a one-shot request without tools or a Session.', 'UNSUPPORTED_OPTION')
+        }
+        if (modelInfo.supportsJsonSchemaOutput !== true) {
+          throw new LlmError('The selected model does not declare native JSON Schema output.', 'UNSUPPORTED_OPTION')
+        }
+      }
       // Files are never dispatched natively: every route receives handle text.
       let projectedMessages: readonly RequestMessage[] = resolvedOptions.messages
       if (projectedMessages.some(message => contentHasFile(message.content))) {

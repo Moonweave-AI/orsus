@@ -1,6 +1,6 @@
 /**
  * Real adapter binding {@link MemoryModelPort} directly to `@moonweaveai/orsus-experimental-memory-models`
- * (`ModelGateway`), routing embeddings/reranking/NLI to the local `<=3B` worker and generative tasks to
+ * (`ModelGateway`), routing embeddings and reranking to the local `<=3B` worker and generative tasks to
  * the configured API/self-hosted profile with metered runs, COMM-01 caching, and deletion cache purge.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/adapters/model-gateway
  */
@@ -8,13 +8,15 @@
 import {
   asEmbeddingSpaceId,
   estimateTokensConservative,
-  type JsonSchemaNode,
+  ModelGatewayError,
   type ModelGateway,
 } from '@moonweaveai/orsus-experimental-memory-models'
-import { DEFAULT_PIPELINE_CONFIG } from '../config.ts'
+import { MemoryPipelineError } from '../errors.ts'
 import type { MemoryModelPort } from '../ports.ts'
 import type { HealthReadinessReport } from '../types.ts'
-import { sha256Hex } from '../utils.ts'
+import { allowsStructuredSyntaxRepair, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
+
+export { resolveV3TaskJsonSchema } from './structured-task.ts'
 
 /** Options for adapting a {@link ModelGateway} to {@link MemoryModelPort}. */
 export interface ModelGatewayAdapterOptions {
@@ -23,135 +25,36 @@ export interface ModelGatewayAdapterOptions {
   readonly defaultMaxOutputTokens?: number | undefined
 }
 
-const GENERIC_OBJECT_SCHEMA: JsonSchemaNode = {
-  type: 'object',
-  additionalProperties: true,
-}
-
-const RETAIN_WINDOW_SCHEMA: JsonSchemaNode = {
-  type: 'object',
-  properties: {
-    operations: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          op: { type: 'string', enum: ['ADD', 'UPDATE', 'EXTENDS', 'INVALIDATE', 'NOOP'] },
-          target_fact_id: { type: ['string', 'null'] },
-          memory_kind: { type: 'string', enum: ['fact', 'preference', 'experience', 'constraint'] },
-          subject_id: { type: 'string' },
-          predicate: { type: 'string' },
-          value: { type: 'string' },
-          statement: { type: 'string' },
-          valid_from: { type: ['string', 'null'] },
-          mandatory_constraint: { type: 'boolean' },
-          source_observation_ids: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['op', 'subject_id', 'predicate', 'value', 'statement', 'source_observation_ids'],
-      },
-    },
-    relations: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          subject: { type: 'string' },
-          predicate: { type: 'string' },
-          object: { type: 'string' },
-          valid_from: { type: ['string', 'null'] },
-          supersedes_existing: { type: 'boolean' },
-          source_observation_ids: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['subject', 'predicate', 'object', 'source_observation_ids'],
-      },
-    },
-  },
-  required: ['operations', 'relations'],
-}
-
-const RECONCILE_FACTS_SCHEMA: JsonSchemaNode = {
-  type: 'object',
-  properties: {
-    decisions: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          candidate_index: { type: 'integer' },
-          op: { type: 'string', enum: ['ADD', 'UPDATE', 'EXTENDS', 'INVALIDATE', 'NOOP'] },
-          target_fact_id: { type: ['string', 'null'] },
-          additional_invalidate_fact_ids: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['candidate_index', 'op'],
-      },
-    },
-  },
-  required: ['decisions'],
-}
-
-const REFLECT_MENTAL_MODEL_SCHEMA: JsonSchemaNode = {
-  type: 'object',
-  properties: {
-    title: { type: 'string' },
-    content: { type: 'string' },
-    cited_fact_ids: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['title', 'content', 'cited_fact_ids'],
-}
-
-const RECALL_VERIFIER_SCHEMA: JsonSchemaNode = {
-  type: 'object',
-  properties: {
-    status: { type: 'string', enum: ['sufficient', 'need_more', 'no_evidence'] },
-    known_summary: { type: 'string' },
-    missing_gaps: { type: 'array', items: { type: 'string' } },
-    follow_up_queries: { type: 'array', items: { type: 'string' } },
-    focus_entities: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['status', 'known_summary', 'missing_gaps', 'follow_up_queries', 'focus_entities'],
-}
-
-/**
- * Resolve the explicit typed {@link JsonSchemaNode} for a unified v3 generative task so
- * grammar-constrained providers (such as Gemini `responseSchema`) emit populated structured JSON
- * instead of empty `{}` objects.
- * @param taskType - generative task identifier (`retain_window`, `reconcile_facts`, `reflect_mental_model`, `recall_verifier`).
- * @returns typed {@link JsonSchemaNode} for the task, falling back to generic object schema for custom tasks.
- */
-export function resolveV3TaskJsonSchema(taskType: string): JsonSchemaNode {
-  switch (taskType) {
-    case 'retain_window':
-      return RETAIN_WINDOW_SCHEMA
-    case 'reconcile_facts':
-      return RECONCILE_FACTS_SCHEMA
-    case 'reflect_mental_model':
-      return REFLECT_MENTAL_MODEL_SCHEMA
-    case 'recall_verifier':
-      return RECALL_VERIFIER_SCHEMA
-    default:
-      return GENERIC_OBJECT_SCHEMA
-  }
-}
-
 /**
  * Wrap a live {@link ModelGateway} from `@moonweaveai/orsus-experimental-memory-models` as a {@link MemoryModelPort}.
  * @param options - configured `ModelGateway` instance and optional fallback tenant ID.
- * @returns live {@link MemoryModelPort} wired to real embeddings, cross-encoder reranker, NLI, and LLM APIs.
+ * @returns live {@link MemoryModelPort} wired to real embeddings, cross-encoder reranking, and structured generation.
  */
 export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): MemoryModelPort {
   const { gateway } = options
   const tenantId = options.defaultTenantId ?? 'default'
-  const defaultMaxOutputTokens = options.defaultMaxOutputTokens
-    ?? DEFAULT_PIPELINE_CONFIG.runtime.retain_max_output_tokens
 
   return {
+    documentEmbeddingEncoder(spaceId) {
+      const space = gateway.profile.embeddingSpace
+      const binding = gateway.profile.roles.embedding_text
+      if (space.spaceId !== spaceId || binding === undefined
+        || binding.modelId !== space.modelId || binding.modelRevision !== space.modelRevision) return undefined
+      return {
+        modelId: space.modelId, modelRevision: space.modelRevision,
+        documentTemplateVersion: space.documentTemplateVersion, maxInputTokens: space.maxInputTokens,
+      }
+    },
+
     async embed(input) {
       const res = await gateway.embed({
         tenantId,
         role: input.role,
         texts: input.texts,
+        ...(input.deadline_ms === undefined ? {} : { deadlineMs: input.deadline_ms }),
         ...(input.embedding_space_id.length > 0 ? { expectedSpaceId: asEmbeddingSpaceId(input.embedding_space_id) } : {}),
         normalize: true,
+        ...(input.bypass_cache === undefined ? {} : { bypassCache: input.bypass_cache }),
       })
       return {
         vectors: res.vectors,
@@ -187,64 +90,123 @@ export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): 
       }
     },
 
-    async nli(input) {
-      const res = await gateway.nliTriage({
-        tenantId,
-        pairs: input.pairs.map((p, idx) => ({ id: `pair_${idx}`, premise: p.premise, hypothesis: p.hypothesis })),
+    async planStructuredRequest(input) {
+      const schema = describeStructuredTask({
+        role: input.role,
+        task_type: input.task_type,
+        prompt_version: input.prompt_version,
+        schema_version: input.schema_version,
+        system: input.system,
+        user: input.user,
+        input_source_ids: [],
+        ...(input.response_schema === undefined ? {} : { response_schema: input.response_schema }),
+        ...(input.max_output_tokens === undefined ? {} : { max_output_tokens: input.max_output_tokens }),
       })
-      return res.items.map(item => ({
-        entailment: item.probabilities.entailment,
-        contradiction: item.probabilities.contradiction,
-        neutral: item.probabilities.neutral,
-      }))
-    },
-
-    // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- matches MemoryModelPort.generateJson contract.
-    async generateJson<T>(input: Parameters<MemoryModelPort['generateJson']>[0]) {
-      const res = await gateway.generateStructured<T>({
+      const maxOutputTokens = input.max_output_tokens ?? options.defaultMaxOutputTokens
+      const binding = gateway.profile.roles[input.role]
+      const providerConstrainsSchema = binding?.supportsStrictJsonSchema === true
+        && (binding.backend === 'openai' || binding.backend === 'llamacpp' || binding.backend === 'vllm' || binding.backend === 'gemini')
+      const plan = await gateway.planStructured({
         tenantId,
         taskType: input.task_type,
         role: input.role,
-        systemPrompt: input.system,
+        systemPrompt: providerConstrainsSchema ? input.system : structuredTaskSystemPrompt(input.system, schema),
+        systemPromptIncludesSchema: !providerConstrainsSchema,
         userContent: input.user,
         promptVersion: input.prompt_version,
-        schema: {
-          name: input.task_type,
-          version: input.schema_version,
-          schema: resolveV3TaskJsonSchema(input.task_type),
-        },
-        ...(input.max_output_tokens === undefined ? {} : { maxOutputTokens: input.max_output_tokens }),
-        ...(input.deadline_ms === undefined ? {} : { deadlineMs: input.deadline_ms }),
-        sourceIds: input.input_source_ids,
+        schema,
+        ...(maxOutputTokens === undefined ? {} : { maxOutputTokens, useRoleOutputFallback: true }),
       })
       return {
-        data: res.data,
-        model_run: {
-          run_id: String(res.runId),
-          task_type: input.task_type,
-          model_id: res.modelId,
-          model_revision: res.modelRevision,
-          served_name: res.resolvedModel,
-          prompt_version: input.prompt_version,
-          schema_version: input.schema_version,
-          input_source_ids: input.input_source_ids,
-          input_hash: sha256Hex(`${input.system}\n${input.user}`),
-          temperature: 0,
-          max_output_tokens: input.max_output_tokens ?? defaultMaxOutputTokens,
-          attempt: res.attempts,
-          status: res.repairAttempted ? 'repaired' : 'succeeded',
-          validation_status: res.validation.valid ? 'validated' : 'rejected',
-          usage: { input_tokens: res.usage.promptTokens, output_tokens: res.usage.completionTokens },
-          latency_ms: res.latencyMs,
-          cache_hit: res.cacheHit,
-          created_at: new Date().toISOString(),
-        },
+        system_tokens: plan.systemTokens,
+        user_tokens: plan.inputTokens,
+        schema_tokens: plan.schemaTokens,
+        reserve_output_tokens: plan.reserveTokens,
+        framing_tokens: plan.framingTokens,
+        total_tokens: plan.totalTokens,
+        serve_limit_tokens: plan.serveLimitTokens,
+        available_user_tokens: plan.availableInputTokens,
+        within_budget: plan.withinBudget,
+      }
+    },
+
+    async generateJson(input) {
+      const schema = describeStructuredTask(input)
+      const maxOutputTokens = input.max_output_tokens ?? options.defaultMaxOutputTokens
+      const binding = gateway.profile.roles[input.role]
+      const providerConstrainsSchema = binding?.supportsStrictJsonSchema === true
+        && (binding.backend === 'openai' || binding.backend === 'llamacpp' || binding.backend === 'vllm' || binding.backend === 'gemini')
+      try {
+        const res = await gateway.generateStructured({
+          tenantId,
+          taskType: input.task_type,
+          role: input.role,
+          systemPrompt: providerConstrainsSchema ? input.system : structuredTaskSystemPrompt(input.system, schema),
+          systemPromptIncludesSchema: !providerConstrainsSchema,
+          userContent: input.user,
+          promptVersion: input.prompt_version,
+          schema,
+          ...(allowsStructuredSyntaxRepair(input) ? {} : { skipSyntaxSchemaRepair: true }),
+          ...(maxOutputTokens === undefined ? {} : { maxOutputTokens, useRoleOutputFallback: true }),
+          ...(input.deadline_ms === undefined ? {} : { deadlineMs: input.deadline_ms }),
+          sourceIds: input.input_source_ids,
+          // A write-side generation can finish after its sources are forgotten.
+          bypassCache: input.task_type === 'retain_window'
+          || input.task_type === 'reconcile_facts'
+          || input.task_type === 'reflect_mental_model'
+          || input.task_type === 'reflect_scene_memberships'
+          || input.task_type === 'answer_citations',
+        })
+        return {
+          data: res.data,
+          model_run: {
+            run_id: String(res.runId),
+            task_type: input.task_type,
+            model_id: res.modelId,
+            model_revision: res.modelRevision,
+            served_name: res.resolvedModel,
+            prompt_version: input.prompt_version,
+            schema_version: input.schema_version,
+            input_source_ids: input.input_source_ids,
+            input_hash: res.inputHash,
+            temperature: res.temperature,
+            max_output_tokens: res.maxOutputTokens,
+            attempt: Math.max(1, res.attempts),
+            status: res.repairAttempted && !res.cacheHit ? 'repaired' : 'succeeded',
+            validation_status: 'validated',
+            usage: { input_tokens: res.usage.promptTokens, output_tokens: res.usage.completionTokens },
+            latency_ms: res.latencyMs,
+            cache_hit: res.cacheHit,
+            created_at: new Date().toISOString(),
+          },
+        }
+      } catch (error) {
+        if (!(error instanceof ModelGatewayError)) throw error
+        if (error.code === 'OUTPUT_INCOMPLETE' || (error.code === 'VALIDATION_FAILED' && error.status !== undefined)) {
+          throw new MemoryPipelineError({
+            code: 'DEPENDENCY_UNAVAILABLE',
+            message: 'The configured model did not complete the memory request.',
+          })
+        }
+        if (error.code === 'TRUNCATED_OUTPUT' || error.code === 'VALIDATION_FAILED') {
+          throw new MemoryPipelineError({
+            code: 'VALIDATION_FAILED',
+            message: error.message,
+            details: {
+              provider_code: error.code,
+              failed_layer: error.details?.['failedLayer'],
+              finish_reason: error.code === 'TRUNCATED_OUTPUT' ? 'length' : error.details?.['finishReason'],
+            },
+          })
+        }
+        throw error
       }
     },
 
     countTokens(text) {
       return estimateTokensConservative(text)
     },
+    countTokensMeasurement: 'estimated:conservative-cjk',
 
     purgeCacheForObjects(targetTenantId, objectIds) {
       return Promise.resolve(gateway.purgeDeletedSources(targetTenantId, objectIds))

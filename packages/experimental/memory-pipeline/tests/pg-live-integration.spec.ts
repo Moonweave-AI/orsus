@@ -28,8 +28,9 @@ import { createMemoryHttpServer, type MemoryHttpServerHandle } from '../src/api/
 import { applyMemoryPipelineBridge } from '../src/cordis-bridge.ts'
 import { startLiveMemoryServer } from '../src/live-server.ts'
 import { MemoryPipeline } from '../src/pipeline.ts'
-import type { PrincipalContext, QualifiedNamespace } from '../src/types.ts'
+import type { GraphRelationEdge, PrincipalContext, QualifiedNamespace } from '../src/types.ts'
 import { codePointLength, sha256Hex } from '../src/utils.ts'
+import { createStubModelPort } from './helpers.ts'
 
 const EMBEDDING_SPACE_ID = 'emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade'
 const QWEN_EMBED_REV = PINNED_LOCAL_MODEL_REVISIONS['Qwen/Qwen3-Embedding-0.6B']
@@ -39,6 +40,184 @@ const ROOT_ENV_CANDIDATES = [
   resolve(import.meta.dirname, '..', '..', '..', '..', '..', '..', '.env'),
   resolve(import.meta.dirname, '..', '..', '..', '..', '.env'),
 ].filter(p => existsSync(p))
+
+function createTestEngine(): PgMemoryEngine {
+  return createPgMemoryEngine({
+    host: process.env.MEMORY_PG_HOST ?? '127.0.0.1',
+    port: Number(process.env.MEMORY_PG_PORT ?? '5439'),
+    database: process.env.POSTGRES_DB ?? 'agent_memory',
+    appUser: process.env.MEMORY_PG_APP_USER ?? 'memory_app',
+    appPassword: process.env.MEMORY_PG_APP_PASSWORD ?? 'memory_app_dev',
+    migratorUser: process.env.MEMORY_PG_MIGRATOR_USER ?? 'memory_migrator',
+    migratorPassword: process.env.MEMORY_PG_MIGRATOR_PASSWORD ?? 'memory_migrator_dev',
+    maxPoolSize: 8,
+    statementTimeoutMs: 15_000,
+  })
+}
+
+function registerFixtureEmbeddingSpace(engine: PgMemoryEngine, tenantId: string, namespace: QualifiedNamespace): Promise<unknown> {
+  return engine.search.registerEmbeddingSpace(
+    { tenantId, scopeSet: [namespace] },
+    {
+      embeddingSpaceId: EMBEDDING_SPACE_ID,
+      modelId: 'Qwen/Qwen3-Embedding-0.6B',
+      modelRevision: QWEN_EMBED_REV,
+      tokenizerRevision: QWEN_EMBED_REV,
+      dimensions: 1024,
+      storageType: 'vector_1024',
+      pooling: 'last_valid_token',
+      normalize: true,
+      queryTemplateVersion: 'memory-query-v1',
+      documentTemplateVersion: 'none',
+      maxInputTokens: 8192,
+      outputDtype: 'float16',
+      distanceMetric: 'cosine',
+      status: 'active',
+    },
+  )
+}
+
+it('round-trips PostgreSQL graph source spans and fences a deleted edge in recall and projection', async () => {
+  const engine = createTestEngine()
+  try {
+    await engine.migrate()
+    const tenantId = `edge_spans_${randomBytes(6).toString('hex')}`
+    const ns: QualifiedNamespace = 'project:graph-test'
+    const ctx = { tenantId, scopeSet: [ns] }
+    await engine.scopes.ensureScope(ctx, { scopeId: ns, namespaceKind: 'project' })
+    const ingested = await engine.observations.ingest(ctx, {
+      namespace: ns,
+      ownerId: 'writer',
+      sessionId: 'session',
+      sourceId: 'chat',
+      sourceEventId: 'graph-event',
+      speakerId: 'writer',
+      speakerRole: 'user',
+      sourceKind: 'direct_statement',
+      content: 'Graph source.',
+      enqueueSegmentation: false,
+    })
+    const storage = new PgStorageAdapter(engine)
+    const edge = {
+      edge_id: 'source_span_relation',
+      tenant_id: tenantId,
+      namespace: ns,
+      source_id: 'first-entity',
+      target_id: 'second-entity',
+      relation: 'related_to',
+      valid_from: '2026-12-10T00:00:00.000Z',
+      valid_to: null,
+      recorded_from: '2026-12-10T00:01:00.000Z',
+      recorded_to: null,
+      epistemic_status: 'supported',
+      retention_status: 'active',
+      source_refs: [{
+        observation_id: ingested.observation.observationId,
+        start: 0,
+        end: 5,
+        source_content_hash: sha256Hex('Graph source.'),
+        original_source_id: 'chat:graph-event',
+        evidence_family_id: 'family',
+        tool_result_path: 'message.text',
+      }],
+      weight: 1,
+    } satisfies GraphRelationEdge
+    const validAt = '2026-12-10T00:01:30.000Z'
+    const readGraph = (activeOnly: boolean) => storage.listAuthorizedGraphEdges({
+      tenant_id: tenantId,
+      namespaces: [ns],
+      recorded_time_cutoff: validAt,
+      valid_time: { relation: 'at', at_utc: validAt },
+      activeOnly,
+    })
+    const project = () => storage.getGraphProjection({
+      tenant_id: tenantId, namespace: ns, center_id: null, max_hops: 1, max_nodes: 8,
+    })
+    await storage.saveGraphEdge(edge)
+    expect(await storage.invalidateGraphEdges({
+      tenant_id: tenantId,
+      namespace: ns,
+      source_id: edge.source_id,
+      replacement_edge_id: edge.edge_id,
+      valid_to: validAt,
+      now_iso: validAt,
+    })).toBe(0)
+    expect(await readGraph(true)).toEqual([edge])
+    expect(await readGraph(false)).toEqual([edge])
+    expect((await project()).edges).toEqual([edge])
+
+    const pipeline = new MemoryPipeline({ storage, models: createStubModelPort(), math: createMemoryMathAdapter() })
+    const ctxRoot = new Context()
+    const fiber = ctxRoot.plugin(applyMemoryPipelineBridge, { pipeline, tenantId, storageMode: 'postgres' })
+    try {
+      await fiber
+      const memory = ctxRoot.memoryEngine
+      if (memory === undefined) throw new Error('Memory engine was not registered')
+      const receipt = await memory.forgetWithClosure(ResidentId('writer'), {
+        scope: { layer: 'project', id: 'graph-test' },
+        observationIds: [ingested.observation.observationId],
+      })
+      expect(receipt.purgedEdgesCount).toBe(1)
+    } finally {
+      await fiber.dispose()
+    }
+    expect(await readGraph(true)).toEqual([])
+    expect(await readGraph(false)).toEqual([])
+    expect((await project()).edges).toEqual([])
+    await expect(storage.saveGraphEdge(edge)).rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+  } finally {
+    await engine.close()
+  }
+}, 30_000)
+
+it('persists scoped PostgreSQL edge authorship, history, and fact deletion', async () => {
+  const engine = createTestEngine()
+  const tenantId = `graph_author_${randomBytes(6).toString('hex')}`
+  const resident = ResidentId('author')
+  const scope = { layer: 'project', id: 'authoring' } as const
+  const validFrom = new Date('2025-01-01T00:00:00.000Z')
+  const invalidatedAt = new Date('2025-08-01T00:00:00.000Z')
+  try {
+    await engine.migrate()
+    await registerFixtureEmbeddingSpace(engine, tenantId, 'project:authoring')
+    const storage = new PgStorageAdapter(engine)
+    const pipeline = new MemoryPipeline({ storage, models: createStubModelPort(), math: createMemoryMathAdapter() })
+    const ctx = new Context()
+    const fiber = ctx.plugin(applyMemoryPipelineBridge, { pipeline, tenantId, storageMode: 'postgres' })
+    try {
+      await fiber
+      const factId = await ctx.memory.remember({
+        resident, scope, statement: 'Juniper belongs to Alder', entities: ['Juniper', 'Alder'],
+        source: { session: SessionId('graph-author'), seq: 1 }, validFrom, trust: 'verified',
+      })
+      const id = await ctx.memory.recordEdge({
+        resident, scope, sourceEntity: 'Juniper', relation: 'belongs to', targetEntity: 'Alder',
+        validFrom, factId, multiValued: true,
+      })
+      await expect(ctx.memory.invalidateEdge(ResidentId('unrelated'), id, invalidatedAt))
+        .rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })
+      const beforeInvalidation = await ctx.memory.listEdges(resident, { scope, limit: 10 })
+      expect(beforeInvalidation).toMatchObject([{ id, factId, relation: 'belongs to', multiValued: true }])
+      await ctx.memory.invalidateEdge(resident, id, invalidatedAt, undefined, [scope])
+      expect(await ctx.memory.listEdges(resident, { scope, limit: 10 })).toEqual([])
+      expect(await ctx.memory.listEdges(resident, { scope, limit: 10, includeInvalidated: true }))
+        .toMatchObject([{ id, factId, invalidatedAt }])
+      const archived = await ctx.memory.listEdges(resident, {
+        scope, asOf: validFrom, recordedBy: new Date('2099-01-01T00:00:00.000Z'), limit: 10,
+      })
+      expect(archived.map(edge => edge.id)).toEqual([id])
+      const memory = ctx.memoryEngine
+      if (memory === undefined) throw new Error('Memory engine was not registered')
+      const receipt = await memory.forgetWithClosure(resident, { scope, factIds: [factId] })
+      expect(receipt.purgedEdgesCount).toBe(1)
+      expect(await ctx.memory.listEdges(resident, { scope, limit: 10, includeInvalidated: true })).toEqual([])
+    } finally {
+      await fiber.dispose()
+    }
+  } finally {
+    await engine.close()
+  }
+}, 30_000)
 
 describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + Real Local <=3B Models', () => {
   let engine: PgMemoryEngine | undefined
@@ -71,41 +250,13 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
     const workerHealth = await gateway.localWorker.health(5000)
     workerReady = workerHealth.status === 'ok'
 
-    engine = createPgMemoryEngine({
-      host: process.env.MEMORY_PG_HOST ?? '127.0.0.1',
-      port: Number(process.env.MEMORY_PG_PORT ?? '5439'),
-      database: process.env.POSTGRES_DB ?? 'agent_memory',
-      appUser: process.env.MEMORY_PG_APP_USER ?? 'memory_app',
-      appPassword: process.env.MEMORY_PG_APP_PASSWORD ?? 'memory_app_dev',
-      migratorUser: process.env.MEMORY_PG_MIGRATOR_USER ?? 'memory_migrator',
-      migratorPassword: process.env.MEMORY_PG_MIGRATOR_PASSWORD ?? 'memory_migrator_dev',
-      maxPoolSize: 8,
-      statementTimeoutMs: 15_000,
-    })
+    engine = createTestEngine()
     await engine.migrate()
     const h = await engine.healthReady()
     pgReady = h.ready
 
     // Register the exact verified pinned Qwen3-Embedding-0.6B space in PG17!
-    await engine.search.registerEmbeddingSpace(
-      { tenantId, scopeSet: [ns] },
-      {
-        embeddingSpaceId: EMBEDDING_SPACE_ID,
-        modelId: 'Qwen/Qwen3-Embedding-0.6B',
-        modelRevision: QWEN_EMBED_REV,
-        tokenizerRevision: QWEN_EMBED_REV,
-        dimensions: 1024,
-        storageType: 'vector_1024',
-        pooling: 'last_valid_token',
-        normalize: true,
-        queryTemplateVersion: 'memory-query-v1',
-        documentTemplateVersion: 'none',
-        maxInputTokens: 8192,
-        outputDtype: 'float16',
-        distanceMetric: 'cosine',
-        status: 'active',
-      },
-    )
+    await registerFixtureEmbeddingSpace(engine, tenantId, ns)
   }, 30_000)
 
   afterAll(async () => {
@@ -132,7 +283,6 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       models,
       math,
       config: {
-        recall: { max_recall_rounds: 1 },
         runtime: {
           embedding_space_id: EMBEDDING_SPACE_ID,
           embedding_dim: 1024,
@@ -178,7 +328,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
     }
     const post1 = await fetch(`${url}/v1/observations`, { method: 'POST', headers, body: JSON.stringify(obs1Payload) })
     expect([201, 202]).toContain(post1.status)
-    const obs1 = await post1.json() as { observation_id: string; dedup_hit: boolean }
+    const obs1 = await post1.json() as { observation_id: string; dedup_hit: boolean; content_sha256: string }
     expect(obs1.dedup_hit).toBe(false)
 
     // Replay returns 200 dedup_hit=true
@@ -226,7 +376,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
             observation_id: obs1.observation_id,
             start: 0,
             end: codePointLength(dec1Content),
-            source_content_hash: sha256Hex(dec1Content),
+            source_content_hash: obs1.content_sha256,
           }],
           reason_code: 'new_evidence',
           brief_justification: 'Dec 1 prototype decision',
@@ -238,10 +388,8 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
     expect(prop1Res.status, `prop1 body: ${prop1Text}`).toBe(200)
     const prop1Json = JSON.parse(prop1Text) as {
       committed_facts: { fact_id: string }[]
-      rejected_actions: unknown[]
       deferred_actions: unknown[]
     }
-    expect(prop1Json.rejected_actions).toEqual([])
     expect(prop1Json.deferred_actions).toEqual([])
     const f1Id = prop1Json.committed_facts[0]!.fact_id
 
@@ -275,6 +423,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
         corrected_statement: dec5Content,
         corrected_value: 'PostgreSQL 17',
         valid_from: '2026-12-05T10:00:00.000Z',
+        change_type: 'supersedes',
         source_observation_ids: [obs2.observation_id],
         reason: 'Dec 5 production migration',
       }),
@@ -329,10 +478,10 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
     const packJson = await ctxRes.json() as {
       context_pack_id: string
       rendered_untrusted_section: string
-      exposure_receipt: { presented_ids: string[] }
+      exposure_receipt: { reader_presented_ids: string[] }
     }
     expect(packJson.rendered_untrusted_section).toContain('<untrusted_memory_data')
-    expect(packJson.exposure_receipt.presented_ids.length).toBeGreaterThanOrEqual(1)
+    expect(packJson.exposure_receipt.reader_presented_ids.length).toBeGreaterThanOrEqual(1)
 
     // 9. Stage 7: Verified feedback persisted on PG!
     const fbRes = await fetch(`${url}/v1/feedback`, {
@@ -349,7 +498,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
         task_outcome: 'success',
         feedback_source: 'environment_verifier',
         items: [{
-          memory_version_id: packJson.exposure_receipt.presented_ids[0]!,
+          memory_version_id: packJson.exposure_receipt.reader_presented_ids[0]!,
           relevance: 1,
           presented: true,
           utilized: true,
@@ -418,7 +567,6 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       models: createModelGatewayAdapter({ gateway, defaultTenantId: bridgeTenant }),
       math,
       config: {
-        recall: { max_recall_rounds: 1 },
         runtime: {
           embedding_space_id: EMBEDDING_SPACE_ID,
           embedding_dim: 1024,
@@ -457,6 +605,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       profile: 'api_deepseek_local_06b',
       envFilePaths: ROOT_ENV_CANDIDATES,
       enableCaching: false,
+      now: () => new Date('2025-05-01T12:00:00Z'),
     })
     try {
       const evalTenant = `live_eval_srv_${randomBytes(5).toString('hex')}`
@@ -489,8 +638,17 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       })
       expect([200, 202]).toContain(ingResp.status)
       const ingBody = await ingResp.json() as { observation_id: string }
+      await live.pipeline.drainSourceEncoding({
+        tenant_id: evalTenant,
+        principal_id: 'live-eval-encoder',
+        actor_type: 'service',
+        allowed_namespaces: ['project:eval_live'],
+        writable_namespaces: ['project:eval_live'],
+        deletable_namespaces: [],
+        acl_version: 1,
+      }, 'project:eval_live')
 
-      // Historical as-of dense-only search (tests embedding_records.recorded_from alignment!)
+      // Historical as-of dense-only search (tests passage_embeddings & recorded_at alignment!)
       const denseResp = await fetch(`${live.url}/v1/memory:search`, {
         method: 'POST',
         headers: evalHeaders,
@@ -506,9 +664,14 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       expect(denseResp.status).toBe(200)
       const denseBody = await denseResp.json() as {
         query_id: string
-        candidates: Array<{ object_id: string }>
+        candidates: Array<{ object_id: string; source_refs?: Array<{ observation_id: string }> }>
       }
-      expect(denseBody.candidates.some(c => c.object_id === ingBody.observation_id)).toBe(true)
+      expect(
+        denseBody.candidates.some(
+          c => c.object_id === ingBody.observation_id
+            || (c.source_refs ?? []).some(r => r.observation_id === ingBody.observation_id),
+        ),
+      ).toBe(true)
 
       // Causal visibility gate: cutoff before recording must return zero hits
       const preCutoffResp = await fetch(`${live.url}/v1/memory:search`, {
@@ -518,8 +681,8 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
           tenant_id: evalTenant,
           namespace: 'project:eval_live',
           query: 'Project Helios ParadeDB',
-          valid_time: { relation: 'as_of', at_utc: '2025-04-01T00:00:00Z' },
-          recorded_time_cutoff: '2025-04-01T00:00:00Z',
+          valid_time: { relation: 'as_of', at_utc: '2025-05-01T11:00:00Z' },
+          recorded_time_cutoff: '2025-05-01T11:00:00Z',
           channels: ['dense'],
         }),
       })
@@ -633,7 +796,6 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       math: createMemoryMathAdapter(),
       now: () => new Date(currentIso),
       config: {
-        recall: { max_recall_rounds: 1 },
         runtime: {
           embedding_space_id: EMBEDDING_SPACE_ID,
           embedding_dim: 1024,
@@ -827,7 +989,6 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
       models: createModelGatewayAdapter({ gateway, defaultTenantId: t48 }),
       math: createMemoryMathAdapter(),
       config: {
-        recall: { max_recall_rounds: 1 },
         runtime: {
           embedding_space_id: EMBEDDING_SPACE_ID,
           embedding_dim: 1024,
@@ -1004,7 +1165,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
         }),
       })
       expect([201, 202]).toContain(ingRes.status)
-      const ingBody = await ingRes.json() as { observation_id: string }
+      const ingBody = await ingRes.json() as { observation_id: string; content_sha256: string }
 
       const propRes = await fetch(`${live.url}/v1/facts:propose`, {
         method: 'POST',
@@ -1035,7 +1196,7 @@ describe('LIVE End-to-End Integration: Real ParadeDB PG17 + Real Memory-Math + R
               observation_id: ingBody.observation_id,
               start: 0,
               end: codePointLength(statement),
-              source_content_hash: sha256Hex(statement),
+              source_content_hash: ingBody.content_sha256,
             }],
             reason_code: 'new_evidence',
             brief_justification: 'Embedded architecture fact',

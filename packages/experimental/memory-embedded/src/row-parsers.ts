@@ -21,12 +21,16 @@ import type {
   MemoryJobRecord,
   MemoryNamespaceKind,
   MentalModelRecord,
+  SceneCueProjection,
+  ModelRunRecord,
   MultimodalEvidenceRef,
   ObservationRecord,
   ProceduralMemoryRecord,
   QualifiedNamespace,
   RawPassageRecord,
+  ReaderEvidenceReceipt,
   RetentionStatus,
+  SourceDerivationGroup,
   ReviewHistoryEntry,
   TimeBasis,
   TimePrecision,
@@ -46,6 +50,39 @@ export type SqliteRowRecord = Readonly<Record<string, unknown>>
  */
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Validate a stored ModelRun record before returning it to usage readers.
+ * @param value - Parsed durable record.
+ * @returns True for a valid audited run.
+ */
+export function isModelRunRecord(value: unknown): value is ModelRunRecord {
+  if (!isPlainRecord(value)) return false
+  const usage = value['usage']
+  return typeof value['run_id'] === 'string'
+    && typeof value['tenant_id'] === 'string'
+    && typeof value['task_type'] === 'string'
+    && typeof value['model_id'] === 'string'
+    && typeof value['model_revision'] === 'string'
+    && typeof value['served_name'] === 'string'
+    && typeof value['prompt_version'] === 'string'
+    && typeof value['schema_version'] === 'string'
+    && Array.isArray(value['input_source_ids'])
+    && value['input_source_ids'].every((id: unknown) => typeof id === 'string')
+    && typeof value['input_hash'] === 'string'
+    && (typeof value['temperature'] === 'number' || value['temperature'] === null)
+    && typeof value['max_output_tokens'] === 'number'
+    && typeof value['attempt'] === 'number'
+    && (value['status'] === 'succeeded' || value['status'] === 'failed' || value['status'] === 'repaired')
+    && (value['validation_status'] === 'validated' || value['validation_status'] === 'rejected'
+      || value['validation_status'] === 'deferred')
+    && isPlainRecord(usage)
+    && typeof usage['input_tokens'] === 'number'
+    && typeof usage['output_tokens'] === 'number'
+    && (typeof value['latency_ms'] === 'number' || value['latency_ms'] === null)
+    && typeof value['cache_hit'] === 'boolean'
+    && typeof value['created_at'] === 'string'
 }
 
 /**
@@ -186,10 +223,18 @@ export function parseJsonNumberArray(raw: unknown, label: string): readonly numb
   )
 }
 
-const NAMESPACE_KINDS = new Set<string>(['user', 'project', 'session', 'team', 'agent_private', 'environment'])
+const NAMESPACE_KINDS = {
+  user: true, project: true, session: true, team: true, agent_private: true, environment: true,
+} satisfies Record<MemoryNamespaceKind, true>
 
-function isNamespaceKind(value: string): value is MemoryNamespaceKind {
-  return NAMESPACE_KINDS.has(value)
+/**
+ * Recognize a supported namespace prefix followed by a nonempty, opaque identifier.
+ * @param value - String presented by a storage or HTTP adapter.
+ * @returns Whether the full string is a qualified namespace, including any colons in its identifier.
+ */
+export function isQualifiedNamespace(value: string): value is QualifiedNamespace {
+  const separator = value.indexOf(':')
+  return separator > 0 && separator < value.length - 1 && Object.hasOwn(NAMESPACE_KINDS, value.slice(0, separator))
 }
 
 /**
@@ -205,12 +250,10 @@ export function parseQualifiedNamespace(value: unknown): QualifiedNamespace {
   if (colonIdx <= 0) {
     throw new EmbeddedMemoryError('VALIDATION_FAILED', `Invalid qualified namespace "${value}"`)
   }
-  const prefix = value.slice(0, colonIdx)
-  const rest = value.slice(colonIdx + 1)
-  if (!isNamespaceKind(prefix) || rest.length === 0) {
+  if (!isQualifiedNamespace(value)) {
     throw new EmbeddedMemoryError('VALIDATION_FAILED', `Unknown namespace kind in "${value}"`)
   }
-  return `${prefix}:${rest}`
+  return value
 }
 
 /**
@@ -299,6 +342,7 @@ export function parseSourceKind(value: unknown): ObservationRecord['source_kind'
     case 'direct_statement':
     case 'quote':
     case 'tool_result':
+    case 'tool_output':
     case 'agent_output':
     case 'external_doc':
     case 'imported_record':
@@ -512,9 +556,20 @@ export function isWorkingState(value: unknown): value is WorkingState {
     && typeof value['namespace'] === 'string'
     && typeof value['session_id'] === 'string'
     && Array.isArray(value['constraints'])
+    && value['constraints'].every((item: unknown) => isPlainRecord(item) && typeof item['observation_id'] === 'string')
     && Array.isArray(value['pending_actions'])
+    && value['pending_actions'].every((item: unknown) => isPlainRecord(item) && typeof item['observation_id'] === 'string'
+      && (item['result_observation_id'] === undefined || typeof item['result_observation_id'] === 'string'))
+    && (value['active_goal'] === null || typeof value['active_goal'] === 'string')
+    && (value['active_goal_observation_id'] === undefined || value['active_goal_observation_id'] === null
+      || typeof value['active_goal_observation_id'] === 'string')
+    && (value['unresolved_question_observation_ids'] === undefined
+      || (Array.isArray(value['unresolved_question_observation_ids'])
+        && value['unresolved_question_observation_ids'].every((id: unknown) => typeof id === 'string')))
     && Array.isArray(value['unresolved_questions'])
+    && value['unresolved_questions'].every((item: unknown) => typeof item === 'string')
     && Array.isArray(value['recent_observations'])
+    && value['recent_observations'].every((item: unknown) => isPlainRecord(item) && typeof item['observation_id'] === 'string')
     && typeof value['updated_at'] === 'string'
     && typeof value['version'] === 'number'
   )
@@ -594,6 +649,33 @@ export function isEpisodeRecord(value: unknown): value is EpisodeRecord {
 }
 
 /**
+ * Validate the identifier and size carried by a persisted assertion support membership.
+ * @param value - Decoded source membership input.
+ * @returns Whether the group ID and positive exact member count are structurally valid.
+ */
+export function isSourceDerivationGroup(value: unknown): value is SourceDerivationGroup {
+  return isPlainRecord(value) && isDigest(value['id'])
+    && typeof value['member_count'] === 'number'
+    && Number.isSafeInteger(value['member_count']) && value['member_count'] > 0
+}
+
+function hasValidSourceDerivations(ref: unknown): boolean {
+  if (!isPlainRecord(ref) || ref['derivation_groups'] === undefined) return true
+  const groups: unknown = ref['derivation_groups']
+  if (!Array.isArray(groups)) return false
+  const memberships: readonly unknown[] = groups
+  const start = ref['start']
+  const end = ref['end']
+  return typeof ref['observation_id'] === 'string' && ref['observation_id'].length > 0
+    && (ref['passage_id'] === undefined || typeof ref['passage_id'] === 'string')
+    && typeof start === 'number' && Number.isSafeInteger(start) && start >= 0
+    && typeof end === 'number' && Number.isSafeInteger(end) && end > start
+    && isDigest(ref['source_content_hash']) && ref['required_for_derivation'] === undefined
+    && memberships.length > 0 && memberships.every(isSourceDerivationGroup)
+    && new Set(memberships.map(group => group.id)).size === memberships.length
+}
+
+/**
  * Runtime structural guard for persisted {@link FactVersionRecord} JSON.
  * @param value - Parsed JSON value.
  * @returns `true` when `value` satisfies the {@link FactVersionRecord} structure.
@@ -609,7 +691,13 @@ export function isFactVersionRecord(value: unknown): value is FactVersionRecord 
     && typeof value['statement'] === 'string'
     && typeof value['valid_from'] === 'string'
     && typeof value['recorded_from'] === 'string'
-    && Array.isArray(value['source_refs'])
+    && Array.isArray(value['source_refs']) && value['source_refs'].every(hasValidSourceDerivations)
+    && (value['closure_source_refs'] === undefined || (Array.isArray(value['closure_source_refs'])
+      && value['closure_source_refs'].every((ref: unknown) => isPlainRecord(ref)
+        && typeof ref['observation_id'] === 'string' && typeof ref['source_content_hash'] === 'string'
+        && typeof ref['start'] === 'number' && typeof ref['end'] === 'number'
+        && (ref['original_source_id'] === undefined || typeof ref['original_source_id'] === 'string')
+        && (ref['passage_id'] === undefined || typeof ref['passage_id'] === 'string'))))
   )
 }
 
@@ -628,8 +716,51 @@ export function isExposureReceipt(value: unknown): value is ExposureReceipt {
     && isPlainRecord(value['scope_epochs'])
     && Array.isArray(value['retrieved_ids'])
     && Array.isArray(value['presented_ids'])
+    && (value['reader_presented_ids'] === undefined || (Array.isArray(value['reader_presented_ids'])
+      && value['reader_presented_ids'].every((id: unknown) => typeof id === 'string')))
+    && (value['reader_evidence'] === undefined || isReaderEvidenceReceipt(value['reader_evidence']))
     && Array.isArray(value['removed_at_gate_ids'])
   )
+}
+
+function isOffsetInterval(start: unknown, end: unknown): boolean {
+  return typeof start === 'number' && typeof end === 'number'
+    && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start
+}
+
+function isDigest(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
+}
+
+/**
+ * Validate the non-content metadata stored for exact rendered reader evidence.
+ * @param value - Decoded durable metadata from either storage engine.
+ * @returns Whether the reader evidence records have valid IDs, hashes, and offset intervals.
+ */
+export function isReaderEvidenceReceipt(value: unknown): value is ReaderEvidenceReceipt {
+  return isPlainRecord(value) && isDigest(value['presented_rendered_sha256'])
+    && Array.isArray(value['reader_presented_ids']) && value['reader_presented_ids'].every(id => typeof id === 'string')
+    && Array.isArray(value['supporting_navigation_ids']) && value['supporting_navigation_ids'].every(id => typeof id === 'string')
+    && Array.isArray(value['presented_source_groups']) && value['presented_source_groups'].every((group: unknown) =>
+    isPlainRecord(group) && typeof group['anchor_memory_version_id'] === 'string'
+      && Array.isArray(group['member_memory_version_ids'])
+      && group['member_memory_version_ids'].every((id: unknown) => typeof id === 'string')
+      && (group['assertion'] === undefined || (isPlainRecord(group['assertion'])
+        && typeof group['assertion']['fact_version_id'] === 'string'
+        && isDigest(group['assertion']['derivation_group_id'])
+        && Array.isArray(group['assertion']['members']) && group['assertion']['members'].length > 0
+        && group['assertion']['members'].every((member: unknown) =>
+          isPlainRecord(member) && typeof member['ref'] === 'string' && isOffsetInterval(member['start'], member['end'])))))
+    && Array.isArray(value['presented_source_spans']) && value['presented_source_spans'].every((span: unknown) =>
+    isPlainRecord(span) && typeof span['ref'] === 'string' && typeof span['memory_version_id'] === 'string'
+      && typeof span['observation_id'] === 'string'
+      && typeof span['namespace'] === 'string' && isQualifiedNamespace(span['namespace'])
+      && isDigest(span['source_content_hash']) && isDigest(span['excerpt_sha256']) && span['offset_unit'] === 'unicode_code_point'
+      && (span['source_coordinate_space'] === undefined || span['source_coordinate_space'] === 'canonical_v1'
+        || span['source_coordinate_space'] === 'literal_v2')
+      && isOffsetInterval(span['start'], span['end'])
+      && isOffsetInterval(span['rendered_start'], span['rendered_end'])
+      && isOffsetInterval(span['header_start'], span['header_end']))
 }
 
 /**
@@ -647,6 +778,13 @@ export function isGraphRelationEdge(value: unknown): value is GraphRelationEdge 
     && typeof value['target_id'] === 'string'
     && typeof value['relation'] === 'string'
     && typeof value['recorded_from'] === 'string'
+    && Array.isArray(value['source_refs'])
+    && value['source_refs'].every((ref: unknown) => isPlainRecord(ref) && typeof ref['observation_id'] === 'string')
+    && (value['label'] === undefined || typeof value['label'] === 'string')
+    && (value['fact_id'] === undefined || typeof value['fact_id'] === 'string')
+    && (value['multi_valued'] === undefined || typeof value['multi_valued'] === 'boolean')
+    && (value['invalidated_at'] === undefined || typeof value['invalidated_at'] === 'string')
+    && (value['invalidation_recorded_at'] === undefined || typeof value['invalidation_recorded_at'] === 'string')
   )
 }
 
@@ -733,12 +871,37 @@ export function isMemCellRecord(value: unknown): value is MemCellRecord {
     && typeof value['session_id'] === 'string'
     && typeof value['seq_start'] === 'number'
     && typeof value['seq_end'] === 'number'
+    && (value['fragment_index'] === undefined || (
+      typeof value['fragment_index'] === 'number'
+      && Number.isSafeInteger(value['fragment_index'])
+      && value['fragment_index'] >= 0
+    ))
     && Array.isArray(value['observation_ids'])
     && Array.isArray(value['source_event_ids'])
     && typeof value['text'] === 'string'
+    && (value['completed_retain_batch_keys'] === undefined || (
+      Array.isArray(value['completed_retain_batch_keys'])
+      && value['completed_retain_batch_keys'].every((key: unknown) => typeof key === 'string')
+    ))
     && typeof value['content_hash'] === 'string'
     && typeof value['created_at'] === 'string'
   )
+}
+
+/**
+ * Validate durable scene navigation coordinates before using a projection.
+ * @param value - decoded persisted scene metadata.
+ * @returns whether the exact source locators and projection kind are valid.
+ */
+export function isSceneCueProjection(value: unknown): value is SceneCueProjection {
+  return isPlainRecord(value) && (value['kind'] === 'member' || value['kind'] === 'selection')
+    && Array.isArray(value['cues']) && value['cues'].length > 0
+    && value['cues'].every((cue: unknown) => isPlainRecord(cue)
+      && typeof cue['observation_id'] === 'string' && cue['observation_id'].length > 0
+      && typeof cue['passage_id'] === 'string' && cue['passage_id'].length > 0
+      && typeof cue['passage_content_hash'] === 'string' && cue['passage_content_hash'].length > 0
+      && typeof cue['start'] === 'number' && Number.isSafeInteger(cue['start']) && cue['start'] >= 0
+      && typeof cue['end'] === 'number' && Number.isSafeInteger(cue['end']) && cue['end'] > cue['start'])
 }
 
 /**
@@ -753,7 +916,13 @@ export function isMentalModelRecord(value: unknown): value is MentalModelRecord 
     && typeof value['tenant_id'] === 'string'
     && typeof value['namespace'] === 'string'
     && typeof value['model_key'] === 'string'
-    && (value['model_kind'] === 'profile' || value['model_kind'] === 'entity' || value['model_kind'] === 'topic')
+    && (
+      value['model_kind'] === 'profile'
+      || value['model_kind'] === 'entity'
+      || value['model_kind'] === 'topic'
+      || value['model_kind'] === 'timeline'
+      || value['model_kind'] === 'environment'
+    )
     && typeof value['title'] === 'string'
     && typeof value['content'] === 'string'
     && Array.isArray(value['source_fact_ids'])
@@ -762,6 +931,7 @@ export function isMentalModelRecord(value: unknown): value is MentalModelRecord 
     && typeof value['version'] === 'number'
     && typeof value['dirty'] === 'boolean'
     && typeof value['content_hash'] === 'string'
+    && (value['scene_projection'] === undefined || isSceneCueProjection(value['scene_projection']))
     && typeof value['updated_at'] === 'string'
   )
 }

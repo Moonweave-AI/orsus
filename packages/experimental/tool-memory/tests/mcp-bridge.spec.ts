@@ -127,6 +127,45 @@ describe('createMemoryMcpServer', () => {
     } finally { await ctx.fiber.dispose() }
   })
 
+  it('uses the authorized compile receipt and source excerpts in trace while search returns facts', async () => {
+    const ctx = new Context()
+    try {
+      const memory = new MockMcpMemory(ctx)
+      const readerReceipt = {
+        contextPackId: 'pack-a', queryId: 'query-a', recordedTimeCutoff: '2026-02-05T00:00:00.000Z',
+        presentedIds: ['L0:passage:v1'], renderedHash: 'fixture-context-digest',
+      }
+      const sourceEvidence = [{
+        memoryVersionId: 'L0:passage:v1', ref: 'source-1', observationId: 'obs-a',
+        scope: { layer: 'project', id: 'work' }, text: 'Tool reported 12.', start: 0, end: 17,
+        sourceContentHash: 'fixture-observation-digest', offsetUnit: 'unicode_code_point',
+        renderedStart: 32, renderedEnd: 49, excerptHash: 'fixture-excerpt-digest',
+      }] as const
+      const context = '<memory_data>Tool reported 12.</memory_data>'
+      const compile = vi.spyOn(memory, 'compile').mockResolvedValue({
+        facts: [], episodes: [], contradictions: [], trustFloor: 'untrusted', tokens: 27, omitted: 0,
+        renderedContext: context, sourceEvidence, readerReceipt,
+      })
+      const server = createMemoryMcpServer({ memory, defaultScope: { spaceId: 'work', principalId: 'member' } })
+      const trace = await server.callTool('trace_memory', {
+        query: 'reported reading', asOf: '2026-02-01T10:00:00.000Z', recordedBy: readerReceipt.recordedTimeCutoff,
+      })
+      expect(trace.structuredContent).toMatchObject({ context, sourceEvidence, readerReceipt })
+      expect(trace.content).toEqual([{ type: 'text', text: context }])
+      expect(compile.mock.calls[0]?.[1]).toMatchObject({
+        asOf: new Date('2026-02-01T10:00:00.000Z'), recordedBy: new Date(readerReceipt.recordedTimeCutoff),
+      })
+      const facts = await server.callTool('search_memory', { query: 'reported reading' })
+      expect(facts.structuredContent).toMatchObject({ count: 0, items: [] })
+      expect(facts.structuredContent).not.toHaveProperty('sourceEvidence')
+      const foreign = await server.callTool('trace_memory', { query: 'reported reading', projectId: 'unbound' })
+      expect(foreign.isError).toBe(true)
+      expect(compile).toHaveBeenCalledTimes(1)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('exposes all five MCP tools and threads clientId=mcp across add, search, list, pause, and trace', async () => {
     const ctx = new Context()
     const memory = new MockMcpMemory(ctx)

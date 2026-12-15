@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   DeletionAwareModelCache,
   MEMORY_ACTIONS_JSON_SCHEMA,
@@ -267,6 +267,41 @@ describe('4-layer validator, repair bounds & escalation routing', () => {
     ]),
   }
 
+  it('refuses duplicate JSON keys in a closed schema before either value can win', () => {
+    const schema = {
+      ...MEMORY_ACTIONS_JSON_SCHEMA,
+      schema: {
+        type: 'object',
+        properties: { decision: { type: 'string' } },
+        required: ['decision'],
+        additionalProperties: false,
+      },
+    }
+    const result = validateStructuredOutput('{"decision":"first","dec\\u0069sion":"second"}', schema)
+    expectTypeOf(result.parsed).toBeUnknown()
+    expect(result).toMatchObject({
+      valid: false, failedLayer: 'syntax', issues: [{ code: 'DUPLICATE_JSON_KEY', path: '$' }],
+    })
+    expect(validateStructuredOutput('{"decision":"quoted braces: { [ ] }"}', schema).valid).toBe(true)
+  })
+
+  it('rejects malformed evidence fields even when the caller schema permits them', () => {
+    const result = validateStructuredOutput(
+      JSON.stringify({
+        ...validActionPayload,
+        actions: [{ ...validActionPayload.actions[0], target_id: 7 }],
+      }),
+      { ...MEMORY_ACTIONS_JSON_SCHEMA, schema: { type: 'object' } },
+      { context },
+    )
+    expect(result).toMatchObject({
+      valid: false,
+      failedLayer: 'business',
+      parsed: null,
+      issues: [{ code: 'INVALID_MEMORY_ACTION', path: '$/actions/0' }],
+    })
+  })
+
   it('enforces all 4 layers independently with accurate failedLayer classification', () => {
     expect(
       validateStructuredOutput(JSON.stringify(validActionPayload), MEMORY_ACTIONS_JSON_SCHEMA, { context }).valid,
@@ -379,6 +414,7 @@ describe('4-layer validator, repair bounds & escalation routing', () => {
     })
 
     expect(res.repairAttempted).toBe(true)
+    expectTypeOf(res.data).toBeUnknown()
     expect(calls).toBe(2)
     expect(res.cacheHit).toBe(false)
 
@@ -490,7 +526,7 @@ describe('4-layer validator, repair bounds & escalation routing', () => {
 })
 
 describe('fault injection: 429 retry, 401 fail-fast, near-zero norm, reranker degradation & vLLM/llama.cpp payloads', () => {
-  it('retries 429/503 with bounded jittered exponential backoff and fails fast on 401 without retrying', async () => {
+  it('retries explicit generation rate limits with bounded jittered exponential backoff and fails fast on 401', async () => {
     expect(computeBackoffDelayMs(0, { baseDelayMs: 200, maxDelayMs: 1000, maxRetries: 3, jitterMin: 0.5, jitterMax: 1.5 }, 0)).toBe(100)
     expect(computeBackoffDelayMs(0, { baseDelayMs: 200, maxDelayMs: 1000, maxRetries: 3, jitterMin: 0.5, jitterMax: 1.5 }, 1)).toBe(300)
     expect(computeBackoffDelayMs(8, { baseDelayMs: 200, maxDelayMs: 1000, maxRetries: 3, jitterMin: 0.5, jitterMax: 1.5 }, 1)).toBe(1500)
@@ -499,7 +535,6 @@ describe('fault injection: 429 retry, 401 fail-fast, near-zero norm, reranker de
     const flakyFetch: FetchLike = async () => {
       attempts += 1
       if (attempts === 1) return jsonResponse({ error: { message: 'rate limit' } }, 429)
-      if (attempts === 2) return jsonResponse({ error: { message: 'backend busy' } }, 503)
       return jsonResponse({
         model: 'deepseek-flash',
         choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
@@ -526,8 +561,8 @@ describe('fault injection: 429 retry, 401 fail-fast, near-zero norm, reranker de
         randomUnitImpl: () => 0.5,
       },
     })
-    expect(ok.attempts).toBe(3)
-    expect(slept).toHaveLength(2)
+    expect(ok.attempts).toBe(2)
+    expect(slept).toHaveLength(1)
 
     let authAttempts = 0
     const authFailFetch: FetchLike = async () => {
@@ -551,20 +586,18 @@ describe('fault injection: 429 retry, 401 fail-fast, near-zero norm, reranker de
     expect(authAttempts).toBe(1)
   })
 
-  it('rejects near-zero, NaN, and wrong-dimension embeddings client-side and degrades reranker timeouts safely', async () => {
+  it('rejects near-zero, NaN, and wrong-dimension embeddings client-side and degrades reranker connection failures safely', async () => {
     expect(() => validateDenseVectors([[0, 0, 0, 0]], 4, true)).toThrow(ModelGatewayError)
     expect(() => validateDenseVectors([[Number.NaN, 1, 0, 0]], 4, true)).toThrow(ModelGatewayError)
     expect(() => validateDenseVectors([[1, 0, 0]], 4, true)).toThrow(ModelGatewayError)
 
-    const timeoutFetch: FetchLike = async () => {
-      const err = new Error('simulated timeout')
-      err.name = 'AbortError'
-      throw err
+    const unavailableFetch: FetchLike = async () => {
+      throw new TypeError('simulated connection failure')
     }
     const gw = new ModelGateway({
       profile: 'api_deepseek_local_06b',
       transport: {
-        fetchImpl: timeoutFetch,
+        fetchImpl: unavailableFetch,
         backoff: { baseDelayMs: 1, maxDelayMs: 2, maxRetries: 0, jitterMin: 1, jitterMax: 1 },
         sleepImpl: async () => {},
       },
@@ -934,6 +967,8 @@ describe('GeminiAdapter & OrsusLocalModelManager (Tier 0/1 Release lifecycle)', 
       const testAsset: LocalModelAssetSpec = {
         id: 'compact_embed_test',
         role: 'embedding',
+        dimensions: 1024,
+        pooling: 'last',
         name: 'compact-embed.gguf',
         repoId: 'Qwen/Qwen3-Embedding-0.6B-GGUF',
         revision: '370f27d7550e0def9b39c1f16d3fbaa13aa67728',

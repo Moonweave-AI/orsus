@@ -21,7 +21,6 @@ import {
 import {
   type DoctorCheckResult,
   type DoctorReport,
-  type MemoryActionsEnvelope,
   ModelGatewayError,
   type NamedProfileId,
 } from './types.ts'
@@ -38,6 +37,14 @@ export interface RunDoctorOptions {
   readonly envFilePaths?: readonly string[] | undefined
   readonly includeOpenAiProbe?: boolean | undefined
   readonly outputJsonPath?: string | undefined
+}
+
+function readWriterRouterProbe(writer: unknown, router: unknown) {
+  if (typeof writer !== 'object' || writer === null || !('actions' in writer) || !Array.isArray(writer.actions)
+    || typeof router !== 'object' || router === null || !('intent' in router) || typeof router.intent !== 'string') {
+    throw new ModelGatewayError('VALIDATION_FAILED', 'The diagnostic probes did not return an action list and intent.')
+  }
+  return { actionCount: writer.actions.length, intent: router.intent }
 }
 
 function dot(a: readonly number[], b: readonly number[]): number {
@@ -427,7 +434,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             ],
           })
 
-          const writerGen = await geminiGateway.generateStructured<MemoryActionsEnvelope>({
+          const writerGen = await geminiGateway.generateStructured({
             tenantId: 'doctor',
             taskType: 'doctor_gemini_writer_probe',
             role: 'writer_llm',
@@ -446,7 +453,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             },
           })
 
-          const routerGen = await geminiGateway.generateStructured<{ readonly intent: string }>({
+          const routerGen = await geminiGateway.generateStructured({
             tenantId: 'doctor',
             taskType: 'doctor_gemini_router_probe',
             role: 'router_llm',
@@ -465,7 +472,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             promptVersion: 'router.v1',
           })
 
-          const judgeGen = await geminiGateway.generateStructured<{ readonly supported: boolean }>({
+          const judgeGen = await geminiGateway.generateStructured({
             tenantId: 'doctor',
             taskType: 'doctor_gemini_judge_probe',
             role: 'judge_llm',
@@ -488,26 +495,31 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
           resolvedRevisions[`gemini:${routerGen.modelId}`] = routerGen.resolvedModel
           resolvedRevisions[`gemini:${judgeGen.modelId}`] = judgeGen.resolvedModel
 
-          const passed = judgeGen.data.supported
+          const writerRouter = readWriterRouterProbe(writerGen.data, routerGen.data)
+          const judge = judgeGen.data
+          if (typeof judge !== 'object' || judge === null || !('supported' in judge) || typeof judge.supported !== 'boolean') {
+            throw new ModelGatewayError('VALIDATION_FAILED', 'The diagnostic judge did not return a support verdict.')
+          }
+          const passed = judge.supported
           checks.push({
             id: 'gemini-api-live',
             category: 'gemini_api',
             status: passed ? 'pass' : 'fail',
             requiredForActiveProfile: requiredByProfile,
             latencyMs: Date.now() - t0,
-            summary: `Gemini live API verified (writer=${writerGen.resolvedModel} ${writerGen.latencyMs}ms actions=${writerGen.data.actions.length}; router=${routerGen.resolvedModel} ${routerGen.latencyMs}ms intent=${routerGen.data.intent}; judge=${judgeGen.resolvedModel} ${judgeGen.latencyMs}ms supported=${String(judgeGen.data.supported)})`,
+            summary: `Gemini live API verified (writer=${writerGen.resolvedModel} ${writerGen.latencyMs}ms actions=${writerRouter.actionCount}; router=${routerGen.resolvedModel} ${routerGen.latencyMs}ms intent=${writerRouter.intent}; judge=${judgeGen.resolvedModel} ${judgeGen.latencyMs}ms supported=${String(passed)})`,
             details: {
               writerModel: writerGen.resolvedModel,
               writerLatencyMs: writerGen.latencyMs,
               writerUsage: writerGen.usage,
-              writerActionsCount: writerGen.data.actions.length,
+              writerActionsCount: writerRouter.actionCount,
               routerModel: routerGen.resolvedModel,
               routerLatencyMs: routerGen.latencyMs,
-              routerIntent: routerGen.data.intent,
+              routerIntent: writerRouter.intent,
               judgeModel: judgeGen.resolvedModel,
               judgeLatencyMs: judgeGen.latencyMs,
               judgeUsage: judgeGen.usage,
-              judgeSupported: judgeGen.data.supported,
+              judgeSupported: passed,
             },
           })
         } catch (err) {
@@ -564,7 +576,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             ],
           })
 
-          const gen = await gateway.generateStructured<MemoryActionsEnvelope>({
+          const gen = await gateway.generateStructured({
             tenantId: 'doctor',
             taskType: 'doctor_writer_probe',
             role: 'writer_llm',
@@ -583,7 +595,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             },
           })
 
-          const routerGen = await gateway.generateStructured<{ readonly intent: string }>({
+          const routerGen = await gateway.generateStructured({
             tenantId: 'doctor',
             taskType: 'doctor_router_probe',
             role: 'router_llm',
@@ -604,21 +616,22 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
 
           resolvedRevisions[`deepseek:${gen.modelId}`] = gen.resolvedModel
           resolvedRevisions[`deepseek:${routerGen.modelId}`] = routerGen.resolvedModel
+          const writerRouter = readWriterRouterProbe(gen.data, routerGen.data)
           checks.push({
             id: 'deepseek-api-live',
             category: 'deepseek_api',
             status: 'pass',
             requiredForActiveProfile: requiredByProfile,
             latencyMs: Date.now() - t0,
-            summary: `DeepSeek live API verified (writer=${gen.resolvedModel} ${gen.latencyMs}ms actions=${gen.data.actions.length}; router=${routerGen.resolvedModel} ${routerGen.latencyMs}ms intent=${routerGen.data.intent})`,
+            summary: `DeepSeek live API verified (writer=${gen.resolvedModel} ${gen.latencyMs}ms actions=${writerRouter.actionCount}; router=${routerGen.resolvedModel} ${routerGen.latencyMs}ms intent=${writerRouter.intent})`,
             details: {
               writerModel: gen.resolvedModel,
               writerLatencyMs: gen.latencyMs,
               writerUsage: gen.usage,
-              writerActionsCount: gen.data.actions.length,
+              writerActionsCount: writerRouter.actionCount,
               routerModel: routerGen.resolvedModel,
               routerLatencyMs: routerGen.latencyMs,
-              routerIntent: routerGen.data.intent,
+              routerIntent: writerRouter.intent,
             },
           })
         } catch (err) {

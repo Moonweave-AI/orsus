@@ -179,9 +179,7 @@ describe('organization system profile bundle', () => {
       expect((memRow.config?.legacySqlitePath as Expression | undefined)?.__jsExpr).toContain('memory.sqlite')
       expect(memoryPipelineConfig({
         storageMode: 'embedded',
-        consolidationCron: '0 3 * * *',
-        untrustedRecallWeight: 0.3,
-      })).toMatchObject({ storageMode: 'embedded', consolidationCron: '0 3 * * *', untrustedRecallWeight: 0.3 })
+      })).toMatchObject({ storageMode: 'embedded' })
     })
 
     it('keeps autonomy conservative', () => {

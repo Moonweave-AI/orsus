@@ -22,7 +22,6 @@ import {
   loadRuntimeCredentials,
   runDoctor,
 } from '../src/index.ts'
-import type { MemoryActionsEnvelope } from '../src/index.ts'
 
 const ENV_CANDIDATES = [
   processEnv.GEMINI_ENV_FILE,
@@ -221,7 +220,7 @@ describe('live local <=3B + DeepSeek API model contract suite', () => {
       ],
     })
 
-    const res = await gw.generateStructured<MemoryActionsEnvelope>({
+    const res = await gw.generateStructured({
       tenantId: 'live-contract',
       taskType: 'same_subject_attribute_update',
       role: 'writer_llm',
@@ -242,15 +241,24 @@ describe('live local <=3B + DeepSeek API model contract suite', () => {
 
     expect(res.validation.valid).toBe(true)
     expect(res.cacheHit).toBe(false)
-    expect(res.data.episode_id).toBe('ep-attr-update-42')
-    expect(res.data.snapshot_version).toBe(7)
-    expect(res.data.actions.length).toBeGreaterThanOrEqual(1)
-    const updateAction = res.data.actions.find(
-      a => a.op === 'update' && a.target_id === 'fact-atlas-main-lang',
-    )
-    expect(updateAction).toBeDefined()
-    expect(updateAction?.source_message_ids).toContain('m-4201')
-    expect(updateAction?.statement).toMatch(/Rust/i)
+    const envelope = res.data
+    if (typeof envelope !== 'object' || envelope === null || !('episode_id' in envelope)
+      || !('snapshot_version' in envelope) || !('actions' in envelope) || !Array.isArray(envelope.actions)) {
+      throw new Error('Expected a memory action envelope')
+    }
+    expect(envelope.episode_id).toBe('ep-attr-update-42')
+    expect(envelope.snapshot_version).toBe(7)
+    const actions: readonly unknown[] = envelope.actions
+    const update = actions.find(action => typeof action === 'object' && action !== null
+      && 'op' in action && action.op === 'update'
+      && 'target_id' in action && action.target_id === 'fact-atlas-main-lang')
+    if (typeof update !== 'object' || update === null || !('source_message_ids' in update) || !Array.isArray(update.source_message_ids)
+      || !('statement' in update) || typeof update.statement !== 'string') {
+      throw new Error('Expected a supported update for the project language')
+    }
+    const sources: readonly unknown[] = update.source_message_ids
+    expect(sources).toContain('m-4201')
+    expect(update.statement).toMatch(/Rust/i)
 
     // Verify optional Gemini cloud embedding adapter (gemini-embedding-2)
     const gEmb = await invokeGeminiEmbedContent({

@@ -3087,9 +3087,11 @@ export class MemoryStore {
    * @param edgeId - edge id to invalidate.
    * @param at - invalidation instant in epoch milliseconds.
    * @param recordedAt - recording instant in epoch milliseconds.
+   * @param scopes - scopes authorized to invalidate this edge.
    */
-  invalidateEdge(edgeId: MemoryEdgeId, at: number, recordedAt: number): void {
-    const row = this.db.prepare('SELECT valid_from, invalidated_at FROM memory_edges WHERE id = ?').get(edgeId)
+  invalidateEdge(edgeId: MemoryEdgeId, at: number, recordedAt: number, scopes: readonly MemoryScope[]): void {
+    const row = this.db.prepare(`SELECT valid_from, invalidated_at FROM memory_edges
+      WHERE id = ? AND json_array(scope_layer, scope_id) IN (SELECT value FROM json_each(?))`).get(edgeId, encodeScopesJson(scopes))
     if (row === undefined) {
       throw new MemoryError(`memory: edge ${edgeId} was not found`, 'MEMORY_FACT_NOT_FOUND')
     }

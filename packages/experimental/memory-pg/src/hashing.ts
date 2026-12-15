@@ -102,7 +102,7 @@ export function computeSlotKey(params: {
 export function computePropositionKey(params: {
   readonly slotKey: string
   readonly value: unknown
-  readonly polarity: 'positive' | 'negative'
+  readonly polarity: 'positive' | 'negative' | 'neutral'
   readonly modality: string
 }): string {
   return sha256Hex(

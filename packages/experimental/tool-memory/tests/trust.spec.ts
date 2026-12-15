@@ -291,7 +291,10 @@ describe('memory_recall marks the turn', () => {
     fixture.stub.accepts = false
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
     expect(result.isError).toBe(true)
-    expect(textOf(result)).toContain('could not be marked untrusted')
+    expect(textOf(result)).toContain('Retry in a live turn.')
+    expect(textOf(result)).not.toContain('page says staging is daily')
+    expect(textOf(result)).not.toContain('staging deploys on tuesday')
+    expect(fixture.stub.inputTrust).toBe('verified')
   })
 
   it('withholds the facts and skips recording fact use when no turn is open', async () => {

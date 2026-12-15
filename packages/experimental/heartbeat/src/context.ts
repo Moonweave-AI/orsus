@@ -75,7 +75,9 @@ export function renderTickContext(input: TickContextInput): string {
       : input.notes.content
     lines.push('', `Working notes${input.notes.untrusted ? ' (untrusted)' : ''}:`, excerpt)
   }
-  if (input.memory !== undefined && (input.memory.facts.length > 0 || input.memory.episodes.length > 0)) {
+  if (input.memory?.renderedContext !== undefined) {
+    if (input.memory.renderedContext !== '') lines.push('', input.memory.renderedContext)
+  } else if (input.memory !== undefined && (input.memory.facts.length > 0 || input.memory.episodes.length > 0)) {
     lines.push('', 'Memory:')
     for (const fact of input.memory.facts) lines.push(`- ${fact.statement}${fact.untrustedMarker ? ' (untrusted)' : ''}`)
     for (const episode of input.memory.episodes) lines.push(`- episode: ${episode.summary}${episode.untrustedMarker ? ' (untrusted)' : ''}`)

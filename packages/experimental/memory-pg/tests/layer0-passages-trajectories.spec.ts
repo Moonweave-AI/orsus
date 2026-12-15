@@ -23,6 +23,7 @@ import {
   createMigratedTestEngine,
   createTestTenant,
   getTestPgConfig,
+  getTestPgContainer,
   makeUnitBasisVector,
 } from './helpers/pg-test-env.ts'
 
@@ -87,7 +88,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       modelRevision: 'pinned_beta_rev',
       tokenizerRevision: 'pinned_beta_tok',
       dimensions: 1024,
-      storageType: 'vector_1024',
+      storageType: 'vector_generic',
       pooling: 'cls',
       queryTemplateVersion: 'bge-query-v2',
       documentTemplateVersion: 'bge-doc-v2',
@@ -269,7 +270,10 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       namespace: 'project:polyglot',
       embeddingSpaceId: 'l0-space-beta-1024',
       modelFingerprint: 'beta-fp',
-      embeddings: [{ passageId: second.passageId, vector: basisVec }],
+      embeddings: [
+        { passageId: second.passageId, vector: basisVec },
+        { passageId: first.passageId, vector: makeUnitBasisVector(1024, 18) },
+      ],
     })
 
     const alphaDense = await engine.passages.searchPassagesDense(tenant, {
@@ -286,7 +290,17 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       queryVector: basisVec,
       topK: 5,
     })
-    expect(betaDense.map(h => h.passage.passageId)).toEqual([second.passageId])
+    expect(betaDense.map(h => h.passage.passageId)).toEqual([second.passageId, first.passageId])
+    const knownEarlier = await engine.passages.searchPassagesDense(tenant, {
+      scopeIds: ['project:polyglot'],
+      embeddingSpaceId: 'l0-space-beta-1024',
+      queryVector: basisVec,
+      recordedAt: '2026-08-01T10:00:00.000Z',
+      earliestEventAt: '2026-08-01T10:00:00.000Z',
+      latestEventAt: '2026-08-01T10:00:00.000Z',
+      topK: 5,
+    })
+    expect(knownEarlier.map(h => h.passage.passageId)).toEqual([first.passageId])
   })
 
   it('enforces strict tenant RLS + namespace isolation + tombstone exclusion on neighbor windows', async () => {
@@ -448,6 +462,13 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       expect(p.namespace).toBe('project:open')
     }
 
+    const originals = await engine.passages.fetchPassageNeighborWindow(narrowedTenantA, {
+      namespace: 'project:open', sessionId: 'sess_win', centerSequence: 2, windowRadius: 1,
+      recordedAt: FUTURE_CUTOFF, maxPassages: 10, sourceAtomsOnly: true,
+    })
+    expect(originals.map(p => p.text)).toEqual(['Open message 0', 'Open message 1', 'Open message 2'])
+    expect(originals.every(p => p.tenantId === tenantA.tenantId && p.namespace === 'project:open')).toBe(true)
+
     // Attempt to query project:secret with narrowedTenantA -> 0 rows via RLS!
     const blockedWindow = await engine.passages.fetchPassageNeighborWindow(narrowedTenantA, {
       namespace: 'project:secret',
@@ -533,7 +554,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
           sourceKind: 'direct_statement',
           epistemicRole: 'user_stated',
           eventTime: obs.observation.eventTime,
-          recordedAt: obs.observation.receivedAt,
+          recordedAt: '2023-05-08T11:00:00.000Z',
           resolvedTimeAnchors: [],
           text,
           indexedText: text,
@@ -580,6 +601,18 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
     })
     expect(windowHits.map(p => p.passageId)).toEqual([passageId])
 
+    const originals = await engine.passages.searchPassagesBm25(tenant, {
+      scopeIds: ['project:simclock'], query: 'archivalnoteqwxz', recordedAt: '2023-05-08T12:00:00.000Z',
+      topK: 5, sourceAtomsOnly: true,
+    })
+    expect(originals.map(hit => hit.passage.text)).toEqual([text])
+    expect(originals[0]?.passage.passageId).not.toBe(passageId)
+
+    const beforePublication = await engine.passages.searchPassagesBm25(tenant, {
+      scopeIds: ['project:simclock'], query: 'archivalnoteqwxz', recordedAt: '2023-05-08T10:30:00.000Z', topK: 5,
+    })
+    expect(beforePublication.map(hit => hit.passage.passageId)).toEqual(originals.map(hit => hit.passage.passageId))
+
     // Cutoff BEFORE simulated receivedAt MUST exclude the passage (bitemporal as-of integrity).
     expect(
       await engine.passages.searchPassagesBm25(tenant, {
@@ -589,6 +622,40 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
         topK: 5,
       }),
     ).toHaveLength(0)
+  })
+
+  it('scores trajectories under pooled generic planning while preserving scoped visibility', async () => {
+    const namespace = 'project:cached-trajectory'
+    const cutoff = '2026-06-02T00:00:00.000Z'
+    const tenant = createTestTenant('cached_trajectory', [namespace])
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const { observation } = await engine.observations.ingest(tenant, {
+      namespace, ownerId: 'operator', sessionId: 'calibration', sourceId: 'factory', sourceEventId: 'turn',
+      sourceKind: 'direct_statement', speakerId: 'operator', speakerRole: 'user', content: 'Calibrate HATCH-120.',
+      enqueueSegmentation: false,
+    })
+    await engine.passages.saveTrajectory(tenant, {
+      trajectoryId: 'calibration', namespace, observationId: observation.observationId,
+      episodeId: null, sessionId: 'calibration', sequence: observation.seq,
+      environmentId: 'workshop', domain: 'maintenance', goal: 'Calibrate HATCH-120 校准',
+      stateBefore: 'unverified', actionTaken: 'calibrate', stateAfter: 'verified', outcome: 'succeeded',
+      pitfallOrConstraint: null, preconditions: [], sourceRefs: [], contentHash: sha256Hex('calibration'),
+      retentionStatus: 'active', eventTime: null, recordedAt: cutoff,
+    })
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      await client.query('SET LOCAL plan_cache_mode = force_generic_plan')
+      const sql = 'SELECT trajectory_id, bm25_score FROM memory.search_trajectories_bm25($1,$2,$3,$4,NULL,NULL,$5,1)'
+      for (const [text, code] of [['校准', ''], ['', 'HATCH-120'], ['校准', 'HATCH-120']] as const) {
+        const { rows } = await client.query<{ trajectory_id: string; bm25_score: number }>(sql, [text, code, [namespace], 'workshop', cutoff])
+        expect(rows.map(row => row.trajectory_id)).toEqual(['calibration'])
+        expect(rows[0]?.bm25_score).toBeGreaterThan(0)
+      }
+      const unauthorized = await client.query(sql, ['校准', 'HATCH-120', ['project:unauthorized'], 'workshop', cutoff])
+      expect(unauthorized.rows).toEqual([])
+      const later = await client.query(sql, ['校准', 'HATCH-120', [namespace], 'workshop', '2026-06-01T00:00:00Z'])
+      expect(later.rows).toEqual([])
+      expect((await client.query('SHOW plan_cache_mode')).rows).toEqual([{ plan_cache_mode: 'force_generic_plan' }])
+    })
   })
 
   it('purges Layer 0 passages, embeddings & trajectories via D_closure and blocks resurrection in real backup.sh + restore_with_tombstones.sh', async () => {
@@ -663,7 +730,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
           epistemicRole: 'user_stated',
           eventTime: null,
           recordedAt: '2026-08-01T15:00:00.000Z',
-          resolvedTimeAnchors: [],
+          resolvedTimeAnchors: [{ original_expression: `${secretToken} at noon` }],
           text: `Confidential Layer 0 payload ${secretToken}`,
           indexedText: `Confidential Layer 0 payload ${secretToken}`,
           contentHash: sha256Hex(secretToken),
@@ -703,13 +770,60 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       ],
     })
 
+    const [secretOriginal] = await engine.passages.getSourcePassages(tenant, {
+      scopes: ['project:l0bak'], sources: [{ namespace: 'project:l0bak', observation_id: obsSecret.observation.observationId }],
+      recordedAt: FUTURE_CUTOFF, requireOffsets: false, limit: 4,
+    })
+    if (secretOriginal === undefined) throw new Error('Expected a canonical original beside the published passage')
+    expect(secretOriginal.passageId).not.toBe(psgSecretId)
+    expect(secretOriginal.text).toBe(obsSecret.observation.content)
+
     const secretVec = makeUnitBasisVector(1024, 31)
     await engine.passages.upsertPassageEmbeddings(tenant, {
       namespace: 'project:l0bak',
       embeddingSpaceId: embSpaceId,
       modelFingerprint: 'bak-fp',
-      embeddings: [{ passageId: psgSecretId, vector: secretVec }],
+      embeddings: [{ passageId: psgSecretId, vector: secretVec }, { passageId: secretOriginal.passageId, vector: secretVec }],
     })
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      await client.query(
+        `INSERT INTO memory.model_runs (
+           tenant_id, model_run_id, scope_id, task_type, model_id, model_revision, served_name, runtime_image_digest,
+           prompt_version, schema_version, input_source_ids, input_hash, status, validation_status
+         ) VALUES ($1, 'passage-run', 'project:l0bak', 'recall', 'stub', '1', 'stub', 'test',
+                   '1', '1', $2::text[], 'hash', 'succeeded', 'validated')`,
+        [tenant.tenantId, [`L0:${psgSecretId}:v1`]],
+      )
+    })
+
+    const inspectPassage = (inspectedEngine: PgMemoryEngine, deleted: boolean) =>
+      inspectedEngine.conn.withTenantTransaction(tenant, async (client) => {
+        const { rows } = await client.query<{ resolved_time_anchors: unknown }>(
+          'SELECT text, indexed_text, search_text_code, resolved_time_anchors FROM memory.raw_passages WHERE tenant_id = $1 AND passage_id = $2',
+          [tenant.tenantId, psgSecretId],
+        )
+        expect(rows).toHaveLength(1)
+        if (deleted) {
+          expect(rows[0]).toEqual({ text: '', indexed_text: '', search_text_code: '', resolved_time_anchors: [] })
+        } else {
+          expect(JSON.stringify(rows[0]?.resolved_time_anchors)).toContain(secretToken)
+        }
+        const original = await client.query<{ readonly text: string; readonly indexed_text: string; readonly search_text_code: string }>(
+          'SELECT text, indexed_text, search_text_code FROM memory.raw_passages WHERE tenant_id = $1 AND passage_id = $2',
+          [tenant.tenantId, secretOriginal.passageId],
+        )
+        expect(original.rows).toHaveLength(1)
+        expect(original.rows[0]?.text).toBe(deleted ? '' : secretOriginal.text)
+        if (deleted) expect(original.rows[0]).toEqual({ text: '', indexed_text: '', search_text_code: '' })
+        const embeddings = await client.query(
+          'SELECT passage_id FROM memory.passage_embeddings WHERE tenant_id = $1 AND passage_id = ANY($2::text[])',
+          [tenant.tenantId, [psgSecretId, secretOriginal.passageId]],
+        )
+        expect(embeddings.rows).toHaveLength(deleted ? 0 : 2)
+        const runs = await client.query("SELECT model_run_id FROM memory.model_runs WHERE tenant_id = $1 AND model_run_id = 'passage-run'", [tenant.tenantId])
+        expect(runs.rows).toHaveLength(deleted ? 0 : 1)
+      })
+    await inspectPassage(engine, false)
 
     const trajId = `traj_secret_${tenant.tenantId}`
     await engine.passages.saveTrajectory(tenant, {
@@ -727,7 +841,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       stateAfter: 'Healthy',
       outcome: 'succeeded',
       pitfallOrConstraint: null,
-      preconditions: ['vault_access'],
+      preconditions: ['vault_access', ' ΟΣ '],
       sourceRefs: [{ observation_id: obsSecret.observation.observationId, passage_id: psgSecretId }],
       contentHash: sha256Hex(`traj:${secretToken}`),
       retentionStatus: 'active',
@@ -746,18 +860,78 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       topK: 5,
     })
     expect(preTrajHits.map(t => t.trajectoryId)).toEqual([trajId])
+    const list = { scopeIds: ['project:l0bak'], recordedAt: FUTURE_CUTOFF, topK: 1 }
+    expect((await engine.passages.searchTrajectories(tenant, { ...list, query: '' })).map(row => row.trajectoryId)).toEqual([trajId])
+    const exact = { ...list, query: 'irrelevantxyz' }
+    expect((await engine.passages.searchTrajectories(tenant, { ...exact, preconditions: ['ος'] })).map(row => row.trajectoryId))
+      .toEqual([trajId])
+    expect(await engine.passages.searchTrajectories(tenant, { ...exact, preconditions: ['οσ'] })).toEqual([])
+    expect(await engine.passages.searchTrajectories(tenant, { ...exact, scopeIds: ['project:elsewhere'], preconditions: ['ος'] }))
+      .toEqual([])
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      await client.query('SET LOCAL enable_seqscan = off')
+      const plan = await client.query(`EXPLAIN SELECT trajectory_id FROM memory.trajectory_preconditions
+        WHERE tenant_id = $1 AND namespace = $2 AND digest = $3 AND precondition = $4 LIMIT 1`,
+      [tenant.tenantId, 'project:l0bak', sha256Hex('ος'), 'ος'])
+      expect(JSON.stringify(plan.rows)).toContain('trajectory_preconditions_pkey')
+      const granted = await client.query(`SELECT count(*)::int AS postings,
+        has_table_privilege('memory.trajectory_preconditions', 'UPDATE') AS can_update
+        FROM memory.trajectory_preconditions WHERE trajectory_id = $1`, [trajId])
+      expect(granted.rows).toEqual([{ postings: 2, can_update: false }])
+    })
+    const migratorRead = await engine.conn.withMigratorClient(client => client.query(`
+      SELECT relforcerowsecurity AS forced, (SELECT count(*)::int FROM memory.trajectory_preconditions) AS postings
+      FROM pg_class WHERE oid = 'memory.trajectory_preconditions'::regclass
+    `))
+    expect(migratorRead.rows).toEqual([{ forced: true, postings: 0 }])
+    await expect(engine.conn.withTenantTransaction(tenant, client => client.query(
+      `INSERT INTO memory.trajectories (
+        doc_id, tenant_id, trajectory_id, namespace, observation_id, session_id, sequence, environment_id, domain,
+        goal, state_before, action_taken, state_after, outcome, preconditions, content_hash, search_text
+      )
+      SELECT $2, tenant_id, $3, namespace, observation_id, session_id, sequence, environment_id, domain,
+        goal, state_before, action_taken, state_after, outcome, preconditions, $4, search_text
+      FROM memory.trajectories WHERE trajectory_id = $1`,
+      [trajId, `${tenant.tenantId}:stale`, `${trajId}_stale`, sha256Hex(`${trajId}:stale`)],
+    ))).rejects.toThrow('Trajectory precondition index is incomplete')
 
     const unboundTraj = await engine.conn.queryUnbound(
       `SELECT * FROM memory.search_trajectories_bm25('${secretToken}', '', ARRAY['project:l0bak'], NULL, NULL, NULL, NULL, 5)`,
     )
     expect(unboundTraj.rows).toHaveLength(0)
 
+    const sourceRefs = [obsSecret, obsSurvivor].map(({ observation }) => ({
+      observationId: observation.observationId,
+      requiredForDerivation: true as const,
+    }))
+    const factScope = await engine.scopes.getScope(tenant, 'project:l0bak')
+    if (factScope === null) throw new Error('Expected a deletion scope')
+    const composite = await engine.facts.commitConsolidation(tenant, {
+      actorId: 'u_bak',
+      expectedScopeEpochs: { 'project:l0bak': factScope.deletionEpoch },
+      requiredSources: sourceRefs.map(ref => ({ objectType: 'observation', objectId: ref.observationId })),
+      actions: [{
+        kind: 'new', namespace: 'project:l0bak', cardinality: 'multiple', subjectId: 'archive owner', predicate: 'record pair',
+        value: `${secretToken} ${survivorToken}`, statement: `The owner paired ${secretToken} with ${survivorToken}.`,
+        polarity: 'positive', modality: 'reported', category: 'fact', epistemicKind: 'reported_fact',
+        validFrom: '2026-08-01T15:00:00.000Z', timePrecision: 'instant', timeBasis: 'event_timestamp', sourceRefs,
+        evidenceLinks: sourceRefs.map(ref => ({
+          parentType: 'observation', parentId: ref.observationId, parentRevision: 1, relation: 'supports',
+          originalSourceId: ref.observationId, evidenceFamilyId: ref.observationId, sourceOffsets: ref,
+        })),
+      }],
+    })
+    const compositeId = composite.results[0]?.factId
+    if (compositeId === undefined) throw new Error('Expected a derived fact before the backup')
+
     // 1. Take pre-deletion pg_dump backup using real backup.sh.
+    const container = await getTestPgContainer()
+    const containerEnv = { ...process.env, MEMORY_PG_CONTAINER: container }
     const backupDir1 = await mkdtemp(join(tmpdir(), 'orsus-l0-bak1-'))
     const backupDir2 = await mkdtemp(join(tmpdir(), 'orsus-l0-bak2-'))
     const restoreDb = `agent_memory_l0_restore_${tenant.tenantId.slice(-10)}`
     try {
-      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [backupDir1], { env: process.env })
+      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [backupDir1], { env: containerEnv })
       const dump1Name = (await readdir(backupDir1)).find(f => f.endsWith('.dump'))
       expect(dump1Name).toBeDefined()
       if (!dump1Name) {
@@ -775,9 +949,11 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
           },
         ],
       })
-      expect(receipt.purgedCounts.passages).toBe(1)
-      expect(receipt.purgedCounts.passageEmbeddings).toBe(1)
+      expect(receipt.purgedCounts.passages).toBe(2)
+      expect(receipt.purgedCounts.passageEmbeddings).toBe(2)
       expect(receipt.purgedCounts.trajectories).toBe(1)
+      expect(receipt.purgedCounts.modelRunsCache).toBe(1)
+      await inspectPassage(engine, true)
 
       // Live DB must immediately purge passage BM25, passage dense, and trajectory BM25.
       expect(
@@ -805,7 +981,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       ).toHaveLength(0)
 
       // 3. Export post-deletion tombstone ledger (includes core + layer0_tombstones).
-      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [backupDir2], { env: process.env })
+      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [backupDir2], { env: containerEnv })
       const tomb2Name = (await readdir(backupDir2)).find(f => f.endsWith('.jsonl'))
       expect(tomb2Name).toBeDefined()
       if (!tomb2Name) {
@@ -816,11 +992,15 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       await execFileAsync(
         join(INFRA_DIR, 'restore_with_tombstones.sh'),
         [join(backupDir1, dump1Name), join(backupDir2, tomb2Name), restoreDb],
-        { env: process.env },
+        { env: containerEnv },
       )
 
       const restoredEngine = createPgMemoryEngine(getTestPgConfig({ database: restoreDb }))
       try {
+        await inspectPassage(restoredEngine, true)
+        const restoredComposite = await restoredEngine.facts.getFactHistory(tenant, compositeId)
+        expect(restoredComposite[0]?.statement).toBe('[PURGED]')
+        expect(restoredComposite[0]?.sourceRefs).toEqual([])
         // Deleted passage, passage embedding, and trajectory MUST NOT resurrect!
         expect(
           await restoredEngine.passages.searchPassagesBm25(tenant, {
@@ -861,7 +1041,7 @@ describe('Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories', ()
       await rm(backupDir2, { recursive: true, force: true })
       await execFileAsync('docker', [
         'exec',
-        'cantilune-memory-pg',
+        container,
         'psql',
         '-U',
         'postgres',

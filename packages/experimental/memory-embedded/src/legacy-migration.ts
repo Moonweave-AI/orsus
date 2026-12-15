@@ -636,31 +636,49 @@ export async function migrateLegacyMemorySqlite(
         const rawTarget = strVal(r['target_entity'])
         const sourceId = isOpaqueLegacyIdentifier(rawSource) ? `entity_${sha256Hex(rawSource).slice(0, 12)}` : sanitizeLegacyMemoryText(rawSource)
         const targetId = isOpaqueLegacyIdentifier(rawTarget) ? `entity_${sha256Hex(rawTarget).slice(0, 12)}` : sanitizeLegacyMemoryText(rawTarget)
+        const label = sanitizeLegacyMemoryText(strVal(r['relation']))
+        const factId = nullableStrVal(r['fact_id'])
+        const revoked = db.prepare(
+          `SELECT 1 FROM tombstones WHERE tenant_id = ?
+           AND ((target_type = 'scope' AND namespace = ?) OR (target_type = 'fact' AND target_id = ?)) LIMIT 1`,
+        ).get(tenantId, namespace, factId)
+        if (revoked !== undefined) continue
+        if (factId !== null && db.prepare(
+          `SELECT 1 FROM fact_versions WHERE tenant_id = ? AND namespace = ? AND fact_id = ?
+           AND retention_status NOT IN ('purged', 'tombstoned') LIMIT 1`,
+        ).get(tenantId, namespace, factId) === undefined) continue
+        const recordedFrom = msToIso(r['recorded_at'], nowIso)
         const invalidatedAt = nullableMsToIso(r['invalidated_at'])
-        const validTo = nullableMsToIso(r['valid_to']) ?? invalidatedAt
+        const invalidationRecordedAt = nullableMsToIso(r['invalidation_recorded_at'])
         const edge: GraphRelationEdge = {
           edge_id: edgeId,
           tenant_id: tenantId,
           namespace,
           source_id: sourceId,
           target_id: targetId,
-          relation: mapLegacyRelation(strVal(r['relation'])),
+          relation: mapLegacyRelation(label),
+          label,
+          ...(factId === null ? {} : { fact_id: factId }),
+          ...(r['multi_valued'] === undefined ? {} : { multi_valued: numVal(r['multi_valued'], 0) === 1 }),
+          ...(invalidatedAt === null ? {} : {
+            invalidated_at: invalidatedAt,
+            invalidation_recorded_at: invalidationRecordedAt ?? recordedFrom,
+          }),
           valid_from: msToIso(r['valid_from'], nowIso),
-          valid_to: validTo,
-          recorded_from: msToIso(r['recorded_at'], nowIso),
+          valid_to: nullableMsToIso(r['valid_to']),
+          recorded_from: recordedFrom,
           recorded_to: null,
-          epistemic_status: invalidatedAt !== null ? 'invalidated' : 'supported',
+          epistemic_status: 'supported',
           retention_status: 'active',
           source_refs: [],
           weight: numVal(r['weight'], 1),
         }
-        db.prepare(
+        const inserted = db.prepare(
           `INSERT INTO relation_edges (
              tenant_id, edge_id, namespace, source_id, target_id, relation, epistemic_status,
              retention_status, valid_from, valid_to, recorded_from, recorded_to, weight, edge_json
            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, ?, ?)
-           ON CONFLICT (tenant_id, edge_id)
-           DO UPDATE SET edge_json = excluded.edge_json, epistemic_status = excluded.epistemic_status`,
+           ON CONFLICT (tenant_id, edge_id) DO NOTHING`,
         ).run(
           tenantId,
           edge.edge_id,
@@ -675,7 +693,7 @@ export async function migrateLegacyMemorySqlite(
           edge.weight,
           JSON.stringify(edge),
         )
-        edgesMigrated += 1
+        edgesMigrated += Number(inserted.changes)
       }
 
       let aliasesMigrated = 0

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-experimental-memory-pipeline",
-  "description": "Experimental 8-stage verifiable Agent Memory pipeline, REST API, multi-agent procedural contracts, and Orsus Cordis engine plugin",
+  "description": "Experimental LLM-native Orsus Agent Memory engine, REST API, multi-agent procedural contracts, and Cordis plugin",
   "version": "0.1.0-beta.1",
   "publishConfig": {
     "access": "public"
@@ -26,10 +26,6 @@
       "types": "./lib/types/api/server.d.ts",
       "default": "./lib/types/api/server.js"
     },
-    "./cli": {
-      "types": "./lib/types/cli.d.ts",
-      "default": "./lib/types/cli.js"
-    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
@@ -45,7 +41,9 @@
     "@moonweaveai/orsus-experimental-memory-math": "workspace:*",
     "@moonweaveai/orsus-experimental-memory-models": "workspace:*",
     "@moonweaveai/orsus-experimental-memory-pg": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~",
+    "gpt-tokenizer": "4.1.2",
+    "mnemonist": "0.40.8"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

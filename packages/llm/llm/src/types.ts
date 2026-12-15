@@ -443,6 +443,8 @@ export interface LlmResolvedModelInfo extends LlmModelInfo {
   reasoning?: LlmModelReasoningInfo
   /** Declared mid-conversation system prompt handling; absent means only a leading system message is read. */
   systemPromptUpdate?: SystemPromptUpdate
+  /** The exact configured route supports provider-enforced JSON Schema output. */
+  supportsJsonSchemaOutput?: true
   /** Declared mid-conversation tool declaration handling; absent means every request declares the complete tool list. */
   toolUpdate?: ToolUpdate
 }
@@ -534,6 +536,14 @@ export interface ToolHistory {
   }[]
 }
 
+/** Provider-enforced JSON Schema for a one-shot call outside Session history. */
+export interface LlmJsonSchemaOutput {
+  /** Provider-safe output format name. */
+  readonly name: string
+  /** JSON Schema document in the selected provider’s supported strict subset. */
+  readonly schema: Readonly<Record<string, unknown>>
+}
+
 /** A single model request, fully assembled. */
 export interface GenerateOptions {
   /** Registered provider route selecting the adapter instance. */
@@ -553,6 +563,8 @@ export interface GenerateOptions {
    * system slot ahead of `messages`. Loop-built requests leave it undefined.
    */
   system?: string
+  /** Require a native response constraint on a supported one-shot call without tools. */
+  jsonSchemaOutput?: LlmJsonSchemaOutput
   /** Tool schemas (adapters map to the provider's `tools` field). */
   tools?: ToolSchema[]
   /** Session-folded tool history used for route projection; omission sends complete declarations without tool updates. */

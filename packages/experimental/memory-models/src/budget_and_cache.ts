@@ -25,9 +25,15 @@ export interface TokenBudgetCheckInput {
     readonly protected?: boolean
     readonly relevanceScore?: number
   }[]
+  /** Prompt text emitted once immediately before the first retained prior item. */
+  readonly priorPrefix?: string
   readonly schemaJsonText?: string
   readonly schemaInjectedIntoPrompt?: boolean
+  /** True when `systemPrompt` already contains the serialized schema so preflight does not count it twice. */
+  readonly systemPromptIncludesSchema?: boolean
   readonly reserveOutputTokens: number
+  /** Smaller configured reserve to use only when the requested one cannot fit the mandatory input. */
+  readonly fallbackReserveOutputTokens?: number
   readonly serveContextLimitTokens: number
   readonly framingOverheadTokens?: number
   readonly exactTokenCounter?: (texts: readonly string[]) => Promise<readonly number[]>
@@ -45,6 +51,8 @@ export interface TokenBudgetCheckResult {
   readonly framingTokens: number
   readonly totalTokens: number
   readonly serveLimitTokens: number
+  /** Remaining token headroom available for `inputContent` under `serveLimitTokens`. */
+  readonly availableInputTokens: number
   readonly keptPriorIds: readonly string[]
   readonly droppedPriorIds: readonly string[]
 }
@@ -114,29 +122,33 @@ export function resolveModelCacheConfig(options?: {
   return { defaultTtlMs, maxEntries }
 }
 
-/**
- * Enforce MATH-079 pre-call token budget (`T_sys + T_input + T_prior + T_schema + T_reserve <= L_serve`).
- * When over budget, trims lowest-relevance non-protected prior facts first and NEVER drops
- * protected items (such as sole counter-evidence). Throws {@link ModelGatewayError} if the
- * irreducible core still exceeds `serveContextLimitTokens`.
- * @param input - prompt components, reserve, serve limit, and optional exact tokenizer callback.
- * @returns exact or conservative token accounting plus kept/dropped prior IDs.
- */
-export async function checkAndTrimTokenBudget(
+async function evaluateTokenBudget(
   input: TokenBudgetCheckInput,
+  throwOnOverflow: boolean,
 ): Promise<TokenBudgetCheckResult> {
   if (input.serveContextLimitTokens <= 0) {
     throw new ModelGatewayError('CONFIGURATION_ERROR', 'serveContextLimitTokens must be > 0')
   }
-  if (input.reserveOutputTokens < 0 || input.reserveOutputTokens >= input.serveContextLimitTokens) {
+  const fallback = input.fallbackReserveOutputTokens
+  const canFallback = fallback !== undefined && Number.isSafeInteger(fallback)
+    && fallback > 0 && fallback < input.reserveOutputTokens && fallback < input.serveContextLimitTokens
+  if (throwOnOverflow && (input.reserveOutputTokens < 0 || (input.reserveOutputTokens >= input.serveContextLimitTokens && !canFallback))) {
     throw new ModelGatewayError(
       'BUDGET_EXCEEDED',
       `reserveOutputTokens (${input.reserveOutputTokens}) must be in [0, ${input.serveContextLimitTokens})`,
+      {
+        retryable: false,
+        details: {
+          reserveTokens: input.reserveOutputTokens,
+          serveLimitTokens: input.serveContextLimitTokens,
+          settlement: 'not_dispatched',
+        },
+      },
     )
   }
 
   const priors = input.priorItems !== undefined ? input.priorItems : []
-  const includeSchema = input.schemaInjectedIntoPrompt !== false
+  const includeSchema = input.schemaInjectedIntoPrompt !== false && input.systemPromptIncludesSchema !== true
   const schemaText = includeSchema && input.schemaJsonText ? input.schemaJsonText : ''
   const framingTokens =
     input.framingOverheadTokens !== undefined
@@ -148,6 +160,7 @@ export async function checkAndTrimTokenBudget(
     input.inputContent,
     schemaText,
     ...priors.map(p => p.text),
+    ...(input.priorPrefix === undefined ? [] : [input.priorPrefix]),
   ]
 
   let counts: readonly number[]
@@ -163,48 +176,82 @@ export async function checkAndTrimTokenBudget(
   const systemTokens = counts[0] ?? 0
   const inputTokens = counts[1] ?? 0
   const schemaTokens = counts[2] ?? 0
+  const priorPrefixTokens = input.priorPrefix === undefined ? 0 : (counts[3 + priors.length] ?? 0)
   const priorTokenList = priors.map((item, idx) => ({
     item,
     tokens: counts[3 + idx] ?? 0,
   }))
 
-  const fixedTokens =
-    systemTokens + inputTokens + schemaTokens + input.reserveOutputTokens + framingTokens
+  const fixedInput = systemTokens + inputTokens + schemaTokens + framingTokens
   const protectedEntries = priorTokenList.filter(p => p.item.protected === true)
   const optionalEntries = priorTokenList
     .filter(p => p.item.protected !== true)
     .sort((a, b) => (b.item.relevanceScore ?? 0) - (a.item.relevanceScore ?? 0))
 
-  let currentTotal =
-    fixedTokens + protectedEntries.reduce((acc, entry) => acc + entry.tokens, 0)
+  let priorTokens = protectedEntries.reduce((acc, entry) => acc + entry.tokens, 0)
+    + (protectedEntries.length === 0 ? 0 : priorPrefixTokens)
+  const mandatoryInput = fixedInput + priorTokens
+  const reserveTokens = canFallback
+    && (input.reserveOutputTokens >= input.serveContextLimitTokens
+      || mandatoryInput + input.reserveOutputTokens > input.serveContextLimitTokens)
+    ? fallback
+    : input.reserveOutputTokens
+  let currentTotal = mandatoryInput + reserveTokens
+  const availableInputTokens = Math.max(
+    0,
+    input.serveContextLimitTokens - systemTokens - schemaTokens - framingTokens - priorTokens - reserveTokens,
+  )
+  const overflow = currentTotal > input.serveContextLimitTokens
+    || reserveTokens < 0
+    || reserveTokens >= input.serveContextLimitTokens
 
-  if (currentTotal > input.serveContextLimitTokens) {
-    throw new ModelGatewayError(
-      'BUDGET_EXCEEDED',
-      `MATH-079 violation: mandatory prompt + protected evidence (${currentTotal} tokens) exceeds serve limit (${input.serveContextLimitTokens}); split input along event boundaries without dropping sole counter-evidence.`,
-      {
-        retryable: false,
-        details: {
-          systemTokens,
-          inputTokens,
-          schemaTokens,
-          reserveTokens: input.reserveOutputTokens,
-          protectedPriorTokens: currentTotal - fixedTokens,
-          serveLimitTokens: input.serveContextLimitTokens,
+  if (overflow) {
+    if (throwOnOverflow) {
+      throw new ModelGatewayError(
+        'BUDGET_EXCEEDED',
+        `MATH-079 violation: mandatory prompt + protected evidence (${currentTotal} tokens) exceeds serve limit (${input.serveContextLimitTokens}); split input along event boundaries without dropping sole counter-evidence.`,
+        {
+          retryable: false,
+          details: {
+            systemTokens,
+            inputTokens,
+            schemaTokens,
+            reserveTokens,
+            framingTokens,
+            protectedPriorTokens: priorTokens,
+            serveLimitTokens: input.serveContextLimitTokens,
+            availableInputTokens,
+            settlement: 'not_dispatched',
+          },
         },
-      },
-    )
+      )
+    }
+    return {
+      withinBudget: false,
+      exactness,
+      systemTokens,
+      inputTokens,
+      priorTokens,
+      schemaTokens,
+      reserveTokens,
+      framingTokens,
+      totalTokens: currentTotal,
+      serveLimitTokens: input.serveContextLimitTokens,
+      availableInputTokens,
+      keptPriorIds: protectedEntries.map(entry => entry.item.id),
+      droppedPriorIds: optionalEntries.map(entry => entry.item.id),
+    }
   }
 
   const keptPriorIds: string[] = protectedEntries.map(entry => entry.item.id)
   const droppedPriorIds: string[] = []
-  let priorTokens = protectedEntries.reduce((acc, entry) => acc + entry.tokens, 0)
 
   for (const entry of optionalEntries) {
-    if (currentTotal + entry.tokens <= input.serveContextLimitTokens) {
+    const added = entry.tokens + (keptPriorIds.length === 0 ? priorPrefixTokens : 0)
+    if (currentTotal + added <= input.serveContextLimitTokens) {
       keptPriorIds.push(entry.item.id)
-      priorTokens += entry.tokens
-      currentTotal += entry.tokens
+      priorTokens += added
+      currentTotal += added
     } else {
       droppedPriorIds.push(entry.item.id)
     }
@@ -217,13 +264,41 @@ export async function checkAndTrimTokenBudget(
     inputTokens,
     priorTokens,
     schemaTokens,
-    reserveTokens: input.reserveOutputTokens,
+    reserveTokens,
     framingTokens,
     totalTokens: currentTotal,
     serveLimitTokens: input.serveContextLimitTokens,
+    availableInputTokens,
     keptPriorIds,
     droppedPriorIds,
   }
+}
+
+/**
+ * Evaluate MATH-079 token budget without throwing when mandatory input exceeds the serve limit.
+ * Callers use this preflight planner to partition or bisect prompts against the real bound model window.
+ * @param input - prompt components, reserve, serve limit, and optional exact tokenizer callback.
+ * @returns exact or conservative token accounting, available input headroom, and `withinBudget` flag.
+ */
+export async function planTokenBudget(
+  input: TokenBudgetCheckInput,
+): Promise<TokenBudgetCheckResult> {
+  return evaluateTokenBudget(input, false)
+}
+
+/**
+ * Enforce MATH-079 pre-call token budget (`T_sys + T_input + T_prior + T_schema + T_reserve <= L_serve`).
+ * When over budget, trims lowest-relevance non-protected prior facts first and NEVER drops
+ * protected items (such as sole counter-evidence). A supplied smaller reserve is used only if
+ * the mandatory input cannot fit under the requested one. Throws {@link ModelGatewayError} if the
+ * irreducible core still exceeds `serveContextLimitTokens`.
+ * @param input - prompt components, reserve, serve limit, and optional exact tokenizer callback.
+ * @returns exact or conservative token accounting plus kept/dropped prior IDs.
+ */
+export async function checkAndTrimTokenBudget(
+  input: TokenBudgetCheckInput,
+): Promise<TokenBudgetCheckResult> {
+  return evaluateTokenBudget(input, true)
 }
 
 /**

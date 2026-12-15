@@ -5,7 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,7 @@ import {
   createMigratedTestEngine,
   createTestTenant,
   getTestPgConfig,
+  getTestPgContainer,
   makeUnitBasisVector,
 } from './helpers/pg-test-env.ts'
 
@@ -67,6 +68,98 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       { tablename: 'mental_models', rowsecurity: true },
       { tablename: 'v3_tombstones', rowsecurity: true },
     ])
+  })
+
+  it('preserves an incomplete passage for restart and fences the completion write against deletion', async () => {
+    const tenant = createTestTenant('retain_marker')
+    const namespace = 'project:retain-marker'
+    const scope = await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const stamp = '2026-08-01T10:00:00.000Z'
+    const text = 'The archive is in the east room.'
+    const stored = await engine.observations.ingest(tenant, {
+      ownerId: 'owner',
+      namespace,
+      sessionId: 'retain_marker',
+      sourceId: 'chat',
+      sourceEventId: 'archive',
+      receivedAt: stamp,
+      speakerId: 'owner',
+      speakerRole: 'user',
+      sourceKind: 'direct_statement',
+      content: text,
+      enqueueSegmentation: false,
+    })
+    const observationId = stored.observation.observationId
+    const batchKey = sha256Hex(JSON.stringify([observationId]))
+    const record = {
+      memcellId: 'retain_marker_cell',
+      namespace,
+      sessionId: 'retain_marker',
+      seqStart: stored.observation.seq,
+      seqEnd: stored.observation.seq,
+      observationIds: [observationId],
+      sourceEventIds: ['archive'],
+      timeStart: stamp,
+      timeEnd: stamp,
+      text,
+      contentHash: sha256Hex(text),
+      retentionStatus: 'active',
+      embeddingSpaceId: 'retain-marker',
+      completedRetainBatchKeys: [],
+      expectedScopeEpoch: scope.deletionEpoch,
+      batchObservationIds: [observationId],
+      createdAt: stamp,
+    } as const
+    const interval = {
+      tenant_id: tenant.tenantId,
+      namespace,
+      session_id: record.sessionId,
+      seq_start: record.seqStart,
+      seq_end: record.seqEnd,
+      passage_target_tokens: 64,
+      passage_max_tokens: 96,
+      completed_memcell_ids: null,
+    }
+    await engine.v3.saveRetainCheckpoint(tenant, interval, scope.deletionEpoch, [observationId])
+    const prepared = { ...interval, prepared_plan: '{"schema_version":"retain-plan.v1"}' }
+    await engine.v3.saveRetainCheckpoint(tenant, prepared, scope.deletionEpoch, [observationId])
+    const initial = await engine.v3.commitMemCell(tenant, record)
+    expect(initial.dedupHit).toBe(false)
+
+    const restarted = createPgMemoryEngine(getTestPgConfig())
+    try {
+      await expect(restarted.v3.getRetainCheckpoint(tenant, namespace, record.sessionId)).resolves.toMatchObject(prepared)
+      const fragmentIds = ['first_fragment', 'second_fragment', 'third_fragment']
+      for (const [fragmentIndex, memcellId] of fragmentIds.entries()) {
+        await restarted.v3.commitMemCell(tenant, {
+          ...record, memcellId, fragmentIndex, contentHash: sha256Hex(memcellId),
+        })
+      }
+      const nearby = await restarted.v3.getAdjacentMemCells(tenant, {
+        namespace, sessionId: record.sessionId, anchorSeqStart: record.seqStart,
+        anchorSeqEnd: record.seqEnd, anchorFragmentIndex: 1, radius: 1,
+      })
+      expect(nearby.map(passage => passage.memcellId)).toEqual([fragmentIds[0], fragmentIds[2]])
+      const retry = await restarted.v3.commitMemCell(tenant, record)
+      expect(retry.dedupHit).toBe(true)
+      expect(retry.memcell.completedRetainBatchKeys).toEqual([])
+      const finished = { ...record, completedRetainBatchKeys: [batchKey] }
+      await restarted.v3.commitMemCell(tenant, finished)
+      const completed = await engine.v3.commitMemCell(tenant, record)
+      expect(completed.memcell.completedRetainBatchKeys).toEqual([batchKey])
+      await engine.deletion.executeDeletion(tenant, {
+        authorizedRequestId: 'forget-retry-source',
+        targets: [{ scopeId: namespace, targetType: 'observation', targetId: observationId }],
+      })
+      const cleared = await restarted.v3.getRetainCheckpoint(tenant, namespace, record.sessionId)
+      expect(cleared?.prepared_plan).toBeUndefined()
+      expect(cleared?.completed_memcell_ids).toBeNull()
+      await expect(restarted.v3.commitMemCell(tenant, finished)).rejects.toMatchObject({
+        code: 'DELETION_EPOCH_CONFLICT',
+      })
+    } finally {
+      await restarted.close()
+    }
   })
 
   it('commits multilingual (zh/en/ja/code) MemCells & Mental Models with ParadeDB BM25, fail-closed RLS, pgvector space isolation, and Graphiti edge invalidation', async () => {
@@ -174,6 +267,18 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
 
     // Space-isolated pgvector MemCell embeddings across same-dim (1024) spaces.
     const vec = makeUnitBasisVector(1024, 21)
+    await engine.search.registerEmbeddingSpace(tenant, {
+      embeddingSpaceId: 'v3-space-beta',
+      modelId: 'fixture-generic',
+      modelRevision: 'generic-rev',
+      tokenizerRevision: 'generic-tokenizer',
+      dimensions: 1024,
+      storageType: 'vector_generic',
+      pooling: 'mean',
+      queryTemplateVersion: 'query-v1',
+      documentTemplateVersion: 'document-v1',
+      maxInputTokens: 4096,
+    })
     await engine.v3.upsertMemCellEmbeddings(tenant, {
       namespace: 'project:v3',
       embeddingSpaceId: 'v3-space-alpha',
@@ -184,7 +289,10 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       namespace: 'project:v3',
       embeddingSpaceId: 'v3-space-beta',
       modelFingerprint: 'beta-fp',
-      embeddings: [{ memcellId: second.memcellId, vector: vec }],
+      embeddings: [
+        { memcellId: second.memcellId, vector: vec },
+        { memcellId: first.memcellId, vector: makeUnitBasisVector(1024, 22) },
+      ],
     })
     const alphaDense = await engine.v3.searchMemCellsDense(tenant, {
       scopeIds: ['project:v3'],
@@ -193,6 +301,12 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       topK: 5,
     })
     expect(alphaDense.map(h => h.memcell.memcellId)).toEqual([first.memcellId])
+    const betaDense = await engine.v3.searchMemCellsDense(tenant, {
+      scopeIds: ['project:v3'], sessionId: 'sess_v3', embeddingSpaceId: 'v3-space-beta', queryVector: vec,
+      recordedAt: '2026-08-01T10:00:00.000Z', latestEventAt: '2026-08-01T10:00:00.000Z', topK: 5,
+    })
+    expect(betaDense.map(h => h.memcell.memcellId)).toEqual([first.memcellId])
+    expect(betaDense[0]?.rank).toBe(1)
 
     // MentalModel upsert + version bump + BM25 + dense + dirty marking + narrowed scope RLS.
     const mm1 = await engine.v3.upsertMentalModel(tenant, {
@@ -208,7 +322,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       version: 1,
       dirty: false,
       contentHash: sha256Hex('mm1'),
-      embeddingSpaceId: 'v3-space-alpha',
+      embeddingSpaceId: 'v3-space-beta',
       embeddingVector: makeUnitBasisVector(1024, 22),
       updatedAt: '2026-08-01T11:00:00.000Z',
     })
@@ -227,14 +341,32 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       version: 1,
       dirty: false,
       contentHash: sha256Hex('mm2'),
-      embeddingSpaceId: 'v3-space-alpha',
+      embeddingSpaceId: 'v3-space-beta',
       embeddingVector: makeUnitBasisVector(1024, 22),
       updatedAt: '2026-08-01T12:00:00.000Z',
     })
     expect(mm2.modelId).toBe(mm1.modelId)
     expect(mm2.version).toBe(2)
+    const modelDenseQuery = {
+      scopeIds: ['project:v3'], modelKind: 'profile', embeddingSpaceId: 'v3-space-beta',
+      queryVector: makeUnitBasisVector(1024, 22), topK: 5,
+    } as const
+    expect(await engine.v3.searchMentalModelsDense(tenant, {
+      ...modelDenseQuery, recordedAt: '2026-08-01T11:00:00.000Z',
+    })).toEqual([])
+    expect((await engine.v3.searchMentalModelsDense(tenant, {
+      ...modelDenseQuery, recordedAt: '2026-08-01T12:00:00.000Z',
+    })).map(hit => [hit.model.modelId, hit.rank])).toEqual([[mm2.modelId, 1]])
 
     const narrowed: TenantContext = { tenantId: tenant.tenantId, scopeSet: ['project:secret'] }
+    const recent = await engine.v3.listRecentMemCells(tenant, {
+      scopeIds: ['project:v3'], limit: 1, recordedAt: FUTURE_CUTOFF,
+    })
+    expect(recent).toHaveLength(1)
+    const hiddenRecent = await engine.v3.listRecentMemCells(narrowed, {
+      scopeIds: ['project:v3'], limit: 1, recordedAt: FUTURE_CUTOFF,
+    })
+    expect(hiddenRecent).toEqual([])
     expect(await engine.v3.listMentalModels(narrowed, { scopeIds: ['project:v3'] })).toHaveLength(0)
 
     const dirtyMarked = await engine.v3.markMentalModelsDirtyForSources(tenant, {
@@ -284,17 +416,80 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
     expect(sameTsInv).toBe(1)
   })
 
+  it('fences mental model writes against deletion and rebuilds surviving evidence with a fresh identity', async () => {
+    const namespace = 'project:observer-fence'
+    const tenant = createTestTenant('observer_fence', [namespace])
+    const initial = await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const observation = await engine.observations.ingest(tenant, {
+      namespace,
+      ownerId: 'observer_tester',
+      sessionId: 'fenced_session',
+      sourceId: 'cli',
+      sourceEventId: 'revoked_turn',
+      speakerId: 'observer_tester',
+      speakerRole: 'user',
+      sourceKind: 'direct_statement',
+      content: 'Retained text before deletion.',
+      enqueueSegmentation: false,
+    })
+    const obsId = observation.observation.observationId
+    const observedModel = {
+      modelId: 'mm_old_timeline',
+      namespace,
+      expectedScopeEpoch: initial.deletionEpoch,
+      modelKey: 'scope_timeline',
+      modelKind: 'timeline',
+      title: 'Observation timeline',
+      content: 'Derived text before deletion',
+      sourceFactIds: [],
+      sourceMemcellIds: [],
+      sourceObservationIds: [obsId],
+      version: 1,
+      dirty: false,
+      contentHash: sha256Hex('derived text'),
+      embeddingSpaceId: '',
+      updatedAt: '2026-08-01T15:02:00.000Z',
+    } as const
+    await engine.v3.upsertMentalModel(tenant, observedModel)
+    await engine.deletion.executeDeletion(tenant, {
+      authorizedRequestId: 'forget_observer_source',
+      targets: [{ scopeId: namespace, targetType: 'observation', targetId: obsId }],
+    })
+    await expect(engine.v3.upsertMentalModel(tenant, observedModel)).rejects.toMatchObject({
+      code: 'DELETION_EPOCH_CONFLICT',
+    })
+    const current = await engine.scopes.getScope(tenant, namespace)
+    if (current === null) throw new Error('Expected scoped state')
+    await expect(engine.v3.upsertMentalModel(tenant, {
+      ...observedModel,
+      modelId: 'mm_new_identity_with_revoked_source',
+      expectedScopeEpoch: current.deletionEpoch,
+    })).rejects.toMatchObject({ code: 'DELETION_EPOCH_CONFLICT' })
+    const rebuilt = await engine.v3.upsertMentalModel(tenant, {
+      ...observedModel,
+      modelId: 'mm_rebuilt_timeline',
+      expectedScopeEpoch: current.deletionEpoch,
+      content: 'No revoked information',
+      contentHash: sha256Hex('surviving text'),
+      sourceObservationIds: [],
+    })
+    expect(rebuilt.modelId).toBe('mm_rebuilt_timeline')
+    expect(await engine.v3.listMentalModels(tenant, { scopeIds: [namespace] })).toEqual([rebuilt])
+  })
+
   it('purges MemCells & Mental Models via D_closure and prevents resurrection in real backup.sh + restore_with_tombstones.sh', async () => {
     const tenant = createTestTenant('v3_bak')
     const suffix = tenant.tenantId.slice(-10)
     const srcDb = `agent_memory_v3_src_${suffix}`
     const restoreDb = `agent_memory_v3_restore_${suffix}`
+    const container = await getTestPgContainer()
+    const containerEnv = { ...process.env, MEMORY_PG_CONTAINER: container }
 
     // Create an isolated migrated source DB so real backup.sh + restore_with_tombstones.sh
     // run cleanly without dumping multi-GB historical evaluation tables.
     await execFileAsync('docker', [
       'exec',
-      'cantilune-memory-pg',
+      container,
       'psql',
       '-U',
       'postgres',
@@ -303,9 +498,9 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       '-c',
       `CREATE DATABASE "${srcDb}";`,
     ])
-    await execFileAsync('sh', [
-      '-c',
-      `docker exec -i cantilune-memory-pg psql -U postgres -d "${srcDb}" -v ON_ERROR_STOP=1 < "${join(INFRA_DIR, 'init/01-extensions-and-roles.sql')}"`,
+    const bootstrap = await readFile(join(INFRA_DIR, 'init/01-extensions-and-roles.sql'), 'utf8')
+    await execFileAsync('docker', [
+      'exec', container, 'psql', '-U', 'postgres', '-d', srcDb, '-v', 'ON_ERROR_STOP=1', '-c', bootstrap,
     ])
 
     const srcEngine = createPgMemoryEngine(getTestPgConfig({ database: srcDb }))
@@ -400,7 +595,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
         updatedAt: '2026-08-01T15:02:00.000Z',
       })
 
-      const backupEnv = { ...process.env, POSTGRES_DB: srcDb }
+      const backupEnv = { ...containerEnv, POSTGRES_DB: srcDb }
       // 1. Pre-deletion backup.
       await execFileAsync(join(INFRA_DIR, 'backup.sh'), [backupDir1], { env: backupEnv })
       const dump1Name = (await readdir(backupDir1)).find(f => f.endsWith('.dump'))
@@ -439,7 +634,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       await execFileAsync(
         join(INFRA_DIR, 'restore_with_tombstones.sh'),
         [join(backupDir1, dump1Name), join(backupDir2, tomb2Name), restoreDb],
-        { env: process.env },
+        { env: containerEnv },
       )
 
       const restoredEngine = createPgMemoryEngine(getTestPgConfig({ database: restoreDb }))
@@ -489,7 +684,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       for (const dbName of [srcDb, restoreDb]) {
         await execFileAsync('docker', [
           'exec',
-          'cantilune-memory-pg',
+          container,
           'psql',
           '-U',
           'postgres',

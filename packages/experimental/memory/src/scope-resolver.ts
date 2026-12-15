@@ -297,6 +297,7 @@ export async function compileLayeredMemory(
  * @returns formatted context text, or an empty string when the bundle contains no memories.
  */
 export function formatCompiledMemoryPrompt(bundle: MemoryBundle): string {
+  if (bundle.renderedContext !== undefined) return bundle.renderedContext
   const procedures = bundle.procedures ?? []
   if (
     bundle.facts.length === 0

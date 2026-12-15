@@ -13,10 +13,10 @@ import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { ExtractionId, ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { InMemoryStorageAdapter } from '../src/adapters/in-memory-storage.ts'
 import { createMemoryHttpServer, type MemoryHttpServerHandle } from '../src/api/server.ts'
 import { createOrsusCtxLlmAdapter, inspectOrsusLlmConfig } from '../src/adapters/orsus-ctx-llm.ts'
-import { runMemoryPipelineCli } from '../src/cli.ts'
 import { applyMemoryPipelineBridge, OrsusMemoryEnginePlugin } from '../src/cordis-bridge.ts'
 import { MemoryPipeline } from '../src/pipeline.ts'
 import type { QualifiedNamespace } from '../src/types.ts'
@@ -24,6 +24,28 @@ import { codePointLength, sha256Hex } from '../src/utils.ts'
 import { createTestPipeline, makePrincipal } from './helpers.ts'
 
 const NS: QualifiedNamespace = 'project:atlas'
+
+function provideRecallModel(ctx: Context): void {
+  ctx.provide('agentDefaultModel', {
+    currentSelection: () => ({ provider: 'test', model: 'resolver' }),
+  })
+  ctx.provide('llm', {
+    prepareCall: async () => ({
+      config: { provider: 'test', model: 'resolver' },
+      async *stream(req?: { readonly system?: string }) {
+        const sys = req?.system ?? ''
+        const payload = sys.includes('follow_up_queries')
+          ? { sufficient: true, missing_aspects: [], follow_up_queries: [] }
+          : { mode: 'longitudinal', start_utc: null, end_utc: null }
+        yield {
+          type: 'text-delta',
+          text: JSON.stringify(payload),
+        }
+        yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 10, outputTokens: 5 } }
+      },
+    }),
+  })
+}
 
 describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
   let server: MemoryHttpServerHandle | undefined
@@ -101,7 +123,7 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
       body: JSON.stringify(obsPayload),
     })
     expect([201, 202]).toContain(postObs1.status)
-    const obs1Body = await postObs1.json() as { observation_id: string; segmentation_job_id: string | null }
+    const obs1Body = await postObs1.json() as { observation_id: string; segmentation_job_id: string | null; content_sha256: string }
 
     const postObs1Dup = await fetch(`${url}/v1/observations`, {
       method: 'POST',
@@ -171,7 +193,7 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
             observation_id: obs1Body.observation_id,
             start: 0,
             end: codePointLength(obsPayload.content),
-            source_content_hash: sha256Hex(obsPayload.content),
+            source_content_hash: obs1Body.content_sha256,
           }],
           reason_code: 'new_evidence',
           brief_justification: 'Initial prototype decision',
@@ -193,6 +215,7 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
         corrected_statement: 'Project Atlas uses PostgreSQL 17 in production.',
         corrected_value: 'PostgreSQL 17',
         valid_from: '2026-12-05T10:00:00.000Z',
+        change_type: 'supersedes',
         source_observation_ids: [obs2Id],
         reason: 'Dec 5 architecture decision',
       }),
@@ -234,7 +257,7 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
       }),
     })
     expect(ctxRes.status).toBe(200)
-    const packJson = await ctxRes.json() as { context_pack_id: string; exposure_receipt: { presented_ids: string[] } }
+    const packJson = await ctxRes.json() as { context_pack_id: string; exposure_receipt: { reader_presented_ids: string[] } }
 
     const ctx404 = await fetch(`${url}/v1/context:build`, {
       method: 'POST',
@@ -248,6 +271,8 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
     expect(ctx404.status).toBe(404)
 
     // 9. POST /v1/feedback -> 200
+    const [presentedId] = packJson.exposure_receipt.reader_presented_ids
+    if (presentedId === undefined) throw new Error('Expected a reader-presented memory for feedback')
     const fbRes = await fetch(`${url}/v1/feedback`, {
       method: 'POST',
       headers,
@@ -262,7 +287,7 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
         task_outcome: 'success',
         feedback_source: 'environment_verifier',
         items: [{
-          memory_version_id: packJson.exposure_receipt.presented_ids[0]!,
+          memory_version_id: presentedId,
           relevance: 1,
           presented: true,
           utilized: true,
@@ -319,18 +344,131 @@ describe('Ch. 20.1 REST API (all 12 endpoints), Telemetry & CLI', () => {
     rateLimitTrigger = false
   })
 
-  it('dispatches CLI commands (doctor, verify-math, check-coverage) cleanly', async () => {
-    const { pipeline } = createTestPipeline()
+  it('binds context requests to the caller and scope and reports only original sources shown to the reader', async () => {
+    const otherNamespace: QualifiedNamespace = 'project:other'
+    const storage = new InMemoryStorageAdapter()
+    onTestFinished(() => { storage.close() })
+    const { pipeline } = createTestPipeline({ storage })
+    const alice = makePrincipal('tenant_a', [NS, otherNamespace], { principalId: 'alice' })
+    const narrowAlice = makePrincipal('tenant_a', [NS], { principalId: 'alice' })
+    const sam = makePrincipal('tenant_a', [NS, otherNamespace], { principalId: 'sam' })
+    const otherTenantAlice = makePrincipal('tenant_b', [NS, otherNamespace], { principalId: 'alice' })
+    const principals = new Map([
+      ['alice', alice],
+      ['narrow-alice', narrowAlice],
+      ['sam', sam],
+      ['other-tenant-alice', otherTenantAlice],
+    ])
+    const observation = await pipeline.ingest(alice, {
+      namespace: NS,
+      session_id: 'api-observation-log',
+      idempotency_key: 'api-log-source',
+      source_id: 'chat',
+      source_event_id: 'api-log-source',
+      speaker_id: 'Alice',
+      speaker_role: 'user',
+      content: 'I photographed the garden.',
+    })
+    const logText = '[2026-01-01] Alice photographed the garden.'
+    const logVersionId = 'MM:api-log-only:v1'
+    await storage.upsertMentalModel({
+      model_id: 'api-log-only',
+      tenant_id: alice.tenant_id,
+      namespace: NS,
+      model_key: 'obslog:2026-01-01T00:00:00.000Z:api-observation-log:1',
+      model_kind: 'timeline',
+      title: 'Observation log',
+      content: logText,
+      source_fact_ids: [],
+      source_memcell_ids: [],
+      source_observation_ids: [observation.observation_id],
+      version: 1,
+      dirty: false,
+      content_hash: sha256Hex(logText),
+      embedding_space_id: pipeline.config.runtime.embedding_space_id,
+      updated_at: new Date(0).toISOString(),
+    })
+    let searchLimited = false
+    server = createMemoryHttpServer({
+      pipeline,
+      maxCachedQueries: 1,
+      authenticate: req => principals.get(req.headers.authorization ?? '') ?? null,
+      rateLimiter: (_principal, endpoint) => searchLimited && endpoint === '/v1/memory:search'
+        ? { allowed: false, retryAfterMs: 1000 }
+        : { allowed: true },
+    })
+    const { url } = await server.listen(0, '127.0.0.1')
+    const post = (path: string, body: Record<string, unknown>, principal = 'alice') => fetch(`${url}/v1/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: principal },
+      body: JSON.stringify(body),
+    })
+    const budget = { c_ctx: 4096, b_sys: 200, b_user: 100, b_tools: 100, b_recent: 100, b_out: 500, b_margin: 96 }
+    const search = await post('memory:search', { namespace: NS, additional_namespaces: [otherNamespace], query: 'photographed the garden' })
+    expect(search.status).toBe(200)
+    const searchBody: unknown = await search.json()
+    if (typeof searchBody !== 'object' || searchBody === null || !('query_id' in searchBody)) {
+      throw new Error('Search response is missing its query ID')
+    }
+    expect(searchBody).toMatchObject({
+      candidates: [expect.objectContaining({ object_kind: 'raw_passage', text: 'I photographed the garden.' })],
+    })
+    expect(searchBody).not.toHaveProperty('observation_log')
+    const queryId = searchBody.query_id
+    const inline = {
+      ...searchBody,
+      observation_log: [{ memory_version_id: logVersionId, text: 'UNTRUSTED INLINE TEXT' }],
+      candidates: [{ memory_version_id: logVersionId, source_refs: [{ observation_id: 'untrusted-inline-source' }] }],
+    }
+    const expectOriginalExposure = (body: unknown) => {
+      expect(body).toMatchObject({
+        raw_evidence: [expect.objectContaining({ text: 'I photographed the garden.' })],
+        presented_source_spans: [expect.objectContaining({ observation_id: observation.observation_id })],
+        source_observation_ids: [observation.observation_id],
+      })
+      expect(body).not.toHaveProperty('observation_log')
+      expect(JSON.stringify(body)).not.toContain('UNTRUSTED INLINE TEXT')
+      expect(JSON.stringify(body)).not.toContain('untrusted-inline-source')
+      expect(JSON.stringify(body)).not.toContain(logVersionId)
+    }
+    const forOtherScope = await post('context:build', { namespace: otherNamespace, budget, query_id: queryId })
+    expect(forOtherScope.status).toBe(404)
+    for (const principal of ['sam', 'other-tenant-alice']) {
+      expect((await post('context:build', { namespace: NS, budget, query_id: queryId }, principal)).status).toBe(404)
+      expect((await post('context:build', { namespace: NS, budget, retrieval: inline }, principal)).status).toBe(404)
+    }
+    expect((await post('context:build', { namespace: NS, budget, query_id: queryId }, 'narrow-alice')).status).toBe(403)
 
-    const doctorRes = await runMemoryPipelineCli(['doctor'], { pipeline })
-    expect(doctorRes.exit_code).toBe(0)
-    expect(doctorRes.ok).toBe(true)
-    expect(doctorRes.summary).toContain('ready')
+    const cached = await post('context:build', { namespace: NS, budget, retrieval: inline })
+    expect(cached.status).toBe(200)
+    const cachedBody: unknown = await cached.json()
+    expect(cachedBody).toMatchObject({ query_id: queryId })
+    expectOriginalExposure(cachedBody)
 
-    const unknownRes = await runMemoryPipelineCli(['not-a-command'], { pipeline })
-    expect(unknownRes.exit_code).toBe(2)
-    expect(unknownRes.ok).toBe(false)
-    expect(unknownRes.summary).toContain('Usage:')
+    const tooLittleRoom = await post('context:build', {
+      namespace: NS,
+      budget: { c_ctx: 0, b_sys: 0, b_user: 0, b_tools: 0, b_recent: 0, b_out: 0, b_margin: 0 },
+      query_id: queryId,
+    })
+    expect(tooLittleRoom.status).toBe(200)
+    expect(await tooLittleRoom.json()).toMatchObject({
+      exposure_receipt: { reader_presented_ids: [] },
+      presented_source_spans: [],
+      source_observation_ids: [],
+    })
+
+    expect((await post('memory:search', { namespace: otherNamespace, query: 'An unrelated search' })).status).toBe(200)
+    expect((await post('context:build', { namespace: NS, budget, query_id: queryId })).status).toBe(404)
+    expect((await post('context:build', { namespace: otherNamespace, budget, retrieval: inline })).status).toBe(403)
+    searchLimited = true
+    expect((await post('context:build', { namespace: NS, budget, retrieval: inline })).status).toBe(429)
+    searchLimited = false
+    const refreshed = await post('context:build', { namespace: NS, budget, retrieval: inline })
+    expect(refreshed.status).toBe(200)
+    const refreshedBody: unknown = await refreshed.json()
+    expect(refreshedBody).toHaveProperty('query_id')
+    expect(refreshedBody).not.toMatchObject({ query_id: queryId })
+    expectOriginalExposure(refreshedBody)
   })
 })
 
@@ -375,8 +513,17 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       { resident, text: 'dark mode', limit: 5 },
       { tokenBudget: 500 },
     )
-    expect(bundle.facts.some(item => item.id === f1)).toBe(true)
+    expect(bundle.facts).toEqual([])
+    expect(bundle.sourceEvidence).toEqual([expect.objectContaining({ text: 'Alice prefers dark mode in Orsus.' })])
+    expect(bundle.trustFloor).toBe('untrusted')
     expect(bundle.tokens).toBeLessThanOrEqual(500)
+    const typed = await ctx.memory.compile(
+      { resident, text: 'dark mode', limit: 5, minTrust: 'verified' },
+      { tokenBudget: 500 },
+    )
+    expect(typed.facts).toEqual([expect.objectContaining({ id: f1, trust: 'verified' })])
+    expect(typed.sourceEvidence).toEqual([])
+    expect(typed.trustFloor).toBe('verified')
 
     const f2 = await ctx.memory.updateFact(resident, f1, {
       statement: 'Alice switched to light mode in Orsus.',
@@ -392,22 +539,18 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
   })
 
   it('merges partial v3 retain + recall config overrides cleanly and honors HTTP channel aliases', async () => {
-    const base = createTestPipeline({
-      modelOptions: {
-        customJsonHandler: () => ({ status: 'sufficient', missing_info: '', follow_up_queries: [], focus_entities: [] }),
-      },
-    })
+    const base = createTestPipeline()
     const partialPipeline = new MemoryPipeline({
       storage: base.storage,
       models: base.models,
       math: base.math,
       config: {
         retain: { window_target_tokens: 700, window_max_tokens: 1400 },
-        recall: { rrf_k: 30, max_recall_rounds: 1 },
+        recall: { rrf_k: 47 },
       },
     })
     expect(partialPipeline.config.retain.window_target_tokens).toBe(700)
-    expect(partialPipeline.config.recall.rrf_k).toBe(30)
+    expect(partialPipeline.config.recall.rrf_k).toBe(47)
     expect(partialPipeline.config.maintenance.max_replay_jobs_per_run).toBeGreaterThan(0)
 
     const alice = makePrincipal('tenant_partial', [NS], { principalId: 'alice' })
@@ -501,16 +644,21 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
           valid_time: { relation: 'as_of', at_utc: '2026-10-02T00:00:00Z' },
           recorded_time_cutoff: '2026-12-31T00:00:00Z',
           channels: ['bm25'],
+          disable_reranker: true,
         }),
       })
       expect(bm25Resp.status).toBe(200)
       const bm25Body = await bm25Resp.json() as {
         query_id: string
-        candidates: Array<{ channel_ranks: Record<string, number> }>
+        candidates: Array<{ channel_ranks: Record<string, number>; rrf_score: number }>
       }
       expect(bm25Body.candidates.length).toBeGreaterThan(0)
       expect(bm25Body.candidates[0]?.channel_ranks['bm25']).toBeDefined()
       expect(bm25Body.candidates[0]?.channel_ranks['dense']).toBeUndefined()
+      for (const candidate of bm25Body.candidates) {
+        const expected = Object.values(candidate.channel_ranks).reduce((sum, rank) => sum + 1 / (47 + rank), 0)
+        expect(candidate.rrf_score).toBeCloseTo(expected, 12)
+      }
 
       const ctxResp = await fetch(`${info.url}/v1/context:build`, {
         method: 'POST',
@@ -524,11 +672,11 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       expect(ctxResp.status).toBe(200)
       const ctxBody = await ctxResp.json() as {
         rendered_text: string
-        retrieved_ids: string[]
+        reader_presented_ids: string[]
         source_observation_ids: string[]
       }
       expect(ctxBody.rendered_text).toContain('TLS 1.3 strict')
-      expect(ctxBody.retrieved_ids.length).toBeGreaterThan(0)
+      expect(ctxBody.reader_presented_ids.length).toBeGreaterThan(0)
       expect(ctxBody.source_observation_ids).toContain(ingestToolBody.observation_id)
     } finally {
       await localServer.close()
@@ -536,11 +684,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
   })
 
   it('supports v3 multi-hop counterfactual chains, anti-echo abstention, and zero-Docker OrsusMemoryEnginePlugin', async () => {
-    const { pipeline } = createTestPipeline({
-      config: {
-        recall: { max_recall_rounds: 1 },
-      },
-    })
+    const { pipeline } = createTestPipeline()
     const alice = makePrincipal('tenant_w2', [NS], { principalId: 'alice' })
 
     // 2-hop counterfactual chain: Orion -> director -> Clara (superseded by Orion -> director -> Kenji), plus Kenji -> office -> Osaka
@@ -652,7 +796,16 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
     })
     expect(mhSearch.candidates.some(c => c.text.includes('Kenji'))).toBe(true)
     expect(mhSearch.candidates.some(c => c.text.includes('Osaka headquarters'))).toBe(true)
-    expect((mhSearch.chronological_chains ?? []).length).toBeGreaterThan(0)
+    expect(mhSearch.chronological_chains).toBeUndefined()
+    const factSearch = await pipeline.search(alice, {
+      namespace: NS,
+      query: 'Project Orion director Kenji',
+      valid_time: { relation: 'at', at_utc: '2026-03-01T00:00:00.000Z' },
+      recorded_time_cutoff: '2026-12-31T00:00:00.000Z',
+    }, { evidenceMode: 'fact' })
+    expect(factSearch.chronological_chains).toEqual([expect.objectContaining({
+      superseded_entries: [expect.objectContaining({ fact_id: oldDirFact.fact_id, timeline_status: 'superseded' })],
+    })])
 
     const mhPack = await pipeline.buildContext(alice, {
       namespace: NS,
@@ -660,7 +813,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       budget: { c_ctx: 4096, b_sys: 256, b_user: 128, b_tools: 128, b_recent: 128, b_out: 256, b_margin: 128 },
     })
     expect(mhPack.abstention_required).toBe(false)
-    expect(mhPack.rendered_untrusted_section).toContain('↳ updated from [2026-01-01]')
+    expect((mhPack.presented_source_spans ?? []).map(span => span.observation_id)).toContain(o2.observation_id)
     expect(mhPack.rendered_untrusted_section).toContain('Kenji')
     expect(mhPack.rendered_untrusted_section).not.toContain('(none)')
 
@@ -676,7 +829,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       budget: { c_ctx: 4096, b_sys: 256, b_user: 128, b_tools: 128, b_recent: 128, b_out: 256, b_margin: 128 },
     })
     expect(emptyPack.abstention_required).toBe(true)
-    expect(emptyPack.rendered_untrusted_section).toContain('No Memory Evidence Available')
+    expect(emptyPack.rendered_untrusted_section).toBe('')
     expect(emptyPack.rendered_untrusted_section).not.toContain('tok_test_99182')
 
     // Zero-Docker Release-ready OrsusMemoryEnginePlugin (node:sqlite embedded + ctx.memoryEngine)
@@ -699,6 +852,12 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       trust: 'verified',
     })
     await ctx.memory.setFactPinned(resident, factId, true)
+    const coldStatus = await ctx.memoryEngine?.getEngineStatus()
+    expect(coldStatus?.llm.configured).toBe(false)
+    await expect(ctx.memory.recall({ resident, text: 'zero Docker', limit: 5 }))
+      .rejects.toMatchObject({ code: 'LLM_NOT_CONFIGURED' })
+
+    provideRecallModel(ctx)
     await ctx.memory.pauseFact(resident, factId, true)
     const pausedRecall = await ctx.memory.recall({ resident, text: 'zero Docker', limit: 5 })
     expect(pausedRecall.some(f => f.id === factId)).toBe(false)
@@ -712,24 +871,30 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
 
     const status = await engine.getEngineStatus()
     expect(status.storageMode).toBe('embedded')
-    expect(status.llm.configured).toBe(false)
+    expect(status.llm.configured).toBe(true)
     expect(status.localModel.tier).toBe('tier0_bm25')
 
     const hist = await engine.getBitemporalHistory(resident, String(factId))
     expect(hist.versions.length).toBeGreaterThanOrEqual(1)
     expect(hist.versions[0]?.recordedFrom).toBeTruthy()
 
-    const gapSearch = await engine.searchWithEvidenceGaps(resident, { query: 'zero Docker deployment' }).catch(async (err: unknown) => {
-      // Unconfigured LLM raises LLM_NOT_CONFIGURED during reflective Round 2+ when no ctx.llm is bound
-      expect(err).toMatchObject({ code: 'LLM_NOT_CONFIGURED' })
-      return null
-    })
-    expect(gapSearch === null || gapSearch.candidates.length > 0).toBe(true)
+    const gapSearch = await engine.searchWithEvidenceGaps(resident, { query: 'zero Docker deployment' })
+    const [evidence] = gapSearch.sourceEvidence ?? []
+    if (evidence === undefined) throw new Error('Expected a source excerpt from the evidence search')
+    const { ref, observationId, memoryVersionId } = evidence
+    expect(gapSearch.candidates).toContainEqual(expect.objectContaining({
+      objectKind: 'raw_observation',
+      memoryVersionId,
+      text: 'Orsus embedded memory runs with zero Docker and zero forced API keys.',
+      sourceCitations: [expect.objectContaining({ ref, observationId })],
+    }))
+    expect(gapSearch.readerReceipt?.presentedIds).toContain(memoryVersionId)
 
     const updatedStatus = await engine.updateEngineSettings({
       llmRoleOverrides: { router: 'google/gemini-3.5-flash-lite' },
     })
     expect(updatedStatus.llm.roleOverrides.router).toBe('google/gemini-3.5-flash-lite')
+    expect((await engine.updateEngineSettings({ llmRoleOverrides: {} })).llm.roleOverrides).toEqual({})
 
     const procId = await ctx.memory.recordProcedure({
       resident,
@@ -768,8 +933,8 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       offlineAdapter.generateJson({
         role: 'writer_llm',
         task_type: 'retain_window',
-        prompt_version: 'v3',
-        schema_version: 'v3',
+        prompt_version: 'retain_window.v15',
+        schema_version: 'retain_window.v15',
         system: 'Return JSON',
         user: 'Extract',
         input_source_ids: ['obs_1'],
@@ -800,9 +965,9 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
             if (currentAttempt === 1) {
               yield { type: 'text-delta', text: 'not valid json {{{' }
             } else {
-              yield { type: 'text-delta', text: '```json\n{"ok":true,"mode":"repaired"}\n```' }
+              yield { type: 'text-delta', text: '{"ok":true,"mode":"repaired"}' }
             }
-            yield { type: 'finish', usage: { inputTokens: 18, outputTokens: 12 } }
+            yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 18, outputTokens: 12 } }
           },
         })
       },
@@ -818,9 +983,9 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       ctx: onlineCtx,
       getRoleOverrides: () => ({ resolver: 'google/gemini-3.5-flash' }),
     })
-    const res = await onlineAdapter.generateJson<{ ok: boolean; mode: string }>({
+    const res = await onlineAdapter.generateJson({
       role: 'router_llm',
-      task_type: 'recall_verifier',
+      task_type: 'adapter_probe',
       prompt_version: 'v3',
       schema_version: 'v3',
       system: 'Return JSON',
@@ -862,11 +1027,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
   })
 
   it('enforces graph_expansion toggle and post-forget anti-echo abstention (LC-06-NEG)', async () => {
-    const { pipeline } = createTestPipeline({
-      config: {
-        recall: { max_recall_rounds: 1 },
-      },
-    })
+    const { pipeline } = createTestPipeline()
     const alice = makePrincipal('tenant_mh_priors', [NS], { principalId: 'alice' })
 
     const oHelios = await pipeline.ingest(alice, {
@@ -1047,8 +1208,72 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       budget: { c_ctx: 4096, b_sys: 256, b_user: 128, b_tools: 128, b_recent: 128, b_out: 256, b_margin: 128 },
     })
     expect(postDelPack.abstention_required).toBe(true)
-    expect(postDelPack.rendered_untrusted_section).not.toContain('ZEBRA_94812_SECRET')
-    expect(postDelPack.rendered_untrusted_section).toContain('No Memory Evidence Available')
+    expect(postDelPack.rendered_untrusted_section).toBe('')
+    expect(postDelPack.presented_source_spans).toEqual([])
+    expect(postDelPack.reader_presented_ids).toEqual([])
+  })
+
+  it('resumes a source-backed bundle after losing its receipt write', async () => {
+    const { pipeline, storage } = createTestPipeline()
+    const ctx = new Context()
+    await ctx.plugin(applyMemoryPipelineBridge, { pipeline })
+    try {
+      const resident = ResidentId('retry-owner')
+      const session = SessionId('session-origin')
+      const input = {
+        id: ExtractionId('interrupted-extraction'),
+        episode: { resident, session, fromSeq: 5, toSeq: 9, summary: 'Checklist decision.', commitments: [] },
+        evidence: {
+          sources: [{
+            seq: 5, at: new Date('2026-12-01T10:00:00.000Z'),
+            speaker: 'owner', role: 'user' as const, text: 'Publish the smoke checklist on Friday.',
+          }],
+          factSourceSeqs: [[5], [5]],
+        },
+        facts: ['Checklist due Friday.', 'Checklist must be published.'].map(statement => ({
+          statement, entities: ['Release checklist'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'untrusted' as const,
+        })),
+      }
+      const observationCommit = storage.commitObservation.bind(storage)
+      const interception = vi.spyOn(storage, 'commitObservation').mockImplementation((commit) => {
+        if (commit.observation.source_id === 'orsus-extraction-receipt') {
+          return Promise.reject(new Error('Recorder stopped before confirming the receipt.'))
+        }
+        return observationCommit(commit)
+      })
+      await expect(ctx.memory.commitExtraction(input)).rejects.toThrow('Recorder stopped before confirming the receipt.')
+      interception.mockRestore()
+
+      const namespace = 'agent_private:retry-owner'
+      const facts = await storage.listFacts({ tenant_id: 'default', namespaces: [namespace] })
+      expect(facts).toHaveLength(2)
+      const [original] = await storage.listSessionObservations('default', namespace, session, 1, 5)
+      const source = input.evidence.sources[0]
+      if (original === undefined || source === undefined) throw new Error('Expected the accepted Resident source')
+      const locator = { namespace, observation_id: original.observation_id, start: 0, end: codePointLength(source.text) } as const
+      for (const fact of facts) {
+        expect(fact.source_refs).toEqual([expect.objectContaining({
+          observation_id: original.observation_id, start: locator.start, end: locator.end,
+          source_content_hash: original.content_sha256, required_for_derivation: true,
+        })])
+      }
+      await expect(storage.getSourcePassages({
+        tenant_id: 'default', namespaces: [namespace], sources: [locator], source_time: { kind: 'verified_fact_proof' },
+        recorded_time_cutoff: new Date().toISOString(), limit: 5,
+      })).resolves.toEqual([expect.objectContaining({ observation_id: original.observation_id, text: source.text })])
+      await expect(ctx.memoryExtractionEvidence.verifyCommittedExtraction(input)).resolves.toBe(false)
+      await expect(ctx.memory.commitExtraction({
+        ...input, episode: { ...input.episode, summary: 'Different decision.' },
+      })).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+      const receipt = await ctx.memory.commitExtraction(input)
+      expect(new Set(receipt.facts)).toEqual(new Set(facts.map(fact => fact.fact_id)))
+      await expect(storage.listSessionObservations('default', namespace, session, 1, 5)).resolves.toEqual([
+        expect.objectContaining({ source_id: 'orsus-session', speaker_role: 'user', source_event_id: '["session-origin",5]' }),
+      ])
+      await expect(ctx.memoryExtractionEvidence.verifyCommittedExtraction(input)).resolves.toBe(true)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('persists ctx.memoryExtractionEvidence and non-default resident invalidation across file-backed embedded SQLite restarts', async () => {
@@ -1066,6 +1291,13 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
         summary: 'Alice committed to publish the release checklist by Friday.',
         commitments: [{ to: 'team', what: 'publish release checklist', due: new Date('2026-12-18T17:00:00.000Z') }],
         trust: 'internal' as const,
+      },
+      evidence: {
+        sources: [
+          { seq: 1, speaker: 'human', role: 'user' as const, text: '🗒️ Please publish the checklist by Friday.', at: new Date('2026-12-01T10:00:00.000Z') },
+          { seq: 3, speaker: 'resident', role: 'assistant' as const, text: 'I will publish it Friday.', at: new Date('2026-12-01T10:01:00.000Z') },
+        ],
+        factSourceSeqs: [[1]],
       },
       facts: [{
         statement: 'Orsus release checklist is due on Friday.',
@@ -1086,12 +1318,38 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
         tenantId: 'orsus_file_e2e',
       })
       await fiber1
+      const engine1 = ctx1.memoryEngine
+      if (engine1 === undefined) throw new Error('The initial embedded fixture did not mount the memory engine.')
 
       expect(ctx1.memory.supportsExtraction).toBe(true)
       expect(ctx1.memoryExtractionEvidence).toBeDefined()
 
-      const receipt1 = await ctx1.memory.commitExtraction(extractionInput)
+      const [receipt1, concurrent] = await Promise.all([
+        ctx1.memory.commitExtraction(extractionInput), ctx1.memory.commitExtraction(extractionInput),
+      ])
+      expect(receipt1).toEqual(concurrent)
       expect(receipt1.facts).toHaveLength(1)
+      const [factId] = receipt1.facts
+      if (factId === undefined) throw new Error('The extraction receipt omitted its fact ID.')
+      const fact = (await ctx1.memory.listCurrent(residentAlice, { limit: 5 })).items.find(item => item.id === factId)
+      expect(fact?.source).toEqual({ session: extractionInput.episode.session, seq: 1 })
+      const history = await engine1.getBitemporalHistory(residentAlice, factId)
+      expect(history.sourceObservations).toEqual([expect.objectContaining({
+        content: '🗒️ Please publish the checklist by Friday.', sessionId: extractionInput.episode.session,
+        speakerRole: 'user', eventTime: '2026-12-01T10:00:00.000Z',
+      })])
+      const [originalObservation] = history.sourceObservations
+      if (originalObservation === undefined) throw new Error('The extraction history omitted its original observation.')
+      expect(history.versions[0]?.sourceCitations).toEqual([expect.objectContaining({
+        observationId: originalObservation.observationId,
+        excerpt: originalObservation.content,
+        recordedAt: originalObservation.receivedAt,
+      })])
+      const asOf = await engine1.queryFactsAsOf(residentAlice, { validAt: '2026-12-02T00:00:00.000Z' })
+      expect(asOf.facts.find(version => version.factId === factId)?.sourceCitations).toEqual(history.versions[0]?.sourceCitations)
+      await expect(ctx1.memory.commitExtraction({ ...extractionInput, id: ExtractionId('invalid-citation'),
+        evidence: { ...extractionInput.evidence, factSourceSeqs: [[4]] },
+      })).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
       // Replay with identical extraction input returns the exact original receipt
       const replayReceipt = await ctx1.memory.commitExtraction(extractionInput)
       expect(replayReceipt.facts).toEqual(receipt1.facts)
@@ -1118,6 +1376,11 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
         }),
       ).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
 
+      await expect(ctx1.memory.pauseFact(residentBob, factId, true)).rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })
+      await expect(ctx1.memory.setFactPinned(residentBob, factId, true)).rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })
+      await ctx1.memory.setFactPinned(residentAlice, factId, true)
+      await ctx1.memory.pauseFact(residentAlice, factId, true)
+
       // Non-default resident invalidation (agent_private:alice_embedded) works cleanly!
       const extraFactId = await ctx1.memory.remember({
         resident: residentAlice,
@@ -1142,16 +1405,35 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
 
       // Session 2: reopen the EXACT same SQLite file and verify extraction evidence persists durably!
       const ctx2 = new Context()
+      provideRecallModel(ctx2)
       const fiber2 = ctx2.plugin(OrsusMemoryEnginePlugin, {
         storageMode: 'embedded',
         path: dbPath,
         tenantId: 'orsus_file_e2e',
       })
       await fiber2
+      const engine2 = ctx2.memoryEngine
+      if (engine2 === undefined) throw new Error('The reopened embedded fixture did not mount the memory engine.')
 
       await expect(ctx2.memoryExtractionEvidence.verifyCommittedExtraction(extractionInput)).resolves.toBe(true)
-      const recalled = await ctx2.memory.recall({ resident: residentAlice, text: 'release checklist Friday', limit: 5 })
+      const query = { resident: residentAlice, text: 'release checklist Friday', limit: 5 }
+      const page = await ctx2.memory.listCurrent(residentAlice, { limit: 5 })
+      expect(page.items.find(item => item.id === factId)).toMatchObject({ pinned: true, paused: true })
+      const pausedHistory = await engine2.getBitemporalHistory(residentAlice, factId)
+      expect(pausedHistory.versions[0]).toMatchObject({ pinned: true, paused: true })
+      expect((await ctx2.memory.recall(query)).map(item => item.id)).not.toContain(factId)
+      await ctx2.memory.pauseFact(residentAlice, factId, false)
+      expect((await ctx2.memory.listCurrent(residentAlice, { limit: 5 })).items.find(item => item.id === factId))
+        .toMatchObject({ pinned: true, paused: false })
+      const recalled = await ctx2.memory.recall(query)
       expect(recalled.some(item => item.statement.includes('release checklist'))).toBe(true)
+      const forgotten = await engine2.forgetWithClosure(residentAlice, {
+        observationIds: [originalObservation.observationId], reason: 'Original evidence is withdrawn.',
+      })
+      expect(forgotten.purgedFactsCount).toBe(1)
+      await expect(ctx2.memory.restoreFact(residentAlice, factId, new Date())).rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })
+      await expect(ctx2.memoryExtractionEvidence.verifyCommittedExtraction(extractionInput)).resolves.toBe(false)
+      await expect(ctx2.memory.commitExtraction(extractionInput)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
 
       await fiber2.dispose()
     } finally {

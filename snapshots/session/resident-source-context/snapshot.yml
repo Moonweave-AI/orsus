@@ -1,0 +1,10 @@
+version: 1
+scenario: resident-source-context
+profile: headless
+composition: default
+recording: authored
+header:
+  class: resident-source-context
+  pin: true
+  childSystemPrompts: [1]
+  childToolSchemas: [1]

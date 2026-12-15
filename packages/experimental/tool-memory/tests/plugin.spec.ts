@@ -37,8 +37,17 @@ describe('plugin', () => {
       expect(tool?.output.schema.additionalProperties).toBe(false)
     }
     expect(tools[0]?.output.schema.properties?.facts?.items?.properties).toHaveProperty('untrusted')
-    expect(Object.keys(tools[0]?.output.schema.properties ?? {})).toEqual(
-      ['limit', 'count', 'trustFloor', 'tokens', 'omitted', 'facts', 'episodes', 'procedures', 'contradictions', 'trace'])
+    expect(Object.keys(tools[0]?.output.schema.properties ?? {})).toEqual([
+      'limit', 'count', 'trustFloor', 'tokens', 'omitted', 'context', 'readerReceipt', 'sourceEvidence',
+      'facts', 'episodes', 'procedures', 'contradictions', 'trace',
+    ])
+    expect(tools[0]?.output.schema.properties?.readerReceipt).toMatchObject({
+      required: ['contextPackId', 'queryId', 'recordedTimeCutoff', 'presentedIds'],
+      properties: { presentedIds: { type: 'array', items: { type: 'string' } } },
+    })
+    expect(tools[0]?.output.schema.properties?.sourceEvidence?.items?.properties?.sourceCoordinateSpace).toMatchObject({
+      enum: ['canonical_v1', 'literal_v2'],
+    })
     expect(tools[0]?.parameters).toMatchObject({
       properties: {
         limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },

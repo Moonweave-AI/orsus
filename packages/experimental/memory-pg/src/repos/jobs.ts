@@ -266,6 +266,8 @@ export class JobRepository {
       readonly workerId: string
       readonly jobTypes?: readonly string[]
       readonly leaseDurationMs: number
+      readonly retainProjection?: true
+      readonly retainSessionId?: string
     },
   ): Promise<JobRecord | null> {
     if (options.leaseDurationMs <= 0 || !Number.isFinite(options.leaseDurationMs)) {
@@ -276,6 +278,20 @@ export class JobRepository {
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const hasTypes = options.jobTypes !== undefined && options.jobTypes.length > 0
       const typeClause = hasTypes ? 'AND job_type = ANY($4::text[])' : ''
+      const retain = options.retainProjection === true
+      const ready = "status IN ('pending', 'retry') AND available_at <= clock_timestamp()"
+      const readyClause = retain
+        ? `AND ((${ready}) OR (status = 'running' AND leased_until <= clock_timestamp()))
+           AND payload->>'projection' = 'retain.v8'
+           AND (job_type <> 'segment' OR NOT EXISTS (
+             SELECT 1 FROM memory.jobs AS earlier
+             WHERE earlier.tenant_id = candidate.tenant_id AND earlier.scope_id = candidate.scope_id
+               AND earlier.job_type = 'segment' AND earlier.status IN ('pending', 'running', 'retry')
+               AND earlier.payload->>'projection' = 'retain.v8'
+               AND earlier.payload->>'session_id' = candidate.payload->>'session_id'
+               AND earlier.payload->'target_seq' < candidate.payload->'target_seq'
+           ))`
+        : `AND ${ready}`
       const params: unknown[] = [
         ctx.tenantId,
         options.workerId,
@@ -284,22 +300,26 @@ export class JobRepository {
       if (hasTypes) {
         params.push([...options.jobTypes])
       }
+      const sessionClause = options.retainSessionId === undefined ? ''
+        : `AND payload->>'session_id' = $${String(params.push(options.retainSessionId))}`
       const res = await client.query<JobRow>(
         `WITH next_job AS (
            SELECT tenant_id, job_id
-           FROM memory.jobs
+           FROM memory.jobs AS candidate
            WHERE tenant_id = $1
-             AND status IN ('pending', 'retry')
-             AND available_at <= clock_timestamp()
+             ${readyClause}
              ${typeClause}
+             ${sessionClause}
            ORDER BY priority ASC, available_at ASC, job_id ASC
            LIMIT 1
            FOR UPDATE SKIP LOCKED
          )
          UPDATE memory.jobs AS j
-         SET status = 'running',
-             leased_until = clock_timestamp() + ($3::double precision * interval '1 millisecond'),
-             lease_owner = $2,
+         SET status = ${retain ? "CASE WHEN j.attempts >= j.max_attempts THEN 'dead' ELSE 'running' END" : "'running'"},
+             leased_until = CASE WHEN ${retain ? 'j.attempts >= j.max_attempts' : 'FALSE'} THEN NULL
+                                 ELSE clock_timestamp() + ($3::double precision * interval '1 millisecond') END,
+             lease_owner = CASE WHEN ${retain ? 'j.attempts >= j.max_attempts' : 'FALSE'} THEN NULL ELSE $2 END,
+             last_error = CASE WHEN ${retain ? 'j.attempts >= j.max_attempts' : 'FALSE'} THEN 'lease_expired' ELSE j.last_error END,
              fence = j.fence + 1,
              attempts = j.attempts + 1,
              updated_at = clock_timestamp()
@@ -309,7 +329,48 @@ export class JobRepository {
         params,
       )
       const row = res.rows[0]
-      return row !== undefined ? mapJobRow(row) : null
+      return row === undefined ? null : mapJobRow(row)
+    })
+  }
+
+  /**
+   * Settle an authorized Retain job under its active lease.
+   * @param ctx - Tenant context restricted to the job scope.
+   * @param lease - Job identity and fence.
+   * @param settlement - Result of a bounded Retain step.
+   */
+  async settleRetain(
+    ctx: TenantContext,
+    lease: ClaimedJobLease,
+    settlement:
+      | { readonly status: 'revoked' }
+      | { readonly status: 'invalid' }
+      | { readonly status: 'complete'; readonly progress?: Readonly<Record<string, unknown>> }
+      | { readonly status: 'continue'; readonly progress?: Readonly<Record<string, unknown>> }
+      | { readonly status: 'partial'; readonly progress: Readonly<Record<string, unknown>> }
+      | { readonly status: 'failed'; readonly code: string; readonly retry_delay_ms: number },
+  ): Promise<void> {
+    await this.#conn.withTenantTransaction(ctx, async (client) => {
+      const current = await lockAndAssertJobLeaseInTx(client, ctx.tenantId, lease)
+      const failed = settlement.status === 'failed'
+      const status = settlement.status === 'complete' ? 'succeeded'
+        : settlement.status === 'revoked' ? 'cancelled'
+          : settlement.status === 'partial' || settlement.status === 'invalid'
+          || (failed && current.attempts >= current.maxAttempts) ? 'dead' : 'retry'
+      const progress = 'progress' in settlement ? settlement.progress : undefined
+      const changed = await client.query(
+        `UPDATE memory.jobs SET status = $3, last_error = $4,
+           available_at = clock_timestamp() + ($5::double precision * interval '1 millisecond'),
+           leased_until = NULL, lease_owner = NULL, fence = fence + 1,
+           attempts = CASE WHEN $6 THEN 0 ELSE attempts END, updated_at = clock_timestamp(),
+           result_ref = COALESCE($7::jsonb, result_ref)
+         WHERE tenant_id = $1 AND job_id = $2 AND job_type IN ('segment', 'encode') AND payload->>'projection' = 'retain.v8'`,
+        [ctx.tenantId, lease.jobId, status, failed ? settlement.code : settlement.status === 'partial' ? 'SOURCE_ENCODER_LIMIT'
+          : settlement.status === 'invalid' ? 'INVALID_RETAIN_JOB' : null,
+        failed ? settlement.retry_delay_ms : 0, settlement.status === 'continue',
+        progress === undefined ? null : JSON.stringify(progress)],
+      )
+      if (changed.rowCount !== 1) throw new StaleLeaseError('Job is not an active Retain trigger', { jobId: lease.jobId })
     })
   }
 

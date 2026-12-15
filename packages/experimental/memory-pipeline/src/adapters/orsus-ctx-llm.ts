@@ -1,27 +1,32 @@
 /**
  * Orsus native {@link MemoryModelPort} adapter binding directly into Orsus's existing `ctx.llm`
  * and `agentDefaultModel` settings with ZERO separate API keys and ZERO forced cloud calls.
- * Degrades cleanly to Tier-0 instant lexical BM25 mode when offline or when no LLM/local pack
- * is configured, and optionally routes embeddings/reranking through a compact local retrieval manager.
+ * Uses the configured LLM for memory operations and optionally routes embeddings and reranking
+ * through a compact local retrieval manager.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/adapters/orsus-ctx-llm
  */
 
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { OrsusLocalModelManager } from '@moonweaveai/orsus-experimental-memory-models'
+import type { EngineLlmRoleOverrides } from '@moonweaveai/orsus-experimental-memory'
+import {
+  buildSyntaxSchemaRepairPrompt,
+  canRepairStructuredOutput,
+  compileOpenAiSchema,
+  validateStructuredOutput,
+  type JsonSchemaDefinition,
+  type ManagedEmbeddingSpace,
+  type OrsusLocalModelManager,
+} from '@moonweaveai/orsus-experimental-memory-models'
 import { DEFAULT_PIPELINE_CONFIG } from '../config.ts'
 import { MemoryPipelineError } from '../errors.ts'
 import type { MemoryModelPort } from '../ports.ts'
 import type { HealthReadinessReport } from '../types.ts'
 import { estimateTokensConservative, sha256Hex } from '../utils.ts'
+import { allowsStructuredSyntaxRepair, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
 
 /** Optional per-role `provider/model` selections referencing Orsus's existing configured models. */
-export interface OrsusLlmRoleOverrides {
-  readonly router?: string | undefined
-  readonly writer?: string | undefined
-  readonly resolver?: string | undefined
-  readonly answer?: string | undefined
-}
+export type OrsusLlmRoleOverrides = EngineLlmRoleOverrides
 
 /** One model entry exposed by Orsus's configured `ctx.llm` providers (contains zero secrets). */
 export interface OrsusAvailableModelEntry {
@@ -42,6 +47,8 @@ export interface OrsusLlmConfigSnapshot {
 
 /** Structural contract for an optional local compact retrieval provider (e.g. `OrsusLocalModelManager`). */
 export interface OrsusLocalRetrievalPort {
+  /** Return the active managed encoding space for a memory operation. */
+  currentEmbeddingSpace?(): ManagedEmbeddingSpace | undefined
   /** Whether dense vector embeddings are currently loaded and ready locally. */
   isEmbeddingReady(): boolean
   /** Whether a local cross-encoder reranker is currently loaded and ready. */
@@ -87,7 +94,7 @@ export interface OrsusCtxLlmAdapterOptions {
   readonly getRoleOverrides?: (() => OrsusLlmRoleOverrides) | undefined
   /** Optional compact local retrieval provider (Tier 1 local pack or worker). */
   readonly localRetrieval?: OrsusLocalRetrievalPort | undefined
-  /** Per-call timeout for `ctx.llm` JSON calls in milliseconds (default `20000`). */
+  /** Per-call timeout for `ctx.llm` JSON calls in milliseconds. Defaults to the pipeline LLM deadline. */
   readonly timeoutMs?: number | undefined
   /** Default max output tokens for structured JSON calls when caller omits `max_output_tokens`. */
   readonly defaultMaxOutputTokens?: number | undefined
@@ -107,7 +114,12 @@ interface ModelEntryLike {
 interface StreamChunkLike {
   readonly type: string
   readonly text?: string | undefined
-  readonly usage?: { readonly inputTokens?: number | undefined; readonly outputTokens?: number | undefined } | undefined
+  readonly usage?: {
+    readonly inputTokens?: number | undefined
+    readonly cacheReadTokens?: number | undefined
+    readonly cacheWriteTokens?: number | undefined
+    readonly outputTokens?: number | undefined
+  } | undefined
   readonly reason?: {
     readonly kind?: string | undefined
     readonly failure?: { readonly code?: string | undefined; readonly message?: string | undefined } | undefined
@@ -115,7 +127,9 @@ interface StreamChunkLike {
 }
 
 interface PreparedCallLike {
+  readonly supportsJsonSchemaOutput?: true
   readonly config: Readonly<Record<string, unknown>>
+  readonly context?: { readonly contextWindow?: number | undefined } | undefined
   stream(input: Readonly<Record<string, unknown>>): AsyncIterable<StreamChunkLike>
 }
 
@@ -123,14 +137,29 @@ interface LlmRuntimeLike {
   listProviders?(): readonly ProviderEntryLike[]
   listModels?(providerId: string): Promise<readonly ModelEntryLike[]> | readonly ModelEntryLike[]
   prepareCall?(
-    input: { readonly provider: string; readonly model: string; readonly maxTokens?: number | undefined },
+    input: Readonly<Record<string, unknown>>,
     signal?: AbortSignal,
   ): Promise<PreparedCallLike>
   stream?(input: Readonly<Record<string, unknown>>): AsyncIterable<StreamChunkLike>
 }
 
+interface ModelRoute {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string | undefined
+}
+
+type PipelineModelRole = Parameters<MemoryModelPort['generateJson']>[0]['role']
+
 interface DefaultModelServiceLike {
-  currentSelection?(): { readonly provider: string; readonly model: string } | undefined
+  currentSelection?(): ModelRoute | undefined
+}
+
+function unavailableLlm(): MemoryPipelineError {
+  return new MemoryPipelineError({
+    code: 'LLM_NOT_CONFIGURED',
+    message: 'Configure a model route in Orsus Settings → Models to use Agent Memory.',
+  })
 }
 
 function isLlmRuntimeLike(value: unknown): value is LlmRuntimeLike {
@@ -170,18 +199,6 @@ function parseProviderModel(spec: string | undefined): { readonly provider: stri
   const model = trimmed.slice(slash + 1).trim()
   if (provider.length === 0 || model.length === 0) return undefined
   return { provider, model }
-}
-
-function stripJsonCodeFences(raw: string): string {
-  const trimmed = raw.trim()
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/iu.exec(trimmed)
-  if (fenced !== null && fenced[1] !== undefined) return fenced[1].trim()
-  const firstBrace = trimmed.indexOf('{')
-  const lastBrace = trimmed.lastIndexOf('}')
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return trimmed.slice(firstBrace, lastBrace + 1)
-  }
-  return trimmed
 }
 
 /**
@@ -239,118 +256,143 @@ export async function inspectOrsusLlmConfig(
     ...(defaultModel === undefined ? {} : { defaultModel }),
     availableModels,
     roleOverrides,
-    offlineFallbackActive: !configured,
+    offlineFallbackActive: false,
   }
+}
+
+const configuredRoleKeys: Record<PipelineModelRole, keyof OrsusLlmRoleOverrides> = {
+  router_llm: 'router',
+  writer_llm: 'writer',
+  resolver_llm: 'resolver',
+  judge_llm: 'judge',
+  answer_llm: 'answer',
 }
 
 async function resolveRouteForRole(
   ctx: Context,
-  role: 'router_llm' | 'writer_llm' | 'resolver_llm' | 'judge_llm' | 'answer_llm',
+  role: PipelineModelRole,
   overrides: OrsusLlmRoleOverrides,
-): Promise<{ readonly provider: string; readonly model: string } | undefined> {
-  const explicitRaw = role === 'router_llm'
-    ? overrides.router
-    : role === 'writer_llm'
-      ? overrides.writer
-      : role === 'resolver_llm' || role === 'judge_llm'
-        ? overrides.resolver
-        : overrides.answer
-  const explicit = parseProviderModel(explicitRaw)
-  if (explicit !== undefined) return explicit
-
-  const snapshot = await inspectOrsusLlmConfig(ctx, overrides)
-  if (!snapshot.configured) return undefined
-
-  if (snapshot.defaultProvider !== undefined && snapshot.defaultModel !== undefined) {
-    return { provider: snapshot.defaultProvider, model: snapshot.defaultModel }
+): Promise<ModelRoute | undefined> {
+  const requestedOverride = overrides[configuredRoleKeys[role]] ?? (role === 'judge_llm' ? overrides.resolver : undefined)
+  if (requestedOverride !== undefined) {
+    const explicit = parseProviderModel(requestedOverride)
+    if (explicit === undefined) {
+      throw new MemoryPipelineError({
+        code: 'LLM_NOT_CONFIGURED',
+        message: `Configure the Orsus Agent Memory ${configuredRoleKeys[role]} route as provider/model.`,
+      })
+    }
+    return explicit
   }
+
+  const current = getDefaultModelService(ctx)?.currentSelection?.()
+  if (current !== undefined && current.provider.trim() !== '' && current.model.trim() !== '') {
+    return { ...current, provider: current.provider.trim(), model: current.model.trim() }
+  }
+  const snapshot = await inspectOrsusLlmConfig(ctx, overrides)
   const first = snapshot.availableModels[0]
-  return first === undefined ? undefined : { provider: first.provider, model: first.model }
+  return snapshot.configured && first !== undefined ? { provider: first.provider, model: first.model } : undefined
+}
+
+const ORSUS_CTX_FRAMING_OVERHEAD_TOKENS = 24
+
+function negotiateOrsusCtxMaxTokens(
+  requestedMaxTokens: number,
+  prepared: PreparedCallLike | undefined,
+): { readonly effectiveMaxTokens: number; readonly contextWindow: number | undefined } {
+  const rawContext = prepared?.context?.contextWindow
+  const contextWindow = typeof rawContext === 'number' && Number.isFinite(rawContext) && rawContext > 0
+    ? Math.floor(rawContext) : undefined
+  const rawRouteMax = prepared?.config['maxTokens']
+  const routeMax = typeof rawRouteMax === 'number' && Number.isFinite(rawRouteMax) && rawRouteMax > 0
+    ? Math.floor(rawRouteMax) : undefined
+  let effective = routeMax !== undefined && requestedMaxTokens > routeMax ? routeMax : requestedMaxTokens
+  if (contextWindow !== undefined && effective >= Math.floor(contextWindow * 0.5)) {
+    const safeCap = Math.max(256, Math.floor(contextWindow * 0.375))
+    effective = Math.min(effective, routeMax !== undefined && routeMax < contextWindow ? Math.min(routeMax, safeCap) : safeCap)
+  }
+  return { effectiveMaxTokens: effective, contextWindow }
 }
 
 async function invokeOrsusLlmOnce(
   llm: LlmRuntimeLike,
-  route: { readonly provider: string; readonly model: string },
-  system: string,
+  route: ModelRoute,
+  taskSystem: string,
   user: string,
+  schema: JsonSchemaDefinition,
   maxTokens: number,
-  timeoutMs: number,
-): Promise<{
-  readonly text: string
-  readonly inputTokens: number
-  readonly outputTokens: number
-}> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => { controller.abort() }, timeoutMs)
-  try {
-    let text = ''
-    let inputTokens = estimateTokensConservative(system) + estimateTokensConservative(user)
-    let outputTokens = 0
-    let errorMessage: string | undefined
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted()
+  // Omit maxTokens from prepareCall so the route's defaultMaxTokens and contextWindow materialize first.
+  const prepared = await llm.prepareCall?.({ ...route }, signal)
+  const { effectiveMaxTokens } = negotiateOrsusCtxMaxTokens(maxTokens, prepared)
+  const call = { ...route, maxTokens: effectiveMaxTokens }
+  const wire = prepared?.supportsJsonSchemaOutput === true ? compileOpenAiSchema(schema) : undefined
+  const system = wire === undefined
+    ? structuredTaskSystemPrompt(taskSystem, schema)
+    : `${taskSystem}
 
-    const consume = async (stream: AsyncIterable<StreamChunkLike>): Promise<void> => {
-      for await (const chunk of stream) {
-        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
-          text += chunk.text
-        } else if (chunk.type === 'finish') {
-          if (typeof chunk.usage?.inputTokens === 'number') inputTokens = chunk.usage.inputTokens
-          if (typeof chunk.usage?.outputTokens === 'number') outputTokens = chunk.usage.outputTokens
-          if (chunk.reason?.kind === 'error' || chunk.reason?.kind === 'aborted') {
-            errorMessage = chunk.reason.failure?.message ?? `LLM stream ended with ${chunk.reason.kind}`
-          }
-        }
-      }
+Use null for optional output fields without a value.`
+  let text = ''
+  let inputTokens = estimateTokensConservative(system) + estimateTokensConservative(user)
+    + (wire === undefined ? 0 : estimateTokensConservative(JSON.stringify(wire.schema.schema)))
+  let outputTokens: number | undefined
+  let finishReason = 'incomplete'
+  const request = {
+    system,
+    messages: [{ role: 'user', content: [{ type: 'text', text: user }] }],
+    ...(wire === undefined ? {} : { jsonSchemaOutput: { name: wire.schema.name, schema: { ...wire.schema.schema } } }),
+    signal,
+  }
+
+  signal.throwIfAborted()
+  const actual: Readonly<Record<string, unknown>> = prepared?.config === undefined
+    ? call
+    : { ...prepared.config, maxTokens: effectiveMaxTokens }
+  const chunks = prepared === undefined
+    ? llm.stream?.({ ...actual, ...request })
+    : prepared.stream({ ...actual, ...request })
+  if (chunks === undefined) throw unavailableLlm()
+
+  for await (const chunk of chunks) {
+    if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+    if (chunk.type !== 'finish') continue
+
+    const { usage, reason } = chunk
+    if (typeof usage?.inputTokens === 'number') {
+      inputTokens = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
     }
-
-    if (typeof llm.prepareCall === 'function') {
-      const prepared = await llm.prepareCall(
-        { provider: route.provider, model: route.model, maxTokens },
-        controller.signal,
-      )
-      await consume(
-        prepared.stream({
-          ...prepared.config,
-          system,
-          messages: [{ role: 'user', content: [{ type: 'text', text: user }], source: { kind: 'user' } }],
-          signal: controller.signal,
-        }),
-      )
-    } else if (typeof llm.stream === 'function') {
-      await consume(
-        llm.stream({
-          provider: route.provider,
-          model: route.model,
-          system,
-          messages: [{ role: 'user', content: [{ type: 'text', text: user }] }],
-          temperature: 0,
-          maxTokens,
-          signal: controller.signal,
-        }),
-      )
-    } else {
+    outputTokens = usage?.outputTokens
+    finishReason = reason?.kind === 'max-tokens' ? 'length' : reason?.kind ?? 'incomplete'
+    if (reason?.kind === 'error' || reason?.kind === 'aborted') {
+      if (reason.failure?.code === 'NO_ADAPTER') throw unavailableLlm()
+      signal.throwIfAborted()
       throw new MemoryPipelineError({
         code: 'DEPENDENCY_UNAVAILABLE',
-        message: 'Orsus ctx.llm exposes neither prepareCall nor stream',
+        message: 'The configured Orsus model could not complete the memory request.',
+        ...(reason.failure?.code === undefined ? {} : { details: { provider_code: reason.failure.code } }),
       })
     }
-
-    if (errorMessage !== undefined) {
-      throw new MemoryPipelineError({
-        code: 'DEPENDENCY_UNAVAILABLE',
-        message: `Orsus ctx.llm call failed: ${errorMessage}`,
-      })
-    }
-    if (outputTokens === 0) outputTokens = estimateTokensConservative(text)
-    return { text: text.trim(), inputTokens, outputTokens }
-  } finally {
-    clearTimeout(timer)
+  }
+  signal.throwIfAborted()
+  return {
+    text,
+    finishReason,
+    system,
+    wire,
+    inputTokens,
+    outputTokens: outputTokens ?? estimateTokensConservative(text),
+    model: typeof actual['model'] === 'string' ? actual['model'] : route.model,
+    provider: typeof actual['provider'] === 'string' ? actual['provider'] : route.provider,
+    temperature: typeof actual['temperature'] === 'number' ? actual['temperature'] : null,
+    maxTokens: typeof actual['maxTokens'] === 'number' ? actual['maxTokens'] : call.maxTokens,
   }
 }
 
 /**
  * Create a Release-ready {@link MemoryModelPort} bound directly to Orsus's existing `ctx.llm`
  * and `agentDefaultModel` services plus optional compact local retrieval (`OrsusLocalModelManager`).
- * Never requires separate API keys, Docker, or Python, and degrades smoothly offline to Tier-0 BM25.
  * @param options - Cordis context, optional role override getter, optional local retrieval port, and timeout.
  * @returns live {@link MemoryModelPort}.
  */
@@ -361,17 +403,39 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
     ?? DEFAULT_PIPELINE_CONFIG.runtime.retain_max_output_tokens
   const getOverrides = options.getRoleOverrides ?? (() => ({}))
   const purgedIds = new Set<string>()
-  let consecutiveFailures = 0
-  let circuitOpenUntilMs = 0
+
+  const requireRoute = async (role: PipelineModelRole) => {
+    const llm = getLlmService(ctx)
+    const route = llm === undefined ? undefined : await resolveRouteForRole(ctx, role, getOverrides())
+    if (llm === undefined || route === undefined || (llm.prepareCall === undefined && llm.stream === undefined)) {
+      throw unavailableLlm()
+    }
+    return { llm, route }
+  }
 
   return {
+    currentEmbeddingSpace: () => localRetrieval?.currentEmbeddingSpace?.(),
+
+    async resolveEmbeddingSpace() {
+      if (localRetrieval !== undefined && !localRetrieval.isEmbeddingReady()) await localRetrieval.refresh?.()
+      return localRetrieval?.currentEmbeddingSpace?.()
+    },
+
+    async assertLlmConfigured(role) {
+      await requireRoute(role)
+    },
+
     async embed(input) {
       if (localRetrieval !== undefined) {
         if (!localRetrieval.isEmbeddingReady() && localRetrieval.refresh !== undefined) {
           await localRetrieval.refresh()
         }
         if (localRetrieval.isEmbeddingReady()) {
-          return localRetrieval.embed(input)
+          const result = await localRetrieval.embed(input)
+          return result.tokens_used > 0 ? result : {
+            ...result,
+            tokens_used: input.texts.reduce((sum, text) => sum + estimateTokensConservative(text), 0),
+          }
         }
       }
       throw new MemoryPipelineError({
@@ -382,7 +446,13 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
 
     async rerank(input) {
       if (localRetrieval !== undefined && localRetrieval.isRerankerReady() && localRetrieval.rerank !== undefined) {
-        return localRetrieval.rerank(input)
+        const result = await localRetrieval.rerank(input)
+        if (result.tokens_used > 0) return result
+        const queryTokens = estimateTokensConservative(input.query)
+        return {
+          ...result,
+          tokens_used: input.candidates.reduce((sum, candidate) => sum + queryTokens + estimateTokensConservative(candidate.text), 0),
+        }
       }
       throw new MemoryPipelineError({
         code: 'DEPENDENCY_UNAVAILABLE',
@@ -390,97 +460,135 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
       })
     },
 
-    nli(input) {
-      // No local NLI worker is attached to OrsusCtxLlmAdapter; return explicit neutral rather than keyword heuristics.
-      return Promise.resolve(
-        input.pairs.map(() => ({ entailment: 0, neutral: 1, contradiction: 0 })),
+    async planStructuredRequest(input) {
+      const { llm, route } = await requireRoute(input.role)
+      const schema = describeStructuredTask({
+        role: input.role,
+        task_type: input.task_type,
+        prompt_version: input.prompt_version,
+        schema_version: input.schema_version,
+        system: input.system,
+        user: input.user,
+        input_source_ids: [],
+        ...(input.response_schema === undefined ? {} : { response_schema: input.response_schema }),
+        ...(input.max_output_tokens === undefined ? {} : { max_output_tokens: input.max_output_tokens }),
+      })
+      const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
+      const signal = AbortSignal.timeout(timeoutMs)
+      const prepared = await llm.prepareCall?.({ ...route }, signal)
+      const { effectiveMaxTokens, contextWindow } = negotiateOrsusCtxMaxTokens(maxTokens, prepared)
+      const wire = prepared?.supportsJsonSchemaOutput === true ? compileOpenAiSchema(schema) : undefined
+      const system = wire === undefined
+        ? structuredTaskSystemPrompt(input.system, schema)
+        : `${input.system}
+
+Use null for optional output fields without a value.`
+      const systemTokens = estimateTokensConservative(system)
+      const userTokens = estimateTokensConservative(input.user)
+      const schemaTokens = wire === undefined ? 0 : estimateTokensConservative(JSON.stringify(wire.schema.schema))
+      const totalTokens = systemTokens + userTokens + schemaTokens + effectiveMaxTokens + ORSUS_CTX_FRAMING_OVERHEAD_TOKENS
+      const serveLimitTokens = contextWindow ?? Math.max(totalTokens, effectiveMaxTokens + DEFAULT_PIPELINE_CONFIG.retain.window_max_tokens)
+      const availableUserTokens = Math.max(
+        0,
+        serveLimitTokens - systemTokens - schemaTokens - effectiveMaxTokens - ORSUS_CTX_FRAMING_OVERHEAD_TOKENS,
       )
+      return {
+        system_tokens: systemTokens,
+        user_tokens: userTokens,
+        schema_tokens: schemaTokens,
+        reserve_output_tokens: effectiveMaxTokens,
+        framing_tokens: ORSUS_CTX_FRAMING_OVERHEAD_TOKENS,
+        total_tokens: totalTokens,
+        serve_limit_tokens: serveLimitTokens,
+        available_user_tokens: availableUserTokens,
+        within_budget: totalTokens <= serveLimitTokens && effectiveMaxTokens < serveLimitTokens,
+      }
     },
 
-    // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- matches MemoryModelPort.generateJson contract.
-    async generateJson<T>(input: Parameters<MemoryModelPort['generateJson']>[0]) {
+    async generateJson(input) {
       const t0 = Date.now()
-      const llm = getLlmService(ctx)
-      const route = llm === undefined ? undefined : await resolveRouteForRole(ctx, input.role, getOverrides())
-      if (llm === undefined || route === undefined) {
-        throw new MemoryPipelineError({
-          code: 'LLM_NOT_CONFIGURED',
-          message: 'No Orsus LLM model is currently configured. Open Settings -> Models in Orsus to configure a default model.',
-        })
-      }
-      if (Date.now() < circuitOpenUntilMs) {
+      const { llm, route } = await requireRoute(input.role)
+      const schema = describeStructuredTask(input)
+      const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
+      const signal = AbortSignal.timeout(Math.min(timeoutMs, input.deadline_ms ?? timeoutMs))
+      const invoke = (user: string) => invokeOrsusLlmOnce(llm, route, input.system, user, schema, maxTokens, signal)
+      try {
+        const first = await invoke(input.user)
+        let final = first
+        const validate = (response: Awaited<ReturnType<typeof invoke>>) => validateStructuredOutput(
+          response.text, schema, {
+            finishReason: response.finishReason,
+            ...(response.wire === undefined ? {} : { wire: response.wire }),
+          },
+        )
+        let validation = validate(first)
+        let attempt = 1
+        if (allowsStructuredSyntaxRepair(input) && first.wire === undefined
+          && canRepairStructuredOutput(validation, first.finishReason)) {
+          attempt += 1
+          const repair = buildSyntaxSchemaRepairPrompt(validation.issues, first.text)
+          final = await invoke(`${input.user}
+
+${repair}`)
+          validation = validate(final)
+        }
+        if (!validation.valid || validation.parsed === null) {
+          const incomplete = final.finishReason !== 'stop' && final.finishReason !== 'length'
+          throw new MemoryPipelineError({
+            code: incomplete ? 'DEPENDENCY_UNAVAILABLE' : 'VALIDATION_FAILED',
+            message: `Orsus rejected structured model output (${validation.issues.map(issue => issue.code).join(', ')}).`,
+            details: { failed_layer: validation.failedLayer, finish_reason: final.finishReason, attempts: attempt },
+          })
+        }
+        return {
+          data: validation.parsed,
+          model_run: {
+            run_id: `mrun_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
+            task_type: input.task_type,
+            model_id: `${final.provider}/${final.model}`,
+            model_revision: 'unknown',
+            served_name: final.model,
+            prompt_version: input.prompt_version,
+            schema_version: input.schema_version,
+            input_source_ids: input.input_source_ids,
+            input_hash: sha256Hex(first.wire === undefined
+              ? `${first.system}
+${input.user}`
+              : JSON.stringify([first.system, input.user, first.wire.version, first.wire.schema])),
+            temperature: final.temperature,
+            max_output_tokens: final.maxTokens,
+            attempt,
+            status: attempt === 2 ? 'repaired' : 'succeeded',
+            validation_status: 'validated',
+            usage: {
+              input_tokens: first.inputTokens + (attempt === 2 ? final.inputTokens : 0),
+              output_tokens: first.outputTokens + (attempt === 2 ? final.outputTokens : 0),
+            },
+            latency_ms: Math.max(0, Date.now() - t0),
+            cache_hit: false,
+            created_at: new Date().toISOString(),
+          },
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          throw new MemoryPipelineError({ code: 'DEADLINE_EXCEEDED', message: 'The Orsus memory model request exceeded its deadline.' })
+        }
+        if (error instanceof MemoryPipelineError) throw error
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'NO_ADAPTER') {
+          throw unavailableLlm()
+        }
         throw new MemoryPipelineError({
           code: 'DEPENDENCY_UNAVAILABLE',
-          message: 'Orsus ctx.llm circuit breaker is temporarily open after repeated upstream failures',
+          message: 'The configured Orsus model could not complete the memory request.',
+          cause: error,
         })
       }
-
-      const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
-      const callTimeout = input.deadline_ms !== undefined ? Math.min(timeoutMs, Math.max(500, input.deadline_ms)) : timeoutMs
-      const systemJson = `${input.system}\nReturn strictly valid JSON with no markdown prose outside the JSON object.`
-
-      let lastErr: unknown
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        try {
-          const userPrompt = attempt === 1
-            ? input.user
-            : `${input.user}\n\nRepair instruction: previous output was not valid JSON. Return ONLY one valid JSON object.`
-          const resp = await invokeOrsusLlmOnce(llm, route, systemJson, userPrompt, maxTokens, callTimeout)
-          // oxlint-disable-next-line typescript/no-unsafe-assignment -- validated non-null JSON object at wire boundary.
-          const parsed: T = JSON.parse(stripJsonCodeFences(resp.text))
-          if (typeof parsed !== 'object' || parsed === null) {
-            throw new MemoryPipelineError({
-              code: 'VALIDATION_FAILED',
-              message: 'Orsus ctx.llm structured output must be a JSON object',
-            })
-          }
-          consecutiveFailures = 0
-          return {
-            data: parsed,
-            model_run: {
-              run_id: `mrun_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-              task_type: input.task_type,
-              model_id: `${route.provider}/${route.model}`,
-              model_revision: 'orsus-configured',
-              served_name: route.model,
-              prompt_version: input.prompt_version,
-              schema_version: input.schema_version,
-              input_source_ids: input.input_source_ids,
-              input_hash: sha256Hex(`${input.system}\n${input.user}`),
-              temperature: 0,
-              max_output_tokens: maxTokens,
-              attempt,
-              status: 'succeeded',
-              validation_status: 'validated',
-              usage: {
-                input_tokens: resp.inputTokens,
-                output_tokens: resp.outputTokens,
-                estimated_usd: 0,
-              },
-              latency_ms: Math.max(0, Date.now() - t0),
-              cache_hit: false,
-              created_at: new Date().toISOString(),
-            },
-          }
-        } catch (err: unknown) {
-          lastErr = err
-          if (err instanceof MemoryPipelineError && err.code === 'DEPENDENCY_UNAVAILABLE') {
-            consecutiveFailures += 1
-            if (consecutiveFailures >= 3) circuitOpenUntilMs = Date.now() + 60_000
-            throw err
-          }
-        }
-      }
-
-      throw new MemoryPipelineError({
-        code: 'VALIDATION_FAILED',
-        message: `Orsus ctx.llm failed to produce valid JSON after bounded syntax repair: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`,
-      })
     },
 
     countTokens(text: string): number {
       return estimateTokensConservative(text)
     },
+    countTokensMeasurement: 'estimated:conservative-cjk',
 
     async purgeCacheForObjects(_tenantId: string, objectIds: readonly string[]): Promise<number> {
       let purged = 0
@@ -494,18 +602,18 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
     },
 
     async checkHealth(): Promise<HealthReadinessReport['components']['models']> {
-      const [snapshot] = await Promise.all([
+      const [snapshot, probedEmbedding] = await Promise.all([
         inspectOrsusLlmConfig(ctx, getOverrides()),
-        localRetrieval?.refresh !== undefined ? localRetrieval.refresh().catch(() => false) : Promise.resolve(false),
+        localRetrieval?.refresh !== undefined ? localRetrieval.refresh().catch(() => false) : Promise.resolve(undefined),
       ])
-      const embedReady = localRetrieval?.isEmbeddingReady() ?? false
+      const embedReady = probedEmbedding ?? localRetrieval?.isEmbeddingReady() ?? false
       const rerankReady = localRetrieval?.isRerankerReady() ?? false
       const mode = embedReady ? 'tier1_compact_local' : 'tier0_lexical_bm25'
       const llmLabel = snapshot.configured
         ? `${snapshot.defaultProvider ?? 'configured'}/${snapshot.defaultModel ?? 'auto'}`
         : 'offline_no_llm'
       return {
-        ready: true,
+        ready: snapshot.configured,
         degraded: !snapshot.configured || !embedReady,
         detail: `orsus_ctx_llm=${llmLabel};retrieval=${mode};reranker=${rerankReady ? 'ready' : 'rrf_only'}`,
       }
@@ -514,98 +622,10 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
 }
 
 /**
- * Bridge an {@link OrsusLocalModelManager} instance to {@link OrsusLocalRetrievalPort}.
- * When Tier 1 compact local embeddings are active (`runtimeState === 'running'`), calls the managed
- * loopback `llama-server` `/v1/embeddings` endpoint and refreshes the idle-eviction timer; otherwise
- * signals Tier-0 lexical BM25 mode cleanly without starting downloads or blocking offline users.
- * @param manager - Release-ready local model manager instance.
- * @returns {@link OrsusLocalRetrievalPort} usable by {@link createOrsusCtxLlmAdapter}.
+ * Bind the configured memory model adapter to the manager's actual running embedding and reranker.
+ * @param manager - local compact retrieval manager.
+ * @returns managed retrieval configured with the asset's paired encoding protocol and space.
  */
-export function createLocalModelManagerRetrievalPort(
-  manager: OrsusLocalModelManager,
-): OrsusLocalRetrievalPort {
-  let cachedEndpoint: string | null = null
-  let ready = false
-
-  const refreshState = async (): Promise<string | null> => {
-    const st = await manager.getStatus()
-    ready = st.activeTier === 'tier1_compact_local' && st.runtimeState === 'running' && st.runtimeEndpointUrl !== null
-    cachedEndpoint = ready ? st.runtimeEndpointUrl : null
-    return cachedEndpoint
-  }
-
-  return {
-    isEmbeddingReady(): boolean {
-      return ready && cachedEndpoint !== null
-    },
-
-    isRerankerReady(): boolean {
-      return false
-    },
-
-    async refresh(): Promise<boolean> {
-      const endpoint = await refreshState()
-      return endpoint !== null
-    },
-
-    async embed(input) {
-      const endpoint = await refreshState()
-      if (endpoint === null) {
-        throw new MemoryPipelineError({
-          code: 'DEPENDENCY_UNAVAILABLE',
-          message: 'Tier 1 compact local runtime is not active; using Tier 0 lexical BM25 retrieval',
-        })
-      }
-      const t0 = Date.now()
-      manager.touchActivity()
-      const timeoutMs = input.deadline_ms !== undefined ? Math.max(1000, input.deadline_ms) : 15_000
-      const resp = await fetch(`${endpoint.replace(/\/$/u, '')}/embeddings`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          input: input.texts,
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-      if (!resp.ok) {
-        throw new MemoryPipelineError({
-          code: 'DEPENDENCY_UNAVAILABLE',
-          message: `Local embedding runtime returned HTTP ${String(resp.status)}`,
-        })
-      }
-      const parsedRaw: unknown = await resp.json()
-      const rawData = typeof parsedRaw === 'object' && parsedRaw !== null && 'data' in parsedRaw && Array.isArray(parsedRaw.data)
-        ? parsedRaw.data
-        : []
-      const rawUsage = typeof parsedRaw === 'object' && parsedRaw !== null && 'usage' in parsedRaw && typeof parsedRaw.usage === 'object' && parsedRaw.usage !== null
-        ? parsedRaw.usage
-        : undefined
-      const promptTokens = rawUsage !== undefined && 'prompt_tokens' in rawUsage && typeof rawUsage.prompt_tokens === 'number'
-        ? rawUsage.prompt_tokens
-        : undefined
-      const vectors = rawData.map((row: unknown) => {
-        const raw = typeof row === 'object' && row !== null && 'embedding' in row && Array.isArray(row.embedding)
-          ? row.embedding.filter((n): n is number => typeof n === 'number')
-          : []
-        const norm = Math.hypot(...raw)
-        return norm > 0 ? raw.map(v => v / norm) : raw
-      })
-      if (vectors.length !== input.texts.length) {
-        throw new MemoryPipelineError({
-          code: 'DEPENDENCY_UNAVAILABLE',
-          message: `Local embedding runtime returned ${String(vectors.length)} vectors for ${String(input.texts.length)} texts`,
-        })
-      }
-      manager.touchActivity()
-      return {
-        vectors,
-        embedding_space_id: input.embedding_space_id,
-        model_id: 'Qwen/Qwen3-Embedding-0.6B-GGUF',
-        model_revision: '370f27d7550e0def9b39c1f16d3fbaa13aa67728',
-        tokens_used: promptTokens ?? input.texts.reduce((sum, t) => sum + estimateTokensConservative(t), 0),
-        latency_ms: Math.max(0, Date.now() - t0),
-        cache_hit: false,
-      }
-    },
-  }
+export function createLocalModelManagerRetrievalPort(manager: OrsusLocalModelManager): OrsusLocalRetrievalPort {
+  return manager.createLocalRetrievalPort()
 }

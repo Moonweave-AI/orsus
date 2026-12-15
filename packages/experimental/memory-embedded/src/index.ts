@@ -13,17 +13,26 @@ export {
   resolveEmbeddedMemoryConfig,
 } from './config.ts'
 export type {
+  EmbeddedAngularSearchConfig,
   EmbeddedFtsTokenizerConfig,
   EmbeddedJournalMode,
   EmbeddedRuntimePolicyConfig,
   EmbeddedVectorGuardConfig,
   OpenEmbeddedDbOptions,
+  ResolvedEmbeddedAngularSearchSpec,
   ResolvedEmbeddedFtsTokenizerSpec,
   ResolvedEmbeddedMemorySpec,
   ResolvedEmbeddedRuntimePolicySpec,
   ResolvedEmbeddedVectorGuardSpec,
 } from './config.ts'
+export { classifyLegacyRetainOccurrence } from './retain-occurrence.ts'
 export { EmbeddedMemoryError } from './errors.ts'
+export {
+  groupAssertionSourceRefs, mergeAssertionSourceRefs, selectSufficientAssertionRefs,
+} from './assertion-source-groups.ts'
+export {
+  isMultimodalRefArray, isQualifiedNamespace, isReaderEvidenceReceipt, isSceneCueProjection, isSourceDerivationGroup,
+} from './row-parsers.ts'
 export type { EmbeddedMemoryErrorCode } from './errors.ts'
 export {
   advanceContiguousWatermark,
@@ -32,9 +41,13 @@ export {
   buildSafeFts5MatchQuery,
   canonicalJson,
   cosineSimilarityBlob,
+  decodeVectorFloat32Blob,
   encodeVectorFloat32Blob,
+  initialAuthoredFactStatus,
   isFactBitemporallyVisible,
+  isPassageBitemporallyVisible,
   mintId,
+  passageEventBounds,
   sha256Hex,
   validIntervalsOverlap,
   validateAndNormVector,
@@ -47,6 +60,7 @@ export {
 export type { LegacyMigrationOptions, LegacyMigrationReport } from './legacy-migration.ts'
 export { EMBEDDED_SCHEMA_VERSION, openEmbeddedDatabase, runImmediateTransaction } from './schema.ts'
 export { createEmbeddedMemoryStorage, EmbeddedMemoryStorage } from './storage.ts'
+export type { DurableEmbeddedFactControl } from './storage.ts'
 export type {
   ApplyFeedbackAtomicInput,
   ApplyFeedbackAtomicResult,
@@ -58,10 +72,13 @@ export type {
 } from './storage.ts'
 export type {
   ActionOutcomePredicate,
+  AdjacentMemCellsInput,
   AtomicConsolidationCommitInput,
   AtomicIngestCommitInput,
   AtomicIngestCommitResult,
   AuthorizedScope,
+  ClaimRetainJobInput,
+  ClaimedRetainJob,
   CommitMemCellResult,
   CommitRawPassagesInput,
   CommitRawPassagesResult,
@@ -76,7 +93,11 @@ export type {
   EpistemicSpeakerRole,
   EpistemicStatus,
   ExposureReceipt,
+  ExposureReceiptReader,
   ExtractionMode,
+  FactClosureFence,
+  RetainFallbackCommitResult,
+  RetainFallbackDeferralReason,
   FactVersionRecord,
   FeedbackEvent,
   FeedbackItemVector,
@@ -86,12 +107,17 @@ export type {
   GraphRelationEdge,
   InvalidateGraphEdgesInput,
   KnowledgeActionKind,
+  FactByIdReadOptions,
+  FactReadSnapshot,
+  ListActiveFactsBySubjectInput,
   ListMentalModelsInput,
+  MarkMemCellsSupersededInput,
   MarkMentalModelsDirtyInput,
   MemCellBm25SearchInput,
   MemCellDenseSearchInput,
   MemCellRecord,
   MemCellSearchHit,
+  EnqueueMemoryJobInput,
   MemoryJobRecord,
   MemoryNamespaceKind,
   MemoryRelationKind,
@@ -100,6 +126,8 @@ export type {
   MentalModelDenseSearchInput,
   MentalModelKind,
   MentalModelRecord,
+  SceneCue,
+  SceneCueProjection,
   MentalModelSearchHit,
   ModelRunRecord,
   MultimodalEvidenceRef,
@@ -109,6 +137,8 @@ export type {
   PassageBm25SearchInput,
   PassageDenseSearchInput,
   PassageSearchHit,
+  PresentedSourceGroup,
+  PresentedSourceSpan,
   ProceduralMemoryRecord,
   ProcedureValidationStatus,
   ProcessingStatus,
@@ -117,23 +147,42 @@ export type {
   ProposedKnowledgeAction,
   QualifiedNamespace,
   RawPassageRecord,
+  ReaderEvidenceReceipt,
   ResolvedTimeAnchor,
   RetentionStatus,
   RetrievalCandidate,
+  MentalModelRevisionMatch,
+  MentalModelWriteFence,
+  RetainCheckpoint,
+  RetainSessionSourceSummary,
+  RetainSourceDisposition,
+  RetainWindowSourceReceipt,
+  RetainMemCellFence,
+  RetainScopeFence,
   ReviewHistoryEntry,
+  SettleRetainJobInput,
   SlotCardinality,
   SourceKind,
+  SourceDerivationGroup,
   SourceRef,
   SpanInformationClass,
+  StorageBm25SearchInput,
+  StorageDenseSearchInput,
   StorageSearchHit,
   SummaryClaim,
   TimeBasis,
   TimePrecision,
   TimeQuality,
+  TimeRangeSearchInput,
+  TimeRangeSearchResult,
   TrajectoryOutcome,
   TrajectoryRecord,
   TrajectorySearchInput,
   UpsertMemCellEmbeddingsInput,
+  SourceEmbeddingCursor,
+  SourceEmbeddingPageInput,
+  SourceEmbeddingPageRow,
+  SourcePassageLookupInput,
   UpsertPassageEmbeddingsInput,
   ValidTimeFilter,
   WatermarkSnapshot,
@@ -142,3 +191,45 @@ export type {
   WorkingState,
   WritePolicyRecord,
 } from './types.ts'
+export { commitWorkingState, pruneWorkingState } from './working-state.ts'
+
+export { timelineSourcesFit } from './timeline-source-time.ts'
+export type { FactControls, FactControlRead, FactControlSnapshot, FactControlWrite } from './types.ts'
+
+export { createObservationCitationResolver } from './observation-citations.ts'
+
+export type { ReaderFeedbackEffects, ReaderFeedbackTarget } from './reader-feedback.ts'
+export { replayReaderUtility } from './reader-feedback.ts'
+export type { ReaderProbe } from './reader-feedback.ts'
+export { factClosureSources, factClosureSourceRevoked, purgeFactClosureRevision } from './fact-closures.ts'
+
+export {
+  copyRetainWindowSourceReceipt,
+  isRetainSessionSourceSummary,
+  isRetainWindowSourceReceipt,
+  summarizeRetainSources,
+} from './retain-window-source-receipts.ts'
+
+export { partitionDiscourseUnits, type AtomicDiscourseSpan } from './discourse.ts'
+export { isV9BitemporallyEligible, normalizeV9EntityKey } from './v9-types.ts'
+export type {
+  V9ActiveConsolidationGraph,
+  V9CommitEpisodeInput,
+  V9CommitWindowInput,
+  V9CommitWindowResult,
+  V9EligibleIncidenceMatch,
+  V9EntityIncidenceRecord,
+  V9EpisodeRecord,
+  V9ListEligibleIncidencesInput,
+  V9MemoryGranularity,
+  V9ReconcileCommitAction,
+  V9RelationTriple,
+  V9SynthesisRecord,
+  V9TemporalWindow,
+  V9UnifiedBm25SearchInput,
+  V9UnifiedDenseSearchInput,
+  V9UnifiedSearchBaseInput,
+  V9UnifiedStorageHit,
+  V9UnifiedTemporalSearchInput,
+  V9UpsertSynthesisInput,
+} from './v9-types.ts'

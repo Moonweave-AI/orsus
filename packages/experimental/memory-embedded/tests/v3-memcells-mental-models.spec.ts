@@ -22,6 +22,7 @@ import {
   type ValidTimeFilter,
   type WorkingState,
 } from '../src/index.ts'
+import { setHistoricalFixtureSchema } from './historical-schema.ts'
 
 const tempDirs: string[] = []
 const VALID_ANY: ValidTimeFilter = { relation: 'any' }
@@ -112,17 +113,7 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
 
     // Roll DB back to v2 shape to test real v2 -> v3 forward migration.
     const raw = new DatabaseSync(dbPath)
-    raw.exec(`
-      DROP TABLE IF EXISTS v3_tombstones;
-      DROP TABLE IF EXISTS mental_model_embeddings;
-      DROP TABLE IF EXISTS mental_models_fts;
-      DROP TABLE IF EXISTS mental_models;
-      DROP TABLE IF EXISTS memcell_embeddings;
-      DROP TABLE IF EXISTS memcells_fts;
-      DROP TABLE IF EXISTS memcells;
-      DELETE FROM schema_migrations WHERE version >= 3;
-      UPDATE meta SET schema_version = 2 WHERE singleton = 1;
-    `)
+    setHistoricalFixtureSchema(raw, 2)
     raw.close()
 
     const upgraded = createEmbeddedMemoryStorage({ dbPath })
@@ -131,7 +122,6 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
       const metaRow = inspectDb.prepare('SELECT schema_version FROM meta WHERE singleton = 1').get()
       inspectDb.close()
       expect(metaRow).toEqual({ schema_version: EMBEDDED_SCHEMA_VERSION })
-      expect(EMBEDDED_SCHEMA_VERSION).toBe(3)
 
       const preserved = await upgraded.getObservationsByIds(obs.tenant_id, [obs.observation_id])
       expect(preserved[0]?.content).toBe('Preserved v2 observation.')
@@ -322,6 +312,13 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
         dirty_only: true,
       })
       expect(dirtyModels.map(m => m.model_id)).toEqual(['mm_profile_1'])
+
+      // model_key_prefix matches literally: `%` and `_` carry no wildcard meaning.
+      for (const key of ['obs%log_:a', 'obsXlogY:b']) {
+        await storage.upsertMentalModel({ ...mmV1, model_id: `mm_${key}`, model_key: key, model_kind: 'timeline' })
+      }
+      const prefixed = await storage.listMentalModels({ tenant_id: tenant, namespaces: [ns], model_key_prefix: 'obs%log_:' })
+      expect(prefixed.map(m => m.model_key)).toEqual(['obs%log_:a'])
     } finally {
       storage.close()
     }
@@ -512,6 +509,15 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
         valid_from: '2026-06-10T00:00:00.000Z',
         recorded_from: '2026-06-10T00:00:00.000Z',
       })
+      await storage.saveGraphEdge(edgeOld)
+      expect(await storage.invalidateGraphEdges({
+        tenant_id: tenant,
+        namespace: ns,
+        source_id: 'entity:alice',
+        replacement_edge_id: 'edge_seattle',
+        valid_to: '2026-06-10T00:00:00.000Z',
+        now_iso: '2026-06-10T00:00:00.000Z',
+      })).toBe(0)
       const activeEdges = await storage.listAuthorizedGraphEdges({
         tenant_id: tenant,
         namespaces: [ns],
@@ -630,7 +636,51 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
         embedding_vector: [1, 0, 0, 0],
         updated_at: '2026-08-01T10:05:00.000Z',
       }
-      await storage.upsertMentalModel(mmSecret)
+      const sourceEpoch = (await storage.getScopeState(tenant, ns)).deletion_epoch
+      await storage.upsertMentalModel(mmSecret, sourceEpoch)
+
+      const edge = {
+        edge_id: 'named-association-secret',
+        tenant_id: tenant,
+        namespace: ns,
+        source_id: 'shared-entity',
+        target_id: 'secret-entity',
+        relation: 'related_to',
+        valid_from: obsSecret.event_time,
+        valid_to: null,
+        recorded_from: obsSecret.received_at,
+        recorded_to: null,
+        epistemic_status: 'supported',
+        retention_status: 'active',
+        source_refs: [{
+          observation_id: obsSecret.observation_id,
+          start: 0,
+          end: 12,
+          source_content_hash: obsSecret.content_sha256,
+        }],
+        weight: 1,
+      } satisfies GraphRelationEdge
+      const otherEdge = {
+        ...edge,
+        edge_id: 'named-association-keep',
+        target_id: 'public-entity',
+        source_refs: [{
+          observation_id: obsKeep.observation_id,
+          start: 0,
+          end: 10,
+          source_content_hash: obsKeep.content_sha256,
+        }],
+      }
+      const graphQuery = {
+        tenant_id: tenant,
+        namespaces: [ns],
+        valid_time: VALID_ANY,
+        recorded_time_cutoff: FUTURE_CUTOFF,
+        activeOnly: true,
+      }
+      await storage.saveGraphEdge(edge)
+      await storage.saveGraphEdge(otherEdge)
+      expect(await storage.listAuthorizedGraphEdges(graphQuery)).toEqual(expect.arrayContaining([edge, otherEdge]))
 
       const mcVid = 'MC:mc_secret:v1'
       const mmVid = 'MM:mm_secret:v1'
@@ -654,7 +704,16 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
         now_iso: '2026-08-01T11:00:00.000Z',
       })
       expect(del.closure.memcell_ids).toContain('mc_secret')
+      expect((await storage.listRecentMemCells(tenant, [ns], 1, FUTURE_CUTOFF)).map(cell => cell.memcell_id)).toEqual(['mc_keep'])
       expect(del.closure.mental_model_ids).toContain('mm_secret')
+      await expect(storage.upsertMentalModel(mmSecret, sourceEpoch)).rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+      const currentEpoch = (await storage.getScopeState(tenant, ns)).deletion_epoch
+      await expect(storage.upsertMentalModel({
+        ...mmSecret, model_id: 'mm_new_identity_with_revoked_source',
+      }, currentEpoch)).rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+      expect(del.closure.relation_edge_ids).toEqual([edge.edge_id])
+      expect(await storage.listAuthorizedGraphEdges(graphQuery)).toEqual([otherEdge])
+      await expect(storage.saveGraphEdge(edge)).rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
 
       expect(
         await storage.searchMemCellsBm25({
@@ -682,11 +741,24 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
         }),
       ).toHaveLength(0)
 
+      const rebuilt = await storage.upsertMentalModel({
+        ...mmSecret,
+        model_id: 'mm_rebuilt',
+        title: 'Surviving notes',
+        content: 'Summarizes the surviving notes.',
+        source_memcell_ids: [mcKeep.memcell_id],
+        source_observation_ids: [obsKeep.observation_id],
+        content_hash: sha256Hex('mm_rebuilt'),
+      }, currentEpoch)
+      expect(rebuilt.model_id).toBe('mm_rebuilt')
+      expect(await storage.listMentalModels({ tenant_id: tenant, namespaces: [ns] })).toEqual([rebuilt])
+
       const lin = await storage.finalizeReadLinearization({
         tenant_id: tenant,
         namespaces: [ns],
         query_id: 'q_v3_lin',
         context_pack_id: 'cp_v3_lin',
+        reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: ns },
         retrieved_ids: [mcVid, mmVid, keepVid],
         presented_ids: [mcVid, mmVid, keepVid],
         now_iso: '2026-08-01T11:05:00.000Z',
@@ -710,6 +782,10 @@ describe('Embedded node:sqlite v3 MemCells, Mental Models & Graphiti Edge Invali
 
       const restored = createEmbeddedMemoryStorage({ dbPath: restoredPath })
       try {
+        expect(await restored.listAuthorizedGraphEdges(graphQuery)).toEqual([otherEdge])
+        const storedEdges = restored.runInTransaction(db =>
+          db.prepare('SELECT edge_id FROM relation_edges WHERE tenant_id = ?').all(tenant))
+        expect(storedEdges).toEqual([{ edge_id: otherEdge.edge_id }])
         expect(
           await restored.searchMemCellsBm25({
             tenant_id: tenant,

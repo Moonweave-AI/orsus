@@ -65,6 +65,11 @@ function makeFakeChildProcess(onKill?: (sig: NodeJS.Signals) => void): {
 describe('Phase 3 runtime manifest & hardware-adaptive 3-tier selection', () => {
   it('loads and validates pinned 6-arch llama.cpp release manifest and GGUF catalog from JSON data file', () => {
     const manifest = loadRuntimeManifest()
+    const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    if (typeof metadata !== 'object' || metadata === null || !('files' in metadata)) {
+      throw new Error('Expected package files metadata')
+    }
+    expect(metadata.files).toContain('runtime-manifest.json')
     expect(manifest.schemaVersion).toBe(1)
     expect(manifest.llamaCppRelease.repository).toBe('ggml-org/llama.cpp')
     expect(manifest.llamaCppRelease.tag.length).toBeGreaterThan(0)
@@ -317,6 +322,14 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
         optional: true,
       }
 
+      const ecoAsset: LocalModelAssetSpec = {
+        ...embedAsset,
+        id: 'test_embed_eco',
+        tier: 'tier1_eco',
+        name: 'embed-q4.gguf',
+        revision: 'rev-eco-1',
+      }
+      writeFileSync(join(tmpDir, ecoAsset.name), embedPayload)
       writeFileSync(join(tmpDir, embedAsset.name), embedPayload)
       writeFileSync(join(tmpDir, rerankAsset.name), rerankPayload)
       const fakeBin = join(tmpDir, 'llama-server')
@@ -329,7 +342,7 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
 
       const mgr = new OrsusLocalModelManager({
         storageDir: tmpDir,
-        assets: [embedAsset, rerankAsset],
+        assets: [ecoAsset, embedAsset, rerankAsset],
         binaryPath: fakeBin,
         target: 'darwin-arm64',
         idleEvictMs: 80,
@@ -381,6 +394,10 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
         },
       })
 
+      const managed = mgr.createLocalRetrievalPort()
+      expect(managed.currentEmbeddingSpace?.()).toBeUndefined()
+      expect(managed.isEmbeddingReady()).toBe(false)
+      expect(managed.isRerankerReady()).toBe(false)
       const embedEndpoint = await mgr.startRuntime({ tier: 'tier1_balanced', port: 19201, rerankPort: 19202 })
       expect(embedEndpoint).toBe('http://127.0.0.1:19201/v1')
       expect(spawnCalls).toHaveLength(2)
@@ -400,16 +417,26 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
       expect(port.isEmbeddingReady()).toBe(true)
       expect(port.isRerankerReady()).toBe(true)
 
+      const balancedSpace = port.currentEmbeddingSpace?.()
+      if (balancedSpace === undefined) throw new Error('Balanced did not expose its embedding space')
+      expect(balancedSpace.id).not.toBe(gw.profile.embeddingSpace.spaceId)
       const qEmb = await port.embed({
         texts: ['What changed in release?'],
         role: 'query',
-        embedding_space_id: String(gw.profile.embeddingSpace.spaceId),
+        embedding_space_id: balancedSpace.id,
       })
       const dEmb = await port.embed({
         texts: ['Release note entry'],
         role: 'document',
-        embedding_space_id: String(gw.profile.embeddingSpace.spaceId),
+        embedding_space_id: balancedSpace.id,
       })
+      const expectedEncoder = {
+        embedding_space_id: balancedSpace.id,
+        model_id: `${embedAsset.repoId}/${embedAsset.name}`,
+        model_revision: embedAsset.revision,
+      }
+      expect(qEmb).toMatchObject(expectedEncoder)
+      expect(dEmb).toMatchObject(expectedEncoder)
       expect(qEmb.vectors[0]).toEqual([0.6, 0.8, 0])
       expect(dEmb.vectors[0]).toEqual([0.6, 0.8, 0])
       expect(observedEmbedInputs[0]).toBe('Instruct: Test query.\nQuery: What changed in release?')
@@ -437,6 +464,20 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
       const idleStatus = await mgr.getStatus()
       expect(idleStatus.runtimeState).toBe('stopped')
       expect(kills.length).toBeGreaterThanOrEqual(2)
+
+      expect(managed.currentEmbeddingSpace?.()).toBeUndefined()
+      await mgr.setActiveTier('tier1_eco')
+      await mgr.startRuntime({ tier: 'tier1_eco', port: 19201 })
+      const ecoSpace = managed.currentEmbeddingSpace?.()
+      if (ecoSpace === undefined) throw new Error('Eco did not expose its embedding space')
+      expect(ecoSpace.id).not.toBe(balancedSpace.id)
+      expect(managed.isRerankerReady()).toBe(false)
+      await expect(managed.embed({ texts: ['Wrong space'], role: 'query', embedding_space_id: balancedSpace.id }))
+        .rejects.toMatchObject({ code: 'EMBEDDING_SPACE_MISMATCH' })
+      await mgr.setActiveTier('tier1_balanced')
+      await mgr.startRuntime({ tier: 'tier1_balanced', port: 19201, rerankPort: 19202 })
+      expect(managed.currentEmbeddingSpace?.()?.id).toBe(balancedSpace.id)
+      expect(managed.isRerankerReady()).toBe(true)
 
       await mgr.dispose()
     } finally {

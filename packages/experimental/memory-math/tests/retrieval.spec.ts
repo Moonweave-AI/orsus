@@ -24,6 +24,7 @@ import {
   reciprocalRankFusion,
   rerankerSigmoid,
   rerankerYesNoLogitDiff,
+  scoreReciprocalRanks,
   selectBudgetedCoverageGreedy,
   selectMmr,
   unitDotAndSquaredDistance,
@@ -80,6 +81,9 @@ describe('retrieval scoring, RRF, and FSRS activation gate (B-06, MATH-050..053,
     expect(fused60[1]?.id).toBe('B')
     expect(fused60[1]?.score.value).toBeCloseTo(1 / 75 + 1 / 78, 12)
     expect(fused60[1]?.score.value).toBeCloseTo(0.026154, 6)
+    expect(scoreReciprocalRanks([
+      { rank: 15, weight: 1 }, { rank: 18, weight: 1 },
+    ], RRF_PROFILE_HANDWRITTEN_BASELINE.k)).toBe(fused60[1]?.score.value)
 
     // Raw FSRS multiplication (epsilon=0, gamma=1) reverses A and B
     const gatedA = applyFsrsActivationGate(fused60[0]!.score, createActivationWeight(0.25, 'fsrs-6'), { epsilon: 0, gamma: 1 })
@@ -221,6 +225,25 @@ describe('Authorized Subgraph PPR, stopping, budgets, MMR, and coverage (MATH-05
       { A: 1 },
       { alpha: 0.5, mode: 'converged', maxIterations: 10 },
     )).toThrow(MemoryMathError)
+  })
+
+  it.each([Number.MIN_VALUE, 1, Number.MAX_VALUE])('preserves the same walk for edge weights scaled by %s', (weight) => {
+    const result = authorizedSubgraphPpr(
+      [{ id: 'A', authorized: true }, { id: 'B', authorized: true }],
+      [
+        { from: 'A', to: 'A', weight, relation: 'supports', authorized: true },
+        { from: 'A', to: 'B', weight, relation: 'supports', authorized: true },
+      ],
+      { A: 0.9999995 },
+      { alpha: 0.75, mode: 'converged', toleranceL1: 1e-13, maxIterations: 100 },
+    )
+
+    // B returns to the seed, so p(B) = (0.75 / 2) * (1 - p(B)).
+    expect(result.convergenceStatus).toBe('converged')
+    expect(result.totalMass).toBeCloseTo(1, 12)
+    expect(result.ranks.map(rank => rank.id)).toEqual(['A', 'B'])
+    expect(result.ranks[0]?.probability).toBeCloseTo(8 / 11, 12)
+    expect(result.ranks[1]?.probability).toBeCloseTo(3 / 11, 12)
   })
 
   it('evaluates multi-dimensional retrieval stopping and token budgets without conflating units', () => {

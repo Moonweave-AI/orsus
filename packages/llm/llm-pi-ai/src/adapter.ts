@@ -47,6 +47,7 @@ import {
 import type {
   GenerateOptions,
   ImageAttachmentAccess,
+  LlmJsonSchemaOutput,
   LlmModelInfo,
   LlmProviderInfo,
   LlmResolvedModelInfo,
@@ -71,6 +72,39 @@ const ANTHROPIC_TOOL_UPDATE_PLACEHOLDER: ToolSchema = {
   name: 'DeferredToolPlaceholder',
   description: 'Reserved placeholder that keeps deferred tool loading active; never call this tool.',
   parameters: { type: 'object', properties: {} },
+}
+
+function structuredResponsePayload(payload: unknown, api: Api, output: LlmJsonSchemaOutput): object {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    throw new LlmError('The selected OpenAI protocol did not supply a request object.', 'INVALID_REQUEST')
+  }
+  const strict = { name: output.name, schema: output.schema, strict: true }
+  if (api === 'openai-completions') {
+    return { ...payload, response_format: { type: 'json_schema', json_schema: strict } }
+  }
+  const previousText: unknown = 'text' in payload ? payload.text : undefined
+  const text = typeof previousText === 'object' && previousText !== null && !Array.isArray(previousText) ? previousText : {}
+  return { ...payload, text: { ...text, format: { type: 'json_schema', ...strict } } }
+}
+
+function hasOpenAiRefusal(event: unknown, api: Api): boolean {
+  if (typeof event !== 'object' || event === null) return false
+  if (api === 'openai-responses') {
+    if (!('type' in event)) return false
+    if (event.type === 'response.refusal.delta' || event.type === 'response.refusal.done') return true
+    if (event.type !== 'response.output_item.done' || !('item' in event)
+      || typeof event.item !== 'object' || event.item === null || !('content' in event.item)) return false
+    const content: unknown = event.item.content
+    return Array.isArray(content) && content.some((part: unknown) =>
+      typeof part === 'object' && part !== null && 'type' in part && part.type === 'refusal')
+  }
+  if (!('choices' in event) || !Array.isArray(event.choices)) return false
+  return event.choices.some((choice: unknown) => {
+    if (typeof choice !== 'object' || choice === null) return false
+    if ('finish_reason' in choice && choice.finish_reason === 'content_filter') return true
+    return 'delta' in choice && typeof choice.delta === 'object' && choice.delta !== null
+      && 'refusal' in choice.delta && typeof choice.delta.refusal === 'string' && choice.delta.refusal.length > 0
+  })
 }
 
 /** One resolution's frozen view: the profiles and the collection built from them. */
@@ -335,6 +369,7 @@ export class PiAiAdapter extends LlmAdapter {
       name: resolvedModel.name,
       inputModalities: [...resolvedModel.input],
       context: { contextWindow: resolvedModel.contextWindow },
+      ...profile.jsonSchemaOutputModels?.includes(model) === true ? { supportsJsonSchemaOutput: true } : {},
       ...configuredMaxTokens === undefined ? {} : { defaultMaxTokens: configuredMaxTokens },
       ...reasoningInfo(resolvedModel, defaultLevel),
       ...conversationUpdates(resolvedModel),
@@ -367,6 +402,11 @@ export class PiAiAdapter extends LlmAdapter {
     // the one it started with and the next call picks up the new one.
     const profile = this.profileOf(snapshot, options.provider)
     const model = this.modelOf(snapshot, options.provider, options.model)
+    const jsonSchemaOutput = options.jsonSchemaOutput
+    if (jsonSchemaOutput !== undefined && (profile.jsonSchemaOutputModels?.includes(model.id) !== true
+      || (model.api !== 'openai-completions' && model.api !== 'openai-responses'))) {
+      throw new LlmError('The selected pi-ai model is not configured for native JSON Schema output.', 'UNSUPPORTED_OPTION')
+    }
     const updates = conversationUpdates(model)
     // pi-ai collapses Anthropic tool updates without an initially active declaration.
     const tools = options.tools ?? []
@@ -419,11 +459,20 @@ export class PiAiAdapter extends LlmAdapter {
           },
           model,
         }, onReplayDegrade, model)
+      const schemaResponse = { refused: false }
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+        ...jsonSchemaOutput === undefined ? {} : {
+          onPayload: (payload: unknown) => structuredResponsePayload(payload, model.api, jsonSchemaOutput),
+          onProviderStreamEvent: (event: unknown) => {
+            if (!hasOpenAiRefusal(event, model.api)) return
+            schemaResponse.refused = true
+            throw new Error('The provider refused the structured response.')
+          },
+        },
         signal: watchdog.signal,
         // Profile headers are deployment-owned; attribution names are
         // Harness-owned and therefore win collisions.
@@ -438,7 +487,16 @@ export class PiAiAdapter extends LlmAdapter {
             exhausted = true
             return
           }
-          yield result.value
+          if (schemaResponse.refused && result.value.type === 'finish') {
+            yield {
+              type: 'finish',
+              reason: { kind: 'error', failure: {
+                code: 'STRUCTURED_OUTPUT_REFUSED', message: 'The provider refused the structured response.',
+              } },
+            }
+          } else {
+            yield result.value
+          }
         }
       } finally {
         if (!exhausted) {

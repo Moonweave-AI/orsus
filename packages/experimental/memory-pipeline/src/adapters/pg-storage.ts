@@ -7,29 +7,72 @@
 
 import { randomUUID } from 'node:crypto'
 import {
+  commitWorkingState,
+  createObservationCitationResolver,
+  isQualifiedNamespace,
+  isSceneCueProjection,
+  isMultimodalRefArray,
+  isReaderEvidenceReceipt,
+  timelineSourcesFit,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
+import type { ReaderFeedbackEffects } from '@moonweaveai/orsus-experimental-memory-embedded'
+import {
+  asPgDatabaseError,
+  computeContentSha256,
+  AuthorizationError,
   ConflictError,
+  type ContextPackExposureReceipt,
+  type ContextPackReader,
   type ConsolidationFactAction,
+  type FactVersionRecord as PgFactVersionRecord,
   DeletionEpochConflictError,
+  ObservationIdentityConflictError,
+  type MemoryObjectType,
+  type ObservationRecord as PgObservationRecord,
   type PgMemCellRow,
   type PgMemoryEngine,
   type PgMentalModelRow,
+  type PgUpsertMentalModelInput,
   type PgRawPassageRow,
   type PgTrajectoryRow,
+  type PgV9CommitEpisodeInput,
+  type PgV9EntityIncidenceRow,
+  type PgV9EpisodeRow,
+  type PgV9IncidenceMatch,
+  type PgV9ReconcileActionInput,
+  type PgV9SourceRef,
+  type PgV9SynthesisRow,
+  type PgV9UnifiedHit,
+  type ReadLinearizationRequest,
+  type SearchCandidateHit,
   type TenantContext,
+  type WorkingStateRecord as PgWorkingStateRecord,
   ValidationError,
 } from '@moonweaveai/orsus-experimental-memory-pg'
+import type { FactControlRead, FactControlSnapshot, FactControlWrite } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { MemoryPipelineError } from '../errors.ts'
+import type { ManagedEmbeddingSpace } from '@moonweaveai/orsus-experimental-memory-models'
+import { retainCorroboratedPreviousRevision } from '../ports.ts'
 import type {
+  AdjacentMemCellsInput,
   AtomicConsolidationCommitInput,
   AtomicIngestCommitInput,
   AtomicIngestCommitResult,
   CommitMemCellResult,
+  RetainMemCellFence,
+  RetainScopeFence,
   CommitRawPassagesInput,
   CommitRawPassagesResult,
+  CompleteMemoryStoragePort,
+  ConsolidatedFactVersion,
+  RetainFallbackCommitResult,
+  FactByIdReadOptions,
   FetchPassageWindowInput,
   InvalidateGraphEdgesInput,
-  Layer0AndTrajectoryStoragePort,
+  ListActiveFactsBySubjectInput,
   ListMentalModelsInput,
+  MentalModelWriteFence,
+  MarkMemCellsSupersededInput,
   MarkMentalModelsDirtyInput,
   MemCellBm25SearchInput,
   MemCellDenseSearchInput,
@@ -39,32 +82,56 @@ import type {
   MentalModelDenseSearchInput,
   MentalModelSearchHit,
   PassageBm25SearchInput,
+  SourcePassageLookupInput,
   PassageDenseSearchInput,
   PassageSearchHit,
   StorageSearchHit,
+  StorageBm25SearchInput,
+  StorageDenseSearchInput,
+  TimeRangeSearchInput,
+  TimeRangeSearchResult,
   TrajectorySearchInput,
   UpsertMemCellEmbeddingsInput,
+  SourceEmbeddingPageInput,
+  SourceEmbeddingPageRow,
   UpsertPassageEmbeddingsInput,
-  V3MemCellAndMentalModelStoragePort,
+  V9ActiveConsolidationGraph,
+  V9CommitWindowInput,
+  V9CommitWindowResult,
+  V9EligibleIncidenceMatch,
+  V9EntityIncidenceRecord,
+  V9EpisodeRecord,
+  V9ListEligibleIncidencesInput,
+  V9ReconcileCommitAction,
+  V9SynthesisRecord,
+  V9TemporalWindow,
+  V9UnifiedBm25SearchInput,
+  V9UnifiedDenseSearchInput,
+  V9UnifiedStorageHit,
+  V9UnifiedTemporalSearchInput,
+  V9UpsertSynthesisInput,
 } from '../ports.ts'
 import type {
   DeletionClosure,
   EpisodeChunk,
   EpisodeRecord,
-  EpisodeSpan,
   EpistemicSpeakerRole,
   ExposureReceipt,
+  ExposureReceiptReader,
   FactVersionRecord,
   FeedbackEvent,
   FsrsMemoryState,
   GraphProjectionResult,
   GraphRelationEdge,
   MemCellRecord,
+  EnqueueMemoryJobInput,
   MemoryJobRecord,
   MemoryUtilityRecord,
   MentalModelRecord,
   ModelRunRecord,
   ObservationRecord,
+  RetainCheckpoint,
+  RetainWindowSourceReceipt,
   ProceduralMemoryRecord,
   QualifiedNamespace,
   RawPassageRecord,
@@ -76,29 +143,271 @@ import type {
   ValidTimeFilter,
   WatermarkSnapshot,
   WorkingState,
-  WritePolicyRecord,
 } from '../types.ts'
-import { isFactBitemporallyVisible, sha256Hex } from '../utils.ts'
+import { isFactBitemporallyVisible, isPassageBitemporallyVisible, passageEventBounds, sha256Hex } from '../utils.ts'
+import {
+  episodeCandidate,
+  factCandidate,
+  memcellSearchHit,
+  mentalModelSearchHit,
+  passageSearchHit,
+  unrankedCandidateScores,
+} from './retrieval-records.ts'
 
 function parseQualifiedNamespace(value: string): QualifiedNamespace {
-  const colonIdx = value.indexOf(':')
-  if (colonIdx <= 0) {
-    throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: `Invalid qualified namespace "${value}"` })
+  if (isQualifiedNamespace(value)) return value
+  const reason = value.indexOf(':') <= 0 ? 'Invalid qualified namespace' : 'Unsupported namespace prefix in'
+  throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: `${reason} "${value}"` })
+}
+
+function pgContextPackReader(reader: ExposureReceiptReader): ContextPackReader {
+  return { principalId: reader.principal_id, actorType: reader.actor_type, primaryScopeId: reader.namespace }
+}
+
+function mapPgContextPackReceipt(receipt: ContextPackExposureReceipt): ExposureReceipt {
+  if (receipt.readerEvidence != null && !isReaderEvidenceReceipt(receipt.readerEvidence)) {
+    throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Stored Context Pack reader evidence is invalid' })
   }
-  const prefix = value.slice(0, colonIdx)
-  const rest = value.slice(colonIdx + 1)
+  return {
+    exposure_receipt_id: receipt.receiptId,
+    query_id: receipt.queryId,
+    context_pack_id: receipt.contextPackId,
+    linearized_at: receipt.linearizedAt.toISOString(),
+    scope_epochs: receipt.scopeEpochs,
+    retrieved_ids: receipt.retrievedIds,
+    presented_ids: receipt.presentedIds,
+    reader_presented_ids: receipt.readerPresentedIds,
+    reader_evidence: receipt.readerEvidence ?? undefined,
+    removed_at_gate_ids: receipt.removedIds,
+  }
+}
+
+function parseCandidateVersionId(vid: string) {
+  const [, prefix, objectId, encodedRevision] = /^(F|E|P|O|L0|L1|L2|L3|T|MC|MM):(.+):v([1-9]\d*)$/u.exec(vid) ?? []
+  const revision = Number(encodedRevision)
+  return prefix !== undefined && objectId !== undefined && Number.isSafeInteger(revision)
+    ? { vid, prefix, objectId, revision }
+    : undefined
+}
+
+function parseV9SpeakerRole(role: string | undefined): EpistemicSpeakerRole | undefined {
+  switch (role) {
+    case 'user_stated':
+    case 'assistant_suggested':
+    case 'tool_observed':
+    case 'system_declared':
+    case 'external_quoted':
+      return role
+    default:
+      return undefined
+  }
+}
+
+function toPgV9SourceRef(ref: SourceRef): PgV9SourceRef {
+  return {
+    observationId: ref.observation_id,
+    ...(ref.passage_id === undefined ? {} : { passageId: ref.passage_id }),
+    start: ref.start,
+    end: ref.end,
+    sourceContentHash: ref.source_content_hash,
+    ...(ref.source_coordinate_space === undefined ? {} : { sourceCoordinateSpace: ref.source_coordinate_space }),
+    ...(ref.original_source_id === undefined ? {} : { originalSourceId: ref.original_source_id }),
+    ...(ref.evidence_family_id === undefined ? {} : { evidenceFamilyId: ref.evidence_family_id }),
+    ...(ref.derivation_groups === undefined ? {} : {
+      derivationGroups: ref.derivation_groups.map(g => ({ id: g.id, memberCount: g.member_count })),
+    }),
+  }
+}
+
+function fromPgV9SourceRef(ref: PgV9SourceRef): SourceRef {
+  return {
+    observation_id: ref.observationId,
+    ...(ref.passageId === undefined ? {} : { passage_id: ref.passageId }),
+    start: ref.start,
+    end: ref.end,
+    source_content_hash: ref.sourceContentHash,
+    ...(ref.sourceCoordinateSpace === undefined ? {} : { source_coordinate_space: ref.sourceCoordinateSpace }),
+    ...(ref.originalSourceId === undefined ? {} : { original_source_id: ref.originalSourceId }),
+    ...(ref.evidenceFamilyId === undefined ? {} : { evidence_family_id: ref.evidenceFamilyId }),
+    ...(ref.derivationGroups === undefined ? {} : {
+      derivation_groups: ref.derivationGroups.map(g => ({ id: g.id, member_count: g.memberCount })),
+    }),
+  }
+}
+
+function mapPgV9EpisodeRow(row: PgV9EpisodeRow): V9EpisodeRecord {
+  return {
+    episode_id: row.episodeId,
+    tenant_id: row.tenantId,
+    namespace: parseQualifiedNamespace(row.namespace),
+    session_id: row.sessionId,
+    seq_start: row.seqStart,
+    seq_end: row.seqEnd,
+    valid_from: row.validFrom.toISOString(),
+    valid_to: row.validTo?.toISOString() ?? null,
+    recorded_from: row.recordedFrom.toISOString(),
+    recorded_to: row.recordedTo?.toISOString() ?? null,
+    narrative_text: row.narrativeText,
+    support_groups: row.supportGroups.map(group => group.map(fromPgV9SourceRef)),
+    community_key: row.communityKey,
+    retention_status: row.retentionStatus,
+    content_sha256: row.contentSha256,
+  }
+}
+
+function mapPgV9IncidenceRow(row: PgV9EntityIncidenceRow): V9EntityIncidenceRecord {
+  return {
+    tenant_id: row.tenantId,
+    namespace: parseQualifiedNamespace(row.namespace),
+    entity_norm: row.entityNorm,
+    entity_display: row.entityDisplay,
+    fact_version_id: row.factVersionId,
+    fact_id: row.factId,
+    revision: row.revision,
+    relation_label: row.relationLabel,
+    endpoint_role: row.endpointRole,
+    valid_from: row.validFrom.toISOString(),
+    valid_to: row.validTo?.toISOString() ?? null,
+    recorded_from: row.recordedFrom.toISOString(),
+    recorded_to: row.recordedTo?.toISOString() ?? null,
+    retention_status: row.retentionStatus,
+  }
+}
+
+function mapPgV9SynthesisRow(row: PgV9SynthesisRow): V9SynthesisRecord {
+  return {
+    synthesis_id: row.synthesisId,
+    tenant_id: row.tenantId,
+    namespace: parseQualifiedNamespace(row.namespace),
+    community_key: row.communityKey,
+    revision: row.revision,
+    valid_from: row.validFrom.toISOString(),
+    valid_to: row.validTo?.toISOString() ?? null,
+    recorded_from: row.recordedFrom.toISOString(),
+    recorded_to: row.recordedTo?.toISOString() ?? null,
+    covered_log_position: row.coveredLogPosition,
+    summary_text: row.summaryText,
+    support_groups: row.supportGroups.map(group => group.map(fromPgV9SourceRef)),
+    dirty: row.dirty,
+    retention_status: row.retentionStatus,
+  }
+}
+
+function parseV9EpistemicKind(raw: string | undefined): V9UnifiedStorageHit['epistemic_kind'] {
   if (
-    (prefix === 'user'
-      || prefix === 'project'
-      || prefix === 'session'
-      || prefix === 'team'
-      || prefix === 'agent_private'
-      || prefix === 'environment')
-    && rest.length > 0
+    raw === 'source_record' || raw === 'reported_fact' || raw === 'observed_fact' || raw === 'inference'
+    || raw === 'opinion' || raw === 'plan' || raw === 'prediction' || raw === 'declared_policy'
   ) {
-    return `${prefix}:${rest}`
+    return raw
   }
-  throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: `Unsupported namespace prefix in "${value}"` })
+  return undefined
+}
+
+function parseV9EpistemicStatus(raw: string | undefined): V9UnifiedStorageHit['epistemic_status'] {
+  if (
+    raw === 'unassessed' || raw === 'hypothesis' || raw === 'supported'
+    || raw === 'disputed' || raw === 'superseded' || raw === 'invalidated'
+  ) {
+    return raw
+  }
+  return undefined
+}
+
+function mapPgV9UnifiedHit(hit: PgV9UnifiedHit): V9UnifiedStorageHit {
+  const speakerRole = parseV9SpeakerRole(hit.speakerRole)
+  const epistemicKind = parseV9EpistemicKind(hit.epistemicKind)
+  const epistemicStatus = parseV9EpistemicStatus(hit.epistemicStatus)
+  return {
+    node_id: hit.nodeId,
+    object_id: hit.objectId,
+    revision: hit.revision,
+    tenant_id: hit.tenantId,
+    namespace: parseQualifiedNamespace(hit.namespace),
+    granularity: hit.granularity,
+    text: hit.text,
+    valid_from: hit.validFrom.toISOString(),
+    valid_to: hit.validTo?.toISOString() ?? null,
+    recorded_from: hit.recordedFrom.toISOString(),
+    recorded_to: hit.recordedTo?.toISOString() ?? null,
+    ...(hit.sessionId === undefined ? {} : { session_id: hit.sessionId }),
+    ...(hit.sequence === undefined ? {} : { sequence: hit.sequence }),
+    ...(hit.speakerId === undefined ? {} : { speaker_id: hit.speakerId }),
+    ...(speakerRole === undefined ? {} : { speaker_role: speakerRole }),
+    ...(epistemicKind === undefined ? {} : { epistemic_kind: epistemicKind }),
+    ...(epistemicStatus === undefined ? {} : { epistemic_status: epistemicStatus }),
+    supersedes_ids: hit.supersedesIds,
+    extends_ids: hit.extendsIds,
+    ...(hit.supersededByFactId === undefined ? {} : { superseded_by_fact_id: hit.supersededByFactId }),
+    support_groups: hit.supportGroups.map(group => group.map(fromPgV9SourceRef)),
+    ...(hit.exactSpan === undefined ? {} : { exact_span: fromPgV9SourceRef(hit.exactSpan) }),
+    ...(hit.embedding === undefined ? {} : { embedding: hit.embedding }),
+    raw_score: hit.rawScore,
+    rank: hit.rank,
+  }
+}
+
+function mapPgV9IncidenceMatch(match: PgV9IncidenceMatch): V9EligibleIncidenceMatch {
+  return {
+    incidence: mapPgV9IncidenceRow(match.incidence),
+    assertion: mapPgV9UnifiedHit(match.assertion),
+    peer_entities: match.peerEntities.map(peer => ({
+      entity_norm: peer.entityNorm,
+      entity_display: peer.entityDisplay,
+    })),
+  }
+}
+
+function toPgV9Action(action: V9ReconcileCommitAction): PgV9ReconcileActionInput {
+  switch (action.kind) {
+    case 'ADD':
+      return {
+        kind: 'ADD',
+        factId: action.fact_id,
+        statement: action.statement,
+        validFrom: action.valid_from,
+        validTo: action.valid_to,
+        relations: action.relations,
+        sourceRefs: action.source_refs.map(toPgV9SourceRef),
+        ...(action.embedding_vector === undefined ? {} : { embeddingVector: action.embedding_vector }),
+      }
+    case 'UPDATE':
+      return {
+        kind: 'UPDATE',
+        factId: action.fact_id,
+        targetFactIds: action.target_fact_ids,
+        statement: action.statement,
+        validFrom: action.valid_from,
+        validTo: action.valid_to,
+        relations: action.relations,
+        sourceRefs: action.source_refs.map(toPgV9SourceRef),
+        ...(action.embedding_vector === undefined ? {} : { embeddingVector: action.embedding_vector }),
+      }
+    case 'EXTEND':
+      return {
+        kind: 'EXTEND',
+        factId: action.fact_id,
+        targetFactId: action.target_fact_id,
+        statement: action.statement,
+        validFrom: action.valid_from,
+        validTo: action.valid_to,
+        relations: action.relations,
+        sourceRefs: action.source_refs.map(toPgV9SourceRef),
+        ...(action.embedding_vector === undefined ? {} : { embeddingVector: action.embedding_vector }),
+      }
+    case 'INVALIDATE':
+      return {
+        kind: 'INVALIDATE',
+        targetFactIds: action.target_fact_ids,
+        effectiveAt: action.effective_at,
+        closureSourceRefs: action.closure_source_refs.map(toPgV9SourceRef),
+      }
+    case 'NOOP':
+      return {
+        kind: 'NOOP',
+        targetFactId: action.target_fact_id,
+        sourceRefs: action.source_refs.map(toPgV9SourceRef),
+      }
+  }
 }
 
 function parseTimePrecision(value: string): FactVersionRecord['time_precision'] {
@@ -195,11 +504,33 @@ function parseWorkingPendingActions(raw: readonly unknown[]): WorkingState['pend
         description: item['description'],
         status,
         observation_id: item['observation_id'],
+        ...(typeof item['result_observation_id'] === 'string' ? { result_observation_id: item['result_observation_id'] } : {}),
         created_at: item['created_at'],
       })
     }
   }
   return out
+}
+
+function mapPgWorkingState(row: PgWorkingStateRecord, namespace: QualifiedNamespace): WorkingState {
+  const questions = row.unresolvedQuestions.flatMap((text, index) => {
+    const id = row.sourceIds.unresolvedQuestions[index]
+    return typeof text === 'string' && id !== undefined ? [{ text, id }] : []
+  })
+  return {
+    tenant_id: row.tenantId,
+    namespace,
+    session_id: row.sessionId,
+    active_goal: row.activeGoal,
+    active_goal_observation_id: row.sourceIds.activeGoal,
+    constraints: parseWorkingConstraints(row.constraints),
+    pending_actions: parseWorkingPendingActions(row.pendingActions),
+    unresolved_questions: questions.map(entry => entry.text),
+    unresolved_question_observation_ids: questions.map(entry => entry.id),
+    recent_observations: row.recentObservations.map(mapPgObservationRow),
+    updated_at: row.updatedAt.toISOString(),
+    version: row.version,
+  }
 }
 
 function parseSummaryClaims(raw: readonly unknown[]): EpisodeRecord['summary_claims'] {
@@ -262,6 +593,9 @@ function mapPgError(error: unknown): never {
   if (error instanceof DeletionEpochConflictError) {
     throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: error.message, cause: error })
   }
+  if (error instanceof ObservationIdentityConflictError) {
+    throw new MemoryPipelineError({ code: 'IDEMPOTENCY_CONTENT_CONFLICT', message: error.message, cause: error })
+  }
   if (error instanceof ConflictError) {
     const code = error.message.toLowerCase().includes('content')
       ? 'IDEMPOTENCY_CONTENT_CONFLICT'
@@ -280,7 +614,7 @@ function mapPgError(error: unknown): never {
   })
 }
 
-function toPgSourceKind(kind: ObservationRecord['source_kind']): 'direct_statement' | 'quote' | 'tool_result' | 'agent_output' | 'document' | 'imported_record' | 'external_event' {
+function toPgSourceKind(kind: ObservationRecord['source_kind']): 'direct_statement' | 'quote' | 'tool_result' | 'tool_output' | 'agent_output' | 'document' | 'imported_record' | 'external_event' {
   if (kind === 'external_doc') return 'document'
   if (kind === 'multimodal_transcript') return 'external_event'
   return kind
@@ -290,46 +624,21 @@ function toPgEpistemicKind(kind: FactVersionRecord['epistemic_kind']): 'reported
   return kind === 'declared_policy' ? 'decision' : kind
 }
 
-function mapPgFactRow(row: {
-  readonly tenantId: string
-  readonly namespace: string
-  readonly factId: string
-  readonly revision: number
-  readonly slotKey: string
-  readonly propositionKey: string
-  readonly cardinality: 'single' | 'multiple'
-  readonly subjectId: string
-  readonly predicate: string
-  readonly value: unknown
-  readonly qualifiers: Readonly<Record<string, unknown>>
-  readonly polarity: 'positive' | 'negative'
-  readonly modality: string
-  readonly category: string
-  readonly epistemicKind: string
-  readonly epistemicStatus: string
-  readonly retentionStatus: 'active' | 'archived' | 'tombstoned' | 'purged'
-  readonly statement: string
-  readonly validFrom: Date
-  readonly validTo: Date | null
-  readonly timePrecision: string
-  readonly timeBasis: string
-  readonly recordedFrom: Date
-  readonly recordedTo: Date | null
-  readonly sourceRefs: readonly {
-    readonly observationId: string
-    readonly start?: number
-    readonly end?: number
-    readonly sourceContentHash?: string
-  }[]
-  readonly confidence: number | null
-  readonly confidenceKind: string
-  readonly judgeConfidence: number | null
-  readonly supersedesFactId: string | null
-  readonly relationToPrior: string | null
-  readonly mandatoryConstraint: boolean
-  readonly modelRunId: string | null
-  readonly isLatest?: boolean
-}): FactVersionRecord {
+function mapPgSearchHit(hit: SearchCandidateHit): StorageSearchHit {
+  const { objectType, objectId, objectRevision } = hit
+  const prefix = objectType === 'fact' ? 'F' : objectType === 'episode' ? 'E' : objectType === 'observation' ? 'O' : 'P'
+  return {
+    memory_version_id: `${prefix}:${objectId}:v${objectRevision}`,
+    object_id: objectId,
+    revision: objectRevision,
+    object_kind: objectType === 'observation' ? 'episode' : objectType,
+    namespace: parseQualifiedNamespace(hit.scopeId),
+    raw_score: hit.score,
+    rank: hit.rank,
+  }
+}
+
+function mapPgFactRow(row: PgFactVersionRecord): FactVersionRecord {
   const mappedEpistemicKind: FactVersionRecord['epistemic_kind'] =
     row.epistemicKind === 'decision'
       ? 'declared_policy'
@@ -380,8 +689,23 @@ function mapPgFactRow(row: {
       start: r.start ?? 0,
       end: r.end ?? 0,
       source_content_hash: r.sourceContentHash ?? '',
+      ...(r.sourceCoordinateSpace === undefined ? {} : { source_coordinate_space: r.sourceCoordinateSpace }),
+      ...(r.originalSourceId === undefined ? {} : { original_source_id: r.originalSourceId }),
+      ...(r.evidenceFamilyId === undefined ? {} : { evidence_family_id: r.evidenceFamilyId }),
+      ...(r.requiredForDerivation === true ? { required_for_derivation: true as const } : {}),
+      ...(r.passageId === undefined ? {} : { passage_id: r.passageId }),
+      ...(r.derivationGroups === undefined ? {} : {
+        derivation_groups: r.derivationGroups.map(group => ({ id: group.id, member_count: group.memberCount })),
+      }),
     })),
-    independent_evidence_families: row.sourceRefs.map(r => r.observationId),
+    ...(row.closureSourceRefs.length === 0 ? {} : { closure_source_refs: row.closureSourceRefs.map(r => ({
+      observation_id: r.observationId,
+      start: r.start ?? 0,
+      end: r.end ?? 0,
+      source_content_hash: r.sourceContentHash ?? '',
+      ...(r.sourceCoordinateSpace === undefined ? {} : { source_coordinate_space: r.sourceCoordinateSpace }),
+    })) }),
+    independent_evidence_families: [...new Set(row.sourceRefs.map(r => r.evidenceFamilyId ?? r.observationId))].sort(),
     fact_confidence: row.confidence,
     confidence_kind: row.confidenceKind === 'calibrated' ? 'calibrated' : 'not_calibrated',
     judge_confidence: row.judgeConfidence,
@@ -392,6 +716,9 @@ function mapPgFactRow(row: {
     mandatory_constraint: row.mandatoryConstraint,
     model_run_id: row.modelRunId,
     ...(row.isLatest === undefined ? {} : { is_latest: row.isLatest }),
+    ...(row.sourceMemcellId === undefined ? {} : { source_memcell_id: row.sourceMemcellId }),
+    ...(row.memoryKind === undefined || row.memoryKind === null ? {} : { memory_kind: row.memoryKind }),
+    ...(row.relationKind === undefined || row.relationKind === null ? {} : { relation_kind: row.relationKind }),
   }
 }
 
@@ -424,6 +751,7 @@ function parseSourceKind(value: string): RawPassageRecord['source_kind'] {
     case 'direct_statement':
     case 'quote':
     case 'tool_result':
+    case 'tool_output':
     case 'agent_output':
     case 'external_doc':
     case 'imported_record':
@@ -480,11 +808,18 @@ function parseSourceRefs(raw: readonly unknown[]): readonly SourceRef[] {
   for (const item of raw) {
     if (!isRecord(item) || typeof item['observation_id'] !== 'string') continue
     const passageId = typeof item['passage_id'] === 'string' ? item['passage_id'] : undefined
+    const originalSourceId = typeof item['original_source_id'] === 'string' ? item['original_source_id'] : undefined
+    const familyId = typeof item['evidence_family_id'] === 'string' ? item['evidence_family_id'] : undefined
+    const toolPath = typeof item['tool_result_path'] === 'string' ? item['tool_result_path'] : undefined
     out.push({
       observation_id: item['observation_id'],
       ...(passageId === undefined ? {} : { passage_id: passageId }),
+      ...(originalSourceId === undefined ? {} : { original_source_id: originalSourceId }),
+      ...(familyId === undefined ? {} : { evidence_family_id: familyId }),
+      ...(toolPath === undefined ? {} : { tool_result_path: toolPath }),
       start: typeof item['start'] === 'number' ? item['start'] : 0,
       end: typeof item['end'] === 'number' ? item['end'] : 0,
+      ...(item['required_for_derivation'] === true ? { required_for_derivation: true as const } : {}),
       source_content_hash: typeof item['source_content_hash'] === 'string' ? item['source_content_hash'] : '',
     })
   }
@@ -552,21 +887,65 @@ function isPgPassageTimeVisible(
   validTime: ValidTimeFilter,
   recordedCutoffIso: string,
 ): boolean {
-  const effectiveValidFrom = passage.event_time ?? passage.recorded_at
-  return isFactBitemporallyVisible(
-    { valid_from: effectiveValidFrom, valid_to: null, recorded_from: passage.recorded_at, recorded_to: null },
-    validTime,
-    recordedCutoffIso,
-  )
+  const event = passage.event_time ?? passage.recorded_at
+  return isPassageBitemporallyVisible(event, event, passage.recorded_at, validTime, recordedCutoffIso)
 }
 
-/**
- * PostgreSQL-backed implementation of {@link MemoryStoragePort} and {@link Layer0AndTrajectoryStoragePort}
- * wrapping {@link PgMemoryEngine}.
- * Persists every observation, Layer 0 passage, trajectory, span, episode, fact version, BM25 document,
- * space-isolated embedding, read linearization exposure, feedback event, utility record, FSRS review,
- * and deletion closure directly in PostgreSQL + pgvector + ParadeDB BM25.
- */
+function observationQueryTimes(eventTime: string | null, receivedAt: string) {
+  return { validFrom: eventTime ?? receivedAt, recordedFrom: receivedAt }
+}
+
+/** Map a stored PostgreSQL observation to the pipeline record. */
+function mapPgObservationRow(row: PgObservationRecord): ObservationRecord {
+  const multimodal = row.metadata['multimodal_refs']
+  return {
+    schema_version: row.contentCoordinateSpace === 'literal_v2' ? 'observation.v2' : 'observation.v1',
+    observation_id: row.observationId,
+    tenant_id: row.tenantId,
+    owner_id: row.ownerId,
+    namespace: parseQualifiedNamespace(row.namespace),
+    session_id: row.sessionId,
+    sequence: row.seq,
+    source_id: row.sourceId,
+    source_event_id: row.sourceEventId,
+    dedup_key: row.dedupKey,
+    event_time: row.eventTime?.toISOString() ?? null,
+    received_at: row.receivedAt.toISOString(),
+    time_precision: row.timePrecision,
+    time_basis: parseTimeBasis(row.timeBasis),
+    time_quality: row.timeQuality === 'exact' ? 'verified_clock' : row.timeQuality === 'imported'
+      ? 'delayed_import' : row.timeQuality === 'unknown' ? 'missing' : 'client_reported',
+    ...(row.rawEventTime === null ? {} : { original_time_expression: row.rawEventTime }),
+    speaker_id: row.speakerId,
+    speaker_role: row.speakerRole,
+    source_kind: row.sourceKind === 'document'
+      ? 'external_doc'
+      : row.sourceKind === 'external_event' || row.sourceKind === 'explicit_correction'
+        ? 'direct_statement'
+        : row.sourceKind,
+    modality: row.modality === 'multimodal' ? 'document' : row.modality,
+    content: row.content,
+    object_uri: row.objectUri,
+    content_sha256: row.contentSha256,
+    parent_observation_id: row.parentObservationId ?? null,
+    original_source_id: typeof row.metadata['original_source_id'] === 'string'
+      ? row.metadata['original_source_id']
+      : `${row.sourceId}:${row.sourceEventId}`,
+    evidence_family_id: typeof row.metadata['evidence_family_id'] === 'string'
+      ? row.metadata['evidence_family_id']
+      : `${row.sourceId}:${row.sourceEventId}`,
+    tool_execution_id: row.toolExecutionId ?? null,
+    ...(typeof row.metadata['tool_call_id'] === 'string' ? { tool_call_id: row.metadata['tool_call_id'] } : {}),
+    ...(row.metadata['tool_phase'] === 'call' || row.metadata['tool_phase'] === 'result'
+      ? { tool_phase: row.metadata['tool_phase'] } : {}),
+    ...(isMultimodalRefArray(multimodal) ? { multimodal_refs: multimodal } : {}),
+    acl_version: row.aclVersion,
+    retention_policy_id: row.retentionPolicyId ?? 'default',
+    idempotency_key: row.sourceEventId,
+    metadata: row.metadata,
+  }
+}
+
 function mapPgMemCellRow(row: PgMemCellRow): MemCellRecord {
   return {
     memcell_id: row.memcellId,
@@ -575,6 +954,7 @@ function mapPgMemCellRow(row: PgMemCellRow): MemCellRecord {
     session_id: row.sessionId,
     seq_start: row.seqStart,
     seq_end: row.seqEnd,
+    ...(row.fragmentIndex === undefined ? {} : { fragment_index: row.fragmentIndex }),
     observation_ids: row.observationIds,
     source_event_ids: row.sourceEventIds,
     time_start: row.timeStart?.toISOString() ?? null,
@@ -584,11 +964,20 @@ function mapPgMemCellRow(row: PgMemCellRow): MemCellRecord {
     retention_status: row.retentionStatus,
     embedding_space_id: row.embeddingSpaceId,
     ...(row.embeddingModelFingerprint === null ? {} : { embedding_model_fingerprint: row.embeddingModelFingerprint }),
+    ...(row.embeddingVector !== null && row.embeddingVector !== undefined && row.embeddingVector.length > 0
+      ? { embedding_vector: row.embeddingVector }
+      : {}),
+    ...(row.supersededFactIds.length > 0 ? { superseded_fact_ids: row.supersededFactIds } : {}),
+    ...(row.completedRetainBatchKeys === undefined ? {} : { completed_retain_batch_keys: row.completedRetainBatchKeys }),
     created_at: row.createdAt.toISOString(),
   }
 }
 
 function mapPgMentalModelRow(row: PgMentalModelRow): MentalModelRecord {
+  const projection = row.sceneProjection
+  if (projection != null && !isSceneCueProjection(projection)) {
+    throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Stored scene cue coordinates are corrupt' })
+  }
   return {
     model_id: row.modelId,
     tenant_id: row.tenantId,
@@ -604,7 +993,10 @@ function mapPgMentalModelRow(row: PgMentalModelRow): MentalModelRecord {
     dirty: row.dirty,
     content_hash: row.contentHash,
     embedding_space_id: row.embeddingSpaceId,
+    ...(row.centroidVector !== null && row.centroidVector.length > 0 ? { centroid_vector: row.centroidVector } : {}),
+    cluster_count: row.clusterCount,
     updated_at: row.updatedAt.toISOString(),
+    ...(projection == null ? {} : { scene_projection: projection }),
   }
 }
 
@@ -613,28 +1005,36 @@ function isMemCellVisibleInTime(
   validFilter: ValidTimeFilter,
   recordedCutoffIso: string,
 ): boolean {
-  const effectiveValidFrom = cell.time_start ?? cell.created_at
-  return isFactBitemporallyVisible(
-    { valid_from: effectiveValidFrom, valid_to: null, recorded_from: cell.created_at, recorded_to: null },
-    validFilter,
-    recordedCutoffIso,
-  )
+  const start = cell.time_start ?? cell.created_at
+  return isPassageBitemporallyVisible(start, cell.time_end ?? start, cell.created_at, validFilter, recordedCutoffIso)
 }
 
-/**
- * Production PostgreSQL 17 + pgvector + ParadeDB BM25 storage adapter implementing
- * {@link MemoryStoragePort}, {@link Layer0AndTrajectoryStoragePort}, and
- * {@link V3MemCellAndMentalModelStoragePort}.
- */
-export class PgStorageAdapter implements
-  MemoryStoragePort,
-  Layer0AndTrajectoryStoragePort,
-  V3MemCellAndMentalModelStoragePort {
+function factSearchTime(valid: ValidTimeFilter, recordedAt: string): {
+  readonly validAt?: string
+  readonly factValidFrom?: string
+  readonly factValidTo?: string
+} {
+  switch (valid.relation) {
+    case 'at': return { validAt: valid.at_utc ?? recordedAt }
+    case 'before': return { factValidTo: valid.to_utc ?? valid.at_utc ?? recordedAt }
+    case 'after': return { factValidFrom: valid.from_utc ?? valid.at_utc ?? recordedAt }
+    case 'between': return {
+      ...(valid.from_utc === undefined ? {} : { factValidFrom: valid.from_utc }),
+      ...(valid.to_utc === undefined ? {} : { factValidTo: valid.to_utc }),
+    }
+    case 'any': return {}
+  }
+}
+
+/** PostgreSQL storage implementation with pgvector and ParadeDB BM25. */
+export class PgStorageAdapter implements CompleteMemoryStoragePort {
+  /** @inheritdoc */
+  readonly supportsFactReadSnapshots: true = true
+
+  /** @inheritdoc */
+  readonly observationContentDigest = computeContentSha256
+
   readonly #engine: PgMemoryEngine
-  readonly #provisionalBySession = new Map<string, EpisodeSpan | null>()
-  readonly #finalizedSpansBySession = new Map<string, EpisodeSpan[]>()
-  readonly #exposuresByKey = new Map<string, ExposureReceipt>()
-  readonly #writePolicies = new Map<string, WritePolicyRecord>()
   readonly #procedures = new Map<string, ProceduralMemoryRecord>()
 
   /**
@@ -643,6 +1043,31 @@ export class PgStorageAdapter implements
    */
   constructor(engine: PgMemoryEngine) {
     this.#engine = engine
+  }
+
+  readonly #registeredManagedSpaces = new Map<string, Promise<void>>()
+
+  /** @inheritdoc */
+  async ensureManagedEmbeddingSpace(tenantId: string, space: ManagedEmbeddingSpace): Promise<void> {
+    const key = JSON.stringify([tenantId, space.id])
+    const pending = this.#registeredManagedSpaces.get(key)
+    if (pending !== undefined) return pending
+    const work = this.#engine.search.registerEmbeddingSpace(this.#ctx(tenantId), {
+      embeddingSpaceId: space.id,
+      modelId: space.modelId,
+      modelRevision: space.modelRevision,
+      tokenizerRevision: space.modelRevision,
+      dimensions: space.dimensions,
+      pooling: space.pooling,
+      queryTemplateVersion: space.queryTemplateVersion,
+      documentTemplateVersion: space.documentTemplateVersion,
+      maxInputTokens: space.maxInputTokens,
+    }).then(() => {}, (error: unknown) => {
+      this.#registeredManagedSpaces.delete(key)
+      throw error
+    })
+    this.#registeredManagedSpaces.set(key, work)
+    await work
   }
 
   #ctx(tenantId: string, scopeSet?: readonly string[]): TenantContext {
@@ -718,41 +1143,41 @@ export class PgStorageAdapter implements
           ...(observation.multimodal_refs === undefined ? {} : { multimodal_refs: observation.multimodal_refs }),
         },
         enqueueSegmentation: input.enqueue_segmentation_job,
-        workingStateUpdate: {
-          activeGoal: input.working_state.active_goal,
-          constraints: input.working_state.constraints,
-          pendingActions: input.working_state.pending_actions,
-          unresolvedQuestions: input.working_state.unresolved_questions,
+        ...(input.retain_projection === true ? { retainProjection: true } : {}),
+        sourceSpanMaxCodePoints: input.source_span_max_codepoints,
+        ...(input.source_discourse_spans === undefined ? {} : { sourceDiscourseSpans: input.source_discourse_spans }),
+        expectedScopeEpoch: input.expected_scope_epoch,
+        nativeSourceRecordedAt: input.native_source_recorded_at,
+        ...(input.fast_path_instruction === undefined ? {} : { fastPathInstruction: input.fast_path_instruction }),
+        reduceWorkingState: (previous, committed) => {
+          const state = commitWorkingState(
+            previous === null ? null : mapPgWorkingState(previous, observation.namespace),
+            { ...observation, ...mapPgObservationRow(committed), idempotency_key: observation.idempotency_key }, input,
+          )
+          return {
+            activeGoal: state.active_goal,
+            constraints: state.constraints,
+            pendingActions: state.pending_actions,
+            unresolvedQuestions: state.unresolved_questions,
+            sourceIds: {
+              activeGoal: state.active_goal_observation_id ?? null,
+              constraints: state.constraints.map(constraint => constraint.observation_id),
+              pendingActions: state.pending_actions.map(action => action.observation_id),
+              unresolvedQuestions: state.unresolved_question_observation_ids ?? [],
+            },
+            recentObservationIds: state.recent_observations.map(entry => entry.observation_id),
+          }
         },
       })
 
-      let fastPathJobId: string | null = null
-      if (!receipt.deduplicated && input.fast_path_instruction !== undefined) {
-        const enqueued = await this.#engine.jobs.enqueue(ctx, {
-          scopeId: observation.namespace,
-          jobType: 'fast_path_extract',
-          idempotencyKey: `fast:${receipt.observation.observationId}:${input.fast_path_instruction}`,
-          payload: {
-            namespace: observation.namespace,
-            observation_id: receipt.observation.observationId,
-            instruction: input.fast_path_instruction,
-          },
-          priority: 100,
-        })
-        fastPathJobId = enqueued.job.jobId
-      }
-
       const committedObs: ObservationRecord = {
-        ...observation,
-        observation_id: receipt.observation.observationId,
-        sequence: receipt.observation.seq,
-        received_at: receipt.observation.receivedAt.toISOString(),
-        content_sha256: receipt.observation.contentSha256,
-        dedup_key: receipt.observation.dedupKey,
+        ...mapPgObservationRow(receipt.observation),
+        idempotency_key: observation.idempotency_key,
       }
 
       return {
         observation: committedObs,
+        source_materialization: receipt.sourceMaterialization,
         dedup_hit: receipt.deduplicated,
         watermarks: {
           namespace: observation.namespace,
@@ -762,8 +1187,9 @@ export class PgStorageAdapter implements
           index_watermark: receipt.watermarks.indexWatermark,
         },
         segmentation_job_id: receipt.segmentationJobId,
-        fast_path_job_id: fastPathJobId,
-        working_state_version: input.working_state.version,
+        ...(receipt.sourceEmbeddingJobId === undefined ? {} : { source_embedding_job_id: receipt.sourceEmbeddingJobId }),
+        fast_path_job_id: receipt.fastPathJobId,
+        working_state_version: receipt.workingStateVersion,
       }
     } catch (err: unknown) {
       mapPgError(err)
@@ -774,103 +1200,26 @@ export class PgStorageAdapter implements
   async getWorkingState(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<WorkingState | null> {
     try {
       const ctx = this.#ctx(tenantId, [namespace])
-      const ws = await this.#engine.observations.getWorkingState(ctx, sessionId)
-      if (ws === null) return null
-      const recent = await this.listSessionObservations(tenantId, namespace, sessionId, 1, 24)
-      return {
-        tenant_id: tenantId,
-        namespace,
-        session_id: sessionId,
-        active_goal: ws.activeGoal,
-        constraints: parseWorkingConstraints(ws.constraints),
-        pending_actions: parseWorkingPendingActions(ws.pendingActions),
-        unresolved_questions: ws.unresolvedQuestions.filter((q): q is string => typeof q === 'string'),
-        recent_observations: recent.slice(-24),
-        updated_at: ws.updatedAt.toISOString(),
-        version: ws.version,
-      }
+      const ws = await this.#engine.observations.getWorkingState(ctx, namespace, sessionId)
+      return ws === null ? null : mapPgWorkingState(ws, namespace)
     } catch (err: unknown) {
       mapPgError(err)
     }
   }
 
   /** @inheritdoc */
-  saveWorkingState(state: WorkingState): Promise<WorkingState> {
-    return Promise.resolve(state)
-  }
-
-  /** @inheritdoc */
-  getWritePolicy(tenantId: string, namespace: QualifiedNamespace): Promise<WritePolicyRecord | null> {
-    return Promise.resolve(this.#writePolicies.get(`${tenantId}|${namespace}`) ?? null)
-  }
-
-  /** @inheritdoc */
-  async saveWritePolicy(policy: WritePolicyRecord): Promise<void> {
-    this.#writePolicies.set(`${policy.scope.tenant_id}|${policy.scope.namespace}`, policy)
-    await this.#engine.auxiliary.upsertWritePolicy(this.#ctx(policy.scope.tenant_id, [policy.scope.namespace]), {
-      scopeId: policy.scope.namespace,
-      policyVersion: String(policy.version),
-      policyDocument: {
-        policy_id: policy.policy_id,
-        retain: policy.retain,
-        review_before_promote: policy.review_before_promote,
-        expires_with_task: policy.expires_with_task,
-        effective_at: policy.effective_at,
-        source_ids: policy.source_ids,
-      },
-      updatedBy: 'pipeline',
+  async getObservationsByIds(
+    tenantId: string,
+    observationIds: readonly string[],
+    namespaces?: readonly QualifiedNamespace[],
+  ): Promise<readonly ObservationRecord[]> {
+    if (observationIds.length === 0 || namespaces?.length === 0) return []
+    const rows = await this.#engine.observations.getLiveByIds(this.#ctx(tenantId, namespaces), observationIds)
+    const byId = new Map(rows.map(row => [row.observationId, mapPgObservationRow(row)]))
+    return observationIds.flatMap((id) => {
+      const observation = byId.get(id)
+      return observation === undefined ? [] : [observation]
     })
-  }
-
-  /** @inheritdoc */
-  async getObservationsByIds(tenantId: string, observationIds: readonly string[]): Promise<readonly ObservationRecord[]> {
-    const out: ObservationRecord[] = []
-    const ctx = this.#ctx(tenantId)
-    for (const id of observationIds) {
-      const row = await this.#engine.observations.getById(ctx, id)
-      if (row === null || row.retentionStatus === 'tombstoned' || row.retentionStatus === 'purged') continue
-      out.push({
-        schema_version: 'observation.v1',
-        observation_id: row.observationId,
-        tenant_id: row.tenantId,
-        owner_id: row.ownerId,
-        namespace: parseQualifiedNamespace(row.namespace),
-        session_id: row.sessionId,
-        sequence: row.seq,
-        source_id: row.sourceId,
-        source_event_id: row.sourceEventId,
-        dedup_key: row.dedupKey,
-        event_time: row.eventTime?.toISOString() ?? null,
-        received_at: row.receivedAt.toISOString(),
-        time_precision: row.timePrecision,
-        time_basis: parseTimeBasis(row.timeBasis),
-        time_quality: 'client_reported',
-        speaker_id: row.speakerId,
-        speaker_role: row.speakerRole,
-        source_kind: row.sourceKind === 'document'
-          ? 'external_doc'
-          : row.sourceKind === 'external_event' || row.sourceKind === 'explicit_correction'
-            ? 'direct_statement'
-            : row.sourceKind,
-        modality: row.modality === 'multimodal' ? 'document' : row.modality,
-        content: row.content,
-        object_uri: row.objectUri,
-        content_sha256: row.contentSha256,
-        parent_observation_id: null,
-        original_source_id: typeof row.metadata['original_source_id'] === 'string'
-          ? row.metadata['original_source_id']
-          : `${row.sourceId}:${row.sourceEventId}`,
-        evidence_family_id: typeof row.metadata['evidence_family_id'] === 'string'
-          ? row.metadata['evidence_family_id']
-          : `${row.sourceId}:${row.sourceEventId}`,
-        tool_execution_id: null,
-        acl_version: row.aclVersion,
-        retention_policy_id: 'default',
-        idempotency_key: row.sourceEventId,
-        metadata: row.metadata,
-      })
-    }
-    return out
   }
 
   /** @inheritdoc */
@@ -883,87 +1232,11 @@ export class PgStorageAdapter implements
   ): Promise<readonly ObservationRecord[]> {
     const rows = await this.#engine.observations.listBySession(
       this.#ctx(tenantId, [namespace]),
+      namespace,
       sessionId,
-      { fromSeq, toSeq: fromSeq + Math.max(limit, 1) - 1 },
+      { fromSeq, liveLimit: limit },
     )
-    const ids = rows.map(r => r.observationId)
-    return this.getObservationsByIds(tenantId, ids)
-  }
-
-  /** @inheritdoc */
-  async expandObservationWindow(
-    tenantId: string,
-    namespace: QualifiedNamespace,
-    observationId: string,
-    windowRadius: number,
-  ): Promise<readonly ObservationRecord[]> {
-    const anchor = await this.#engine.observations.getById(this.#ctx(tenantId, [namespace]), observationId)
-    if (anchor === null || anchor.retentionStatus !== 'active') return []
-    const fromSeq = Math.max(1, anchor.seq - windowRadius)
-    return this.listSessionObservations(tenantId, namespace, anchor.sessionId, fromSeq, windowRadius * 2 + 1)
-  }
-
-  /** @inheritdoc */
-  getSegmentationCursor(
-    tenantId: string,
-    namespace: QualifiedNamespace,
-    sessionId: string,
-  ): Promise<{ readonly next_segment_start_seq: number; readonly provisional_span: EpisodeSpan | null }> {
-    const key = `${tenantId}|${namespace}|${sessionId}`
-    const spans = this.#finalizedSpansBySession.get(key) ?? []
-    const nextSeq = spans.length > 0 ? (spans.at(-1)?.end_seq ?? 0) + 1 : 1
-    return Promise.resolve({
-      next_segment_start_seq: nextSeq,
-      provisional_span: this.#provisionalBySession.get(key) ?? null,
-    })
-  }
-
-  /** @inheritdoc */
-  async commitSegmentation(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly session_id: string
-    readonly finalized_spans: readonly EpisodeSpan[]
-    readonly provisional_span: EpisodeSpan | null
-    readonly next_segment_start_seq: number
-    readonly late_revisions: readonly EpisodeSpan[]
-  }): Promise<{ readonly encode_job_ids: readonly string[] }> {
-    const ctx = this.#ctx(input.tenant_id, [input.namespace])
-    const key = `${input.tenant_id}|${input.namespace}|${input.session_id}`
-    const encodeJobIds: string[] = []
-
-    for (const span of [...input.finalized_spans, ...input.late_revisions]) {
-      await this.#engine.episodes.createSpan(ctx, {
-        spanId: span.span_id,
-        namespace: span.namespace,
-        sessionId: span.session_id,
-        startSeq: span.start_seq,
-        endSeq: span.end_seq,
-        decisionCutoffSeq: span.decision_cutoff_seq,
-        goalLabel: span.goal_label,
-        informationClass: span.information_class,
-        spanStatus: span.is_late_revision ? 'revised' : 'finalized',
-        boundaryEvidenceIds: span.boundary_evidence_ids,
-      })
-      const enqueued = await this.#engine.jobs.enqueue(ctx, {
-        scopeId: span.namespace,
-        jobType: 'encode',
-        idempotencyKey: `encode:${span.span_id}:r${span.revision}`,
-        payload: { span_id: span.span_id, namespace: span.namespace },
-      })
-      encodeJobIds.push(enqueued.job.jobId)
-    }
-
-    const existing = this.#finalizedSpansBySession.get(key) ?? []
-    existing.push(...input.finalized_spans, ...input.late_revisions)
-    this.#finalizedSpansBySession.set(key, existing)
-    this.#provisionalBySession.set(key, input.provisional_span)
-    return { encode_job_ids: encodeJobIds }
-  }
-
-  /** @inheritdoc */
-  listFinalizedSpans(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<readonly EpisodeSpan[]> {
-    return Promise.resolve([...(this.#finalizedSpansBySession.get(`${tenantId}|${namespace}|${sessionId}`) ?? [])])
+    return rows.map(mapPgObservationRow)
   }
 
   /** @inheritdoc */
@@ -1023,15 +1296,6 @@ export class PgStorageAdapter implements
           chunkTextHash: episode.content_hash,
           validFrom: episode.event_start_time,
           validTo: null,
-        })
-        await this.#alignEmbeddingTemporalBounds(ctx, {
-          objectType: 'episode',
-          objectId: episode.episode_id,
-          objectRevision: episode.revision,
-          embeddingSpaceId: episode.embedding_space_id,
-          chunkIndex: 0,
-          validFrom: episode.event_start_time,
-          validTo: null,
           recordedFrom: episode.created_at,
           recordedTo: null,
         })
@@ -1049,15 +1313,6 @@ export class PgStorageAdapter implements
             chunkTextHash: sha256Hex(ch.text),
             validFrom: episode.event_start_time,
             validTo: null,
-          })
-          await this.#alignEmbeddingTemporalBounds(ctx, {
-            objectType: 'episode',
-            objectId: episode.episode_id,
-            objectRevision: episode.revision,
-            embeddingSpaceId: ch.embedding_space_id,
-            chunkIndex: ch.chunk_index + 1,
-            validFrom: episode.event_start_time,
-            validTo: null,
             recordedFrom: episode.created_at,
             recordedTo: null,
           })
@@ -1066,6 +1321,106 @@ export class PgStorageAdapter implements
     } catch (err: unknown) {
       mapPgError(err)
     }
+  }
+
+  /** @inheritdoc */
+  async readFactControls(input: FactControlRead): Promise<FactControlSnapshot> {
+    return this.#engine.conn.withTenantTransaction(this.#ctx(input.tenant_id, input.namespaces), async (client) => {
+      const { rows } = await client.query<{
+        kind: 'revision' | 'fact' | 'observation'
+        id: string
+        paused: boolean | null
+        pinned: boolean | null
+        epoch: string | null
+        deletion_epoch: string | null
+        acl_version: string | null
+        lineage_epoch: string | null
+      }>(`
+        WITH scopes AS (SELECT DISTINCT unnest($2::text[]) AS scope_id)
+        SELECT 'revision' AS kind, s.scope_id AS id, NULL::boolean AS paused, NULL::boolean AS pinned,
+               COALESCE(c.fact_control_epoch, 0)::text AS epoch, COALESCE(c.deletion_epoch, 0)::text AS deletion_epoch,
+               COALESCE(c.acl_version, 1)::text AS acl_version,
+               CASE WHEN EXISTS (SELECT 1 FROM memory.fact_controls p WHERE p.tenant_id = $1
+                 AND p.scope_id = s.scope_id AND p.paused) THEN COALESCE(l.next_position, 0)::text ELSE '0' END AS lineage_epoch
+        FROM scopes s LEFT JOIN memory.scope_state c ON c.scope_id = s.scope_id AND c.tenant_id = $1
+        LEFT JOIN memory.namespace_log_counters l ON l.scope_id = s.scope_id AND l.tenant_id = $1
+        UNION ALL
+        SELECT 'fact', c.fact_id, c.paused, c.pinned, NULL, NULL, NULL, NULL
+        FROM memory.fact_controls c JOIN scopes USING (scope_id)
+        WHERE c.tenant_id = $1 AND c.fact_id = ANY($3::text[])
+        UNION ALL
+        SELECT DISTINCT 'observation', e.parent_id, NULL::boolean, NULL::boolean, NULL, NULL, NULL, NULL
+        FROM memory.evidence_edges e
+        JOIN memory.fact_controls c ON c.tenant_id = e.tenant_id AND c.scope_id = e.scope_id AND c.fact_id = e.child_id
+        JOIN scopes s ON s.scope_id = e.scope_id
+        WHERE e.tenant_id = $1 AND e.parent_type = 'observation' AND e.child_type = 'fact'
+          AND e.parent_id = ANY($4::text[]) AND c.paused
+        ORDER BY kind, id
+      `, [input.tenant_id, input.namespaces, input.fact_ids, input.observation_ids])
+      return {
+        revision: JSON.stringify(rows.filter(row => row.kind === 'revision').map(row => [row.id, row.epoch, row.lineage_epoch])),
+        scope_revision: JSON.stringify(rows.filter(row => row.kind === 'revision').map(row => [row.id, row.deletion_epoch, row.acl_version])),
+        acl_revision: JSON.stringify(rows.filter(row => row.kind === 'revision').map(row => [row.id, row.acl_version])),
+        facts: rows.filter(row => row.kind === 'fact').map(row =>
+          ({ fact_id: row.id, paused: row.paused === true, pinned: row.pinned })),
+        blocked_observation_ids: rows.filter(row => row.kind === 'observation').map(row => row.id),
+      }
+    })
+  }
+
+  /** @inheritdoc */
+  async writeFactControl(input: FactControlWrite): Promise<boolean> {
+    return this.#engine.conn.withTenantTransaction(this.#ctx(input.tenant_id, input.namespaces), async (client) => {
+      const located = await client.query<{ namespace: string }>(`
+        SELECT namespace FROM memory.fact_versions
+        WHERE tenant_id = $1 AND fact_id = $2 AND namespace = ANY($3::text[])
+          AND retention_status IN ('active', 'archived')
+        ORDER BY revision DESC LIMIT 1
+      `, [input.tenant_id, input.fact_id, input.namespaces])
+      const namespace = located.rows[0]?.namespace
+      if (namespace === undefined) return false
+      const scope = await client.query(`
+        SELECT scope_id FROM memory.scope_state WHERE tenant_id = $1 AND scope_id = $2 FOR UPDATE
+      `, [input.tenant_id, namespace])
+      if (scope.rows.length === 0) return false
+      const eligible = await client.query(`
+        WITH newest AS (
+          SELECT source_refs FROM memory.fact_versions
+          WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND retention_status IN ('active', 'archived')
+          ORDER BY revision DESC LIMIT 1
+        )
+        SELECT 1 FROM newest f
+        WHERE jsonb_array_length(f.source_refs) > 0
+          AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = $1 AND
+            ((t.target_type = 'fact' AND t.target_id = $3) OR (t.target_type = 'scope' AND t.scope_id = $2)))
+          AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(f.source_refs) s(ref) WHERE
+              NOT EXISTS (SELECT 1 FROM memory.observations o WHERE o.tenant_id = $1 AND o.namespace = $2
+                AND o.observation_id = s.ref->>'observationId' AND o.retention_status IN ('active', 'archived'))
+              OR EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = $1
+                AND t.target_type = 'observation' AND t.target_id IN (s.ref->>'observationId', s.ref->>'originalSourceId'))
+          )
+      `, [input.tenant_id, namespace, input.fact_id])
+      if (eligible.rows.length === 0) return false
+      const column = input.control === 'paused' ? 'paused' : 'pinned'
+      const changed = await client.query(`
+        INSERT INTO memory.fact_controls (tenant_id, scope_id, fact_id, ${column})
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (tenant_id, scope_id, fact_id) DO UPDATE SET
+          ${column} = excluded.${column}, updated_at = clock_timestamp()
+        WHERE memory.fact_controls.${column} IS DISTINCT FROM excluded.${column}
+      `, [input.tenant_id, namespace, input.fact_id, input.enabled])
+      if (changed.rowCount === 0) return true
+      await client.query(`
+        UPDATE memory.scope_state SET fact_control_epoch = fact_control_epoch + 1 WHERE tenant_id = $1 AND scope_id = $2
+      `, [input.tenant_id, namespace])
+      await client.query(`
+        INSERT INTO memory.audit_log (tenant_id, audit_id, scope_id, actor_id, action_type, target_type, target_id, commit_diff)
+        VALUES ($1, $2, $3, $4, $5, 'fact', $6, $7::jsonb)
+      `, [input.tenant_id, randomUUID(), namespace, input.actor_id, `fact.${column}`, input.fact_id,
+        JSON.stringify({ enabled: input.enabled, client_id: input.client_id })])
+      return true
+    })
   }
 
   /** @inheritdoc */
@@ -1155,60 +1510,25 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async listFacts(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly valid_time?: ValidTimeFilter | undefined
-    readonly recorded_time_cutoff?: string | undefined
-    readonly include_superseded?: boolean | undefined
-    readonly include_tombstoned?: boolean | undefined
-    readonly activeOnly?: boolean | undefined
-    readonly subject_id?: string | undefined
-    readonly slot_key?: string | undefined
-    readonly fact_id?: string | undefined
-    readonly limit?: number | undefined
-  }): Promise<readonly FactVersionRecord[]> {
-    const ctx = this.#ctx(input.tenant_id, input.namespaces)
-    if (input.fact_id !== undefined) {
-      const hist = await this.#engine.facts.getFactHistory(ctx, input.fact_id)
-      const mapped = hist.map(mapPgFactRow)
-      if (input.activeOnly === true) {
-        return mapped.filter(
-          r =>
-            r.recorded_to === null
-            && r.valid_to === null
-            && r.is_latest !== false
-            && r.epistemic_status !== 'superseded'
-            && r.epistemic_status !== 'invalidated',
-        )
-      }
-      return input.include_superseded ? mapped : mapped.filter(r => r.recorded_to === null)
-    }
-    const validFilter = input.valid_time ?? { relation: 'any' }
-    const cutoff = input.recorded_time_cutoff ?? new Date().toISOString()
-    const validAt = validFilter.relation === 'at' ? (validFilter.at_utc ?? cutoff) : cutoff
-    const allRows: FactVersionRecord[] = []
-    for (const ns of input.namespaces) {
-      const rows = await this.#engine.facts.queryAsOf(ctx, {
-        namespace: ns,
-        validAt,
-        recordedAt: cutoff,
-        ...(input.subject_id === undefined ? {} : { subjectId: input.subject_id }),
+  async listFacts(input: Parameters<MemoryStoragePort['listFacts']>[0]): Promise<readonly FactVersionRecord[]> {
+    try {
+      const rows = await this.#engine.facts.listVisibleFactPage(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        validTime: input.valid_time,
+        recordedAt: input.recorded_time_cutoff,
+        includeSuperseded: input.include_superseded,
+        includeTombstoned: input.include_tombstoned,
+        activeOnly: input.activeOnly,
+        subjectId: input.subject_id,
+        slotKey: input.slot_key,
+        factId: input.fact_id,
+        limit: input.limit ?? (input.fact_id === undefined ? 500 : null),
+        offset: input.offset ?? 0,
       })
-      allRows.push(...rows.map(mapPgFactRow))
+      return rows.map(mapPgFactRow)
+    } catch (error: unknown) {
+      mapPgError(error)
     }
-    return allRows
-      .filter(f => isFactBitemporallyVisible(f, validFilter, cutoff))
-      .filter(
-        f =>
-          input.activeOnly !== true
-          || (f.valid_to === null
-            && f.recorded_to === null
-            && f.is_latest !== false
-            && f.epistemic_status !== 'superseded'
-            && f.epistemic_status !== 'invalidated'),
-      )
-      .slice(0, input.limit ?? 500)
   }
 
   /** @inheritdoc */
@@ -1216,7 +1536,7 @@ export class PgStorageAdapter implements
     tenantId: string,
     namespaces: readonly QualifiedNamespace[],
     factIds: readonly string[],
-    options?: { readonly activeOnly?: boolean | undefined },
+    options?: FactByIdReadOptions,
   ): Promise<readonly FactVersionRecord[]> {
     if (factIds.length === 0 || namespaces.length === 0) return []
     try {
@@ -1225,6 +1545,10 @@ export class PgStorageAdapter implements
         namespaces,
         factIds,
         ...(options?.activeOnly === undefined ? {} : { activeOnly: options.activeOnly }),
+        ...(options?.snapshot === undefined ? {} : { snapshot: {
+          validAt: options.snapshot.valid_at_utc,
+          recordedAt: options.snapshot.recorded_at_utc,
+        } }),
       })
       return rows.map(mapPgFactRow)
     } catch (err: unknown) {
@@ -1250,12 +1574,12 @@ export class PgStorageAdapter implements
         .map(mapPgFactRow)
         .filter(f => asOfUtc === undefined || isFactBitemporallyVisible(f, { relation: 'at', at_utc: asOfUtc }, asOfUtc))
       const obsIds = [...new Set(mapped.flatMap(f => f.source_refs.map(r => r.observation_id)))]
-      const sources = await this.getObservationsByIds(tenantId, obsIds)
+      const sources = await this.getObservationsByIds(tenantId, obsIds, namespaces)
       return { object_kind: 'fact', versions: mapped, source_observations: sources }
     }
     const ep = await this.getEpisode(tenantId, memoryId)
     if (ep !== null) {
-      const sources = await this.getObservationsByIds(tenantId, ep.observation_ids)
+      const sources = await this.getObservationsByIds(tenantId, ep.observation_ids, namespaces)
       return { object_kind: 'episode', versions: [ep], source_observations: sources }
     }
     const proc = this.#procedures.get(memoryId)
@@ -1266,7 +1590,26 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async commitConsolidation(input: AtomicConsolidationCommitInput): Promise<readonly FactVersionRecord[]> {
+  async commitConsolidation(input: AtomicConsolidationCommitInput): Promise<readonly ConsolidatedFactVersion[]> {
+    return (await this.#commitConsolidation(input, false)).facts
+  }
+
+  async commitRetainFallback(
+    input: AtomicConsolidationCommitInput, evidence?: 'assertion',
+  ): Promise<RetainFallbackCommitResult> {
+    const result = await this.#commitConsolidation(input, evidence ?? true)
+    if (result.reason !== undefined) return { status: 'deferred', reason: result.reason }
+    const fact = result.facts[0]
+    if (result.facts.length !== 1 || fact === undefined) {
+      throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'A Retain fallback returned no committed revision' })
+    }
+    return { status: 'committed', fact }
+  }
+
+  async #commitConsolidation(
+    input: AtomicConsolidationCommitInput,
+    guardFallback: boolean | 'assertion',
+  ): Promise<{ readonly facts: readonly ConsolidatedFactVersion[]; readonly reason?: 'slot_overlap' | 'legacy_occurrence_unknown' }> {
     try {
       const ctx = this.#ctx(input.tenant_id, [input.namespace])
       const pgActions: ConsolidationFactAction[] = []
@@ -1277,35 +1620,47 @@ export class PgStorageAdapter implements
           start: r.start,
           end: r.end,
           sourceContentHash: r.source_content_hash,
+          ...(r.source_coordinate_space === undefined ? {} : { sourceCoordinateSpace: r.source_coordinate_space }),
+          ...(r.passage_id === undefined ? {} : { passageId: r.passage_id }),
+          ...(r.original_source_id === undefined ? {} : { originalSourceId: r.original_source_id }),
+          ...(r.evidence_family_id === undefined ? {} : { evidenceFamilyId: r.evidence_family_id }),
+          ...(r.required_for_derivation === true ? { requiredForDerivation: true as const } : {}),
+          ...(r.derivation_groups === undefined ? {} : {
+            derivationGroups: r.derivation_groups.map(group => ({ id: group.id, memberCount: group.member_count })),
+          }),
         }))
-        const evidenceLinks = action.source_refs.map(r => ({
+        const closureSourceRefs = entry.closure_source_refs?.map(ref => ({
+          observationId: ref.observation_id, start: ref.start, end: ref.end, sourceContentHash: ref.source_content_hash,
+          ...(ref.source_coordinate_space === undefined ? {} : { sourceCoordinateSpace: ref.source_coordinate_space }),
+        }))
+        const evidenceLinks = sourceRefs.map(ref => ({
           parentType: 'observation' as const,
-          parentId: r.observation_id,
+          parentId: ref.observationId,
           parentRevision: 1,
           relation: 'supports' as const,
-          originalSourceId: r.original_source_id ?? r.observation_id,
-          evidenceFamilyId: r.evidence_family_id ?? r.original_source_id ?? r.observation_id,
-          sourceOffsets: {
-            observationId: r.observation_id,
-            start: r.start,
-            end: r.end,
-            sourceContentHash: r.source_content_hash,
-          },
+          originalSourceId: ref.originalSourceId ?? ref.observationId,
+          evidenceFamilyId: ref.evidenceFamilyId ?? ref.originalSourceId ?? ref.observationId,
+          sourceOffsets: ref,
         }))
 
         if (action.kind === 'new') {
           pgActions.push({
             kind: 'new',
+            ...(entry.new_fact_id === undefined ? {} : { factId: entry.new_fact_id }),
+            ...(entry.on_equivalent_exists === undefined ? {} : { onEquivalentExists: entry.on_equivalent_exists }),
             namespace: input.namespace,
             cardinality: action.proposition.cardinality,
             subjectId: action.proposition.subject_id,
             predicate: action.proposition.predicate,
             value: action.proposition.value,
             qualifiers: action.proposition.qualifiers,
+            ...(entry.canonical_claim_qualifiers === undefined
+              ? {} : { canonicalClaimQualifiers: entry.canonical_claim_qualifiers }),
             polarity: action.proposition.polarity,
             modality: action.proposition.modality,
             category: action.proposition.category,
             epistemicKind: toPgEpistemicKind(action.proposition.epistemic_kind),
+            ...(entry.new_epistemic_status === 'hypothesis' ? { epistemicStatus: 'deferred' as const } : {}),
             statement: action.proposition.statement,
             validFrom: action.valid_from ?? input.now_iso,
             validTo: action.valid_to,
@@ -1316,18 +1671,25 @@ export class PgStorageAdapter implements
             evidenceLinks,
             mandatoryConstraint: action.mandatory_constraint === true,
             modelRunId: entry.model_run_id,
+            ...(entry.source_memcell_id === undefined ? {} : { sourceMemcellId: entry.source_memcell_id }),
+            ...(entry.memory_kind === undefined ? {} : { memoryKind: entry.memory_kind }),
+            ...(entry.relation_kind === undefined ? {} : { relationKind: entry.relation_kind }),
           })
         } else if (action.kind === 'update' && action.target_fact_id !== null) {
           pgActions.push({
             kind: 'update',
+            ...(entry.new_fact_id === undefined ? {} : { newFactId: entry.new_fact_id }),
+            ...(entry.inherit_canonical_claim_slot === true ? { inheritCanonicalClaimSlot: true as const } : {}),
             targetFactId: action.target_fact_id,
-            expectedRevision: action.expected_target_revision ?? 1,
+            expectedRevision: action.expected_target_revision,
             namespace: input.namespace,
             cardinality: action.proposition.cardinality,
             subjectId: action.proposition.subject_id,
             predicate: action.proposition.predicate,
             value: action.proposition.value,
             qualifiers: action.proposition.qualifiers,
+            ...(entry.canonical_claim_qualifiers === undefined
+              ? {} : { canonicalClaimQualifiers: entry.canonical_claim_qualifiers }),
             polarity: action.proposition.polarity,
             modality: action.proposition.modality,
             category: action.proposition.category,
@@ -1335,36 +1697,48 @@ export class PgStorageAdapter implements
             statement: action.proposition.statement,
             changeValidAt: action.valid_from ?? input.now_iso,
             newValidTo: action.valid_to,
+            timePrecision: action.time_precision,
+            timeBasis: action.time_basis,
             recordedAt: input.now_iso,
             relationToPrior: action.change_type ?? 'supersedes',
             sourceRefs,
+            ...(closureSourceRefs === undefined ? {} : { closureSourceRefs }),
             evidenceLinks,
             mandatoryConstraint: action.mandatory_constraint === true,
             modelRunId: entry.model_run_id,
+            ...(entry.source_memcell_id === undefined ? {} : { sourceMemcellId: entry.source_memcell_id }),
+            ...(entry.memory_kind === undefined ? {} : { memoryKind: entry.memory_kind }),
+            ...(entry.relation_kind === undefined ? {} : { relationKind: entry.relation_kind }),
           })
         } else if (action.kind === 'reinforce' && action.target_fact_id !== null) {
           pgActions.push({
             kind: 'reinforce',
             targetFactId: action.target_fact_id,
-            expectedRevision: action.expected_target_revision ?? 1,
+            expectedRevision: action.expected_target_revision,
             namespace: input.namespace,
+            recordedAt: input.now_iso,
+            modelRunId: entry.model_run_id,
             evidenceLinks,
           })
         } else if (action.kind === 'invalidate' && action.target_fact_id !== null) {
           pgActions.push({
             kind: 'invalidate',
             targetFactId: action.target_fact_id,
-            expectedRevision: action.expected_target_revision ?? 1,
+            expectedRevision: action.expected_target_revision,
             namespace: input.namespace,
             recordedAt: input.now_iso,
+            ...(action.valid_from === null ? {} : { changeValidAt: action.valid_from }),
             reason: action.brief_justification,
-            evidenceLinks,
+            ...(closureSourceRefs === undefined ? { evidenceLinks } : { closureSourceRefs }),
           })
         }
       }
 
       const res = await this.#engine.facts.commitConsolidation(ctx, {
         expectedScopeEpochs: { [input.namespace]: input.expected_scope_epoch },
+        ...(input.expected_acl_version === undefined ? {} : { expectedAclVersions: { [input.namespace]: input.expected_acl_version } }),
+        ...(guardFallback ? { guardRetainFallback: guardFallback } : {}),
+        ...(input.retain_action_key === undefined ? {} : { retainActionKey: input.retain_action_key }),
         requiredSources: input.source_observation_ids.map(id => ({ objectType: 'observation', objectId: id })),
         ...(input.episode_id !== null
           ? {
@@ -1380,7 +1754,7 @@ export class PgStorageAdapter implements
         actorId: 'pipeline',
       })
 
-      const committed: FactVersionRecord[] = []
+      const committed: ConsolidatedFactVersion[] = []
       const syncedRevisions = new Set<string>()
       for (let i = 0; i < res.results.length; i += 1) {
         const applied = res.results[i]
@@ -1395,12 +1769,18 @@ export class PgStorageAdapter implements
         for (const factId of affectedFactIds) {
           const history = await this.#engine.facts.getFactHistory(ctx, factId)
           if (factId === applied.factId) {
-            const latest = history.find(h => h.revision === applied.revision) ?? history.at(-1)
-            if (latest !== undefined) {
-              committed.push(mapPgFactRow(latest))
+            const exact = history.find(h => h.revision === applied.revision)
+            if (exact === undefined || exact.retentionStatus === 'tombstoned' || exact.retentionStatus === 'purged') {
+              throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'The committed fact revision is no longer accessible' })
             }
+            const fact = mapPgFactRow(exact)
+            if (applied.requestedKind === 'new' && applied.corroboratedPreviousRevision !== undefined) {
+              Object.defineProperty(fact, retainCorroboratedPreviousRevision, { value: applied.corroboratedPreviousRevision })
+            }
+            committed.push(fact)
           }
           for (const row of history) {
+            if (row.retentionStatus === 'purged' || row.retentionStatus === 'tombstoned') continue
             const mapped = mapPgFactRow(row)
             const revKey = `${mapped.fact_id}:v${String(mapped.revision)}`
             await this.#engine.search.upsertSearchDocument(ctx, {
@@ -1433,15 +1813,6 @@ export class PgStorageAdapter implements
                 chunkTextHash: sha256Hex(mapped.statement),
                 validFrom: mapped.valid_from,
                 validTo: mapped.valid_to,
-              })
-              await this.#alignEmbeddingTemporalBounds(ctx, {
-                objectType: 'fact',
-                objectId: mapped.fact_id,
-                objectRevision: mapped.revision,
-                embeddingSpaceId: inputEntry.embedding_space_id,
-                chunkIndex: 0,
-                validFrom: mapped.valid_from,
-                validTo: mapped.valid_to,
                 recordedFrom: mapped.recorded_from,
                 recordedTo: mapped.recorded_to,
               })
@@ -1452,7 +1823,10 @@ export class PgStorageAdapter implements
           }
         }
       }
-      return committed
+      return {
+        facts: committed,
+        ...(res.fallbackDeferral === undefined ? {} : { reason: res.fallbackDeferral }),
+      }
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -1486,69 +1860,38 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async searchBm25(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query: string
-    readonly valid_time: ValidTimeFilter
-    readonly recorded_time_cutoff: string
-    readonly limit: number
-    readonly activeOnly?: boolean | undefined
-  }): Promise<readonly StorageSearchHit[]> {
-    const validAt = input.valid_time.relation === 'at' ? input.valid_time.at_utc : undefined
+  async searchBm25(input: StorageBm25SearchInput): Promise<readonly StorageSearchHit[]> {
     const hits = await this.#engine.search.searchBm25(this.#ctx(input.tenant_id, input.namespaces), {
       query: input.query,
       scopeIds: input.namespaces,
-      ...(validAt === undefined ? {} : { validAt }),
+      ...factSearchTime(input.valid_time, input.recorded_time_cutoff),
       recordedAt: input.recorded_time_cutoff,
-      topK: input.activeOnly === true ? Math.max(input.limit * 2, input.limit) : input.limit,
+      factCandidates: input.factCandidates,
+      topK: input.limit,
     })
-    const mapped: StorageSearchHit[] = hits.map(h => ({
-      memory_version_id: `${h.objectType === 'fact' ? 'F' : h.objectType === 'episode' ? 'E' : h.objectType === 'observation' ? 'O' : 'P'}:${h.objectId}:v${h.objectRevision}`,
-      object_id: h.objectId,
-      revision: h.objectRevision,
-      object_kind: h.objectType === 'observation' ? 'episode' : h.objectType,
-      namespace: parseQualifiedNamespace(h.scopeId),
-      raw_score: h.score,
-      rank: h.rank,
-    }))
-    if (input.activeOnly === true) {
-      return (await this.#filterActiveFacts(input.tenant_id, input.namespaces, mapped)).slice(0, input.limit)
+    const mapped = hits.map(mapPgSearchHit)
+    if (input.activeOnly === true && input.factCandidates === undefined) {
+      return this.#filterActiveFacts(input.tenant_id, input.namespaces, mapped)
     }
     return mapped
   }
 
   /** @inheritdoc */
-  async searchDense(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query_vector: readonly number[]
-    readonly embedding_space_id: string
-    readonly valid_time: ValidTimeFilter
-    readonly recorded_time_cutoff: string
-    readonly limit: number
-    readonly activeOnly?: boolean | undefined
-  }): Promise<readonly StorageSearchHit[]> {
-    const validAt = input.valid_time.relation === 'at' ? input.valid_time.at_utc : undefined
+  async searchDense(input: StorageDenseSearchInput): Promise<readonly StorageSearchHit[]> {
+    if (input.fact_ids?.length === 0) return []
     const hits = await this.#engine.search.searchDense(this.#ctx(input.tenant_id, input.namespaces), {
       embeddingSpaceId: input.embedding_space_id,
       queryVector: input.query_vector,
       scopeIds: input.namespaces,
-      ...(validAt === undefined ? {} : { validAt }),
+      ...factSearchTime(input.valid_time, input.recorded_time_cutoff),
       recordedAt: input.recorded_time_cutoff,
-      topK: input.activeOnly === true ? Math.max(input.limit * 2, input.limit) : input.limit,
+      ...(input.fact_ids === undefined ? {} : { objectTypes: ['fact'], objectIds: input.fact_ids }),
+      factCandidates: input.factCandidates,
+      topK: input.limit,
     })
-    const mapped: StorageSearchHit[] = hits.map(h => ({
-      memory_version_id: `${h.objectType === 'fact' ? 'F' : h.objectType === 'episode' ? 'E' : h.objectType === 'observation' ? 'O' : 'P'}:${h.objectId}:v${h.objectRevision}`,
-      object_id: h.objectId,
-      revision: h.objectRevision,
-      object_kind: h.objectType === 'observation' ? 'episode' : h.objectType,
-      namespace: parseQualifiedNamespace(h.scopeId),
-      raw_score: h.score,
-      rank: h.rank,
-    }))
-    if (input.activeOnly === true) {
-      return (await this.#filterActiveFacts(input.tenant_id, input.namespaces, mapped)).slice(0, input.limit)
+    const mapped = hits.map(mapPgSearchHit)
+    if (input.activeOnly === true && input.factCandidates === undefined) {
+      return this.#filterActiveFacts(input.tenant_id, input.namespaces, mapped)
     }
     return mapped
   }
@@ -1556,7 +1899,7 @@ export class PgStorageAdapter implements
   /**
    * Synchronously index a committed observation into ParadeDB BM25 (`memory.search_documents`)
    * and space-isolated pgvector (`memory.embedding_records`) for live interactive serving.
-   * Honors optional historical `metadata.recorded_at` for causal replay evaluation.
+   * Uses the committed observation receipt as the recorded-time lower bound.
    * @param observation - committed observation record.
    * @param embeddingSpaceId - registered embedding space ID.
    * @param embeddingVector - validated unit-normalized embedding vector.
@@ -1568,11 +1911,7 @@ export class PgStorageAdapter implements
   ): Promise<void> {
     if (observation.content === null || observation.content.trim().length === 0) return
     const ctx = this.#ctx(observation.tenant_id, [observation.namespace])
-    const metaRecorded = typeof observation.metadata['recorded_at'] === 'string'
-      ? observation.metadata['recorded_at']
-      : undefined
-    const validFrom = observation.event_time ?? metaRecorded ?? observation.received_at
-    const recordedFrom = metaRecorded ?? observation.event_time ?? observation.received_at
+    const { validFrom, recordedFrom } = observationQueryTimes(observation.event_time, observation.received_at)
     await this.#engine.search.upsertSearchDocument(ctx, {
       scopeId: observation.namespace,
       objectType: 'observation',
@@ -1597,61 +1936,10 @@ export class PgStorageAdapter implements
         chunkTextHash: sha256Hex(observation.content),
         validFrom,
         validTo: null,
-      })
-      // Align embedding_records.recorded_from with the observation's historical recorded_at for causal as-of queries.
-      await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
-        await client.query(
-          `UPDATE memory.embedding_records
-           SET recorded_from = $1::timestamptz
-           WHERE tenant_id = $2 AND object_type = 'observation' AND object_id = $3
-             AND object_revision = 1 AND embedding_space_id = $4 AND chunk_index = 0`,
-          [recordedFrom, observation.tenant_id, observation.observation_id, embeddingSpaceId],
-        )
+        recordedFrom,
+        recordedTo: null,
       })
     }
-  }
-
-  async #alignEmbeddingTemporalBounds(
-    ctx: TenantContext,
-    input: {
-      readonly objectType: 'observation' | 'episode' | 'fact' | 'procedure'
-      readonly objectId: string
-      readonly objectRevision: number
-      readonly embeddingSpaceId?: string | undefined
-      readonly chunkIndex?: number | undefined
-      readonly validFrom: string | null
-      readonly validTo: string | null
-      readonly recordedFrom: string
-      readonly recordedTo: string | null
-    },
-  ): Promise<void> {
-    await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
-      await client.query(
-        `UPDATE memory.embedding_records
-         SET valid_from = $5::timestamptz,
-             valid_to = $6::timestamptz,
-             recorded_from = $7::timestamptz,
-             recorded_to = $8::timestamptz
-         WHERE tenant_id = $1
-           AND object_type = $2
-           AND object_id = $3
-           AND object_revision = $4
-           AND ($9::text IS NULL OR embedding_space_id = $9)
-           AND ($10::integer IS NULL OR chunk_index = $10)`,
-        [
-          ctx.tenantId,
-          input.objectType,
-          input.objectId,
-          input.objectRevision,
-          input.validFrom,
-          input.validTo,
-          input.recordedFrom,
-          input.recordedTo,
-          input.embeddingSpaceId ?? null,
-          input.chunkIndex ?? null,
-        ],
-      )
-    })
   }
 
   async #syncFactRevisionEmbeddings(ctx: TenantContext, fact: FactVersionRecord): Promise<void> {
@@ -1726,50 +2014,58 @@ export class PgStorageAdapter implements
     recordedCutoffIso: string,
   ): Promise<ReadonlyMap<string, RetrievalCandidate>> {
     const out = new Map<string, RetrievalCandidate>()
+    if (namespaces.length === 0 || candidateVersionIds.length === 0) return out
     const ctx = this.#ctx(tenantId, namespaces)
-    for (const vid of candidateVersionIds) {
-      const parts = vid.split(':')
-      const prefix = parts[0]
-      const objectId = parts[1] ?? vid
-      const revMatch = /^v(\d+)$/u.exec(parts[2] ?? '')
-      const requestedRevision = revMatch !== null ? Number(revMatch[1]) : null
+    const parsed = candidateVersionIds.map(parseCandidateVersionId).filter(version => version !== undefined)
+    const idsFor = (kind: string) => parsed.filter(version => version.prefix === kind).map(version => version.objectId)
+    const mentalModelIds = idsFor('MM')
+    const [mentalModels, rawPassages, memcells, facts] = await Promise.all([
+      mentalModelIds.length === 0 ? [] : this.#engine.v3.listMentalModels(ctx, {
+        scopeIds: namespaces,
+        modelIds: mentalModelIds,
+        limit: mentalModelIds.length,
+      }),
+      this.getPassagesByIds(tenantId, namespaces, idsFor('L0'), recordedCutoffIso),
+      this.getMemCellsByIds(tenantId, namespaces, idsFor('MC'), recordedCutoffIso),
+      this.#engine.facts.getFactVersions(ctx, parsed.filter(version => version.prefix === 'F').map(version => ({
+        factId: version.objectId, revision: version.revision,
+      }))),
+    ])
+    const temporalTimelines = mentalModels.filter(model => model.modelKind === 'timeline')
+    const sourceObservationIds = [...new Set([
+      ...mentalModels.flatMap(model => model.sourceObservationIds),
+      ...memcells.flatMap(cell => cell.observation_ids),
+      ...rawPassages.map(passage => passage.observation_id),
+      ...parsed.flatMap(version => version.prefix === 'O' && version.revision === 1 ? [version.objectId] : []),
+    ])]
+    const sourceMemCellIds = [...new Set(temporalTimelines.flatMap(model => model.sourceMemcellIds))]
+    const [sourceObservations, timelinePassages] = await Promise.all([
+      this.#engine.observations.getLiveByIds(ctx, sourceObservationIds),
+      this.getMemCellsByIds(tenantId, namespaces, sourceMemCellIds, recordedCutoffIso),
+    ])
+    const observationById = new Map(sourceObservations.map(row => [row.observationId, mapPgObservationRow(row)]))
+    const liveTextObservations = new Set(sourceObservations.flatMap(row => row.retentionStatus === 'active' ? [row.observationId] : []))
+    const citations = createObservationCitationResolver(
+      tenantId, recordedCutoffIso, id => observationById.get(id), this.observationContentDigest,
+    )
+    const sourcePassageById = new Map(timelinePassages.map(cell => [cell.memcell_id, cell]))
+    const mentalModelById = new Map(mentalModels.map(model => [model.modelId, model]))
+    const rawPassageById = new Map(rawPassages.map(passage => [passage.passage_id, passage]))
+    const memcellById = new Map(memcells.map(cell => [cell.memcell_id, cell]))
+    const factByVersion = new Map(facts.map(fact => [`F:${fact.factId}:v${fact.revision}`, fact]))
+    for (const { vid, prefix, objectId, revision } of parsed) {
       if (prefix === 'F') {
-        const hist = await this.#engine.facts.getFactHistory(ctx, objectId)
-        const target = requestedRevision !== null
-          ? hist.find(h => h.revision === requestedRevision)
-          : hist.find(h => h.retentionStatus === 'active'
-            && h.epistemicStatus !== 'invalidated'
-            && isFactBitemporallyVisible(mapPgFactRow(h), validTime, recordedCutoffIso))
-        if (target === undefined || target.retentionStatus !== 'active' || target.epistemicStatus === 'invalidated') {
+        const target = factByVersion.get(vid)
+        if (target === undefined || target.retentionStatus !== 'active'
+          || target.epistemicStatus === 'invalidated' || target.epistemicStatus === 'pending_revalidation') {
           continue
         }
         const mapped = mapPgFactRow(target)
         if (!isFactBitemporallyVisible(mapped, validTime, recordedCutoffIso)) continue
-        out.set(vid, {
-          memory_version_id: vid,
-          object_id: mapped.fact_id,
-          revision: mapped.revision,
-          object_kind: 'fact',
-          namespace: mapped.namespace,
-          text: mapped.statement,
-          epistemic_kind: mapped.epistemic_kind,
-          epistemic_status: mapped.epistemic_status,
-          valid_from: mapped.valid_from,
-          valid_to: mapped.valid_to,
-          recorded_from: mapped.recorded_from,
-          source_refs: mapped.source_refs,
-          mandatory_constraint: mapped.mandatory_constraint,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
-        })
+        out.set(vid, factCandidate(vid, mapped))
       } else if (prefix === 'E') {
         const ep = await this.getEpisode(tenantId, objectId)
-        if (ep === null || ep.retention_status !== 'active') continue
+        if (ep === null || ep.retention_status !== 'active' || ep.revision !== revision || !namespaces.includes(ep.namespace)) continue
         if (Date.parse(ep.created_at) > Date.parse(recordedCutoffIso)) continue
         if (
           validTime.relation === 'at'
@@ -1779,101 +2075,42 @@ export class PgStorageAdapter implements
         ) {
           continue
         }
-        out.set(vid, {
-          memory_version_id: vid,
-          object_id: ep.episode_id,
-          revision: ep.revision,
-          object_kind: 'episode',
-          namespace: ep.namespace,
-          text: `${ep.title}: ${ep.summary}`,
-          epistemic_kind: 'observed_fact',
-          epistemic_status: 'supported',
-          valid_from: ep.event_start_time,
-          valid_to: ep.event_end_time,
-          recorded_from: ep.created_at,
-          source_refs: ep.summary_claims.flatMap(c => c.source_refs),
-          mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
-        })
+        out.set(vid, episodeCandidate(vid, ep))
       } else if (prefix === 'O') {
-        const obs = await this.#engine.observations.getById(ctx, objectId)
-        if (obs === null || obs.retentionStatus !== 'active' || obs.content === null) continue
-        if (await this.areAnyTombstoned(tenantId, [obs.observationId])) continue
-        const metaRecorded = typeof obs.metadata['recorded_at'] === 'string' ? obs.metadata['recorded_at'] : undefined
-        const validFrom = obs.eventTime?.toISOString() ?? metaRecorded ?? obs.receivedAt.toISOString()
-        const recordedFrom = metaRecorded ?? obs.eventTime?.toISOString() ?? obs.receivedAt.toISOString()
-        if (validTime.relation === 'at' && validTime.at_utc !== undefined && Date.parse(validFrom) > Date.parse(validTime.at_utc)) {
-          continue
-        }
-        if (Date.parse(recordedFrom) > Date.parse(recordedCutoffIso)) continue
-        out.set(vid, {
-          memory_version_id: vid,
-          object_id: obs.observationId,
-          revision: 1,
-          object_kind: 'raw_observation',
-          namespace: parseQualifiedNamespace(obs.namespace),
-          text: obs.content,
-          epistemic_kind: obs.sourceKind === 'tool_result' ? 'observed_fact' : 'reported_fact',
-          epistemic_status: 'supported',
-          valid_from: validFrom,
-          valid_to: null,
-          recorded_from: recordedFrom,
-          source_refs: [{
-            observation_id: obs.observationId,
-            start: 0,
-            end: Array.from(obs.content).length,
-            source_content_hash: obs.contentSha256,
-            original_source_id: obs.sourceEventId,
-            evidence_family_id: obs.sourceId,
-          }],
-          mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
-        })
+        if (revision !== 1 || !liveTextObservations.has(objectId)) continue
+        const observation = observationById.get(objectId)
+        if (observation === undefined) continue
+        const candidate = citations.observation(observation.namespace, objectId, validTime)
+        if (candidate !== undefined) out.set(vid, candidate)
       } else if (prefix === 'L0') {
-        const passages = await this.getPassagesByIds(tenantId, namespaces, [objectId], recordedCutoffIso)
-        const p = passages[0]
+        if (vid !== `L0:${objectId}:v1`) continue
+        const p = rawPassageById.get(objectId)
         if (p === undefined || !isPgPassageTimeVisible(p, validTime, recordedCutoffIso)) continue
+        const identity = observationById.get(p.observation_id)?.metadata['speaker_identity_kind']
         out.set(vid, {
           memory_version_id: vid,
           object_id: p.passage_id,
           revision: 1,
           object_kind: 'raw_passage',
           namespace: p.namespace,
-          text: p.indexed_text,
-          epistemic_kind: p.epistemic_role === 'tool_observed' ? 'observed_fact' : 'reported_fact',
-          epistemic_status: 'supported',
+          text: p.text,
+          epistemic_kind: 'source_record',
+          epistemic_status: 'unassessed',
           valid_from: p.event_time,
           valid_to: null,
           recorded_from: p.recorded_at,
-          source_refs: [{
-            observation_id: p.observation_id,
-            passage_id: p.passage_id,
-            start: p.start_code_point,
-            end: p.end_code_point,
-            source_content_hash: p.content_hash,
-          }],
+          session_id: p.session_id,
+          sequence: p.sequence,
+          speaker_id: p.speaker_id,
+          speaker_identity_kind: identity === 'declared' || identity === 'role' || identity === 'unavailable' ? identity : undefined,
+          speaker_role: p.speaker_role,
+          epistemic_role: p.epistemic_role,
+          ...citations.passage(p),
           mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
+          ...unrankedCandidateScores(),
         })
       } else if (prefix === 'T') {
+        if (revision !== 1) continue
         const trajRows = await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
           const res = await client.query<{
             trajectory_id: string
@@ -1925,19 +2162,13 @@ export class PgStorageAdapter implements
           recorded_from: t.recorded_at.toISOString(),
           source_refs: parseSourceRefs(t.source_refs),
           mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
+          ...unrankedCandidateScores(),
           environment_fingerprint: t.environment_id,
           preconditions: t.preconditions,
         })
       } else if (prefix === 'MC') {
-        const live = await this.getMemCellsByIds(tenantId, namespaces, [objectId], recordedCutoffIso)
-        const mc = live[0]
+        if (vid !== `MC:${objectId}:v1`) continue
+        const mc = memcellById.get(objectId)
         if (mc === undefined) continue
         if (!isMemCellVisibleInTime(mc, validTime, recordedCutoffIso)) continue
         out.set(vid, {
@@ -1952,26 +2183,20 @@ export class PgStorageAdapter implements
           valid_from: mc.time_start,
           valid_to: mc.time_end,
           recorded_from: mc.created_at,
-          source_refs: mc.observation_ids.map(oid => ({
-            observation_id: oid,
-            start: 0,
-            end: mc.text.length,
-            source_content_hash: mc.content_hash,
-          })),
+          ...citations.whole(mc.namespace, mc.observation_ids, mc.fragment_index === undefined),
           mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
+          ...unrankedCandidateScores(),
           memcell_id: mc.memcell_id,
+          ...(mc.superseded_fact_ids !== undefined && mc.superseded_fact_ids.length > 0
+            ? { superseded_fact_ids: mc.superseded_fact_ids }
+            : {}),
         })
       } else if (prefix === 'MM') {
-        const models = await this.#engine.v3.listMentalModels(ctx, { scopeIds: namespaces })
-        const mm = models.find(m => m.modelId === objectId)
-        if (mm === undefined) continue
+        const mm = mentalModelById.get(objectId)
+        if (mm === undefined || (revision !== 1 && mm.version !== revision)) continue
+        if (mm.modelKind === 'timeline' && !timelineSourcesFit(
+          mapPgMentalModelRow(mm), observationById, sourcePassageById, validTime, recordedCutoffIso,
+        )) continue
         if (mm.updatedAt.getTime() > Date.parse(recordedCutoffIso)) continue
         out.set(vid, {
           memory_version_id: vid,
@@ -1979,28 +2204,18 @@ export class PgStorageAdapter implements
           revision: mm.version,
           object_kind: 'mental_model',
           namespace: parseQualifiedNamespace(mm.namespace),
-          text: `${mm.title}\n${mm.content}`,
+          text: mm.content,
           epistemic_kind: 'inference',
           epistemic_status: 'supported',
           valid_from: mm.updatedAt.toISOString(),
           valid_to: null,
           recorded_from: mm.updatedAt.toISOString(),
-          source_refs: mm.sourceObservationIds.map(oid => ({
-            observation_id: oid,
-            start: 0,
-            end: mm.content.length,
-            source_content_hash: mm.contentHash,
-          })),
+          ...citations.whole(parseQualifiedNamespace(mm.namespace), mm.sourceObservationIds, false),
           mandatory_constraint: false,
-          channel_ranks: {},
-          rrf_score: 0,
-          retrieval_relevance_score: 0,
-          rerank_degraded: false,
-          activation_weight: 1,
-          utility_estimate: null,
-          final_rank_score: 0,
+          ...unrankedCandidateScores(),
           mental_model_key: mm.modelKey,
           mental_model_kind: mm.modelKind,
+          source_fact_ids: mm.sourceFactIds,
           title: mm.title,
         })
       }
@@ -2009,105 +2224,76 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async finalizeReadLinearization(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query_id: string
-    readonly context_pack_id: string
-    readonly retrieved_ids: readonly string[]
-    readonly presented_ids: readonly string[]
-    readonly candidate_namespaces?: Readonly<Record<string, QualifiedNamespace>> | undefined
-    readonly now_iso: string
-  }): Promise<ExposureReceipt> {
-    const presentedSet = new Set(input.presented_ids)
-    const isExtendedVid = (vid: string): boolean =>
-      vid.startsWith('L0:') || vid.startsWith('T:') || vid.startsWith('MC:') || vid.startsWith('MM:')
-    const l0AndTrajIds = input.retrieved_ids.filter(isExtendedVid)
-    const coreIds = input.retrieved_ids.filter(vid => !isExtendedVid(vid))
-
-    const l0Accepted: string[] = []
-    const l0Removed: string[] = []
-    if (l0AndTrajIds.length > 0) {
-      const ctx = this.#ctx(input.tenant_id, input.namespaces)
-      const nsSet = new Set<string>(input.namespaces)
-      for (const vid of l0AndTrajIds) {
-        if (!presentedSet.has(vid)) continue
-        const objId = vid.split(':')[1] ?? vid
-        if (vid.startsWith('L0:')) {
-          const live = await this.getPassagesByIds(input.tenant_id, input.namespaces, [objId], input.now_iso)
-          const match = live[0]
-          if (match !== undefined && nsSet.has(match.namespace)) l0Accepted.push(vid)
-          else l0Removed.push(vid)
-        } else if (vid.startsWith('MC:')) {
-          const live = await this.getMemCellsByIds(input.tenant_id, input.namespaces, [objId], input.now_iso)
-          const match = live[0]
-          if (match !== undefined && nsSet.has(match.namespace)) l0Accepted.push(vid)
-          else l0Removed.push(vid)
-        } else if (vid.startsWith('MM:')) {
-          const alive = await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
-            const q = await client.query<{ found: number }>(
-              `SELECT 1 AS found FROM memory.mental_models mm
-               WHERE mm.tenant_id = $1 AND mm.namespace = ANY($2::text[]) AND mm.model_id = $3
-                 AND mm.retention_status = 'active'
-                 AND NOT EXISTS (
-                   SELECT 1 FROM memory.v3_tombstones vt
-                   WHERE vt.tenant_id = $1
-                     AND ((vt.target_type = 'mental_model' AND vt.target_id = mm.model_id)
-                       OR (vt.target_type = 'memcell' AND vt.target_id = ANY(mm.source_memcell_ids)))
-                 )
-                 AND NOT EXISTS (
-                   SELECT 1 FROM memory.tombstones t
-                   WHERE t.tenant_id = $1
-                     AND ((t.target_type = 'observation' AND t.target_id = ANY(mm.source_observation_ids))
-                       OR (t.target_type = 'fact' AND t.target_id = ANY(mm.source_fact_ids))
-                       OR (t.target_type = 'scope' AND t.scope_id = mm.namespace))
-                 )
-               LIMIT 1`,
-              [input.tenant_id, [...input.namespaces], objId],
-            )
-            return q.rows.length > 0
-          })
-          if (alive) l0Accepted.push(vid)
-          else l0Removed.push(vid)
-        } else {
-          const alive = await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
-            const q = await client.query<{ found: number }>(
-              `SELECT 1 AS found FROM memory.trajectories tr
-               WHERE tr.tenant_id = $1 AND tr.namespace = ANY($2::text[]) AND tr.trajectory_id = $3
-                 AND tr.retention_status = 'active'
-                 AND NOT EXISTS (
-                   SELECT 1 FROM memory.layer0_tombstones lt
-                   WHERE lt.tenant_id = $1 AND lt.target_type = 'trajectory' AND lt.target_id = tr.trajectory_id
-                 )
-                 AND NOT EXISTS (
-                   SELECT 1 FROM memory.tombstones t
-                   WHERE t.tenant_id = $1
-                     AND ((t.target_type = 'observation' AND t.target_id = tr.observation_id)
-                       OR (t.target_type = 'scope' AND t.scope_id = tr.namespace))
-                 )
-               LIMIT 1`,
-              [input.tenant_id, [...input.namespaces], objId],
-            )
-            return q.rows.length > 0
-          })
-          if (alive) l0Accepted.push(vid)
-          else l0Removed.push(vid)
-        }
+  async finalizeReadLinearization(input: Parameters<MemoryStoragePort['finalizeReadLinearization']>[0]): Promise<ExposureReceipt> {
+    const fallbackIds = new Set(input.complete_presentation?.fallback_presented_ids ?? [])
+    const requiredModelRevisions = input.complete_presentation?.mental_model_revisions ?? {}
+    const primaryIds = new Set(input.presented_ids)
+    const proposedIds = new Set([...primaryIds, ...fallbackIds])
+    const rejectedIds: string[] = []
+    const derivedObjects: NonNullable<ReadLinearizationRequest['derivedObjects']>[number][] = []
+    const mentalModels: NonNullable<ReadLinearizationRequest['mentalModels']>[number][] = []
+    const v9Nodes: NonNullable<ReadLinearizationRequest['v9Nodes']>[number][] = []
+    const parsedEntries: { vid: string; objectType: MemoryObjectType; objectId: string; objectRevision: number }[] = []
+    for (const vid of input.retrieved_ids) {
+      const parsed = parseCandidateVersionId(vid)
+      if (parsed === undefined) {
+        rejectedIds.push(vid)
+        continue
       }
+      const { prefix, objectId, revision } = parsed
+      const scopeId = input.candidate_namespaces?.[vid]
+      const suppliedRevision = input.candidate_revisions?.[vid]
+      if (prefix === 'MM') {
+        if (!proposedIds.has(vid)) continue
+        const logRevision = requiredModelRevisions[vid]
+        const requiredRevision = logRevision ?? suppliedRevision ?? revision
+        if ((logRevision !== undefined && suppliedRevision !== undefined && logRevision !== suppliedRevision)
+          || (revision !== 1 && revision !== requiredRevision)) {
+          rejectedIds.push(vid)
+          continue
+        }
+        mentalModels.push({
+          key: vid,
+          modelId: objectId,
+          scopeId,
+          requiredRevision,
+          requiredForCompletePresentation: logRevision !== undefined,
+          presented: primaryIds.has(vid),
+          presentedIfLogUnavailable: fallbackIds.has(vid),
+        })
+        continue
+      }
+      if (suppliedRevision !== undefined && suppliedRevision !== revision) {
+        rejectedIds.push(vid)
+        continue
+      }
+      if (prefix === 'L1' || prefix === 'L2' || prefix === 'L3') {
+        if (proposedIds.has(vid)) {
+          v9Nodes.push({
+            key: vid,
+            scopeId,
+            presented: primaryIds.has(vid),
+            presentedIfLogUnavailable: fallbackIds.has(vid),
+          })
+        }
+        continue
+      }
+      if (prefix === 'L0' || prefix === 'T' || prefix === 'MC') {
+        if (revision !== 1) {
+          rejectedIds.push(vid)
+          continue
+        }
+        if (proposedIds.has(vid)) derivedObjects.push({
+          key: vid, objectId, scopeId,
+          objectType: prefix === 'L0' ? 'passage' : prefix === 'T' ? 'trajectory' : 'memcell',
+          presented: primaryIds.has(vid),
+          presentedIfLogUnavailable: fallbackIds.has(vid),
+        })
+        continue
+      }
+      const objectType = prefix === 'E' ? 'episode' : prefix === 'P' ? 'procedure' : prefix === 'O' ? 'observation' : 'fact'
+      parsedEntries.push({ vid, objectType, objectId, objectRevision: revision })
     }
-
-    const parsedEntries = coreIds.map((vid) => {
-      const [prefix, objId, revStr] = vid.split(':')
-      const objectType = prefix === 'E'
-        ? 'episode' as const
-        : prefix === 'P'
-          ? 'procedure' as const
-          : prefix === 'O'
-            ? 'observation' as const
-            : 'fact' as const
-      const rev = Number((revStr ?? 'v1').replace(/^v/u, '')) || 1
-      return { vid, objectType, objectId: objId ?? vid, objectRevision: rev }
-    })
 
     // Always resolve per-candidate scope_id from memory_object_versions when omitted so we never guess a namespace.
     if (input.namespaces.length === 0) {
@@ -2127,10 +2313,14 @@ export class PgStorageAdapter implements
           object_revision: string
           scope_id: string
         }>(
-          `SELECT object_type, object_id, object_revision, scope_id
-           FROM memory.memory_object_versions
-           WHERE tenant_id = $1 AND object_id = ANY($2::text[])`,
-          [input.tenant_id, [...new Set(unresolvedEntries.map(e => e.objectId))]],
+          `SELECT v.object_type, v.object_id, v.object_revision, v.scope_id
+           FROM jsonb_to_recordset($2::jsonb) AS input(object_type text, object_id text, revision bigint)
+           JOIN memory.memory_object_versions v
+             ON v.tenant_id = $1 AND v.object_type = input.object_type
+             AND v.object_id = input.object_id AND v.object_revision = input.revision`,
+          [input.tenant_id, JSON.stringify(unresolvedEntries.map(entry => ({
+            object_type: entry.objectType, object_id: entry.objectId, revision: entry.objectRevision,
+          })))],
         )
         for (const row of res.rows) {
           resolvedScopes.set(`${row.object_type}|${row.object_id}|${row.object_revision}`, row.scope_id)
@@ -2143,126 +2333,111 @@ export class PgStorageAdapter implements
       const scopeId = input.candidate_namespaces?.[entry.vid]
         ?? resolvedScopes.get(`${entry.objectType}|${entry.objectId}|${String(entry.objectRevision)}`)
         ?? singleAuthorizedNamespace
-      if (scopeId === undefined) return []
+      if (scopeId === undefined) {
+        rejectedIds.push(entry.vid)
+        return []
+      }
       return [{
         objectType: entry.objectType,
         objectId: entry.objectId,
         objectRevision: entry.objectRevision,
         scopeId,
-        presented: presentedSet.has(entry.vid),
-        presentedTokens: presentedSet.has(entry.vid) ? 32 : 0,
+        presented: primaryIds.has(entry.vid),
+        presentedIfLogUnavailable: fallbackIds.has(entry.vid),
+        presentedTokens: proposedIds.has(entry.vid) ? 32 : 0,
+        proofLogPosition: input.proof_candidate_log_positions?.[entry.vid],
       }]
     })
-    const pgReceipt = await this.#engine.readGate.linearizeRead(this.#ctx(input.tenant_id, input.namespaces), {
-      queryId: input.query_id,
-      scopeSet: input.namespaces,
-      rawQuery: input.query_id,
-      parsedPlan: {},
-      policyVersion: 'retrieval.v1',
-      budget: {},
-      candidates,
-    })
-    const prefixOf = (t: string): string =>
-      t === 'episode' ? 'E' : t === 'procedure' ? 'P' : t === 'observation' ? 'O' : 'F'
-    const receipt: ExposureReceipt = {
-      exposure_receipt_id: `exp_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-      query_id: pgReceipt.queryId,
-      context_pack_id: input.context_pack_id,
-      linearized_at: pgReceipt.linearizedAt.toISOString(),
-      scope_epochs: pgReceipt.scopeEpochs,
-      retrieved_ids: input.retrieved_ids,
-      presented_ids: [
-        ...pgReceipt.acceptedPresented.map(
-          c => `${prefixOf(c.objectType)}:${c.objectId}:v${c.objectRevision}`,
-        ),
-        ...l0Accepted,
-      ],
-      removed_at_gate_ids: [
-        ...pgReceipt.filteredOut.map(
-          f => `${prefixOf(f.candidate.objectType)}:${f.candidate.objectId}:v${f.candidate.objectRevision}`,
-        ),
-        ...l0Removed,
-      ],
-    }
-    this.#exposuresByKey.set(`${input.tenant_id}|${input.query_id}|${input.context_pack_id}`, receipt)
-    return receipt
-  }
-
-  /** @inheritdoc */
-  getExposureReceipt(tenantId: string, queryId: string, contextPackId: string): Promise<ExposureReceipt | null> {
-    return Promise.resolve(this.#exposuresByKey.get(`${tenantId}|${queryId}|${contextPackId}`) ?? null)
-  }
-
-  /** @inheritdoc */
-  async saveGraphEdge(edge: GraphRelationEdge): Promise<void> {
-    await this.#engine.auxiliary.createRelationEdge(this.#ctx(edge.tenant_id, [edge.namespace]), {
-      edgeId: edge.edge_id,
-      namespace: edge.namespace,
-      sourceType: 'fact',
-      sourceId: edge.source_id,
-      targetType: 'fact',
-      targetId: edge.target_id,
-      relationType: edge.relation,
-      validFrom: edge.valid_from ?? edge.recorded_from,
-      validTo: edge.valid_to,
-      epistemicStatus: edge.epistemic_status,
-      weight: edge.weight,
-    })
-  }
-
-  /** @inheritdoc */
-  async listAuthorizedGraphEdges(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly valid_time: ValidTimeFilter
-    readonly recorded_time_cutoff: string
-    readonly activeOnly?: boolean | undefined
-  }): Promise<readonly GraphRelationEdge[]> {
-    if (input.namespaces.length === 0) return []
-    if (input.activeOnly === true) {
-      const ctx = this.#ctx(input.tenant_id, input.namespaces)
-      const rows = await this.#engine.conn.withTenantTransaction(ctx, async (client) => {
-        const res = await client.query<{
-          edge_id: string
-          namespace: string
-          source_id: string
-          target_id: string
-          relation_type: GraphRelationEdge['relation']
-          valid_from: Date | null
-          valid_to: Date | null
-          created_at: Date
-          epistemic_status: GraphRelationEdge['epistemic_status']
-          weight: number
-        }>(
-          `SELECT edge_id, namespace, source_id, target_id, relation_type,
-                  valid_from, valid_to, created_at, epistemic_status, weight
-           FROM memory.relation_edges
-           WHERE tenant_id = $1
-             AND namespace = ANY($2::text[])
-             AND retention_status = 'active'
-             AND valid_to IS NULL
-             AND created_at <= $3::timestamptz
-             AND epistemic_status NOT IN ('superseded', 'invalidated')`,
-          [input.tenant_id, [...input.namespaces], input.recorded_time_cutoff],
-        )
-        return res.rows
+    try {
+      const receipt = await this.#engine.readGate.linearizeRead(this.#ctx(input.tenant_id, input.namespaces), {
+        queryId: input.query_id,
+        contextPack: {
+          contextPackId: input.context_pack_id,
+          reader: pgContextPackReader(input.reader),
+          retrievedIds: input.retrieved_ids,
+          rejectedIds,
+          resolveReaderPresentedIds: input.resolve_reader_presented_ids,
+          resolveReaderEvidence: input.resolve_reader_evidence,
+        },
+        scopeSet: input.namespaces,
+        rawQuery: input.query_id,
+        parsedPlan: {},
+        policyVersion: 'retrieval.v1',
+        budget: {},
+        candidates,
+        ...(derivedObjects.length === 0 ? {} : { derivedObjects, derivedRecordedBefore: input.now_iso }),
+        ...(mentalModels.length === 0 ? {} : { mentalModels }),
+        ...(v9Nodes.length === 0 ? {} : { v9Nodes }),
+        completePresentationMissing: Object.keys(requiredModelRevisions).some(key => !mentalModels.some(model => model.key === key)),
       })
-      return rows.map(e => ({
-        edge_id: e.edge_id,
-        tenant_id: input.tenant_id,
-        namespace: parseQualifiedNamespace(e.namespace),
-        source_id: e.source_id,
-        target_id: e.target_id,
-        relation: e.relation_type,
-        valid_from: e.valid_from?.toISOString() ?? null,
-        valid_to: e.valid_to?.toISOString() ?? null,
-        recorded_from: e.created_at.toISOString(),
-        recorded_to: null,
-        epistemic_status: e.epistemic_status,
-        retention_status: 'active',
-        source_refs: [],
-        weight: e.weight,
-      }))
+      if (receipt.contextPack === undefined) {
+        throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Read gate omitted the committed Context Pack receipt' })
+      }
+      return mapPgContextPackReceipt(receipt.contextPack)
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async getExposureReceipt(input: Parameters<MemoryStoragePort['getExposureReceipt']>[0]): Promise<ExposureReceipt | null> {
+    if (!input.namespaces.includes(input.reader.namespace)) return null
+    const receipt = await this.#engine.readGate.getContextPackReceipt(this.#ctx(input.tenant_id, input.namespaces), {
+      queryId: input.query_id,
+      contextPackId: input.context_pack_id,
+      reader: pgContextPackReader(input.reader),
+    })
+    return receipt === null ? null : mapPgContextPackReceipt(receipt)
+  }
+
+  /** @inheritdoc */
+  async saveGraphEdge(edge: GraphRelationEdge, fence?: RetainScopeFence): Promise<void> {
+    try {
+      await this.#engine.auxiliary.createRelationEdge(this.#ctx(edge.tenant_id, [edge.namespace]), {
+        edgeId: edge.edge_id,
+        namespace: edge.namespace,
+        ...(fence === undefined ? {} : { expectedScopeEpoch: fence.expected_scope_epoch }),
+        ...(fence?.expected_acl_version === undefined ? {} : { expectedAclVersion: fence.expected_acl_version }),
+        sourceType: edge.label === undefined ? 'fact' : 'entity',
+        sourceId: edge.source_id,
+        targetType: edge.label === undefined ? 'fact' : 'entity',
+        targetId: edge.target_id,
+        relationType: edge.relation,
+        evidenceRef: {
+          source_refs: edge.source_refs,
+          label: edge.label,
+          fact_id: edge.fact_id,
+          multi_valued: edge.multi_valued,
+          invalidated_at: edge.invalidated_at,
+          invalidation_recorded_at: edge.invalidation_recorded_at,
+        },
+        validFrom: edge.valid_from ?? edge.recorded_from,
+        validTo: edge.valid_to,
+        recordedFrom: edge.recorded_from,
+        idempotent: true,
+        epistemicStatus: edge.epistemic_status,
+        weight: edge.weight,
+      })
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async invalidateGraphEdge(input: Parameters<MemoryStoragePort['invalidateGraphEdge']>[0]): Promise<boolean> {
+    return this.#engine.auxiliary.invalidateRelationEdge(this.#ctx(input.tenant_id, input.namespaces), {
+      scopeIds: input.namespaces,
+      edgeId: input.edge_id,
+      invalidatedAt: input.invalidated_at,
+      recordedAt: input.recorded_at,
+    })
+  }
+
+  /** @inheritdoc */
+  async listAuthorizedGraphEdges(input: Parameters<MemoryStoragePort['listAuthorizedGraphEdges']>[0]): Promise<readonly GraphRelationEdge[]> {
+    if (input.namespaces.length === 0) return []
+    if (input.valid_time.relation !== 'any' && input.valid_time.relation !== 'at') {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Graph reads require the current time or a single as-of time' })
     }
     const validAt = input.valid_time.relation === 'at'
       ? (input.valid_time.at_utc ?? input.recorded_time_cutoff)
@@ -2270,34 +2445,42 @@ export class PgStorageAdapter implements
     const subgraph = await this.#engine.auxiliary.queryAuthorizedSubgraph(this.#ctx(input.tenant_id, input.namespaces), {
       scopeIds: input.namespaces,
       validAt,
+      recordedAt: input.recorded_time_cutoff,
+      activeOnly: input.activeOnly === true,
+      includeHistory: input.include_history === true,
     })
-    const combined = [...subgraph.propagationEdges, ...subgraph.counterEvidenceEdges]
-    return combined.map(e => ({
-      edge_id: e.edgeId,
-      tenant_id: input.tenant_id,
-      namespace: parseQualifiedNamespace(e.namespace),
-      source_id: e.sourceId,
-      target_id: e.targetId,
-      relation: e.relationType,
-      valid_from: null,
-      valid_to: null,
-      recorded_from: input.recorded_time_cutoff,
-      recorded_to: null,
-      epistemic_status: 'supported',
-      retention_status: 'active',
-      source_refs: [],
-      weight: e.weight,
-    }))
+    return [...subgraph.propagationEdges, ...subgraph.counterEvidenceEdges].map((e) => {
+      const { source_refs: refs, label, fact_id: factId, multi_valued: multiValued,
+        invalidated_at: invalidatedAt, invalidation_recorded_at: invalidationRecordedAt } = e.evidenceRef
+      const status = e.epistemicStatus
+      return {
+        edge_id: e.edgeId,
+        tenant_id: input.tenant_id,
+        namespace: parseQualifiedNamespace(e.namespace),
+        source_id: e.sourceId,
+        target_id: e.targetId,
+        relation: e.relationType,
+        valid_from: e.validFrom.toISOString(),
+        valid_to: e.validTo?.toISOString() ?? null,
+        recorded_from: e.recordedFrom.toISOString(),
+        recorded_to: null,
+        epistemic_status: status === 'hypothesis' || status === 'disputed' || status === 'superseded' || status === 'invalidated'
+          ? status
+          : 'supported',
+        retention_status: 'active',
+        source_refs: Array.isArray(refs) ? parseSourceRefs(refs) : [],
+        ...(typeof label === 'string' ? { label } : {}),
+        ...(typeof factId === 'string' ? { fact_id: factId } : {}),
+        ...(typeof multiValued === 'boolean' ? { multi_valued: multiValued } : {}),
+        ...(typeof invalidatedAt === 'string' ? { invalidated_at: invalidatedAt } : {}),
+        ...(typeof invalidationRecordedAt === 'string' ? { invalidation_recorded_at: invalidationRecordedAt } : {}),
+        weight: e.weight,
+      }
+    })
   }
 
   /** @inheritdoc */
-  async getGraphProjection(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly center_id: string | null
-    readonly max_hops: number
-    readonly max_nodes: number
-  }): Promise<GraphProjectionResult> {
+  async getGraphProjection(input: Parameters<MemoryStoragePort['getGraphProjection']>[0]): Promise<GraphProjectionResult> {
     const edges = await this.listAuthorizedGraphEdges({
       tenant_id: input.tenant_id,
       namespaces: [input.namespace],
@@ -2342,13 +2525,7 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  listProcedures(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly goal_type?: string | undefined
-    readonly environment_fingerprint?: string | undefined
-    readonly include_unvalidated?: boolean | undefined
-  }): Promise<readonly ProceduralMemoryRecord[]> {
+  listProcedures(input: Parameters<MemoryStoragePort['listProcedures']>[0]): Promise<readonly ProceduralMemoryRecord[]> {
     const nsSet = new Set(input.namespaces)
     return Promise.resolve(
       [...this.#procedures.values()].filter(
@@ -2362,29 +2539,67 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async isFeedbackProcessed(tenantId: string, feedbackEventId: string, revision: number): Promise<boolean> {
-    return this.#engine.conn.withTenantTransaction(this.#ctx(tenantId), async (client) => {
-      const q = await client.query<{ found: number }>(
-        'SELECT 1 AS found FROM memory.feedback_events WHERE tenant_id = $1 AND feedback_id = $2 AND revision = $3 LIMIT 1',
-        [tenantId, feedbackEventId, revision],
-      )
-      return q.rows.length > 0
-    })
-  }
-
-  /** @inheritdoc */
-  async recordFeedbackEvent(event: FeedbackEvent): Promise<void> {
-    await this.#engine.feedback.applyFeedback(this.#ctx(event.tenant_id, [event.namespace]), {
-      feedbackId: event.feedback_event_id,
-      revision: event.revision,
-      scopeId: event.namespace,
-      taskRunId: event.task_run_id,
-      queryId: event.query_id,
-      supersedesFeedbackId: event.supersedes_feedback_id ?? null,
-      sourceType: event.feedback_source,
-      taskOutcome: event.task_outcome,
-      occurredAt: event.observed_at,
-    })
+  async recordFeedbackEvent(event: FeedbackEvent, effects: ReaderFeedbackEffects): Promise<boolean> {
+    try {
+      const scopes = [...new Set([event.namespace, ...Object.keys(effects.scope_epochs)])]
+      const receipt = await this.#engine.feedback.applyFeedback(this.#ctx(event.tenant_id, scopes), {
+        feedbackId: event.feedback_event_id,
+        revision: event.revision,
+        scopeId: event.namespace,
+        taskRunId: event.task_run_id,
+        queryId: event.query_id,
+        contextPackId: event.context_pack_id,
+        supersedesFeedbackId: event.supersedes_feedback_id ?? null,
+        sourceType: event.feedback_source,
+        taskOutcome: event.task_outcome,
+        occurredAt: event.observed_at,
+        readerEffects: {
+          scopeEpochs: effects.scope_epochs,
+          writableScopes: effects.writable_namespaces,
+          targets: effects.targets.map(target => ({
+            memoryType: target.memory_type,
+            memoryId: target.memory_id,
+            versionId: target.version_id,
+            revision: target.revision,
+            scopeId: target.namespace,
+            reward: target.reward,
+            rating: target.rating,
+          })),
+          taskFamily: event.task_family,
+          environmentVersion: event.environment_version,
+        },
+        computeNextReviewState: (before, review) => {
+          const prior = before !== null && before['algorithm'] === 'FSRS-6'
+            && typeof before['stability_days'] === 'number' && typeof before['difficulty'] === 'number'
+            && typeof before['state_version'] === 'number' && typeof before['parameter_hash'] === 'string'
+            && (before['last_reviewed_at'] === null || typeof before['last_reviewed_at'] === 'string')
+            ? {
+              algorithm: 'FSRS-6' as const,
+              stability_days: before['stability_days'],
+              difficulty: before['difficulty'],
+              state_version: before['state_version'],
+              parameter_hash: before['parameter_hash'],
+              last_reviewed_at: before['last_reviewed_at'],
+            }
+            : null
+          if (before !== null && prior === null) {
+            throw new MemoryPipelineError({
+              code: 'VERSION_CONFLICT',
+              message: 'The stored review checkpoint uses an unsupported format',
+            })
+          }
+          return { ...effects.review(prior, review.rating, review.reviewedAt.toISOString()) }
+        },
+      })
+      return receipt.alreadyProcessed
+    } catch (error: unknown) {
+      const databaseError = asPgDatabaseError(error)
+      if (databaseError?.code === '23505' && (databaseError.constraint === 'feedback_events_pkey'
+        || databaseError.constraint === 'feedback_events_active_idx')) {
+        throw new MemoryPipelineError({ code: 'VERSION_CONFLICT', message: 'Feedback ID is already in use', cause: error })
+      }
+      mapPgError(error)
+    }
   }
 
   async #resolveMemoryObjectMeta(
@@ -2583,7 +2798,7 @@ export class PgStorageAdapter implements
 
   /** @inheritdoc */
   async enqueueJob(
-    job: Omit<MemoryJobRecord, 'job_id' | 'attempts' | 'fence' | 'leased_until' | 'lease_owner' | 'result_ref'>,
+    job: EnqueueMemoryJobInput,
   ): Promise<MemoryJobRecord> {
     const scopeId = typeof job.payload['namespace'] === 'string' ? job.payload['namespace'] : 'project:default'
     const { job: rec } = await this.#engine.jobs.enqueue(this.#ctx(job.tenant_id, [scopeId]), {
@@ -2591,7 +2806,7 @@ export class PgStorageAdapter implements
       jobType: job.job_type,
       idempotencyKey: job.idempotency_key,
       payload: job.payload,
-      availableAt: new Date(job.available_at),
+      ...(job.available_at === undefined ? {} : { availableAt: new Date(job.available_at) }),
     })
     return {
       tenant_id: rec.tenantId,
@@ -2611,8 +2826,9 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async getJob(tenantId: string, jobId: string): Promise<MemoryJobRecord | null> {
-    const rec = await this.#engine.jobs.getJob(this.#ctx(tenantId), jobId)
+  async getJob(input: Parameters<MemoryStoragePort['getJob']>[0]): Promise<MemoryJobRecord | null> {
+    if (input.namespaces.length === 0) return null
+    const rec = await this.#engine.jobs.getJob(this.#ctx(input.tenant_id, input.namespaces), input.job_id)
     if (rec === null) return null
     return {
       tenant_id: rec.tenantId,
@@ -2632,10 +2848,50 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
+  async claimRetainJob(input: Parameters<MemoryStoragePort['claimRetainJob']>[0]): ReturnType<MemoryStoragePort['claimRetainJob']> {
+    const jobTypes = input.job_types ?? ['segment', 'encode']
+    if (input.namespaces.length === 0 || jobTypes.length === 0) return null
+    const rec = await this.#engine.jobs.claimNext(this.#ctx(input.tenant_id, input.namespaces), {
+      workerId: input.worker_id,
+      jobTypes,
+      leaseDurationMs: input.lease_duration_ms,
+      retainProjection: true,
+      ...(input.session_id === undefined ? {} : { retainSessionId: input.session_id }),
+    })
+    if (rec === null) return null
+    const namespace = input.namespaces.find(scope => scope === rec.scopeId)
+    if (namespace === undefined) throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Retain claim is outside the worker grant.' })
+    return {
+      namespace,
+      tenant_id: rec.tenantId,
+      job_id: rec.jobId,
+      job_type: parseJobType(rec.jobType),
+      idempotency_key: rec.idempotencyKey,
+      payload: rec.payload,
+      status: rec.status,
+      available_at: rec.availableAt.toISOString(),
+      leased_until: rec.leasedUntil?.toISOString() ?? null,
+      lease_owner: rec.leaseOwner,
+      fence: rec.fence,
+      attempts: rec.attempts,
+      result_ref: rec.resultRef,
+      ...(rec.lastError === null ? {} : { last_error: rec.lastError }),
+    }
+  }
+
+  /** @inheritdoc */
+  async settleRetainJob(input: Parameters<MemoryStoragePort['settleRetainJob']>[0]): Promise<void> {
+    await this.#engine.jobs.settleRetain(this.#ctx(input.tenant_id, [input.namespace]), {
+      jobId: input.job_id, workerId: input.worker_id, fence: input.fence,
+    }, input.outcome)
+  }
+
+  /** @inheritdoc */
   async setRetentionStatus(tenantId: string, memoryId: string, status: 'active' | 'archived'): Promise<void> {
     await this.#engine.conn.withTenantTransaction(this.#ctx(tenantId), async (client) => {
       await client.query(
-        'UPDATE memory.fact_versions SET retention_status = $3 WHERE tenant_id = $1 AND fact_id = $2',
+        `UPDATE memory.fact_versions SET retention_status = $3
+         WHERE tenant_id = $1 AND fact_id = $2 AND retention_status IN ('active', 'archived')`,
         [tenantId, memoryId, status],
       )
       await client.query(
@@ -2646,16 +2902,7 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async executeDeletionClosure(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly request_id: string
-    readonly observation_ids: readonly string[]
-    readonly episode_ids: readonly string[]
-    readonly fact_ids: readonly string[]
-    readonly delete_entire_namespace: boolean
-    readonly now_iso: string
-  }): Promise<{
+  async executeDeletionClosure(input: Parameters<MemoryStoragePort['executeDeletionClosure']>[0]): Promise<{
     readonly deletion_epoch: number
     readonly closure: DeletionClosure
     readonly cancelled_job_ids: readonly string[]
@@ -2718,6 +2965,7 @@ export class PgStorageAdapter implements
         fact_ids_to_purge: input.fact_ids,
         fact_ids_to_revalidate: receipt.revalidatedFactIds,
         relation_edge_ids: [],
+        relation_edges_purged_count: receipt.purgedCounts['relationEdges'] ?? 0,
         cache_keys_invalidated: receipt.purgedCounts['modelRunsCache'] ?? receipt.purgedCounts['model_runs_cache'] ?? 0,
       },
       cancelled_job_ids: [],
@@ -2834,16 +3082,38 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
+  async getSourceEmbeddingPage(input: SourceEmbeddingPageInput): Promise<readonly SourceEmbeddingPageRow[]> {
+    try {
+      const rows = await this.#engine.passages.getSourceEmbeddingPage(this.#ctx(input.tenant_id, [input.namespace]), {
+        namespace: input.namespace, observationId: input.observation_id, after: input.after,
+        embeddingSpaceId: input.embedding_space_id, limit: input.limit,
+      })
+      return rows.map(row => ({
+        ...row, speaker_role: parseSpeakerRole(row.speaker_role), speaker_identity_kind: row.speaker_identity_kind ?? undefined,
+      }))
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
   async upsertPassageEmbeddings(input: UpsertPassageEmbeddingsInput): Promise<number> {
     try {
       return await this.#engine.passages.upsertPassageEmbeddings(this.#ctx(input.tenant_id, [input.namespace]), {
         namespace: input.namespace,
         embeddingSpaceId: input.embedding_space_id,
         modelFingerprint: input.model_fingerprint,
-        embeddings: input.embeddings.map(e => ({ passageId: e.passage_id, vector: e.vector })),
+        expectedScopeEpoch: input.expected_scope_epoch,
+        expectedAclVersion: input.expected_acl_version,
+        embeddings: input.embeddings.map(e => ({
+          passageId: e.passage_id, vector: e.vector, expectedContentHash: e.expected_content_hash,
+        })),
       })
-    } catch (err: unknown) {
-      mapPgError(err)
+    } catch (error: unknown) {
+      if (error instanceof AuthorizationError) {
+        throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: error.message, cause: error })
+      }
+      mapPgError(error)
     }
   }
 
@@ -2855,24 +3125,14 @@ export class PgStorageAdapter implements
         scopeIds: input.namespaces,
         ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
         recordedAt: input.recorded_time_cutoff,
+        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
         topK: input.limit,
+        sourceAtomsOnly: input.source_atoms_only,
       })
       const out: PassageSearchHit[] = []
       for (const h of hits) {
         const passage = mapPgPassageRow(h.passage)
-        if (!isPgPassageTimeVisible(passage, input.valid_time, input.recorded_time_cutoff)) continue
-        out.push({
-          memory_version_id: `L0:${passage.passage_id}:v1`,
-          passage_id: passage.passage_id,
-          observation_id: passage.observation_id,
-          session_id: passage.session_id,
-          sequence: passage.sequence,
-          passage_ordinal: passage.passage_ordinal,
-          namespace: passage.namespace,
-          raw_score: h.score,
-          rank: out.length + 1,
-          passage,
-        })
+        out.push(passageSearchHit(passage, h.score, out.length + 1))
       }
       return out
     } catch (err: unknown) {
@@ -2889,26 +3149,34 @@ export class PgStorageAdapter implements
         scopeIds: input.namespaces,
         ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
         recordedAt: input.recorded_time_cutoff,
+        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
         topK: input.limit,
+        sourceAtomsOnly: input.source_atoms_only,
+        sourceModelFingerprint: input.source_model_fingerprint,
       })
       const out: PassageSearchHit[] = []
       for (const h of hits) {
         const passage = mapPgPassageRow(h.passage)
-        if (!isPgPassageTimeVisible(passage, input.valid_time, input.recorded_time_cutoff)) continue
-        out.push({
-          memory_version_id: `L0:${passage.passage_id}:v1`,
-          passage_id: passage.passage_id,
-          observation_id: passage.observation_id,
-          session_id: passage.session_id,
-          sequence: passage.sequence,
-          passage_ordinal: passage.passage_ordinal,
-          namespace: passage.namespace,
-          raw_score: h.score,
-          rank: out.length + 1,
-          passage,
-        })
+        out.push(passageSearchHit(passage, h.score, out.length + 1))
       }
       return out
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async getSourcePassages(input: SourcePassageLookupInput): Promise<readonly RawPassageRecord[]> {
+    try {
+      const rows = await this.#engine.passages.getSourcePassages(this.#ctx(input.tenant_id, input.namespaces), {
+        scopes: input.namespaces,
+        sources: input.sources,
+        recordedAt: input.recorded_time_cutoff,
+        requireOffsets: input.source_time.kind === 'verified_fact_proof',
+        ...(input.source_time.kind === 'event' ? passageEventBounds(input.source_time.valid_time, input.recorded_time_cutoff) : {}),
+        limit: input.limit,
+      })
+      return rows.map(mapPgPassageRow)
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -2946,6 +3214,8 @@ export class PgStorageAdapter implements
           windowRadius: input.window_radius,
           recordedAt: input.recorded_time_cutoff,
           maxPassages: input.max_passages,
+          sourceAtomsOnly: input.source_atoms_only,
+          ...(input.valid_time === undefined ? {} : passageEventBounds(input.valid_time, input.recorded_time_cutoff)),
         },
       )
       return rows.map(mapPgPassageRow)
@@ -3009,7 +3279,43 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async commitMemCell(record: MemCellRecord): Promise<CommitMemCellResult> {
+  async getRetainCheckpoint(tenantId: string, namespace: QualifiedNamespace, sessionId: string): Promise<RetainCheckpoint | null> {
+    try {
+      const row = await this.#engine.v3.getRetainCheckpoint(this.#ctx(tenantId, [namespace]), namespace, sessionId)
+      return row === null ? null : { ...row, namespace }
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async getRetainWindowSourceReceipt(
+    tenantId: string, namespace: QualifiedNamespace, sessionId: string, sequenceOrStart: number, seqEnd?: number,
+  ): Promise<RetainWindowSourceReceipt | null> {
+    try {
+      return await this.#engine.v3.getRetainWindowSourceReceipt(
+        this.#ctx(tenantId, [namespace]), namespace, sessionId, sequenceOrStart, seqEnd,
+      )
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async saveRetainCheckpoint(checkpoint: RetainCheckpoint, fence: RetainMemCellFence): Promise<RetainCheckpoint> {
+    const { tenant_id: tenantId, namespace } = checkpoint
+    try {
+      const row = await this.#engine.v3.saveRetainCheckpoint(
+        this.#ctx(tenantId, [namespace]), checkpoint, fence.expected_scope_epoch, fence.observation_ids, fence.expected_acl_version,
+      )
+      return { ...row, namespace }
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async commitMemCell(record: MemCellRecord, fence?: RetainMemCellFence): Promise<CommitMemCellResult> {
     try {
       await this.#engine.scopes.ensureScope(this.#ctx(record.tenant_id), {
         scopeId: record.namespace,
@@ -3021,6 +3327,7 @@ export class PgStorageAdapter implements
         sessionId: record.session_id,
         seqStart: record.seq_start,
         seqEnd: record.seq_end,
+        ...(record.fragment_index === undefined ? {} : { fragmentIndex: record.fragment_index }),
         observationIds: record.observation_ids,
         sourceEventIds: record.source_event_ids,
         timeStart: record.time_start,
@@ -3031,6 +3338,13 @@ export class PgStorageAdapter implements
         embeddingSpaceId: record.embedding_space_id,
         embeddingModelFingerprint: record.embedding_model_fingerprint ?? null,
         ...(record.embedding_vector === undefined ? {} : { embeddingVector: record.embedding_vector }),
+        ...(record.superseded_fact_ids === undefined ? {} : { supersededFactIds: record.superseded_fact_ids }),
+        ...(record.completed_retain_batch_keys === undefined ? {} : { completedRetainBatchKeys: record.completed_retain_batch_keys }),
+        ...(fence === undefined ? {} : {
+          expectedScopeEpoch: fence.expected_scope_epoch,
+          ...(fence.expected_acl_version === undefined ? {} : { expectedAclVersion: fence.expected_acl_version }),
+          batchObservationIds: fence.observation_ids,
+        }),
         createdAt: record.created_at,
       })
       return { memcell: mapPgMemCellRow(res.memcell), dedup_hit: res.dedupHit }
@@ -3061,23 +3375,13 @@ export class PgStorageAdapter implements
         scopeIds: input.namespaces,
         ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
         recordedAt: input.recorded_time_cutoff,
+        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
         topK: input.limit,
       })
       const out: MemCellSearchHit[] = []
       for (const h of hits) {
         const mapped = mapPgMemCellRow(h.memcell)
-        if (!isMemCellVisibleInTime(mapped, input.valid_time, input.recorded_time_cutoff)) continue
-        out.push({
-          memory_version_id: `MC:${mapped.memcell_id}:v1`,
-          memcell_id: mapped.memcell_id,
-          session_id: mapped.session_id,
-          seq_start: mapped.seq_start,
-          seq_end: mapped.seq_end,
-          namespace: mapped.namespace,
-          raw_score: h.score,
-          rank: out.length + 1,
-          memcell: mapped,
-        })
+        out.push(memcellSearchHit(mapped, h.score, out.length + 1))
       }
       return out
     } catch (err: unknown) {
@@ -3094,27 +3398,30 @@ export class PgStorageAdapter implements
         scopeIds: input.namespaces,
         ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
         recordedAt: input.recorded_time_cutoff,
+        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
         topK: input.limit,
       })
       const out: MemCellSearchHit[] = []
       for (const h of hits) {
         const mapped = mapPgMemCellRow(h.memcell)
-        if (!isMemCellVisibleInTime(mapped, input.valid_time, input.recorded_time_cutoff)) continue
-        out.push({
-          memory_version_id: `MC:${mapped.memcell_id}:v1`,
-          memcell_id: mapped.memcell_id,
-          session_id: mapped.session_id,
-          seq_start: mapped.seq_start,
-          seq_end: mapped.seq_end,
-          namespace: mapped.namespace,
-          raw_score: h.score,
-          rank: out.length + 1,
-          memcell: mapped,
-        })
+        out.push(memcellSearchHit(mapped, h.score, out.length + 1))
       }
       return out
     } catch (err: unknown) {
       mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async getRetainSourceMemCellIds(
+    tenantId: string, namespace: QualifiedNamespace, sessionId: string, windowStart: number, sequence: number, limit: number,
+  ): Promise<readonly string[]> {
+    try {
+      return await this.#engine.v3.getRetainSourceMemCellIds(
+        this.#ctx(tenantId, [namespace]), namespace, sessionId, windowStart, sequence, limit,
+      )
+    } catch (error: unknown) {
+      mapPgError(error)
     }
   }
 
@@ -3139,32 +3446,109 @@ export class PgStorageAdapter implements
   }
 
   /** @inheritdoc */
-  async upsertMentalModel(record: MentalModelRecord): Promise<MentalModelRecord> {
+  async listRecentMemCells(
+    tenantId: string,
+    namespaces: readonly QualifiedNamespace[],
+    limit: number,
+    recordedTimeCutoff: string,
+    offset = 0,
+  ): Promise<readonly MemCellRecord[]> {
+    try {
+      const rows = await this.#engine.v3.listRecentMemCells(this.#ctx(tenantId, namespaces), {
+        scopeIds: namespaces,
+        limit,
+        offset,
+        recordedAt: recordedTimeCutoff,
+      })
+      return rows.map(mapPgMemCellRow)
+    } catch (error: unknown) {
+      mapPgError(error)
+    }
+  }
+
+  /** @inheritdoc */
+  async upsertMentalModel(record: MentalModelRecord, expectedScopeEpoch?: number, expectedAclVersion?: number): Promise<MentalModelRecord> {
+    return this.#writeMentalModel(record, expectedScopeEpoch, undefined, expectedAclVersion)
+  }
+
+  /** @inheritdoc */
+  async upsertMentalModelIfCurrent(record: MentalModelRecord, fence: MentalModelWriteFence): Promise<MentalModelRecord | null> {
+    try {
+      return await this.#writeMentalModel(record, fence.scope_epoch, fence)
+    } catch (error: unknown) {
+      if (error instanceof MemoryPipelineError && error.code === 'VERSION_CONFLICT') return null
+      throw error
+    }
+  }
+
+  async #writeMentalModel(
+    record: MentalModelRecord,
+    expectedScopeEpoch?: number,
+    expectedReflection?: MentalModelWriteFence,
+    expectedAclVersion?: number,
+  ): Promise<MentalModelRecord> {
     try {
       await this.#engine.scopes.ensureScope(this.#ctx(record.tenant_id), {
         scopeId: record.namespace,
         namespaceKind: namespaceKindOf(record.namespace),
       })
-      const row = await this.#engine.v3.upsertMentalModel(this.#ctx(record.tenant_id, [record.namespace]), {
-        modelId: record.model_id,
-        namespace: record.namespace,
-        modelKey: record.model_key,
-        modelKind: record.model_kind,
-        title: record.title,
-        content: record.content,
-        sourceFactIds: record.source_fact_ids,
-        sourceMemcellIds: record.source_memcell_ids,
-        sourceObservationIds: record.source_observation_ids,
-        version: record.version,
-        dirty: record.dirty,
-        contentHash: record.content_hash,
-        embeddingSpaceId: record.embedding_space_id,
-        ...(record.embedding_vector === undefined ? {} : { embeddingVector: record.embedding_vector }),
-        updatedAt: record.updated_at,
-      })
+      const row = await this.#engine.v3.upsertMentalModel(
+        this.#ctx(record.tenant_id, [record.namespace]),
+        this.#mentalModelInput(record, expectedScopeEpoch, expectedReflection, expectedAclVersion),
+      )
       return mapPgMentalModelRow(row)
     } catch (err: unknown) {
       mapPgError(err)
+    }
+  }
+
+  #mentalModelInput(
+    record: MentalModelRecord, expectedScopeEpoch?: number, expectedReflection?: MentalModelWriteFence, expectedAclVersion?: number,
+  ): PgUpsertMentalModelInput {
+    return {
+      modelId: record.model_id,
+      ...(expectedReflection === undefined ? {} : { expectedReflection }),
+      ...(expectedScopeEpoch === undefined ? {} : { expectedScopeEpoch }),
+      ...(expectedAclVersion === undefined ? {} : { expectedAclVersion }),
+      namespace: record.namespace,
+      modelKey: record.model_key,
+      modelKind: record.model_kind,
+      title: record.title,
+      content: record.content,
+      sourceFactIds: record.source_fact_ids,
+      sourceMemcellIds: record.source_memcell_ids,
+      sourceObservationIds: record.source_observation_ids,
+      version: record.version,
+      dirty: record.dirty,
+      contentHash: record.content_hash,
+      embeddingSpaceId: record.embedding_space_id,
+      ...(record.embedding_vector === undefined ? {} : { embeddingVector: record.embedding_vector }),
+      ...(record.centroid_vector === undefined ? {} : { centroidVector: record.centroid_vector }),
+      ...(record.cluster_count === undefined ? {} : { clusterCount: record.cluster_count }),
+      updatedAt: record.updated_at,
+      ...(record.scene_projection === undefined ? {} : { sceneProjection: record.scene_projection }),
+    }
+  }
+
+  /** @inheritdoc */
+  async commitSceneModels(changes: readonly {
+    readonly record: MentalModelRecord
+    readonly fence: MentalModelWriteFence
+  }[]): Promise<readonly MentalModelRecord[] | null> {
+    const first = changes[0]?.record
+    if (first === undefined) return []
+    if (changes.some(({ record }) => record.tenant_id !== first.tenant_id || record.namespace !== first.namespace)) {
+      throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Scene changes require one tenant and namespace' })
+    }
+    try {
+      const rows = await this.#engine.v3.commitSceneModels(
+        this.#ctx(first.tenant_id, [first.namespace]),
+        changes.map(({ record, fence }) => this.#mentalModelInput(record, fence.scope_epoch, fence)),
+      )
+      return rows.map(mapPgMentalModelRow)
+    } catch (error: unknown) {
+      if (error instanceof ConflictError) return null
+      mapPgError(error)
     }
   }
 
@@ -3173,8 +3557,12 @@ export class PgStorageAdapter implements
     try {
       const rows = await this.#engine.v3.listMentalModels(this.#ctx(input.tenant_id, input.namespaces), {
         scopeIds: input.namespaces,
+        ...(input.model_ids === undefined ? {} : { modelIds: input.model_ids }),
         ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
         ...(input.model_key === undefined ? {} : { modelKey: input.model_key }),
+        ...(input.recorded_time_cutoff === undefined ? {} : { recordedTimeCutoff: new Date(input.recorded_time_cutoff) }),
+        ...(input.model_key_prefix === undefined ? {} : { modelKeyPrefix: input.model_key_prefix }),
+        ...(input.scene_key === undefined ? {} : { sceneKey: input.scene_key }),
         ...(input.dirty_only === undefined ? {} : { dirtyOnly: input.dirty_only }),
         ...(input.limit === undefined ? {} : { limit: input.limit }),
       })
@@ -3191,22 +3579,13 @@ export class PgStorageAdapter implements
         query: input.query,
         scopeIds: input.namespaces,
         ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
+        ...(input.exclude_model_kinds === undefined ? {} : { excludeModelKinds: input.exclude_model_kinds }),
+        ...(input.scene_documents_only === true ? { sceneDocumentsOnly: true } : {}),
+        ...(input.exclude_scene_documents === true ? { excludeSceneDocuments: true } : {}),
         recordedAt: input.recorded_time_cutoff,
         topK: input.limit,
       })
-      return hits.map((h) => {
-        const mapped = mapPgMentalModelRow(h.model)
-        return {
-          memory_version_id: `MM:${mapped.model_id}:v1`,
-          model_id: mapped.model_id,
-          model_key: mapped.model_key,
-          model_kind: mapped.model_kind,
-          namespace: mapped.namespace,
-          raw_score: h.score,
-          rank: h.rank,
-          model: mapped,
-        }
-      })
+      return hits.map(h => mentalModelSearchHit(mapPgMentalModelRow(h.model), h.score, h.rank))
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -3220,32 +3599,25 @@ export class PgStorageAdapter implements
         queryVector: input.query_vector,
         scopeIds: input.namespaces,
         ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
+        ...(input.exclude_model_kinds === undefined ? {} : { excludeModelKinds: input.exclude_model_kinds }),
+        ...(input.scene_documents_only === true ? { sceneDocumentsOnly: true } : {}),
+        ...(input.exclude_scene_documents === true ? { excludeSceneDocuments: true } : {}),
         recordedAt: input.recorded_time_cutoff,
         topK: input.limit,
       })
-      return hits.map((h) => {
-        const mapped = mapPgMentalModelRow(h.model)
-        return {
-          memory_version_id: `MM:${mapped.model_id}:v1`,
-          model_id: mapped.model_id,
-          model_key: mapped.model_key,
-          model_kind: mapped.model_kind,
-          namespace: mapped.namespace,
-          raw_score: h.score,
-          rank: h.rank,
-          model: mapped,
-        }
-      })
+      return hits.map(h => mentalModelSearchHit(mapPgMentalModelRow(h.model), h.score, h.rank))
     } catch (err: unknown) {
       mapPgError(err)
     }
   }
 
   /** @inheritdoc */
-  async markMentalModelsDirtyForSources(input: MarkMentalModelsDirtyInput): Promise<number> {
+  async markMentalModelsDirtyForSources(input: MarkMentalModelsDirtyInput, fence?: RetainScopeFence): Promise<number> {
     try {
       return await this.#engine.v3.markMentalModelsDirtyForSources(this.#ctx(input.tenant_id, [input.namespace]), {
         namespace: input.namespace,
+        ...(fence === undefined ? {} : { expectedScopeEpoch: fence.expected_scope_epoch }),
+        ...(fence?.expected_acl_version === undefined ? {} : { expectedAclVersion: fence.expected_acl_version }),
         ...(input.fact_ids === undefined ? {} : { factIds: input.fact_ids }),
         ...(input.memcell_ids === undefined ? {} : { memcellIds: input.memcell_ids }),
         ...(input.observation_ids === undefined ? {} : { observationIds: input.observation_ids }),
@@ -3262,9 +3634,335 @@ export class PgStorageAdapter implements
         namespace: input.namespace,
         sourceId: input.source_id,
         ...(input.relation === undefined ? {} : { relation: input.relation }),
+        ...(input.replacement_edge_id === undefined ? {} : { replacementEdgeId: input.replacement_edge_id }),
         validTo: input.valid_to,
         nowIso: input.now_iso,
       })
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async searchByTimeRange(input: TimeRangeSearchInput): Promise<TimeRangeSearchResult> {
+    if (input.namespaces.length === 0) return { memcells: [], facts: [] }
+    if (Number.isNaN(Date.parse(input.start_utc)) || Number.isNaN(Date.parse(input.end_utc))) {
+      return { memcells: [], facts: [] }
+    }
+    try {
+      const ctx = this.#ctx(input.tenant_id, input.namespaces)
+      const [mcRows, factRows] = await Promise.all([
+        this.#engine.v3.searchMemCellsByTimeRange(ctx, {
+          scopeIds: input.namespaces,
+          startUtc: input.start_utc,
+          endUtc: input.end_utc,
+          recordedAt: input.recorded_time_cutoff,
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        }),
+        this.#engine.facts.searchFactsByTimeRange(ctx, {
+          namespaces: input.namespaces,
+          startUtc: input.start_utc,
+          endUtc: input.end_utc,
+          recordedAt: input.recorded_time_cutoff,
+          ...(input.activeOnly === undefined ? {} : { activeOnly: input.activeOnly }),
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        }),
+      ])
+      return {
+        memcells: mcRows.map(mapPgMemCellRow),
+        facts: factRows.map(mapPgFactRow),
+      }
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async getAdjacentMemCells(input: AdjacentMemCellsInput): Promise<readonly MemCellRecord[]> {
+    try {
+      const rows = await this.#engine.v3.getAdjacentMemCells(this.#ctx(input.tenant_id, [input.namespace]), {
+        namespace: input.namespace,
+        sessionId: input.session_id,
+        anchorSeqStart: input.anchor_seq_start,
+        anchorSeqEnd: input.anchor_seq_end,
+        ...(input.anchor_fragment_index === undefined ? {} : { anchorFragmentIndex: input.anchor_fragment_index }),
+        radius: input.radius,
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      })
+      return rows.map(mapPgMemCellRow)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async listActiveFactsBySubject(input: ListActiveFactsBySubjectInput): Promise<readonly FactVersionRecord[]> {
+    if (input.namespaces.length === 0 || input.subject_ids.length === 0) return []
+    try {
+      const rows = await this.#engine.facts.listActiveFactsBySubject(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        subjectIds: input.subject_ids,
+        ...(input.snapshot === undefined ? {} : { snapshot: {
+          validAt: input.snapshot.valid_at_utc,
+          recordedAt: input.snapshot.recorded_at_utc,
+        } }),
+        ...(input.match_exact === undefined ? {} : { matchExact: input.match_exact }),
+        ...(input.read_at_utc === undefined ? {} : { readAt: input.read_at_utc }),
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      })
+      return rows.map(mapPgFactRow)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async markMemCellsSupersededByFact(input: MarkMemCellsSupersededInput, fence?: RetainScopeFence): Promise<number> {
+    if (input.memcell_ids.length === 0 || input.superseded_fact_id.trim().length === 0) return 0
+    try {
+      return await this.#engine.v3.markMemCellsSupersededByFact(this.#ctx(input.tenant_id, [input.namespace]), {
+        namespace: input.namespace,
+        memcellIds: input.memcell_ids,
+        supersededFactId: input.superseded_fact_id,
+        ...(fence === undefined ? {} : { expectedScopeEpoch: fence.expected_scope_epoch }),
+        ...(fence?.expected_acl_version === undefined ? {} : { expectedAclVersion: fence.expected_acl_version }),
+      })
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async commitV9ExtractionAndReconciliation(input: V9CommitWindowInput): Promise<V9CommitWindowResult> {
+    try {
+      const ctx = this.#ctx(input.tenant_id, [input.namespace])
+      const pgEpisodes: readonly PgV9CommitEpisodeInput[] = input.episodes.map(ep => ({
+        episodeId: ep.episode_id,
+        sessionId: ep.session_id,
+        seqStart: ep.seq_start,
+        seqEnd: ep.seq_end,
+        validFrom: ep.valid_from,
+        validTo: ep.valid_to,
+        narrativeText: ep.narrative_text,
+        supportGroups: ep.support_groups.map(group => group.map(toPgV9SourceRef)),
+        ...(ep.community_key === undefined ? {} : { communityKey: ep.community_key }),
+        ...(ep.embedding_vector === undefined ? {} : { embeddingVector: ep.embedding_vector }),
+      }))
+      const res = await this.#engine.v9.commitV9ExtractionAndReconciliation(ctx, {
+        namespace: input.namespace,
+        expectedScopeEpoch: input.expected_scope_epoch,
+        ...(input.expected_acl_version === undefined ? {} : { expectedAclVersion: input.expected_acl_version }),
+        sourceObservationIds: input.source_observation_ids,
+        episodes: pgEpisodes,
+        actions: input.actions.map(toPgV9Action),
+        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+        ...(input.model_fingerprint === undefined ? {} : { modelFingerprint: input.model_fingerprint }),
+        ...(input.model_run_id === undefined ? {} : { modelRunId: input.model_run_id }),
+        nowIso: input.now_iso,
+      })
+      const createdIds = [...new Set([...res.addedFactIds, ...res.updatedFactIds, ...res.extendedFactIds])]
+      const hydratedFacts = createdIds.length === 0
+        ? []
+        : await this.getFactsByIds(input.tenant_id, [input.namespace], createdIds)
+      const byId = new Map(hydratedFacts.map(f => [f.fact_id, f]))
+      const pick = (ids: readonly string[]): FactVersionRecord[] =>
+        ids.flatMap((id) => {
+          const fact = byId.get(id)
+          return fact === undefined ? [] : [fact]
+        })
+      return {
+        episodes: res.episodes.map(mapPgV9EpisodeRow),
+        added_facts: pick(res.addedFactIds),
+        updated_facts: pick(res.updatedFactIds),
+        extended_facts: pick(res.extendedFactIds),
+        invalidated_fact_ids: res.invalidatedFactIds,
+        noop_fact_ids: res.noopFactIds,
+        incidences_created: res.incidencesCreated,
+        incidences_closed: res.incidencesClosed,
+        passages_superseded: res.passagesSuperseded,
+        syntheses_marked_dirty: res.synthesesMarkedDirty,
+      }
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async searchUnifiedDense(input: V9UnifiedDenseSearchInput): Promise<readonly V9UnifiedStorageHit[]> {
+    if (input.namespaces.length === 0 || input.limit <= 0) return []
+    try {
+      const hits = await this.#engine.v9.searchUnifiedDense(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        queryVector: input.query_vector,
+        embeddingSpaceId: input.embedding_space_id,
+        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+        recordedCutoffIso: input.recorded_time_cutoff,
+        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
+        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
+        limit: input.limit,
+      })
+      return hits.map(mapPgV9UnifiedHit)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async searchUnifiedBm25(input: V9UnifiedBm25SearchInput): Promise<readonly V9UnifiedStorageHit[]> {
+    if (input.namespaces.length === 0 || input.limit <= 0) return []
+    try {
+      const hits = await this.#engine.v9.searchUnifiedBm25(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        query: input.query,
+        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+        recordedCutoffIso: input.recorded_time_cutoff,
+        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
+        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
+        limit: input.limit,
+      })
+      return hits.map(mapPgV9UnifiedHit)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async searchUnifiedTemporal(input: V9UnifiedTemporalSearchInput): Promise<readonly V9UnifiedStorageHit[]> {
+    if (input.namespaces.length === 0 || input.limit <= 0) return []
+    try {
+      const hits = await this.#engine.v9.searchUnifiedTemporal(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+        recordedCutoffIso: input.recorded_time_cutoff,
+        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
+        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
+        limit: input.limit,
+      })
+      return hits.map(mapPgV9UnifiedHit)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async getV9NodesByIds(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly node_ids: readonly string[]
+    readonly temporal_window: V9TemporalWindow
+    readonly recorded_time_cutoff: string
+    readonly embedding_space_id?: string | undefined
+  }): Promise<ReadonlyMap<string, V9UnifiedStorageHit>> {
+    if (input.namespaces.length === 0 || input.node_ids.length === 0) return new Map()
+    try {
+      const rows = await this.#engine.v9.getV9NodesByIds(this.#ctx(input.tenant_id, input.namespaces), {
+        namespaces: input.namespaces,
+        nodeIds: input.node_ids,
+        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+        recordedCutoffIso: input.recorded_time_cutoff,
+        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+      })
+      const out = new Map<string, V9UnifiedStorageHit>()
+      for (const [key, hit] of rows.entries()) {
+        out.set(key, mapPgV9UnifiedHit(hit))
+      }
+      return out
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async listEligibleIncidencesByEntities(
+    input: V9ListEligibleIncidencesInput,
+  ): Promise<readonly V9EligibleIncidenceMatch[]> {
+    if (input.namespaces.length === 0 || input.entity_norms.length === 0 || input.limit <= 0) return []
+    try {
+      const rows = await this.#engine.v9.listEligibleIncidencesByEntities(
+        this.#ctx(input.tenant_id, input.namespaces),
+        {
+          namespaces: input.namespaces,
+          entityNorms: input.entity_norms,
+          temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+          recordedCutoffIso: input.recorded_time_cutoff,
+          ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+          limit: input.limit,
+        },
+      )
+      return rows.map(mapPgV9IncidenceMatch)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async listActiveGraphForConsolidation(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+  ): Promise<V9ActiveConsolidationGraph> {
+    try {
+      const snap = await this.#engine.v9.listActiveGraphForConsolidation(this.#ctx(tenantId, [namespace]), namespace)
+      const factIds = snap.facts.map(f => f.fact_id)
+      const facts = factIds.length === 0
+        ? []
+        : await this.getFactsByIds(tenantId, [namespace], factIds)
+      return {
+        tenant_id: tenantId,
+        namespace,
+        log_position: snap.logPosition,
+        episodes: snap.episodes.map(mapPgV9EpisodeRow),
+        facts,
+        incidences: snap.incidences.map(mapPgV9IncidenceRow),
+        existing_syntheses: snap.existingSyntheses.map(mapPgV9SynthesisRow),
+      }
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async listV9Syntheses(
+    tenantId: string,
+    namespaces: readonly QualifiedNamespace[],
+    communityKey?: string,
+    dirtyOnly?: boolean,
+  ): Promise<readonly V9SynthesisRecord[]> {
+    if (namespaces.length === 0) return []
+    try {
+      const rows = await this.#engine.v9.listV9Syntheses(
+        this.#ctx(tenantId, namespaces),
+        namespaces,
+        communityKey,
+        dirtyOnly,
+      )
+      return rows.map(mapPgV9SynthesisRow)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async upsertV9Synthesis(input: V9UpsertSynthesisInput): Promise<V9SynthesisRecord> {
+    try {
+      const row = await this.#engine.v9.upsertV9Synthesis(this.#ctx(input.tenant_id, [input.namespace]), {
+        namespace: input.namespace,
+        synthesisId: input.synthesis_id,
+        communityKey: input.community_key,
+        validFrom: input.valid_from,
+        validTo: input.valid_to,
+        coveredLogPosition: input.covered_log_position,
+        summaryText: input.summary_text,
+        supportGroups: input.support_groups.map(group => group.map(toPgV9SourceRef)),
+        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+        ...(input.model_fingerprint === undefined ? {} : { modelFingerprint: input.model_fingerprint }),
+        ...(input.embedding_vector === undefined ? {} : { embeddingVector: input.embedding_vector }),
+        expectedScopeEpoch: input.expected_scope_epoch,
+        ...(input.expected_acl_version === undefined ? {} : { expectedAclVersion: input.expected_acl_version }),
+        nowIso: input.now_iso,
+      })
+      return mapPgV9SynthesisRow(row)
     } catch (err: unknown) {
       mapPgError(err)
     }

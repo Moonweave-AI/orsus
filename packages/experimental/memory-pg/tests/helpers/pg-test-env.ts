@@ -1,6 +1,8 @@
 /** Real PostgreSQL test environment helpers and deterministic async Promise-latch barriers. */
 
+import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { promisify } from 'node:util'
 import { createPgMemoryEngine } from '../../src/engine.ts'
 import type { PgMemoryEngine } from '../../src/engine.ts'
 import type { PgConnectionConfig, TenantContext } from '../../src/types.ts'
@@ -69,6 +71,22 @@ export function getTestPgConfig(
     statementTimeoutMs: 15_000,
     ...overrides,
   }
+}
+
+/**
+ * Resolve the Docker server used by the test connection before invoking backup commands.
+ * @returns Explicit container name or the single container publishing the configured test port.
+ */
+export async function getTestPgContainer(): Promise<string> {
+  const explicit = process.env.MEMORY_PG_CONTAINER
+  if (explicit) return explicit
+  const { port } = getTestPgConfig()
+  const { stdout } = await promisify(execFile)('docker', ['ps', '--filter', `publish=${port}`, '--format', '{{.Names}}'])
+  const [container, ...others] = stdout.trim().split('\n').filter(Boolean)
+  if (container === undefined || others.length > 0) {
+    throw new Error(`Set MEMORY_PG_CONTAINER for the PostgreSQL test server on port ${port}`)
+  }
+  return container
 }
 
 /**

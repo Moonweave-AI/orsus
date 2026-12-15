@@ -668,6 +668,32 @@ export function mrlTruncateAndNormalize(
   return normalizeVector(vector.slice(0, targetDim), minNormEps)
 }
 
+function reciprocalRankContribution(rank: number, weight: number, k: number): number {
+  return weight / (k + rank)
+}
+
+/**
+ * Score one candidate whose contributing channel ranks are already deduplicated.
+ * @param ranks - At most one positive integer rank and non-negative weight per channel.
+ * @param k - Positive RRF smoothing constant.
+ * @returns Weighted reciprocal-rank sum, or zero for an empty set.
+ */
+export function scoreReciprocalRanks(
+  ranks: readonly { readonly rank: number; readonly weight: number }[],
+  k: number,
+): number {
+  if (ranks.length === 0) return 0
+  assertPositive(k, 'rrf.k')
+  let score = 0
+  for (const { rank, weight } of ranks) {
+    assertIntegerAtLeast(rank, 1, 'rrf.rank')
+    assertNonNegative(weight, 'rrf.weight')
+    score += reciprocalRankContribution(rank, weight, k)
+  }
+  assertNonNegative(score, 'rrf.score')
+  return score
+}
+
 /**
  * Fuse ranked retrieval channels using Reciprocal Rank Fusion (B-06, MATH-052, RET-04, EX-01).
  * Enforces 1-based integer ranks, rejects duplicate candidate IDs within a single channel,
@@ -703,7 +729,7 @@ export function reciprocalRankFusion(
         )
       }
       seenInChannel.add(item.id)
-      const contrib = weight / (config.k + item.rank)
+      const contrib = reciprocalRankContribution(item.rank, weight, config.k)
       scoreMap.set(item.id, (scoreMap.get(item.id) ?? 0) + contrib)
       let perChannel = rankMap.get(item.id)
       if (perChannel === undefined) {
@@ -1110,7 +1136,7 @@ export function multiFeatureRankScore(
  * - Explicit `mode: 'converged' | 'truncated_approx'` avoids presenting fixed-hop truncation as steady state.
  * @param nodes - authorized subgraph nodes.
  * @param edges - authorized positive-weight directed edges (excluding `contradicts`).
- * @param seedDistribution - map from node ID to seed probability v_q (non-negative, sums to 1).
+ * @param seedDistribution - seed probabilities by node ID. The solver renormalizes sums within 1e-6 of 1.
  * @param config - continuation probability alpha in [0, 1), mode, tolerance, and maxIterations.
  * @returns ranked visit probabilities, convergence status, iteration count, residual L1, and total mass.
  */
@@ -1157,12 +1183,16 @@ export function authorizedSubgraphPpr(
     vq[idx] = prob
   }
   assertProbabilityDistribution(vq, 'seedDistribution', 1e-6)
+  const seedTotal = vq.reduce((total, prob) => total + prob, 0)
+  const seed = vq.map(prob => prob / seedTotal)
 
-  // Group outgoing edges per source node to build row-stochastic transition probabilities P_{ij}.
-  const outEdges: { toIdx: number; weight: number }[][] = Array.from({ length: n }, () => [])
-  const outWeightSum = new Array<number>(n).fill(0)
+  const rowOffsets = new Uint32Array(n + 1)
+  const fromIndices = new Uint32Array(edges.length)
+  const toIndices = new Uint32Array(edges.length)
+  const transitions = new Float64Array(edges.length)
+  const maxWeights = new Float64Array(n)
 
-  for (const edge of edges) {
+  for (const [index, edge] of edges.entries()) {
     if (!edge.authorized) {
       throw new MemoryMathError(
         'OUT_OF_DOMAIN',
@@ -1184,45 +1214,69 @@ export function authorizedSubgraphPpr(
         `Edge '${edge.from}' -> '${edge.to}' references node outside authorized subgraph`,
       )
     }
-    const list = outEdges[fromIdx]
-    if (list !== undefined) {
-      list.push({ toIdx, weight: edge.weight })
-    }
-    outWeightSum[fromIdx] = (outWeightSum[fromIdx] ?? 0) + edge.weight
+    fromIndices[index] = fromIdx
+    toIndices[index] = toIdx
+    rowOffsets[fromIdx + 1] = (rowOffsets[fromIdx + 1] ?? 0) + 1
+    maxWeights[fromIdx] = Math.max(maxWeights[fromIdx] ?? 0, edge.weight)
   }
 
-  let r = [...vq]
+  for (let i = 1; i <= n; i += 1) {
+    rowOffsets[i] = (rowOffsets[i] ?? 0) + (rowOffsets[i - 1] ?? 0)
+  }
+  const insertAt = rowOffsets.slice(0, n)
+  const targets = new Uint32Array(edges.length)
+  for (const [index, edge] of edges.entries()) {
+    const source = fromIndices[index] ?? 0
+    const slot = insertAt[source] ?? 0
+    insertAt[source] = slot + 1
+    targets[slot] = toIndices[index] ?? 0
+    transitions[slot] = edge.weight / (maxWeights[source] ?? 0)
+  }
+
+  // Each non-empty CSR row contains a unit weight after scaling by its largest edge.
+  for (let i = 0; i < n; i += 1) {
+    const start = rowOffsets[i] ?? 0
+    const end = rowOffsets[i + 1] ?? 0
+    let scaledTotal = 0
+    for (let slot = start; slot < end; slot += 1) scaledTotal += transitions[slot] ?? 0
+    for (let slot = start; slot < end; slot += 1) {
+      transitions[slot] = (transitions[slot] ?? 0) / scaledTotal
+    }
+  }
+
+  let r = Float64Array.from(seed)
+  let nextR = new Float64Array(n)
+  const teleportWeight = 1 - config.alpha
   let residualL1 = Number.POSITIVE_INFINITY
   let iterations = 0
   let converged = false
 
   for (let iter = 1; iter <= config.maxIterations; iter += 1) {
-    const nextR = new Array<number>(n)
-    const teleportWeight = 1 - config.alpha
     for (let i = 0; i < n; i += 1) {
-      nextR[i] = teleportWeight * (vq[i] ?? 0)
+      nextR[i] = teleportWeight * (seed[i] ?? 0)
     }
 
     let danglingMass = 0
     for (let i = 0; i < n; i += 1) {
       const ri = r[i] ?? 0
       if (ri === 0) continue
-      const rowSum = outWeightSum[i] ?? 0
-      if (rowSum === 0) {
+      const start = rowOffsets[i] ?? 0
+      const end = rowOffsets[i + 1] ?? 0
+      if (start === end) {
         danglingMass += ri
         continue
       }
-      const list = outEdges[i] ?? []
-      const scale = (config.alpha * ri) / rowSum
-      for (const e of list) {
-        nextR[e.toIdx] = (nextR[e.toIdx] ?? 0) + scale * e.weight
+      const scale = config.alpha * ri
+      for (let slot = start; slot < end; slot += 1) {
+        const target = targets[slot] ?? 0
+        nextR[target] = (nextR[target] ?? 0) + scale * (transitions[slot] ?? 0)
       }
     }
 
     if (danglingMass > 0) {
       const danglingReturn = config.alpha * danglingMass
       for (let i = 0; i < n; i += 1) {
-        nextR[i] = (nextR[i] ?? 0) + danglingReturn * (vq[i] ?? 0)
+        nextR[i] = (nextR[i] ?? 0) + danglingReturn * (seed[i] ?? 0)
       }
     }
 
@@ -1230,7 +1284,9 @@ export function authorizedSubgraphPpr(
     for (let i = 0; i < n; i += 1) {
       l1 += Math.abs((nextR[i] ?? 0) - (r[i] ?? 0))
     }
+    const prior = r
     r = nextR
+    nextR = prior
     residualL1 = l1
     iterations = iter
 

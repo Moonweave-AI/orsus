@@ -8,9 +8,40 @@ import {
   sortUniqueIds,
   toUtcDate,
 } from '../connection.ts'
-import { AuthorizationError, ValidationError } from '../errors.ts'
+import { AuthorizationError, DeletionEpochConflictError, ValidationError } from '../errors.ts'
 import { mintId, sha256Hex } from '../hashing.ts'
 import type { GraphRelationType, TenantContext } from '../types.ts'
+
+// Use the existing evidence JSON for source spans. Old direct edges still use typed endpoints.
+const RELATION_TOMBSTONE_FILTER = `
+  NOT EXISTS (
+    SELECT 1 FROM memory.tombstones t
+    WHERE t.tenant_id = re.tenant_id
+      AND (
+        (t.target_type = 'scope' AND t.scope_id = re.namespace)
+        OR (t.target_type = re.source_type AND t.target_id = re.source_id)
+        OR (t.target_type = re.target_type AND t.target_id = re.target_id)
+        OR (t.target_type = 'fact' AND t.target_id = re.evidence_ref->>'fact_id')
+        OR EXISTS (
+          SELECT 1 FROM jsonb_path_query(re.evidence_ref, '$.source_refs[*]') AS src(ref)
+          WHERE (t.target_type = 'observation' AND t.target_id = src.ref->>'observation_id')
+             OR t.target_id = src.ref->>'original_source_id'
+        )
+      )
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM memory.layer0_tombstones t
+    JOIN LATERAL jsonb_path_query(re.evidence_ref, '$.source_refs[*]') AS src(ref)
+      ON t.target_id = src.ref->>'passage_id'
+    WHERE t.tenant_id = re.tenant_id AND t.target_type = 'passage'
+  )`
+
+// Older pipeline records shared an ID format for manual links and extracted relations with no saved source.
+const LEGACY_RELATION_FILTER = `NOT (
+  re.source_type = 'fact' AND re.target_type = 'fact'
+  AND re.edge_id ~ '^edge_[0-9a-f]{18}$' AND re.evidence_ref->>'label' IS NULL
+  AND COALESCE(re.evidence_ref->'source_refs', '[]'::jsonb) = '[]'::jsonb
+)`
 
 /** Input for creating a procedure version (Section 21). */
 export interface CreateProcedureInput {
@@ -36,6 +67,8 @@ export interface CreateProcedureInput {
 export interface CreateRelationEdgeInput {
   readonly edgeId?: string
   readonly namespace: string
+  readonly expectedScopeEpoch?: number
+  readonly expectedAclVersion?: number
   readonly sourceType: 'entity' | 'observation' | 'episode' | 'fact' | 'procedure'
   readonly sourceId: string
   readonly sourceRevision?: number
@@ -46,6 +79,9 @@ export interface CreateRelationEdgeInput {
   readonly evidenceRef?: Readonly<Record<string, unknown>>
   readonly validFrom: Date | string
   readonly validTo?: Date | string | null
+  readonly recordedFrom?: Date | string
+  /** Repeated inserts preserve the original revision and closed validity interval. */
+  readonly idempotent?: boolean
   readonly epistemicStatus?: string
   readonly weight?: number
 }
@@ -60,6 +96,11 @@ export interface AuthorizedGraphEdge {
   readonly targetId: string
   readonly relationType: GraphRelationType
   readonly weight: number
+  readonly evidenceRef: Readonly<Record<string, unknown>>
+  readonly validFrom: Date
+  readonly validTo: Date | null
+  readonly recordedFrom: Date
+  readonly epistemicStatus: string
   readonly isCounterEvidence: boolean
 }
 
@@ -224,6 +265,7 @@ export class AuxiliaryRepository {
 
   /**
    * Insert a directed graph relation edge with explicit validity and scope authorization (Section 15.8).
+   * A scope or source tombstone rejects the write while deletion and writes hold conflicting scope locks.
    * @param ctx - Authenticated tenant context.
    * @param input - Graph relation edge payload.
    * @returns Edge identifier.
@@ -237,16 +279,43 @@ export class AuxiliaryRepository {
     const validTo = input.validTo !== undefined && input.validTo !== null
       ? toUtcDate(input.validTo, 'validTo')
       : null
+    const recordedFrom = input.recordedFrom === undefined ? null : toUtcDate(input.recordedFrom, 'recordedFrom')
     await this.#conn.withTenantTransaction(ctx, async (client) => {
-      await lockScopeStates(client, ctx.tenantId, [input.namespace], 'share')
+      const [scope] = await lockScopeStates(client, ctx.tenantId, [input.namespace], 'share')
+      if ((input.expectedScopeEpoch !== undefined && scope?.deletionEpoch !== input.expectedScopeEpoch)
+        || (input.expectedAclVersion !== undefined && scope?.aclVersion !== input.expectedAclVersion)) {
+        throw new DeletionEpochConflictError('Graph edge scope changed before commit', { scopeId: input.namespace })
+      }
+      const evidenceRef = JSON.stringify(input.evidenceRef ?? {})
+      const permitted = await client.query(
+        `SELECT 1 FROM (
+           VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::jsonb)
+         ) AS re(tenant_id, namespace, source_type, source_id, target_type, target_id, evidence_ref)
+         WHERE ${RELATION_TOMBSTONE_FILTER}`,
+        [ctx.tenantId, input.namespace, input.sourceType, input.sourceId, input.targetType, input.targetId, evidenceRef],
+      )
+      if (permitted.rowCount !== 1) {
+        throw new DeletionEpochConflictError('Graph edge refers to a deleted scope or source')
+      }
+      const factId = input.evidenceRef?.['fact_id']
+      if (typeof factId === 'string') {
+        const fact = await client.query(
+          `SELECT 1 FROM memory.fact_versions
+           WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3
+             AND recorded_to IS NULL AND retention_status = 'active' LIMIT 1`,
+          [ctx.tenantId, input.namespace, factId],
+        )
+        if (fact.rowCount !== 1) throw new ValidationError('The edge fact is absent from its scope')
+      }
       await client.query(
         `INSERT INTO memory.relation_edges (
            tenant_id, edge_id, namespace,
            source_type, source_id, source_revision,
            target_type, target_id, target_revision,
-           relation_type, evidence_ref, valid_from, valid_to, epistemic_status, weight
+           relation_type, evidence_ref, valid_from, valid_to, epistemic_status, weight, created_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, COALESCE($16::timestamptz, now()))
+         ${input.idempotent === true ? 'ON CONFLICT (tenant_id, edge_id) DO NOTHING' : ''}`,
         [
           ctx.tenantId,
           edgeId,
@@ -258,11 +327,12 @@ export class AuxiliaryRepository {
           input.targetId,
           input.targetRevision ?? 1,
           input.relationType,
-          JSON.stringify(input.evidenceRef ?? {}),
+          evidenceRef,
           validFrom,
           validTo,
           input.epistemicStatus ?? 'supported',
           input.weight ?? 1.0,
+          recordedFrom,
         ],
       )
     })
@@ -270,10 +340,45 @@ export class AuxiliaryRepository {
   }
 
   /**
+   * Record the first invalidation of an exact edge, preserving its original validity interval.
+   * @param ctx - Authenticated tenant context.
+   * @param input - Authorized scopes, edge identifier, and both invalidation timestamps.
+   * @returns Whether a live edge was found.
+   */
+  async invalidateRelationEdge(ctx: TenantContext, input: {
+    readonly scopeIds: readonly string[]
+    readonly edgeId: string
+    readonly invalidatedAt: string
+    readonly recordedAt: string
+  }): Promise<boolean> {
+    if (input.scopeIds.length === 0) return false
+    const invalidatedAt = toUtcDate(input.invalidatedAt, 'invalidatedAt')
+    const recordedAt = toUtcDate(input.recordedAt, 'recordedAt')
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const identity = await client.query<{ namespace: string }>(
+        'SELECT namespace FROM memory.relation_edges WHERE tenant_id = $1 AND edge_id = $2 AND namespace = ANY($3::text[])',
+        [ctx.tenantId, input.edgeId, [...input.scopeIds]],
+      )
+      const row = identity.rows[0]
+      if (row === undefined) return false
+      await lockScopeStates(client, ctx.tenantId, [row.namespace], 'share')
+      const result = await client.query(
+        `UPDATE memory.relation_edges re
+         SET evidence_ref = CASE WHEN evidence_ref ? 'invalidation_recorded_at' THEN evidence_ref
+           ELSE evidence_ref || jsonb_build_object('invalidated_at', $4::text, 'invalidation_recorded_at', $5::text) END
+         WHERE re.tenant_id = $1 AND re.edge_id = $2 AND re.namespace = $3 AND re.retention_status = 'active'
+           AND ${LEGACY_RELATION_FILTER} AND ${RELATION_TOMBSTONE_FILTER}`,
+        [ctx.tenantId, input.edgeId, row.namespace, invalidatedAt.toISOString(), recordedAt.toISOString()],
+      )
+      return result.rowCount === 1
+    })
+  }
+
+  /**
    * Query an authorized, time-valid, non-tombstoned subgraph BEFORE PPR propagation, separating
    * `contradicts` edges into the counter-evidence channel (Section 7.4 & 15.8).
    * @param ctx - Authenticated tenant context.
-   * @param query - Authorized scopes, seed IDs, time point, and edge limit.
+   * @param query - Authorized scopes, valid and recorded time filters, and edge limit.
    * @returns Propagation edges and counter-evidence edges.
    */
   async queryAuthorizedSubgraph(
@@ -281,6 +386,9 @@ export class AuxiliaryRepository {
     query: {
       readonly scopeIds: readonly string[]
       readonly validAt: Date | string
+      readonly recordedAt?: Date | string
+      readonly activeOnly?: boolean
+      readonly includeHistory?: boolean
       readonly limit?: number
     },
   ): Promise<{
@@ -292,6 +400,7 @@ export class AuxiliaryRepository {
     }
     const scopes = sortUniqueIds(query.scopeIds)
     const validAt = toUtcDate(query.validAt, 'validAt')
+    const recordedAt = query.recordedAt === undefined ? null : toUtcDate(query.recordedAt, 'recordedAt')
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const res = await client.query<{
         edge_id: string
@@ -302,28 +411,43 @@ export class AuxiliaryRepository {
         target_id: string
         relation_type: GraphRelationType
         weight: number
+        evidence_ref: Readonly<Record<string, unknown>>
+        valid_from: Date
+        valid_to: Date | null
+        created_at: Date
+        epistemic_status: string
       }>(
         `SELECT re.edge_id, re.namespace, re.source_type, re.source_id,
-                re.target_type, re.target_id, re.relation_type, re.weight
+                re.target_type, re.target_id, re.relation_type, re.weight, re.evidence_ref,
+                re.valid_from, re.valid_to, re.created_at, re.epistemic_status
          FROM memory.relation_edges re
          WHERE re.tenant_id = $1
            AND re.namespace = ANY($2::text[])
            AND re.retention_status = 'active'
-           AND re.epistemic_status = 'supported'
-           AND re.valid_from <= $3
-           AND (re.valid_to IS NULL OR $3 < re.valid_to)
-           AND NOT EXISTS (
-             SELECT 1 FROM memory.tombstones t
-             WHERE t.tenant_id = re.tenant_id
-               AND (
-                 (t.target_type = 'scope' AND t.scope_id = re.namespace)
-                 OR (t.target_type = re.source_type AND t.target_id = re.source_id)
-                 OR (t.target_type = re.target_type AND t.target_id = re.target_id)
+           AND ($4::timestamptz IS NULL OR re.created_at <= $4)
+           AND (
+             $7::boolean
+             OR (
+               (
+                 ($5 AND re.valid_from <= $3 AND re.valid_to IS NULL AND re.epistemic_status NOT IN ('superseded', 'invalidated'))
+                 OR (NOT $5 AND re.epistemic_status = 'supported'
+                     AND re.valid_from <= $3 AND (re.valid_to IS NULL OR $3 < re.valid_to))
                )
+               AND (
+                 re.evidence_ref->>'invalidation_recorded_at' IS NULL
+                 OR (re.evidence_ref->>'invalidation_recorded_at')::timestamptz > COALESCE($4, now())
+                 OR (NOT $5 AND (re.evidence_ref->>'invalidated_at')::timestamptz > $3)
+               )
+             )
            )
+           AND ${LEGACY_RELATION_FILTER}
+           AND ${RELATION_TOMBSTONE_FILTER}
          ORDER BY re.edge_id ASC
-         LIMIT $4`,
-        [ctx.tenantId, scopes, validAt, query.limit ?? 500],
+         LIMIT $6`,
+        [
+          ctx.tenantId, scopes, validAt, recordedAt, query.activeOnly === true,
+          query.limit ?? (query.activeOnly === true || query.includeHistory === true ? null : 500), query.includeHistory === true,
+        ],
       )
       const propagationEdges: AuthorizedGraphEdge[] = []
       const counterEvidenceEdges: AuthorizedGraphEdge[] = []
@@ -337,6 +461,11 @@ export class AuxiliaryRepository {
           targetId: row.target_id,
           relationType: row.relation_type,
           weight: row.weight,
+          evidenceRef: row.evidence_ref,
+          validFrom: row.valid_from,
+          validTo: row.valid_to,
+          recordedFrom: row.created_at,
+          epistemicStatus: row.epistemic_status,
           isCounterEvidence: row.relation_type === 'contradicts',
         }
         if (edge.isCounterEvidence) {

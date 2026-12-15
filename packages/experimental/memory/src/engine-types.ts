@@ -7,7 +7,7 @@
  */
 
 import type { ResidentId } from './ids.ts'
-import type { MemoryScope } from './types.ts'
+import type { MemoryReaderReceipt, MemoryScope, MemorySourceEvidence } from './types.ts'
 
 /** Epistemic lifecycle state of one bitemporal fact version. */
 export type MemoryEpistemicStatus =
@@ -31,8 +31,10 @@ export type MemoryProcedureValidationStatus =
 export interface EngineSourceCitation {
   readonly ref: string
   readonly observationId?: string | undefined
+  /** Text from the cited source span. */
   readonly excerpt: string
   readonly sourceId?: string | undefined
+  /** When the provider recorded the source observation. */
   readonly recordedAt?: string | undefined
 }
 
@@ -62,6 +64,8 @@ export interface EngineBitemporalFactVersion {
   readonly recordedFrom: string
   readonly recordedTo: string | null
   readonly supersedesFactId: string | null
+  readonly pinned?: boolean | undefined
+  readonly paused?: boolean | undefined
   readonly mandatoryConstraint: boolean
   readonly sourceCitations: readonly EngineSourceCitation[]
 }
@@ -143,14 +147,15 @@ export interface EngineProceduralSkillReviewResult {
   readonly validationStatus: MemoryProcedureValidationStatus
 }
 
-/** One verified or counter-evidence candidate returned by MemR3 search. */
+/** One presented candidate in an authorized evidence search. */
 export interface EngineEvidenceCandidate {
   readonly memoryVersionId: string
   readonly objectId: string
   readonly objectKind: 'fact' | 'episode' | 'procedure' | 'raw_observation'
   readonly text: string
   readonly scope: MemoryScope
-  readonly epistemicStatus: MemoryEpistemicStatus
+  /** Raw evidence has no fact lifecycle assessment. */
+  readonly epistemicStatus: MemoryEpistemicStatus | 'unassessed'
   readonly validFrom: string | null
   readonly validTo: string | null
   readonly recordedFrom: string
@@ -166,12 +171,16 @@ export interface EngineChronologicalChain {
   readonly entries: readonly EngineBitemporalFactVersion[]
 }
 
-/** MemR3 search result separating verified evidence from unresolved knowledge gaps. */
+/** Authorized evidence and unresolved gaps from one reader context. */
 export interface EngineEvidenceSearchResult {
   readonly query: string
   readonly answer?: string | undefined
   readonly candidates: readonly EngineEvidenceCandidate[]
   readonly counterEvidence: readonly EngineEvidenceCandidate[]
+  /** Exact authorized source excerpts in reader order. */
+  readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined
+  /** Identifies the reader context used for this result. */
+  readonly readerReceipt?: MemoryReaderReceipt | undefined
   readonly unresolvedGaps: readonly string[]
   readonly chronologicalChains: readonly EngineChronologicalChain[]
   readonly degraded: boolean
@@ -221,6 +230,7 @@ export interface EngineLlmRoleOverrides {
   readonly router?: string | undefined
   readonly writer?: string | undefined
   readonly resolver?: string | undefined
+  readonly judge?: string | undefined
   readonly answer?: string | undefined
 }
 
@@ -237,8 +247,8 @@ export interface EngineLlmStatus {
 /** Hardware-adaptive local retrieval tier identifier (aligned with OrsusLocalModelManager). */
 export type EngineHardwareTierId = 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced'
 
-/** Consolidated v3 Mental Model category synthesized by the Reflect primitive. */
-export type EngineMentalModelKind = 'profile' | 'entity' | 'topic'
+/** Consolidated Mental Model category synthesized by the Reflect primitive. */
+export type EngineMentalModelKind = 'profile' | 'entity' | 'topic' | 'timeline' | 'environment'
 
 /** One consolidated Mental Model reflection page exposed by `ctx.memoryEngine.listMentalModels`. */
 export interface EngineMentalModelItem {
@@ -252,6 +262,7 @@ export interface EngineMentalModelItem {
   readonly sourceObservationIds: readonly string[]
   readonly version: number
   readonly dirty: boolean
+  readonly clusterCount?: number | undefined
   readonly updatedAt: string
 }
 
@@ -260,6 +271,32 @@ export interface EngineReflectResult {
   readonly scope: MemoryScope
   readonly updatedModels: readonly EngineMentalModelItem[]
   readonly skippedReason?: string | undefined
+}
+
+/** Authored disposition for each source in a completed session interval. */
+export interface EngineRetainWindowSourceReceipt {
+  /** Current receipt generation when the writer can report source-only observations. */
+  readonly schemaVersion?: 'retain-window-sources.v2'
+  readonly seqStart: number
+  readonly seqEnd: number
+  readonly sourceDispositions: readonly {
+    readonly sequence: number
+    readonly disposition: 'grounded' | 'nonassertion' | 'unsupported' | 'unresolved' | 'source_only'
+    readonly cause?: 'invalid_model_result'
+  }[]
+}
+
+/** Cumulative observed sources in the current deletion generation. */
+export interface EngineRetainSessionSourceSummary {
+  readonly unknownPrefix: boolean
+  readonly completedThroughSequence: number
+  readonly expectedSourceCount: number
+  readonly groundedSourceCount: number
+  readonly nonassertionSourceCount: number
+  readonly unsupportedSourceCount: number
+  readonly unresolvedSourceCount: number
+  /** Sources accounted for without an authored claim under the current writer. */
+  readonly sourceOnlySourceCount?: number
 }
 
 /** Result returned by `ctx.memoryEngine.flushSession`. */
@@ -271,6 +308,26 @@ export interface EngineFlushSessionResult {
   readonly updatedFactsCount: number
   readonly extendedFactsCount: number
   readonly invalidatedFactsCount: number
+  /** Unresolved transitions reported by the processed or replayed windows. */
+  readonly unresolvedTransitionCount: number
+  /** Cumulative unresolved transitions in the current session projection. */
+  readonly sessionUnresolvedTransitionCount: number
+  /** Session completeness and a fixed reason when incomplete. */
+  readonly retainProjection:
+    | { readonly status: 'complete' }
+    | {
+      readonly status: 'partial'
+      readonly reason: 'unresolved_transition' | 'unresolved_source' | 'unsupported_source' | 'source_only' | 'derivation_failed'
+    }
+    | { readonly status: 'unknown'; readonly reason: 'source_disposition_unknown' }
+  readonly sourceReceipts?: readonly EngineRetainWindowSourceReceipt[]
+  readonly sessionSourceSummary?: EngineRetainSessionSourceSummary
+  /** Deferred derivation of an accepted interval for which no projection was committed. */
+  readonly derivationFailure?: {
+    readonly code: 'LLM_NOT_CONFIGURED' | 'MODEL_UNAVAILABLE' | 'MODEL_OUTPUT_REJECTED'
+    readonly seqStart: number
+    readonly seqEnd: number
+  }
 }
 
 /** Actionable remediation command suggested by `doctor` or `OrsusLocalModelManager`. */
@@ -391,6 +448,7 @@ export interface EngineStatusSnapshot {
 export interface EngineSettingsPatch {
   readonly storageMode?: 'embedded' | 'postgres' | undefined
   readonly postgresUrl?: string | undefined
+  /** Replaces role overrides when supplied. Omit one role to restore its default route. */
   readonly llmRoleOverrides?: EngineLlmRoleOverrides | undefined
   readonly experimental?: EngineExperimentalFlags | undefined
 }
@@ -424,7 +482,7 @@ export interface EnginePostgresTestResult {
 
 /**
  * Extended Cordis service (`ctx.memoryEngine`) exposing bitemporal inspection, conflict and
- * procedural skill review, MemR3 evidence-gap search, `D_closure` deletion, local retrieval
+ * procedural skill review, source evidence search, `D_closure` deletion, local retrieval
  * model management, and Orsus-bound engine settings.
  */
 export interface OrsusMemoryEngineService {
@@ -432,13 +490,20 @@ export interface OrsusMemoryEngineService {
    * Read the full bitemporal version lineage and backing source observations for one fact.
    * @param resident - owning resident or scope anchor.
    * @param factId - target fact identifier.
-   * @param options - optional point-in-time cutoffs and scope hint.
-   * @returns bitemporal version chain and backing observations.
+   * @param options - independent validity and recording cutoffs. Specify either one readable scope
+   * or a list of readable scopes. With neither, use the resident's default scope. An empty list grants no access.
+   * @returns bitemporal versions and their backing observations. A timed read with no matching
+   * version returns an empty result.
    */
   getBitemporalHistory(
     resident: ResidentId,
     factId: string,
-    options?: { readonly validAt?: string | undefined; readonly recordedAt?: string | undefined; readonly scope?: MemoryScope | undefined },
+    options?: {
+      readonly validAt?: string | undefined
+      readonly recordedAt?: string | undefined
+      readonly scope?: MemoryScope | undefined
+      readonly scopes?: readonly MemoryScope[] | undefined
+    },
   ): Promise<EngineBitemporalHistoryResult>
 
   /**
@@ -497,10 +562,10 @@ export interface OrsusMemoryEngineService {
   ): Promise<EngineProceduralSkillReviewResult>
 
   /**
-   * Run MemR3 evidence retrieval separating grounded candidates from unresolved knowledge gaps.
+   * Retrieve authorized source evidence within the requested reader budget.
    * @param resident - owning resident or scope anchor.
    * @param request - query text, authorized scopes, optional bitemporal cutoffs, and token budget.
-   * @returns verified candidates, counter-evidence, unresolved gaps, and update chains.
+   * @returns presented evidence, unresolved gaps, and any authorized update chains.
    */
   searchWithEvidenceGaps(
     resident: ResidentId,
@@ -592,7 +657,7 @@ export interface OrsusMemoryEngineService {
 
   /**
    * Restore a backup snapshot while replaying durable tombstones so forgotten memories never resurrect.
-   * @param options - backup file path and optional tombstone replay flag (defaults to `true`).
+   * @param options - Backup file path. Restore requires tombstone replay and rejects an explicit `false` flag.
    * @returns restore verification receipt.
    */
   restoreBackup?(
@@ -600,7 +665,7 @@ export interface OrsusMemoryEngineService {
   ): Promise<EngineRestoreResult>
 
   /**
-   * List active consolidated v3 Mental Models (`scope_profile`, `entity:*`, `topic:*`) across authorized scopes.
+   * List active consolidated Mental Models (`profile`, `timeline`, `topic`, `entity`, `environment`) across authorized scopes.
    * @param resident - owning resident or scope anchor.
    * @param options - optional scopes, kind filter, and result limit.
    * @returns consolidated Mental Model pages grounded in facts and observations.
@@ -615,7 +680,7 @@ export interface OrsusMemoryEngineService {
   ): Promise<readonly EngineMentalModelItem[]>
 
   /**
-   * Trigger LLM-native Reflect consolidation to refresh Profile and Entity/Topic Mental Models.
+   * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic MemScene, Entity, and Environment Mental Models.
    * @param resident - owning resident or scope anchor.
    * @param options - optional scope and force refresh flag.
    * @returns updated Mental Models or skipped reason.
@@ -630,7 +695,7 @@ export interface OrsusMemoryEngineService {
    * @param resident - owning resident or scope anchor.
    * @param sessionId - target session identifier.
    * @param scope - optional scope override.
-   * @returns counts of committed MemCells and reconciled facts.
+   * @returns counts of committed MemCells, reconciled facts, and unresolved transitions.
    */
   flushSession?(
     resident: ResidentId,

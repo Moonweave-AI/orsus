@@ -1,22 +1,40 @@
 /**
- * Orsus Memory v3 Primitive 1 — `Retain`:
- * Accumulates contiguous session turns into coherent multi-turn **MemCells** (`window_target_tokens`),
- * persists each MemCell verbatim with BM25 + dense vectors, and runs ONE batched structured LLM call
- * per MemCell to extract self-contained, coreference-resolved, time-anchored memories and entity relations,
- * reconciling directly via `ADD | UPDATE | EXTENDS | INVALIDATE | NOOP` with Graphiti Edge Invalidation.
- *
- * Enforces hard engineering invariants ONLY:
- * - Tenant/namespace ACL (`authorizeNamespace`)
- * - Source-identity deduplication & 409 conflict on tampered duplicates
- * - Transactional bitemporal writes & Graphiti active edge invalidation
- * - Explicit `LLM_NOT_CONFIGURED` failure when no LLM is configured (zero degraded non-LLM fallback)
+ * OrsusMem V9 Retain orchestration: literal UAX #29 observation ingestion, synchronous
+ * Working State projection, Phase 1 parallel multi-scale extraction, Phase 2 causal sequential
+ * state reconciliation, non-blocking Phase 3 consolidation scheduling, and direct structured
+ * fact proposals.
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/retain
  */
 
 import { randomUUID } from 'node:crypto'
+import {
+  EmbeddedMemoryError,
+  selectSufficientAssertionRefs,
+  type RetainWindowSourceReceipt,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
+import { DEFAULT_PIPELINE_CONFIG } from './config.ts'
+import { reflectScope, type ReflectionScan } from './consolidate.ts'
+import { resolveObservationDiscourseSpans } from './discourse.ts'
+import {
+  embedInSelectedSpace,
+  pinEmbeddingOperation,
+  type EmbeddingDependencies,
+} from './embedding-selection.ts'
 import { MemoryPipelineError } from './errors.ts'
-import type { MemoryModelPort, MemoryStoragePort } from './ports.ts'
-import { buildReconcileFactsPrompt, buildRetainWindowPrompt, PROMPT_VERSIONS } from './prompts.ts'
+import {
+  loadExtractionDiscourseUnits,
+  partitionExtractionWindows,
+  runParallelWindowExtraction,
+  type ExtractionDiscourseUnit,
+  type ExtractionWindowSlice,
+} from './extract.ts'
+import { buildObservationRecord } from './observation.ts'
+import type {
+  AtomicIngestCommitInput,
+  AtomicIngestCommitResult,
+  CompleteMemoryStoragePort,
+} from './ports.ts'
+import { reconcileExtractedWindowsSequentially } from './reconcile.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
 import type {
   BatchIngestItemResult,
@@ -25,18 +43,19 @@ import type {
   ConsolidationResult,
   FactVersionRecord,
   FlushSessionResult,
-  GraphRelationEdge,
   IngestObservationRequest,
   IngestReceipt,
-  MemCellRecord,
-  MemoryRelationKind,
   ObservationRecord,
   PipelineConfig,
   PrincipalContext,
   ProposedKnowledgeAction,
   QualifiedNamespace,
+  RawPassageRecord,
+  RetainCheckpoint,
+  RetainSessionSourceSummary,
   SourceKind,
   SourceRef,
+  UnresolvedTransitionWindow,
   WatermarkSnapshot,
   WorkingConstraint,
   WorkingPendingAction,
@@ -44,26 +63,20 @@ import type {
 } from './types.ts'
 import {
   authorizeNamespace,
+  canonicalJson,
   canonicalizeObservationContent,
   codePointLength,
-  computeDedupKey,
   computePropositionKey,
   computeSlotKey,
-  estimateTokensConservative,
-  normalizeUtcTimestamp,
   sha256Hex,
 } from './utils.ts'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Validate embedding dimensionality and L2-normalize to unit length so cosine/inner-product
  * vector indexes remain strictly comparable across adapters.
- * @param vector - raw embedding coordinates returned by the model runtime.
- * @param expectedDim - configured embedding space dimensionality.
- * @returns unit-length normalized embedding vector.
+ * @param vector - Raw embedding coordinates returned by the model runtime.
+ * @param expectedDim - Configured embedding space dimensionality.
+ * @returns Unit-length normalized embedding vector.
  */
 export function validateAndNormalizeEmbedding(
   vector: readonly number[],
@@ -75,30 +88,25 @@ export function validateAndNormalizeEmbedding(
       message: `Embedding dimension mismatch: expected ${String(expectedDim)}, received ${String(vector.length)}`,
     })
   }
-  let normSq = 0
-  for (const v of vector) {
-    if (!Number.isFinite(v)) {
-      throw new MemoryPipelineError({
-        code: 'VALIDATION_FAILED',
-        message: 'Embedding vector contains non-finite coordinate',
-      })
+  let scale = 0
+  for (const value of vector) {
+    if (!Number.isFinite(value)) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Embedding vector contains non-finite coordinate' })
     }
-    normSq += v * v
+    scale = Math.max(scale, Math.abs(value))
   }
-  const norm = Math.sqrt(normSq)
-  if (norm <= 1e-12) {
-    throw new MemoryPipelineError({
-      code: 'VALIDATION_FAILED',
-      message: 'Embedding vector has near-zero norm and cannot be normalized',
-    })
+  if (scale === 0) {
+    throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Embedding vector has zero norm' })
   }
-  return vector.map(v => v / norm)
+  const scaled = vector.map(value => value / scale)
+  const norm = Math.sqrt(scaled.reduce((sum, value) => sum + value * value, 0))
+  return scaled.map(value => value / norm)
 }
 
 /**
  * Classify an observation's {@link SourceKind} strictly from structured schema fields.
- * @param request - incoming observation payload.
- * @returns classified {@link SourceKind}.
+ * @param request - Incoming observation payload.
+ * @returns Classified {@link SourceKind}.
  */
 export function classifySourceKind(request: IngestObservationRequest): SourceKind {
   if (request.source_kind !== undefined) return request.source_kind
@@ -122,11 +130,12 @@ function isStructuredToolFailure(observation: ObservationRecord): boolean {
 
 /**
  * Update short-term {@link WorkingState} synchronously on ingest so active sessions get read-your-writes.
- * @param previous - existing working state or null.
- * @param observation - newly committed observation.
- * @param nowIso - current UTC timestamp.
- * @param limits - structural ring-buffer bounds from `config.retain`.
- * @returns updated immutable working state.
+ * @param previous - Existing working state or null.
+ * @param observation - Newly committed observation.
+ * @param nowIso - Current UTC timestamp.
+ * @param limits - Structural ring-buffer bounds from `config.retain`.
+ * @param textLimits - Maximum retained length of each working-state text field.
+ * @returns Updated immutable working state.
  */
 export function deriveUpdatedWorkingState(
   previous: WorkingState | null,
@@ -138,6 +147,7 @@ export function deriveUpdatedWorkingState(
     readonly max_pending: number
     readonly max_unresolved: number
   },
+  textLimits = DEFAULT_PIPELINE_CONFIG.retain,
 ): WorkingState {
   const prevConstraints = previous?.constraints ?? []
   const prevPending = previous?.pending_actions ?? []
@@ -145,44 +155,49 @@ export function deriveUpdatedWorkingState(
   const prevRecent = previous?.recent_observations ?? []
 
   let activeGoal = previous?.active_goal ?? null
+  let activeGoalId = previous?.active_goal_observation_id ?? null
   const nextConstraints: WorkingConstraint[] = [...prevConstraints]
   const nextPending: WorkingPendingAction[] = [...prevPending]
   const nextUnresolved: string[] = [...prevUnresolved]
+  const nextQuestionIds = [...(previous?.unresolved_question_observation_ids ?? [])]
   const content = observation.content?.trim() ?? ''
 
-  if (observation.speaker_role === 'user' && observation.source_kind === 'direct_statement' && content.length > 0) {
+  if (observation.speaker_role === 'user' && observation.source_kind === 'direct_statement') {
     const metaGoal = observation.metadata['goal']
     if (typeof metaGoal === 'string' && metaGoal.trim().length > 0) {
-      activeGoal = metaGoal.trim().slice(0, 240)
-    } else if (activeGoal === null) {
-      activeGoal = content.slice(0, 240)
+      activeGoal = metaGoal.trim().slice(0, textLimits.working_goal_max_chars)
+      activeGoalId = observation.observation_id
     }
 
     const isConstraint = observation.metadata['constraint'] === true
       || observation.metadata['mandatory_constraint'] === true
       || observation.metadata['explicit_instruction'] === 'remember'
-    if (isConstraint) {
+    if (isConstraint && content.length > 0) {
       nextConstraints.push({
         constraint_id: `cst_${observation.observation_id}`,
-        text: content.slice(0, 400),
+        text: content.slice(0, textLimits.working_constraint_max_chars),
         priority: observation.metadata['mandatory_constraint'] === true ? 'project_constraint' : 'current_instruction',
         observation_id: observation.observation_id,
         expires_with_task: observation.metadata['mandatory_constraint'] !== true,
       })
     }
 
-    if (observation.metadata['question'] === true || content.endsWith('?') || content.endsWith('？')) {
-      nextUnresolved.push(content.slice(0, 300))
+    const question = observation.metadata['question']
+    const explicitQuestion = typeof question === 'string' ? question.trim() : question === true ? content : ''
+    if (explicitQuestion.length > 0) {
+      nextUnresolved.push(explicitQuestion.slice(0, textLimits.working_unresolved_max_chars))
+      nextQuestionIds.push(observation.observation_id)
     }
   }
 
-  if (observation.tool_phase === 'call' || (observation.tool_call_id !== undefined && observation.speaker_role === 'assistant')) {
+  if (observation.tool_phase === 'call' || (observation.tool_phase === undefined
+    && observation.source_kind !== 'tool_result' && observation.tool_call_id !== undefined && observation.speaker_role === 'assistant')) {
     const actionId = observation.tool_call_id ?? observation.tool_execution_id ?? `act_${observation.observation_id}`
     if (!nextPending.some(item => item.action_id === actionId)) {
       nextPending.push({
         action_id: actionId,
         ...(observation.tool_execution_id === null ? {} : { tool_execution_id: observation.tool_execution_id }),
-        description: content.slice(0, 200) || `tool_call:${actionId}`,
+        description: content.slice(0, textLimits.working_action_max_chars) || `tool_call:${actionId}`,
         status: 'pending',
         observation_id: observation.observation_id,
         created_at: nowIso,
@@ -195,7 +210,11 @@ export function deriveUpdatedWorkingState(
       for (let i = 0; i < nextPending.length; i += 1) {
         const entry = nextPending[i]
         if (entry !== undefined && (entry.action_id === targetId || entry.tool_execution_id === targetId)) {
-          nextPending[i] = { ...entry, status: failed ? 'failed' : 'completed' }
+          nextPending[i] = {
+            ...entry,
+            status: failed ? 'failed' : 'completed',
+            result_observation_id: observation.observation_id,
+          }
         }
       }
     }
@@ -211,153 +230,123 @@ export function deriveUpdatedWorkingState(
     namespace: observation.namespace,
     session_id: observation.session_id,
     active_goal: activeGoal,
+    active_goal_observation_id: activeGoalId,
     constraints: nextConstraints.slice(-limits.max_constraints),
     pending_actions: nextPending.slice(-limits.max_pending),
     unresolved_questions: nextUnresolved.slice(-limits.max_unresolved),
+    unresolved_question_observation_ids: nextQuestionIds.slice(-limits.max_unresolved),
     recent_observations: dedupedRecent,
     updated_at: nowIso,
     version: (previous?.version ?? 0) + 1,
   }
 }
 
-/** Instance-scoped per-session accumulator tracking contiguous observations awaiting MemCell flush. */
+/**
+ * Bind the configured working-state limits for a storage transaction.
+ * @param config - Resolved Retain settings.
+ * @returns Pure reducer over the current projection and sequenced observation.
+ */
+export function workingStateReducer(config: PipelineConfig['retain']): NonNullable<AtomicIngestCommitInput['reduce_working_state']> {
+  return (previous, observation) => deriveUpdatedWorkingState(previous, observation, observation.received_at, {
+    max_recent: config.working_state_max_recent,
+    max_constraints: config.working_state_max_constraints,
+    max_pending: config.working_state_max_pending,
+    max_unresolved: config.working_state_max_unresolved,
+  }, config)
+}
+
+interface RetainSessionHint {
+  readonly scopeKey: string
+  reportedThrough: number
+}
+
+/** Bounds completion report hints and serializes Retain work within each scope. */
 export class RetainSessionBuffer {
-  readonly #buffers = new Map<string, ObservationRecord[]>()
-  readonly #retainedObsIds = new Set<string>()
-  readonly #newFactsSinceReflect = new Map<string, number>()
+  readonly #hints = new Map<string, RetainSessionHint>()
+  readonly #sessionLocks = new Map<string, Promise<unknown>>()
+
+  constructor(private readonly capacity: number) {}
 
   #sessionKey(tenantId: string, namespace: QualifiedNamespace, sessionId: string): string {
-    return `${tenantId}|${namespace}|${sessionId}`
+    return JSON.stringify([tenantId, namespace, sessionId])
   }
 
-  #scopeKey(tenantId: string, namespace: QualifiedNamespace): string {
-    return `${tenantId}|${namespace}`
-  }
-
-  /**
-   * Append one committed observation to its session's contiguous MemCell buffer.
-   * @param obs - committed observation record.
-   * @returns currently buffered observations for this session.
-   */
-  push(obs: ObservationRecord): readonly ObservationRecord[] {
-    const key = this.#sessionKey(obs.tenant_id, obs.namespace, obs.session_id)
-    const list = this.#buffers.get(key) ?? []
-    if (!list.some(item => item.observation_id === obs.observation_id)) {
-      list.push(obs)
-      this.#buffers.set(key, list)
-    }
-    return list
-  }
-
-  /**
-   * Read currently buffered observations for one session without clearing them.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - qualified namespace.
-   * @param sessionId - session identifier.
-   * @returns buffered observations in insertion order.
-   */
-  peek(tenantId: string, namespace: QualifiedNamespace, sessionId: string): readonly ObservationRecord[] {
-    return this.#buffers.get(this.#sessionKey(tenantId, namespace, sessionId)) ?? []
-  }
-
-  /**
-   * Drain all buffered observations for one session in sequence order.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - qualified namespace.
-   * @param sessionId - session identifier.
-   * @returns sequence-sorted observations removed from the buffer.
-   */
-  drain(tenantId: string, namespace: QualifiedNamespace, sessionId: string): readonly ObservationRecord[] {
+  #hint(tenantId: string, namespace: QualifiedNamespace, sessionId: string): RetainSessionHint {
     const key = this.#sessionKey(tenantId, namespace, sessionId)
-    const list = this.#buffers.get(key) ?? []
-    this.#buffers.delete(key)
-    return [...list].sort((a, b) => a.sequence - b.sequence)
-  }
-
-  /**
-   * Mark observation IDs as retained into a committed MemCell.
-   * @param obsIds - observation identifiers included in a flushed MemCell.
-   */
-  markRetained(obsIds: readonly string[]): void {
-    for (const id of obsIds) this.#retainedObsIds.add(id)
-  }
-
-  /**
-   * Check whether an observation has already been retained into a MemCell in this instance.
-   * @param obsId - observation identifier to check.
-   * @returns true if already retained into a MemCell.
-   */
-  isRetained(obsId: string): boolean {
-    return this.#retainedObsIds.has(obsId)
-  }
-
-  /**
-   * Remove deleted observations from any buffered session windows so forget never leaks buffered text.
-   * @param obsIds - set of deleted observation identifiers.
-   */
-  purgeObservations(obsIds: ReadonlySet<string>): void {
-    for (const [key, list] of this.#buffers.entries()) {
-      const remaining = list.filter(o => !obsIds.has(o.observation_id))
-      if (remaining.length === 0) this.#buffers.delete(key)
-      else this.#buffers.set(key, remaining)
+    const hint = this.#hints.get(key) ?? {
+      scopeKey: JSON.stringify([tenantId, namespace]),
+      reportedThrough: 0,
     }
-    for (const id of obsIds) this.#retainedObsIds.delete(id)
-  }
-
-  /**
-   * Clear all buffered turns for an entire deleted namespace.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - deleted qualified namespace.
-   */
-  purgeNamespace(tenantId: string, namespace: QualifiedNamespace): void {
-    const prefix = `${tenantId}|${namespace}|`
-    for (const key of this.#buffers.keys()) {
-      if (key.startsWith(prefix)) this.#buffers.delete(key)
+    this.#hints.delete(key)
+    this.#hints.set(key, hint)
+    if (this.#hints.size > this.capacity) {
+      const oldest = this.#hints.keys().next().value
+      if (oldest !== undefined) this.#hints.delete(oldest)
     }
-    this.#newFactsSinceReflect.delete(this.#scopeKey(tenantId, namespace))
+    return hint
   }
 
   /**
-   * Increment new-fact counter for a scope to inform automatic Reflect triggers.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - qualified namespace.
-   * @param delta - number of newly added/updated/extended facts.
-   * @returns updated new-fact count since last Reflect.
+   * Serialize Retain work within one tenant, namespace, and session.
+   * @param tenantId - Owning tenant.
+   * @param namespace - Authorized namespace.
+   * @param sessionId - Session identifier.
+   * @param task - Work that must run exclusively within this session.
+   * @returns Result of the serialized work.
    */
-  recordNewFacts(tenantId: string, namespace: QualifiedNamespace, delta: number): number {
-    const key = this.#scopeKey(tenantId, namespace)
-    const next = (this.#newFactsSinceReflect.get(key) ?? 0) + delta
-    this.#newFactsSinceReflect.set(key, next)
-    return next
+  async runSerializedForSession<T>(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    sessionId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const key = this.#sessionKey(tenantId, namespace, sessionId)
+    const prev = this.#sessionLocks.get(key) ?? Promise.resolve()
+    const next = prev.then(task)
+    const cleanup = next.then(() => undefined, () => undefined)
+    this.#sessionLocks.set(key, cleanup)
+    try {
+      return await next
+    } finally {
+      if (this.#sessionLocks.get(key) === cleanup) {
+        this.#sessionLocks.delete(key)
+      }
+    }
   }
 
   /**
-   * Read accumulated new-fact count for a scope since last Reflect.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - qualified namespace.
-   * @returns accumulated new-fact count.
+   * Remember which completed intervals this process has already reported.
+   * @param checkpoint - Durable completion.
+   * @returns Whether this completion has yet to be reported while the session hint is resident.
    */
-  getNewFactCount(tenantId: string, namespace: QualifiedNamespace): number {
-    return this.#newFactsSinceReflect.get(this.#scopeKey(tenantId, namespace)) ?? 0
+  acknowledge(checkpoint: RetainCheckpoint): boolean {
+    const hint = this.#hint(checkpoint.tenant_id, checkpoint.namespace, checkpoint.session_id)
+    if (hint.reportedThrough >= checkpoint.seq_end) return false
+    hint.reportedThrough = checkpoint.seq_end
+    return true
   }
 
   /**
-   * Reset accumulated new-fact count for a scope after Reflect completes.
-   * @param tenantId - owning tenant identifier.
-   * @param namespace - qualified namespace.
+   * Discard report hints after removing a complete namespace.
+   * @param tenantId - Owning tenant.
+   * @param namespace - Affected namespace.
+   * @param entireNamespace - Whether to discard completion-report hints as well.
    */
-  resetNewFactCount(tenantId: string, namespace: QualifiedNamespace): void {
-    this.#newFactsSinceReflect.set(this.#scopeKey(tenantId, namespace), 0)
+  invalidateScope(tenantId: string, namespace: QualifiedNamespace, entireNamespace: boolean): void {
+    if (!entireNamespace) return
+    const scopeKey = JSON.stringify([tenantId, namespace])
+    for (const [key, hint] of this.#hints) {
+      if (hint.scopeKey === scopeKey) this.#hints.delete(key)
+    }
   }
 }
 
-/** Dependencies required to execute v3 Retain operations. */
-export interface RetainDeps {
-  readonly storage: MemoryStoragePort
-  readonly models: MemoryModelPort
-  readonly config: PipelineConfig
+/** Dependencies required to execute V9 Retain operations. */
+export interface RetainDeps extends EmbeddingDependencies {
+  readonly storage: CompleteMemoryStoragePort
   readonly telemetry: MemoryTelemetry
   readonly buffer: RetainSessionBuffer
+  readonly reflectionScan?: ReflectionScan | undefined
   readonly now?: () => Date
 }
 
@@ -368,31 +357,38 @@ function formatIsoMinute(iso: string | null): string {
   return new Date(parsed).toISOString().slice(0, 16).replace('T', ' ')
 }
 
-/**
- * Format contiguous session observations into clean, natural-language MemCell dialogue lines
- * (`[YYYY-MM-DD HH:MM] Speaker: content`) free of internal IDs or synthetic metadata noise.
- * @param observations - ordered session observations in one window.
- * @returns clean natural-language dialogue block.
- */
-export function formatMemCellDialogueText(observations: readonly ObservationRecord[]): string {
-  return observations
-    .map((obs) => {
-      const stamp = formatIsoMinute(obs.event_time ?? obs.received_at)
-      const speaker = obs.speaker_id.trim().length > 0 ? obs.speaker_id.trim() : obs.speaker_role
-      const body = obs.content?.trim() ?? (obs.object_uri !== null ? `[attachment: ${obs.object_uri}]` : '')
-      return `[${stamp}] ${speaker}: ${body}`
-    })
-    .join('\n')
+function formatObservationLineParts(obs: ObservationRecord): { readonly prefix: string; readonly body: string } {
+  const stamp = formatIsoMinute(obs.event_time ?? obs.received_at)
+  const speaker = obs.speaker_id.trim() || obs.speaker_role
+  const body = obs.content?.trim() ?? (obs.object_uri !== null ? `[attachment: ${obs.object_uri}]` : '')
+  return { prefix: `[${stamp}] ${speaker}: `, body }
 }
 
 /**
- * Partition ordered session observations into coherent contiguous MemCell windows targeting
- * `window_target_tokens` and bounded by `window_max_tokens` without shattering turns.
- * @param observations - ordered session observations.
- * @param targetTokens - preferred token size per MemCell window.
- * @param maxTokens - upper token bound before forcing a split.
- * @param countTokens - token counter callback.
- * @returns contiguous observation windows.
+ * Format contiguous session observations into natural-language dialogue lines
+ * (`[YYYY-MM-DD HH:MM] Speaker: content`) free of internal IDs.
+ * @param observations - Ordered session observations in one window.
+ * @returns Clean natural-language dialogue block.
+ */
+export function formatMemCellDialogueText(observations: readonly ObservationRecord[]): string {
+  return observations.map((obs) => {
+    const { prefix, body } = formatObservationLineParts(obs)
+    return prefix + body
+  }).join('\n')
+}
+
+function countObservationTokens(observation: ObservationRecord, countTokens: (text: string) => number): number {
+  const { prefix, body } = formatObservationLineParts(observation)
+  return Math.max(1, countTokens(prefix + body))
+}
+
+/**
+ * Partition ordered session observations into contiguous windows targeting `targetTokens`.
+ * @param observations - Ordered session observations.
+ * @param targetTokens - Preferred token size per window.
+ * @param maxTokens - Upper token bound before forcing a split.
+ * @param countTokens - Token counter callback.
+ * @returns Contiguous observation windows.
  */
 export function partitionObservationsIntoMemCellWindows(
   observations: readonly ObservationRecord[],
@@ -404,10 +400,8 @@ export function partitionObservationsIntoMemCellWindows(
   const windows: ObservationRecord[][] = []
   let current: ObservationRecord[] = []
   let currentTokens = 0
-
   for (const obs of observations) {
-    const line = formatMemCellDialogueText([obs])
-    const lineTokens = Math.max(1, countTokens(line))
+    const lineTokens = countObservationTokens(obs, countTokens)
     if (current.length > 0 && currentTokens + lineTokens > maxTokens) {
       windows.push(current)
       current = []
@@ -425,1213 +419,135 @@ export function partitionObservationsIntoMemCellWindows(
   return windows
 }
 
-interface ParsedRetainOp {
-  readonly op: 'ADD' | 'UPDATE' | 'EXTENDS' | 'INVALIDATE' | 'NOOP'
-  readonly target_fact_id: string | null
-  readonly memory_kind: 'fact' | 'preference' | 'experience' | 'constraint'
-  readonly subject_id: string
-  readonly predicate: string
-  readonly value: string
-  readonly statement: string
-  readonly valid_from: string | null
-  readonly mandatory_constraint: boolean
-  readonly source_observation_ids: readonly string[]
+/** One retrievable passage with its source observations and optional position within a split turn. */
+export interface RetainPassage {
+  readonly observations: readonly [ObservationRecord, ...ObservationRecord[]]
+  readonly text: string
+  readonly fragment_index?: number
 }
 
-interface ParsedRetainRelation {
-  readonly subject: string
-  readonly predicate: string
-  readonly object: string
-  readonly valid_from: string | null
-  readonly supersedes_existing: boolean
-  readonly source_observation_ids: readonly string[]
+function findCodePointMidSplit(body: string): number | null {
+  const points = Array.from(body)
+  if (points.length <= 1) return null
+  const mid = Math.floor(points.length / 2)
+  return points.slice(0, mid).join('').length
 }
 
-function parseRetainMemoryKind(raw: unknown): ParsedRetainOp['memory_kind'] {
-  if (raw === 'preference' || raw === 'experience' || raw === 'constraint' || raw === 'fact') return raw
-  return 'fact'
-}
-
-function parseRetainOp(raw: unknown): ParsedRetainOp['op'] | null {
-  if (typeof raw !== 'string') return null
-  const upper = raw.trim().toUpperCase()
-  if (upper === 'ADD' || upper === 'UPDATE' || upper === 'EXTENDS' || upper === 'INVALIDATE' || upper === 'NOOP') {
-    return upper
+function splitOversizedPassage(
+  prefix: string,
+  body: string,
+  maxTokens: number,
+  countTokens: (text: string) => number,
+  fragments: string[],
+): void {
+  const text = prefix + body
+  if (countTokens(text) <= maxTokens) {
+    fragments.push(text)
+    return
   }
-  return null
-}
-
-function parseRetainResponse(
-  data: unknown,
-  fallbackObsIds: readonly string[],
-): {
-  readonly operations: readonly ParsedRetainOp[]
-  readonly relations: readonly ParsedRetainRelation[]
-} {
-  if (!isPlainRecord(data)) return { operations: [], relations: [] }
-  const opsRaw = Array.isArray(data['operations']) ? data['operations'] : []
-  const relsRaw = Array.isArray(data['relations']) ? data['relations'] : []
-  const validObsSet = new Set(fallbackObsIds)
-
-  const operations: ParsedRetainOp[] = []
-  for (const item of opsRaw) {
-    if (!isPlainRecord(item)) continue
-    const op = parseRetainOp(item['op'])
-    if (op === null || op === 'NOOP') continue
-    const statement = typeof item['statement'] === 'string' ? item['statement'].trim() : ''
-    if (op !== 'INVALIDATE' && statement.length === 0) continue
-    const targetFactId = typeof item['target_fact_id'] === 'string' && item['target_fact_id'].trim().length > 0
-      ? item['target_fact_id'].trim()
-      : null
-    const subjectId = typeof item['subject_id'] === 'string' && item['subject_id'].trim().length > 0
-      ? item['subject_id'].trim()
-      : 'general'
-    const predicate = typeof item['predicate'] === 'string' && item['predicate'].trim().length > 0
-      ? item['predicate'].trim()
-      : 'stated'
-    const value = typeof item['value'] === 'string' && item['value'].trim().length > 0
-      ? item['value'].trim()
-      : statement
-    const validFrom = typeof item['valid_from'] === 'string' && item['valid_from'].trim().length > 0
-      ? item['valid_from'].trim()
-      : null
-    const rawObsIds = Array.isArray(item['source_observation_ids'])
-      ? item['source_observation_ids'].filter((id): id is string => typeof id === 'string' && validObsSet.has(id))
-      : []
-    const sourceObsIds = rawObsIds.length > 0 ? rawObsIds : fallbackObsIds
-    operations.push({
-      op,
-      target_fact_id: targetFactId,
-      memory_kind: parseRetainMemoryKind(item['memory_kind']),
-      subject_id: subjectId,
-      predicate,
-      value,
-      statement,
-      valid_from: validFrom,
-      mandatory_constraint: item['mandatory_constraint'] === true || item['memory_kind'] === 'constraint',
-      source_observation_ids: sourceObsIds,
-    })
+  const cut = findCodePointMidSplit(body)
+  if (cut !== null && cut > 0 && cut < body.length) {
+    splitOversizedPassage(prefix, body.slice(0, cut), maxTokens, countTokens, fragments)
+    splitOversizedPassage(prefix, body.slice(cut), maxTokens, countTokens, fragments)
+    return
   }
-
-  const relations: ParsedRetainRelation[] = []
-  for (const rel of relsRaw) {
-    if (!isPlainRecord(rel)) continue
-    const subject = typeof rel['subject'] === 'string' ? rel['subject'].trim() : ''
-    const predicate = typeof rel['predicate'] === 'string' ? rel['predicate'].trim() : ''
-    const object = typeof rel['object'] === 'string' ? rel['object'].trim() : ''
-    if (subject.length === 0 || predicate.length === 0 || object.length === 0) continue
-    const validFrom = typeof rel['valid_from'] === 'string' && rel['valid_from'].trim().length > 0
-      ? rel['valid_from'].trim()
-      : null
-    const rawObsIds = Array.isArray(rel['source_observation_ids'])
-      ? rel['source_observation_ids'].filter((id): id is string => typeof id === 'string' && validObsSet.has(id))
-      : []
-    relations.push({
-      subject,
-      predicate,
-      object,
-      valid_from: validFrom,
-      supersedes_existing: rel['supersedes_existing'] === true,
-      source_observation_ids: rawObsIds.length > 0 ? rawObsIds : fallbackObsIds,
-    })
+  if (prefix.length > 0) {
+    splitOversizedPassage('', text, maxTokens, countTokens, fragments)
+    return
   }
-
-  return { operations, relations }
-}
-
-const LEADING_ISO_TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?)/u
-
-function tryNormalizeUtcIso(raw: string): string | null {
-  try {
-    return normalizeUtcTimestamp(raw).utc_iso
-  } catch {
-    // Untrusted LLM-emitted timestamp failed strict ISO-8601 validation; caller falls back cleanly.
-    return null
-  }
-}
-
-const RECOVERABLE_STRUCTURED_OUTPUT_CODES: ReadonlySet<string> = new Set([
-  'TRUNCATED_OUTPUT',
-  'OUTPUT_TRUNCATED',
-  'VALIDATION_FAILED',
-  'SCHEMA_VALIDATION_FAILED',
-  'INVALID_JSON',
-])
-
-function isRecoverableStructuredOutputError(err: unknown): boolean {
-  if (err instanceof MemoryPipelineError) {
-    return err.code === 'VALIDATION_FAILED'
-  }
-  if (isPlainRecord(err)) {
-    const code = err['code']
-    return typeof code === 'string' && RECOVERABLE_STRUCTURED_OUTPUT_CODES.has(code)
-  }
-  return false
-}
-
-async function runRetainWindowExtraction(
-  deps: RetainDeps,
-  tenantId: string,
-  namespace: QualifiedNamespace,
-  sessionId: string,
-  subObservations: readonly ObservationRecord[],
-  relatedFacts: readonly FactVersionRecord[],
-): Promise<{
-  readonly operations: readonly ParsedRetainOp[]
-  readonly relations: readonly ParsedRetainRelation[]
-  readonly modelRunIds: readonly string[]
-}> {
-  if (subObservations.length === 0) return { operations: [], relations: [], modelRunIds: [] }
-  const subFirst = subObservations[0]
-  const subLast = subObservations.at(-1)
-  if (subFirst === undefined || subLast === undefined) return { operations: [], relations: [], modelRunIds: [] }
-  const subObsIds = subObservations.map(o => o.observation_id)
-  const subDialogue = formatMemCellDialogueText(subObservations)
-  const subTimeStart = subFirst.event_time ?? subFirst.received_at
-  const subTimeEnd = subLast.event_time ?? subLast.received_at
-  const prompt = buildRetainWindowPrompt(
-    JSON.stringify({
-      session_id: sessionId,
-      time_start: subTimeStart,
-      time_end: subTimeEnd,
-      dialogue_window: subDialogue,
-      observations: subObservations.map(o => ({
-        observation_id: o.observation_id,
-        event_time: o.event_time ?? o.received_at,
-        speaker_id: o.speaker_id,
-        speaker_role: o.speaker_role,
-        content: o.content ?? '',
-      })),
-      existing_facts: relatedFacts.map(f => ({
-        fact_id: f.fact_id,
-        subject_id: f.subject_id,
-        predicate: f.predicate,
-        statement: f.statement,
-        valid_from: f.valid_from,
-      })),
-    }),
-  )
-
-  try {
-    const generated = await deps.models.generateJson<unknown>({
-      role: 'writer_llm',
-      task_type: 'retain_window',
-      prompt_version: PROMPT_VERSIONS.retain_window,
-      schema_version: 'retain_window.v3',
-      system: prompt.system,
-      user: prompt.user,
-      input_source_ids: subObsIds,
-      max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-      deadline_ms: deps.config.runtime.llm_deadline_ms,
-    })
-    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
-    const parsed = parseRetainResponse(generated.data, subObsIds)
-    return {
-      operations: parsed.operations,
-      relations: parsed.relations,
-      modelRunIds: [generated.model_run.run_id],
-    }
-  } catch (err: unknown) {
-    if (!isRecoverableStructuredOutputError(err)) throw err
-    if (subObservations.length > 1) {
-      const mid = Math.floor(subObservations.length / 2)
-      const left = await runRetainWindowExtraction(
-        deps,
-        tenantId,
-        namespace,
-        sessionId,
-        subObservations.slice(0, mid),
-        relatedFacts,
-      )
-      const right = await runRetainWindowExtraction(
-        deps,
-        tenantId,
-        namespace,
-        sessionId,
-        subObservations.slice(mid),
-        relatedFacts,
-      )
-      return {
-        operations: [...left.operations, ...right.operations],
-        relations: [...left.relations, ...right.relations],
-        modelRunIds: [...left.modelRunIds, ...right.modelRunIds],
-      }
-    }
-    // Single-observation structured extraction still truncated/failed; keep persisted verbatim MemCell intact.
-    deps.telemetry.incrementCounter('memory_v3_retain_truncation_skipped_total', 1, { namespace })
-    return { operations: [], relations: [], modelRunIds: [] }
-  }
-}
-
-function resolveValidIsoOrFallback(candidate: string | null, fallbackIso: string): string {
-  if (candidate === null) return fallbackIso
-  const trimmed = candidate.trim()
-  if (trimmed.length === 0) return fallbackIso
-  const direct = tryNormalizeUtcIso(trimmed)
-  if (direct !== null) return direct
-  const prefixMatch = LEADING_ISO_TIMESTAMP_RE.exec(trimmed)
-  if (prefixMatch?.[1] !== undefined) {
-    const recovered = tryNormalizeUtcIso(prefixMatch[1])
-    if (recovered !== null) return recovered
-  }
-  return fallbackIso
-}
-
-function buildSourceRefsFromObservations(
-  obsIds: readonly string[],
-  obsById: ReadonlyMap<string, ObservationRecord>,
-): readonly SourceRef[] {
-  const refs: SourceRef[] = []
-  for (const oid of obsIds) {
-    const obs = obsById.get(oid)
-    if (obs === undefined) continue
-    refs.push({
-      observation_id: obs.observation_id,
-      start: 0,
-      end: obs.content === null ? 0 : codePointLength(obs.content),
-      source_content_hash: obs.content_sha256,
-      original_source_id: obs.original_source_id,
-      evidence_family_id: obs.evidence_family_id,
-    })
-  }
-  return refs
-}
-
-async function fetchActiveFactsByIds(
-  deps: RetainDeps,
-  tenantId: string,
-  namespace: QualifiedNamespace,
-  factIds: readonly string[],
-  nowIso: string,
-): Promise<readonly FactVersionRecord[]> {
-  if (factIds.length === 0) return []
-  if (deps.storage.getFactsByIds !== undefined) {
-    return deps.storage.getFactsByIds(tenantId, [namespace], factIds, { activeOnly: true })
-  }
-  const fetched = await Promise.all(
-    factIds.map(fid =>
-      deps.storage
-        .listFacts({
-          tenant_id: tenantId,
-          namespaces: [namespace],
-          fact_id: fid,
-          activeOnly: true,
-          recorded_time_cutoff: nowIso,
-          limit: 1,
-        })
-        .then(rows => rows[0])
-        .catch(() => undefined),
-    ),
-  )
-  return fetched.filter((fact): fact is FactVersionRecord => fact !== undefined)
-}
-
-async function fetchRelatedActiveFactsForWindow(
-  deps: RetainDeps,
-  tenantId: string,
-  namespace: QualifiedNamespace,
-  windowText: string,
-  windowVector: readonly number[] | null,
-  nowIso: string,
-): Promise<readonly FactVersionRecord[]> {
-  const topK = deps.config.retain.related_facts_top_k
-  if (topK <= 0) return []
-
-  const [bm25Hits, denseHits] = await Promise.all([
-    deps.storage.searchBm25({
-      tenant_id: tenantId,
-      namespaces: [namespace],
-      query: windowText.slice(0, 1200),
-      valid_time: { relation: 'any' },
-      recorded_time_cutoff: nowIso,
-      limit: topK,
-      activeOnly: true,
-    }).catch(() => []),
-    windowVector === null
-      ? Promise.resolve([])
-      : deps.storage.searchDense({
-        tenant_id: tenantId,
-        namespaces: [namespace],
-        query_vector: windowVector,
-        embedding_space_id: deps.config.runtime.embedding_space_id,
-        valid_time: { relation: 'any' },
-        recorded_time_cutoff: nowIso,
-        limit: topK,
-        activeOnly: true,
-      }).catch(() => []),
-  ])
-
-  const denseFactHits = denseHits.filter(h => h.object_kind === 'fact')
-  const bm25FactHits = bm25Hits.filter(h => h.object_kind === 'fact')
-  const rankedFactIds: string[] = []
-  const seen = new Set<string>()
-  const maxLen = Math.max(denseFactHits.length, bm25FactHits.length)
-  for (let i = 0; i < maxLen && rankedFactIds.length < topK; i += 1) {
-    for (const hit of [bm25FactHits[i], denseFactHits[i]]) {
-      if (hit === undefined || seen.has(hit.object_id)) continue
-      seen.add(hit.object_id)
-      rankedFactIds.push(hit.object_id)
-      if (rankedFactIds.length >= topK) break
-    }
-  }
-
-  // Fetch every matched fact directly by fact_id via getFactsByIds (zero 60-fact recency cap!)
-  const fetched = await fetchActiveFactsByIds(deps, tenantId, namespace, rankedFactIds, nowIso)
-  const selected: FactVersionRecord[] = [...fetched]
-  if (selected.length < topK) {
-    const recentActive = await deps.storage.listFacts({
-      tenant_id: tenantId,
-      namespaces: [namespace],
-      activeOnly: true,
-      recorded_time_cutoff: nowIso,
-      limit: topK * 2,
-    })
-    for (const fact of recentActive) {
-      if (selected.length >= topK) break
-      if (!seen.has(fact.fact_id)) {
-        seen.add(fact.fact_id)
-        selected.push(fact)
-      }
-    }
-  }
-  return selected
-}
-
-interface ReconciledCandidatePlan {
-  readonly operations: readonly ParsedRetainOp[]
-  readonly vectors: readonly (readonly number[] | undefined)[]
-  readonly extraInvalidateFactIds: readonly string[]
-  readonly extraTargetFacts: ReadonlyMap<string, FactVersionRecord>
-  readonly modelRunIds: readonly string[]
-}
-
-async function reconcileExtractedCandidatesMem0Style(
-  deps: RetainDeps,
-  tenantId: string,
-  namespace: QualifiedNamespace,
-  obsIds: readonly string[],
-  candidates: readonly ParsedRetainOp[],
-  candidateVectors: readonly (readonly number[] | undefined)[],
-  existingKnownById: ReadonlyMap<string, FactVersionRecord>,
-  nowIso: string,
-): Promise<ReconciledCandidatePlan> {
-  if (candidates.length === 0) {
-    return {
-      operations: [],
-      vectors: [],
-      extraInvalidateFactIds: [],
-      extraTargetFacts: existingKnownById,
-      modelRunIds: [],
-    }
-  }
-
-  // Check if any candidate is an untargeted ADD that could contradict/update an older active fact
-  const untargetedIndices: number[] = []
-  for (let i = 0; i < candidates.length; i += 1) {
-    const c = candidates[i]
-    if (c !== undefined && (c.op === 'ADD' || c.target_fact_id === null)) {
-      untargetedIndices.push(i)
-    }
-  }
-  if (untargetedIndices.length === 0) {
-    return {
-      operations: candidates,
-      vectors: candidateVectors,
-      extraInvalidateFactIds: [],
-      extraTargetFacts: existingKnownById,
-      modelRunIds: [],
-    }
-  }
-
-  // Step 2 (Mem0/Graphiti targeted per-fact & per-entity active search — zero LLM calls!)
-  const perCandidateMatches = await Promise.all(
-    untargetedIndices.map(async (idx): Promise<readonly string[]> => {
-      const cand = candidates[idx]
-      if (cand === undefined) return []
-      const vec = candidateVectors[idx]
-      const entityQuery = cand.subject_id.trim()
-      const hasDistinctEntity = entityQuery.length > 0 && entityQuery.toLowerCase() !== 'general'
-      const [stmtBm25, entityBm25, stmtDense] = await Promise.all([
-        deps.storage.searchBm25({
-          tenant_id: tenantId,
-          namespaces: [namespace],
-          query: `${cand.subject_id} ${cand.predicate} ${cand.statement}`.slice(0, 400),
-          valid_time: { relation: 'any' },
-          recorded_time_cutoff: nowIso,
-          limit: 6,
-          activeOnly: true,
-        }).catch(() => []),
-        !hasDistinctEntity
-          ? Promise.resolve([])
-          : deps.storage.searchBm25({
-            tenant_id: tenantId,
-            namespaces: [namespace],
-            query: entityQuery,
-            valid_time: { relation: 'any' },
-            recorded_time_cutoff: nowIso,
-            limit: 6,
-            activeOnly: true,
-          }).catch(() => []),
-        vec === undefined
-          ? Promise.resolve([])
-          : deps.storage.searchDense({
-            tenant_id: tenantId,
-            namespaces: [namespace],
-            query_vector: vec,
-            embedding_space_id: deps.config.runtime.embedding_space_id,
-            valid_time: { relation: 'any' },
-            recorded_time_cutoff: nowIso,
-            limit: 6,
-            activeOnly: true,
-          }).catch(() => []),
-      ])
-      const ids: string[] = []
-      const localSeen = new Set<string>()
-      const maxHitLen = Math.max(entityBm25.length, stmtBm25.length, stmtDense.length)
-      for (let h = 0; h < maxHitLen && ids.length < 8; h += 1) {
-        for (const hit of [entityBm25[h], stmtBm25[h], stmtDense[h]]) {
-          if (hit === undefined || hit.object_kind !== 'fact' || localSeen.has(hit.object_id)) continue
-          localSeen.add(hit.object_id)
-          ids.push(hit.object_id)
-          if (ids.length >= 8) break
-        }
-      }
-      return ids
-    }),
-  )
-
-  const matchedIdsCap = Math.max(60, untargetedIndices.length * 6)
-  const allMatchedIds: string[] = []
-  const matchedIdSet = new Set<string>()
-  for (const idList of perCandidateMatches) {
-    for (const fid of idList) {
-      if (matchedIdSet.has(fid)) continue
-      matchedIdSet.add(fid)
-      allMatchedIds.push(fid)
-      if (allMatchedIds.length >= matchedIdsCap) break
-    }
-    if (allMatchedIds.length >= matchedIdsCap) break
-  }
-
-  // Fast path: ZERO matching active facts in storage -> commit all extracted facts directly as ADD (0 extra LLM calls!)
-  if (allMatchedIds.length === 0) {
-    return {
-      operations: candidates,
-      vectors: candidateVectors,
-      extraInvalidateFactIds: [],
-      extraTargetFacts: existingKnownById,
-      modelRunIds: [],
-    }
-  }
-
-  // Load ALL matched active facts directly by ID via getFactsByIds (ZERO 60-fact recency cap!)
-  const matchedActiveFacts = await fetchActiveFactsByIds(deps, tenantId, namespace, allMatchedIds, nowIso)
-  if (matchedActiveFacts.length === 0) {
-    return {
-      operations: candidates,
-      vectors: candidateVectors,
-      extraInvalidateFactIds: [],
-      extraTargetFacts: existingKnownById,
-      modelRunIds: [],
-    }
-  }
-
-  const mergedTargetMap = new Map<string, FactVersionRecord>(existingKnownById)
-  for (const fact of matchedActiveFacts) {
-    mergedTargetMap.set(fact.fact_id, fact)
-  }
-
-  // Step 3: ONE batched structured LLM reconcile_facts call mapping untargeted candidates -> ADD/UPDATE/EXTENDS/INVALIDATE/NOOP
-  const prompt = buildReconcileFactsPrompt(
-    JSON.stringify({
-      candidates: untargetedIndices.map((origIdx) => {
-        const c = candidates[origIdx]
-        return {
-          candidate_index: origIdx,
-          subject_id: c?.subject_id ?? 'general',
-          predicate: c?.predicate ?? 'stated',
-          value: c?.value ?? '',
-          statement: c?.statement ?? '',
-          memory_kind: c?.memory_kind ?? 'fact',
-          valid_from: c?.valid_from ?? null,
-        }
-      }),
-      existing_facts: matchedActiveFacts.map(f => ({
-        fact_id: f.fact_id,
-        subject_id: f.subject_id,
-        predicate: f.predicate,
-        value: f.value,
-        statement: f.statement,
-        valid_from: f.valid_from,
-        memory_kind: f.memory_kind ?? f.category,
-      })),
-    }),
-  )
-
-  try {
-    const generated = await deps.models.generateJson<unknown>({
-      role: 'writer_llm',
-      task_type: 'reconcile_facts',
-      prompt_version: PROMPT_VERSIONS.reconcile_facts,
-      schema_version: 'reconcile_facts.v3',
-      system: prompt.system,
-      user: prompt.user,
-      input_source_ids: obsIds,
-      max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-      deadline_ms: deps.config.runtime.llm_deadline_ms,
-    })
-    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
-
-    if (!isPlainRecord(generated.data) || !Array.isArray(generated.data['decisions'])) {
-      return {
-        operations: candidates,
-        vectors: candidateVectors,
-        extraInvalidateFactIds: [],
-        extraTargetFacts: mergedTargetMap,
-        modelRunIds: [generated.model_run.run_id],
-      }
-    }
-
-    const decisionByIdx = new Map<
-      number,
-      {
-        readonly op: ParsedRetainOp['op']
-        readonly target_fact_id: string | null
-        readonly additional_invalidate_fact_ids: readonly string[]
-      }
-    >()
-    for (const raw of generated.data['decisions']) {
-      if (!isPlainRecord(raw)) continue
-      const idx = raw['candidate_index']
-      if (typeof idx !== 'number' || !Number.isInteger(idx)) continue
-      const op = parseRetainOp(raw['op'])
-      if (op === null) continue
-      const targetId = typeof raw['target_fact_id'] === 'string' && mergedTargetMap.has(raw['target_fact_id'].trim())
-        ? raw['target_fact_id'].trim()
-        : null
-      const extraInv = Array.isArray(raw['additional_invalidate_fact_ids'])
-        ? raw['additional_invalidate_fact_ids'].filter(
-          (id): id is string => typeof id === 'string' && mergedTargetMap.has(id.trim()),
-        ).map(id => id.trim())
-        : []
-      decisionByIdx.set(idx, { op, target_fact_id: targetId, additional_invalidate_fact_ids: extraInv })
-    }
-
-    const reconciledOps: ParsedRetainOp[] = []
-    const reconciledVecs: (readonly number[] | undefined)[] = []
-    const extraInvalidateFactIds: string[] = []
-    const targetedPrimarySet = new Set<string>()
-
-    for (let i = 0; i < candidates.length; i += 1) {
-      const orig = candidates[i]
-      if (orig === undefined) continue
-      const dec = decisionByIdx.get(i)
-      if (dec === undefined) {
-        reconciledOps.push(orig)
-        reconciledVecs.push(candidateVectors[i])
-        continue
-      }
-      if (dec.op === 'NOOP') {
-        continue
-      }
-      if ((dec.op === 'UPDATE' || dec.op === 'EXTENDS' || dec.op === 'INVALIDATE') && dec.target_fact_id !== null) {
-        targetedPrimarySet.add(dec.target_fact_id)
-        reconciledOps.push({
-          ...orig,
-          op: dec.op,
-          target_fact_id: dec.target_fact_id,
-        })
-        reconciledVecs.push(candidateVectors[i])
-        for (const extraId of dec.additional_invalidate_fact_ids) {
-          if (extraId !== dec.target_fact_id) extraInvalidateFactIds.push(extraId)
-        }
-      } else if (dec.op === 'ADD') {
-        reconciledOps.push({ ...orig, op: 'ADD', target_fact_id: null })
-        reconciledVecs.push(candidateVectors[i])
-      }
-    }
-
-    const dedupExtraInvalidate = [...new Set(extraInvalidateFactIds)].filter(id => !targetedPrimarySet.has(id))
-    return {
-      operations: reconciledOps,
-      vectors: reconciledVecs,
-      extraInvalidateFactIds: dedupExtraInvalidate,
-      extraTargetFacts: mergedTargetMap,
-      modelRunIds: [generated.model_run.run_id],
-    }
-  } catch (err: unknown) {
-    // V3-P0-B: NEVER swallow 429 / quota / 5xx / network / timeout / auth / LLM_NOT_CONFIGURED!
-    if (!isRecoverableStructuredOutputError(err)) throw err
-    deps.telemetry.incrementCounter('memory_v3_reconcile_truncation_skipped_total', 1, { namespace })
-    return {
-      operations: candidates,
-      vectors: candidateVectors,
-      extraInvalidateFactIds: [],
-      extraTargetFacts: mergedTargetMap,
-      modelRunIds: [],
-    }
-  }
+  throw new MemoryPipelineError({
+    code: 'INTERNAL_INVARIANT',
+    message: 'The token counter exceeds the passage budget for one Unicode code point',
+  })
 }
 
 /**
- * Commit one coherent multi-turn MemCell window and run ONE batched structured LLM `retain_window` call
- * reconciling extracted atomic memories and entity relations (`ADD | UPDATE | EXTENDS | INVALIDATE | NOOP`).
- * Requires a configured LLM (`LLM_NOT_CONFIGURED` fails loudly if absent).
- * @param deps - storage, models, validated v3 config, telemetry, buffer, and clock.
- * @param principal - server-authenticated principal.
- * @param namespace - authorized target namespace.
- * @param observations - ordered contiguous observations belonging to one session window.
- * @returns committed MemCell, reconciled facts, invalidated IDs, graph edge counts, and model run IDs.
+ * Cut one batch of ordered observations into token-bounded passages while preserving source identity.
+ * @param observations - Ordered observations of one batch.
+ * @param targetTokens - Preferred passage token size.
+ * @param maxTokens - Passage token upper bound.
+ * @param countTokens - Token counter callback.
+ * @returns Passages in sequence order.
  */
-export async function retainMemCellWindow(
-  deps: RetainDeps,
-  principal: PrincipalContext,
-  namespace: QualifiedNamespace,
+export function partitionBatchIntoPassages(
   observations: readonly ObservationRecord[],
-): Promise<FlushSessionResult> {
-  const scope = authorizeNamespace(principal, namespace, 'write')
-  const nowIso = (deps.now ?? (() => new Date()))().toISOString()
-  const firstObs = observations[0]
-  const lastObs = observations.at(-1)
-  if (firstObs === undefined || lastObs === undefined) {
-    return {
-      namespace: scope.namespace,
-      session_id: '',
-      memcells: [],
-      added_facts: [],
-      updated_facts: [],
-      extended_facts: [],
-      invalidated_fact_ids: [],
-      edges_created: 0,
-      edges_invalidated: 0,
-      model_run_ids: [],
-    }
+  targetTokens: number,
+  maxTokens: number,
+  countTokens: (text: string) => number,
+): readonly RetainPassage[] {
+  const passages: RetainPassage[] = []
+  let group: [ObservationRecord, ...ObservationRecord[]] | undefined
+  let text = ''
+  const flush = (): void => {
+    if (group === undefined) return
+    passages.push({ observations: group, text })
+    group = undefined
+    text = ''
   }
-
-  return deps.telemetry.trace(
-    'memory.v3.retain_window',
-    { namespace: scope.namespace, session_id: firstObs.session_id, turns: observations.length },
-    async () => {
-      const obsById = new Map(observations.map(o => [o.observation_id, o]))
-      const obsIds = observations.map(o => o.observation_id)
-      const sourceEventIds = observations.map(o => o.source_event_id)
-      const dialogueText = formatMemCellDialogueText(observations)
-      const timeStart = firstObs.event_time ?? firstObs.received_at
-      const timeEnd = lastObs.event_time ?? lastObs.received_at
-      const contentHash = sha256Hex(`${scope.tenant_id}|${scope.namespace}|${firstObs.session_id}|${dialogueText}`)
-
-      // 1. Embed MemCell text (best-effort if local dense runtime is warming, never skips LLM retain!)
-      let windowVector: readonly number[] | null = null
-      let modelFingerprint: string | undefined
-      try {
-        const emb = await deps.models.embed({
-          texts: [dialogueText],
-          role: 'document',
-          embedding_space_id: deps.config.runtime.embedding_space_id,
-          deadline_ms: deps.config.runtime.rerank_deadline_ms,
-        })
-        const firstVec = emb.vectors[0]
-        if (firstVec !== undefined) {
-          windowVector = validateAndNormalizeEmbedding(firstVec, deps.config.runtime.embedding_dim)
-          modelFingerprint = `${emb.model_id}@${emb.model_revision}`
-        }
-      } catch {
-        deps.telemetry.incrementCounter('memory_embedding_degraded_total', 1, { stage: 'retain_memcell' })
+  for (const observation of observations) {
+    const { prefix, body } = formatObservationLineParts(observation)
+    const line = prefix + body
+    if (countTokens(line) > maxTokens) {
+      flush()
+      const fragments: string[] = []
+      if (countTokens(prefix) < maxTokens) {
+        splitOversizedPassage(prefix, body, maxTokens, countTokens, fragments)
+      } else {
+        splitOversizedPassage('', line, maxTokens, countTokens, fragments)
       }
+      fragments.forEach((fragment, index) => passages.push({
+        observations: [observation],
+        text: fragment,
+        fragment_index: index,
+      }))
+      continue
+    }
+    const joined = group === undefined ? line : `${text}\n${line}`
+    const tokens = countTokens(joined)
+    if (tokens > maxTokens) {
+      flush()
+      group = [observation]
+      text = line
+      if (countTokens(line) >= targetTokens) flush()
+      continue
+    }
+    if (group === undefined) group = [observation]
+    else group.push(observation)
+    text = joined
+    if (tokens >= targetTokens) flush()
+  }
+  flush()
+  return passages
+}
 
-      // 2. Persist verbatim MemCell with BM25 + dense vector
-      const candidateMemCell: MemCellRecord = {
-        memcell_id: `mc_${randomUUID().replaceAll('-', '').slice(0, 20)}`,
-        tenant_id: scope.tenant_id,
-        namespace: scope.namespace,
-        session_id: firstObs.session_id,
-        seq_start: firstObs.sequence,
-        seq_end: lastObs.sequence,
-        observation_ids: obsIds,
-        source_event_ids: sourceEventIds,
-        time_start: timeStart,
-        time_end: timeEnd,
-        text: dialogueText,
-        content_hash: contentHash,
-        retention_status: 'active',
-        embedding_space_id: deps.config.runtime.embedding_space_id,
-        ...(windowVector === null ? {} : { embedding_vector: windowVector }),
-        ...(modelFingerprint === undefined ? {} : { embedding_model_fingerprint: modelFingerprint }),
-        created_at: nowIso,
-      }
+function unresolvedTransitionWindow(checkpoint: RetainCheckpoint | null): UnresolvedTransitionWindow | undefined {
+  if (checkpoint === null || checkpoint.completed_memcell_ids === null) return undefined
+  const count = checkpoint.window_unresolved_transition_count ?? 0
+  return count > 0
+    ? { seq_start: checkpoint.seq_start, seq_end: checkpoint.seq_end, unresolved_transition_count: count }
+    : undefined
+}
 
-      let committedMemCell = candidateMemCell
-      let memcellDedupHit = false
-      if (deps.storage.commitMemCell !== undefined) {
-        const mcRes = await deps.storage.commitMemCell(candidateMemCell)
-        committedMemCell = mcRes.memcell
-        memcellDedupHit = mcRes.dedup_hit
-        if (
-          !memcellDedupHit
-          && windowVector !== null
-          && modelFingerprint !== undefined
-          && deps.storage.upsertMemCellEmbeddings !== undefined
-        ) {
-          await deps.storage.upsertMemCellEmbeddings({
-            tenant_id: scope.tenant_id,
-            namespace: scope.namespace,
-            embedding_space_id: deps.config.runtime.embedding_space_id,
-            model_fingerprint: modelFingerprint,
-            embeddings: [{ memcell_id: committedMemCell.memcell_id, vector: windowVector }],
-          })
-        }
-      }
-      if (memcellDedupHit) {
-        deps.buffer.markRetained(obsIds)
-        return {
-          namespace: scope.namespace,
-          session_id: firstObs.session_id,
-          memcells: [committedMemCell],
-          added_facts: [],
-          updated_facts: [],
-          extended_facts: [],
-          invalidated_fact_ids: [],
-          edges_created: 0,
-          edges_invalidated: 0,
-          model_run_ids: [],
-        }
-      }
-
-      // 3. Retrieve top-K active related facts for direct ADD/UPDATE/EXTENDS/INVALIDATE reconciliation
-      const relatedFacts = await fetchRelatedActiveFactsForWindow(
-        deps,
-        scope.tenant_id,
-        scope.namespace,
-        dialogueText,
-        windowVector,
-        nowIso,
-      )
-      const relatedById = new Map(relatedFacts.map(f => [f.fact_id, f]))
-
-      // 4. ONE batched structured LLM call per MemCell with split recovery on OUTPUT_TRUNCATED
-      // (HARD MANDATE: ALWAYS propagates LLM_NOT_CONFIGURED and auth errors!)
-      const extracted = await runRetainWindowExtraction(
-        deps,
-        scope.tenant_id,
-        scope.namespace,
-        firstObs.session_id,
-        observations,
-        relatedFacts,
-      )
-      const { operations: extractedOps, relations, modelRunIds: extractRunIds } = extracted
-      deps.buffer.markRetained(obsIds)
-
-      // 5. Batch-embed all extracted candidate statements in one local call
-      const statementsToEmbed = extractedOps.map(op => op.statement)
-      let rawFactVectors: readonly (readonly number[] | undefined)[] = []
-      if (statementsToEmbed.length > 0) {
-        try {
-          const embRes = await deps.models.embed({
-            texts: statementsToEmbed,
-            role: 'document',
-            embedding_space_id: deps.config.runtime.embedding_space_id,
-            deadline_ms: deps.config.runtime.rerank_deadline_ms,
-          })
-          rawFactVectors = embRes.vectors.map((vec) => {
-            try {
-              return validateAndNormalizeEmbedding(vec, deps.config.runtime.embedding_dim)
-            } catch {
-              return undefined
-            }
-          })
-        } catch {
-          rawFactVectors = []
-        }
-      }
-
-      // 5b. Mem0/Graphiti targeted per-fact & per-entity conflict reconciliation via getFactsByIds
-      const reconciledPlan = await reconcileExtractedCandidatesMem0Style(
-        deps,
-        scope.tenant_id,
-        scope.namespace,
-        obsIds,
-        extractedOps,
-        rawFactVectors,
-        relatedById,
-        nowIso,
-      )
-      const operations = reconciledPlan.operations
-      const factVectors = reconciledPlan.vectors
-      const targetFactsById = reconciledPlan.extraTargetFacts
-      const modelRunIds = [...extractRunIds, ...reconciledPlan.modelRunIds]
-      const primaryModelRunId = modelRunIds[0] ?? null
-
-      // 6. Commit reconciled operations transactionally (ADD / UPDATE / EXTENDS / INVALIDATE)
-      const scopeState = await deps.storage.getScopeState(scope.tenant_id, scope.namespace)
-      const addedFacts: FactVersionRecord[] = []
-      const updatedFacts: FactVersionRecord[] = []
-      const extendedFacts: FactVersionRecord[] = []
-      const invalidatedFactIds: string[] = []
-      let edgesCreated = 0
-      let edgesInvalidated = 0
-
-      for (let i = 0; i < operations.length; i += 1) {
-        const op = operations[i]
-        if (op === undefined) continue
-        const sourceRefs = buildSourceRefsFromObservations(op.source_observation_ids, obsById)
-        if (sourceRefs.length === 0) continue
-        const targetFact = op.target_fact_id !== null ? targetFactsById.get(op.target_fact_id) : undefined
-        const effectiveValidFrom = resolveValidIsoOrFallback(op.valid_from, timeEnd)
-        const independentFamilies = [
-          ...new Set(sourceRefs.map(r => r.evidence_family_id ?? r.original_source_id ?? r.observation_id)),
-        ].sort()
-        const factVec = factVectors[i]
-
-        if (op.op === 'INVALIDATE') {
-          if (targetFact === undefined) continue
-          const slotKey = targetFact.slot_key
-          const propKey = targetFact.proposition_key
-          const action: ProposedKnowledgeAction = {
-            kind: 'invalidate',
-            target_fact_id: targetFact.fact_id,
-            expected_target_revision: targetFact.revision,
-            proposition: {
-              subject_id: targetFact.subject_id,
-              predicate: targetFact.predicate,
-              value: targetFact.value,
-              statement: targetFact.statement,
-              polarity: targetFact.polarity,
-              modality: targetFact.modality,
-              qualifiers: targetFact.qualifiers,
-              category: targetFact.category,
-              cardinality: targetFact.cardinality,
-              epistemic_kind: targetFact.epistemic_kind,
-            },
-            relation_to_prior: 'contradicts',
-            valid_from: effectiveValidFrom,
-            valid_to: effectiveValidFrom,
-            time_precision: 'instant',
-            time_basis: 'event_timestamp',
-            source_refs: sourceRefs,
-            reason_code: 'correction',
-            brief_justification: 'LLM retain_window invalidated prior fact',
-            uncertainty: 'low',
-          }
-          try {
-            await deps.storage.commitConsolidation({
-              tenant_id: scope.tenant_id,
-              namespace: scope.namespace,
-              episode_id: null,
-              pipeline_version: deps.config.pipeline_version,
-              expected_scope_epoch: scopeState.deletion_epoch,
-              source_observation_ids: op.source_observation_ids,
-              actions: [{
-                action,
-                slot_key: slotKey,
-                proposition_key: propKey,
-                independent_families: independentFamilies,
-                model_run_id: primaryModelRunId,
-              }],
-              now_iso: nowIso,
-            })
-            invalidatedFactIds.push(targetFact.fact_id)
-            if (deps.storage.invalidateGraphEdges !== undefined) {
-              edgesInvalidated += await deps.storage.invalidateGraphEdges({
-                tenant_id: scope.tenant_id,
-                namespace: scope.namespace,
-                source_id: targetFact.subject_id,
-                valid_to: effectiveValidFrom,
-                now_iso: nowIso,
-              })
-            }
-          } catch {
-            // Concurrent revision conflict on stale target skips cleanly without aborting remaining facts.
-          }
-          continue
-        }
-
-        const isUpdate = op.op === 'UPDATE' && targetFact !== undefined
-        const isExtends = op.op === 'EXTENDS' && targetFact !== undefined
-        const resolvedSubject = isUpdate ? targetFact.subject_id : op.subject_id
-        const resolvedPredicate = isUpdate ? targetFact.predicate : op.predicate
-        const slotKey = isUpdate
-          ? targetFact.slot_key
-          : computeSlotKey(scope.tenant_id, scope.namespace, resolvedSubject, resolvedPredicate, {})
-        const propKey = computePropositionKey(slotKey, op.value, 'positive', op.memory_kind)
-        const epistemicKind = op.memory_kind === 'constraint'
-          ? 'declared_policy'
-          : op.memory_kind === 'experience'
-            ? 'observed_fact'
-            : 'reported_fact'
-        const relationKind: MemoryRelationKind | undefined = isUpdate
-          ? 'updates'
-          : isExtends
-            ? 'extends'
-            : undefined
-
-        const action: ProposedKnowledgeAction = {
-          kind: isUpdate ? 'update' : 'new',
-          target_fact_id: isUpdate ? targetFact.fact_id : null,
-          ...(isUpdate ? { expected_target_revision: targetFact.revision } : {}),
-          proposition: {
-            subject_id: resolvedSubject,
-            predicate: resolvedPredicate,
-            value: op.value,
-            statement: op.statement,
-            polarity: 'positive',
-            modality: op.memory_kind,
-            qualifiers: {},
-            category: op.memory_kind,
-            cardinality: isUpdate ? 'single' : 'multiple',
-            epistemic_kind: epistemicKind,
-          },
-          relation_to_prior: isUpdate ? 'temporally_supersedes' : isExtends ? 'refines' : 'independent',
-          valid_from: effectiveValidFrom,
-          valid_to: null,
-          time_precision: 'instant',
-          time_basis: 'event_timestamp',
-          source_refs: sourceRefs,
-          reason_code: isUpdate ? 'state_change' : 'new_evidence',
-          ...(isUpdate ? { change_type: 'supersedes' as const } : {}),
-          brief_justification: `LLM retain_window ${op.op}`,
-          uncertainty: 'low',
-          mandatory_constraint: op.mandatory_constraint,
-        }
-
-        try {
-          const committedRows = await deps.storage.commitConsolidation({
-            tenant_id: scope.tenant_id,
-            namespace: scope.namespace,
-            episode_id: null,
-            pipeline_version: deps.config.pipeline_version,
-            expected_scope_epoch: scopeState.deletion_epoch,
-            source_observation_ids: op.source_observation_ids,
-            actions: [{
-              action,
-              slot_key: slotKey,
-              proposition_key: propKey,
-              independent_families: independentFamilies,
-              embedding_space_id: factVec === undefined ? null : deps.config.runtime.embedding_space_id,
-              ...(factVec === undefined ? {} : { embedding_vector: factVec }),
-              model_run_id: primaryModelRunId,
-              source_memcell_id: committedMemCell.memcell_id,
-              memory_kind: op.memory_kind,
-              ...(relationKind === undefined ? {} : { relation_kind: relationKind }),
-            }],
-            now_iso: nowIso,
-          })
-
-          for (const row of committedRows) {
-            const enriched: FactVersionRecord = {
-              ...row,
-              ...(relationKind === undefined ? {} : { relation_kind: relationKind }),
-              is_latest: true,
-              source_memcell_id: committedMemCell.memcell_id,
-              memory_kind: op.memory_kind,
-            }
-            if (isUpdate) {
-              updatedFacts.push(enriched)
-              if (deps.storage.invalidateGraphEdges !== undefined) {
-                const subjectsToInvalidate = new Set([targetFact.subject_id, op.subject_id])
-                for (const subj of subjectsToInvalidate) {
-                  edgesInvalidated += await deps.storage.invalidateGraphEdges({
-                    tenant_id: scope.tenant_id,
-                    namespace: scope.namespace,
-                    source_id: subj,
-                    valid_to: effectiveValidFrom,
-                    now_iso: nowIso,
-                  })
-                }
-              }
-              const updateEdge: GraphRelationEdge = {
-                edge_id: `edge_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-                tenant_id: scope.tenant_id,
-                namespace: scope.namespace,
-                source_id: row.fact_id,
-                target_id: targetFact.fact_id,
-                relation: 'updates',
-                valid_from: effectiveValidFrom,
-                valid_to: null,
-                recorded_from: nowIso,
-                recorded_to: null,
-                epistemic_status: 'supported',
-                retention_status: 'active',
-                source_refs: sourceRefs,
-                weight: 1,
-              }
-              await deps.storage.saveGraphEdge(updateEdge)
-              edgesCreated += 1
-            } else if (isExtends) {
-              extendedFacts.push(enriched)
-              const extEdge: GraphRelationEdge = {
-                edge_id: `edge_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-                tenant_id: scope.tenant_id,
-                namespace: scope.namespace,
-                source_id: row.fact_id,
-                target_id: targetFact.fact_id,
-                relation: 'extends',
-                valid_from: effectiveValidFrom,
-                valid_to: null,
-                recorded_from: nowIso,
-                recorded_to: null,
-                epistemic_status: 'supported',
-                retention_status: 'active',
-                source_refs: sourceRefs,
-                weight: 1,
-              }
-              await deps.storage.saveGraphEdge(extEdge)
-              edgesCreated += 1
-            } else {
-              addedFacts.push(enriched)
-            }
-          }
-        } catch {
-          // Skip duplicate/conflicting slot gracefully without losing sibling facts in the window.
-        }
-      }
-
-      // 6b. Commit any additional_invalidate_fact_ids emitted by reconcile_facts
-      for (const extraInvId of reconciledPlan.extraInvalidateFactIds) {
-        const extraTarget = targetFactsById.get(extraInvId)
-        if (extraTarget === undefined) continue
-        const fallbackRefs = buildSourceRefsFromObservations(obsIds, obsById)
-        if (fallbackRefs.length === 0) continue
-        const invAction: ProposedKnowledgeAction = {
-          kind: 'invalidate',
-          target_fact_id: extraTarget.fact_id,
-          expected_target_revision: extraTarget.revision,
-          proposition: {
-            subject_id: extraTarget.subject_id,
-            predicate: extraTarget.predicate,
-            value: extraTarget.value,
-            statement: extraTarget.statement,
-            polarity: extraTarget.polarity,
-            modality: extraTarget.modality,
-            qualifiers: extraTarget.qualifiers,
-            category: extraTarget.category,
-            cardinality: extraTarget.cardinality,
-            epistemic_kind: extraTarget.epistemic_kind,
-          },
-          relation_to_prior: 'contradicts',
-          valid_from: timeEnd,
-          valid_to: timeEnd,
-          time_precision: 'instant',
-          time_basis: 'event_timestamp',
-          source_refs: fallbackRefs,
-          reason_code: 'correction',
-          brief_justification: 'LLM reconcile_facts invalidated conflicting active fact',
-          uncertainty: 'low',
-        }
-        try {
-          await deps.storage.commitConsolidation({
-            tenant_id: scope.tenant_id,
-            namespace: scope.namespace,
-            episode_id: null,
-            pipeline_version: deps.config.pipeline_version,
-            expected_scope_epoch: scopeState.deletion_epoch,
-            source_observation_ids: obsIds,
-            actions: [{
-              action: invAction,
-              slot_key: extraTarget.slot_key,
-              proposition_key: extraTarget.proposition_key,
-              independent_families: [...new Set(fallbackRefs.map(r => r.evidence_family_id ?? r.observation_id))].sort(),
-              model_run_id: primaryModelRunId,
-            }],
-            now_iso: nowIso,
-          })
-          invalidatedFactIds.push(extraTarget.fact_id)
-          if (deps.storage.invalidateGraphEdges !== undefined) {
-            edgesInvalidated += await deps.storage.invalidateGraphEdges({
-              tenant_id: scope.tenant_id,
-              namespace: scope.namespace,
-              source_id: extraTarget.subject_id,
-              valid_to: timeEnd,
-              now_iso: nowIso,
-            })
-          }
-        } catch {
-          // Concurrent revision conflict skips cleanly without aborting remaining facts.
-        }
-      }
-
-      // 7. Persist extracted structured entity relations with Graphiti Edge Invalidation
-      for (const rel of relations) {
-        const relValidFrom = resolveValidIsoOrFallback(rel.valid_from, timeEnd)
-        const relSourceRefs = buildSourceRefsFromObservations(rel.source_observation_ids, obsById)
-        if (rel.supersedes_existing && deps.storage.invalidateGraphEdges !== undefined) {
-          edgesInvalidated += await deps.storage.invalidateGraphEdges({
-            tenant_id: scope.tenant_id,
-            namespace: scope.namespace,
-            source_id: rel.subject,
-            valid_to: relValidFrom,
-            now_iso: nowIso,
-          })
-        }
-        const edge: GraphRelationEdge = {
-          edge_id: `edge_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-          tenant_id: scope.tenant_id,
-          namespace: scope.namespace,
-          source_id: rel.subject,
-          target_id: rel.object,
-          relation: 'related_to',
-          valid_from: relValidFrom,
-          valid_to: null,
-          recorded_from: nowIso,
-          recorded_to: null,
-          epistemic_status: 'supported',
-          retention_status: 'active',
-          source_refs: relSourceRefs,
-          weight: 1,
-        }
-        await deps.storage.saveGraphEdge(edge)
-        edgesCreated += 1
-      }
-
-      // 8. Mark any Mental Models citing updated/invalidated facts or observations as dirty
-      const changedFactIds = [
-        ...addedFacts.map(f => f.fact_id),
-        ...updatedFacts.map(f => f.fact_id),
-        ...extendedFacts.map(f => f.fact_id),
-        ...invalidatedFactIds,
-      ]
-      if (deps.storage.markMentalModelsDirtyForSources !== undefined && (changedFactIds.length > 0 || obsIds.length > 0)) {
-        await deps.storage.markMentalModelsDirtyForSources({
-          tenant_id: scope.tenant_id,
-          namespace: scope.namespace,
-          fact_ids: changedFactIds,
-          memcell_ids: [committedMemCell.memcell_id],
-          observation_ids: obsIds,
-        })
-      }
-      deps.buffer.recordNewFacts(
-        scope.tenant_id,
-        scope.namespace,
-        addedFacts.length + updatedFacts.length + extendedFacts.length,
-      )
-
-      deps.telemetry.incrementCounter('memory_v3_retain_windows_total', 1, {
-        namespace: scope.namespace,
-      })
-
-      return {
-        namespace: scope.namespace,
-        session_id: firstObs.session_id,
-        memcells: [committedMemCell],
-        added_facts: addedFacts,
-        updated_facts: updatedFacts,
-        extended_facts: extendedFacts,
-        invalidated_fact_ids: invalidatedFactIds,
-        edges_created: edgesCreated,
-        edges_invalidated: edgesInvalidated,
-        model_run_ids: modelRunIds,
-      }
-    },
+/**
+ * Report whether the durable Retain cursor has already finalized this sequence.
+ * @param checkpoint - Current Retain checkpoint for the session.
+ * @param sequence - Authored observation sequence.
+ * @returns Whether Retain moved past this sequence.
+ */
+export function retainCheckpointCovers(checkpoint: RetainCheckpoint | null, sequence: number): boolean {
+  return checkpoint !== null && (
+    sequence < checkpoint.seq_start || (checkpoint.completed_memcell_ids !== null && sequence <= checkpoint.seq_end)
   )
 }
 
 /**
- * Ingest one observation atomically into durable storage, update Working State, buffer it in its
- * session's contiguous MemCell window, and automatically flush when the window reaches
- * `config.retain.window_target_tokens` or on an explicit user directive.
- * @param deps - retain dependencies.
- * @param principal - server-authenticated principal.
- * @param request - incoming observation payload.
- * @returns durable {@link IngestReceipt} with committed sequence and watermarks.
+ * Ingest into the durable session journal, materialize lossless ICU UAX #29 discourse units (`L0`),
+ * and update Working State. An explicit `remember` or `correct` directive also triggers ordered
+ * V9 convergence.
+ * @param deps - Retain dependencies.
+ * @param principal - Server-authenticated principal.
+ * @param request - Incoming observation payload.
+ * @returns Durable {@link IngestReceipt} with committed sequence and watermarks.
  */
 export async function ingestObservation(
   deps: RetainDeps,
@@ -1639,7 +555,7 @@ export async function ingestObservation(
   request: IngestObservationRequest,
 ): Promise<IngestReceipt> {
   return deps.telemetry.trace(
-    'memory.v3.ingest',
+    'memory.v9.ingest',
     { namespace: request.namespace, session_id: request.session_id },
     async () => {
       const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
@@ -1670,97 +586,146 @@ export async function ingestObservation(
       }
 
       const nowIso = (deps.now ?? (() => new Date()))().toISOString()
-      const canonicalContent = request.content == null ? null : canonicalizeObservationContent(request.content)
-      const contentSha256 = sha256Hex(canonicalContent ?? `object_uri:${request.object_uri ?? ''}`)
-      const dedupKey = computeDedupKey(scope.tenant_id, request.source_id, request.source_event_id)
-      const normalizedTime = normalizeUtcTimestamp(request.event_time, {
-        time_precision: request.time_precision,
-        time_basis: request.time_basis,
-        time_quality: request.time_quality,
-        original_expression: request.original_time_expression,
-      })
-
       const sourceKind = classifySourceKind(request)
       const explicitInstruction = request.speaker_role === 'user' && sourceKind === 'direct_statement'
         ? request.explicit_instruction
         : undefined
-      const observationId = `obs_${randomUUID().replaceAll('-', '').slice(0, 20)}`
-      const originalSourceId = request.original_source_id ?? `${request.source_id}:${request.source_event_id}`
-      const evidenceFamilyId = request.evidence_family_id ?? originalSourceId
-
-      const observation: ObservationRecord = {
-        schema_version: 'observation.v1',
-        observation_id: observationId,
-        tenant_id: scope.tenant_id,
+      const metadata = { ...request.metadata }
+      delete metadata['explicit_instruction']
+      delete metadata['orsus_write_origin']
+      const observation = buildObservationRecord(request, scope, {
+        uuid: randomUUID(),
         owner_id: principal.principal_id,
-        namespace: scope.namespace,
-        session_id: request.session_id,
-        sequence: 0,
-        source_id: request.source_id,
-        source_event_id: request.source_event_id,
-        dedup_key: dedupKey,
-        event_time: normalizedTime.utc_iso,
         received_at: nowIso,
-        time_precision: normalizedTime.time_precision,
-        time_basis: normalizedTime.time_basis,
-        time_quality: normalizedTime.time_quality,
-        ...(normalizedTime.original_expression === undefined
-          ? {}
-          : { original_time_expression: normalizedTime.original_expression }),
-        speaker_id: request.speaker_id,
-        speaker_role: request.speaker_role,
         source_kind: sourceKind,
-        modality: request.modality ?? 'text',
-        content: canonicalContent,
-        object_uri: request.object_uri ?? null,
-        content_sha256: contentSha256,
-        parent_observation_id: request.parent_observation_id ?? null,
-        original_source_id: originalSourceId,
-        evidence_family_id: evidenceFamilyId,
-        tool_execution_id: request.tool_execution_id ?? null,
-        ...(request.tool_call_id === undefined ? {} : { tool_call_id: request.tool_call_id }),
-        ...(request.tool_phase === undefined ? {} : { tool_phase: request.tool_phase }),
-        ...(request.multimodal_refs === undefined ? {} : { multimodal_refs: request.multimodal_refs }),
-        acl_version: scope.acl_version,
-        retention_policy_id: request.retention_policy_id ?? 'default',
-        idempotency_key: request.idempotency_key,
         metadata: {
-          ...(request.metadata ?? {}),
+          ...metadata,
           ...(explicitInstruction === undefined ? {} : { explicit_instruction: explicitInstruction }),
         },
-      }
-
-      const prevWorkingState = await deps.storage.getWorkingState(scope.tenant_id, scope.namespace, request.session_id)
-      const nextWorkingState = deriveUpdatedWorkingState(prevWorkingState, observation, nowIso, {
-        max_recent: deps.config.retain.working_state_max_recent,
-        max_constraints: deps.config.retain.working_state_max_constraints,
-        max_pending: deps.config.retain.working_state_max_pending,
-        max_unresolved: deps.config.retain.working_state_max_unresolved,
       })
 
-      const committed = await deps.storage.commitObservation({
-        observation,
-        working_state: nextWorkingState,
-        enqueue_segmentation_job: false,
-        fast_path_instruction: explicitInstruction,
-      })
+      const discourseSpans = request.content != null && request.content.length > 0
+        ? resolveObservationDiscourseSpans(request.content, deps)
+        : undefined
 
-      if (!committed.dedup_hit) {
-        const buffered = deps.buffer.push(committed.observation)
-        const countTokens = (text: string): number => deps.models.countTokens?.(text) ?? estimateTokensConservative(text)
-        const bufferedTokens = countTokens(formatMemCellDialogueText(buffered))
-        if (
-          bufferedTokens >= deps.config.retain.window_target_tokens
-          || explicitInstruction === 'remember'
-          || explicitInstruction === 'correct'
-        ) {
-          await flushSessionMemCells(deps, principal, {
-            tenant_id: scope.tenant_id,
-            namespace: scope.namespace,
-            session_id: request.session_id,
-          })
+      let committed: AtomicIngestCommitResult
+      try {
+        committed = await deps.storage.commitObservation({
+          observation,
+          source_span_max_codepoints: deps.config.retain.source_span_max_codepoints,
+          ...(discourseSpans === undefined ? {} : { source_discourse_spans: discourseSpans }),
+          reduce_working_state: workingStateReducer(deps.config.retain),
+          enqueue_segmentation_job: true,
+          retain_projection: true,
+        })
+      } catch (error) {
+        if (error instanceof EmbeddedMemoryError && error.code === 'IDEMPOTENCY_CONTENT_CONFLICT') {
+          throw new MemoryPipelineError({ code: error.code, message: error.message, cause: error })
         }
+        throw error
       }
+
+      const accepted = committed.observation
+      authorizeNamespace(principal, accepted.namespace, 'write', accepted.tenant_id)
+      const session = { tenant_id: accepted.tenant_id, namespace: accepted.namespace, session_id: accepted.session_id }
+      const directive = accepted.speaker_role === 'user' && accepted.source_kind === 'direct_statement'
+        ? accepted.metadata['explicit_instruction']
+        : undefined
+      const synchronousRetain = directive === 'remember' || directive === 'correct'
+      let fastPathStatus: NonNullable<IngestReceipt['fast_path_status']> = 'not_converged'
+      let unresolvedWindows: FlushSessionResult['unresolved_transition_windows'] = []
+      let sessionUnresolvedCount = 0
+      let sessionSourceSummary: FlushSessionResult['session_source_summary']
+      let derivationFailure: IngestReceipt['derivation_failure']
+      let revealSourceAvailability = true
+      let sourceReceipts: readonly RetainWindowSourceReceipt[] = []
+
+      const readScopeState = () => deps.storage.getScopeState(session.tenant_id, session.namespace)
+      const revoked = () => deps.storage.areAnyTombstoned(session.tenant_id, [session.namespace, accepted.observation_id])
+      let projectionScope: Awaited<ReturnType<typeof readScopeState>> | undefined
+      const readDisposition = () => sourceReceipts
+        .find(receipt => receipt.seq_start <= accepted.sequence && receipt.seq_end >= accepted.sequence)
+        ?.source_dispositions.find(item => item.sequence === accepted.sequence)
+      const readExactSourceReceipt = async (): Promise<void> => {
+        if (readDisposition() !== undefined) return
+        const exact = await deps.storage.getRetainWindowSourceReceipt(
+          session.tenant_id, session.namespace, session.session_id, accepted.sequence,
+        )
+        if (exact !== null) sourceReceipts = [...sourceReceipts, exact]
+      }
+      const clearProjection = () => {
+        unresolvedWindows = []
+        sessionUnresolvedCount = 0
+        sessionSourceSummary = undefined
+        sourceReceipts = []
+        derivationFailure = undefined
+      }
+
+      try {
+        if (synchronousRetain) {
+          projectionScope = await readScopeState()
+          const readCheckpoint = () => deps.storage.getRetainCheckpoint(accepted.tenant_id, accepted.namespace, accepted.session_id)
+          let checkpoint = await readCheckpoint()
+          let flushed: FlushSessionResult | undefined
+          if (!retainCheckpointCovers(checkpoint, accepted.sequence) && !(await revoked())) {
+            flushed = await flushSessionMemCells(deps, principal, session, { throughSequence: accepted.sequence })
+            derivationFailure = flushed.derivation_failure
+            checkpoint = await readCheckpoint()
+          }
+          if (checkpoint !== null && retainCheckpointCovers(checkpoint, accepted.sequence)) {
+            unresolvedWindows = flushed?.unresolved_transition_windows ?? []
+            sessionUnresolvedCount = checkpoint.unresolved_transition_count ?? 0
+            sessionSourceSummary = checkpoint.completed_source_summary
+            sourceReceipts = flushed?.source_receipts ?? []
+            const partial = unresolvedTransitionWindow(checkpoint)
+            if (unresolvedWindows.length === 0 && partial !== undefined) unresolvedWindows = [partial]
+            await readExactSourceReceipt()
+            const disposition = readDisposition()?.disposition
+            if (disposition === 'unsupported' || disposition === 'unresolved' || disposition === 'source_only') {
+              fastPathStatus = 'partial'
+            } else if (disposition === undefined) {
+              fastPathStatus = 'unknown'
+            } else {
+              fastPathStatus = 'converged'
+            }
+          }
+        } else if (committed.dedup_hit) {
+          projectionScope = await readScopeState()
+          const checkpoint = await deps.storage.getRetainCheckpoint(session.tenant_id, session.namespace, session.session_id)
+          sessionUnresolvedCount = checkpoint?.unresolved_transition_count ?? 0
+          sessionSourceSummary = checkpoint?.completed_source_summary
+          await readExactSourceReceipt()
+          const partial = unresolvedTransitionWindow(checkpoint)
+          if (partial !== undefined && accepted.sequence >= partial.seq_start && accepted.sequence <= partial.seq_end) {
+            unresolvedWindows = [partial]
+          }
+        }
+        if (projectionScope !== undefined) {
+          const sourceRevoked = await revoked()
+          const current = await readScopeState()
+          const checkedAt = (deps.now?.() ?? new Date()).getTime()
+          const barrierActive = [projectionScope.read_barrier_until, current.read_barrier_until]
+            .some(until => until !== null && Date.parse(until) > checkedAt)
+          if (sourceRevoked || current.deletion_epoch !== projectionScope.deletion_epoch
+            || current.acl_version !== projectionScope.acl_version || barrierActive) {
+            fastPathStatus = sourceRevoked ? 'not_converged' : 'unknown'
+            revealSourceAvailability = false
+            clearProjection()
+          }
+        }
+      } catch (error) {
+        const storageFailure = error instanceof MemoryPipelineError
+          ? error.code === 'DEPENDENCY_UNAVAILABLE' || error.code === 'VERSION_CONFLICT' || error.code === 'LEASE_EXPIRED'
+          : error instanceof EmbeddedMemoryError && (error.code === 'VERSION_CONFLICT' || error.code === 'STALE_LEASE')
+        if (committed.dedup_hit || !synchronousRetain || !storageFailure) throw error
+        revealSourceAvailability = false
+        clearProjection()
+        fastPathStatus = 'unknown'
+        derivationFailure = { code: 'DERIVATION_OUTCOME_UNKNOWN' }
+        deps.telemetry.incrementCounter('memory_retain_postcommit_uncertainty_total', 1)
+      }
+      const unresolvedCount = unresolvedWindows.reduce((sum, window) => sum + window.unresolved_transition_count, 0)
+      const sourceDisposition = readDisposition()
 
       deps.telemetry.incrementCounter('memory_observations_ingested_total', 1, {
         source_kind: sourceKind,
@@ -1769,13 +734,32 @@ export async function ingestObservation(
 
       return {
         observation_id: committed.observation.observation_id,
+        ...(revealSourceAvailability && committed.source_materialization !== undefined
+          ? { source_materialization: committed.source_materialization }
+          : {}),
+        content_sha256: committed.observation.content_sha256,
+        source_coordinate_space: committed.observation.schema_version === 'observation.v2' ? 'literal_v2' : 'canonical_v1',
         dedup_hit: committed.dedup_hit,
-        write_action: explicitInstruction === 'remember' || explicitInstruction === 'correct' ? 'propose_fact' : 'encode_episode',
+        write_action: synchronousRetain ? 'propose_fact' : 'encode_episode',
         sequence: committed.observation.sequence,
         watermarks: committed.watermarks,
         segmentation_job_id: committed.segmentation_job_id,
+        ...(committed.source_embedding_job_id === undefined ? {} : { source_embedding_job_id: committed.source_embedding_job_id }),
         fast_path_job_id: committed.fast_path_job_id,
-        ...(explicitInstruction !== undefined ? { fast_path_converged: committed.dedup_hit } : {}),
+        ...(synchronousRetain || directive === 'forget' ? {
+          fast_path_converged: fastPathStatus === 'converged',
+          fast_path_status: fastPathStatus,
+        } : {}),
+        ...(unresolvedCount > 0 ? {
+          unresolved_transition_count: unresolvedCount,
+          unresolved_transition_windows: unresolvedWindows,
+        } : {}),
+        ...(sessionUnresolvedCount > 0 ? { session_unresolved_transition_count: sessionUnresolvedCount } : {}),
+        ...(sourceDisposition === undefined ? {} : { source_disposition: sourceDisposition.disposition }),
+        ...(sourceDisposition?.cause === undefined ? {} : { source_disposition_cause: sourceDisposition.cause }),
+        ...(sourceReceipts.length === 0 ? {} : { source_receipts: sourceReceipts }),
+        ...(sessionSourceSummary === undefined ? {} : { session_source_summary: sessionSourceSummary }),
+        ...(derivationFailure === undefined ? {} : { derivation_failure: derivationFailure }),
         working_state_version: committed.working_state_version,
         accepted_at: committed.observation.received_at,
       }
@@ -1785,10 +769,10 @@ export async function ingestObservation(
 
 /**
  * Execute ordered batch ingestion (`POST /v1/observations:batch`) with per-item partial-failure accounting.
- * @param deps - retain dependencies.
- * @param principal - server-authenticated principal.
- * @param batch - ordered batch payload.
- * @returns per-item ingestion summary and latest namespace watermarks.
+ * @param deps - Retain dependencies.
+ * @param principal - Server-authenticated principal.
+ * @param batch - Ordered batch payload.
+ * @returns Per-item ingestion summary and latest namespace watermarks.
  */
 export async function ingestObservationBatch(
   deps: RetainDeps,
@@ -1806,6 +790,7 @@ export async function ingestObservationBatch(
   let succeeded = 0
   let duplicates = 0
   let failed = 0
+  let partial = 0
 
   for (let i = 0; i < batch.items.length; i += 1) {
     const item = batch.items[i]
@@ -1816,6 +801,14 @@ export async function ingestObservationBatch(
         source_id: item.source_id || batch.source_id,
       })
       watermarkByNs.set(receipt.watermarks.namespace, receipt.watermarks)
+      if (
+        receipt.derivation_failure !== undefined
+        || (receipt.session_unresolved_transition_count ?? 0) > 0 || receipt.fast_path_status === 'partial'
+        || receipt.source_receipts?.some(window =>
+          window.source_dispositions.some(entry =>
+            entry.disposition === 'unsupported' || entry.disposition === 'unresolved' || entry.disposition === 'source_only'),
+        ) === true
+      ) partial += 1
       if (receipt.dedup_hit) {
         duplicates += 1
         results.push({ index: i, source_event_id: item.source_event_id, status: 'duplicate', receipt })
@@ -1824,9 +817,6 @@ export async function ingestObservationBatch(
         results.push({ index: i, source_event_id: item.source_event_id, status: 'ok', receipt })
       }
     } catch (error: unknown) {
-      if (error instanceof MemoryPipelineError && error.code === 'LLM_NOT_CONFIGURED') {
-        throw error
-      }
       failed += 1
       const pe = error instanceof MemoryPipelineError
         ? error
@@ -1846,184 +836,772 @@ export async function ingestObservationBatch(
     succeeded,
     duplicates,
     failed,
+    partial,
     results,
     watermarks: [...watermarkByNs.values()],
   }
 }
 
 /**
- * Flush all pending contiguous observations for a session into coherent MemCells and run batched LLM Retain.
- * Preserves chronological window order within the session so later turns cleanly `UPDATE` earlier facts.
- * @param deps - retain dependencies.
- * @param principal - server-authenticated principal.
- * @param input - target namespace, session_id, and optional tenant_id.
- * @returns aggregated MemCells, committed facts, invalidated fact IDs, edge counts, and model run IDs.
+ * Flush all pending contiguous observations for a session through the OrsusMem V9 three-phase
+ * write pipeline: Phase 1 bounded parallel Map extraction, Phase 2 causal sequential state
+ * reconciliation and atomic commit, and Phase 3 non-blocking asynchronous community consolidation.
+ * @param baseDeps - Retain dependencies.
+ * @param principal - Server-authenticated principal.
+ * @param input - Target namespace, session_id, and optional tenant_id.
+ * @param limits - Optional upper sequence, window count, page size, and scope epoch/ACL fences.
+ * @returns Aggregated committed facts, episodic count, receipts, and unresolved windows.
  */
 export async function flushSessionMemCells(
-  deps: RetainDeps,
+  baseDeps: RetainDeps,
   principal: PrincipalContext,
   input: {
     readonly tenant_id?: string | undefined
     readonly namespace: QualifiedNamespace
     readonly session_id: string
   },
+  limits: {
+    readonly throughSequence?: number
+    readonly maxWindows?: number
+    readonly pageSize?: number
+    readonly expectedScopeEpoch?: number
+    readonly expectedAclVersion?: number
+  } = {},
 ): Promise<FlushSessionResult> {
   const scope = authorizeNamespace(principal, input.namespace, 'write', input.tenant_id)
-  let pending = deps.buffer.drain(scope.tenant_id, scope.namespace, input.session_id)
+  const deps = await pinEmbeddingOperation(baseDeps, scope.tenant_id)
+  return deps.buffer.runSerializedForSession(scope.tenant_id, scope.namespace, input.session_id, async () => {
+    const tenantId = scope.tenant_id
+    const namespace = scope.namespace
+    const sessionId = input.session_id
+    const nowIso = (deps.now ?? (() => new Date()))().toISOString()
 
-  if (pending.length === 0) {
-    const stored = await deps.storage.listSessionObservations(
-      scope.tenant_id,
-      scope.namespace,
-      input.session_id,
-      1,
-      5000,
+    const state = await deps.storage.getScopeState(tenantId, namespace)
+    if (
+      (limits.expectedScopeEpoch !== undefined && state.deletion_epoch !== limits.expectedScopeEpoch)
+      || (limits.expectedAclVersion !== undefined && state.acl_version !== limits.expectedAclVersion)
+    ) {
+      throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'Retain scope changed before derivation.' })
+    }
+
+    const checkpoint = await deps.storage.getRetainCheckpoint(tenantId, namespace, sessionId)
+    const startSeq = checkpoint === null
+      ? 1
+      : (checkpoint.completed_memcell_ids === null ? checkpoint.seq_start : checkpoint.seq_end + 1)
+
+    const pageSize = limits.pageSize ?? deps.config.retain.flush_observation_page_size
+    const loaded: ObservationRecord[] = []
+    let cursorSeq = startSeq
+    for (;;) {
+      const page = await deps.storage.listSessionObservations(tenantId, namespace, sessionId, cursorSeq, pageSize)
+      if (page.length === 0) break
+      for (const obs of page) {
+        if (limits.throughSequence !== undefined && obs.sequence > limits.throughSequence) break
+        loaded.push(obs)
+      }
+      const last = page[page.length - 1]
+      if (last === undefined || page.length < pageSize) break
+      if (limits.throughSequence !== undefined && last.sequence >= limits.throughSequence) break
+      cursorSeq = last.sequence + 1
+    }
+
+    if (loaded.length === 0) {
+      return {
+        namespace,
+        session_id: sessionId,
+        memcells: [],
+        added_facts: [],
+        updated_facts: [],
+        extended_facts: [],
+        invalidated_fact_ids: [],
+        unresolved_transition_count: 0,
+        unresolved_transition_windows: [],
+        session_unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
+        edges_created: 0,
+        edges_invalidated: 0,
+        model_run_ids: [],
+        ...(checkpoint?.completed_source_receipt === undefined
+          ? {}
+          : { source_receipts: [checkpoint.completed_source_receipt] }),
+        ...(checkpoint?.completed_source_summary === undefined ? {} : { session_source_summary: checkpoint.completed_source_summary }),
+        write_parallel_windows: 0,
+        episodes_committed: 0,
+      }
+    }
+
+    if (!deps.config.retain.synthesis_enabled) {
+      const firstObs = loaded[0]
+      const lastObs = loaded[loaded.length - 1]
+      if (firstObs === undefined || lastObs === undefined) {
+        throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Non-empty loaded session missing endpoints' })
+      }
+      const receipt: RetainWindowSourceReceipt = {
+        schema_version: 'retain-window-sources.v2',
+        seq_start: firstObs.sequence,
+        seq_end: lastObs.sequence,
+        source_dispositions: loaded.map(o => ({ sequence: o.sequence, disposition: 'source_only' as const })),
+      }
+      const prev = checkpoint?.completed_source_summary
+      const prevSourceOnly = prev !== undefined && prev.schema_version === 'retain-session-sources.v2'
+        ? prev.source_only_source_count
+        : 0
+      const summary: RetainSessionSourceSummary = {
+        schema_version: 'retain-session-sources.v2',
+        unknown_prefix: prev?.unknown_prefix ?? false,
+        completed_through_sequence: Math.max(prev?.completed_through_sequence ?? 0, receipt.seq_end),
+        expected_source_count: (prev?.expected_source_count ?? 0) + loaded.length,
+        grounded_source_count: prev?.grounded_source_count ?? 0,
+        nonassertion_source_count: prev?.nonassertion_source_count ?? 0,
+        unsupported_source_count: prev?.unsupported_source_count ?? 0,
+        unresolved_source_count: prev?.unresolved_source_count ?? 0,
+        source_only_source_count: prevSourceOnly + loaded.length,
+      }
+      const obsIds = loaded.map(o => o.observation_id)
+      const checkpointFence = {
+        expected_scope_epoch: state.deletion_epoch,
+        expected_acl_version: state.acl_version,
+        observation_ids: obsIds,
+      }
+      if (checkpoint === null || checkpoint.completed_memcell_ids !== null) {
+        await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: tenantId,
+            namespace,
+            session_id: sessionId,
+            seq_start: firstObs.sequence,
+            seq_end: lastObs.sequence,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            completed_memcell_ids: null,
+          },
+          checkpointFence,
+        )
+      }
+      await deps.storage.saveRetainCheckpoint(
+        {
+          tenant_id: tenantId,
+          namespace,
+          session_id: sessionId,
+          seq_start: firstObs.sequence,
+          seq_end: lastObs.sequence,
+          passage_target_tokens: deps.config.retain.passage_target_tokens,
+          passage_max_tokens: deps.config.retain.passage_max_tokens,
+          completed_memcell_ids: [],
+          completed_source_receipt: receipt,
+          completed_source_summary: summary,
+          unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
+          window_unresolved_transition_count: 0,
+        },
+        checkpointFence,
+      )
+      return {
+        namespace,
+        session_id: sessionId,
+        memcells: [],
+        added_facts: [],
+        updated_facts: [],
+        extended_facts: [],
+        invalidated_fact_ids: [],
+        unresolved_transition_count: 0,
+        unresolved_transition_windows: [],
+        session_unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
+        edges_created: 0,
+        edges_invalidated: 0,
+        model_run_ids: [],
+        source_receipts: [receipt],
+        session_source_summary: summary,
+        write_parallel_windows: 0,
+        episodes_committed: 0,
+      }
+    }
+
+    // Load up to `recent_context_units` preceding observations from before `startSeq` for coreference.
+    let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
+    if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
+      const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
+      const priorObs = await deps.storage.listSessionObservations(
+        tenantId,
+        namespace,
+        sessionId,
+        priorFrom,
+        startSeq - priorFrom,
+      )
+      if (priorObs.length > 0) {
+        const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
+        const flat: ExtractionDiscourseUnit[] = []
+        for (const obs of priorObs) {
+          const list = priorLoaded.unitsByObsId.get(obs.observation_id) ?? []
+          for (const unit of list) flat.push(unit)
+        }
+        priorContextUnits = flat.slice(-deps.config.retain.recent_context_units)
+      }
+    }
+
+    const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(
+      deps,
+      tenantId,
+      namespace,
+      loaded,
+      nowIso,
     )
-    pending = stored.filter(o => !deps.buffer.isRetained(o.observation_id))
-  }
 
-  const countTokens = (text: string): number => deps.models.countTokens?.(text) ?? estimateTokensConservative(text)
-  const windows = partitionObservationsIntoMemCellWindows(
-    pending,
-    deps.config.retain.window_target_tokens,
-    deps.config.retain.window_max_tokens,
-    countTokens,
-  )
+    const pinnedFirstEnd = checkpoint !== null && checkpoint.completed_memcell_ids === null
+      ? checkpoint.seq_end
+      : undefined
+    const allWindows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
+      window_target_tokens: deps.config.retain.window_target_tokens,
+      window_max_tokens: deps.config.retain.window_max_tokens,
+      window_max_spans: deps.config.retain.window_max_spans,
+      recent_context_units: deps.config.retain.recent_context_units,
+      ...(pinnedFirstEnd === undefined ? {} : { pinned_first_window_end_seq: pinnedFirstEnd }),
+    })
+    const windows = limits.maxWindows !== undefined ? allWindows.slice(0, limits.maxWindows) : allWindows
 
-  const memcells: MemCellRecord[] = []
-  const addedFacts: FactVersionRecord[] = []
-  const updatedFacts: FactVersionRecord[] = []
-  const extendedFacts: FactVersionRecord[] = []
-  const invalidatedFactIds: string[] = []
-  let edgesCreated = 0
-  let edgesInvalidated = 0
-  const modelRunIds: string[] = []
+    // Reserve the first window's checkpoint interval before Phase 1 inference so mid-inference
+    // scope ACL or deletion-epoch changes leave an explicit incomplete checkpoint.
+    const firstWindow = windows[0]
+    if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
+      await deps.storage.saveRetainCheckpoint(
+        {
+          tenant_id: tenantId,
+          namespace,
+          session_id: sessionId,
+          seq_start: firstWindow.seq_start,
+          seq_end: firstWindow.seq_end,
+          passage_target_tokens: deps.config.retain.passage_target_tokens,
+          passage_max_tokens: deps.config.retain.passage_max_tokens,
+          completed_memcell_ids: null,
+        },
+        {
+          expected_scope_epoch: state.deletion_epoch,
+          expected_acl_version: state.acl_version,
+          observation_ids: firstWindow.observations.map(o => o.observation_id),
+        },
+      )
+    }
 
-  for (const win of windows) {
-    const res = await retainMemCellWindow(deps, principal, scope.namespace, win)
-    memcells.push(...res.memcells)
-    addedFacts.push(...res.added_facts)
-    updatedFacts.push(...res.updated_facts)
-    extendedFacts.push(...res.extended_facts)
-    invalidatedFactIds.push(...res.invalidated_fact_ids)
-    edgesCreated += res.edges_created
-    edgesInvalidated += res.edges_invalidated
-    modelRunIds.push(...res.model_run_ids)
-  }
+    // Read existing `scope_rolling_summary` for Mem0 dual-context extraction (read-only).
+    const existingSummaries = await deps.storage.listV9Syntheses(tenantId, [namespace], 'scope_rolling_summary')
+    const rollingSummary = existingSummaries[0]?.summary_text ?? ''
 
-  return {
-    namespace: scope.namespace,
-    session_id: input.session_id,
-    memcells,
-    added_facts: addedFacts,
-    updated_facts: updatedFacts,
-    extended_facts: extendedFacts,
-    invalidated_fact_ids: invalidatedFactIds,
-    edges_created: edgesCreated,
-    edges_invalidated: edgesInvalidated,
-    model_run_ids: modelRunIds,
-  }
+    // Phase 1: Bounded parallel Map extraction + L0/L1/L2 batch embedding.
+    const outcomes = await runParallelWindowExtraction(deps, {
+      tenant_id: tenantId,
+      namespace,
+      session_id: sessionId,
+      windows,
+      stored_passages_by_id: storedPassagesById,
+      rolling_summary: rollingSummary,
+      expected_scope_epoch: state.deletion_epoch,
+      expected_acl_version: state.acl_version,
+    })
+
+    // Phase 2: Strict causal sequential state reconciliation & atomic commit.
+    const reconciled = await reconcileExtractedWindowsSequentially(deps, {
+      tenant_id: tenantId,
+      namespace,
+      session_id: sessionId,
+      outcomes,
+      initial_checkpoint: checkpoint,
+      expected_scope_epoch: state.deletion_epoch,
+      expected_acl_version: state.acl_version,
+    })
+
+    // Phase 3: Non-blocking sleep-time consolidation trigger off the hot path.
+    if (
+      deps.reflectionScan !== undefined
+      && reconciled.derivation_failure === undefined
+    ) {
+      const tokenTriggerHit = deps.reflectionScan.recordCommittedTokens(
+        tenantId,
+        namespace,
+        reconciled.committed_tokens,
+        deps.config.reflect.consolidation_trigger_tokens,
+      )
+      if (tokenTriggerHit) {
+        const scan = deps.reflectionScan
+        scan.schedule(tenantId, namespace, async () => {
+          await reflectScope(
+            {
+              storage: deps.storage,
+              models: deps.models,
+              config: deps.config,
+              telemetry: deps.telemetry,
+              reflectionScan: scan,
+              embeddingSelection: deps.embeddingSelection,
+              now: deps.now,
+            },
+            principal,
+            { tenant_id: tenantId, namespace, force: false },
+          )
+        })
+      }
+    }
+
+    return {
+      namespace,
+      session_id: sessionId,
+      memcells: [],
+      added_facts: reconciled.added_facts,
+      updated_facts: reconciled.updated_facts,
+      extended_facts: reconciled.extended_facts,
+      invalidated_fact_ids: reconciled.invalidated_fact_ids,
+      unresolved_transition_count: reconciled.unresolved_transition_count,
+      unresolved_transition_windows: reconciled.unresolved_transition_windows,
+      session_unresolved_transition_count: reconciled.session_unresolved_transition_count,
+      edges_created: reconciled.incidences_created,
+      edges_invalidated: reconciled.incidences_closed,
+      model_run_ids: reconciled.model_run_ids,
+      ...(reconciled.source_receipts.length === 0 ? {} : { source_receipts: reconciled.source_receipts }),
+      ...(reconciled.session_source_summary === undefined ? {} : { session_source_summary: reconciled.session_source_summary }),
+      ...(reconciled.derivation_failure === undefined ? {} : { derivation_failure: reconciled.derivation_failure }),
+      write_parallel_windows: Math.min(windows.length, deps.config.retain.max_parallel_windows),
+      episodes_committed: reconciled.episodes_committed,
+    }
+  })
 }
 
 /**
- * Transactional structured fact commit helper (`POST /v1/facts:propose` and `correctMemory`).
+ * Flush multiple ordered sessions within one namespace using cross-session bounded parallel
+ * Phase 1 Map extraction followed by strict causal sequential Phase 2 state reconciliation and
+ * a single end-of-batch Phase 3 sleep-time consolidation trigger.
+ * @param baseDeps - Retain dependencies.
+ * @param principal - Server-authenticated principal.
+ * @param input - Target namespace, ordered `session_ids`, and optional `tenant_id`.
+ * @returns One {@link FlushSessionResult} per unique session in causal order.
+ */
+export async function flushSessionsMemCells(
+  baseDeps: RetainDeps,
+  principal: PrincipalContext,
+  input: {
+    readonly tenant_id?: string | undefined
+    readonly namespace: QualifiedNamespace
+    readonly session_ids: readonly string[]
+  },
+): Promise<readonly FlushSessionResult[]> {
+  const uniqueSessions: string[] = []
+  const seen = new Set<string>()
+  for (const sid of input.session_ids) {
+    if (seen.has(sid)) continue
+    seen.add(sid)
+    uniqueSessions.push(sid)
+  }
+  if (uniqueSessions.length === 0) return []
+  if (uniqueSessions.length === 1 || !baseDeps.config.retain.synthesis_enabled) {
+    const out: FlushSessionResult[] = []
+    for (const sessionId of uniqueSessions) {
+      out.push(await flushSessionMemCells(baseDeps, principal, {
+        tenant_id: input.tenant_id,
+        namespace: input.namespace,
+        session_id: sessionId,
+      }))
+    }
+    return out
+  }
+
+  const scope = authorizeNamespace(principal, input.namespace, 'write', input.tenant_id)
+  const deps = await pinEmbeddingOperation(baseDeps, scope.tenant_id)
+  const tenantId = scope.tenant_id
+  const namespace = scope.namespace
+  const nowIso = (deps.now ?? (() => new Date()))().toISOString()
+
+  // Acquire per-session locks deterministically so concurrent single-session flushes never race.
+  const runNestedLocks = async (
+    idx: number,
+    task: () => Promise<readonly FlushSessionResult[]>,
+  ): Promise<readonly FlushSessionResult[]> => {
+    const sid = uniqueSessions[idx]
+    if (sid === undefined) return task()
+    return deps.buffer.runSerializedForSession(tenantId, namespace, sid, () => runNestedLocks(idx + 1, task))
+  }
+
+  return runNestedLocks(0, async () => {
+    const state = await deps.storage.getScopeState(tenantId, namespace)
+    const pageSize = deps.config.retain.flush_observation_page_size
+
+    interface PreparedSessionPlan {
+      readonly sessionId: string
+      readonly checkpoint: RetainCheckpoint | null
+      readonly windows: readonly ExtractionWindowSlice[]
+      readonly windowOffset: number
+    }
+
+    const prepared: PreparedSessionPlan[] = []
+    const allWindows: ExtractionWindowSlice[] = []
+    const allStoredPassages = new Map<string, RawPassageRecord>()
+
+    for (const sessionId of uniqueSessions) {
+      const checkpoint = await deps.storage.getRetainCheckpoint(tenantId, namespace, sessionId)
+      const startSeq = checkpoint === null
+        ? 1
+        : (checkpoint.completed_memcell_ids === null ? checkpoint.seq_start : checkpoint.seq_end + 1)
+
+      const loaded: ObservationRecord[] = []
+      let cursorSeq = startSeq
+      for (;;) {
+        const page = await deps.storage.listSessionObservations(tenantId, namespace, sessionId, cursorSeq, pageSize)
+        if (page.length === 0) break
+        for (const obs of page) loaded.push(obs)
+        const last = page[page.length - 1]
+        if (last === undefined || page.length < pageSize) break
+        cursorSeq = last.sequence + 1
+      }
+
+      if (loaded.length === 0) {
+        prepared.push({ sessionId, checkpoint, windows: [], windowOffset: allWindows.length })
+        continue
+      }
+
+      let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
+      if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
+        const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
+        const priorObs = await deps.storage.listSessionObservations(
+          tenantId,
+          namespace,
+          sessionId,
+          priorFrom,
+          startSeq - priorFrom,
+        )
+        if (priorObs.length > 0) {
+          const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
+          const flat: ExtractionDiscourseUnit[] = []
+          for (const obs of priorObs) {
+            const list = priorLoaded.unitsByObsId.get(obs.observation_id) ?? []
+            for (const unit of list) flat.push(unit)
+          }
+          priorContextUnits = flat.slice(-deps.config.retain.recent_context_units)
+        }
+      }
+
+      const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(
+        deps,
+        tenantId,
+        namespace,
+        loaded,
+        nowIso,
+      )
+      for (const [pid, passage] of storedPassagesById) allStoredPassages.set(pid, passage)
+
+      const pinnedFirstEnd = checkpoint !== null && checkpoint.completed_memcell_ids === null
+        ? checkpoint.seq_end
+        : undefined
+      const windows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
+        window_target_tokens: deps.config.retain.window_target_tokens,
+        window_max_tokens: deps.config.retain.window_max_tokens,
+        window_max_spans: deps.config.retain.window_max_spans,
+        recent_context_units: deps.config.retain.recent_context_units,
+        ...(pinnedFirstEnd === undefined ? {} : { pinned_first_window_end_seq: pinnedFirstEnd }),
+      })
+
+      const firstWindow = windows[0]
+      if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
+        await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: tenantId,
+            namespace,
+            session_id: sessionId,
+            seq_start: firstWindow.seq_start,
+            seq_end: firstWindow.seq_end,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            completed_memcell_ids: null,
+          },
+          {
+            expected_scope_epoch: state.deletion_epoch,
+            expected_acl_version: state.acl_version,
+            observation_ids: firstWindow.observations.map(o => o.observation_id),
+          },
+        )
+      }
+
+      const windowOffset = allWindows.length
+      for (const w of windows) allWindows.push(w)
+      prepared.push({ sessionId, checkpoint, windows, windowOffset })
+    }
+
+    const existingSummaries = allWindows.length === 0
+      ? []
+      : await deps.storage.listV9Syntheses(tenantId, [namespace], 'scope_rolling_summary')
+    const rollingSummary = existingSummaries[0]?.summary_text ?? ''
+
+    // Phase 1: Single bounded parallel Map extraction pool across all pending sessions.
+    const allOutcomes = await runParallelWindowExtraction(deps, {
+      tenant_id: tenantId,
+      namespace,
+      session_id: uniqueSessions[0] ?? 'batch',
+      windows: allWindows,
+      stored_passages_by_id: allStoredPassages,
+      rolling_summary: rollingSummary,
+      expected_scope_epoch: state.deletion_epoch,
+      expected_acl_version: state.acl_version,
+    })
+
+    const totalParallelWindows = allWindows.length > 0
+      ? Math.min(allWindows.length, deps.config.retain.max_parallel_windows)
+      : 0
+
+    // Phase 2: Strict causal sequential state reconciliation session by session.
+    const results: FlushSessionResult[] = []
+    let totalCommittedTokens = 0
+    let anyDerivationFailure = false
+
+    for (const plan of prepared) {
+      if (plan.windows.length === 0) {
+        results.push({
+          namespace,
+          session_id: plan.sessionId,
+          memcells: [],
+          added_facts: [],
+          updated_facts: [],
+          extended_facts: [],
+          invalidated_fact_ids: [],
+          unresolved_transition_count: 0,
+          unresolved_transition_windows: [],
+          session_unresolved_transition_count: plan.checkpoint?.unresolved_transition_count ?? 0,
+          edges_created: 0,
+          edges_invalidated: 0,
+          model_run_ids: [],
+          ...(plan.checkpoint?.completed_source_receipt === undefined
+            ? {}
+            : { source_receipts: [plan.checkpoint.completed_source_receipt] }),
+          ...(plan.checkpoint?.completed_source_summary === undefined
+            ? {}
+            : { session_source_summary: plan.checkpoint.completed_source_summary }),
+          write_parallel_windows: 0,
+          episodes_committed: 0,
+        })
+        continue
+      }
+
+      const sessionOutcomes = allOutcomes.slice(plan.windowOffset, plan.windowOffset + plan.windows.length)
+      const reconciled = await reconcileExtractedWindowsSequentially(deps, {
+        tenant_id: tenantId,
+        namespace,
+        session_id: plan.sessionId,
+        outcomes: sessionOutcomes,
+        initial_checkpoint: plan.checkpoint,
+        expected_scope_epoch: state.deletion_epoch,
+        expected_acl_version: state.acl_version,
+      })
+      totalCommittedTokens += reconciled.committed_tokens
+      if (reconciled.derivation_failure !== undefined) anyDerivationFailure = true
+
+      results.push({
+        namespace,
+        session_id: plan.sessionId,
+        memcells: [],
+        added_facts: reconciled.added_facts,
+        updated_facts: reconciled.updated_facts,
+        extended_facts: reconciled.extended_facts,
+        invalidated_fact_ids: reconciled.invalidated_fact_ids,
+        unresolved_transition_count: reconciled.unresolved_transition_count,
+        unresolved_transition_windows: reconciled.unresolved_transition_windows,
+        session_unresolved_transition_count: reconciled.session_unresolved_transition_count,
+        edges_created: reconciled.incidences_created,
+        edges_invalidated: reconciled.incidences_closed,
+        model_run_ids: reconciled.model_run_ids,
+        ...(reconciled.source_receipts.length === 0 ? {} : { source_receipts: reconciled.source_receipts }),
+        ...(reconciled.session_source_summary === undefined ? {} : { session_source_summary: reconciled.session_source_summary }),
+        ...(reconciled.derivation_failure === undefined ? {} : { derivation_failure: reconciled.derivation_failure }),
+        write_parallel_windows: totalParallelWindows,
+        episodes_committed: reconciled.episodes_committed,
+      })
+    }
+
+    // Phase 3: Single end-of-batch non-blocking sleep-time consolidation check across the namespace.
+    if (
+      deps.config.retain.synthesis_enabled
+      && deps.reflectionScan !== undefined
+      && !anyDerivationFailure
+      && totalCommittedTokens > 0
+    ) {
+      const tokenTriggerHit = deps.reflectionScan.recordCommittedTokens(
+        tenantId,
+        namespace,
+        totalCommittedTokens,
+        deps.config.reflect.consolidation_trigger_tokens,
+      )
+      if (tokenTriggerHit) {
+        const scan = deps.reflectionScan
+        scan.schedule(tenantId, namespace, async () => {
+          await reflectScope(
+            {
+              storage: deps.storage,
+              models: deps.models,
+              config: deps.config,
+              telemetry: deps.telemetry,
+              reflectionScan: scan,
+              embeddingSelection: deps.embeddingSelection,
+              now: deps.now,
+            },
+            principal,
+            { tenant_id: tenantId, namespace, force: false },
+          )
+        })
+      }
+    }
+
+    return results
+  })
+}
+
+/**
+ * Validate and commit structured fact proposals transactionally (`POST /v1/facts:propose`).
  * Enforces hard engineering invariants (ACL, non-empty accessible `source_refs`, bitemporal slot lock,
  * and tombstone barrier) without arithmetic gate rejection.
- * @param deps - storage, models, config, telemetry, and clock.
- * @param principal - server-authenticated principal.
- * @param request - target namespace and proposed knowledge actions.
- * @returns committed bitemporal facts.
+ * @param baseDeps - Storage, models, config, telemetry, and clock.
+ * @param principal - Server-authenticated principal.
+ * @param request - Target namespace and proposed knowledge actions.
+ * @param writeIds - Internal caller-assigned fact IDs and available source passages in action order.
+ * @param restoreEvidence - Exact authorized revision read by the internal restore operation.
+ * @returns Committed bitemporal facts.
  */
 export async function proposeStructuredFacts(
-  deps: Pick<RetainDeps, 'storage' | 'models' | 'config' | 'telemetry' | 'now'>,
+  baseDeps: Pick<RetainDeps, 'storage' | 'models' | 'config' | 'telemetry' | 'now' | 'embeddingSelection'>,
   principal: PrincipalContext,
   request: {
     readonly tenant_id?: string | undefined
     readonly namespace: QualifiedNamespace
+    readonly expected_scope_epoch?: number | undefined
     readonly actions: readonly ProposedKnowledgeAction[]
   },
+  writeIds: readonly { readonly factId: string; readonly passageId: string | undefined }[] = [],
+  restoreEvidence?: { readonly fact: FactVersionRecord },
 ): Promise<ConsolidationResult> {
   const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
+  const deps = await pinEmbeddingOperation(baseDeps, scope.tenant_id)
   const nowIso = (deps.now ?? (() => new Date()))().toISOString()
   const scopeState = await deps.storage.getScopeState(scope.tenant_id, scope.namespace)
-
-  const committedFacts: FactVersionRecord[] = []
-  let noopCount = 0
-
-  for (const action of request.actions) {
-    if (action.kind === 'noop') {
-      noopCount += 1
-      continue
-    }
-    const obsIds = action.source_refs.map(r => r.observation_id)
-    if (obsIds.length > 0 && await deps.storage.areAnyTombstoned(scope.tenant_id, obsIds)) {
-      throw new MemoryPipelineError({
-        code: 'SOURCE_REVOKED',
-        message: 'Cannot commit fact referencing tombstoned source observation',
-      })
-    }
-    const slotKey = computeSlotKey(
-      scope.tenant_id,
-      scope.namespace,
-      action.proposition.subject_id,
-      action.proposition.predicate,
-      action.proposition.qualifiers,
-    )
-    const propKey = computePropositionKey(
-      slotKey,
-      action.proposition.value,
-      action.proposition.polarity,
-      action.proposition.modality,
-    )
-    const independentFamilies = [
-      ...new Set(action.source_refs.map(r => r.evidence_family_id ?? r.original_source_id ?? r.observation_id)),
-    ].sort()
-
-    let embeddingVector: readonly number[] | undefined
-    try {
-      const emb = await deps.models.embed({
-        texts: [action.proposition.statement],
-        role: 'document',
-        embedding_space_id: deps.config.runtime.embedding_space_id,
-        deadline_ms: deps.config.runtime.rerank_deadline_ms,
-      })
-      const first = emb.vectors[0]
-      if (first !== undefined) {
-        embeddingVector = validateAndNormalizeEmbedding(first, deps.config.runtime.embedding_dim)
-      }
-    } catch {
-      embeddingVector = undefined
-    }
-
-    const rows = await deps.storage.commitConsolidation({
-      tenant_id: scope.tenant_id,
-      namespace: scope.namespace,
-      episode_id: null,
-      pipeline_version: deps.config.pipeline_version,
-      expected_scope_epoch: scopeState.deletion_epoch,
-      source_observation_ids: obsIds,
-      actions: [{
-        action,
-        slot_key: slotKey,
-        proposition_key: propKey,
-        independent_families: independentFamilies,
-        embedding_space_id: embeddingVector === undefined ? null : deps.config.runtime.embedding_space_id,
-        ...(embeddingVector === undefined ? {} : { embedding_vector: embeddingVector }),
-        model_run_id: null,
-      }],
-      now_iso: nowIso,
-    })
-    committedFacts.push(...rows)
+  if (request.expected_scope_epoch !== undefined && request.expected_scope_epoch !== scopeState.deletion_epoch) {
+    throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'The source scope changed before the fact proposal.' })
   }
 
-  return {
+  const writes = request.actions.flatMap((action, index) => action.kind === 'noop' || action.kind === 'defer'
+    ? []
+    : [{ action, ids: writeIds[index] }])
+  const restoredFact = restoreEvidence?.fact
+  if (restoredFact !== undefined) {
+    const action = writes[0]?.action
+    if (writes.length !== 1 || action?.kind !== 'update' || action.target_fact_id !== restoredFact.fact_id
+      || action.expected_target_revision !== restoredFact.revision
+      || restoredFact.tenant_id !== scope.tenant_id || restoredFact.namespace !== scope.namespace
+      || canonicalJson(action.proposition) !== canonicalJson({
+        subject_id: restoredFact.subject_id, predicate: restoredFact.predicate, value: restoredFact.value,
+        statement: restoredFact.statement, polarity: restoredFact.polarity, modality: restoredFact.modality,
+        qualifiers: restoredFact.qualifiers, category: restoredFact.category,
+        cardinality: restoredFact.cardinality, epistemic_kind: restoredFact.epistemic_kind,
+      })) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Restore requires the exact prior assertion and revision' })
+    }
+  }
+  const observationIds = [...new Set(writes.flatMap(({ action }) => action.source_refs.map(ref => ref.observation_id)))]
+  const observations = await deps.storage.getObservationsByIds(scope.tenant_id, observationIds, [scope.namespace])
+  const sources = new Map(observations.filter(obs => obs.namespace === scope.namespace).map(obs => [obs.observation_id, obs]))
+  const prepared = writes.map(({ action, ids }) => {
+    if ((action.kind === 'new') !== (action.target_fact_id === null)
+      || (action.expected_target_revision !== undefined
+        && (!Number.isSafeInteger(action.expected_target_revision) || action.expected_target_revision < 1))) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Invalid target or revision for the proposed fact operation' })
+    }
+    const start = action.valid_from === null ? undefined : Date.parse(action.valid_from)
+    const end = action.valid_to === null ? undefined : Date.parse(action.valid_to)
+    if ((start !== undefined && !Number.isFinite(start)) || (end !== undefined && !Number.isFinite(end))
+      || (start !== undefined && end !== undefined && end <= start)) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Fact validity requires an ordered interval of timestamps' })
+    }
+    if (action.source_refs.length === 0) {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Fact proposals require a source citation' })
+    }
+    const normalizeRef = (ref: SourceRef): (SourceRef & Pick<ObservationRecord, 'evidence_family_id'>) | undefined => {
+      const source = sources.get(ref.observation_id)
+      if (source === undefined) {
+        if (restoredFact !== undefined) return undefined
+        throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'A cited observation is unavailable in this namespace' })
+      }
+      const length = source.content === null ? 0 : codePointLength(source.content)
+      const coordinateSpace = source.schema_version === 'observation.v2' ? 'literal_v2' : 'canonical_v1'
+      const digestMatches = ref.source_content_hash === source.content_sha256
+        || (source.schema_version === 'observation.v1' && source.content !== null && source.object_uri === null
+          && ref.source_content_hash === sha256Hex(canonicalizeObservationContent(source.content)))
+      if (!digestMatches || (ref.source_coordinate_space !== undefined && ref.source_coordinate_space !== coordinateSpace)
+        || !Number.isSafeInteger(ref.start) || !Number.isSafeInteger(ref.end)
+        || ref.start < 0 || ref.end < ref.start || ref.end > length
+        || (source.content !== null && ref.start === ref.end)) {
+        if (restoredFact !== undefined) return undefined
+        throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'A citation must match the stored source hash and Unicode offsets' })
+      }
+      return {
+        ...ref,
+        source_content_hash: source.content_sha256,
+        source_coordinate_space: coordinateSpace,
+        original_source_id: source.original_source_id,
+        evidence_family_id: source.evidence_family_id,
+      }
+    }
+    const refs = restoredFact === undefined
+      ? action.source_refs.flatMap(({ derivation_groups: _callerGroups, ...ref }) => normalizeRef(ref) ?? [])
+      : selectSufficientAssertionRefs(restoredFact.source_refs, ref => normalizeRef(ref) === undefined)
+        .sourceRefs.flatMap(ref => normalizeRef(ref) ?? [])
+    if (refs.length === 0) {
+      throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'No complete support for the prior assertion remains available' })
+    }
+    const proposition = action.proposition
+    const slot = restoredFact?.slot_key
+      ?? computeSlotKey(scope.tenant_id, scope.namespace, proposition.subject_id, proposition.predicate, proposition.qualifiers)
+    return {
+      action: { ...action, source_refs: refs },
+      ...(restoredFact === undefined
+        ? (action.kind === 'update' || action.kind === 'invalidate' ? { closure_source_refs: refs } : {})
+        : { inherit_canonical_claim_slot: true as const, enforce_successor_slot: true as const }),
+      new_fact_id: ids?.factId,
+      source_memcell_id: ids?.passageId,
+      slot_key: slot,
+      proposition_key: restoredFact?.proposition_key
+        ?? computePropositionKey(slot, proposition.value, proposition.polarity, proposition.modality),
+      independent_families: [...new Set(refs.map(ref => ref.evidence_family_id))].sort(),
+      model_run_id: null,
+    }
+  })
+
+  let vectors: readonly (readonly number[])[] = []
+  if (prepared.length > 0) {
+    try {
+      const result = await embedInSelectedSpace(deps, {
+        texts: prepared.map(entry => entry.action.proposition.statement),
+        role: 'document',
+        deadline_ms: deps.config.runtime.rerank_deadline_ms,
+      })
+      vectors = result.vectors.map(vector => validateAndNormalizeEmbedding(vector, deps.config.runtime.embedding_dim))
+    } catch (error) {
+      deps.telemetry.incrementCounter('memory_fact_embedding_unavailable_total', prepared.length, {
+        code: error instanceof MemoryPipelineError ? error.code : 'model_error',
+      })
+    }
+  }
+
+  const committedFacts = prepared.length === 0 ? [] : await deps.storage.commitConsolidation({
+    tenant_id: scope.tenant_id,
+    namespace: scope.namespace,
     episode_id: null,
+    pipeline_version: deps.config.pipeline_version,
+    expected_scope_epoch: scopeState.deletion_epoch,
+    source_observation_ids: [...new Set(prepared.flatMap(entry => entry.action.source_refs.map(ref => ref.observation_id)))],
+    actions: prepared.map((entry, index) => {
+      const vector = vectors[index]
+      return vector === undefined ? entry : {
+        ...entry,
+        embedding_space_id: deps.config.runtime.embedding_space_id,
+        embedding_vector: vector,
+      }
+    }),
+    now_iso: nowIso,
+  })
+  return {
     protocol: 'inductive',
-    prediction: null,
     committed_facts: committedFacts,
-    deferred_actions: [],
-    rejected_actions: [],
-    noop_count: noopCount,
-    model_run_ids: [],
+    deferred_actions: request.actions.filter(action => action.kind === 'defer').map(action => ({
+      action, reason: action.brief_justification,
+    })),
+    noop_count: request.actions.filter(action => action.kind === 'noop').length,
   }
 }

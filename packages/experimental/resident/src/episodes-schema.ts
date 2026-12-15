@@ -15,6 +15,7 @@ const source = {
   from: sequence,
   to: sequence,
   omitted: z.boolean(),
+  sourceEvidence: z.literal(true).optional(),
   limits: z.strictObject({
     excerptMaxChars: z.number().int().min(128),
     maxFacts: z.number().int().positive(),

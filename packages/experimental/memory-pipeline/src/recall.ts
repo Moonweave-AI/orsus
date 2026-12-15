@@ -1,71 +1,57 @@
 /**
- * Orsus Memory v3 Primitive 3 — `Recall`:
- * 4-way parallel search (Dense + BM25 over active Facts, Mental Models, and MemCells;
- * 1–2 hop Entity Graph traversal over active edges; plus Scope Profile / temporal filtering),
- * fused with clean uniform RRF (`k=60`) and reranked with `bge-reranker-v2-m3`, followed by
- * an un-gated MemR3 Reflective Loop (`Knowing What is Missing`) bounded strictly by
- * `max_recall_rounds` and `max_context_tokens`.
- *
- * ZERO arithmetic slot thresholds, ZERO layer-weight/quota wars, ZERO local encoder token
- * budget subtraction!
+ * OrsusMem V9 Three-Stage Reflective Retrieval (`recallMemory`).
+ * Stage 1: Dynamic temporal target resolution (`resolve_query_time.v9`, fallback longitudinal) +
+ *          ungated 4-way parallel discovery across homogeneous `L0 ∪ L1 ∪ L2 ∪ L3` records
+ *          (Dense + BM25 + Temporal + Query-Aware Softmax Entity-Incidence PPR).
+ * Stage 2: RRF fusion + homogeneous Cross-Encoder Logistic scoring + bounded masked reflection
+ *          gap-filling loop (`assess_evidence_gap.v9`).
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/recall
  */
 
 import { randomUUID } from 'node:crypto'
-import { MemoryPipelineError } from './errors.ts'
 import type {
-  MemCellSearchHit,
-  MemoryMathPort,
-  MemoryModelPort,
-  MemoryStoragePort,
-  MentalModelSearchHit,
-  StorageSearchHit,
-} from './ports.ts'
-import { buildRecallVerifierPrompt, PROMPT_VERSIONS } from './prompts.ts'
+  V9MemoryGranularity,
+  V9TemporalWindow,
+  V9UnifiedStorageHit,
+} from '@moonweaveai/orsus-experimental-memory-embedded'
+import { RESOLVE_QUERY_TIME_V9_SCHEMA } from './adapters/structured-task.ts'
+import {
+  embedInSelectedSpace,
+  pinEmbeddingOperation,
+  type EmbeddingDependencies,
+} from './embedding-selection.ts'
+import { MemoryPipelineError } from './errors.ts'
+import { createFactControlAdmission } from './fact-controls.ts'
+import { runQueryAwareEntityPpr } from './graph-ppr.ts'
+import type { CompleteMemoryStoragePort, MemoryMathPort } from './ports.ts'
+import { buildResolveQueryTimePrompt, PROMPT_VERSIONS } from './prompts.ts'
+import {
+  fuseUnifiedDiscoveryChannels,
+  scoreAndReflectEvidenceGaps,
+} from './reflect-gap.ts'
 import { validateAndNormalizeEmbedding } from './retain.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
 import type {
   ChronologicalUpdateChain,
-  EvidenceGapState,
   FactVersionRecord,
   PipelineConfig,
   PrincipalContext,
   QualifiedNamespace,
-  QueryIntent,
   QueryPlan,
-  RecallSufficiencyStatus,
+  QueryTemporalMode,
+  RecallRetrievalMode,
   RetrievalBudget,
   RetrievalCandidate,
   RetrievalResult,
-  SearchChannel,
+  UnifiedMemoryCandidate,
   ValidTimeFilter,
 } from './types.ts'
-import { authorizeNamespace, estimateTokensConservative, tokenizeLexical } from './utils.ts'
-
-const EMPTY_STORAGE_HITS: readonly StorageSearchHit[] = []
-const EMPTY_MEMCELL_HITS: readonly MemCellSearchHit[] = []
-const EMPTY_MENTAL_MODEL_HITS: readonly MentalModelSearchHit[] = []
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function parseStringList(value: unknown, maxItems: number): readonly string[] {
-  if (!Array.isArray(value)) return []
-  const out: string[] = []
-  for (const item of value) {
-    if (typeof item === 'string' && item.trim().length > 0) {
-      out.push(item.trim())
-      if (out.length >= maxItems) break
-    }
-  }
-  return out
-}
-
-function parseRecallStatus(value: unknown): RecallSufficiencyStatus | undefined {
-  if (value === 'sufficient' || value === 'need_more' || value === 'no_evidence') return value
-  return undefined
-}
+import {
+  authorizeNamespace,
+  isLlmNotConfiguredError,
+  normalizeUtcTimestamp,
+  withTransientRetry,
+} from './utils.ts'
 
 /** Incoming client search request payload (`POST /v1/memory:search`). */
 export interface MemorySearchRequest {
@@ -73,56 +59,215 @@ export interface MemorySearchRequest {
   readonly namespace: QualifiedNamespace
   readonly additional_namespaces?: readonly QualifiedNamespace[] | undefined
   readonly query: string
-  readonly intent?: QueryIntent | undefined
   readonly entities?: readonly string[] | undefined
   readonly required_evidence?: readonly string[] | undefined
   readonly valid_time?: ValidTimeFilter | undefined
   readonly recorded_time_cutoff?: string | undefined
-  readonly channels?: readonly SearchChannel[] | undefined
   readonly budget?: Partial<RetrievalBudget> | undefined
-  readonly task_family?: string | undefined
   readonly graph_expansion?: boolean | undefined
-  readonly environment_id?: string | undefined
-  readonly preconditions?: readonly string[] | undefined
+  /** Allow derived records (`L1`/`L2`/`L3`) alongside `L0` raw spans. */
+  readonly navigate_sources?: boolean | undefined
   /** Optional channel restriction for controlled ablations (`hybrid` default). */
-  readonly retrieval_mode?: 'hybrid' | 'bm25_only' | 'dense_only' | undefined
-  /** Optional ablation toggle disabling MemR3 multi-round reflection (defaults to `config.recall.max_recall_rounds`). */
+  readonly retrieval_mode?: RecallRetrievalMode | undefined
+  /** Legacy channel list mapped to `retrieval_mode` when `retrieval_mode` is omitted. */
+  readonly channels?: readonly string[] | undefined
+  /** Skip the cross-encoder reranker and retain RRF calibrated scores. */
   readonly disable_reranker?: boolean | undefined
-  /** Optional ablation toggle excluding Mental Models from Recall. */
+  /** Include L3 syntheses (`synthesis` granularity). */
   readonly include_mental_models?: boolean | undefined
 }
 
-/** Dependencies required to execute v3 Recall. */
-export interface RecallDeps {
-  readonly storage: MemoryStoragePort
-  readonly models: MemoryModelPort
+/**
+ * Apply caller-authorized policy to verified candidates before presentation.
+ * @param candidates - Candidates verified against the authorized retrieval plan.
+ * @param plan - Request scope and temporal predicates.
+ * @returns Allowed candidates in their original relative order.
+ */
+export type RecallCandidateFilter = (
+  candidates: readonly RetrievalCandidate[],
+  plan: QueryPlan,
+) => Promise<readonly RetrievalCandidate[]>
+
+/** In-process execution data supplied separately from explicit temporal predicates. */
+export interface RecallExecutionOptions {
+  /** The reference instant used when resolving relative temporal expressions in `query`. */
+  readonly referenceTime?: Date | undefined
+  /** Restrict retrieval to `assertion` (`L2`) when a product API explicitly requests facts only. */
+  readonly evidenceMode?: 'source' | 'fact' | undefined
+  /** Allow derived records (`L1`/`L2`/`L3`) alongside `L0` source units. */
+  readonly navigateSources?: boolean | undefined
+  /** Applies the calling product's eligibility policy to storage-verified candidates. */
+  readonly admitCandidates?: RecallCandidateFilter | undefined
+}
+
+/** Dependencies required to execute V9 Recall. */
+export interface RecallDeps extends EmbeddingDependencies {
+  readonly storage: CompleteMemoryStoragePort
   readonly math: MemoryMathPort
-  readonly config: PipelineConfig
   readonly telemetry: MemoryTelemetry
   readonly now?: () => Date
 }
 
-function clipTextToMaxTokens(
-  text: string,
-  maxTokens: number,
-  countTokens: (value: string) => number,
-): string {
-  if (countTokens(text) <= maxTokens) return text
-  const cps = Array.from(text)
-  let lo = 1
-  let hi = cps.length
-  let best = 1
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2)
-    const prefix = cps.slice(0, mid).join('')
-    if (countTokens(prefix) <= maxTokens) {
-      best = mid
-      lo = mid + 1
-    } else {
-      hi = mid - 1
-    }
+function resolveBudgetLimit(value: number | undefined, ceiling: number, minimum: number): number {
+  if (value === undefined) return ceiling
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED',
+      message: `Search budget limits must be integers of at least ${String(minimum)}`,
+    })
   }
-  return cps.slice(0, best).join('')
+  return Math.min(value, ceiling)
+}
+
+function normalizeValidTime(filter: ValidTimeFilter | undefined, nowIso: string): ValidTimeFilter {
+  if (filter?.anchor_fact_id !== undefined) {
+    throw new MemoryPipelineError({
+      code: 'VALIDATION_FAILED',
+      message: 'Recall requires an explicit valid-time predicate for fact-relative time',
+      details: { field: 'valid_time.anchor_fact_id' },
+    })
+  }
+  const relation = filter?.relation ?? 'any'
+  const at = normalizeUtcTimestamp(filter?.at_utc).utc_iso
+  const from = normalizeUtcTimestamp(filter?.from_utc).utc_iso
+  const to = normalizeUtcTimestamp(filter?.to_utc).utc_iso
+  const valid = { relation }
+  if (relation === 'at') return { ...valid, at_utc: at ?? nowIso }
+  if (relation === 'before') return { ...valid, to_utc: to ?? at ?? nowIso }
+  if (relation === 'after') return { ...valid, from_utc: from ?? at ?? nowIso }
+  if (relation === 'between') {
+    if (from !== null && to !== null && from >= to) {
+      throw new MemoryPipelineError({
+        code: 'VALIDATION_FAILED',
+        message: 'Valid-time range requires from_utc before to_utc',
+      })
+    }
+    return { ...valid, from_utc: from ?? undefined, to_utc: to ?? undefined }
+  }
+  return valid
+}
+
+function explicitFilterToTemporalWindow(filter: ValidTimeFilter): {
+  readonly mode: QueryTemporalMode
+  readonly window: V9TemporalWindow
+} | undefined {
+  switch (filter.relation) {
+    case 'any':
+      return undefined
+    case 'at': {
+      const at = filter.at_utc ?? null
+      return { mode: 'point', window: { start_utc: at, end_utc: at } }
+    }
+    case 'before':
+      return { mode: 'interval', window: { start_utc: null, end_utc: filter.to_utc ?? null } }
+    case 'after':
+      return { mode: 'interval', window: { start_utc: filter.from_utc ?? null, end_utc: null } }
+    case 'between':
+      return { mode: 'interval', window: { start_utc: filter.from_utc ?? null, end_utc: filter.to_utc ?? null } }
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseIsoOrNull(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return null
+  const ms = Date.parse(trimmed)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
+}
+
+async function resolveDynamicTemporalTarget(
+  deps: RecallDeps,
+  tenantId: string,
+  query: string,
+  referenceIso: string,
+  explicitFilter: ValidTimeFilter,
+  allowLlm: boolean,
+): Promise<{
+  readonly mode: QueryTemporalMode
+  readonly window: V9TemporalWindow
+  readonly modelCalls: number
+  readonly tokensUsed: number
+}> {
+  const fromExplicit = explicitFilterToTemporalWindow(explicitFilter)
+  if (fromExplicit !== undefined) {
+    return { ...fromExplicit, modelCalls: 0, tokensUsed: 0 }
+  }
+  if (!allowLlm) {
+    return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
+  }
+
+  const prompt = buildResolveQueryTimePrompt(JSON.stringify({
+    query,
+    reference_time_utc: referenceIso,
+  }))
+  try {
+    const generated = await withTransientRetry(
+      () => deps.models.generateJson({
+        role: 'router_llm',
+        task_type: 'resolve_query_time',
+        prompt_version: PROMPT_VERSIONS.resolve_query_time,
+        schema_version: 'resolve_query_time.v9',
+        response_schema: RESOLVE_QUERY_TIME_V9_SCHEMA,
+        system: prompt.system,
+        user: prompt.user,
+        input_source_ids: [],
+        max_output_tokens: 192,
+        deadline_ms: deps.config.runtime.llm_deadline_ms,
+      }),
+      {
+        maxRetries: Math.min(1, deps.config.runtime.transient_retry_attempts),
+        baseMs: deps.config.runtime.transient_retry_base_ms,
+      },
+    )
+    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
+    const tokensUsed = generated.model_run.usage.input_tokens + generated.model_run.usage.output_tokens
+    if (isPlainRecord(generated.data)) {
+      const modeRaw = generated.data['mode']
+      const startUtc = parseIsoOrNull(generated.data['start_utc'])
+      const endUtc = parseIsoOrNull(generated.data['end_utc'])
+      if (modeRaw === 'current') {
+        return {
+          mode: 'current',
+          window: { start_utc: startUtc ?? referenceIso, end_utc: null },
+          modelCalls: 1,
+          tokensUsed,
+        }
+      }
+      if (modeRaw === 'point' || modeRaw === 'interval') {
+        if (startUtc !== null && endUtc !== null && Date.parse(endUtc) < Date.parse(startUtc)) {
+          return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
+        }
+        return { mode: modeRaw, window: { start_utc: startUtc, end_utc: endUtc }, modelCalls: 1, tokensUsed }
+      }
+      if (modeRaw === 'longitudinal') {
+        return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
+      }
+    }
+    return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
+  } catch (error: unknown) {
+    if (error instanceof MemoryPipelineError && error.code === 'LLM_NOT_CONFIGURED') {
+      throw error
+    }
+    if (isLlmNotConfiguredError(error)) {
+      return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
+    }
+    return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
+  }
+}
+
+function resolveRetrievalMode(request: MemorySearchRequest): RecallRetrievalMode {
+  if (request.retrieval_mode !== undefined) return request.retrieval_mode
+  if (request.channels !== undefined && request.channels.length > 0) {
+    const hasBm25 = request.channels.includes('bm25')
+    const hasDense = request.channels.includes('dense')
+    if (hasBm25 && !hasDense) return 'bm25_only'
+    if (hasDense && !hasBm25) return 'dense_only'
+  }
+  return 'hybrid'
 }
 
 function buildAuthorizedPlan(
@@ -130,7 +275,9 @@ function buildAuthorizedPlan(
   request: MemorySearchRequest,
   config: PipelineConfig,
   nowIso: string,
-): { readonly plan: QueryPlan; readonly activeOnly: boolean } {
+  evidenceMode: 'source' | 'fact',
+  navigateSources: boolean,
+): QueryPlan {
   if (request.query.trim().length === 0) {
     throw new MemoryPipelineError({
       code: 'VALIDATION_FAILED',
@@ -147,694 +294,400 @@ function buildAuthorizedPlan(
       }
     }
   }
-
-  const recordedCutoff = request.recorded_time_cutoff ?? nowIso
-  const hasExplicitHistoricalFilter = request.valid_time !== undefined
-    && (
-      request.valid_time.relation !== 'at'
-      || (request.valid_time.at_utc !== undefined && Date.parse(request.valid_time.at_utc) < Date.parse(recordedCutoff) - 1000)
-    )
-  const activeOnly = !hasExplicitHistoricalFilter
-  const validTime: ValidTimeFilter = request.valid_time ?? { relation: 'any' }
-  const maxRounds = Math.max(1, request.budget?.max_rounds ?? config.recall.max_recall_rounds)
-  const channels: readonly SearchChannel[] = request.channels ?? [
-    'semantic_current',
-    'raw_passages',
-    'graph_ppr',
-  ]
+  const recordedCutoff = request.recorded_time_cutoff !== undefined
+    ? (normalizeUtcTimestamp(request.recorded_time_cutoff).utc_iso ?? nowIso)
+    : nowIso
+  const validTime = normalizeValidTime(request.valid_time, nowIso)
+  const retrievalMode = resolveRetrievalMode(request)
+  const effectiveNavigateSources = evidenceMode === 'fact' ? false : navigateSources
+  const includeMentalModels = effectiveNavigateSources && request.include_mental_models !== false
+  const graphExpansion = effectiveNavigateSources
+    ? (request.graph_expansion !== false && retrievalMode === 'hybrid')
+    : (evidenceMode === 'fact' && request.graph_expansion === true && retrievalMode === 'hybrid')
+  const memoryTokens = resolveBudgetLimit(request.budget?.memory_tokens, config.recall.max_context_tokens, 0)
+  const retrievalModelTokens = resolveBudgetLimit(
+    request.budget?.retrieval_model_tokens,
+    config.recall.max_retrieval_model_tokens,
+    0,
+  )
+  const maxCalls = resolveBudgetLimit(request.budget?.max_calls, 16, 0)
+  const deadlineMs = resolveBudgetLimit(request.budget?.deadline_ms, config.runtime.llm_deadline_ms, 100)
 
   return {
-    activeOnly,
-    plan: {
-      query_id: `qry_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
-      raw_query: request.query.trim(),
-      rewrites: [],
-      intent: request.intent ?? (hasExplicitHistoricalFilter ? 'historical_decision' : 'current_fact'),
-      scope: primaryScope,
-      authorized_namespaces: authorizedNamespaces,
-      entities: [...(request.entities ?? [])],
-      required_evidence: request.required_evidence !== undefined && request.required_evidence.length > 0
-        ? [...request.required_evidence]
-        : [],
-      valid_time: validTime,
-      recorded_time_cutoff: recordedCutoff,
-      channels,
-      budget: {
-        max_rounds: maxRounds,
-        memory_tokens: request.budget?.memory_tokens ?? config.recall.max_context_tokens,
-        deadline_ms: request.budget?.deadline_ms ?? config.runtime.llm_deadline_ms,
-        max_calls: request.budget?.max_calls ?? maxRounds * 6,
-        stall_limit: request.budget?.stall_limit ?? maxRounds,
-      },
-      policy_version: 'recall.unified_v3',
-      task_family: request.task_family ?? 'general',
-      bypass_fsrs_activation: true,
+    query_id: `qry_${randomUUID().replaceAll('-', '').slice(0, 16)}`,
+    raw_query: request.query,
+    evidence_mode: evidenceMode,
+    scope: primaryScope,
+    authorized_namespaces: authorizedNamespaces,
+    entities: request.entities ?? [],
+    required_evidence: request.required_evidence ?? [],
+    valid_time: validTime,
+    fact_valid_time: request.valid_time === undefined ? { relation: 'at', at_utc: recordedCutoff } : validTime,
+    recorded_time_cutoff: recordedCutoff,
+    retrieval_mode: retrievalMode,
+    graph_expansion: graphExpansion,
+    disable_reranker: request.disable_reranker === true,
+    include_mental_models: includeMentalModels,
+    navigate_sources: effectiveNavigateSources,
+    budget: {
+      memory_tokens: memoryTokens,
+      retrieval_model_tokens: retrievalModelTokens,
+      max_calls: maxCalls,
+      deadline_ms: deadlineMs,
     },
+    policy_version: config.pipeline_version,
   }
 }
 
-async function traverseEntityGraph(
-  deps: RecallDeps,
-  plan: QueryPlan,
-  activeOnly: boolean,
-  queryText: string,
-  focusEntities: readonly string[],
-  seedCandidates: readonly RetrievalCandidate[],
-): Promise<readonly string[]> {
-  const activeFacts = await deps.storage.listFacts({
-    tenant_id: plan.scope.tenant_id,
-    namespaces: plan.authorized_namespaces,
-    valid_time: plan.valid_time,
-    recorded_time_cutoff: plan.recorded_time_cutoff,
-    activeOnly,
-    include_superseded: !activeOnly,
-    limit: deps.config.recall.graph_max_nodes * 4,
-  })
-  if (activeFacts.length === 0) return []
-
-  const edges = await deps.storage.listAuthorizedGraphEdges({
-    tenant_id: plan.scope.tenant_id,
-    namespaces: plan.authorized_namespaces,
-    valid_time: plan.valid_time,
-    recorded_time_cutoff: plan.recorded_time_cutoff,
-    activeOnly,
-  })
-
-  const factsByEntity = new Map<string, FactVersionRecord[]>()
-  const factById = new Map<string, FactVersionRecord>()
-  for (const fact of activeFacts) {
-    factById.set(fact.fact_id, fact)
-    const keys = [fact.subject_id.trim().toLowerCase()]
-    if (typeof fact.value === 'string' && fact.value.trim().length >= 2 && fact.value.trim().length <= 120) {
-      keys.push(fact.value.trim().toLowerCase())
-    }
-    for (const k of keys) {
-      if (k.length < 2) continue
-      const list = factsByEntity.get(k) ?? []
-      list.push(fact)
-      factsByEntity.set(k, list)
-    }
+function toRetrievalCandidate(
+  cand: UnifiedMemoryCandidate,
+  rerankIdx: number,
+  rerankDegraded: boolean,
+): RetrievalCandidate {
+  const parts = /^(L0|L1|F|L2|L3):(.+):v([1-9]\d*)$/u.exec(cand.node_id)
+  const objectId = parts?.[2] ?? cand.node_id
+  const revision = parts?.[3] !== undefined ? Number(parts[3]) : 1
+  const objectKind: RetrievalCandidate['object_kind'] = cand.granularity === 'source_unit'
+    ? 'raw_passage'
+    : cand.granularity === 'episode'
+      ? 'episode'
+      : cand.granularity === 'assertion'
+        ? 'fact'
+        : 'mental_model'
+  const layer: 0 | 1 | 2 = cand.granularity === 'source_unit' ? 0 : cand.granularity === 'episode' ? 1 : 2
+  const flatRefs = cand.support_groups.flatMap(g => g)
+  return {
+    memory_version_id: cand.node_id,
+    object_id: objectId,
+    revision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1,
+    object_kind: objectKind,
+    layer,
+    namespace: cand.namespace,
+    text: cand.raw_text,
+    epistemic_kind: cand.epistemic_kind ?? (cand.granularity === 'source_unit' ? 'source_record' : 'reported_fact'),
+    epistemic_status: cand.epistemic_status ?? (cand.granularity === 'source_unit'
+      ? 'unassessed'
+      : (cand.valid_to === null ? 'supported' : 'superseded')),
+    valid_from: cand.valid_from,
+    valid_to: cand.valid_to,
+    recorded_from: cand.recorded_from,
+    source_refs: flatRefs,
+    source_observation_ids: [...new Set(flatRefs.map(r => r.observation_id))],
+    mandatory_constraint: false,
+    rrf_score: cand.rrf_score,
+    retrieval_relevance_score: cand.calibrated_relevance,
+    ...(cand.rerank_logit === undefined ? {} : { rerank_logit: cand.rerank_logit }),
+    rerank_degraded: rerankDegraded,
+    activation_weight: 0,
+    utility_estimate: null,
+    final_rank_score: cand.calibrated_relevance,
+    channel_ranks: {
+      ...(cand.channel_ranks.bm25 === undefined ? {} : { bm25: cand.channel_ranks.bm25 }),
+      ...(cand.channel_ranks.dense === undefined ? {} : { dense: cand.channel_ranks.dense }),
+      ...(cand.channel_ranks.temporal === undefined ? {} : { temporal: cand.channel_ranks.temporal }),
+      ...(cand.channel_ranks.ppr === undefined ? {} : { graph_ppr: cand.channel_ranks.ppr }),
+      ...(cand.rerank_logit === undefined ? {} : { rerank: rerankIdx + 1 }),
+    },
+    ...(cand.granularity === 'source_unit' ? { passage_id: objectId } : {}),
+    ...(cand.session_id === undefined ? {} : { session_id: cand.session_id }),
+    ...(cand.sequence === undefined ? {} : { sequence: cand.sequence }),
+    ...(cand.speaker_role === undefined ? {} : { epistemic_role: cand.speaker_role }),
+    ...(cand.supersedes_ids.length === 0 ? {} : { superseded_fact_ids: cand.supersedes_ids }),
   }
-
-  const adj = new Map<string, Set<string>>()
-  const link = (a: string, b: string): void => {
-    const la = a.trim().toLowerCase()
-    const lb = b.trim().toLowerCase()
-    if (la.length < 2 || lb.length < 2 || la === lb) return
-    const sa = adj.get(la) ?? new Set<string>()
-    sa.add(lb)
-    adj.set(la, sa)
-    const sb = adj.get(lb) ?? new Set<string>()
-    sb.add(la)
-    adj.set(lb, sb)
-  }
-  for (const edge of edges) {
-    if (edge.relation === 'contradicts') continue
-    link(edge.source_id, edge.target_id)
-  }
-  for (const fact of activeFacts) {
-    if (typeof fact.value === 'string' && fact.value.trim().length >= 2 && fact.value.trim().length <= 100) {
-      link(fact.subject_id, fact.value)
-    }
-  }
-
-  // Seed frontier from focus entities, query substring matches, and top seed candidates
-  const frontier = new Set<string>()
-  const queryLower = queryText.toLowerCase()
-  const queryTokens = new Set(tokenizeLexical(queryText))
-  for (const fe of focusEntities) {
-    const low = fe.trim().toLowerCase()
-    if (low.length >= 2) frontier.add(low)
-  }
-  for (const ent of factsByEntity.keys()) {
-    if (ent.length >= 3 && (queryLower.includes(ent) || queryTokens.has(ent))) {
-      frontier.add(ent)
-    }
-  }
-  for (const seed of seedCandidates.slice(0, 12)) {
-    const fact = factById.get(seed.object_id)
-    if (fact !== undefined) {
-      frontier.add(fact.subject_id.trim().toLowerCase())
-      if (typeof fact.value === 'string' && fact.value.trim().length >= 2 && fact.value.trim().length <= 100) {
-        frontier.add(fact.value.trim().toLowerCase())
-      }
-    }
-    const lowText = seed.text.toLowerCase()
-    for (const ent of factsByEntity.keys()) {
-      if (ent.length >= 3 && lowText.includes(ent)) frontier.add(ent)
-    }
-  }
-
-  if (frontier.size === 0) return []
-
-  const visitedEntities = new Set<string>(frontier)
-  let currentLevel = new Set<string>(frontier)
-  const maxNodes = deps.config.recall.graph_max_nodes
-
-  for (let hop = 0; hop < deps.config.recall.graph_max_hops; hop += 1) {
-    const nextLevel = new Set<string>()
-    for (const ent of currentLevel) {
-      for (const knownEnt of adj.keys()) {
-        if (knownEnt === ent || (ent.length >= 4 && (knownEnt.includes(ent) || ent.includes(knownEnt)))) {
-          const neighbors = adj.get(knownEnt)
-          if (neighbors === undefined) continue
-          for (const nb of neighbors) {
-            if (!visitedEntities.has(nb) && visitedEntities.size < maxNodes) {
-              visitedEntities.add(nb)
-              nextLevel.add(nb)
-            }
-          }
-        }
-      }
-    }
-    currentLevel = nextLevel
-    if (currentLevel.size === 0 || visitedEntities.size >= maxNodes) break
-  }
-
-  const factVersionIds = new Set<string>()
-  for (const ent of visitedEntities) {
-    const matched = factsByEntity.get(ent) ?? []
-    for (const fact of matched) {
-      factVersionIds.add(`F:${fact.fact_id}:v${String(fact.revision)}`)
-      if (factVersionIds.size >= maxNodes) break
-    }
-    if (factVersionIds.size >= maxNodes) break
-  }
-  return [...factVersionIds]
 }
 
-async function buildGenuineUpdateChains(
-  deps: RecallDeps,
-  plan: QueryPlan,
-  candidates: readonly RetrievalCandidate[],
+async function buildChronologicalChains(
+  storage: CompleteMemoryStoragePort,
+  tenantId: string,
+  namespaces: readonly QualifiedNamespace[],
+  candidates: readonly UnifiedMemoryCandidate[],
+  limit: number,
 ): Promise<readonly ChronologicalUpdateChain[]> {
+  const assertionNodes = candidates.filter(c => c.granularity === 'assertion' && c.supersedes_ids.length > 0).slice(0, limit)
+  if (assertionNodes.length === 0) return []
+  const allFactIds = [...new Set([
+    ...assertionNodes.map(c => c.node_id.split(':')[1] ?? '').filter(id => id.length > 0),
+    ...assertionNodes.flatMap(c => c.supersedes_ids),
+  ])]
+  if (allFactIds.length === 0) return []
+  const loaded = await storage.getFactsByIds(tenantId, namespaces, allFactIds)
+  const byId = new Map<string, FactVersionRecord>()
+  for (const f of loaded) byId.set(f.fact_id, f)
+
   const chains: ChronologicalUpdateChain[] = []
-  const seenFactIds = new Set<string>()
-  const cutoffMs = Date.parse(plan.recorded_time_cutoff)
-
-  const topFacts = candidates.filter(c => c.object_kind === 'fact').slice(0, 12)
-  for (const cand of topFacts) {
-    if (seenFactIds.has(cand.object_id)) continue
-    seenFactIds.add(cand.object_id)
-    try {
-      const history = await deps.storage.getMemoryHistory(plan.scope.tenant_id, plan.authorized_namespaces, cand.object_id)
-      if (history === null || history.object_kind !== 'fact') continue
-      const factVersions = history.versions.filter(
-        (v): v is FactVersionRecord =>
-          'fact_id' in v
-          && v.fact_id === cand.object_id
-          && v.retention_status !== 'tombstoned'
-          && v.retention_status !== 'purged'
-          && (Number.isNaN(cutoffMs) || Date.parse(v.recorded_from) <= cutoffMs),
-      )
-      const current = factVersions.find(v => v.revision === cand.revision) ?? factVersions.at(-1)
-      if (current === undefined || current.supersedes_fact_id === null) continue
-
-      const supersededEntries: {
-        readonly fact_id: string
-        readonly revision: number
-        readonly statement: string
-        readonly valid_from: string
-        readonly valid_to: string | null
-        readonly epistemic_status: FactVersionRecord['epistemic_status']
-        readonly timeline_status: 'superseded'
-      }[] = []
-
-      let priorId: string | null = current.supersedes_fact_id
-      const visited = new Set<string>([current.fact_id])
-      while (priorId !== null && supersededEntries.length < 4 && !visited.has(priorId)) {
-        visited.add(priorId)
-        const priorHist = await deps.storage.getMemoryHistory(plan.scope.tenant_id, plan.authorized_namespaces, priorId)
-        if (priorHist === null || priorHist.object_kind !== 'fact') break
-        const priorVersions = priorHist.versions.filter(
-          (v): v is FactVersionRecord =>
-            'fact_id' in v
-            && v.fact_id === priorId
-            && v.retention_status !== 'tombstoned'
-            && v.retention_status !== 'purged'
-            && (Number.isNaN(cutoffMs) || Date.parse(v.recorded_from) <= cutoffMs),
-        )
-        const prior = priorVersions.at(-1)
-        if (prior === undefined) break
-        supersededEntries.push({
-          fact_id: prior.fact_id,
-          revision: prior.revision,
-          statement: prior.statement,
-          valid_from: prior.valid_from,
-          valid_to: prior.valid_to,
-          epistemic_status: prior.epistemic_status,
-          timeline_status: 'superseded',
-        })
-        priorId = prior.supersedes_fact_id
-      }
-
-      if (supersededEntries.length > 0) {
-        chains.push({
-          fact_id: current.fact_id,
-          subject_id: current.subject_id,
-          predicate: current.predicate,
-          latest_statement: current.statement,
-          latest_valid_from: current.valid_from,
-          superseded_entries: supersededEntries,
-        })
-      }
-    } catch {
-      // Best-effort lineage attachment never blocks retrieval.
+  for (const node of assertionNodes) {
+    const currentId = node.node_id.split(':')[1]
+    if (currentId === undefined) continue
+    const current = byId.get(currentId)
+    if (current === undefined) continue
+    const predecessors = node.supersedes_ids.flatMap((pid) => {
+      const prior = byId.get(pid)
+      return prior === undefined ? [] : [{ ...prior, timeline_status: 'superseded' as const }]
+    })
+    if (predecessors.length > 0) {
+      chains.push({ current, superseded_entries: predecessors })
     }
   }
   return chains
 }
 
 /**
- * Execute v3 4-way parallel hybrid Recall + uniform RRF + `bge-reranker-v2-m3` cross-encoder reranking
- * + un-gated MemR3 Reflective Loop (`Knowing What is Missing`).
- * @param deps - storage, models, math, config, telemetry, and clock.
- * @param principal - server-authenticated principal.
- * @param request - search request with query, scopes, optional temporal filters, and round cap.
- * @returns relevance-sorted evidence candidates, genuine update chains, reflective status, and watermarks.
+ * Execute OrsusMem V9 Stages 1-2 reflective multi-scale retrieval (`POST /v1/memory:search`).
+ * Dynamically resolves query temporal target `T_q`, runs ungated 4-way parallel discovery
+ * (Dense + BM25 + Temporal + Softmax Entity-Incidence PPR) across homogeneous `L0`-`L3` records,
+ * scores homogeneously via Cross-Encoder + Logistic calibration, and runs bounded masked gap
+ * reflection rounds when an LLM is configured.
+ * @param baseDeps - Storage, model runtime, math kernel, config, telemetry, and clock.
+ * @param principal - Server-authenticated principal.
+ * @param request - Incoming search request.
+ * @param options - Optional reference clock, evidence mode, and caller admission filter.
+ * @returns Homogeneous calibrated retrieval result and execution telemetry.
  */
 export async function recallMemory(
-  deps: RecallDeps,
+  baseDeps: RecallDeps,
   principal: PrincipalContext,
   request: MemorySearchRequest,
+  options: RecallExecutionOptions = {},
 ): Promise<RetrievalResult> {
-  const nowClock = () => (deps.now ?? (() => new Date()))().getTime()
-  const t0 = nowClock()
-  const nowIso = new Date(t0).toISOString()
+  const tStart = Date.now()
+  const nowDate = options.referenceTime ?? (baseDeps.now ?? (() => new Date()))()
+  const nowIso = nowDate.toISOString()
+  const evidenceMode = options.evidenceMode ?? 'source'
+  const navigateSources = options.navigateSources ?? (request.navigate_sources !== false)
+  const preliminaryScope = authorizeNamespace(principal, request.namespace, 'read', request.tenant_id)
+  const deps = await pinEmbeddingOperation(baseDeps, preliminaryScope.tenant_id)
+  const plan = buildAuthorizedPlan(principal, request, deps.config, nowIso, evidenceMode, navigateSources)
 
   return deps.telemetry.trace(
-    'memory.v3.recall',
-    { namespace: request.namespace, query_length: request.query.length },
+    'memory.v9.recall',
+    { namespace: plan.scope.namespace, query_id: plan.query_id, evidence_mode: evidenceMode },
     async () => {
-      const { plan, activeOnly } = buildAuthorizedPlan(principal, request, deps.config, nowIso)
-      const countTokens = (text: string): number => deps.models.countTokens?.(text) ?? estimateTokensConservative(text)
-      const includeMentalModels = request.include_mental_models !== false
-      const retrievalMode = request.retrieval_mode ?? 'hybrid'
-      const runBm25 = retrievalMode !== 'dense_only'
-      const runDense = retrievalMode !== 'bm25_only'
-      const enableGraph = request.graph_expansion !== false
+      const tenantId = plan.scope.tenant_id
+      const namespaces = plan.authorized_namespaces
+      const spaceId = deps.embeddingSelection.id
+      const expectedDim = deps.embeddingSelection.dimensions
+      const degradedChannels: string[] = []
+      let totalTokens = 0
+      let totalCalls = 0
 
-      const degradedChannels = new Set<string>()
-      const evidenceById = new Map<string, RetrievalCandidate>()
-      const visitedIds = new Set<string>()
-      const followUpQueriesUsed: string[] = []
-      let activeQueries: readonly string[] = [plan.raw_query]
-      let focusEntities: readonly string[] = [...plan.entities]
-      let recallStatus: RecallSufficiencyStatus = 'sufficient'
-      let missingGaps: readonly string[] = []
-      let totalTokensUsed = 0
-      let totalModelCalls = 0
-      let retrieveMs = 0
-      let rerankMs = 0
-      let roundsCompleted = 0
-
-      // Fetch scope_profile once as Branch 4 anchor when Mental Models are enabled
-      const scopeProfileIds: string[] = []
-      if (includeMentalModels && deps.storage.listMentalModels !== undefined) {
-        try {
-          const profiles = await deps.storage.listMentalModels({
-            tenant_id: plan.scope.tenant_id,
-            namespaces: plan.authorized_namespaces,
-            model_key: 'scope_profile',
-            limit: plan.authorized_namespaces.length,
-          })
-          for (const p of profiles) {
-            scopeProfileIds.push(`MM:${p.model_id}:v1`)
-          }
-        } catch {
-          // Optional scope_profile lookup never fails recall.
-        }
+      // Determine active granularities cleanly from explicit API contract (no hardcoded heuristics).
+      let granularities: V9MemoryGranularity[]
+      if (evidenceMode === 'fact') {
+        granularities = ['assertion']
+      } else if (!navigateSources) {
+        granularities = ['source_unit']
+      } else if (!plan.include_mental_models) {
+        granularities = ['source_unit', 'episode', 'assertion']
+      } else {
+        granularities = ['source_unit', 'episode', 'assertion', 'synthesis']
       }
 
-      for (let round = 1; round <= plan.budget.max_rounds; round += 1) {
-        roundsCompleted = round
-        const retStart = nowClock()
-        const limit = deps.config.recall.candidate_per_branch
-
-        // Uniform RRF accumulator across all 4 parallel branches (equal weight 1.0, zero quota wars!)
-        const rrfScores = new Map<string, number>()
-        const channelRanksById = new Map<string, { bm25?: number; dense?: number; graph_ppr?: number }>()
-        const rrfK = deps.config.recall.rrf_k
-
-        const addRrfHit = (versionId: string, rank: number, channel: 'bm25' | 'dense' | 'graph_ppr'): void => {
-          const contribution = deps.math.computeRrf([{ rank, weight: 1 }], rrfK)
-          rrfScores.set(versionId, (rrfScores.get(versionId) ?? 0) + contribution)
-          const existing = channelRanksById.get(versionId) ?? {}
-          const prevRank = existing[channel]
-          if (prevRank === undefined || rank < prevRank) {
-            existing[channel] = rank
-          }
-          channelRanksById.set(versionId, existing)
-        }
-
-        // Execute 4-way parallel search across every active query in this round
-        for (const qText of activeQueries) {
-          let queryVector: readonly number[] | null = null
-          if (runDense) {
-            try {
-              const emb = await deps.models.embed({
-                texts: [qText],
-                role: 'query',
-                embedding_space_id: deps.config.runtime.embedding_space_id,
-                deadline_ms: deps.config.runtime.rerank_deadline_ms,
-              })
-              totalModelCalls += 1
-              const first = emb.vectors[0]
-              if (first !== undefined) {
-                queryVector = validateAndNormalizeEmbedding(first, deps.config.runtime.embedding_dim)
-              }
-            } catch {
-              degradedChannels.add('dense')
-            }
-          }
-
-          const [factBm25, factDense, mcBm25, mcDense, mmBm25, mmDense] = await Promise.all([
-            !runBm25
-              ? Promise.resolve(EMPTY_STORAGE_HITS)
-              : deps.storage.searchBm25({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query: qText,
-                valid_time: plan.valid_time,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit,
-                activeOnly,
-              }).catch(() => {
-                degradedChannels.add('bm25')
-                return EMPTY_STORAGE_HITS
-              }),
-            !runDense || queryVector === null
-              ? Promise.resolve(EMPTY_STORAGE_HITS)
-              : deps.storage.searchDense({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query_vector: queryVector,
-                embedding_space_id: deps.config.runtime.embedding_space_id,
-                valid_time: plan.valid_time,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit,
-                activeOnly,
-              }).catch(() => {
-                degradedChannels.add('dense')
-                return EMPTY_STORAGE_HITS
-              }),
-            !runBm25 || deps.storage.searchMemCellsBm25 === undefined
-              ? Promise.resolve(EMPTY_MEMCELL_HITS)
-              : deps.storage.searchMemCellsBm25({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query: qText,
-                valid_time: plan.valid_time,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit,
-              }).catch(() => EMPTY_MEMCELL_HITS),
-            !runDense || queryVector === null || deps.storage.searchMemCellsDense === undefined
-              ? Promise.resolve(EMPTY_MEMCELL_HITS)
-              : deps.storage.searchMemCellsDense({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query_vector: queryVector,
-                embedding_space_id: deps.config.runtime.embedding_space_id,
-                valid_time: plan.valid_time,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit,
-              }).catch(() => EMPTY_MEMCELL_HITS),
-            !runBm25 || !includeMentalModels || deps.storage.searchMentalModelsBm25 === undefined
-              ? Promise.resolve(EMPTY_MENTAL_MODEL_HITS)
-              : deps.storage.searchMentalModelsBm25({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query: qText,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit: Math.min(20, limit),
-              }).catch(() => EMPTY_MENTAL_MODEL_HITS),
-            !runDense || !includeMentalModels || queryVector === null || deps.storage.searchMentalModelsDense === undefined
-              ? Promise.resolve(EMPTY_MENTAL_MODEL_HITS)
-              : deps.storage.searchMentalModelsDense({
-                tenant_id: plan.scope.tenant_id,
-                namespaces: plan.authorized_namespaces,
-                query_vector: queryVector,
-                embedding_space_id: deps.config.runtime.embedding_space_id,
-                recorded_time_cutoff: plan.recorded_time_cutoff,
-                limit: Math.min(20, limit),
-              }).catch(() => EMPTY_MENTAL_MODEL_HITS),
-          ])
-
-          for (const h of factBm25) addRrfHit(h.memory_version_id, h.rank, 'bm25')
-          for (const h of factDense) addRrfHit(h.memory_version_id, h.rank, 'dense')
-          for (const h of mcBm25) addRrfHit(h.memory_version_id, h.rank, 'bm25')
-          for (const h of mcDense) addRrfHit(h.memory_version_id, h.rank, 'dense')
-          for (const h of mmBm25) addRrfHit(h.memory_version_id, h.rank, 'bm25')
-          for (const h of mmDense) addRrfHit(h.memory_version_id, h.rank, 'dense')
-        }
-
-        // Branch 4: include scope_profile Mental Model cleanly when present
-        for (const profId of scopeProfileIds) {
-          if (!rrfScores.has(profId)) {
-            addRrfHit(profId, 5, 'bm25')
-          }
-        }
-
-        // Authoritatively re-verify live ACL, bitemporal visibility, and tombstones
-        const baseVerified = await deps.storage.verifyLiveCandidates(
-          plan.scope.tenant_id,
-          plan.authorized_namespaces,
-          [...rrfScores.keys()],
-          plan.valid_time,
-          plan.recorded_time_cutoff,
-        )
-        const verifiedLive = new Map<string, RetrievalCandidate>(baseVerified)
-
-        // Branch 3: 1-2 hop Entity Graph traversal over active edges
-        if (enableGraph) {
-          const graphIds = await traverseEntityGraph(
-            deps,
-            plan,
-            activeOnly,
-            activeQueries.join(' '),
-            focusEntities,
-            [...baseVerified.values()],
-          )
-          const missingGraphIds = graphIds.filter(id => !verifiedLive.has(id))
-          if (missingGraphIds.length > 0) {
-            const verifiedGraph = await deps.storage.verifyLiveCandidates(
-              plan.scope.tenant_id,
-              plan.authorized_namespaces,
-              missingGraphIds,
-              plan.valid_time,
-              plan.recorded_time_cutoff,
-            )
-            let gRank = 1
-            for (const [vid, cand] of verifiedGraph.entries()) {
-              verifiedLive.set(vid, cand)
-              addRrfHit(vid, gRank, 'graph_ppr')
-              gRank += 1
-            }
-          }
-        }
-        retrieveMs += Math.max(0, nowClock() - retStart)
-
-        // Filter out superseded/invalidated facts on activeOnly queries
-        const fusedSorted: RetrievalCandidate[] = [...verifiedLive.entries()]
-          .filter(([, cand]) => {
-            if (!activeOnly || cand.object_kind !== 'fact') return true
-            return cand.valid_to === null
-              && cand.epistemic_status !== 'superseded'
-              && cand.epistemic_status !== 'invalidated'
-          })
-          .map(([vid, cand]) => {
-            const rrf = rrfScores.get(vid) ?? 0
-            const ranks = channelRanksById.get(vid) ?? {}
-            return {
-              ...cand,
-              channel_ranks: ranks,
-              rrf_score: rrf,
-              retrieval_relevance_score: rrf,
-              rerank_degraded: false,
-              activation_weight: 1,
-              utility_estimate: null,
-              final_rank_score: rrf,
-            }
-          })
-          .sort((a, b) => b.rrf_score - a.rrf_score || a.memory_version_id.localeCompare(b.memory_version_id))
-
-        const rerankSlice = fusedSorted.slice(0, deps.config.recall.rerank_candidates)
-        let reranked: readonly RetrievalCandidate[] = rerankSlice
-
-        // Cross-Encoder Rerank (`bge-reranker-v2-m3`) on clean natural text against the active query
-        if (rerankSlice.length > 0 && request.disable_reranker !== true) {
-          const rrStart = nowClock()
-          try {
-            const rerankQuery = activeQueries.length === 1 ? (activeQueries[0] ?? plan.raw_query) : plan.raw_query
-            const rr = await deps.models.rerank({
-              query: rerankQuery,
-              candidates: rerankSlice.map(c => ({
-                id: c.memory_version_id,
-                text: clipTextToMaxTokens(c.text, deps.config.recall.rerank_max_item_tokens, countTokens),
-              })),
-              deadline_ms: deps.config.runtime.rerank_deadline_ms,
-            })
-            rerankMs += Math.max(0, nowClock() - rrStart)
-            totalModelCalls += 1
-            const scoreById = new Map(rr.scores.map(s => [s.id, s]))
-            reranked = rerankSlice.map((cand) => {
-              const hit = scoreById.get(cand.memory_version_id)
-              if (hit === undefined) return cand
-              return {
-                ...cand,
-                rerank_logit: hit.raw_logit,
-                retrieval_relevance_score: hit.normalized_score,
-                final_rank_score: hit.normalized_score,
-              }
-            })
-          } catch {
-            rerankMs += Math.max(0, nowClock() - rrStart)
-            degradedChannels.add('reranker')
-            reranked = rerankSlice.map(c => ({ ...c, rerank_degraded: true }))
-          }
-        }
-
-        // Merge round results preserving BOTH Hop-1 bridge evidence and Hop-2 / override evidence
-        for (const cand of reranked) {
-          visitedIds.add(cand.memory_version_id)
-          const prev = evidenceById.get(cand.memory_version_id)
-          if (prev === undefined || cand.final_rank_score > prev.final_rank_score) {
-            evidenceById.set(cand.memory_version_id, cand)
-          }
-        }
-
-        const currentRanked = [...evidenceById.values()].sort(
-          (a, b) => b.final_rank_score - a.final_rank_score || a.memory_version_id.localeCompare(b.memory_version_id),
-        )
-
-        if (round >= plan.budget.max_rounds) {
-          recallStatus = currentRanked.length > 0 ? 'sufficient' : 'no_evidence'
-          break
-        }
-
-        // Un-gated MemR3 Reflective Verifier ("Knowing What is Missing")
-        const verifyPrompt = buildRecallVerifierPrompt(
-          JSON.stringify({
-            round,
-            max_rounds: plan.budget.max_rounds,
-            query: plan.raw_query,
-            evidence: currentRanked.slice(0, 12).map((c, idx) => ({
-              rank: idx + 1,
-              kind: c.object_kind,
-              valid_from: c.valid_from,
-              text: c.text.slice(0, 420),
-            })),
-            known_entities: focusEntities,
-          }),
-        )
-
-        try {
-          const verified = await deps.models.generateJson<unknown>({
-            role: 'router_llm',
-            task_type: 'recall_verifier',
-            prompt_version: PROMPT_VERSIONS.recall_verifier,
-            schema_version: 'recall_verifier.v3',
-            system: verifyPrompt.system,
-            user: verifyPrompt.user,
-            input_source_ids: currentRanked.slice(0, 12).map(c => c.memory_version_id),
-            max_output_tokens: deps.config.runtime.recall_max_output_tokens,
-            deadline_ms: deps.config.runtime.llm_deadline_ms,
-          })
-          await deps.storage.recordModelRun({ ...verified.model_run, tenant_id: plan.scope.tenant_id })
-          totalTokensUsed += verified.model_run.usage.input_tokens + verified.model_run.usage.output_tokens
-          totalModelCalls += 1
-
-          if (isPlainRecord(verified.data)) {
-            const parsedStatus = parseRecallStatus(verified.data['status'])
-            const parsedGaps = parseStringList(verified.data['missing_gaps'], 4)
-            const parsedFollowUps = parseStringList(verified.data['follow_up_queries'], 2)
-            const parsedFocus = parseStringList(verified.data['focus_entities'], 8)
-
-            recallStatus = parsedStatus ?? (currentRanked.length > 0 ? 'sufficient' : 'no_evidence')
-            missingGaps = parsedGaps
-
-            if (recallStatus === 'sufficient' || recallStatus === 'no_evidence') {
-              break
-            }
-
-            const freshFollowUps = parsedFollowUps.filter(
-              q => q.toLowerCase() !== plan.raw_query.toLowerCase() && !followUpQueriesUsed.includes(q),
-            )
-            if (freshFollowUps.length === 0 && parsedFocus.length === 0) {
-              break
-            }
-            activeQueries = freshFollowUps.length > 0
-              ? freshFollowUps
-              : [`${parsedFocus.join(' ')} ${plan.raw_query}`.trim()]
-            for (const fq of activeQueries) followUpQueriesUsed.push(fq)
-            focusEntities = [...new Set([...focusEntities, ...parsedFocus])]
-            deps.telemetry.incrementCounter('memory_v3_recall_followups_total', 1, { round })
-          } else {
-            recallStatus = currentRanked.length > 0 ? 'sufficient' : 'no_evidence'
-            break
-          }
-        } catch (err: unknown) {
-          if (err instanceof MemoryPipelineError && err.code === 'LLM_NOT_CONFIGURED') {
-            throw err
-          }
-          // Transient verifier failure stops cleanly with already-ranked Round-k evidence
-          recallStatus = currentRanked.length > 0 ? 'sufficient' : 'no_evidence'
-          break
-        }
-      }
-
-      const finalCandidates = [...evidenceById.values()].sort(
-        (a, b) => b.final_rank_score - a.final_rank_score || a.memory_version_id.localeCompare(b.memory_version_id),
+      // Stage 1A: Dynamic temporal target resolution T_q = [start_utc, end_utc].
+      const allowLlmRecall = plan.retrieval_mode === 'hybrid'
+        && deps.config.recall.max_gap_rounds > 0
+        && plan.budget.retrieval_model_tokens > 0
+        && plan.budget.max_calls > 0
+        && (evidenceMode === 'fact' || plan.navigate_sources)
+      const tRouteStart = Date.now()
+      const temporalResolution = await resolveDynamicTemporalTarget(
+        deps,
+        tenantId,
+        plan.raw_query,
+        nowIso,
+        plan.valid_time,
+        allowLlmRecall,
       )
+      const routeMs = Date.now() - tRouteStart
+      totalCalls += temporalResolution.modelCalls
+      totalTokens += temporalResolution.tokensUsed
 
-      const [watermarks, chronologicalChains] = await Promise.all([
-        Promise.all(plan.authorized_namespaces.map(ns => deps.storage.getWatermarks(plan.scope.tenant_id, ns))),
-        buildGenuineUpdateChains(deps, plan, finalCandidates),
-      ])
-
-      const evidenceState: EvidenceGapState = {
-        round: roundsCompleted,
-        raw_query: plan.raw_query,
-        evidence: finalCandidates,
-        counter_evidence: [],
-        unresolved_gaps: recallStatus === 'sufficient' ? [] : missingGaps,
-        visited_ids: [...visitedIds],
-        remaining_budget: {
-          remaining_tokens: Math.max(0, plan.budget.memory_tokens - totalTokensUsed),
-          remaining_seconds: Math.max(0, plan.budget.deadline_ms - (nowClock() - t0)) / 1000,
-          remaining_calls: Math.max(0, plan.budget.max_calls - totalModelCalls),
-        },
-        stall_rounds: 0,
-        terminal_action: finalCandidates.length > 0 && recallStatus !== 'no_evidence' ? 'answer' : 'abstain',
-        stop_reason: `recall_${recallStatus}`,
+      // Stage 1B: Query embedding (when dense retrieval is enabled).
+      const tRetrieveStart = Date.now()
+      let queryVector: readonly number[] | undefined
+      const allowDense = plan.retrieval_mode === 'hybrid' || plan.retrieval_mode === 'dense_only'
+      const allowBm25 = plan.retrieval_mode === 'hybrid' || plan.retrieval_mode === 'bm25_only'
+      if (allowDense) {
+        try {
+          const emb = await embedInSelectedSpace(deps, {
+            texts: [plan.raw_query],
+            role: 'query',
+            deadline_ms: deps.config.runtime.rerank_deadline_ms,
+          })
+          const rawVec = emb.vectors[0]
+          if (rawVec !== undefined) {
+            queryVector = validateAndNormalizeEmbedding(rawVec, expectedDim)
+          }
+          totalTokens += emb.tokens_used
+          totalCalls += 1
+        } catch {
+          degradedChannels.push('dense_embed')
+        }
       }
 
-      deps.telemetry.recordHistogram('memory_retrieve_latency_ms', Math.max(0, nowClock() - t0), {
-        rounds: roundsCompleted,
-        status: recallStatus,
+      // Stage 1C: Parallel Dense + BM25 + Temporal discovery over eligible L0 ∪ L1 ∪ L2 ∪ L3.
+      const branchLimit = deps.config.recall.candidate_per_branch
+      const emptyHits: readonly V9UnifiedStorageHit[] = []
+      const [denseHits, bm25Hits, temporalHits] = await Promise.all([
+        allowDense && queryVector !== undefined
+          ? deps.storage.searchUnifiedDense({
+            tenant_id: tenantId,
+            namespaces,
+            query_vector: queryVector,
+            embedding_space_id: spaceId,
+            temporal_window: temporalResolution.window,
+            recorded_time_cutoff: plan.recorded_time_cutoff,
+            granularities,
+            limit: branchLimit,
+          }).catch(() => {
+            degradedChannels.push('dense_search')
+            return emptyHits
+          })
+          : Promise.resolve(emptyHits),
+        allowBm25
+          ? deps.storage.searchUnifiedBm25({
+            tenant_id: tenantId,
+            namespaces,
+            query: plan.raw_query,
+            temporal_window: temporalResolution.window,
+            recorded_time_cutoff: plan.recorded_time_cutoff,
+            embedding_space_id: spaceId,
+            granularities,
+            limit: branchLimit,
+          }).catch(() => {
+            degradedChannels.push('bm25_search')
+            return emptyHits
+          })
+          : Promise.resolve(emptyHits),
+        plan.retrieval_mode === 'hybrid'
+          && plan.navigate_sources
+          && (temporalResolution.mode === 'point' || temporalResolution.mode === 'interval')
+          ? deps.storage.searchUnifiedTemporal({
+            tenant_id: tenantId,
+            namespaces,
+            temporal_window: temporalResolution.window,
+            recorded_time_cutoff: plan.recorded_time_cutoff,
+            embedding_space_id: spaceId,
+            granularities,
+            limit: branchLimit,
+          }).catch(() => {
+            degradedChannels.push('temporal_search')
+            return emptyHits
+          })
+          : Promise.resolve(emptyHits),
+      ])
+      const retrieveMs = Date.now() - tRetrieveStart
+
+      // Stage 1D: Ungated Query-Aware Boltzmann Softmax Entity-Incidence PPR (NEVER gated on factDense.length > 0!).
+      const tExpandStart = Date.now()
+      const pprResult = plan.graph_expansion
+        ? await runQueryAwareEntityPpr(deps, {
+          tenant_id: tenantId,
+          namespaces,
+          query: plan.raw_query,
+          query_vector: queryVector,
+          explicit_entities: plan.entities,
+          seed_hits: [...denseHits, ...bm25Hits, ...temporalHits],
+          temporal_window: temporalResolution.window,
+          recorded_time_cutoff: plan.recorded_time_cutoff,
+          embedding_space_id: spaceId,
+          granularities,
+          limit: branchLimit,
+        }).catch(() => {
+          degradedChannels.push('graph_ppr')
+          return {
+            hits: emptyHits,
+            l0SupersededLineage: new Map<string, readonly string[]>(),
+            l0ExtendedLineage: new Map<string, readonly string[]>(),
+          }
+        })
+        : {
+          hits: emptyHits,
+          l0SupersededLineage: new Map<string, readonly string[]>(),
+          l0ExtendedLineage: new Map<string, readonly string[]>(),
+        }
+      const expandMs = Date.now() - tExpandStart
+
+      // Fuse 4 channels via equal-weight RRF.
+      const fusedInitial = fuseUnifiedDiscoveryChannels(deps.math, deps.config.recall.rrf_k, {
+        dense: denseHits,
+        bm25: bm25Hits,
+        temporal: temporalHits,
+        ppr: pprResult.hits,
+        l0SupersededLineage: pprResult.l0SupersededLineage,
+        l0ExtendedLineage: pprResult.l0ExtendedLineage,
       })
 
+      // Stage 2: Homogeneous Cross-Encoder scoring + bounded masked gap-reflection loop.
+      const tRerankStart = Date.now()
+      const allowReflection = allowLlmRecall
+        && plan.budget.max_calls > totalCalls
+      const reflected = await scoreAndReflectEvidenceGaps(deps, {
+        tenant_id: tenantId,
+        namespaces,
+        query: plan.raw_query,
+        initial_candidates: fusedInitial,
+        temporal_window: temporalResolution.window,
+        recorded_time_cutoff: plan.recorded_time_cutoff,
+        embedding_space_id: queryVector !== undefined ? spaceId : undefined,
+        granularities,
+        disable_reranker: plan.disable_reranker,
+        graph_expansion: plan.graph_expansion,
+        allow_reflection: allowReflection,
+      })
+      const rerankMs = Date.now() - tRerankStart
+      if (reflected.rerank_degraded) degradedChannels.push('reranker')
+      totalTokens += reflected.rerank_tokens
+      totalCalls += reflected.model_calls
+
+      // Enforce paused-fact controls and optional product admission filter.
+      const controls = await createFactControlAdmission(deps.storage, tenantId, namespaces)
+      const prelimCandidates = reflected.candidates.map((c, i) => toRetrievalCandidate(c, i, reflected.rerank_degraded))
+      const controlAdmitted = await controls.admit(prelimCandidates)
+      const admittedLegacy = options.admitCandidates === undefined
+        ? controlAdmitted.candidates
+        : await options.admitCandidates(controlAdmitted.candidates, plan)
+      const admittedIds = new Set(admittedLegacy.map(c => c.memory_version_id))
+      const unifiedCandidates = reflected.candidates.filter(c => admittedIds.has(c.node_id))
+
+      const [watermarks, chronologicalChains] = await Promise.all([
+        Promise.all(namespaces.map(ns => deps.storage.getWatermarks(tenantId, ns))),
+        evidenceMode === 'fact'
+          ? buildChronologicalChains(deps.storage, tenantId, namespaces, unifiedCandidates, deps.config.recall.update_chain_fact_limit)
+          : Promise.resolve([]),
+      ])
+
+      const elapsedMs = Date.now() - tStart
       return {
         query_id: plan.query_id,
-        plan: { ...plan, rewrites: followUpQueriesUsed },
-        candidates: finalCandidates,
-        counter_evidence: [],
-        ...(chronologicalChains.length > 0 ? { chronological_chains: chronologicalChains } : {}),
-        evidence_state: evidenceState,
-        recall_status: recallStatus,
-        follow_up_queries_used: followUpQueriesUsed,
+        plan,
+        candidates: admittedLegacy,
+        ...(chronologicalChains.length === 0 ? {} : { chronological_chains: chronologicalChains }),
+        execution: {
+          stop_reason: unifiedCandidates.length >= deps.config.recall.max_returned_candidates
+            ? 'candidate_limit'
+            : 'candidate_pool_exhausted',
+          remaining_budget: {
+            retrieval_model_tokens: Math.max(0, plan.budget.retrieval_model_tokens - totalTokens),
+            model_calls: Math.max(0, plan.budget.max_calls - totalCalls),
+            deadline_ms: Math.max(0, plan.budget.deadline_ms - elapsedMs),
+          },
+        },
         watermarks,
-        degraded_channels: [...degradedChannels],
+        degraded_channels: degradedChannels,
         cost: {
-          route_ms: 0,
+          route_ms: routeMs,
           retrieve_ms: retrieveMs,
-          expand_ms: 0,
+          expand_ms: expandMs,
           rerank_ms: rerankMs,
           pack_ms: 0,
           verify_ms: 0,
-          tokens_used: totalTokensUsed,
-          model_calls: totalModelCalls,
+          tokens_used: totalTokens,
+          model_calls: totalCalls,
         },
+        query_temporal_mode: temporalResolution.mode,
+        query_temporal_window: temporalResolution.window,
+        gap_rounds_used: reflected.gap_rounds_used,
+        unified_candidates: unifiedCandidates,
       }
     },
   )

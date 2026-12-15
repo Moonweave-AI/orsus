@@ -39,6 +39,11 @@
             models:
               - id: orsus-v4-flash
               - id: deepseek-v4-pro
+          # Keep the archived Session request route available for keyless replay.
+          - id: cantilune-official
+            name: Cantilune
+            models:
+              - id: cantilune-v4-flash
           - id: deepseek-official
             name: DeepSeek
             models:

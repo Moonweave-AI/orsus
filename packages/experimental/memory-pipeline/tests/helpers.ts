@@ -4,10 +4,11 @@
  * paired with a deterministic, fault-injectable {@link MemoryModelPort} for fast unit tests.
  */
 
+import { onTestFinished } from 'vitest'
 import { createMemoryMathAdapter } from '../src/adapters/math-adapter.ts'
 import { InMemoryStorageAdapter } from '../src/adapters/in-memory-storage.ts'
 import { MemoryPipeline } from '../src/pipeline.ts'
-import type { MemoryMathPort, MemoryModelPort, MemoryStoragePort } from '../src/ports.ts'
+import type { CompleteMemoryStoragePort, MemoryMathPort, MemoryModelPort } from '../src/ports.ts'
 import type { PipelineConfig, PrincipalContext, QualifiedNamespace } from '../src/types.ts'
 import { sha256Hex } from '../src/utils.ts'
 
@@ -20,6 +21,7 @@ export interface StubModelOptions {
   readonly modelReady?: boolean
   readonly modelDegraded?: boolean
   readonly customJsonHandler?: (input: Parameters<MemoryModelPort['generateJson']>[0]) => unknown
+  readonly createModelRunId?: () => string
 }
 
 /**
@@ -56,6 +58,141 @@ export function semanticTestVector(text: string, dim = 1024): number[] {
     return vec
   }
   return vec.map(v => v / norm)
+}
+
+/**
+ * Read compact resolver references from a framed test request.
+ * @param input - resolver model request.
+ * @returns candidate references and target descriptions.
+ */
+export function readReconcileFixture(input: Parameters<MemoryModelPort['generateJson']>[0]) {
+  const data: unknown = JSON.parse(input.user.slice(input.user.indexOf('{'), input.user.lastIndexOf('}') + 1))
+  const candidates = typeof data === 'object' && data !== null && 'candidates' in data && Array.isArray(data.candidates)
+    ? data.candidates.flatMap((row: unknown) => typeof row === 'object' && row !== null
+        && 'candidate_index' in row && typeof row.candidate_index === 'number'
+        && 'target_refs' in row && Array.isArray(row.target_refs)
+      ? [{ index: row.candidate_index, refs: row.target_refs.filter((ref: unknown): ref is number => typeof ref === 'number') }]
+      : [])
+    : []
+  const targets = typeof data === 'object' && data !== null && 'targets' in data && Array.isArray(data.targets)
+    ? data.targets.flatMap((row: unknown) => typeof row === 'object' && row !== null
+        && 'ref' in row && typeof row.ref === 'number'
+        && 'statement' in row && typeof row.statement === 'string'
+      ? [{ ref: row.ref, statement: row.statement }]
+      : [])
+    : []
+  return { candidates, targets }
+}
+
+/**
+ * Return independent fixture writes and defer transitions without a scripted resolution.
+ * @param input - resolver model request.
+ * @returns Fixture decisions for the offered candidates.
+ */
+export function addReconcileFixture(input: Parameters<MemoryModelPort['generateJson']>[0]) {
+  return {
+    decisions: Object.fromEntries(modelFixtureRows(input, 'candidates').map((candidate) => {
+      const index = String(candidate['candidate_index'])
+      return [index, { op: candidate['predecessor'] === undefined ? 'ADD' : 'UNRESOLVED' }]
+    })),
+  }
+}
+
+/**
+ * Read an entity array from a framed model request in deterministic fixtures.
+ * @param input - model request.
+ * @param section - array key in its JSON payload.
+ * @returns JSON objects in the requested array.
+ */
+export function modelFixtureRows(input: Parameters<MemoryModelPort['generateJson']>[0], section: string): readonly Record<string, unknown>[] {
+  const start = input.user.indexOf('{')
+  const end = input.user.lastIndexOf('}')
+  if (start === -1 || end <= start) return []
+  const payload: unknown = JSON.parse(input.user.slice(start, end + 1))
+  if (!isFixtureRecord(payload)) return []
+  const rows = payload[section]
+  return Array.isArray(rows) ? rows.filter(isFixtureRecord) : []
+}
+
+function isFixtureRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Read the exact span handles visible in a Writer request. */
+export function writerFixtureTurns(
+  input: Parameters<MemoryModelPort['generateJson']>[0],
+  section: 'observations' | 'prior_turns' = 'observations',
+): readonly {
+  spans: readonly { ref: number; text: string }[]
+  content: string
+  speakerId: string | undefined
+  eventTime: string | null
+  receivedAt: string
+}[] {
+  return modelFixtureRows(input, section).map((row) => {
+    const { spans, speaker_id: speakerId, event_time: eventTime, received_at: receivedAt } = row
+    if ('ref' in row || (speakerId !== undefined && typeof speakerId !== 'string') || typeof receivedAt !== 'string'
+      || (eventTime !== null && typeof eventTime !== 'string') || !Array.isArray(spans)) {
+      throw new Error('Expected Writer turn metadata without a source reference')
+    }
+    const segments = Array.from<unknown>(spans).map((span) => {
+      if (!isFixtureRecord(span) || typeof span['ref'] !== 'number' || !Number.isSafeInteger(span['ref'])
+        || typeof span['text'] !== 'string') {
+        throw new Error('Expected a Writer span with an integer reference')
+      }
+      return { ref: span['ref'], text: span['text'] }
+    })
+    return { spans: segments, content: segments.map(span => span.text).join(''), speakerId, eventTime, receivedAt }
+  })
+}
+
+interface WriterFixtureClaim {
+  readonly anchor: number
+  readonly predicate: string
+  readonly value?: string | null
+  readonly subject?: { readonly kind: 'speaker'; readonly ref?: number | null } | { readonly kind: 'entity'; readonly name: string }
+  readonly kind?: 'state' | 'relationship' | 'occurrence' | 'retraction'
+  readonly time?: { readonly kind: 'at_source' | 'unknown' }
+    | { readonly kind: 'explicit'; readonly from: string; readonly until?: string | null }
+  readonly support?: readonly number[]
+  readonly memory_kind?: 'fact' | 'preference' | 'experience' | 'constraint'
+  readonly polarity?: 'positive' | 'negative' | 'neutral'
+  readonly epistemic_kind?: 'reported_fact' | 'observed_fact' | 'inference' | 'opinion' | 'plan' | 'prediction' | 'declared_policy'
+  readonly qualifiers?: readonly { readonly name: string; readonly value: string }[]
+  readonly transition?: {
+    readonly kind: 'corrects' | 'supersedes'
+    readonly previous_value: string
+    readonly witness: number
+    readonly previous_at?: string
+    readonly successor?: number
+    readonly replaces_claim_index?: number
+  }
+  readonly exclusive_at?: number
+  readonly mandatory_constraint?: boolean
+}
+
+/** Author an anchored fixture claim, defaulting to the anchor speaker and source time. */
+export function writerFixtureClaim(claim: WriterFixtureClaim): WriterFixtureClaim {
+  return {
+    subject: { kind: 'speaker' },
+    kind: 'state',
+    time: { kind: 'at_source' },
+    memory_kind: 'fact',
+    polarity: 'positive',
+    epistemic_kind: 'reported_fact',
+    ...claim,
+  }
+}
+
+/** Return Writer fixture intents and explicit blockers with no inferred source labels. */
+export function writerFixtureResponse(
+  claims: readonly WriterFixtureClaim[] = [],
+  blocked: readonly {
+    readonly anchor: number
+    readonly reason: 'unsupported' | 'unknown_time' | 'unknown_predecessor' | 'ambiguous_claim'
+  }[] = [],
+) {
+  return { claims, blocked }
 }
 
 /**
@@ -122,30 +259,47 @@ export function createStubModelPort(options: StubModelOptions = {}): MemoryModel
       }
     },
 
-    async nli(input) {
-      return input.pairs.map(({ premise, hypothesis }) => {
-        const pLower = premise.toLowerCase()
-        const hLower = hypothesis.toLowerCase()
-        const negMismatch = (pLower.includes(' not ') || pLower.includes('never'))
-          !== (hLower.includes(' not ') || hLower.includes('never'))
-        if (negMismatch) return { entailment: 0.05, contradiction: 0.9, neutral: 0.05 }
-        const hWords = hLower.split(/\W+/u).filter(w => w.length > 3)
-        const hits = hWords.filter(w => pLower.includes(w)).length
-        const ratio = hWords.length === 0 ? 0.5 : hits / hWords.length
-        if (ratio >= 0.5) return { entailment: 0.85, contradiction: 0.05, neutral: 0.1 }
-        return { entailment: 0.15, contradiction: 0.1, neutral: 0.75 }
-      })
-    },
-
-    // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- matches MemoryModelPort.generateJson contract.
-    async generateJson<T>(input: Parameters<MemoryModelPort['generateJson']>[0]) {
-      const data = options.customJsonHandler !== undefined
-        ? (options.customJsonHandler(input) as T)
-        : ({} as T)
+    async generateJson(input) {
+      const response = options.customJsonHandler?.(input)
+      let data: unknown
+      if (response !== undefined && !(input.task_type === 'reconcile_facts' && typeof response === 'object' && response !== null && Object.keys(response).length === 0)) {
+        data = response
+      } else if (input.task_type === 'reconcile_facts') {
+        data = addReconcileFixture(input)
+      } else if (input.task_type === 'retain_window') {
+        data = writerFixtureResponse()
+      } else if (input.task_type === 'extract_window') {
+        data = { episodes: [], assertions: [] }
+      } else if (input.task_type === 'reconcile_state') {
+        const candidates = modelFixtureRows(input, 'candidates')
+        data = {
+          decisions: candidates.map(c => ({
+            assertion_index: typeof c['assertion_index'] === 'number' ? c['assertion_index'] : 0,
+            op: 'ADD',
+            target_fact_ids: [],
+            refined_statement: null,
+            effective_at: null,
+          })),
+        }
+      } else if (input.task_type === 'synthesize_community') {
+        const items = modelFixtureRows(input, 'items')
+        data = {
+          summary_text: items.length > 0 ? `Synthesized summary of ${String(items.length)} items.` : '',
+          valid_from: null,
+          valid_to: null,
+          cited_item_indices: items.map((_, i) => i),
+        }
+      } else if (input.task_type === 'resolve_query_time') {
+        data = { mode: 'longitudinal', start_utc: null, end_utc: null }
+      } else if (input.task_type === 'assess_evidence_gap') {
+        data = { sufficient: true, gap_queries: [] }
+      } else {
+        data = {}
+      }
       return {
         data,
         model_run: {
-          run_id: `run_${sha256Hex(`${input.task_type}:${input.user}`).slice(0, 12)}`,
+          run_id: options.createModelRunId?.() ?? `run_${sha256Hex(`${input.task_type}:${input.user}:${input.input_source_ids.join(',')}`).slice(0, 12)}`,
           task_type: input.task_type,
           model_id: 'deepseek-v4-pro',
           model_revision: 'pinned-test-rev-001',
@@ -225,15 +379,18 @@ export function makePrincipal(
 export function createTestPipeline(opts: {
   readonly config?: Partial<PipelineConfig> | Readonly<Record<string, unknown>>
   readonly modelOptions?: StubModelOptions
-  readonly storage?: MemoryStoragePort
+  readonly storage?: CompleteMemoryStoragePort
   readonly now?: () => Date
 } = {}): {
   readonly pipeline: MemoryPipeline
-  readonly storage: MemoryStoragePort
+  readonly storage: CompleteMemoryStoragePort
   readonly models: MemoryModelPort & { readonly purgedObjectIds: string[] }
   readonly math: MemoryMathPort
 } {
   const storage = opts.storage ?? new InMemoryStorageAdapter()
+  if (opts.storage === undefined && storage instanceof InMemoryStorageAdapter) {
+    onTestFinished(() => { storage.close() })
+  }
   const models = createStubModelPort(opts.modelOptions)
   const math = createMemoryMathAdapter()
   const pipeline = new MemoryPipeline({

@@ -128,6 +128,7 @@ export interface RoleModelBinding {
   readonly modelRevision: string
   readonly baseUrl: string
   readonly contextLimitTokens: number
+  /** Output reserve used when a direct gateway call omits its override. */
   readonly maxOutputTokens: number
   readonly temperature: number
   readonly thinkingMode: 'disabled' | 'enabled' | 'provider_default'
@@ -175,6 +176,7 @@ export interface ChatMessage {
 export interface JsonSchemaNode {
   readonly type?: string | readonly string[]
   readonly enum?: readonly (string | number | boolean | null)[]
+  readonly anyOf?: readonly JsonSchemaNode[]
   readonly properties?: Readonly<Record<string, JsonSchemaNode>>
   readonly required?: readonly string[]
   readonly additionalProperties?: boolean
@@ -196,12 +198,15 @@ export interface JsonSchemaDefinition {
 
 /** Request to execute a structured generative LLM call through the gateway. */
 export interface StructuredGenerationRequest {
+  /** Preserve a rejected authored response instead of requesting a full syntax rewrite. */
+  readonly skipSyntaxSchemaRepair?: boolean
   readonly requestId?: string
   readonly tenantId: string
   readonly taskType: string
   readonly role: GenerativeModelRole
   readonly systemPrompt: string
   readonly userContent: string
+  /** Optional prior entries. The gateway may omit entries to fit the request. */
   readonly priorContext?: readonly string[]
   readonly schema: JsonSchemaDefinition
   readonly promptVersion: string
@@ -209,8 +214,15 @@ export interface StructuredGenerationRequest {
   readonly aclEpoch?: number
   readonly snapshotVersion?: number
   readonly temperature?: number
+  /** Explicit reserve by default. In ceiling mode this is the largest allowed reserve. */
   readonly maxOutputTokens?: number
+  /** Use the smaller configured role default only if the caller ceiling cannot fit. */
+  readonly useRoleOutputFallback?: true
+  /** Caller already embedded the JSON Schema text inside `systemPrompt`, preventing double-counting. */
+  readonly systemPromptIncludesSchema?: boolean
   readonly deadlineMs?: number
+  /** Optional caller cancellation for the structured generation. */
+  readonly signal?: AbortSignal
   readonly bypassCache?: boolean
   readonly validationContext?: BusinessValidationContext
   readonly sourceIds?: readonly string[]
@@ -268,10 +280,11 @@ export interface ValidationIssue {
 }
 
 /** Output of the 4-layer structured output validator. */
-export interface FourLayerValidationResult<T = unknown> {
+export interface FourLayerValidationResult {
   readonly valid: boolean
   readonly failedLayer: 'syntax' | 'schema' | 'business' | 'evidence' | null
-  readonly parsed: T | null
+  /** Schema-validated JSON on success, or null on failure. Consumers narrow to the fields they use. */
+  readonly parsed: unknown
   readonly issues: readonly ValidationIssue[]
 }
 
@@ -300,21 +313,25 @@ export interface MemoryActionsEnvelope {
 }
 
 /** Result returned by {@link ModelGateway.generateStructured}. */
-export interface StructuredGenerationResult<T = unknown> {
+export interface StructuredGenerationResult {
   readonly runId: ModelRunId
   readonly role: GenerativeModelRole
   readonly backend: ModelBackendKind
   readonly modelId: string
   readonly resolvedModel: string
   readonly modelRevision: string
-  readonly data: T
+  /** Schema-validated response JSON. Consumers narrow it before treating it as a domain value. */
+  readonly data: unknown
   readonly rawContent: string
   readonly reasoningContent?: string | undefined
-  readonly validation: FourLayerValidationResult<T>
+  readonly validation: FourLayerValidationResult
   readonly cacheHit: boolean
   readonly cacheKey: ModelCacheKey
   readonly repairAttempted: boolean
   readonly attempts: number
+  readonly temperature: number
+  readonly maxOutputTokens: number
+  readonly inputHash: string
   readonly usage: {
     readonly promptTokens: number
     readonly completionTokens: number
@@ -352,7 +369,7 @@ export interface EmbedBatchResult {
   readonly tokenizerRevision: string
   readonly chatTemplateHash: string
   readonly embeddingSpaceId: EmbeddingSpaceId
-  readonly pooling: 'last_valid_token' | 'cls_token'
+  readonly pooling: 'last_valid_token' | 'cls_token' | 'mean_token'
   readonly role: 'query' | 'document'
   readonly dimensions: number
   readonly rawDimensions: number
@@ -471,6 +488,14 @@ export interface MultimodalCapabilityStatus {
   readonly status: 'ready_loaded' | 'ready_lazy' | 'missing_optional_deps' | 'over_memory_budget'
 }
 
+/** Content-free validation outcome for one structured completion. */
+export interface StructuredAttemptRecord {
+  readonly finishReason: 'stop' | 'length' | 'refusal' | 'content_filter' | 'tool_calls' | 'unknown'
+  readonly failedLayer: FourLayerValidationResult['failedLayer']
+  readonly issueCount: number
+  readonly issues: readonly Pick<ValidationIssue, 'code' | 'path'>[]
+}
+
 /** Metered execution ledger entry (sanitized; never holds credentials or raw auth headers). */
 export interface ModelRunRecord {
   readonly runId: ModelRunId
@@ -488,6 +513,8 @@ export interface ModelRunRecord {
   readonly cacheKey: ModelCacheKey | null
   readonly cacheHit: boolean
   readonly attempt: number
+  readonly structuredAttempts?: readonly StructuredAttemptRecord[]
+  readonly schemaProjection?: string
   readonly status: 'succeeded' | 'failed' | 'degraded'
   readonly validationStatus: 'validated' | 'repaired' | 'rejected' | 'not_applicable'
   readonly promptTokens: number
@@ -507,11 +534,13 @@ export type ModelErrorCode =
   | 'AUTH_ERROR'
   | 'RATE_LIMITED'
   | 'TIMEOUT'
+  | 'CANCELLED'
   | 'NETWORK_ERROR'
   | 'HTTP_ERROR'
   | 'BUDGET_EXCEEDED'
   | 'VALIDATION_FAILED'
   | 'TRUNCATED_OUTPUT'
+  | 'OUTPUT_INCOMPLETE'
   | 'EMBEDDING_INVARIANT_FAILED'
   | 'EMBEDDING_SPACE_MISMATCH'
   | 'CONFIGURATION_ERROR'

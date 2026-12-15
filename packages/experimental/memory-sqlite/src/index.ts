@@ -1153,9 +1153,15 @@ export class SqliteMemory extends MemoryService {
 
   /** @inheritDoc */
   // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
-  override async invalidateEdge(_resident: ResidentId, edgeId: MemoryEdgeId, at: Date): Promise<void> {
+  override async invalidateEdge(
+    resident: ResidentId,
+    edgeId: MemoryEdgeId,
+    at: Date,
+    _reason?: string,
+    scopes?: readonly MemoryScope[],
+  ): Promise<void> {
     assertDate(at, 'edge invalidation instant')
-    this.store.invalidateEdge(edgeId, at.getTime(), this.clock.now().getTime())
+    this.store.invalidateEdge(edgeId, at.getTime(), this.clock.now().getTime(), scopes ?? resolveScopeChain(resident))
   }
 
   /** @inheritDoc */

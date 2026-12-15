@@ -25,8 +25,6 @@
         path: !!js dshHomePath('memory', 'agent-memory.sqlite')
         legacySqlitePath: !!js dshHomePath('memory', 'memory.sqlite')
         localModelDir: !!js dshHomePath('models', 'memory')
-        consolidationCron: '0 3 * * *'
-        untrustedRecallWeight: 0.3
 
     - id: tool-memory
       name: '@moonweaveai/orsus-experimental-tool-memory'

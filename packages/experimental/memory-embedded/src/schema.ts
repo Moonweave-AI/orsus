@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateAngularIndex, registerAngularSignatures, separateSourceAngularPartitionInTx } from './angular-index-storage.ts'
 import {
   resolveEmbeddedMemoryConfig,
   type EmbeddedJournalMode,
@@ -10,12 +11,16 @@ import {
   type ResolvedEmbeddedMemorySpec,
 } from './config.ts'
 import { EmbeddedMemoryError } from './errors.ts'
+import { passageScopeToken } from './lexical.ts'
 import { colNumber, queryOneRow } from './row-parsers.ts'
+import { migrateSourcePassagesInTx } from './source-atoms.ts'
+import { migrateTrajectorySearchInTx, registerTrajectoryPreconditions } from './trajectory-index.ts'
+import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
 
 export type { EmbeddedJournalMode, OpenEmbeddedDbOptions, ResolvedEmbeddedMemorySpec }
 
 /** Monotonic schema version written by `@moonweaveai/orsus-experimental-memory-embedded`. */
-export const EMBEDDED_SCHEMA_VERSION = 3
+export const EMBEDDED_SCHEMA_VERSION = 18
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -842,6 +847,156 @@ CREATE INDEX IF NOT EXISTS relation_edges_ns_idx
   ON relation_edges (tenant_id, namespace, retention_status);
 `
 
+const SCHEMA_V4_SQL = `
+-- 37. v4 Composite temporal-range and subject indexes on memcells & fact_versions.
+CREATE INDEX IF NOT EXISTS memcells_temporal_idx
+  ON memcells (tenant_id, namespace, time_start, time_end);
+
+CREATE INDEX IF NOT EXISTS fact_versions_temporal_idx
+  ON fact_versions (tenant_id, namespace, valid_from, valid_to);
+
+CREATE INDEX IF NOT EXISTS fact_versions_subject_idx
+  ON fact_versions (tenant_id, namespace, subject_id);
+
+-- 38. Rebuild mental_models forward-only with expanded v4 model_kind CHECK
+--     ('profile', 'entity', 'topic', 'timeline', 'environment'), centroid_vector_blob,
+--     and cluster_count while preserving every existing v3 row verbatim.
+CREATE TABLE IF NOT EXISTS mental_models_v4 (
+  tenant_id            TEXT NOT NULL,
+  model_id             TEXT NOT NULL,
+  namespace            TEXT NOT NULL,
+  model_key            TEXT NOT NULL,
+  model_kind           TEXT NOT NULL CHECK (model_kind IN ('profile', 'entity', 'topic', 'timeline', 'environment')),
+  title                TEXT NOT NULL,
+  content              TEXT NOT NULL,
+  version              INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+  dirty                INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
+  content_hash         TEXT NOT NULL,
+  retention_status     TEXT NOT NULL DEFAULT 'active'
+    CHECK (retention_status IN ('active', 'archived', 'tombstoned', 'purged')),
+  embedding_space_id   TEXT NOT NULL DEFAULT '',
+  centroid_vector_blob BLOB,
+  cluster_count        INTEGER NOT NULL DEFAULT 1 CHECK (cluster_count >= 1),
+  updated_at           TEXT NOT NULL,
+  record_json          TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, model_id),
+  UNIQUE (tenant_id, namespace, model_key)
+) STRICT;
+
+INSERT OR IGNORE INTO mental_models_v4 (
+  tenant_id, model_id, namespace, model_key, model_kind, title, content,
+  version, dirty, content_hash, retention_status, embedding_space_id,
+  centroid_vector_blob, cluster_count, updated_at, record_json
+)
+SELECT tenant_id, model_id, namespace, model_key, model_kind, title, content,
+       version, dirty, content_hash, retention_status, embedding_space_id,
+       NULL, 1, updated_at, record_json
+FROM mental_models;
+
+DROP TABLE mental_models;
+ALTER TABLE mental_models_v4 RENAME TO mental_models;
+
+CREATE INDEX IF NOT EXISTS mental_models_kind_idx
+  ON mental_models (tenant_id, namespace, model_kind, dirty, updated_at);
+`
+
+const SCHEMA_V5_SQL = `
+CREATE TABLE IF NOT EXISTS retain_checkpoints (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  seq_start INTEGER NOT NULL CHECK (seq_start > 0),
+  seq_end INTEGER NOT NULL CHECK (seq_end >= seq_start),
+  passage_target_tokens INTEGER NOT NULL CHECK (passage_target_tokens > 0),
+  passage_max_tokens INTEGER NOT NULL CHECK (passage_max_tokens >= passage_target_tokens),
+  completed_memcell_ids_json TEXT,
+  PRIMARY KEY (tenant_id, namespace, session_id)
+) STRICT;
+`
+
+const SCHEMA_V6_SQL = `
+CREATE TABLE IF NOT EXISTS retain_action_receipts (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  action_key TEXT NOT NULL,
+  result_json TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, namespace, action_key)
+) STRICT;
+`
+
+const SCHEMA_V7_SQL = `
+ALTER TABLE scope_state ADD COLUMN fact_control_epoch INTEGER NOT NULL DEFAULT 0 CHECK (fact_control_epoch >= 0);
+CREATE TABLE fact_controls (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+  pinned INTEGER CHECK (pinned IN (0, 1)),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, namespace, fact_id)
+) STRICT;
+CREATE INDEX fact_controls_paused_scope ON fact_controls (tenant_id, namespace) WHERE paused = 1;
+`
+
+const SCHEMA_V8_SQL = `
+CREATE INDEX IF NOT EXISTS fact_versions_live_recording_page_idx
+  ON fact_versions (tenant_id, namespace, unixepoch(recorded_from, 'subsec'), fact_id, revision)
+  WHERE retention_status = 'active' AND recorded_to IS NULL AND valid_to IS NULL AND is_latest = 1
+    AND epistemic_status NOT IN ('superseded', 'invalidated') AND needs_revalidation = 0;
+`
+
+const SCHEMA_V9_SQL = `
+CREATE TABLE IF NOT EXISTS fact_closure_witnesses (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('observation', 'passage')),
+  source_id TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 2),
+  PRIMARY KEY (tenant_id, namespace, source_type, source_id, fact_id, revision)
+) STRICT;
+CREATE INDEX IF NOT EXISTS fact_closure_witnesses_revision_idx
+  ON fact_closure_witnesses (tenant_id, namespace, fact_id, revision);
+
+CREATE TABLE IF NOT EXISTS fact_closure_fences (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  tombstone_id TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  prior_revision INTEGER NOT NULL CHECK (prior_revision >= 1),
+  revised_revision INTEGER NOT NULL CHECK (revised_revision = prior_revision + 1),
+  recorded_cutoff TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, tombstone_id, fact_id, revised_revision)
+) STRICT;
+`
+
+const SCHEMA_V10_SQL = `
+ALTER TABLE fact_versions ADD COLUMN canonical_claim_slot_key TEXT;
+CREATE INDEX fact_versions_current_claim_slot_idx
+  ON fact_versions (tenant_id, namespace, canonical_claim_slot_key, julianday(valid_from))
+  WHERE recorded_to IS NULL AND epistemic_status = 'supported' AND retention_status IN ('active', 'archived');
+CREATE INDEX fact_versions_legacy_claim_subject_idx
+  ON fact_versions (tenant_id, namespace, lower(trim(subject_id)), lower(trim(predicate)), julianday(valid_from))
+  WHERE canonical_claim_slot_key IS NULL
+    AND recorded_to IS NULL AND epistemic_status = 'supported' AND retention_status IN ('active', 'archived');
+ALTER TABLE retain_action_receipts ADD COLUMN fallback_deferral TEXT
+  CHECK (fallback_deferral IS NULL OR fallback_deferral IN ('slot_overlap', 'legacy_occurrence_unknown'));
+ALTER TABLE retain_checkpoints ADD COLUMN source_summary_json TEXT
+  CHECK (source_summary_json IS NULL OR (json_valid(source_summary_json) AND json_type(source_summary_json) = 'object'));
+ALTER TABLE retain_checkpoints ADD COLUMN source_summary_epoch INTEGER CHECK (source_summary_epoch >= 0);
+CREATE TABLE retain_window_source_receipts (
+  tenant_id TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  scope_epoch INTEGER NOT NULL CHECK (scope_epoch >= 0),
+  seq_start INTEGER NOT NULL CHECK (seq_start >= 1),
+  seq_end INTEGER NOT NULL CHECK (seq_end >= seq_start),
+  receipt_json TEXT NOT NULL CHECK (json_valid(receipt_json) AND json_type(receipt_json) = 'object'),
+  PRIMARY KEY (tenant_id, namespace, session_id, scope_epoch, seq_start, seq_end),
+  FOREIGN KEY (tenant_id, namespace) REFERENCES scope_state (tenant_id, namespace) ON DELETE RESTRICT
+) STRICT;
+`
+
 /**
  * Execute synchronous database work inside a `BEGIN IMMEDIATE` write-serialized transaction
  * (or nested `SAVEPOINT` if already inside an active transaction). Guarantees atomic commit
@@ -871,6 +1026,15 @@ export function runImmediateTransaction<T>(db: DatabaseSync, body: () => T): T {
 }
 
 /**
+ * Make the deterministic subject lookup key used by SQLite for both stored and requested identifiers.
+ * @param subject - Authored subject identifier.
+ * @returns Trimmed subject identifier in Unicode lowercase.
+ */
+export function normalizeSubjectLookupKey(subject: string): string {
+  return subject.trim().toLowerCase()
+}
+
+/**
  * Open and initialize an embedded `node:sqlite` database file with WAL mode, foreign keys,
  * busy timeout, and forward-only schema version validation.
  * @param options - Database file path and SQLite PRAGMA options (or pre-resolved spec).
@@ -883,13 +1047,113 @@ export function openEmbeddedDatabase(options: OpenEmbeddedDbOptions | ResolvedEm
   }
   const db = new DatabaseSync(spec.dbPath)
 
-  db.exec(`PRAGMA busy_timeout = ${String(spec.busyTimeoutMs)};`)
-  db.exec('PRAGMA foreign_keys = ON;')
-  db.exec(`PRAGMA journal_mode = ${spec.journalMode};`)
-  if (!spec.isMemory) {
-    db.exec('PRAGMA synchronous = NORMAL;')
-  }
+  try {
+    registerAngularSignatures(db)
+    registerTrajectoryPreconditions(db)
+    db.function('orsus_subject_key_v1', { deterministic: true }, subject =>
+      typeof subject === 'string' ? normalizeSubjectLookupKey(subject) : null)
+    db.function('orsus_passage_scope_v1', { deterministic: true }, (tenant, namespace) =>
+      typeof tenant === 'string' && typeof namespace === 'string' ? passageScopeToken(tenant, namespace) : null)
+    db.exec(`PRAGMA busy_timeout = ${String(spec.busyTimeoutMs)};`)
+    db.exec('PRAGMA foreign_keys = ON;')
+    db.exec(`PRAGMA journal_mode = ${spec.journalMode};`)
+    if (spec.isMemory) {
+      db.exec('PRAGMA temp_store = MEMORY;')
+    } else {
+      db.exec('PRAGMA synchronous = NORMAL;')
+    }
 
+    initializeEmbeddedSchema(db, spec)
+    return db
+  } catch (error: unknown) {
+    db.close()
+    throw error
+  }
+}
+
+const SCHEMA_V13_SOURCE_PASSAGES_SQL = `
+ALTER TABLE raw_passages RENAME TO raw_passages_v12;
+CREATE TABLE IF NOT EXISTS raw_passages (
+  tenant_id                   TEXT NOT NULL,
+  passage_id                  TEXT NOT NULL,
+  namespace                   TEXT NOT NULL,
+  observation_id              TEXT NOT NULL,
+  session_id                  TEXT NOT NULL,
+  sequence                    INTEGER NOT NULL CHECK (sequence >= 0),
+  passage_ordinal             INTEGER NOT NULL CHECK (passage_ordinal >= 0),
+  start_code_point            INTEGER NOT NULL CHECK (start_code_point >= 0),
+  end_code_point              INTEGER NOT NULL CHECK (end_code_point >= start_code_point),
+  char_start                  INTEGER NOT NULL CHECK (char_start >= 0),
+  char_end                    INTEGER NOT NULL CHECK (char_end >= char_start),
+  speaker_id                  TEXT NOT NULL,
+  speaker_role                TEXT NOT NULL,
+  source_kind                 TEXT NOT NULL,
+  epistemic_role              TEXT NOT NULL,
+  event_time                  TEXT,
+  recorded_at                 TEXT NOT NULL,
+  resolved_time_anchors_json  TEXT NOT NULL DEFAULT '[]',
+  text                        TEXT NOT NULL,
+  indexed_text                TEXT NOT NULL,
+  content_hash                TEXT NOT NULL,
+  retention_status            TEXT NOT NULL DEFAULT 'active' CHECK (retention_status IN ('active', 'archived', 'tombstoned', 'purged')),
+  embedding_space_id          TEXT NOT NULL DEFAULT '',
+  embedding_model_fingerprint TEXT,
+  created_at                  TEXT NOT NULL,
+  record_json                 TEXT NOT NULL,
+  source_atom                 INTEGER NOT NULL DEFAULT 0 CHECK (source_atom IN (0, 1)),
+  PRIMARY KEY (tenant_id, passage_id),
+  UNIQUE (tenant_id, namespace, observation_id, source_atom, passage_ordinal)
+) STRICT;
+
+-- Existing FTS and vector rows refer to stable passage IDs.
+INSERT INTO raw_passages SELECT raw_passages_v12.*, 0 FROM raw_passages_v12;
+DROP TABLE raw_passages_v12;
+CREATE INDEX IF NOT EXISTS raw_passages_window_idx
+  ON raw_passages (tenant_id, namespace, session_id, sequence, passage_ordinal);
+
+CREATE INDEX IF NOT EXISTS raw_passages_obs_idx
+  ON raw_passages (tenant_id, observation_id);
+
+CREATE INDEX IF NOT EXISTS raw_passages_hash_idx
+  ON raw_passages (tenant_id, namespace, content_hash);
+
+CREATE INDEX raw_passages_source_seek_idx ON raw_passages
+  (tenant_id, namespace, observation_id, start_code_point, passage_id)
+  WHERE source_atom = 1 AND retention_status = 'active';
+CREATE INDEX raw_passages_source_id_idx ON raw_passages
+  (tenant_id, namespace, passage_id) WHERE source_atom = 1 AND retention_status = 'active';
+CREATE INDEX IF NOT EXISTS mental_models_scene_key_idx
+  ON mental_models (tenant_id, namespace, substr(model_key, 1, 77), updated_at DESC, model_key)
+  WHERE retention_status = 'active' AND dirty = 0;
+
+`
+
+function migrateSourcePassagePostingsInTx(db: DatabaseSync): void {
+  if (db.prepare('PRAGMA table_info(passages_fts)').all().some(column => column['name'] === 'source_scope')) return
+  db.exec(`
+    ALTER TABLE passages_fts RENAME TO passages_fts_v15;
+    CREATE VIRTUAL TABLE passages_fts USING fts5 (
+      passage_id UNINDEXED,
+      tenant_id UNINDEXED,
+      namespace UNINDEXED,
+      observation_id UNINDEXED,
+      session_id UNINDEXED,
+      sequence UNINDEXED,
+      cjk_text,
+      code_text,
+      source_scope,
+      tokenize = 'unicode61 tokenchars ''_.-:/'''
+    );
+    INSERT INTO passages_fts (passage_id, tenant_id, namespace, observation_id, session_id, sequence, cjk_text, code_text, source_scope)
+    SELECT f.passage_id, f.tenant_id, f.namespace, f.observation_id, f.session_id, f.sequence, f.cjk_text, f.code_text,
+      CASE WHEN p.source_atom = 1 AND p.retention_status = 'active' THEN orsus_passage_scope_v1(p.tenant_id, p.namespace) END
+    FROM passages_fts_v15 f
+    JOIN raw_passages p ON p.tenant_id = f.tenant_id AND p.passage_id = f.passage_id AND p.namespace = f.namespace;
+    DROP TABLE passages_fts_v15;
+  `)
+}
+
+function initializeEmbeddedSchema(db: DatabaseSync, spec: ResolvedEmbeddedMemorySpec): void {
   runImmediateTransaction(db, () => {
     let storedVersion = 0
     const hasMeta = queryOneRow(db, "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
@@ -945,7 +1209,151 @@ export function openEmbeddedDatabase(options: OpenEmbeddedDbOptions | ResolvedEm
          VALUES (3, 'v3_memcells_and_mental_models', ?)`,
       ).run(nowIso)
     }
+    if (storedVersion < 4) {
+      db.exec(SCHEMA_V4_SQL)
+      const mcCols = db.prepare('PRAGMA table_info(memcells)').all()
+      const mcColNames = new Set(mcCols.map(c => (typeof c['name'] === 'string' ? c['name'] : '')))
+      if (!mcColNames.has('superseded_fact_ids_json')) {
+        db.exec("ALTER TABLE memcells ADD COLUMN superseded_fact_ids_json TEXT NOT NULL DEFAULT '[]';")
+      }
+      const factCols = db.prepare('PRAGMA table_info(fact_versions)').all()
+      const factColNames = new Set(factCols.map(c => (typeof c['name'] === 'string' ? c['name'] : '')))
+      if (!factColNames.has('polarity')) {
+        db.exec("ALTER TABLE fact_versions ADD COLUMN polarity TEXT NOT NULL DEFAULT 'neutral';")
+      }
+      db.prepare('UPDATE meta SET schema_version = 4 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (4, 'v4_temporal_memscenes_and_shield', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 5) {
+      db.exec(SCHEMA_V5_SQL)
+      db.prepare('UPDATE meta SET schema_version = 5 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (5, 'v7_retain_checkpoints', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 6) {
+      db.exec(SCHEMA_V6_SQL)
+      const cols = new Set(db.prepare('PRAGMA table_info(retain_checkpoints)').all().map(row => row['name']))
+      if (!cols.has('prepared_plan')) db.exec('ALTER TABLE retain_checkpoints ADD COLUMN prepared_plan TEXT')
+      if (!cols.has('prepared_scope_epoch')) db.exec('ALTER TABLE retain_checkpoints ADD COLUMN prepared_scope_epoch INTEGER')
+      db.prepare('UPDATE meta SET schema_version = 6 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (6, 'v7_retain_plan', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 7) {
+      db.exec(SCHEMA_V7_SQL)
+      db.prepare('UPDATE meta SET schema_version = 7 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (7, 'fact_controls', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 8) {
+      db.exec(SCHEMA_V8_SQL)
+      db.prepare('UPDATE meta SET schema_version = 8 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (8, 'fact_recording_pages', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 9) {
+      db.exec(SCHEMA_V9_SQL)
+      const cols = new Set(db.prepare('PRAGMA table_info(retain_checkpoints)').all().map(row => row['name']))
+      if (!cols.has('unresolved_transition_count')) {
+        db.exec('ALTER TABLE retain_checkpoints ADD COLUMN unresolved_transition_count INTEGER CHECK (unresolved_transition_count >= 0)')
+      }
+      if (!cols.has('window_unresolved_transition_count')) {
+        db.exec('ALTER TABLE retain_checkpoints ADD COLUMN window_unresolved_transition_count INTEGER CHECK (window_unresolved_transition_count >= 0)')
+      }
+      db.prepare('UPDATE meta SET schema_version = 9 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (9, 'fact_closure_fences', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 10) {
+      db.exec(SCHEMA_V10_SQL)
+      db.prepare('UPDATE meta SET schema_version = 10 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+         VALUES (10, 'retain_window_source_receipts', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 11) {
+      migrateAngularIndex(db)
+      db.prepare('UPDATE meta SET schema_version = 11 WHERE singleton = 1').run()
+      db.prepare(
+        `INSERT INTO schema_migrations (version, name, applied_at)
+         VALUES (11, 'angular_vector_index', ?)`,
+      ).run(nowIso)
+    }
+    if (storedVersion < 12) {
+      migrateTrajectorySearchInTx(db)
+      db.exec(`CREATE INDEX IF NOT EXISTS fact_versions_normalized_subject_idx
+        ON fact_versions (tenant_id, namespace, orsus_subject_key_v1(subject_id), valid_from DESC, fact_id ASC);
+        CREATE INDEX IF NOT EXISTS memcells_temporal_effective_start_idx
+          ON memcells (tenant_id, namespace, COALESCE(time_start, created_at), memcell_id)
+          WHERE retention_status = 'active';`)
+      db.prepare('UPDATE meta SET schema_version = 12 WHERE singleton = 1').run()
+      db.prepare(`
+        INSERT INTO schema_migrations (version, name, applied_at)
+        VALUES (12, 'trajectory_search_subject_and_effective_time', ?)
+      `).run(nowIso)
+    }
+    if (storedVersion < 13) {
+      const existingColumns = db.prepare('PRAGMA table_info(raw_passages)').all()
+      if (!existingColumns.some(column => column['name'] === 'source_atom')) db.exec(SCHEMA_V13_SOURCE_PASSAGES_SQL)
+    }
+    // The v13 backfill uses the current passage writer whenever a predecessor is upgraded directly.
+    if (storedVersion < 16) migrateSourcePassagePostingsInTx(db)
+    if (storedVersion < 13) {
+      migrateSourcePassagesInTx(db, spec)
+      separateSourceAngularPartitionInTx(db)
+      db.prepare('UPDATE meta SET schema_version = 13 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (13, ?, ?)').run('source_passages', nowIso)
+    }
+    if (storedVersion < 14) {
+      const columns = db.prepare('PRAGMA table_info(observations)').all()
+      if (!columns.some(column => column['name'] === 'canonical_content_sha256')) {
+        db.exec('ALTER TABLE observations ADD COLUMN canonical_content_sha256 TEXT')
+      }
+      db.prepare('UPDATE meta SET schema_version = 14 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (14, ?, ?)').run('literal_observation_text', nowIso)
+    }
+    if (storedVersion < 15) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS jobs_active_retain_session_idx
+          ON jobs (tenant_id, namespace, json_extract(payload_json, '$.session_id'), json_extract(payload_json, '$.target_seq'))
+          WHERE job_type = 'segment'
+            AND status IN ('pending', 'running', 'retry')
+            AND json_extract(payload_json, '$.projection') = 'retain.v8'
+      `)
+      db.prepare('UPDATE meta SET schema_version = 15 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (15, ?, ?)').run('retain_worker_order', nowIso)
+    }
+    if (storedVersion < 16) {
+      db.prepare('UPDATE meta SET schema_version = 16 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (16, ?, ?)').run('source_passage_scope_postings', nowIso)
+    }
+    if (storedVersion < 17) {
+      db.exec(`CREATE INDEX IF NOT EXISTS fact_evidence_original_source_idx
+        ON evidence_edges (tenant_id, namespace, original_source_id, child_id)
+        WHERE parent_type = 'observation' AND child_type = 'fact'`)
+      db.prepare('UPDATE meta SET schema_version = 17 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (17, ?, ?)')
+        .run('fact_support_original_source_lookup', nowIso)
+    }
+    if (storedVersion < 18) {
+      migrateUnifiedClsV9InTx(db)
+      db.prepare('UPDATE meta SET schema_version = 18 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (18, ?, ?)')
+        .run('unified_cls_v9', nowIso)
+    }
   })
-
-  return db
 }

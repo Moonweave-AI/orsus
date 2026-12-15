@@ -19,31 +19,6 @@ import type {
 } from './types.ts'
 import { authorizeNamespace, computeSlotKey } from './utils.ts'
 
-/** Deterministic preference priority order specified in Section 10.3. */
-export const PREFERENCE_PRECEDENCE_ORDER = [
-  'current_instruction',
-  'project_constraint',
-  'user_long_term',
-  'inferred',
-] as const
-
-/**
- * Resolve conflicting preference candidates deterministically by Section 10.3 policy precedence
- * (`current_instruction > project_constraint > user_long_term > inferred`), never by arbitrary LWW.
- * @param candidates - competing preference entries carrying explicit precedence tier and timestamp.
- * @returns highest-precedence winning preference, or undefined if empty.
- */
-export function resolvePreferencePrecedence<
-  T extends { readonly priority: (typeof PREFERENCE_PRECEDENCE_ORDER)[number]; readonly recorded_at: string },
->(candidates: readonly T[]): T | undefined {
-  if (candidates.length === 0) return undefined
-  return [...candidates].sort((a, b) => {
-    const rankDiff = PREFERENCE_PRECEDENCE_ORDER.indexOf(a.priority) - PREFERENCE_PRECEDENCE_ORDER.indexOf(b.priority)
-    if (rankDiff !== 0) return rankDiff
-    return b.recorded_at.localeCompare(a.recorded_at)
-  })[0]
-}
-
 /**
  * Create a cross-agent handoff artifact preserving exact original source lineage so that when Agent B
  * consumes Agent A's conclusion derived from the same raw observation, the system NEVER double-counts
@@ -97,20 +72,6 @@ export function createAgentHandoffArtifact(
     scope,
     produced_at: nowIso,
   }
-}
-
-/**
- * Check whether two cross-agent artifacts share the exact same underlying original source lineage (Ch. 21.1).
- * @param first - first agent handoff artifact.
- * @param second - second agent handoff artifact.
- * @returns true when both artifacts derive solely from overlapping original sources (not independent confirmation!).
- */
-export function areHandoffSourcesDependent(
-  first: Pick<AgentHandoffArtifact, 'original_source_ids'>,
-  second: Pick<AgentHandoffArtifact, 'original_source_ids'>,
-): boolean {
-  const setA = new Set(first.original_source_ids)
-  return second.original_source_ids.length > 0 && second.original_source_ids.every(id => setA.has(id))
 }
 
 /** Result of multi-agent slot-lock conflict negotiation (Ch. 21.2, fig-13). */
