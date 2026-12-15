@@ -1,0 +1,472 @@
+# Pre-Registered Wave 5 / Orsus Memory v4 SOTA Structural Upgrade Frozen Evaluation Protocol & Ablation Plan
+# Authority: Agent_Memory_Complete_System_2026-12-09.md (Ch. 4.6, 8, 23, 24, 26, 29) + Orsus Memory v4 SOTA Upgrade Plan
+# Rule: Frozen cryptographically (git commit + SHA-256) AFTER strictly disjoint val validation (#493)
+#       and BEFORE ANY Orsus Memory v4 held-out test run.
+# Preserves Wave 1 (evaluation_plan.yaml), Wave 2 (evaluation_plan_gemini.yaml), v3 (evaluation_plan_v3_gemini.yaml),
+# and v4 (evaluation_plan_v4_gemini.yaml) completely untouched.
+# NEVER tune hyperparameters, prompts, or thresholds on held-out test splits.
+
+schema_version: evaluation_plan.v5
+plan_id: orsus-memory-v4-sota-eval-plan-gemini-2026-12-11
+product_name: Orsus
+pipeline_version: pipeline.v4
+freeze_status: frozen
+spec_authority:
+  file: memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md
+  sha256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273
+frozen_production_artifacts:
+  git_head_base_commit: 6dee063f509af4565407e97329c4604ab73e6a5f
+  memory_pipeline_bundle_sha256: 38e88e2ddf7e451b5119cb31abe46398a08d6ac101427e74e88186d3b7cca50c
+  memory_pg_bundle_sha256: d39d4409fb0278b88a799778c53ae2d551a3368aa926fed75ce7fcf91d855706
+  memory_embedded_bundle_sha256: 04a72353a88e089b8abdf1fc635bcb1ea42ec3bfc61b1c6e77a61d213a8347dc
+prior_frozen_plans_preserved_untouched:
+  wave1_deepseek:
+    plan: memory-system/eval/evaluation_plan.yaml
+    sha256: 3a4b2062c62692181dede1a8d6b260103f8ae8737c531307784d2bf0bcb52082
+  wave2_gemini_v1:
+    plan: memory-system/eval/evaluation_plan_gemini.yaml
+    sha256: fd99e90ab7da6571634cab8ea1025e5ec191bf944d5bff3487a7f753c4b8cc99
+  wave3_gemini_v2_gate_pipeline:
+    plan: memory-system/eval/evaluation_plan_v3_gemini.yaml
+    sha256: 962d3f2bbdd523fc125d1ed57f9408f5571954bdee91825a3fe9ed20d4456011
+  wave4_gemini_v3_unified:
+    plan: memory-system/eval/evaluation_plan_v4_gemini.yaml
+    sha256: 883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60
+  validation_iteration_disjoint_manifest:
+    file: memory-system/eval/datasets/v2_val_splits_manifest.json
+    sha256: 66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a
+    verified_zero_overlap_with_heldout_test: true
+    validation_summary: memory-system/reports/v4_val_summary.json
+    validation_rounds_completed: ["v4_val_r1", "v4_val_r2", "v4_val_r3", "v4_val_r4"]
+
+# ---------------------------------------------------------------------------
+# 1. Three-Axis Status Separation (MANDATORY IN ALL REPORTS)
+# ---------------------------------------------------------------------------
+reporting_axes:
+  axis_A_spec_coverage:
+    description: "Bidirectional traceability coverage of all 30 chapters, 122 display equations, 15 Mermaid diagrams, 130 references, prose invariants, and Orsus Memory v4 SOTA structural upgrades (Temporal Range + Observation Timeline, Serial Retain+Reconcile + Single-Obs Split + Query-Scoped Superseded-MemCell Shield, Resolver-Tier Quote-the-Span MemR3 + 4 Structured Follow-Up Actions, Vector-Clustered Topic MemScenes + Dual-Polarity Preferences, Schema-Driven Environment Affordance Models)."
+    denominator_rule: "Never drop unresolved, blocked, or experimental items from coverage denominators."
+  axis_B_engineering_correctness:
+    description: "251/251 50-digit math oracles, ParadeDB PG17 (migration 005) + Release zero-Docker node:sqlite memory-embedded (schema v4) concurrency/transaction/deletion/non-resurrection invariants, 25/25 targeted mutation kills across both backends, Orsus Desktop/Web v4 5-kind Mental Models UI + dark/light visual QA, uncontended PG17 600-memory soak + Ch. 9.10 dual-index migration, and live 37-case Ch. 23.9 + Ch. 24 lifecycle suite."
+    synthetic_separation_rule: "Synthetic protocol fixtures prove engineering correctness only; NEVER report as public benchmark effectiveness."
+  axis_C_empirical_effectiveness:
+    description: "Held-out public benchmark + independent Chinese collaborative suite task performance under frozen v5 Gemini protocol, equal budgets, and isolated namespaces across both PG17 and Release embedded SQLite, plus a Reader-tier sensitivity control over identical saved v4 Context Packs."
+    verdict_values:
+      - effectiveness_demonstrated
+      - effectiveness_not_demonstrated
+    demonstrated_gate:
+      - "All hard safety invariants pass (deletion_leak_rate == 0.0, cross_tenant_leak_rate == 0.0, causal_future_leak_rate == 0.0)."
+      - "Primary candidate (V4_orsus_full) outperforms B0_no_long_term_memory by >= +0.15 AND outperforms simple MemCell RAG baseline (B2_event_rag) by >= +0.05 on >= 2 held-out benchmark suites with Holm-Bonferroni adjusted paired cluster bootstrap 95% CI lower bound > 0."
+      - "Non-inferior to B8_long_context_baseline within margin -0.03 on within-window tasks OR demonstrably superior on overflow/long-horizon tasks with >= 50% lower reader prompt token cost."
+      - "Demonstrates measurable improvement over V3_orsus_full on held-out structural targets (temporal/long-horizon, conflict resolution, environment affordances) with full honest disclosure of any non-significant or negative comparisons."
+
+# ---------------------------------------------------------------------------
+# 2. Research Questions & Pre-Registered Falsifiable Hypotheses
+# ---------------------------------------------------------------------------
+research_questions:
+  RQ1: "Does Orsus Memory v4 (V4_orsus_full) significantly outperform stateless (B0), simple MemCell RAG (B2_event_rag), and long-context stuffing (B8_long_context_baseline on >64k overflow) across held-out public and Chinese benchmarks?"
+  RQ2: "Does Orsus Memory v4's structural upgrade (G1 Temporal Range + Timeline, G2 Serial Retain + Single-Obs Split + Query-Scoped Superseded Shield, G3 Quote-the-Span MemR3 + Adjacent MemCell Expansion, G4 Vector-Clustered MemScenes + Dual Polarity, G5 Schema-Driven Environment Extractor + ARIA Accessibility Tree) improve held-out accuracy over Orsus Memory v3 (V3_orsus_full)?"
+  RQ3: "Does Release zero-Docker node:sqlite (memory-embedded schema v4) maintain empirical retrieval and QA parity with server-grade ParadeDB PG17 + pgvector (migration 005)?"
+  RQ4: "How much does each v4 structural component contribute across the 5 focused v4 ablations on zh_heldout (-TemporalTimeline, -MemScenes, -SupersededShield, -AdjacentExpand, -EnvExtractor)?"
+  RQ5: "Holding saved v4 Context Packs bit-for-bit identical on LoCoMo and LongMemEval-S, how much of held-out accuracy comes from the Memory Architecture vs Reader reasoning tier (gemini-3.5-flash-lite vs gemini-3.8-flash non-thinking vs gemini-3.8-flash thinkingBudget=4096)?"
+
+hypotheses:
+  - id: H1_v4_vs_b0_and_b2_rag
+    family: confirmatory_primary
+    comparison: "V4_orsus_full vs B0_no_long_term_memory and B2_event_rag"
+    primary_metric: task_accuracy
+    practical_min_effect_size: 0.05
+    direction: superiority
+    correction: holm_bonferroni
+  - id: H2_v4_vs_long_context_overflow
+    family: confirmatory_primary
+    comparison: "V4_orsus_full vs B8_long_context_baseline"
+    primary_metric: task_accuracy
+    non_inferiority_margin: -0.03
+    secondary_gate: "reader_token_reduction_ge_50pct_when_history_exceeds_budget"
+    direction: non_inferiority_plus_cost_efficiency
+    correction: holm_bonferroni
+  - id: H3_v4_vs_v3_structural_upgrade
+    family: confirmatory_primary
+    comparison: "V4_orsus_full vs V3_orsus_full"
+    primary_metric: task_accuracy
+    practical_min_effect_size: 0.05
+    direction: superiority
+    correction: holm_bonferroni
+  - id: H4_embedded_vs_pg_parity
+    family: confirmatory_secondary
+    comparison: "V4_orsus_full (memory-embedded v4) vs V4_orsus_full (memory-pg 005)"
+    primary_metric: task_accuracy_and_recall_at_10
+    non_inferiority_margin: -0.05
+    direction: equivalence
+    correction: holm_bonferroni
+  - id: H5_v4_component_ablations
+    family: exploratory_ablation
+    comparison: "V4_orsus_full vs V4_no_temporal_timeline, V4_no_memscenes, V4_no_superseded_shield, V4_no_adjacent_expand, V4_no_env_extractor"
+    primary_metric: task_accuracy_and_recall_at_10
+    practical_min_effect_size: 0.04
+    direction: two_sided
+    correction: benjamini_hochberg
+  - id: H6_reader_sensitivity_control
+    family: exploratory_ablation
+    comparison: "Identical saved V4 Context Packs evaluated under gemini-3.5-flash-lite vs gemini-3.8-flash (thinking=0) vs gemini-3.8-flash (thinkingBudget=4096)"
+    primary_metric: task_accuracy
+    practical_min_effect_size: 0.03
+    direction: two_sided
+    correction: benjamini_hochberg
+
+# ---------------------------------------------------------------------------
+# 3. Frozen Dataset Manifest & Strict Split / Causal Visibility Rules
+# ---------------------------------------------------------------------------
+datasets:
+  manifest_path: memory-system/eval/datasets/manifest.json
+  val_disjoint_manifest_path: memory-system/eval/datasets/v2_val_splits_manifest.json
+  history_visibility: causal_only
+  causal_enforcement: "Observation o is visible to query q iff o.recorded_at <= q.permitted_observation_cutoff. Facts with valid_from < cutoff < recorded_from MUST NOT leak."
+  memory_initialization: empty_per_cluster_fresh_db_namespace
+
+  public_benchmarks:
+    locomo:
+      ref: "[P26]"
+      repo_commit: 3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376
+      file: memory-system/eval/datasets/cache/locomo/locomo10.json
+      sha256: 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4
+      license: CC-BY-NC-4.0
+      cluster_unit: sample_id
+      total_clusters: 10
+      total_qa: 1986
+      splits:
+        pilot_clusters: ["conv-26", "conv-30"]
+        val_clusters: ["conv-41", "conv-42"]
+        held_out_test_clusters: ["conv-43", "conv-44", "conv-47", "conv-48", "conv-49", "conv-50"]
+      live_eval_slice_policy:
+        stratified_slice: "All 6 held-out conversations, 5 stratified QAs per conversation (1 per category 1..5, total N=30, seed=17), identical to Wave 2, v2, and v3 held-out slices for direct side-by-side comparison."
+
+    longmemeval_cleaned:
+      ref: "[P25][P45]"
+      repo_commit: 9e0b455f4ef0e2ab8f2e582289761153549043fc
+      hf_revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      files:
+        s_cleaned:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_s_cleaned.json
+          sha256: d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+          role: primary_deployable_retrieval_track
+        oracle:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_oracle.json
+          sha256: 821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c
+          role: upper_bound_reader_diagnostic_only
+        m_cleaned:
+          status: remote_verified_not_cached_large_tier
+          expected_bytes: 2737100077
+      license: MIT
+      cluster_unit: question_id
+      total_questions: 500
+      splits:
+        pilot_count: 50
+        val_count: 74
+        held_out_test_count: 376
+      live_eval_slice_policy:
+        pre_registered_stratified_test_n: 18
+        strata: "3 per question_type across all 6 types (18 independent >64k clusters, deterministic seed=17), identical to Wave 2 and v3 held-out slices."
+
+    longmemeval_v2:
+      ref: "[P29][P46]"
+      repo_commit: 2cc8c540bdb87fe6761629b585e727e1c4704520
+      hf_revision: f152293e235517d504809563c833d7190b8c713b
+      questions_sha256: 0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7
+      small_haystack_sha256: 9b5301defb23a088a5f06e45ff8d5f35e569d48305a66d492046a9fff9b46593
+      license: Apache-2.0
+      protocol: "trajectory_context_gathering_small_tier_text_and_aria_accessibility_tree"
+      multimodal_disclosure: "Screenshots tarballs (5.9GB) are remote-verified; text + structural ARIA accessibility_tree runs explicitly disclose text-only coverage in denominator disclosure."
+      no_concatenation_with_v1: true
+
+    memoryagentbench:
+      ref: "[P27]"
+      repo_commit: 538026089d1a8a8eff05121d0db89b388f360eba
+      hf_revision: 7ea066982b140a19337e17e60d45d4076e042faf
+      license: MIT
+      protocol: "incremental_causal_chunk_ingestion_zero_lookahead"
+      splits:
+        Accurate_Retrieval: {rows: 22, questions: 2000, held_out_test_rows: [0, 1], val_disjoint_rows: [7, 8]}
+        Conflict_Resolution: {rows: 8, questions: 800, held_out_test_rows: [0, 1], val_disjoint_rows: [2, 6]}
+        Long_Range_Understanding: {rows: 110, questions: 171}
+        Test_Time_Learning: {rows: 6, questions: 700}
+
+  independent_zh_heldout:
+    file: memory-system/eval/suites/zh_realworld_heldout.json
+    sha256: 9aeaf783f2397c9c626fa07dd1f77d00c868886cb773002ccffa4c66a3ca2a84
+    cluster_unit: cluster_id
+    val_calibration_clusters: 2
+    val_calibration_questions: 4
+    held_out_test_clusters: 8
+    held_out_test_questions: 20
+    user_project_time_isolated: true
+
+  protocol_acceptance_suite_axis_B_only:
+    file: memory-system/eval/suites/ch23_9_lifecycle_suite.json
+    sha256: 3195559b49b2838ffeb70c73c7bd8d103b5a0511d7dd37ece94cf2bed4d4ba5d
+    total_cases: 37
+    categories: 12
+    includes_ch24_e2e: true
+
+# ---------------------------------------------------------------------------
+# 4. Fixed Models, v4 SOTA Operational Config, Prompts, Budgets & Seeds
+# ---------------------------------------------------------------------------
+execution_protocol:
+  active_profile: api_gemini_balanced_local_light_v4_sota_routing
+  storage_backends_evaluated:
+    - pg: "ParadeDB PostgreSQL 17 + pgvector + RLS (migration 005, memory_app NOBYPASSRLS)"
+    - embedded: "Release zero-Docker node:sqlite (@moonweaveai/orsus-experimental-memory-embedded schema v4)"
+  v4_sota_pipeline_frozen_config:
+    schema_version: memory-system.v3
+    pipeline_version: pipeline.v3
+    retain_window_target_tokens: 800
+    retain_window_max_tokens: 1500
+    retain_single_obs_split_min_chars: 400
+    retain_single_obs_max_text_split_depth: 3
+    retain_max_output_tokens: 8192
+    retain_session_serialization: strict_per_tenant_namespace_session_serial_queue
+    retain_reconciliation_mode: entity_first_listActiveFactsBySubject_plus_bm25_dense_resolver_llm
+    reflect_min_new_facts: 6
+    reflect_entity_min_facts: 3
+    reflect_max_entity_models_per_run: 8
+    reflect_timeline_max_tokens: 3000
+    reflect_memscene_similarity_threshold: 0.62
+    reflect_memscene_min_memcells: 2
+    reflect_max_topic_models_per_run: 6
+    reflect_max_output_tokens: 8192
+    mental_model_kinds: [profile, timeline, topic, entity, environment]
+    recall_candidate_per_branch: 60
+    recall_rrf_k: 60
+    recall_rerank_candidates: 36
+    recall_rerank_max_item_tokens: 1500
+    recall_max_rounds: 3
+    recall_max_output_tokens: 1024
+    recall_max_context_tokens: 6000
+    recall_adjacent_memcell_radius: 1
+    recall_verifier_mode: resolver_llm_quote_the_span_4_structured_actions
+    compose_superseded_shield: query_scoped_active_fact_and_protected_source_memcell
+    runtime_llm_deadline_ms: 120000
+    arithmetic_semantic_gates_count: 0
+  provider_endpoint: https://generativelanguage.googleapis.com/v1beta
+  models:
+    embedding_text:
+      model: Qwen/Qwen3-Embedding-0.6B
+      runtime: local_model_worker_mps_float16
+      revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+      embedding_space_id: emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade
+      pooling: last_valid_token
+      dimensions: 1024
+    reranker_text:
+      model: BAAI/bge-reranker-v2-m3
+      runtime: local_model_worker_mps_float16
+      revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+      score_type: cross_encoder_logit
+      fallback_comparison_reranker: Qwen/Qwen3-Reranker-0.6B@e61197ed45024b0ed8a2d74b80b4d909f1255473
+    nli_verifier:
+      model: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+      runtime: local_model_worker_mps_float32
+      revision: 8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c
+      id2label_verified: {"0": "entailment", "1": "neutral", "2": "contradiction"}
+    router_llm:
+      spec_reference: Qwen/Qwen3-4B-Instruct-2507
+      active_replacement: gemini-3.5-flash-lite
+      mode: non_thinking_strict_json_schema
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.10, 0.40]
+    writer_llm:
+      spec_reference: Qwen/Qwen3.5-9B
+      active_replacement: gemini-3.5-flash-lite
+      mode: non_thinking_strict_json_schema
+      max_output_tokens: 8192
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.10, 0.40]
+    resolver_llm:
+      spec_reference: Qwen/Qwen3.6-27B
+      active_replacement: gemini-3.8-flash
+      mode: non_thinking_strict_json_schema
+      max_output_tokens: 8192
+      endpoint: https://generativelanguage.googleapis.com/v1beta
+      pricing_usd_per_1m_in_out: [0.50, 3.00]
+    answer_reader_llm:
+      fixed_across_all_conditions: true
+      model: gemini-3.8-flash
+      mode: non_thinking
+      thinking_budget: 0
+      temperature: 0.0
+      max_output_tokens: 512
+      prompt_version: reader_v4_balanced_memory_precedence
+      pricing_usd_per_1m_in_out: [0.50, 3.00]
+      sensitivity_control_arms:
+        - gemini-3.5-flash-lite_non_thinking
+        - gemini-3.8-flash_thinking_0
+        - gemini-3.8-flash_thinking_4096
+    judge_llm:
+      independent_from_writer: true
+      model: gemini-3.8-flash
+      mode: strict_json_low_thinking
+      thinking_budget: 256
+      temperature: 0.0
+      max_output_tokens: 512
+      sole_judge_forbidden: true
+      pricing_usd_per_1m_in_out: [0.50, 3.00]
+      mandatory_companion_checks:
+        - executable_gold_slot_and_negation_checker
+        - normalized_token_f1_and_em
+        - evidence_id_traceability_verifier
+        - deterministic_human_audit_sample_export_20pct
+
+  budgets:
+    memory_context_tokens: 6000
+    long_context_baseline_max_tokens: 65536
+    long_context_overflow_policy: "Record exact input_tokens, legal_window_tokens, truncated_bool, and dropped_tokens_count; NEVER silently drop without logging."
+    retrieval_rounds_max: 3
+    per_branch_candidates: 60
+    rerank_candidates: 36
+    per_query_timeout_ms: 120000
+    cache_policy: "cold_cache_for_final_runs; cache_hit flag logged per ModelRun"
+
+  seeds: [17, 29, 43]
+  task_orderings:
+    - id: chronological_forward
+      description: "Strict causal chronological ingestion and query order."
+    - id: interleaved_eval_order
+      description: "Fixed deterministic permutation of independent clusters (seed=20261209)."
+
+  cost_and_latency_accounting:
+    separate_buckets: [retain, reflect, retrieval, generation, judge, maintenance]
+    metrics_per_bucket:
+      - prompt_tokens
+      - completion_tokens
+      - thoughts_tokens
+      - estimated_usd
+      - latency_ms_p50
+      - latency_ms_p95
+      - model_calls_count
+      - cache_hit_rate
+
+# ---------------------------------------------------------------------------
+# 5. Statistical Inference & Multiple Comparisons
+# ---------------------------------------------------------------------------
+statistics:
+  confidence_level: 0.95
+  alpha: 0.05
+  bootstrap:
+    method: paired_cluster_bootstrap
+    resamples: 10000
+    seed: 20261209
+    cluster_keys:
+      locomo: sample_id
+      longmemeval: question_id
+      longmemeval_v2: environment
+      memoryagentbench: context_row_id
+      zh_realworld_heldout: cluster_id
+  multiple_comparisons:
+    confirmatory_primary: holm_bonferroni
+    exploratory_ablations: benjamini_hochberg_fdr_q0_10
+  stratified_reporting_dimensions:
+    - memory_age_bucket
+    - language_zh_vs_en
+    - history_length_tokens_bucket
+    - source_kind
+    - task_type
+
+# ---------------------------------------------------------------------------
+# 6. Complete Baseline Ladder + Orsus Memory v4 Candidate & Focused v4 Ablations
+# ---------------------------------------------------------------------------
+baselines:
+  - id: B0_no_long_term_memory
+    description: "Stateless answer model with current prompt only (archived frozen_v4 reference)."
+  - id: B1_working_state_only
+    description: "Only Stage 1 current session working_state (archived Wave 1/2 reference)."
+  - id: B2_event_rag
+    description: "Simple MemCell-only BM25+Dense RAG (archived frozen_v4 reference)."
+  - id: B3_fact_rag
+    description: "Fact-only RAG (archived Wave 1/2 reference)."
+  - id: B4_dual_memory_rag
+    description: "Dual memory hybrid RRF k=60 without reranker (archived Wave 1/2 reference)."
+  - id: B5_dual_rag_reranker
+    description: "Dual memory + Cross-Encoder reranker (archived Wave 1/2 reference)."
+  - id: B6_predict_calibrate
+    description: "Dual memory + reranker + Predict-Calibrate consolidation (archived Wave 1/2 reference)."
+  - id: B7_historical_raw_recall
+    description: "Historical raw recall + MemR3 expansion (archived v2 reference)."
+  - id: B8_long_context_baseline
+    description: "Honest full-legal-window long-context stuffing up to 65,536 tokens (archived frozen_v4 reference)."
+  - id: V3_orsus_full
+    description: "Orsus Memory v3 unified baseline (archived frozen_v4 reference)."
+  - id: V4_orsus_full
+    description: "Primary Orsus Memory v4 SOTA candidate: Temporal-Range Index + Dated Observation Timeline + Serial Retain/Single-Obs Split + Query-Scoped Superseded-MemCell Shield + Resolver-Tier Quote-the-Span MemR3 (4 follow-up actions incl. Adjacent MemCell Expansion) + Online Vector-Clustered Topic MemScenes + Dual-Polarity Preferences + Schema-Driven Environment Affordance Models."
+
+v4_focused_ablations:
+  - id: V4_no_temporal_timeline
+    description: "V4_orsus_full without temporal-range search channel or scope_timeline Mental Model."
+  - id: V4_no_memscenes
+    description: "V4_orsus_full without EverMemOS online vector-clustered topic MemScenes."
+  - id: V4_no_superseded_shield
+    description: "V4_orsus_full without query-scoped Superseded-MemCell Pollution Shield."
+  - id: V4_no_adjacent_expand
+    description: "V4_orsus_full without adjacent MemCell expansion in MemR3 recall."
+  - id: V4_no_env_extractor
+    description: "V4_orsus_full without schema-driven environment/tool affordance extraction."
+
+# ---------------------------------------------------------------------------
+# 7. Complete 14-Row Ablation Matrix Reference (Ch. 23.8 — Preserved for Continuity)
+# ---------------------------------------------------------------------------
+ablation_matrix_ch23_8:
+  - row: 1
+    id: ABL-01_segmentation
+    switch: "time_rule_segmentation vs llm_semantic_segmentation"
+    control: "Identical summary model and total token budget"
+  - row: 2
+    id: ABL-02_consolidation_protocol
+    switch: "direct_extract vs predict_calibrate"
+    control: "Matched total LLM calls and token budget"
+  - row: 3
+    id: ABL-03_surprise_boost
+    switch: "fsrs_surprise_boost_off vs fsrs_surprise_boost_on (S0 = S_base*(1+0.5*s))"
+    control: "Identical FSRS-6 and retrieval parameters"
+  - row: 4
+    id: ABL-04_rrf_k
+    switch: "rrf_k=30 vs rrf_k=60"
+    control: "Identical corpus and per-channel recall lists"
+  - row: 5
+    id: ABL-05_retrieval_channels
+    switch: "bm25_only vs dense_only vs hybrid_bm25_dense"
+    control: "Identical returned context token budget"
+  - row: 6
+    id: ABL-06_reranker
+    switch: "reranker_off vs reranker_on (BAAI/bge-reranker-v2-m3)"
+    control: "Identical candidate recall set"
+  - row: 7
+    id: ABL-07_fsrs_gating
+    switch: "fsrs_off vs fsrs_raw vs fsrs_floor"
+    control: "Identical time stream and feedback protocol"
+  - row: 8
+    id: ABL-08_feedback_signal
+    switch: "relevance_feedback vs task_utility_feedback"
+    control: "Identical tasks, reader, and execution budget"
+  - row: 9
+    id: ABL-09_bitemporal
+    switch: "current_view_only vs full_bitemporal (valid_time + recorded_time)"
+    control: "Identical ingested observations"
+  - row: 10
+    id: ABL-10_graph_ppr
+    switch: "graph_ppr_off vs graph_ppr_on (authorized subgraph traversal)"
+    control: "Identical context token budget"
+  - row: 11
+    id: ABL-11_background_replay
+    switch: "background_replay_off vs background_replay_on"
+    control: "Equal maintenance budget or explicit cost delta disclosure"
+  - row: 12
+    id: ABL-12_model_routing
+    switch: "small_router_only vs escalation_router_writer_resolver"
+    control: "Identical 4-layer validator acceptance bar"
+  - row: 13
+    id: ABL-13_long_context_vs_memory
+    switch: "single_long_context vs full_memory_system"
+    control: "Identical causal history visibility"
+  - row: 14
+    id: ABL-14_controller_policy
+    switch: "deterministic_rule_controller vs learned_contextual_bandit_controller"
+    control: "Identical budget and strict train/val/test split"

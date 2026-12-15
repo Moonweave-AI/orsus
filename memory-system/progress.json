@@ -7,7 +7,28 @@
   "base_commit": "d0a00d8373ba51b9f800598459548575fa4d664d",
   "spec_path": "/Users/chikakomari/Downloads/Agent_Memory_Complete_System_2026-12-09.md",
   "spec_sha256": "294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273",
-  "updated_at": "2026-12-11T03:00:00Z",
+  "updated_at": "2026-12-11T06:40:00Z",
+  "v4_sota_structural_upgrade": {
+    "directive_ref": "#390 / #391-#395",
+    "plan_ref": "orsus_memory_v4_sota_upgrade_plan.md",
+    "base_v3_checkpoint_commit": "6dee063f5",
+    "status": "in_progress",
+    "rationale": "Forensic audit of 120 frozen_v4 held-out items identified 6 structural gaps vs SOTA systems (Hindsight, EverMemOS, Mastra OM, Zep/Graphiti, Supermemory, Letta): (G1) first-class temporal-range index & compact dated observation timeline, (G2) per-session serial Retain+Reconcile + entity-full active lookup + resolver-tier reconcile + Superseded-MemCell Pollution Shield, (G3) resolver-tier Quote-the-Span MemR3 verifier with 4 structured actions (incl. time_ranges & expand_memcell_ids), (G4) online vector-clustered topic MemScenes + dual-polarity preferences, (G5) schema-driven lossless tool/environment affordance memory & env Mental Models, and (G6) role-tiered resolver routing + refined universal Reader grounding.",
+    "hard_invariants": [
+      "ONE unified LLM-native engine (zero local_only fallback, zero arithmetic semantic gates)",
+      "check_no_hardcoding.py --check stays total <= 1 with 0 Rule-5 violations",
+      "Strict D_closure and tenant/namespace/tombstone isolation across all 5 MentalModelKinds (profile|entity|topic|timeline|environment) and new V4StoragePort queries",
+      "Forward-only migrations (Embedded SQLite v4, PG17 005); zero rewrites of v1-v3 or 001-004; 25/25 targeted mutants killed",
+      "Zero dataset/benchmark special cases, zero hardcoded language regexes/keyword lists, zero non-const as casts or !, zero secret leaks"
+    ],
+    "tracks": {
+      "phase_a_to_e_core_engine": { "status": "completed_reviewed", "owner": "pipeline-api-2", "review": "#401+#403 review clean (Phases A-E verified, #402 prompt-leakage scrub verified on prompts.ts:183-184, 0 hardcoding violations)" },
+      "v4_storage_migrations_and_25_mutants": { "status": "completed_reviewed", "owner": "pg-infra", "review": "#399 review clean (forward-only Embedded v4 + PG17 005, 4 V4StoragePort methods, 5-kind MentalModel D_closure, 25/25 mutants killed, 0 hardcoding violations)" },
+      "v4_product_ui_5_mental_model_kinds": { "status": "completed_reviewed", "owner": "desktop-ui", "review": "#406 review clean (5-kind MentalModel filter/badges + clusterCount + Retain/Reasoning binding labels, Dark+Light QA, 0 hardcoding/i18n/branding violations)" },
+      "v4_val_and_frozen_v5_eval": { "status": "in_progress", "owner": "eval-verifier" },
+      "v4_audit_adr_and_full_seal": { "status": "in_progress", "owner": "spec-ledger" }
+    }
+  },
   "v3_unified_llm_native_reset": {
     "directive_ref": "#241 / #242-#246 / #379",
     "status": "completed_sealed",

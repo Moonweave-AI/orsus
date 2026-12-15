@@ -7,10 +7,10 @@
  *   node memory-system/scripts/memory-ctl.mjs verify-math
  *   node memory-system/scripts/memory-ctl.mjs verify-integration [vitest args...]
  *   node memory-system/scripts/memory-ctl.mjs verify-lifecycle [--pipeline-url http://127.0.0.1:8787] [--categories ...]
- *   node memory-system/scripts/memory-ctl.mjs run-bench [--suite zh_heldout] [--split held_out_test] [--conditions baselines] ...
- *   node memory-system/scripts/memory-ctl.mjs run-ablation [--suite zh_heldout] [--split held_out_test] ...
+ *   node memory-system/scripts/memory-ctl.mjs run-bench --split <split> [--suite zh_heldout] [--conditions baselines] ...
+ *   node memory-system/scripts/memory-ctl.mjs run-ablation --split <split> [--suite zh_heldout] ...
  *   node memory-system/scripts/memory-ctl.mjs report
- *   node memory-system/scripts/memory-ctl.mjs check-coverage [--mode=structural|--mode=full]
+ *   node memory-system/scripts/memory-ctl.mjs check-coverage [--mode=structural|--mode=full] [--lifecycle-report FILE --postgres-soak-report FILE]
  *
  * Pure ESM Node.js (macOS/Linux/Windows); never prints secrets or API keys.
  */
@@ -334,6 +334,17 @@ async function verifyLifecycleCommand(rest) {
 }
 
 async function runEvalCommand(kind, rest) {
+  const split = readFlag(rest, 'split')
+  if (!split) {
+    console.error('[memory-ctl] Pass --split before starting an evaluation.')
+    return 2
+  }
+  const hasFreeze = Boolean(readFlag(rest, 'plan-freeze'))
+  const allowUnfrozen = hasFlag(rest, 'allow-unfrozen-pilot')
+  if (split === 'held_out_test' ? !hasFreeze || allowUnfrozen : hasFreeze || !allowUnfrozen) {
+    console.error('[memory-ctl] Use --plan-freeze for held_out_test and --allow-unfrozen-pilot for pilot or validation.')
+    return 2
+  }
   const runner = resolve(WORKTREE_ROOT, 'memory-system/eval/runner/eval_runner.py')
   if (!existsSync(runner)) {
     console.error(`[memory-ctl] Evaluation runner not found at ${runner}`)
@@ -347,7 +358,6 @@ async function runEvalCommand(kind, rest) {
     const args = [
       runner,
       ...(hasFlag(rest, 'suite') ? [] : ['--suite', 'zh_heldout']),
-      ...(hasFlag(rest, 'split') ? [] : ['--split', 'held_out_test']),
       ...(hasFlag(rest, 'conditions') ? [] : ['--conditions', defaultConditions]),
       ...rest,
     ]
@@ -357,7 +367,6 @@ async function runEvalCommand(kind, rest) {
     const args = [
       runner,
       ...(hasFlag(rest, 'suite') ? [] : ['--suite', 'zh_heldout']),
-      ...(hasFlag(rest, 'split') ? [] : ['--split', 'held_out_test']),
       ...(hasFlag(rest, 'conditions') ? [] : ['--conditions', defaultConditions]),
       ...(hasFlag(rest, 'pipeline-url') ? [] : ['--pipeline-url', pipelineUrl]),
       ...rest,
@@ -391,7 +400,17 @@ async function checkCoverageCommand(rest) {
     return 1
   }
   const mode = readFlag(rest, 'mode') ?? 'structural'
-  const ledgerCode = runInherited(pyBin, [script, '--check', `--mode=${mode}`])
+  const ledgerArgs = [script, '--check', `--mode=${mode}`]
+  for (const name of ['lifecycle-report', 'postgres-soak-report']) {
+    if (!hasFlag(rest, name)) continue
+    const path = readFlag(rest, name)
+    if (!path || path.startsWith('--')) {
+      console.error(`Supply an evidence file after --${name}`)
+      return 1
+    }
+    ledgerArgs.push(`--${name}`, path)
+  }
+  const ledgerCode = runInherited(pyBin, ledgerArgs)
   if (ledgerCode !== 0) return ledgerCode
   if (mode === 'full') {
     const hardcodingGate = resolve(WORKTREE_ROOT, 'memory-system/scripts/check_no_hardcoding.py')

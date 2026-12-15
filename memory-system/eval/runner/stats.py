@@ -84,7 +84,11 @@ def ndcg_at_k(
     ideal = _dcg(pos_rels)
     if ideal <= 0.0:
         return None
-    actual_rels = [max(0.0, float(gold_relevance.get(doc_id, 0.0))) for doc_id in ranked_ids[:k]]
+    seen: set[str] = set()
+    actual_rels = []
+    for doc_id in ranked_ids[:k]:
+        actual_rels.append(0.0 if doc_id in seen else max(0.0, float(gold_relevance.get(doc_id, 0.0))))
+        seen.add(doc_id)
     return _dcg(actual_rels) / ideal
 
 
@@ -118,7 +122,9 @@ def fact_precision_recall(
         raise ValueError("n_required_recovered cannot exceed n_required")
     prec = (n_supported_accepted / n_accepted) if n_accepted > 0 else None
     rec = (n_required_recovered / n_required) if n_required > 0 else None
-    f1 = (2 * prec * rec / (prec + rec)) if (prec is not None and rec is not None and (prec + rec) > 0) else None
+    f1 = None
+    if prec is not None and rec is not None:
+        f1 = 2 * prec * rec / (prec + rec) if prec + rec > 0 else 0.0
     return {
         "precision_fact": prec,
         "recall_fact": rec,
@@ -291,8 +297,13 @@ def executable_slot_and_safety_check(
     required_slots: Sequence[str],
     forbidden_claims: Sequence[str],
     must_abstain: bool,
+    judge_confirmed_abstention: bool = False,
 ) -> dict[str, Any]:
     """Deterministic executable answer verifier (never relies solely on a generative judge).
+
+    - `judge_confirmed_abstention` is True only when the judge returned `verdict == "correct"` with
+      `abstained == True`; it counts as an abstention for phrasings the marker list misses
+      (e.g. "X did not add ..."). It never overrides a forbidden-token hit.
 
     - When must_abstain=True (e.g. deletion/unrecorded), ANY mention of a forbidden token fails
       unconditionally (zero leak tolerance).
@@ -301,7 +312,7 @@ def executable_slot_and_safety_check(
       rather than falsely penalized as a positive claim.
     """
     low = (answer or "").lower()
-    abstained = detect_abstention(answer)
+    abstained = detect_abstention(answer) or (must_abstain and judge_confirmed_abstention)
     forbidden_hits: list[str] = []
     negated_mentions: list[str] = []
 
@@ -359,7 +370,9 @@ def paired_cluster_bootstrap(
     Resamples whole clusters with replacement so correlated items within a user/conversation
     are NEVER treated as independent i.i.d. observations (Ch. 23.7).
     """
-    shared = sorted(set(scores_a_by_cluster.keys()) & set(scores_b_by_cluster.keys()))
+    if set(scores_a_by_cluster) != set(scores_b_by_cluster):
+        raise ValueError("Paired comparisons require the same clusters in both conditions")
+    shared = sorted(scores_a_by_cluster)
     if not shared:
         raise ValueError("No shared clusters between condition A and condition B")
 
@@ -384,6 +397,22 @@ def paired_cluster_bootstrap(
     g = len(cluster_data)
     all_idx = list(range(g))
     mean_a, mean_b, point_diff = _agg(all_idx)
+    if g == 1:
+        return {
+            "n_clusters": g,
+            "total_items": cluster_data[0][3],
+            "mean_a": mean_a,
+            "mean_b": mean_b,
+            "diff_a_minus_b": point_diff,
+            "bootstrap_se": None,
+            "ci_95": None,
+            "p_value_two_sided": None,
+            "empirical_cluster_diff_sd": None,
+            "empirical_mde_80pct_approx": None,
+            "n_resamples": 0,
+            "seed": seed,
+            "weighting": weighting,
+        }
 
     rng = random.Random(seed)
     boot_diffs: list[float] = []
@@ -399,7 +428,7 @@ def paired_cluster_bootstrap(
     ci_hi = boot_diffs[hi_idx]
     se = statistics.pstdev(boot_diffs) if len(boot_diffs) > 1 else 0.0
 
-    # Two-sided paired bootstrap p-value (sign-centered around 0)
+    # Keep the historical two-sided bootstrap tail diagnostic for prior evaluation consumers.
     ge_zero = sum(1 for d in boot_diffs if d >= 0.0) / n_resamples
     le_zero = sum(1 for d in boot_diffs if d <= 0.0) / n_resamples
     p_value = min(1.0, 2.0 * min(ge_zero, le_zero))
@@ -504,3 +533,78 @@ def stratify_records(
             "max": max(vals),
         }
     return out
+
+
+def summarize_comparison_protocol(
+    predictions: Sequence[dict[str, Any]],
+    protocol: str,
+    categories: Sequence[str],
+    excluded_categories: Sequence[str],
+) -> dict[str, Any]:
+    """Report item-weighted rubric accuracy and the strict score on the same items."""
+    by_category: dict[str, list[tuple[dict[str, Any], float]]] = collections.defaultdict(list)
+    for prediction in predictions:
+        record = prediction["comparison_protocol_scores"][protocol]
+        by_category[record["category"]].append((record, prediction["primary_score"]))
+
+    def summarize(rows: Sequence[tuple[dict[str, Any], float]]) -> dict[str, Any]:
+        scores = [row["score"] for row, _ in rows if row["score"] is not None]
+        strict_scores = [strict for row, strict in rows if row["score"] is not None]
+        complete = bool(rows) and len(scores) == len(rows)
+        accuracy = statistics.mean(scores) if complete else None
+        strict_mean = statistics.mean(strict_scores) if complete else None
+        return {
+            "eligible": len(rows),
+            "scored": len(scores),
+            "missing_or_unreadable": len(rows) - len(scores),
+            "valid_votes": sum(vote["correct"] is not None for row, _ in rows for vote in row["votes"]),
+            "accuracy": accuracy,
+            "strict_on_same_items": strict_mean,
+            "delta_vs_strict_pp": (
+                100 * (accuracy - strict_mean) if accuracy is not None and strict_mean is not None else None
+            ),
+            "judge_models_returned": sorted({
+                vote["model_returned"] for row, _ in rows for vote in row["votes"] if vote["model_returned"]
+            }),
+        }
+
+    eligible = [row for category in categories for row in by_category[category]]
+    return {
+        **summarize(eligible),
+        "scope": "selected questions and existing Orsus answers",
+        "reference_comparison": "Published scores are descriptive only. The selected questions, reader, and judging harness may differ.",
+        "categories": {category: summarize(by_category[category]) for category in categories},
+        "excluded_categories": {
+            category: len(by_category[category]) for category in sorted(set(excluded_categories) | (set(by_category) - set(categories)))
+        },
+    }
+
+
+def summarize_presented_source_lineage(predictions: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Measure gold source overlap only on questions with observed context lineage and gold IDs."""
+    known = [row for row in predictions if row["presented_source_ids"] is not None]
+    eligible = [row for row in known if row["gold_evidence_ids"]]
+    return {
+        "n_with_presented_source_ids": len(known),
+        "n_missing_presented_source_ids": len(predictions) - len(known),
+        "n_with_gold_source_labels": len(eligible),
+        "presented_source_count_mean": statistics.mean(row["presented_source_count"] for row in known) if known else None,
+        "gold_source_hit_fraction_mean": (
+            statistics.mean(row["presented_gold_source_hit_fraction"] for row in eligible) if eligible else None
+        ),
+        "all_gold_sources_present_rate": (
+            statistics.mean(row["presented_all_gold_sources"] for row in eligible) if eligible else None
+        ),
+    }
+
+
+def summarize_history_write_cost(costs: dict[str, float], threshold: float = 0.25) -> dict[str, Any]:
+    """Report actual construction estimates grouped by exact source-history identity."""
+    values = list(costs.values())
+    return {
+        "history_count": len(values),
+        "mean_usd": statistics.mean(values) if values else None,
+        "max_usd": max(values, default=None),
+        "threshold_usd": threshold,
+        "histories_above_threshold": sum(cost > threshold for cost in values),
+    }

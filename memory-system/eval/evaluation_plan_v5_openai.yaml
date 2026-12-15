@@ -1,0 +1,206 @@
+# Pre-Registered Wave 5 (OpenAI GPT Backbone) / Orsus Memory v4 SOTA Frozen Evaluation Protocol
+# Authority: Agent_Memory_Complete_System_2026-12-09.md (Ch. 4.6, 8, 23, 24, 26, 29) + Orsus Memory v4 SOTA Upgrade Plan
+# Rule: Frozen cryptographically (git commit + SHA-256) on the IDENTICAL frozen #467 production bundle
+#       BEFORE ANY OpenAI GPT held-out test run (`frozen_v5_gpt_*`).
+# Preserves ALL prior Wave 1, Wave 2, v3, v4, and v5 Gemini plans and completed runs completely untouched.
+# NEVER mix Gemini and OpenAI GPT inside a single run directory.
+
+schema_version: evaluation_plan.v5_openai
+plan_id: orsus-memory-v4-sota-eval-plan-openai-2026-12-11
+product_name: Orsus
+pipeline_version: pipeline.v4
+freeze_status: frozen
+spec_authority:
+  file: memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md
+  sha256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273
+frozen_production_artifacts:
+  git_head_base_commit: 6dee063f509af4565407e97329c4604ab73e6a5f
+  memory_pipeline_bundle_sha256: 38e88e2ddf7e451b5119cb31abe46398a08d6ac101427e74e88186d3b7cca50c
+  memory_pg_bundle_sha256: d39d4409fb0278b88a799778c53ae2d551a3368aa926fed75ce7fcf91d855706
+  memory_embedded_bundle_sha256: 04a72353a88e089b8abdf1fc635bcb1ea42ec3bfc61b1c6e77a61d213a8347dc
+prior_frozen_plans_preserved_untouched:
+  wave1_deepseek:
+    plan: memory-system/eval/evaluation_plan.yaml
+    sha256: 3a4b2062c62692181dede1a8d6b260103f8ae8737c531307784d2bf0bcb52082
+  wave2_gemini_v1:
+    plan: memory-system/eval/evaluation_plan_gemini.yaml
+    sha256: fd99e90ab7da6571634cab8ea1025e5ec191bf944d5bff3487a7f753c4b8cc99
+  wave3_gemini_v2_gate_pipeline:
+    plan: memory-system/eval/evaluation_plan_v3_gemini.yaml
+    sha256: 962d3f2bbdd523fc125d1ed57f9408f5571954bdee91825a3fe9ed20d4456011
+  wave4_gemini_v3_unified:
+    plan: memory-system/eval/evaluation_plan_v4_gemini.yaml
+    sha256: 883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60
+  wave5_gemini_v4_sota:
+    plan: memory-system/eval/evaluation_plan_v5_gemini.yaml
+    sha256: a1f3aeb9f4017b781f324a4ee61d9e3131b068f51550cb2512aee748f953f5c7
+  validation_iteration_disjoint_manifest:
+    file: memory-system/eval/datasets/v2_val_splits_manifest.json
+    sha256: 66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a
+    verified_zero_overlap_with_heldout_test: true
+    validation_summary: memory-system/reports/v4_val_summary.json
+
+reporting_axes:
+  axis_A_spec_coverage:
+    description: "Complete 30-chapter spec + Orsus Memory v4 SOTA structural upgrades."
+    denominator_rule: "Never drop unresolved, blocked, or experimental items from coverage denominators."
+  axis_B_engineering_correctness:
+    description: "251/251 math oracles, PG17 (migration 005) + Embedded SQLite (schema v4), 25/25 targeted mutation kills, v4 5-kind UI dark/light QA, live 37-case OpenAI lifecycle, and uncontended PG17 600-memory soak + Ch. 9.10 migration."
+    synthetic_separation_rule: "Synthetic protocol fixtures prove engineering correctness only; NEVER report as public benchmark effectiveness."
+  axis_C_empirical_effectiveness:
+    description: "Held-out public benchmark effectiveness under frozen OpenAI GPT backbone (gpt-4o-mini writer/router + gpt-4.1-mini resolver/reader/judge, matching EverMemOS/Mem0/Zep backbones) cleanly separated from Gemini v5 runs, plus Reader-tier sensitivity control (gpt-4.1-mini vs gpt-5-mini vs gpt-4.1) over identical saved Context Packs."
+    verdict_values:
+      - effectiveness_demonstrated
+      - effectiveness_not_demonstrated
+
+datasets:
+  manifest_path: memory-system/eval/datasets/manifest.json
+  val_disjoint_manifest_path: memory-system/eval/datasets/v2_val_splits_manifest.json
+  history_visibility: causal_only
+  public_benchmarks:
+    locomo:
+      ref: "[P26]"
+      file: memory-system/eval/datasets/cache/locomo/locomo10.json
+      sha256: 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4
+    longmemeval_cleaned:
+      ref: "[P25][P45]"
+      files:
+        s_cleaned:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_s_cleaned.json
+          sha256: d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+        oracle:
+          path: memory-system/eval/datasets/cache/longmemeval/longmemeval_oracle.json
+          sha256: 821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c
+    longmemeval_v2:
+      ref: "[P29][P46]"
+      questions_sha256: 0a3ae5ebea938c24d7800e1e0b0828e08ae1646f939a53853b2b8cdc08e292b7
+      small_haystack_sha256: 9b5301defb23a088a5f06e45ff8d5f35e569d48305a66d492046a9fff9b46593
+    memoryagentbench:
+      ref: "[P27]"
+      splits:
+        Accurate_Retrieval: {rows: 22, questions: 2000, held_out_test_rows: [0, 1], val_disjoint_rows: [7, 8]}
+        Conflict_Resolution: {rows: 8, questions: 800, held_out_test_rows: [0, 1], val_disjoint_rows: [2, 6]}
+  independent_zh_heldout:
+    file: memory-system/eval/suites/zh_realworld_heldout.json
+    sha256: 9aeaf783f2397c9c626fa07dd1f77d00c868886cb773002ccffa4c66a3ca2a84
+  protocol_acceptance_suite_axis_B_only:
+    file: memory-system/eval/suites/ch23_9_lifecycle_suite.json
+    sha256: 3195559b49b2838ffeb70c73c7bd8d103b5a0511d7dd37ece94cf2bed4d4ba5d
+
+execution_protocol:
+  active_profile: api_openai_balanced_local_light_v4_sota_routing
+  storage_backends_evaluated:
+    - pg: "ParadeDB PostgreSQL 17 + pgvector + RLS (migration 005, memory_app NOBYPASSRLS)"
+    - embedded: "Release zero-Docker node:sqlite (@moonweaveai/orsus-experimental-memory-embedded schema v4)"
+  v4_sota_pipeline_frozen_config:
+    retain_window_target_tokens: 800
+    retain_window_max_tokens: 1500
+    retain_single_obs_split_min_chars: 400
+    retain_single_obs_max_text_split_depth: 3
+    retain_max_output_tokens: 8192
+    reflect_timeline_max_tokens: 3000
+    reflect_memscene_similarity_threshold: 0.62
+    reflect_max_output_tokens: 8192
+    mental_model_kinds: [profile, timeline, topic, entity, environment]
+    recall_max_rounds: 3
+    recall_max_context_tokens: 6000
+    runtime_llm_deadline_ms: 120000
+    arithmetic_semantic_gates_count: 0
+  provider_endpoint: https://api.openai.com/v1
+  models:
+    embedding_text:
+      model: Qwen/Qwen3-Embedding-0.6B
+      runtime: local_model_worker_mps_float16
+      revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+      embedding_space_id: emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade
+      pooling: last_valid_token
+      dimensions: 1024
+    reranker_text:
+      model: BAAI/bge-reranker-v2-m3
+      runtime: local_model_worker_mps_float16
+      revision: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
+      score_type: cross_encoder_logit
+    nli_verifier:
+      model: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+      runtime: local_model_worker_mps_float32
+      revision: 8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c
+    router_llm:
+      active_replacement: gpt-4o-mini
+      pinned_snapshot: gpt-4o-mini-2024-07-18
+      mode: non_reasoning_json_object
+      endpoint: https://api.openai.com/v1
+      pricing_usd_per_1m_in_out: [0.15, 0.60]
+    writer_llm:
+      active_replacement: gpt-4o-mini
+      pinned_snapshot: gpt-4o-mini-2024-07-18
+      mode: non_reasoning_json_object
+      max_output_tokens: 8192
+      endpoint: https://api.openai.com/v1
+      pricing_usd_per_1m_in_out: [0.15, 0.60]
+    resolver_llm:
+      active_replacement: gpt-4.1-mini
+      pinned_snapshot: gpt-4.1-mini-2025-04-14
+      mode: non_reasoning_json_object
+      max_output_tokens: 8192
+      endpoint: https://api.openai.com/v1
+      pricing_usd_per_1m_in_out: [0.40, 1.60]
+    answer_reader_llm:
+      fixed_across_all_conditions: true
+      model: gpt-4.1-mini
+      pinned_snapshot: gpt-4.1-mini-2025-04-14
+      temperature: 0.0
+      max_output_tokens: 512
+      prompt_version: reader_v4_balanced_memory_precedence
+      pricing_usd_per_1m_in_out: [0.40, 1.60]
+      sensitivity_control_arms:
+        - gpt-4.1-mini
+        - gpt-5-mini
+        - gpt-4.1
+    judge_llm:
+      independent_from_writer: true
+      model: gpt-4.1-mini
+      pinned_snapshot: gpt-4.1-mini-2025-04-14
+      temperature: 0.0
+      max_output_tokens: 512
+      sole_judge_forbidden: true
+      pricing_usd_per_1m_in_out: [0.40, 1.60]
+
+baselines:
+  - id: B0_no_long_term_memory
+    description: "Stateless baseline."
+  - id: B1_working_state_only
+    description: "Working state only."
+  - id: B2_event_rag
+    description: "Simple MemCell BM25+Dense RAG."
+  - id: B3_fact_rag
+    description: "Fact-only RAG."
+  - id: B4_dual_memory_rag
+    description: "Dual memory hybrid RRF k=60."
+  - id: B5_dual_rag_reranker
+    description: "Dual memory + Cross-Encoder reranker."
+  - id: B6_predict_calibrate
+    description: "Predict-Calibrate consolidation."
+  - id: B7_historical_raw_recall
+    description: "Historical raw recall + MemR3."
+  - id: B8_long_context_baseline
+    description: "65,536-token long-context stuffing."
+  - id: V3_orsus_full
+    description: "Orsus Memory v3 unified baseline."
+  - id: V4_orsus_full
+    description: "Orsus Memory v4 SOTA candidate (OpenAI GPT backbone)."
+
+ablation_matrix_ch23_8:
+  - {row: 1, id: ABL-01_segmentation}
+  - {row: 2, id: ABL-02_consolidation_protocol}
+  - {row: 3, id: ABL-03_surprise_boost}
+  - {row: 4, id: ABL-04_rrf_k}
+  - {row: 5, id: ABL-05_retrieval_channels}
+  - {row: 6, id: ABL-06_reranker}
+  - {row: 7, id: ABL-07_fsrs_gating}
+  - {row: 8, id: ABL-08_feedback_signal}
+  - {row: 9, id: ABL-09_bitemporal}
+  - {row: 10, id: ABL-10_graph_ppr}
+  - {row: 11, id: ABL-11_background_replay}
+  - {row: 12, id: ABL-12_model_routing}
+  - {row: 13, id: ABL-13_long_context_vs_memory}
+  - {row: 14, id: ABL-14_controller_policy}

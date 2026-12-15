@@ -1,0 +1,11 @@
+{
+  "run_id": "v6_val_lmev2_small_embedded_20261211T195902Z",
+  "status": "stopped_by_request",
+  "completed_cluster_checkpoints": 2,
+  "scored_items": 2,
+  "checkpoint_estimated_usd": 0.247039,
+  "additional_ledger_estimated_usd": null,
+  "known_estimated_usd": 0.247039,
+  "active_cluster_ledger_records": [],
+  "charge_scope": "Completed cluster checkpoints plus known persisted records from the stopped cluster. Unrecorded and in-flight billing are unknown."
+}

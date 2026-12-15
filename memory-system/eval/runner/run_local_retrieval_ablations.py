@@ -566,17 +566,21 @@ def main() -> int:
         if c_r10 and t_r10:
             b_r10 = paired_cluster_bootstrap(t_r10, c_r10, n_resamples=10000, seed=20261209)
             entry["r10_diff"] = round(float(b_r10["diff_a_minus_b"]), 4)
-            entry["r10_ci95"] = [round(float(b_r10["ci_95"][0]), 4), round(float(b_r10["ci_95"][1]), 4)]
-            entry["r10_p_value"] = round(float(b_r10["p_value_two_sided"]), 6)
-            r10_pvals[rk] = float(b_r10["p_value_two_sided"])
+            entry["r10_ci95"] = [round(value, 4) for value in b_r10["ci_95"]] if b_r10["ci_95"] is not None else None
+            p_r10 = b_r10["p_value_two_sided"]
+            entry["r10_p_value"] = round(p_r10, 6) if p_r10 is not None else None
+            if p_r10 is not None:
+                r10_pvals[rk] = p_r10
         c_mrr = cluster_metric_map(arm_results[ctrl]["records"], "reciprocal_rank")
         t_mrr = cluster_metric_map(arm_results[trt]["records"], "reciprocal_rank")
         if c_mrr and t_mrr:
             b_mrr = paired_cluster_bootstrap(t_mrr, c_mrr, n_resamples=10000, seed=20261209)
             entry["mrr_diff"] = round(float(b_mrr["diff_a_minus_b"]), 4)
-            entry["mrr_ci95"] = [round(float(b_mrr["ci_95"][0]), 4), round(float(b_mrr["ci_95"][1]), 4)]
-            entry["mrr_p_value"] = round(float(b_mrr["p_value_two_sided"]), 6)
-            mrr_pvals[rk] = float(b_mrr["p_value_two_sided"])
+            entry["mrr_ci95"] = [round(value, 4) for value in b_mrr["ci_95"]] if b_mrr["ci_95"] is not None else None
+            p_mrr = b_mrr["p_value_two_sided"]
+            entry["mrr_p_value"] = round(p_mrr, 6) if p_mrr is not None else None
+            if p_mrr is not None:
+                mrr_pvals[rk] = p_mrr
         ablation_comparisons.append(entry)
 
     bh_r10 = benjamini_hochberg(r10_pvals, q=0.10) if r10_pvals else {}

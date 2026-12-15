@@ -1,0 +1,229 @@
+{
+  "provider": "openai",
+  "reader_model": "gpt-4.1-mini-2025-04-14",
+  "reader_prompt_by_condition": {
+    "V8_resurface_qwen": {
+      "version": "v5",
+      "sha256": "15fed956f72ff2ede82941b4505629d8fdfc7b1a84b3797f383dd41db716f1cc"
+    }
+  },
+  "judge_model": "gpt-4.1-mini-2025-04-14",
+  "strict_judge_prompt_sha256": "404b067afc04f9ba93143e977f7f5b0aef2ba757fecbdedc45f1d7100e42ddbc",
+  "comparison_protocols": {},
+  "comparison_rubric_sha256": null,
+  "bridge_storage_backend": "embedded",
+  "bridge_storage_identity": {
+    "sqliteVersion": "3.54.1",
+    "schemaVersion": 17
+  },
+  "bridge_model_http_max_retries": 0,
+  "bridge_model_roles": {
+    "router_llm": "gpt-4.1-mini-2025-04-14",
+    "writer_llm": "gpt-4.1-mini-2025-04-14",
+    "resolver_llm": "gpt-4.1-mini-2025-04-14",
+    "answer_llm": "gpt-4.1-mini-2025-04-14",
+    "judge_llm": "gpt-4.1-mini-2025-04-14",
+    "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+    "reranker_text": "BAAI/bge-reranker-v2-m3",
+    "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+  },
+  "bridge_model_bindings": {
+    "router_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 1024,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "writer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "resolver_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "answer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 2048,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "judge_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 4096,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "embedding_text": {
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "reranker_text": {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "nli_triage": {
+      "id": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+      "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 512,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    }
+  },
+  "bridge_engine_version": "v8",
+  "bridge_pipeline_version": "pipeline.v8",
+  "bridge_retain_projection_protocol": "retain-projection.v3",
+  "bridge_artifact_sha256": "36feafee44d35258e749497f74722a54c74eebd9f2f1119462b37f62b9163ab3",
+  "bridge_graph_defaults": {
+    "ppr_synonymy_max_neighbors": 3,
+    "ppr_synonymy_max_entities": 64
+  },
+  "reader_tokenizer": "o200k_base",
+  "reader_token_measurement": "gpt-tokenizer@4.1.2:o200k_base",
+  "run_id": "v8_val_mab_Accurate_Retrieval_resurface_qwen_v83api",
+  "storage_backend": "embedded",
+  "suite": "mab_Accurate_Retrieval",
+  "split": "val",
+  "seed": 17,
+  "workers": 1,
+  "validation_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "evidence_metrics": {
+    "ranked": "Ranked retrieval source IDs before context selection. MRR uses the first 20 IDs.",
+    "presented_source_lineage": "Final context source IDs from bridge pack lineage or retained long-context observations. Matching source IDs measures lineage; it cannot establish which facts were presented."
+  },
+  "memoryagentbench_metric_source": "https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/538026089d1a8a8eff05121d0db89b388f360eba/utils/eval_other_utils.py",
+  "reader_prompt_version": "v5",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V8_resurface_qwen"
+  ],
+  "condition_overrides": {
+    "V8_resurface_qwen": {
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "context_pack_budget_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    }
+  },
+  "execution_settings_sha256": "bd3b82ffe90da25fc5b76922456d90c862f5deec4f1c0e44fd8efe7741f911f7",
+  "plan_freeze": null,
+  "v8_external_packs_sha256": "b379d23d0f00d25aa683ac9360f2825f0a3a4aad3395d0049d3a906228188167",
+  "v8_binding_sha256": "647bb61e2d4cd54922664fb69f53850176197c4e18ec222d7455f972b8507360",
+  "v8_roster": {
+    "mab_Accurate_Retrieval_7_eventqa_65536": {
+      "source_identity_sha256": "1a7e25a6a399379f31ace33ec4e0663d8bfaa4da471fcf82410ff1827449cbac",
+      "authorized_scopes": [
+        "project:mab_Accurate_Retrieval_7_eventqa_65536"
+      ],
+      "questions": {
+        "mab_Accurate_Retrieval_7_eventqa_65536:q12": "160591008defe1c7313af1a4da9c7021273e5f523ba88625e319a7141e6d1b94",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q18": "ab41f231d5c583967a6879326fc90f7b6ed415b2490b4e902e7be8eaa4547332",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q20": "4a1fca122a50a8d99e84148e6c149b2388d504d1fb2b985ae2815a5a5f8faa35",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q41": "399d7aeca6caf5a0d932a962c55a06b1fab19a1eb9c1fabb2ad49c6d7e4a33ef",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q44": "0c09fdee40daf6e11bb200451874759c6cadcf21abf3d6fbd4301a1a8a43fc22",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q55": "69c7074528f6a1bb7293b7deac0fb2eca1b8033dc0943c724cd57d4e139e0e29",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q56": "4cad27dc0f2db6bbda7e4566c78ff9c92b8e852f13f754787f8274a7337fdfa8",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q61": "8b09974331e0b02fb9959b489f8e3b8deb4928053b3c5193d06f6cf8e127d706",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q78": "d105fbd1cf1687c396463966f65d7d52d53a6c3bc8ae51770709ccdd6c6f4994",
+        "mab_Accurate_Retrieval_7_eventqa_65536:q88": "9dba614bf84891c3d023903b40d67ca25b3d2aed7a06097706a8c49fd44f598c"
+      },
+      "history_dependencies": [
+        "f105fd189ae96c6c412d685ccddb5e1bf948de273c03dd74283157756771cea4"
+      ],
+      "gold_evidence_ids": {
+        "mab_Accurate_Retrieval_7_eventqa_65536:q12": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q18": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q20": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q41": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q44": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q55": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q56": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q61": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q78": [],
+        "mab_Accurate_Retrieval_7_eventqa_65536:q88": []
+      }
+    },
+    "mab_Accurate_Retrieval_8_eventqa_65536": {
+      "source_identity_sha256": "f1463693d8281421268e20a42b0446636b9719e15af0e389c5370524cce0bf1d",
+      "authorized_scopes": [
+        "project:mab_Accurate_Retrieval_8_eventqa_65536"
+      ],
+      "questions": {
+        "mab_Accurate_Retrieval_8_eventqa_65536:q8": "d5b4b4011b37d961d81af50b16e671a11623f340185a07e586cc6fde965233bc",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q21": "fc218cb00619868c844f52734eac23d1ef5f14865e81fd9aca51c084ffc00bbc",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q24": "d9555cf03516226d689927a474e49248084fb7daca3cc862a9a8a0ee651357a0",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q43": "82e645480cc740413ae40193b261275c406df6a519d6bd289153a67f0242cd9e",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q47": "78ed7321befe072053e97154a2f780d3448103e2391e9c0618a0d3c650a45d92",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q49": "92a98f35707ac1dd92f0c99866f92be20f8a5983e59e2dac6b86d8c3aba646d3",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q56": "e5ebe369929c8bb3cded6448606589ecb1ea6d5350c878379e85dcc63fc4fd4f",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q63": "247c244dd14eeaff4e85cb1eb4b73837a4de8a5d14e704ca757199ea9322ed21",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q89": "7311e5894728e9e3d2ac9f980b04b55f7e517b6e6f448ddafd4932355bdabc38",
+        "mab_Accurate_Retrieval_8_eventqa_65536:q92": "3d2e759be039dc99e0148198c49d8d1e0cb997132607c0cdb56876eca9d9d8f1"
+      },
+      "history_dependencies": [
+        "94f23013e0719283495fa3a7398adb70a978a3a25f54a9e6420069ca732f9026"
+      ],
+      "gold_evidence_ids": {
+        "mab_Accurate_Retrieval_8_eventqa_65536:q8": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q21": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q24": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q43": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q47": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q49": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q56": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q63": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q89": [],
+        "mab_Accurate_Retrieval_8_eventqa_65536:q92": []
+      }
+    }
+  },
+  "executed_at_utc": "2026-12-13T07:18:36Z"
+}

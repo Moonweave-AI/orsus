@@ -114,11 +114,18 @@ def main() -> int:
         "git_commit": git_head(),
         "baselines_count": len(plan["baselines"]),
         "ablation_rows_count": len(plan["ablation_matrix_ch23_8"]),
+        "condition_ids": sorted({
+            entry["id"]
+            for section in ("baselines", "ablation_matrix_ch23_8", "additional_conditions")
+            for entry in plan.get(section, [])
+        }),
         "unresolved_model_pins": placeholders,
     }
     if args.freeze:
         result["frozen_at_utc"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        freeze_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        with freeze_path.open("x", encoding="utf-8") as destination:
+            json.dump(result, destination, indent=2)
+            destination.write("\n")
     print(json.dumps(result, indent=2))
     return 0
 

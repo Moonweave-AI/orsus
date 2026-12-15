@@ -1,0 +1,27 @@
+{
+  "run_id": "frozen_v5_locomo_pg",
+  "provider": "gemini",
+  "storage_backend": "pg",
+  "suite": "locomo",
+  "split": "held_out_test",
+  "seed": 17,
+  "reader_model": "gemini-3.8-flash",
+  "reader_prompt_version": "v4",
+  "judge_model": "gemini-3.8-flash",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V4_orsus_full"
+  ],
+  "plan_freeze": {
+    "ok": true,
+    "mode": "freeze",
+    "plan_path": "memory-system/eval/evaluation_plan_v5_gemini.yaml",
+    "plan_sha256": "a1f3aeb9f4017b781f324a4ee61d9e3131b068f51550cb2512aee748f953f5c7",
+    "git_commit": "6dee063f509af4565407e97329c4604ab73e6a5f",
+    "baselines_count": 11,
+    "ablation_rows_count": 14,
+    "unresolved_model_pins": [],
+    "frozen_at_utc": "2026-12-11T12:36:07Z"
+  },
+  "executed_at_utc": "2026-12-11T13:50:58Z"
+}

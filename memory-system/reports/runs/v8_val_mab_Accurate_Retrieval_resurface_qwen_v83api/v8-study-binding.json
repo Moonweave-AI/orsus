@@ -1,0 +1,292 @@
+{
+  "bridge_model_bindings": {
+    "answer_llm": {
+      "backend": "openai",
+      "context_limit_tokens": 1047576,
+      "endpoint": "https://api.openai.com",
+      "id": "gpt-4.1-mini-2025-04-14",
+      "max_output_tokens": 2048,
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "strict_schema": true,
+      "temperature": 0.1,
+      "thinking": "disabled"
+    },
+    "embedding_text": {
+      "backend": "local_worker",
+      "context_limit_tokens": 2048,
+      "endpoint": "http://127.0.0.1:8765",
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "max_output_tokens": 0,
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "strict_schema": false,
+      "temperature": 0,
+      "thinking": "disabled"
+    },
+    "judge_llm": {
+      "backend": "openai",
+      "context_limit_tokens": 1047576,
+      "endpoint": "https://api.openai.com",
+      "id": "gpt-4.1-mini-2025-04-14",
+      "max_output_tokens": 4096,
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "strict_schema": true,
+      "temperature": 0,
+      "thinking": "disabled"
+    },
+    "nli_triage": {
+      "backend": "local_worker",
+      "context_limit_tokens": 512,
+      "endpoint": "http://127.0.0.1:8765",
+      "id": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+      "max_output_tokens": 0,
+      "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+      "strict_schema": false,
+      "temperature": 0,
+      "thinking": "disabled"
+    },
+    "reranker_text": {
+      "backend": "local_worker",
+      "context_limit_tokens": 2048,
+      "endpoint": "http://127.0.0.1:8765",
+      "id": "BAAI/bge-reranker-v2-m3",
+      "max_output_tokens": 0,
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "strict_schema": false,
+      "temperature": 0,
+      "thinking": "disabled"
+    },
+    "resolver_llm": {
+      "backend": "openai",
+      "context_limit_tokens": 1047576,
+      "endpoint": "https://api.openai.com",
+      "id": "gpt-4.1-mini-2025-04-14",
+      "max_output_tokens": 8192,
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "strict_schema": true,
+      "temperature": 0,
+      "thinking": "disabled"
+    },
+    "router_llm": {
+      "backend": "openai",
+      "context_limit_tokens": 1047576,
+      "endpoint": "https://api.openai.com",
+      "id": "gpt-4.1-mini-2025-04-14",
+      "max_output_tokens": 1024,
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "strict_schema": true,
+      "temperature": 0.1,
+      "thinking": "disabled"
+    },
+    "writer_llm": {
+      "backend": "openai",
+      "context_limit_tokens": 1047576,
+      "endpoint": "https://api.openai.com",
+      "id": "gpt-4.1-mini-2025-04-14",
+      "max_output_tokens": 8192,
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "strict_schema": true,
+      "temperature": 0.1,
+      "thinking": "disabled"
+    }
+  },
+  "bridge_url": "http://127.0.0.1:8844",
+  "condition_overrides": {
+    "V8_mnemotree_qwen": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_no_source_routing": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "navigate_sources": false,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_no_speaker_context": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "include_source_speaker": false,
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_orsus_full": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_raw_rag": {
+      "consolidation_mode": "disabled",
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_resurface_qwen": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    },
+    "V8_source_only": {
+      "context_pack_budget_tokens": 48000,
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "reader_tokenizer": "o200k_base",
+      "source_only": true
+    }
+  },
+  "context_pack_token_measurement": "gpt-tokenizer@4.1.2:o200k_base",
+  "created_at_utc": "2026-12-13T04:17:23.912331+00:00",
+  "engine_artifact_sha256": "36feafee44d35258e749497f74722a54c74eebd9f2f1119462b37f62b9163ab3",
+  "evaluator_sha256": "9ab85fcce3afbc36ec27bcf3ad8075bb543b0850e7960d2db3ed73a736344466",
+  "external": {
+    "V8_mnemotree_qwen": {
+      "checkout": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v8-validation/upstream/mnemotree-v1.0.0",
+      "embedding": {
+        "dimensions": 1024,
+        "document_template_version": "memory-document-v1",
+        "embedding_space_id": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade",
+        "max_input_tokens": 2048,
+        "model_id": "Qwen/Qwen3-Embedding-0.6B",
+        "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "pooling": "last_valid_token",
+        "query_template_version": "memory-query-v1",
+        "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+      },
+      "locked_dependencies": {
+        "annotated-doc": "0.0.5",
+        "annotated-types": "0.7.0",
+        "anyio": "4.14.2",
+        "certifi": "2026.10.19",
+        "charset-normalizer": "3.4.4",
+        "click": "8.5.0",
+        "fastapi": "0.162.0",
+        "h11": "0.16.0",
+        "idna": "3.20",
+        "numpy": "2.4.6",
+        "opentelemetry-api": "1.45.1",
+        "pyarrow": "26.0.1",
+        "pydantic": "2.14.1",
+        "pydantic-core": "2.50.1",
+        "regex": "2025.11.3",
+        "requests": "2.34.2",
+        "sqlite-vec": "0.1.9",
+        "starlette": "1.9.0",
+        "tiktoken": "0.14.0",
+        "typing-extensions": "4.16.0",
+        "typing-inspection": "0.4.4",
+        "urllib3": "2.8.0",
+        "uvicorn": "0.54.0"
+      },
+      "python_executable": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v8-validation/upstream/mnemotree-v1.0.0-venv/bin/python",
+      "python_sha256": "96793b100c947cdc81a38e8fb8c9c1889abccda9840ce1bef58d372bf3f2c263",
+      "tokenizer_helper": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v74-validation-final4/resurface-tokenizer.mjs",
+      "tokenizer_sha256": "cc2dbfd66299d6b08bcf30562d067d3a99d39449c02fc4d75d377f825bfb0f9a",
+      "top_k": 60,
+      "uv_lock_sha256": "e6bbf0be8b2160530ef077f68238a08415b4cb81b896f3e8c78cc4a93860b060"
+    },
+    "V8_resurface_qwen": {
+      "checkout": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v8-validation/upstream/resurface",
+      "embedding": {
+        "dimensions": 1024,
+        "document_template_version": "memory-document-v1",
+        "embedding_space_id": "emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade",
+        "max_input_tokens": 2048,
+        "model_id": "Qwen/Qwen3-Embedding-0.6B",
+        "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "pooling": "last_valid_token",
+        "query_template_version": "memory-query-v1",
+        "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+      },
+      "python_executable": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v8-validation/upstream/resurface-venv/bin/python",
+      "python_sha256": "96793b100c947cdc81a38e8fb8c9c1889abccda9840ce1bef58d372bf3f2c263",
+      "tokenizer_helper": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v74-validation-final4/resurface-tokenizer.mjs",
+      "tokenizer_sha256": "cc2dbfd66299d6b08bcf30562d067d3a99d39449c02fc4d75d377f825bfb0f9a",
+      "top_k": 60
+    }
+  },
+  "judge_model": "gpt-4.1-mini-2025-04-14",
+  "max_reader_context_tokens": 48000,
+  "pipeline_version": "pipeline.v8",
+  "provider": "openai",
+  "reader_model": "gpt-4.1-mini-2025-04-14",
+  "retain_projection_protocol": "retain-projection.v3",
+  "run_ids": {
+    "locomo": {
+      "V8_mnemotree_qwen": "v8_val_locomo_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_locomo_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_locomo_shared_full_v83api",
+      "V8_orsus_full": "v8_val_locomo_shared_full_v83api",
+      "V8_raw_rag": "v8_val_locomo_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_locomo_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_locomo_source_only_v83api"
+    },
+    "longmemeval_s": {
+      "V8_mnemotree_qwen": "v8_val_longmemeval_s_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_longmemeval_s_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_longmemeval_s_shared_full_v83api",
+      "V8_orsus_full": "v8_val_longmemeval_s_shared_full_v83api",
+      "V8_raw_rag": "v8_val_longmemeval_s_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_longmemeval_s_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_longmemeval_s_source_only_v83api"
+    },
+    "longmemeval_v2_small": {
+      "V8_mnemotree_qwen": "v8_val_longmemeval_v2_small_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_longmemeval_v2_small_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_longmemeval_v2_small_shared_full_v83api",
+      "V8_orsus_full": "v8_val_longmemeval_v2_small_shared_full_v83api",
+      "V8_raw_rag": "v8_val_longmemeval_v2_small_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_longmemeval_v2_small_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_longmemeval_v2_small_source_only_v83api"
+    },
+    "mab_Accurate_Retrieval": {
+      "V8_mnemotree_qwen": "v8_val_mab_Accurate_Retrieval_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_mab_Accurate_Retrieval_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_mab_Accurate_Retrieval_shared_full_v83api",
+      "V8_orsus_full": "v8_val_mab_Accurate_Retrieval_shared_full_v83api",
+      "V8_raw_rag": "v8_val_mab_Accurate_Retrieval_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_mab_Accurate_Retrieval_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_mab_Accurate_Retrieval_source_only_v83api"
+    },
+    "mab_Conflict_Resolution": {
+      "V8_mnemotree_qwen": "v8_val_mab_Conflict_Resolution_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_mab_Conflict_Resolution_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_mab_Conflict_Resolution_shared_full_v83api",
+      "V8_orsus_full": "v8_val_mab_Conflict_Resolution_shared_full_v83api",
+      "V8_raw_rag": "v8_val_mab_Conflict_Resolution_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_mab_Conflict_Resolution_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_mab_Conflict_Resolution_source_only_v83api"
+    },
+    "zh_heldout": {
+      "V8_mnemotree_qwen": "v8_val_zh_heldout_mnemotree_qwen_v83api",
+      "V8_no_source_routing": "v8_val_zh_heldout_shared_full_v83api",
+      "V8_no_speaker_context": "v8_val_zh_heldout_shared_full_v83api",
+      "V8_orsus_full": "v8_val_zh_heldout_shared_full_v83api",
+      "V8_raw_rag": "v8_val_zh_heldout_raw_rag_v83api",
+      "V8_resurface_qwen": "v8_val_zh_heldout_resurface_qwen_v83api",
+      "V8_source_only": "v8_val_zh_heldout_source_only_v83api"
+    }
+  },
+  "schema": "orsus-v83-api-binding.v1",
+  "seed": 17,
+  "storage_backend": "embedded",
+  "suite_roster_sha256": {
+    "locomo": "c48f7b9009800632ba613e9cd8b5778f888133c39492d09646c7419c436b816b",
+    "longmemeval_s": "7b6f5b802697172b2931219b2f5bd9e08e7e405efab63b5ec5e04675c7cf6076",
+    "longmemeval_v2_small": "fc4be494e2b63cd4976041cc1205c03fdd83056ce9a5e3447ff7c3dbcf7af720",
+    "mab_Accurate_Retrieval": "acd2756f11355040537be0f3f2bdffe58afdee9a7df4865e5775de48f9e5a5d4",
+    "mab_Conflict_Resolution": "ebc89a6bc5fa315751d8ae53f36a5846c6ad8888dc4b897c26382eb1cef43e5c",
+    "zh_heldout": "23eb43db975f1d52da5964081b8d293135f770508c2ea888bed5870e4ed23c5a"
+  },
+  "validation_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a"
+}

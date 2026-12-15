@@ -1,6 +1,6 @@
 {
   "schema_version": "mutation_test_report.v1",
-  "executed_at_utc": "2026-12-10T07:28:14Z",
+  "executed_at_utc": "2026-12-13T17:42:49Z",
   "target_package": "@moonweaveai/orsus-experimental-memory-embedded",
   "source_package_untouched": true,
   "unmutated_baseline_passed": true,
@@ -17,19 +17,19 @@
       "expected": "Unrelated delete advancing deletion_epoch must abort stale consolidation",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 5.31,
-      "evidence": "× enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection 42ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-rest | AssertionError: promise resolved \"[]\" instead of rejecting"
+      "duration_sec": 2.12,
+      "evidence": "× enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection 81ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-rest | AssertionError: promise resolved \"[]\" instead of rejecting"
     },
     {
       "id": "EMUT-02_swap_valid_and_recorded_time",
       "invariant": "Bitemporal valid_from/valid_to vs recorded_from/recorded_to separation (Ch. 5.6, 10.4, 24.3)",
-      "target_file": "packages/experimental/memory-embedded/src/lexical.ts",
+      "target_file": "packages/experimental/memory-embedded/src/storage.ts",
       "test_file": "tests/embedded-storage.spec.ts",
       "expected": "Bitemporal Ch. 24.3 historical query test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 5.2,
-      "evidence": "× enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence 33ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence | AssertionError: expected false to be true // Object.is equality"
+      "duration_sec": 2.15,
+      "evidence": "× enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence 86ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence | AssertionError: expected { …(33) } to match object { epistemic_status: 'supported', …(2) }"
     },
     {
       "id": "EMUT-03_disable_feedback_processed_dedup",
@@ -39,8 +39,8 @@
       "expected": "Duplicate feedback idempotency / revision replay test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 2.21,
-      "evidence": "× enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection 24ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-rest"
+      "duration_sec": 2.11,
+      "evidence": "× enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection 101ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-rest | AssertionError: promise rejected \"Error: UNIQUE constraint failed: feedback… { …(3) }\" instead of resolving"
     },
     {
       "id": "EMUT-04_mix_same_dim_embedding_spaces",
@@ -50,8 +50,8 @@
       "expected": "Dense vector search embedding_space_id isolation test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.95,
-      "evidence": "× executes real SQLite FTS5 BM25 (CJK + code identifiers) and strictly isolates same-dim different-model embedding spaces + Ch. 9.10 dual-index switch 28ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > executes real SQLite FTS5 BM25 (CJK + code identifiers) and strictly isolates same-dim different-model embedding spaces + Ch. 9 | AssertionError: expected [ …(2) ] to deeply equal [ 'fact_d70e3ec19abcbe2a69fe07d6' ]"
+      "duration_sec": 2.1,
+      "evidence": "× enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence 88ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence | AssertionError: expected [ [ …(3) ] ] to deeply equal [ [ …(3) ] ]"
     },
     {
       "id": "EMUT-05_disable_job_fence_check",
@@ -61,8 +61,8 @@
       "expected": "Same-worker stale fence commit rejection test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.79,
-      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 14ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: promise resolved \"[]\" instead of rejecting"
+      "duration_sec": 2.47,
+      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 130ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: promise resolved \"[]\" instead of rejecting"
     },
     {
       "id": "EMUT-06_max_position_projection_watermark",
@@ -72,8 +72,8 @@
       "expected": "Projection watermark gap test (pos 41 fail, pos 42 pass => stays 40) fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.81,
-      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 16ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: expected 42 to be 40 // Object.is equality"
+      "duration_sec": 2.41,
+      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 72ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: expected 42 to be 40 // Object.is equality"
     },
     {
       "id": "EMUT-07_disable_read_barrier_and_tombstone_gate",
@@ -83,8 +83,8 @@
       "expected": "Active read-barrier enforcement test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.37,
-      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 27ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: promise resolved \"{ …(8) }\" instead of rejecting"
+      "duration_sec": 2.19,
+      "evidence": "× enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard 76ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and tru | AssertionError: promise resolved \"{ …(10) }\" instead of rejecting"
     },
     {
       "id": "EMUT-08_disable_ingest_content_hash_conflict",
@@ -94,8 +94,8 @@
       "expected": "Conflicting duplicate observation ingest 409 test fails",
       "killed": true,
       "exit_code": 1,
-      "duration_sec": 1.42,
-      "evidence": "× enforces IN-01 source-identity dedup, HTTP 409 conflict, WAL persistence across reopen, and per-round segmentation job keys 20ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces IN-01 source-identity dedup, HTTP 409 conflict, WAL persistence across reopen, and per-round segmentation job keys | AssertionError: promise resolved \"{ observation: { …(30) }, …(5) }\" instead of rejecting"
+      "duration_sec": 2.09,
+      "evidence": "× enforces IN-01 source-identity dedup, HTTP 409 conflict, WAL persistence across reopen, and per-round segmentation job keys 93ms | FAIL  tests/embedded-storage.spec.ts > EmbeddedMemoryStorage (real node:sqlite file + WAL) > enforces IN-01 source-identity dedup, HTTP 409 conflict, WAL persistence across reopen, and per-round segmentation job keys | AssertionError: promise resolved \"{ observation: { …(30) }, …(6) }\" instead of rejecting"
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@moonweaveai/orsus-experimental-memory": ["packages/experimental/memory/lib/index.js"],
+      "@moonweaveai/orsus-experimental-memory-embedded": ["packages/experimental/memory-embedded/lib/index.js"],
+      "@moonweaveai/orsus-experimental-memory-math": ["packages/experimental/memory-math/lib/index.js"],
+      "@moonweaveai/orsus-experimental-memory-models": ["packages/experimental/memory-models/lib/index.js"],
+      "@moonweaveai/orsus-experimental-memory-pg": ["packages/experimental/memory-pg/lib/index.js"],
+      "@moonweaveai/orsus-experimental-memory-pipeline": ["packages/experimental/memory-pipeline/lib/index.js"]
+    }
+  }
+}

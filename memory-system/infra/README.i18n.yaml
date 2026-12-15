@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write memory-system/infra/README.md
+/orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure:
+  en: cecaa86c5ddd84a1
+  zh: c389897e049db596
+/orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure/services:
+  en: 89c1290062da798c
+  zh: cfe79d0ade895a30
+/orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure/quick-start:
+  en: 1985dd2230f19f78
+  zh: 37665fe48339b410
+/orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure/backup-and-tombstone-safe-restore:
+  en: 81a1357115b4d034
+  zh: e2d1cc49ca7b4486
+/orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure/targeted-mutation-checks:
+  en: 7cf7f157bdb37f55
+  zh: e77698bcfbfa3b88

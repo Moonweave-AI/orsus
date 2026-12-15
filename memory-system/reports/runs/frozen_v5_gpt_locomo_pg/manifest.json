@@ -1,0 +1,27 @@
+{
+  "run_id": "frozen_v5_gpt_locomo_pg",
+  "provider": "openai",
+  "storage_backend": "pg",
+  "suite": "locomo",
+  "split": "held_out_test",
+  "seed": 17,
+  "reader_model": "gpt-4.1-mini",
+  "reader_prompt_version": "v4",
+  "judge_model": "gpt-4.1-mini",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V4_orsus_full"
+  ],
+  "plan_freeze": {
+    "ok": true,
+    "mode": "freeze",
+    "plan_path": "memory-system/eval/evaluation_plan_v5_openai.yaml",
+    "plan_sha256": "383ba36f66fcecce17e3b73ee4fca173b82eed8dc8f6b8ad8391c147b6df3f65",
+    "git_commit": "6dee063f509af4565407e97329c4604ab73e6a5f",
+    "baselines_count": 11,
+    "ablation_rows_count": 14,
+    "unresolved_model_pins": [],
+    "frozen_at_utc": "2026-12-11T14:07:05Z"
+  },
+  "executed_at_utc": "2026-12-11T17:01:17Z"
+}

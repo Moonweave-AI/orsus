@@ -1,5 +1,7 @@
 # Orsus Agent Memory PostgreSQL + pgvector + ParadeDB BM25 Infrastructure
 
+English | [中文](README.zh.md)
+
 This directory provides the optional Team/Enterprise PostgreSQL 17 + `pgvector` + ParadeDB `pg_search` (BM25) + `btree_gist` infrastructure and optional OpenSearch BM25 adapter profile for `@moonweaveai/orsus-experimental-memory-pg`. Single-user Orsus desktop installations default to zero-Docker `@moonweaveai/orsus-experimental-memory-embedded` (`node:sqlite` + FTS5 BM25) and do not require Docker.
 
 ## Services
@@ -34,4 +36,14 @@ Restoring a snapshot replays the latest external tombstone ledger, raises scope 
 
 ```sh
 ./restore_with_tombstones.sh ./backups/agent_memory_<ts>.dump ./backups/tombstones_<latest>.jsonl agent_memory_restored
+```
+
+Restore recreates application and audit privileges. The runtime role can read the migration ledger, insert Context Pack receipts, and insert or delete Retain action receipts. Receipt updates require the schema owner.
+
+## Targeted mutation checks
+
+Run from the repository root with workspace dependencies and Docker available. The runner mutates scratch source files, uses a disposable PostgreSQL 17 container and file-backed SQLite, and requires a new report path for each run.
+
+```sh
+python3 -B memory-system/eval/runner/storage_mutation_check.py --report /tmp/orsus-storage-mutations-2026-12-11.json
 ```

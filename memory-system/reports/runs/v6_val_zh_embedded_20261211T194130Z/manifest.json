@@ -1,0 +1,43 @@
+{
+  "provider": "openai",
+  "reader_model": "gpt-4.1-mini-2025-04-14",
+  "reader_prompt_by_condition": {
+    "V6_orsus_full": {
+      "version": "v5",
+      "sha256": "15fed956f72ff2ede82941b4505629d8fdfc7b1a84b3797f383dd41db716f1cc"
+    }
+  },
+  "judge_model": "gpt-4.1-mini-2025-04-14",
+  "strict_judge_prompt_sha256": "404b067afc04f9ba93143e977f7f5b0aef2ba757fecbdedc45f1d7100e42ddbc",
+  "comparison_protocols": {},
+  "comparison_rubric_sha256": null,
+  "bridge_storage_backend": "embedded",
+  "bridge_model_roles": {
+    "router_llm": "gpt-4.1-mini-2025-04-14",
+    "writer_llm": "gpt-4.1-mini-2025-04-14",
+    "resolver_llm": "gpt-4.1-mini-2025-04-14",
+    "answer_llm": "gpt-4.1-mini-2025-04-14",
+    "judge_llm": "gpt-4.1-mini-2025-04-14",
+    "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+    "reranker_text": "BAAI/bge-reranker-v2-m3",
+    "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+  },
+  "bridge_engine_version": "v6",
+  "run_id": "v6_val_zh_embedded_20261211T194130Z",
+  "storage_backend": "embedded",
+  "suite": "zh_heldout",
+  "split": "val",
+  "seed": 17,
+  "validation_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "evidence_metrics": {
+    "ranked": "Ranked retrieval source IDs before context selection. MRR uses the first 20 IDs.",
+    "presented_source_lineage": "Final context source IDs from bridge pack lineage or retained long-context observations. Matching source IDs measures lineage; it cannot establish which facts were presented."
+  },
+  "reader_prompt_version": "v5",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V6_orsus_full"
+  ],
+  "plan_freeze": null,
+  "executed_at_utc": "2026-12-11T19:45:25Z"
+}

@@ -52,22 +52,44 @@ MUTATIONS: list[TargetedMutation] = [
     TargetedMutation(
         id="EMUT-02_swap_valid_and_recorded_time",
         invariant="Bitemporal valid_from/valid_to vs recorded_from/recorded_to separation (Ch. 5.6, 10.4, 24.3)",
-        rel_file="src/lexical.ts",
+        rel_file="src/storage.ts",
         target=(
-            "  const rStart = Date.parse(fact.recorded_from)\n"
-            "  const rEnd = fact.recorded_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.recorded_to)\n"
-            "  if (!(rStart <= tauR && tauR < rEnd)) return false\n"
-            "\n"
-            "  const vStart = Date.parse(fact.valid_from)\n"
-            "  const vEnd = fact.valid_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.valid_to)"
+            '      const cutoff = Date.parse(input.recorded_time_cutoff)\n'
+            '      if (!Number.isFinite(cutoff)) return []\n'
+            '      const iso = new Date(cutoff).toISOString()\n'
+            '      clauses.push("unixepoch(f.recorded_from, \'subsec\') <= unixepoch(?, \'subsec\')",\n'
+            '        "(f.recorded_to IS NULL OR unixepoch(?, \'subsec\') < unixepoch(f.recorded_to, \'subsec\'))")\n'
+            '      params.push(iso, iso)\n'
+            '    }\n'
+            '    const time = input.valid_time\n'
+            "    if (time !== undefined && time.relation !== 'any') {\n"
+            '      const now = input.recorded_time_cutoff ?? new Date().toISOString()\n'
+            "      if (time.relation === 'at') {\n"
+            '        const at = Date.parse(time.at_utc ?? now)\n'
+            '        if (!Number.isFinite(at)) return []\n'
+            '        const iso = new Date(at).toISOString()\n'
+            '        clauses.push("unixepoch(f.valid_from, \'subsec\') <= unixepoch(?, \'subsec\')",\n'
+            '          "(f.valid_to IS NULL OR unixepoch(?, \'subsec\') < unixepoch(f.valid_to, \'subsec\'))")\n'
+            '        params.push(iso, iso)\n'
         ),
         replacement=(
-            "  const rStart = Date.parse(fact.valid_from)\n"
-            "  const rEnd = fact.valid_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.valid_to)\n"
-            "  if (!(rStart <= tauR && tauR < rEnd)) return false\n"
-            "\n"
-            "  const vStart = Date.parse(fact.recorded_from)\n"
-            "  const vEnd = fact.recorded_to === null ? Number.POSITIVE_INFINITY : Date.parse(fact.recorded_to)"
+            '      const cutoff = Date.parse(input.recorded_time_cutoff)\n'
+            '      if (!Number.isFinite(cutoff)) return []\n'
+            '      const iso = new Date(cutoff).toISOString()\n'
+            '      clauses.push("unixepoch(f.valid_from, \'subsec\') <= unixepoch(?, \'subsec\')",\n'
+            '        "(f.valid_to IS NULL OR unixepoch(?, \'subsec\') < unixepoch(f.valid_to, \'subsec\'))")\n'
+            '      params.push(iso, iso)\n'
+            '    }\n'
+            '    const time = input.valid_time\n'
+            "    if (time !== undefined && time.relation !== 'any') {\n"
+            '      const now = input.recorded_time_cutoff ?? new Date().toISOString()\n'
+            "      if (time.relation === 'at') {\n"
+            '        const at = Date.parse(time.at_utc ?? now)\n'
+            '        if (!Number.isFinite(at)) return []\n'
+            '        const iso = new Date(at).toISOString()\n'
+            '        clauses.push("unixepoch(f.recorded_from, \'subsec\') <= unixepoch(?, \'subsec\')",\n'
+            '          "(f.recorded_to IS NULL OR unixepoch(?, \'subsec\') < unixepoch(f.recorded_to, \'subsec\'))")\n'
+            '        params.push(iso, iso)\n'
         ),
         test_file="tests/embedded-storage.spec.ts",
         expected_catch="Bitemporal Ch. 24.3 historical query test fails",
@@ -76,8 +98,8 @@ MUTATIONS: list[TargetedMutation] = [
         id="EMUT-03_disable_feedback_processed_dedup",
         invariant="Feedback processed-ledger double-counting guard (Ch. 17.3)",
         rel_file="src/storage.ts",
-        target="      if (existing !== undefined && asNullableString(existing['processed_at']) !== null) {",
-        replacement="      if (false && existing !== undefined && asNullableString(existing['processed_at']) !== null) {",
+        target="      if (existing !== undefined && colNullableString(existing['processed_at']) !== null) {",
+        replacement="      if (false && existing !== undefined && colNullableString(existing['processed_at']) !== null) {",
         test_file="tests/embedded-storage.spec.ts",
         expected_catch="Duplicate feedback idempotency / revision replay test fails",
     ),
@@ -85,8 +107,8 @@ MUTATIONS: list[TargetedMutation] = [
         id="EMUT-04_mix_same_dim_embedding_spaces",
         invariant="Embedding space isolation across same-dimension models (Ch. 9.10, 23.9#10)",
         rel_file="src/storage.ts",
-        target="           AND embedding_space_id = ?",
-        replacement="           AND (? IS NOT NULL)",
+        target="         AND embedding_space_id = ?",
+        replacement="         AND (? IS NOT NULL)",
         test_file="tests/embedded-storage.spec.ts",
         expected_catch="Dense vector search embedding_space_id isolation test fails",
     ),
@@ -138,8 +160,13 @@ MUTATIONS: list[TargetedMutation] = [
         id="EMUT-08_disable_ingest_content_hash_conflict",
         invariant="IN-01 source identity 409 Conflict when content differs (Ch. 11.2, 23.9#9)",
         rel_file="src/storage.ts",
-        target="        if (existingSha !== observation.content_sha256) {",
-        replacement="        if (false && existingSha !== observation.content_sha256) {",
+        target=(
+            "          || (existingRow['canonical_content_sha256'] == null\n"
+            "            ? existingRow['content_sha256'] !== (canonicalDigest === null\n"
+            "              ? observation.content_sha256 : sha256Hex(canonicalContent ?? rawIdentity))\n"
+            "            : existingRow['canonical_content_sha256'] !== incomingCanonicalDigest)) {"
+        ),
+        replacement="          || false) {",
         test_file="tests/embedded-storage.spec.ts",
         expected_catch="Conflicting duplicate observation ingest 409 test fails",
     ),

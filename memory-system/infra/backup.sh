@@ -51,8 +51,9 @@ docker exec "${CONTAINER_NAME}" psql \
           deletion_epoch,
           authorized_request_id,
           reason,
-          deleted_at
-        FROM memory.tombstones
+          deleted_at,
+          COALESCE(to_jsonb(source)->'closure_fences', '[]'::jsonb) AS closure_fences
+        FROM memory.tombstones source
         UNION ALL
         SELECT
           tenant_id,
@@ -64,7 +65,8 @@ docker exec "${CONTAINER_NAME}" psql \
           deletion_epoch,
           authorized_request_id,
           reason,
-          deleted_at
+          deleted_at,
+          '[]'::jsonb AS closure_fences
         FROM memory.layer0_tombstones
         UNION ALL
         SELECT
@@ -77,7 +79,8 @@ docker exec "${CONTAINER_NAME}" psql \
           deletion_epoch,
           authorized_request_id,
           reason,
-          deleted_at
+          deleted_at,
+          '[]'::jsonb AS closure_fences
         FROM memory.v3_tombstones
         ORDER BY deleted_at ASC, tombstone_id ASC
       ) t;" \

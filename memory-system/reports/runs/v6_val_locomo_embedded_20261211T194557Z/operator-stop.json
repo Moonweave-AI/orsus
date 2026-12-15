@@ -1,0 +1,40 @@
+{
+  "run_id": "v6_val_locomo_embedded_20261211T194557Z",
+  "status": "stopped_by_request",
+  "completed_cluster_checkpoints": 0,
+  "scored_items": 0,
+  "checkpoint_estimated_usd": 0,
+  "additional_ledger_estimated_usd": 0.88931,
+  "known_estimated_usd": 0.88931,
+  "active_cluster_ledger_records": [
+    {
+      "task": "observe_window",
+      "role": "writer_llm",
+      "calls": 32,
+      "input_tokens": 95761,
+      "output_tokens": 34388
+    },
+    {
+      "task": "reconcile_facts",
+      "role": "resolver_llm",
+      "calls": 118,
+      "input_tokens": 1213780,
+      "output_tokens": 8217
+    },
+    {
+      "task": "reflect_mental_model",
+      "role": "resolver_llm",
+      "calls": 7,
+      "input_tokens": 57679,
+      "output_tokens": 7917
+    },
+    {
+      "task": "retain_window",
+      "role": "writer_llm",
+      "calls": 32,
+      "input_tokens": 255271,
+      "output_tokens": 99674
+    }
+  ],
+  "charge_scope": "Completed cluster checkpoints plus known persisted records from the stopped cluster. Unrecorded and in-flight billing are unknown."
+}

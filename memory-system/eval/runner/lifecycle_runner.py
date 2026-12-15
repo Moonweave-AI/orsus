@@ -30,7 +30,6 @@ RUNNER_DIR = Path(__file__).resolve().parent
 EVAL_DIR = RUNNER_DIR.parent
 WORKTREE = EVAL_DIR.parents[1]
 SUITE_PATH = EVAL_DIR / "suites" / "ch23_9_lifecycle_suite.json"
-OUT_PATH = WORKTREE / "memory-system" / "reports" / "lifecycle_results.json"
 
 
 def check_text_assertions(answer: str, expected_evidence: dict[str, Any]) -> tuple[bool, list[str]]:
@@ -225,7 +224,7 @@ def run_case(
             "query": qtext,
             "valid_time": {"relation": "as_of", "at_utc": sq.get("as_of_valid_time", cutoff)},
             "recorded_time_cutoff": sq.get("as_of_recorded_time", cutoff),
-            "budget": {"max_rounds": int(case["budget"].get("retrieval_rounds", 2)), "memory_tokens": mem_tok},
+            "budget": {"memory_tokens": mem_tok},
         }
         if len(q_scopes) > 1:
             search_payload["additional_namespaces"] = q_scopes[1:]
@@ -318,7 +317,12 @@ def main() -> int:
     parser.add_argument("--pipeline-url", required=True)
     parser.add_argument("--reader-model", default="deepseek-flash")
     parser.add_argument("--categories", default=None, help="Optional comma-separated category IDs (1..12)")
+    parser.add_argument("--out", type=Path, help="New report path. Existing reports are preserved.")
     args = parser.parse_args()
+    execution_time = datetime.datetime.now(datetime.timezone.utc)
+    out_path = args.out or WORKTREE / "memory-system" / "reports" / f"lifecycle-http-{execution_time:%Y%m%dT%H%M%S%fZ}.json"
+    if out_path.exists():
+        parser.error(f"The lifecycle report already exists: {out_path}")
 
     env = load_dotenv_secrets()
     api_key = env.get("DEEPSEEK_API_KEY", "")
@@ -361,9 +365,11 @@ def main() -> int:
         "deletion_leak_rate": (del_leaks / len(del_cases)) if del_cases else 0.0,
         "results": results,
     }
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": passed == len(results), "passed": passed, "total": len(results), "out": str(OUT_PATH)}, indent=2))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("x", encoding="utf-8") as output:
+        json.dump(report, output, indent=2, ensure_ascii=False)
+        output.write("\n")
+    print(json.dumps({"ok": passed == len(results), "passed": passed, "total": len(results), "out": str(out_path)}, indent=2))
     return 0 if passed == len(results) else 1
 
 

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write memory-system/oracles/README.md
+/independent-mathematical-oracle-verification:
+  en: ab599d0759a75261
+  zh: 0080edc06d34a206
+/independent-mathematical-oracle-verification/pinned-upstream-references:
+  en: cdad84af9a8c6bc9
+  zh: 18cf52c4c8ac08ed
+/independent-mathematical-oracle-verification/floating-point-tolerance-policy:
+  en: d0577f8e64c04198
+  zh: 39b51a6578537d8e
+/independent-mathematical-oracle-verification/usage:
+  en: 40ed9e2e60400daa
+  zh: 914ceacfd940abd2

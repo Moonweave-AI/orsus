@@ -1,0 +1,151 @@
+{
+  "bound_utc": "2026-12-11T21:54:10.324198+00:00",
+  "bridge_receipts": "/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration/.artifacts/orsus-v7-qa-20261211T204342Z-MZCv5z/v71-final-bridge-receipts",
+  "bridge_url": "http://127.0.0.1:8811",
+  "campaign_id": "e027d777594e55f3",
+  "health": {
+    "engine_artifact_sha256": "e027d777594e55f3239a3a7f93da02a16e05d4a7ec3c82b169283be293b48f49",
+    "engine_version": "v7",
+    "fold_policy": {
+      "observation_log_max_tokens": 40000,
+      "timeline_fold_max_attempts": 4,
+      "timeline_fold_max_input_tokens": 24000
+    },
+    "graph_defaults": {
+      "ppr_synonymy_max_entities": 64,
+      "ppr_synonymy_max_neighbors": 3
+    },
+    "model_bindings": {
+      "answer_llm": {
+        "backend": "openai",
+        "context_limit_tokens": 1047576,
+        "endpoint": "https://api.openai.com",
+        "id": "gpt-4.1-mini-2025-04-14",
+        "max_output_tokens": 2048,
+        "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+        "strict_schema": true,
+        "temperature": 0.1,
+        "thinking": "disabled"
+      },
+      "embedding_text": {
+        "backend": "local_worker",
+        "context_limit_tokens": 2048,
+        "endpoint": "http://127.0.0.1:8765",
+        "id": "Qwen/Qwen3-Embedding-0.6B",
+        "max_output_tokens": 0,
+        "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "strict_schema": false,
+        "temperature": 0,
+        "thinking": "disabled"
+      },
+      "judge_llm": {
+        "backend": "openai",
+        "context_limit_tokens": 1047576,
+        "endpoint": "https://api.openai.com",
+        "id": "gpt-4.1-mini-2025-04-14",
+        "max_output_tokens": 4096,
+        "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+        "strict_schema": true,
+        "temperature": 0,
+        "thinking": "disabled"
+      },
+      "nli_triage": {
+        "backend": "local_worker",
+        "context_limit_tokens": 512,
+        "endpoint": "http://127.0.0.1:8765",
+        "id": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+        "max_output_tokens": 0,
+        "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+        "strict_schema": false,
+        "temperature": 0,
+        "thinking": "disabled"
+      },
+      "reranker_text": {
+        "backend": "local_worker",
+        "context_limit_tokens": 2048,
+        "endpoint": "http://127.0.0.1:8765",
+        "id": "BAAI/bge-reranker-v2-m3",
+        "max_output_tokens": 0,
+        "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+        "strict_schema": false,
+        "temperature": 0,
+        "thinking": "disabled"
+      },
+      "resolver_llm": {
+        "backend": "openai",
+        "context_limit_tokens": 1047576,
+        "endpoint": "https://api.openai.com",
+        "id": "gpt-4.1-mini-2025-04-14",
+        "max_output_tokens": 8192,
+        "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+        "strict_schema": true,
+        "temperature": 0,
+        "thinking": "disabled"
+      },
+      "router_llm": {
+        "backend": "openai",
+        "context_limit_tokens": 1047576,
+        "endpoint": "https://api.openai.com",
+        "id": "gpt-4.1-mini-2025-04-14",
+        "max_output_tokens": 1024,
+        "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+        "strict_schema": true,
+        "temperature": 0.1,
+        "thinking": "disabled"
+      },
+      "writer_llm": {
+        "backend": "openai",
+        "context_limit_tokens": 1047576,
+        "endpoint": "https://api.openai.com",
+        "id": "gpt-4.1-mini-2025-04-14",
+        "max_output_tokens": 8192,
+        "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+        "strict_schema": true,
+        "temperature": 0.1,
+        "thinking": "disabled"
+      }
+    },
+    "model_http_max_retries": 0,
+    "model_roles": {
+      "answer_llm": "gpt-4.1-mini-2025-04-14",
+      "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+      "judge_llm": "gpt-4.1-mini-2025-04-14",
+      "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+      "reranker_text": "BAAI/bge-reranker-v2-m3",
+      "resolver_llm": "gpt-4.1-mini-2025-04-14",
+      "router_llm": "gpt-4.1-mini-2025-04-14",
+      "writer_llm": "gpt-4.1-mini-2025-04-14"
+    },
+    "node_version": "v26.12.0",
+    "pipeline_version": "pipeline.v7.1",
+    "provider": "openai",
+    "reader_tokenizer": "gpt-tokenizer@4.1.2:o200k_base",
+    "storage_backend": "embedded"
+  },
+  "registered_plan_sha256": "efda69e4a852d3181270664b518fcc087f7c6c3120b6f24a82c2ddad11cfdd58",
+  "runtime_files": {
+    "memory-system/eval/datasets/manifest.json": "cfe20bf6577da39b8756d03cba6dacb32eec21755a27df7c0abaacc4c6225113",
+    "memory-system/eval/datasets/v2_val_splits_manifest.json": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+    "memory-system/eval/runner/balanced_openai.ts": "54ffbdfc6835f52fb0b0b271f8b8e8c8d4a3f11bdb703e489efcdd27c9ae8036",
+    "memory-system/eval/runner/comparison_protocols.py": "5f1d6fbe9209f78c8af6260b014e1162f42496731b86ca96f262612b7455cd10",
+    "memory-system/eval/runner/conditions.py": "e842a3fa05948ff5bc286d4f3ddeb1032080f18e4468eebf2ffce0143f687aac",
+    "memory-system/eval/runner/datasets_loader.py": "cd9af678ff5a454301cfaa9c3f8b483558435e1ec4a543b1162c6c484acbcc84",
+    "memory-system/eval/runner/eval_namespace.ts": "82742a19900624933223b236019be79ceccaac9564d46cbddffea9c4a4bf8b6e",
+    "memory-system/eval/runner/eval_runner.py": "d3adf7a6fb560b5d6a6757936e11fc91115caef903fa0bac561215c627e271e7",
+    "memory-system/eval/runner/live_eval_server.ts": "e0600c1bbffaa629b75947cd587f736f47c0cd621cd5433e5411e1e86450536d",
+    "memory-system/eval/runner/stats.py": "d94d7a1ddb43aaccec1be72a131b32e952c7d058c10991971d3dde85585cd55a",
+    "memory-system/eval/runner/summarize_validation_receipts.py": "46b102ed3a2455a5b37313ea0f8936965cf0a6fd4f42c6f8a9c90e95455ff7cd",
+    "memory-system/eval/runner/validation_receipts.py": "b538619dcd23fa9c556389564cb29da252ccc81832c60c8ba8928056d966b938",
+    "memory-system/eval/tsconfig.artifacts.json": "6efe41073397694be5e7c4f43f763114ad46323fc77f67806b45642a45bc60a9",
+    "memory-system/model-worker/pyproject.toml": "59e87606d7d30048954084bc19b1456699f820dd16edd0284d7954dad060809d",
+    "memory-system/model-worker/uv.lock": "7e0bdd80d5c09fc5a16169f96cf4ad317e7f961e4f271565d0d989e3781104a3",
+    "packages/experimental/memory-embedded/lib/index.js": "423edadd9ad0e1d9a3ab53488a4072ad92e2b22f32bd562a077d9e66bf778bb0",
+    "packages/experimental/memory-math/lib/index.js": "3fe62e6f31c7ad90efa39bc1fbb7c01e74721a5d9132486d5ddba9f8529e064c",
+    "packages/experimental/memory-models/lib/index.js": "bb150bb4fb480c59d5e0c008ebff04ebb182cd1c89b07f0e5b58a20baed4363c",
+    "packages/experimental/memory-models/runtime-manifest.json": "20e3edf274cd6dd76ead655de24185e5fb30570fffc1f46b2d603364067dd01a",
+    "packages/experimental/memory-pg/lib/index.js": "d32611a22bf0e4150e9c092bd331dce2f2ef67eeb8d5acdd4121ed20b3d65834",
+    "packages/experimental/memory-pipeline/lib/index.js": "3013da39db00aa92727f6321f247a672ffcf648c6466fde7673438b272949961",
+    "packages/experimental/memory/lib/index.js": "2cc253dac01439cddb7fe96ecdcb8b3c365bc46fd0c7607752701b6e91fde94b",
+    "pnpm-lock.yaml": "5a50c631ee1a676e595a882da3ac2cca713a6278d3546ae6f4399bb500077361"
+  }
+}

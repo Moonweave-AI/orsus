@@ -155,7 +155,8 @@ def aggregate_suite(suite: str, run_names: list[str], out_path: Path | None = No
             key = f"{ref_cond}_vs_{cid}"
             boot = paired_cluster_bootstrap(ref_map, cluster_score_map(preds_by_cond[cid]), n_resamples=10000, seed=20261209)
             baseline_comparisons[key] = boot
-            baseline_pvals[key] = float(boot["p_value_two_sided"])
+            if boot["p_value_two_sided"] is not None:
+                baseline_pvals[key] = float(boot["p_value_two_sided"])
     holm_baselines = holm_bonferroni(baseline_pvals) if baseline_pvals else {}
 
     # Ch. 23.8 14-Row Ablation paired comparisons (Benjamini-Hochberg FDR q=0.10)
@@ -185,12 +186,15 @@ def aggregate_suite(suite: str, run_names: list[str], out_path: Path | None = No
             entry["control_score"] = cond_summaries[ctrl]["primary_score_mean"]
             entry["treatment_score"] = cond_summaries[trt]["primary_score_mean"]
             entry["diff_treatment_minus_control"] = round(float(boot["diff_a_minus_b"]), 4)
-            entry["ci95_low"] = round(float(boot["ci_95"][0]), 4)
-            entry["ci95_high"] = round(float(boot["ci_95"][1]), 4)
-            entry["p_value_two_sided"] = round(float(boot["p_value_two_sided"]), 6)
+            ci = boot["ci_95"]
+            entry["ci95_low"] = round(ci[0], 4) if ci is not None else None
+            entry["ci95_high"] = round(ci[1], 4) if ci is not None else None
+            pvalue = boot["p_value_two_sided"]
+            entry["p_value_two_sided"] = round(pvalue, 6) if pvalue is not None else None
             entry["control_usd"] = cond_summaries[ctrl]["total_estimated_usd_all_buckets"]
             entry["treatment_usd"] = cond_summaries[trt]["total_estimated_usd_all_buckets"]
-            ablation_pvals[row_key] = float(boot["p_value_two_sided"])
+            if pvalue is not None:
+                ablation_pvals[row_key] = pvalue
 
             variant_results: dict[str, Any] = {}
             for vid in spec["variants"]:
@@ -205,8 +209,8 @@ def aggregate_suite(suite: str, run_names: list[str], out_path: Path | None = No
                     variant_results[vid] = {
                         "score": cond_summaries[vid]["primary_score_mean"],
                         "diff_vs_control": round(float(vboot["diff_a_minus_b"]), 4),
-                        "ci95": [round(float(vboot["ci_95"][0]), 4), round(float(vboot["ci_95"][1]), 4)],
-                        "p_value_two_sided": round(float(vboot["p_value_two_sided"]), 6),
+                        "ci95": [round(value, 4) for value in vboot["ci_95"]] if vboot["ci_95"] is not None else None,
+                        "p_value_two_sided": round(vboot["p_value_two_sided"], 6) if vboot["p_value_two_sided"] is not None else None,
                     }
             entry["variants"] = variant_results
         else:
@@ -239,8 +243,8 @@ def aggregate_suite(suite: str, run_names: list[str], out_path: Path | None = No
             k: {
                 **v,
                 "observed_diff": v["diff_a_minus_b"],
-                "ci95_low": v["ci_95"][0],
-                "ci95_high": v["ci_95"][1],
+                "ci95_low": v["ci_95"][0] if v["ci_95"] is not None else None,
+                "ci95_high": v["ci_95"][1] if v["ci_95"] is not None else None,
                 "holm_adjusted_p": holm_baselines.get(k, {}).get("adjusted_p"),
                 "holm_reject_null_005": holm_baselines.get(k, {}).get("reject_null"),
             }

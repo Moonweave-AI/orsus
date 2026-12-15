@@ -1,0 +1,367 @@
+{
+  "provider": "openai",
+  "reader_model": "gpt-4.1-mini-2025-04-14",
+  "reader_prompt_by_condition": {
+    "V8_source_only": {
+      "version": "v5",
+      "sha256": "15fed956f72ff2ede82941b4505629d8fdfc7b1a84b3797f383dd41db716f1cc"
+    }
+  },
+  "judge_model": "gpt-4.1-mini-2025-04-14",
+  "strict_judge_prompt_sha256": "404b067afc04f9ba93143e977f7f5b0aef2ba757fecbdedc45f1d7100e42ddbc",
+  "comparison_protocols": {},
+  "comparison_rubric_sha256": null,
+  "bridge_storage_backend": "embedded",
+  "bridge_storage_identity": {
+    "sqliteVersion": "3.54.1",
+    "schemaVersion": 17
+  },
+  "bridge_model_http_max_retries": 0,
+  "bridge_model_roles": {
+    "router_llm": "gpt-4.1-mini-2025-04-14",
+    "writer_llm": "gpt-4.1-mini-2025-04-14",
+    "resolver_llm": "gpt-4.1-mini-2025-04-14",
+    "answer_llm": "gpt-4.1-mini-2025-04-14",
+    "judge_llm": "gpt-4.1-mini-2025-04-14",
+    "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+    "reranker_text": "BAAI/bge-reranker-v2-m3",
+    "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+  },
+  "bridge_model_bindings": {
+    "router_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 1024,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "writer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "resolver_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "answer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 2048,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "judge_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 4096,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "embedding_text": {
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "reranker_text": {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "nli_triage": {
+      "id": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+      "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 512,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    }
+  },
+  "bridge_engine_version": "v8",
+  "bridge_pipeline_version": "pipeline.v8",
+  "bridge_retain_projection_protocol": "retain-projection.v3",
+  "bridge_artifact_sha256": "36feafee44d35258e749497f74722a54c74eebd9f2f1119462b37f62b9163ab3",
+  "bridge_graph_defaults": {
+    "ppr_synonymy_max_neighbors": 3,
+    "ppr_synonymy_max_entities": 64
+  },
+  "reader_tokenizer": "o200k_base",
+  "reader_token_measurement": "gpt-tokenizer@4.1.2:o200k_base",
+  "run_id": "v8_val_longmemeval_v2_small_source_only_v83api",
+  "storage_backend": "embedded",
+  "suite": "longmemeval_v2_small",
+  "split": "val",
+  "seed": 17,
+  "workers": 1,
+  "validation_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "evidence_metrics": {
+    "ranked": "Ranked retrieval source IDs before context selection. MRR uses the first 20 IDs.",
+    "presented_source_lineage": "Final context source IDs from bridge pack lineage or retained long-context observations. Matching source IDs measures lineage; it cannot establish which facts were presented."
+  },
+  "memoryagentbench_metric_source": null,
+  "reader_prompt_version": "v5",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V8_source_only"
+  ],
+  "condition_overrides": {
+    "V8_source_only": {
+      "engine_version": "v8",
+      "max_context_tokens": 48000,
+      "context_pack_budget_tokens": 48000,
+      "max_retrieval_model_tokens": 48000,
+      "source_only": true,
+      "reader_tokenizer": "o200k_base"
+    }
+  },
+  "execution_settings_sha256": "25d7e159265665cc17fb7cf8a0be47c45522f7a4765df737b3edc7fdbb1db477",
+  "plan_freeze": null,
+  "v8_binding_sha256": "0d7148aac8cd4a8c11257e81663b224cec98327084f95a99f7aea7343dc87d2e",
+  "v8_roster": {
+    "workarena:9ff0ffff": {
+      "source_identity_sha256": "759019c65d543af7f469a32a331182b4a4c2a28cb4121596a72a6c9d1236aeb2",
+      "authorized_scopes": [
+        "environment:workarena"
+      ],
+      "questions": {
+        "9ff0ffff": "698274687675bd8d0417eac2fffe7475e06cf99528ccd349baa69827bcc05470"
+      },
+      "history_dependencies": [
+        "2a92dfb42b7518ff728c030899708820817633ff33f9144152ba3405ea06decc",
+        "3e5b38dc39bbdc303e2ad0b37a57ad4463b00ba780c3e1b9dc35b083df23b547",
+        "4aa8542c7fd830785314628ed479f050d969fe31ee36b8a61f5293cbc0cf7477",
+        "4ec04c847c4f846dbbfce8d71892c7210e84425012ca0f7da40ff66e168e85b5",
+        "53ca82e8f982f3cab2d955d5dd1c50a92227224f497f71074fd6dbcccd5b35d7",
+        "53caf56d403746a5c331c0dab28648ccbeccf355d411e0650a107ec29165d63c",
+        "56f4a05bc1ff1eb642c5c3e024b631251cadc1f7c2dda20d89185784486ba190",
+        "5817838f7bdcd2d3776c613c9f53a33c7780e19b7598386b6fc0850f60eec0f7",
+        "5ede13f14121ed06ed260882877f1b253c2fa534437b65f6579cdbdc4462786a",
+        "64607ba221d2269542fdc18531dac0b0ef60b9b265bd4492f6b6efa6a119e4bf",
+        "6fa9ad4dfb495f2aeb25c6fe2467535ed382ee2c65569f2890285b0530b79cea",
+        "8ba7e47f4dd41412590cbca49ea769f2b03d5272da4bdd8bec59535c27b0a8f5",
+        "8d210e7c12878424eb8cf658efe1f3558500ecab6130ae35e3e3d963e2e88f2e",
+        "a5341750a11c75e8ee51bf2fb9b0ddffdcc3781ef40d097185269b5749f8a6e5",
+        "aa2ad712aa7e6ec88a8cd43df95504336e2e53b487d7b57e10eb7a20d5c7a6db",
+        "af2d968a42d805bf2d1519aca05dac804c8273ed0e883003f09e594cd557cf2b",
+        "bf40d68f70c954f6e18b441ac8deeeaaec63de22f4f1b9367d5165970f970c2a",
+        "c635a43d3a88b6e316ba3b0ba83091f3396ac96d9185bd630f0fbe5e64e494fe",
+        "cb910494067361f79c9718de70387aae808a00254dc10921a4ea9d1eb5460001",
+        "d6f75d212ea1ebe3d68200a464100544c6316375344efdce9d5ce999903ad2a7"
+      ],
+      "gold_evidence_ids": {
+        "9ff0ffff": []
+      }
+    },
+    "webarena-reddit:01f6e679": {
+      "source_identity_sha256": "e4e779239d2ca85c8a35b6a34360bc840a12e4606bd1f3caef4da73fe2634c0a",
+      "authorized_scopes": [
+        "environment:webarena-reddit"
+      ],
+      "questions": {
+        "01f6e679": "cbdd12147f8cec640291b3a792277b54a0255cbbf6cb9dadc03240a6174990a0"
+      },
+      "history_dependencies": [
+        "09dd96dbd26d53ac44098c13ce4b2a1dc8fb342cb5115fb084510081a5211b0e",
+        "1e80cd0adc8ae94465fa06e851ebe505bec5a6c9f68aca308d532e1f5c7f4f64",
+        "207f02c849488428eb49da26e2bf6f6cf4dc37f399f82ad39c5a05e34f5c861c",
+        "30f8afffdd2f29c8703ec20ffffb67ffdb89142b5f9fadbf07b74c7a1093de57",
+        "31315a695ce939b93ee7b455b3cd7a4c01a362be3534e3e1856cb6ffc5dfb592",
+        "41d249ca48003049bcce5f854f64321494ce99d54ce21a86f5bcded907f1b2e9",
+        "484fe70c14b3bba646afc1201d90b00fb26a61037a4b717e1fe4f044ad0b2ad9",
+        "4a87f77b5eeca0b970948c5d4d24cf49a7a82a42e113fbfadbf3dd404bbdd555",
+        "5176a503e460f6d5eeca9cb99475f55423a2a44a01ffa2e5ba1c10b28d9c3b62",
+        "6949c28504ad1cf1f20875a881221091c3d8f5e2db55b9eaf74a08b5c6d873cf",
+        "7cfba8696d579d7787667d82d630a149680dffa69a1f6da9828b186439c08b55",
+        "8094af3cca017e4718f7170cc55facce98b33dbb01c6bb98366c36121f876500",
+        "876bc4bca860d281f8007fac7ac603e7f421ef8e5d17033b4949d09ce9b108c5",
+        "9ee011adab5d66b750c81ee7d6720d6d587ffb135828130401798468ac318dbb",
+        "ad57641ace65773ffea4efc5b34600057b6fe0a4144b5f7e6ed2d25321e8b7c7",
+        "c015fbceb1397b3feed4b8db61d3cf840b5e5392b355f90b990a0adcb5a72f22",
+        "c29501030562629bd298487ad5f9cb454bbade910cdf6d4b43e3c5513f7ec92b",
+        "cd803fb830e30639e419331faae48974e0c6fc393a154f60818b1c7005a343bd",
+        "d8bcaf79b153943c5e464e5ef57844bd278001d995e28a4fbfde83149094f160",
+        "f5f0321064e47467a3b0efa10de73eea87e5468358153c24cf229cd537d7f291"
+      ],
+      "gold_evidence_ids": {
+        "01f6e679": []
+      }
+    },
+    "webarena-reddit:60c7ca22": {
+      "source_identity_sha256": "e4e779239d2ca85c8a35b6a34360bc840a12e4606bd1f3caef4da73fe2634c0a",
+      "authorized_scopes": [
+        "environment:webarena-reddit"
+      ],
+      "questions": {
+        "60c7ca22": "07249da4cb3919fe441806b3aa16c1da46177f3c3d7ed764cd69f8509bcab64e"
+      },
+      "history_dependencies": [
+        "09dd96dbd26d53ac44098c13ce4b2a1dc8fb342cb5115fb084510081a5211b0e",
+        "1e80cd0adc8ae94465fa06e851ebe505bec5a6c9f68aca308d532e1f5c7f4f64",
+        "207f02c849488428eb49da26e2bf6f6cf4dc37f399f82ad39c5a05e34f5c861c",
+        "30f8afffdd2f29c8703ec20ffffb67ffdb89142b5f9fadbf07b74c7a1093de57",
+        "31315a695ce939b93ee7b455b3cd7a4c01a362be3534e3e1856cb6ffc5dfb592",
+        "41d249ca48003049bcce5f854f64321494ce99d54ce21a86f5bcded907f1b2e9",
+        "484fe70c14b3bba646afc1201d90b00fb26a61037a4b717e1fe4f044ad0b2ad9",
+        "4a87f77b5eeca0b970948c5d4d24cf49a7a82a42e113fbfadbf3dd404bbdd555",
+        "5176a503e460f6d5eeca9cb99475f55423a2a44a01ffa2e5ba1c10b28d9c3b62",
+        "6949c28504ad1cf1f20875a881221091c3d8f5e2db55b9eaf74a08b5c6d873cf",
+        "7cfba8696d579d7787667d82d630a149680dffa69a1f6da9828b186439c08b55",
+        "8094af3cca017e4718f7170cc55facce98b33dbb01c6bb98366c36121f876500",
+        "876bc4bca860d281f8007fac7ac603e7f421ef8e5d17033b4949d09ce9b108c5",
+        "9ee011adab5d66b750c81ee7d6720d6d587ffb135828130401798468ac318dbb",
+        "ad57641ace65773ffea4efc5b34600057b6fe0a4144b5f7e6ed2d25321e8b7c7",
+        "c015fbceb1397b3feed4b8db61d3cf840b5e5392b355f90b990a0adcb5a72f22",
+        "c29501030562629bd298487ad5f9cb454bbade910cdf6d4b43e3c5513f7ec92b",
+        "cd803fb830e30639e419331faae48974e0c6fc393a154f60818b1c7005a343bd",
+        "d8bcaf79b153943c5e464e5ef57844bd278001d995e28a4fbfde83149094f160",
+        "f5f0321064e47467a3b0efa10de73eea87e5468358153c24cf229cd537d7f291"
+      ],
+      "gold_evidence_ids": {
+        "60c7ca22": []
+      }
+    },
+    "webarena-cms:896017e0": {
+      "source_identity_sha256": "a8121e6d29b86bedbb0bc99255704cb5ccf5e3d2cdfd70ae723378823718178c",
+      "authorized_scopes": [
+        "environment:webarena-cms"
+      ],
+      "questions": {
+        "896017e0": "a5aab8a7fb121b9ecc66b8108b0eb3ad5ef4bd27efd24c0cfaf52f7800f71331"
+      },
+      "history_dependencies": [
+        "09dd96dbd26d53ac44098c13ce4b2a1dc8fb342cb5115fb084510081a5211b0e",
+        "1e80cd0adc8ae94465fa06e851ebe505bec5a6c9f68aca308d532e1f5c7f4f64",
+        "207f02c849488428eb49da26e2bf6f6cf4dc37f399f82ad39c5a05e34f5c861c",
+        "30f8afffdd2f29c8703ec20ffffb67ffdb89142b5f9fadbf07b74c7a1093de57",
+        "31315a695ce939b93ee7b455b3cd7a4c01a362be3534e3e1856cb6ffc5dfb592",
+        "41d249ca48003049bcce5f854f64321494ce99d54ce21a86f5bcded907f1b2e9",
+        "484fe70c14b3bba646afc1201d90b00fb26a61037a4b717e1fe4f044ad0b2ad9",
+        "4a87f77b5eeca0b970948c5d4d24cf49a7a82a42e113fbfadbf3dd404bbdd555",
+        "5176a503e460f6d5eeca9cb99475f55423a2a44a01ffa2e5ba1c10b28d9c3b62",
+        "6949c28504ad1cf1f20875a881221091c3d8f5e2db55b9eaf74a08b5c6d873cf",
+        "7cfba8696d579d7787667d82d630a149680dffa69a1f6da9828b186439c08b55",
+        "8094af3cca017e4718f7170cc55facce98b33dbb01c6bb98366c36121f876500",
+        "876bc4bca860d281f8007fac7ac603e7f421ef8e5d17033b4949d09ce9b108c5",
+        "9ee011adab5d66b750c81ee7d6720d6d587ffb135828130401798468ac318dbb",
+        "ad57641ace65773ffea4efc5b34600057b6fe0a4144b5f7e6ed2d25321e8b7c7",
+        "c015fbceb1397b3feed4b8db61d3cf840b5e5392b355f90b990a0adcb5a72f22",
+        "c29501030562629bd298487ad5f9cb454bbade910cdf6d4b43e3c5513f7ec92b",
+        "cd803fb830e30639e419331faae48974e0c6fc393a154f60818b1c7005a343bd",
+        "d8bcaf79b153943c5e464e5ef57844bd278001d995e28a4fbfde83149094f160",
+        "f5f0321064e47467a3b0efa10de73eea87e5468358153c24cf229cd537d7f291"
+      ],
+      "gold_evidence_ids": {
+        "896017e0": []
+      }
+    },
+    "webarena-reddit:e83245c5": {
+      "source_identity_sha256": "e4e779239d2ca85c8a35b6a34360bc840a12e4606bd1f3caef4da73fe2634c0a",
+      "authorized_scopes": [
+        "environment:webarena-reddit"
+      ],
+      "questions": {
+        "e83245c5": "8d5f5229d1e89aad96d70c7efa566a8f066deb3f388357ca36219684879db2af"
+      },
+      "history_dependencies": [
+        "09dd96dbd26d53ac44098c13ce4b2a1dc8fb342cb5115fb084510081a5211b0e",
+        "1e80cd0adc8ae94465fa06e851ebe505bec5a6c9f68aca308d532e1f5c7f4f64",
+        "207f02c849488428eb49da26e2bf6f6cf4dc37f399f82ad39c5a05e34f5c861c",
+        "30f8afffdd2f29c8703ec20ffffb67ffdb89142b5f9fadbf07b74c7a1093de57",
+        "31315a695ce939b93ee7b455b3cd7a4c01a362be3534e3e1856cb6ffc5dfb592",
+        "41d249ca48003049bcce5f854f64321494ce99d54ce21a86f5bcded907f1b2e9",
+        "484fe70c14b3bba646afc1201d90b00fb26a61037a4b717e1fe4f044ad0b2ad9",
+        "4a87f77b5eeca0b970948c5d4d24cf49a7a82a42e113fbfadbf3dd404bbdd555",
+        "5176a503e460f6d5eeca9cb99475f55423a2a44a01ffa2e5ba1c10b28d9c3b62",
+        "6949c28504ad1cf1f20875a881221091c3d8f5e2db55b9eaf74a08b5c6d873cf",
+        "7cfba8696d579d7787667d82d630a149680dffa69a1f6da9828b186439c08b55",
+        "8094af3cca017e4718f7170cc55facce98b33dbb01c6bb98366c36121f876500",
+        "876bc4bca860d281f8007fac7ac603e7f421ef8e5d17033b4949d09ce9b108c5",
+        "9ee011adab5d66b750c81ee7d6720d6d587ffb135828130401798468ac318dbb",
+        "ad57641ace65773ffea4efc5b34600057b6fe0a4144b5f7e6ed2d25321e8b7c7",
+        "c015fbceb1397b3feed4b8db61d3cf840b5e5392b355f90b990a0adcb5a72f22",
+        "c29501030562629bd298487ad5f9cb454bbade910cdf6d4b43e3c5513f7ec92b",
+        "cd803fb830e30639e419331faae48974e0c6fc393a154f60818b1c7005a343bd",
+        "d8bcaf79b153943c5e464e5ef57844bd278001d995e28a4fbfde83149094f160",
+        "f5f0321064e47467a3b0efa10de73eea87e5468358153c24cf229cd537d7f291"
+      ],
+      "gold_evidence_ids": {
+        "e83245c5": []
+      }
+    },
+    "webarena-reddit:fc7d35d5": {
+      "source_identity_sha256": "e4e779239d2ca85c8a35b6a34360bc840a12e4606bd1f3caef4da73fe2634c0a",
+      "authorized_scopes": [
+        "environment:webarena-reddit"
+      ],
+      "questions": {
+        "fc7d35d5": "89dfd65d1b41b399380f0fd2f4359b2402149c4bb95cf0b94f46963e49838803"
+      },
+      "history_dependencies": [
+        "09dd96dbd26d53ac44098c13ce4b2a1dc8fb342cb5115fb084510081a5211b0e",
+        "1e80cd0adc8ae94465fa06e851ebe505bec5a6c9f68aca308d532e1f5c7f4f64",
+        "207f02c849488428eb49da26e2bf6f6cf4dc37f399f82ad39c5a05e34f5c861c",
+        "30f8afffdd2f29c8703ec20ffffb67ffdb89142b5f9fadbf07b74c7a1093de57",
+        "31315a695ce939b93ee7b455b3cd7a4c01a362be3534e3e1856cb6ffc5dfb592",
+        "41d249ca48003049bcce5f854f64321494ce99d54ce21a86f5bcded907f1b2e9",
+        "484fe70c14b3bba646afc1201d90b00fb26a61037a4b717e1fe4f044ad0b2ad9",
+        "4a87f77b5eeca0b970948c5d4d24cf49a7a82a42e113fbfadbf3dd404bbdd555",
+        "5176a503e460f6d5eeca9cb99475f55423a2a44a01ffa2e5ba1c10b28d9c3b62",
+        "6949c28504ad1cf1f20875a881221091c3d8f5e2db55b9eaf74a08b5c6d873cf",
+        "7cfba8696d579d7787667d82d630a149680dffa69a1f6da9828b186439c08b55",
+        "8094af3cca017e4718f7170cc55facce98b33dbb01c6bb98366c36121f876500",
+        "876bc4bca860d281f8007fac7ac603e7f421ef8e5d17033b4949d09ce9b108c5",
+        "9ee011adab5d66b750c81ee7d6720d6d587ffb135828130401798468ac318dbb",
+        "ad57641ace65773ffea4efc5b34600057b6fe0a4144b5f7e6ed2d25321e8b7c7",
+        "c015fbceb1397b3feed4b8db61d3cf840b5e5392b355f90b990a0adcb5a72f22",
+        "c29501030562629bd298487ad5f9cb454bbade910cdf6d4b43e3c5513f7ec92b",
+        "cd803fb830e30639e419331faae48974e0c6fc393a154f60818b1c7005a343bd",
+        "d8bcaf79b153943c5e464e5ef57844bd278001d995e28a4fbfde83149094f160",
+        "f5f0321064e47467a3b0efa10de73eea87e5468358153c24cf229cd537d7f291"
+      ],
+      "gold_evidence_ids": {
+        "fc7d35d5": []
+      }
+    }
+  },
+  "executed_at_utc": "2026-12-13T04:50:15Z"
+}

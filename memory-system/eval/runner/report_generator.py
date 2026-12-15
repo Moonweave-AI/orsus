@@ -408,9 +408,10 @@ def generate_report(output_path: Path | None = None) -> Path:
             lines.append("| Comparison | Diff (A - B) | 95% Cluster CI | Raw p | Holm adj-p | Significant (α=0.05) |")
             lines.append("|---|---:|---|---:|---:|---|")
             for k, b in blc.items():
+                ci = f"`[{b['ci95_low']:+.4f}, {b['ci95_high']:+.4f}]`" if b.get("ci95_low") is not None else "NA"
                 lines.append(
-                    f"| `{k}` | {b['observed_diff']:+.4f} | `[{b['ci95_low']:+.4f}, {b['ci95_high']:+.4f}]` | "
-                    f"{b['p_value_two_sided']:.4f} | {fmt(b.get('holm_adjusted_p'))} | `{b.get('holm_reject_null_005')}` |"
+                    f"| `{k}` | {b['observed_diff']:+.4f} | {ci} | "
+                    f"{fmt(b.get('p_value_two_sided'))} | {fmt(b.get('holm_adjusted_p'))} | `{b.get('holm_reject_null_005')}` |"
                 )
             lines.append("")
 
@@ -432,7 +433,7 @@ def generate_report(output_path: Path | None = None) -> Path:
             "|---|---|---|---:|---:|---|---:|---:|---|---|",
         ])
         for row in zh_gem["ablation_14_rows"]:
-            ci_s = f"`[{row['ci95_low']:+.4f}, {row['ci95_high']:+.4f}]`" if row.get("status") == "executed" else "NA"
+            ci_s = f"`[{row['ci95_low']:+.4f}, {row['ci95_high']:+.4f}]`" if row.get("ci95_low") is not None else "NA"
             usd_s = f"${row.get('control_usd', 0.0):.5f}→${row.get('treatment_usd', 0.0):.5f}" if row.get("status") == "executed" else "NA"
             lines.append(
                 f"| `{row['row_id']}` | {row['name']} | `{row['control_id']}` ({fmt(row.get('control_score'))}) | "
@@ -440,9 +441,10 @@ def generate_report(output_path: Path | None = None) -> Path:
                 f"{ci_s} | {fmt(row.get('p_value_two_sided'))} | {fmt(row.get('bh_q_value'))} | `{row.get('direction_verdict', row.get('status'))}` | {usd_s} |"
             )
             for vid, vinfo in (row.get("variants") or {}).items():
+                ci = f"`[{vinfo['ci95'][0]:+.4f}, {vinfo['ci95'][1]:+.4f}]`" if vinfo.get("ci95") is not None else "NA"
                 lines.append(
                     f"| `↳ {row['row_id']}` | *3rd variant*: `{vid}` | vs `{row['control_id']}` | `{vid}` ({fmt(vinfo['score'])}) | "
-                    f"{vinfo['diff_vs_control']:+.4f} | `[{vinfo['ci95'][0]:+.4f}, {vinfo['ci95'][1]:+.4f}]` | {fmt(vinfo['p_value_two_sided'])} | — | *variant* | — |"
+                    f"{vinfo['diff_vs_control']:+.4f} | {ci} | {fmt(vinfo['p_value_two_sided'])} | — | *variant* | — |"
                 )
         lines.append("")
 

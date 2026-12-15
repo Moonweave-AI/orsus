@@ -1,0 +1,176 @@
+{
+  "provider": "openai",
+  "reader_model": "gpt-4.1-mini-2025-04-14",
+  "reader_prompt_by_condition": {
+    "V7_orsus_full": {
+      "version": "v5",
+      "sha256": "15fed956f72ff2ede82941b4505629d8fdfc7b1a84b3797f383dd41db716f1cc"
+    }
+  },
+  "judge_model": "gpt-4.1-mini-2025-04-14",
+  "strict_judge_prompt_sha256": "404b067afc04f9ba93143e977f7f5b0aef2ba757fecbdedc45f1d7100e42ddbc",
+  "comparison_protocols": {},
+  "comparison_rubric_sha256": null,
+  "bridge_storage_backend": "embedded",
+  "bridge_model_roles": {
+    "router_llm": "gpt-4.1-mini-2025-04-14",
+    "writer_llm": "gpt-4.1-mini-2025-04-14",
+    "resolver_llm": "gpt-4.1-mini-2025-04-14",
+    "answer_llm": "gpt-4.1-mini-2025-04-14",
+    "judge_llm": "gpt-4.1-mini-2025-04-14",
+    "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+    "reranker_text": "BAAI/bge-reranker-v2-m3",
+    "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+  },
+  "bridge_model_bindings": {
+    "router_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 1024,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "writer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "resolver_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 8192,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "answer_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 2048,
+      "temperature": 0.1,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "judge_llm": {
+      "id": "gpt-4.1-mini-2025-04-14",
+      "revision": "openai-api:gpt-4.1-mini-2025-04-14",
+      "backend": "openai",
+      "endpoint": "https://api.openai.com",
+      "context_limit_tokens": 1047576,
+      "max_output_tokens": 4096,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": true
+    },
+    "embedding_text": {
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "reranker_text": {
+      "id": "BAAI/bge-reranker-v2-m3",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 2048,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    },
+    "nli_triage": {
+      "id": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+      "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+      "backend": "local_worker",
+      "endpoint": "http://127.0.0.1:8765",
+      "context_limit_tokens": 512,
+      "max_output_tokens": 0,
+      "temperature": 0,
+      "thinking": "disabled",
+      "strict_schema": false
+    }
+  },
+  "bridge_engine_version": "v7",
+  "bridge_pipeline_version": "pipeline.v7.4",
+  "bridge_retain_projection_protocol": "retain-projection.v2",
+  "bridge_artifact_sha256": "c7b9197a96ff11058b33f0e93d8f351f5418ba53bbe0a296cbbc73b23e7d5d31",
+  "bridge_graph_defaults": {
+    "ppr_synonymy_max_neighbors": 3,
+    "ppr_synonymy_max_entities": 64
+  },
+  "reader_tokenizer": "o200k_base",
+  "reader_token_measurement": "gpt-tokenizer@4.1.2:o200k_base",
+  "run_id": "v74_val_zh_heldout_orsus_full_MZCv5z_final4",
+  "storage_backend": "embedded",
+  "suite": "zh_heldout",
+  "split": "val",
+  "seed": 17,
+  "workers": 2,
+  "validation_manifest_sha256": "66831ed4afbb9c43d582b99611ce1f81c5f0f57c6847f4365ab570ea78feaf6a",
+  "evidence_metrics": {
+    "ranked": "Ranked retrieval source IDs before context selection. MRR uses the first 20 IDs.",
+    "presented_source_lineage": "Final context source IDs from bridge pack lineage or retained long-context observations. Matching source IDs measures lineage; it cannot establish which facts were presented."
+  },
+  "memoryagentbench_metric_source": null,
+  "reader_prompt_version": "v5",
+  "shared_snapshot_arms": false,
+  "conditions": [
+    "V7_orsus_full"
+  ],
+  "condition_overrides": {
+    "V7_orsus_full": {
+      "engine_version": "v7",
+      "observation_log_enabled": true,
+      "window_target_tokens": 6000,
+      "max_window_tokens": 12000,
+      "passage_target_tokens": 768,
+      "passage_max_tokens": 1024,
+      "observation_log_context_tokens": 32000,
+      "reflect_enabled": true,
+      "max_recall_rounds": 3,
+      "max_context_tokens": 16000,
+      "edge_invalidation": true,
+      "active_only": true,
+      "reranker_enabled": true,
+      "temporal_timeline_enabled": true,
+      "memscenes_enabled": true,
+      "superseded_shield_enabled": true,
+      "adjacent_expansion_enabled": true,
+      "env_extractor_enabled": true,
+      "graph_expansion_enabled": true,
+      "synthesis_enabled": true,
+      "observer_prior_log_max_tokens": 2048,
+      "observer_coreference_turns": 2,
+      "observation_log_max_tokens": 40000,
+      "ppr_passage_weight": 0.05,
+      "evidence_gap_state_enabled": true,
+      "context_pack_budget_tokens": 48000,
+      "reader_tokenizer": "o200k_base"
+    }
+  },
+  "execution_settings_sha256": "1faa2f7ae09e7837999b81426db2fe2f55b808e8cddc4c7a87136ff690ca64c7",
+  "plan_freeze": null,
+  "executed_at_utc": "2026-12-12T03:28:04Z"
+}

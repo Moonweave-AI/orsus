@@ -1,0 +1,197 @@
+{
+  "schema": "orsus_v7_validation_comparison.v1",
+  "scope": "Certified validation only. Unsupported metrics are null.",
+  "latency_scope": "Scope query phases describe request order after construction. They do not establish OS, model-worker, or provider-cache cold/warm latency.",
+  "suites": {
+    "zh_heldout": {
+      "arms": {
+        "V6_orsus_full": {
+          "source_run_id": "v6_val_zh_embedded_20261211T194130Z",
+          "source_predictions_sha256": "56c458983e88e37252b6ca9101b138c59da52602fd6194e48b484a96605f7abd",
+          "bridge_engine_version": "v6",
+          "bridge_storage_backend": "embedded",
+          "reader_model": "gpt-4.1-mini-2025-04-14",
+          "judge_model": "gpt-4.1-mini-2025-04-14",
+          "engine_model_roles": {
+            "router_llm": "gpt-4.1-mini-2025-04-14",
+            "writer_llm": "gpt-4.1-mini-2025-04-14",
+            "resolver_llm": "gpt-4.1-mini-2025-04-14",
+            "answer_llm": "gpt-4.1-mini-2025-04-14",
+            "judge_llm": "gpt-4.1-mini-2025-04-14",
+            "embedding_text": "Qwen/Qwen3-Embedding-0.6B",
+            "reranker_text": "BAAI/bge-reranker-v2-m3",
+            "nli_triage": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+          },
+          "workers": null,
+          "questions": 4,
+          "runner_clusters": 2,
+          "strict_score": 0.75,
+          "strict_score_bases": {
+            "executable": 4
+          },
+          "task_coverage": {
+            "abstention": {
+              "n": 1,
+              "mean": 1.0,
+              "min": 1.0,
+              "max": 1.0
+            },
+            "bitemporal_cutoff": {
+              "n": 1,
+              "mean": 1.0,
+              "min": 1.0,
+              "max": 1.0
+            },
+            "conditional_constraint_and_preference": {
+              "n": 1,
+              "mean": 0.0,
+              "min": 0.0,
+              "max": 0.0
+            },
+            "entity_disambiguation_and_update": {
+              "n": 1,
+              "mean": 1.0,
+              "min": 1.0,
+              "max": 1.0
+            }
+          },
+          "memoryagentbench_native_metrics": {},
+          "ranked_recall_at_10": 1.0,
+          "ranked_reciprocal_rank": {
+            "mrr": 1.0,
+            "evaluated_queries": 3,
+            "na_empty_gold_queries": 1
+          },
+          "presented_source_lineage": {
+            "n_with_presented_source_ids": 4,
+            "n_missing_presented_source_ids": 0,
+            "n_with_gold_source_labels": 3,
+            "presented_source_count_mean": 3.25,
+            "gold_source_hit_fraction_mean": 1.0,
+            "all_gold_sources_present_rate": 1.0
+          },
+          "claim_faithfulness": null,
+          "memory_query_latency_by_scope_phase": {},
+          "reader_latency": {
+            "n": 4,
+            "p50_ms": 2208.26,
+            "p95_ms": 2625.28
+          },
+          "all_phase_costs": {
+            "construction": {
+              "prompt_tokens": 21817,
+              "completion_tokens": 5140,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.01591,
+              "latency_ms_p50": 149871.0,
+              "latency_ms_p95": 216219.1,
+              "latency_ms_total": 299742.01,
+              "model_calls": 37,
+              "cache_hit_rate": 0.0
+            },
+            "retain": {
+              "prompt_tokens": 12035,
+              "completion_tokens": 3322,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.009537,
+              "latency_ms_p50": 108134.61,
+              "latency_ms_p95": 166964.0,
+              "latency_ms_total": 216269.21,
+              "model_calls": 24,
+              "cache_hit_rate": 0.0
+            },
+            "reflect": {
+              "prompt_tokens": 9782,
+              "completion_tokens": 1818,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.006373,
+              "latency_ms_p50": 41736.4,
+              "latency_ms_p95": 49255.1,
+              "latency_ms_total": 83472.79,
+              "model_calls": 13,
+              "cache_hit_rate": 0.0
+            },
+            "retrieval": {
+              "prompt_tokens": 18965,
+              "completion_tokens": 2472,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.008888,
+              "latency_ms_p50": 16716.32,
+              "latency_ms_p95": 32265.1,
+              "latency_ms_total": 72238.08,
+              "model_calls": 16,
+              "cache_hit_rate": 0.0
+            },
+            "generation": {
+              "prompt_tokens": 6645,
+              "completion_tokens": 311,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.003156,
+              "latency_ms_p50": 2208.26,
+              "latency_ms_p95": 2625.28,
+              "latency_ms_total": 8419.2,
+              "model_calls": 4,
+              "cache_hit_rate": 0.0
+            },
+            "maintenance": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.0,
+              "latency_ms_p50": 0.0,
+              "latency_ms_p95": 0.0,
+              "latency_ms_total": 0,
+              "model_calls": 0,
+              "cache_hit_rate": 0.0
+            },
+            "judge": {
+              "prompt_tokens": 1323,
+              "completion_tokens": 247,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.000924,
+              "latency_ms_p50": 1930.43,
+              "latency_ms_p95": 2006.56,
+              "latency_ms_total": 7452.63,
+              "model_calls": 4,
+              "cache_hit_rate": 0.0
+            },
+            "comparison_judge": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "thoughts_tokens": 0,
+              "estimated_usd": 0.0,
+              "latency_ms_p50": 0.0,
+              "latency_ms_p95": 0.0,
+              "latency_ms_total": 0,
+              "model_calls": 0,
+              "cache_hit_rate": 0.0
+            }
+          },
+          "writer_model_calls": null,
+          "writer_call_cluster_count": 0
+        }
+      },
+      "paired": {}
+    },
+    "locomo": {
+      "arms": {},
+      "paired": {}
+    },
+    "longmemeval_s": {
+      "arms": {},
+      "paired": {}
+    },
+    "longmemeval_v2_small": {
+      "arms": {},
+      "paired": {}
+    },
+    "mab_Accurate_Retrieval": {
+      "arms": {},
+      "paired": {}
+    },
+    "mab_Conflict_Resolution": {
+      "arms": {},
+      "paired": {}
+    }
+  }
+}

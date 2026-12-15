@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T10:26:55.227Z",
+  "generated_at": "2026-12-11T19:06:52.843Z",
   "environment": {
     "pg_server_version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
     "pg_extensions": {
@@ -24,44 +24,44 @@
       "bounded_worker_concurrency": 6,
       "simulated_crashed_jobs": 12
     },
-    "total_wall_ms": 6183.17,
+    "total_wall_ms": 16080.95,
     "peak_queue_backlog_pending_jobs": 600,
     "peak_undispatched_outbox_events": 600,
     "ingest_latency_ms": {
       "count": 600,
-      "minMs": 9.322,
-      "p50Ms": 32.67,
-      "p95Ms": 59.614,
-      "p99Ms": 78.381,
-      "maxMs": 134.507,
-      "meanMs": 35.363
+      "minMs": 16.726,
+      "p50Ms": 92.488,
+      "p95Ms": 262.671,
+      "p99Ms": 420.104,
+      "maxMs": 699.218,
+      "meanMs": 115.124
     },
     "bm25_projection_latency_ms": {
       "count": 600,
-      "minMs": 5.859,
-      "p50Ms": 12.135,
-      "p95Ms": 20.261,
-      "p99Ms": 56.281,
-      "maxMs": 97.595,
-      "meanMs": 13.576
+      "minMs": 9.853,
+      "p50Ms": 21.407,
+      "p95Ms": 49.111,
+      "p99Ms": 64.609,
+      "maxMs": 89.649,
+      "meanMs": 24.634
     },
     "consolidate_latency_ms": {
       "count": 120,
-      "minMs": 19.343,
-      "p50Ms": 26.014,
-      "p95Ms": 35.803,
-      "p99Ms": 41.845,
-      "maxMs": 44.342,
-      "meanMs": 26.896
+      "minMs": 28.236,
+      "p50Ms": 44.285,
+      "p95Ms": 62.975,
+      "p99Ms": 80.004,
+      "maxMs": 90.806,
+      "meanMs": 46.047
     },
     "mixed_read_and_gate_latency_ms": {
       "count": 90,
-      "minMs": 18.43,
-      "p50Ms": 28.321,
-      "p95Ms": 46.475,
-      "p99Ms": 54.94,
-      "maxMs": 54.94,
-      "meanMs": 30.929
+      "minMs": 25.277,
+      "p50Ms": 40.35,
+      "p95Ms": 91.305,
+      "p99Ms": 99.693,
+      "maxMs": 99.693,
+      "meanMs": 46.823
     },
     "timeout_count": 0,
     "timeout_rate": 0,
@@ -72,32 +72,32 @@
       "reaped_jobs": 12,
       "recovered_jobs": 12,
       "stale_fence_rejections": 12,
-      "recovery_time_ms": 20.788
+      "recovery_time_ms": 48.623
     },
     "storage_bytes_before": {
-      "embedding_records": 66584576,
-      "fact_versions": 8339456,
-      "jobs": 76726272,
-      "memory_object_versions": 32874496,
-      "namespace_change_log": 36511744,
-      "observations": 126648320,
-      "outbox": 56696832,
-      "search_documents": 27746304,
-      "_tracked_total_bytes": 432128000
+      "embedding_records": 1044553728,
+      "fact_versions": 142794752,
+      "jobs": 127279104,
+      "memory_object_versions": 134553600,
+      "namespace_change_log": 152231936,
+      "observations": 421502976,
+      "outbox": 228507648,
+      "search_documents": 125444096,
+      "_tracked_total_bytes": 2376867840
     },
     "storage_bytes_after": {
-      "embedding_records": 66625536,
-      "fact_versions": 8519680,
-      "jobs": 77438976,
-      "memory_object_versions": 33161216,
-      "namespace_change_log": 36823040,
-      "observations": 127229952,
-      "outbox": 57171968,
-      "search_documents": 28155904,
-      "_tracked_total_bytes": 435126272
+      "embedding_records": 1044586496,
+      "fact_versions": 143081472,
+      "jobs": 128040960,
+      "memory_object_versions": 135036928,
+      "namespace_change_log": 152731648,
+      "observations": 421765120,
+      "outbox": 229187584,
+      "search_documents": 125861888,
+      "_tracked_total_bytes": 2380292096
     },
-    "storage_growth_delta_bytes": 2998272,
-    "approx_bytes_per_memory": 4997.1
+    "storage_growth_delta_bytes": 3424256,
+    "approx_bytes_per_memory": 5707.1
   },
   "dual_index_migration": {
     "corpus_size": 24,
@@ -109,16 +109,16 @@
       "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
       "dimensions": 1024,
       "storage_type": "vector_1024",
-      "worker_doc_embed_ms": 736.02,
-      "worker_query_embed_ms": 171.76,
+      "worker_doc_embed_ms": 10095.45,
+      "worker_query_embed_ms": 571.01,
       "pg_search_latency_ms": {
         "count": 12,
-        "minMs": 2.932,
-        "p50Ms": 3.394,
-        "p95Ms": 9.027,
-        "p99Ms": 9.027,
-        "maxMs": 9.027,
-        "meanMs": 4.174
+        "minMs": 4.312,
+        "p50Ms": 5.827,
+        "p95Ms": 10.483,
+        "p99Ms": 10.483,
+        "maxMs": 10.483,
+        "meanMs": 6.323
       },
       "recall_at_1": 1,
       "recall_at_3": 1,
@@ -131,16 +131,16 @@
       "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
       "dimensions": 512,
       "storage_type": "vector_generic",
-      "worker_doc_embed_ms": 491.34,
-      "worker_query_embed_ms": 172.71,
+      "worker_doc_embed_ms": 648.99,
+      "worker_query_embed_ms": 228.09,
       "pg_search_latency_ms": {
         "count": 12,
-        "minMs": 2.115,
-        "p50Ms": 2.577,
-        "p95Ms": 8.734,
-        "p99Ms": 8.734,
-        "maxMs": 8.734,
-        "meanMs": 3.228
+        "minMs": 2.703,
+        "p50Ms": 2.977,
+        "p95Ms": 4.546,
+        "p99Ms": 4.546,
+        "maxMs": 4.546,
+        "meanMs": 3.359
       },
       "recall_at_1": 1,
       "recall_at_3": 1,
@@ -167,19 +167,19 @@
     {
       "name": "soak_ingest_p95_ms",
       "target": "<= 150 ms",
-      "measured": 59.614,
-      "met": true
+      "measured": 262.671,
+      "met": false
     },
     {
       "name": "soak_read_gate_p95_ms",
       "target": "<= 100 ms",
-      "measured": 46.475,
+      "measured": 91.305,
       "met": true
     },
     {
       "name": "soak_consolidate_p95_ms",
       "target": "<= 200 ms",
-      "measured": 35.803,
+      "measured": 62.975,
       "met": true
     },
     {
@@ -197,7 +197,7 @@
     {
       "name": "soak_crash_recovery_ms",
       "target": "<= 2000 ms",
-      "measured": 20.788,
+      "measured": 48.623,
       "met": true
     },
     {
@@ -237,5 +237,5 @@
       "met": true
     }
   ],
-  "overall_passed": true
+  "overall_passed": false
 }

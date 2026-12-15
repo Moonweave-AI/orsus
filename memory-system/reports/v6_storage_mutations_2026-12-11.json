@@ -1,0 +1,306 @@
+{
+  "unmutated_baselines_passed": true,
+  "killed": 29,
+  "total": 29,
+  "source_reports": [
+    "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json",
+    "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+  ],
+  "mutations": [
+    {
+      "id": "EMUT-01_disable_deletion_epoch_check",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection: Error: promise resolved \"[]\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "EMUT-02_swap_valid_and_recorded_time",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/lexical.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces bitemporal 3-step update (DATA-01), single-value slot conflict, and disputed candidate coexistence: AssertionError: expected false to be true // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "EMUT-03_disable_feedback_processed_dedup",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces unrelated-delete deletion_epoch abort, D_closure with survivor revalidation, feedback revision replay, and backup-restore non-resurrection: Error: promise rejected \"Error: UNIQUE constraint failed: feedback… { …(3) }\" instead of resolving"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "EMUT-04_mix_same_dim_embedding_spaces",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) executes real SQLite FTS5 BM25 (CJK + code identifiers) and strictly isolates same-dim different-model embedding spaces + Ch. 9.10 dual-index switch: AssertionError: expected [ …(2) ] to deeply equal [ 'fact_0dec36931124206d3e38d9f1' ]"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "EMUT-05_disable_job_fence_check",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard: Error: promise resolved \"[]\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "EMUT-06_max_position_projection_watermark",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/lexical.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard: AssertionError: expected 42 to be 40 // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "EMUT-07_disable_read_barrier_and_tombstone_gate",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces lease+fence (including same-worker split-brain), contiguous projection watermark gap (40/41/42), read barrier, and trusted-verifier procedure guard: Error: promise resolved \"{ …(8) }\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "EMUT-08_disable_ingest_content_hash_conflict",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/embedded-storage.spec.ts",
+      "evidence": [
+        "EmbeddedMemoryStorage (real node:sqlite file + WAL) enforces IN-01 source-identity dedup, HTTP 409 conflict, WAL persistence across reopen, and per-round segmentation job keys: Error: promise resolved \"{ observation: { …(30) }, …(5) }\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "MUT-01_disable_deletion_epoch_check",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/facts.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 4: serializes Consolidation (FOR SHARE) vs Deletion (FOR UPDATE) in BOTH lock orderings: Error: promise resolved \"{ results: [ { …(5) } ], …(2) }\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "MUT-02_swap_valid_and_recorded_time",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/facts.ts",
+      "test_file": "packages/experimental/memory-pg/tests/schema-and-rls.spec.ts",
+      "evidence": [
+        "Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS enforces typed memory_object_versions FKs, verified procedures, episode_spans non-overlap, bitemporal history (Ch 24.3), and disputed candidates: AssertionError: expected 'fact_staging_sqlite' to be 'fact_staging_pg' // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "MUT-03_disable_feedback_processed_dedup",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/feedback.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 8: locks feedback idempotency check and replays corrected review revisions from checkpoint without double-reinforcing: Error: promise rejected \"ConflictError: Feedback revision 1 is not… { …(3) }\" instead of resolving"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "MUT-04_mix_same_dim_embedding_spaces",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/search.ts",
+      "test_file": "packages/experimental/memory-pg/tests/schema-and-rls.spec.ts",
+      "evidence": [
+        "Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS isolates pgvector embedding_space_id across same-dim spaces, supports vector(1024) + halfvec(2048), and falls back to exact scan when filtered recall < K: AssertionError: expected [ { …(9) }, { …(9) } ] to have a length of 1 but got 2"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "MUT-05_disable_job_lease_and_fence_check",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/jobs.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 3: rejects stale/expired worker commits via clock_timestamp() and fence checks before & after lease reaper: Error: promise resolved \"undefined\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "MUT-06_max_position_projection_watermark",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/projections.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 6: tracks contiguous projection watermark prefix and NEVER advances past failed position 41: AssertionError: expected 43 to be 40 // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "MUT-07_disable_read_barrier_and_epoch_gate",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/read-gate.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 5: blocks derived candidates during active read-barrier and removes items deleted mid-render in Final Read Linearization Gate: AssertionError: expected false to be true // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "MUT-08_disable_ingest_content_hash_conflict",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/observations.ts",
+      "test_file": "packages/experimental/memory-pg/tests/concurrency-barriers.spec.ts",
+      "evidence": [
+        "Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariants Barrier 2: serializes concurrent duplicate ingestion (1 authoritative row) and returns 409 on content mismatch (IN-01): Error: promise resolved \"{ observation: { …(27) }, …(4) }\" instead of rejecting"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    },
+    {
+      "id": "sqlite-passage-fts",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected [ …(2) ] to deeply equal [ { passage_id: 'psg_obs_ops_2_0' } ]"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-passage-embedding",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected [ …(2) ] to deeply equal [ { passage_id: 'psg_obs_ops_2_0' } ]"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-passage-serialized-text",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected '{\"passage_id\":\"psg_obs_ops_1_0\",\"tena…' not to contain 'secret_token_omega99'"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-passage-resolved-anchor",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected '[{\"original_expression\":\"secret_token…' to be '[]' // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-versioned-cache-source",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected [ { run_id: 'deleted_passage_run' } ] to have a length of +0 but got 1"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-passage-only-replay",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration stores/searches trajectories, enforces L0:/T: linearization, purges via D_closure, and blocks backup-restore resurrection: AssertionError: expected 'Kubernetes CrashLoopBackOff secret_to…' to be '' // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-topic-centroid",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/v4-temporal-memscenes-shield.spec.ts",
+      "evidence": [
+        "Embedded node:sqlite Schema v4: Temporal Index, Adjacent MemCells, Subject Lookup & Shield lists >100 active facts by normalized subject, enforces Pollution Shield on verifyLiveCandidates, and supports all 5 MentalModelKinds + centroid + D_closure: AssertionError: expected { Object (title, content, ...) } to match object { Object (title, content, ...) }"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "pg-passage-source",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/deletion.ts",
+      "test_file": "packages/experimental/memory-pg/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories purges Layer 0 passages, embeddings & trajectories via D_closure and blocks resurrection in real backup.sh + restore_with_tombstones.sh: AssertionError: expected +0 to be 1 // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "pg-passage-resolved-anchor",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/deletion.ts",
+      "test_file": "packages/experimental/memory-pg/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories purges Layer 0 passages, embeddings & trajectories via D_closure and blocks resurrection in real backup.sh + restore_with_tombstones.sh: AssertionError: expected { text: '', indexed_text: '', …(2) } to deeply equal { text: '', indexed_text: '', …(2) }"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "pg-observation-log-source",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/deletion.ts",
+      "test_file": "packages/experimental/memory-pg/tests/v4-temporal-memscenes-shield.spec.ts",
+      "evidence": [
+        "Real PostgreSQL 17 Migration 005: v4 Temporal Index, Adjacent MemCells, Subject Lookup & Shield lists >100 active facts by normalized subject, marks superseded MemCells idempotently, and supports all 5 MentalModelKinds + centroid + D_closure: AssertionError: expected 5 to be 6 // Object.is equality"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "pg-topic-centroid",
+      "status": "killed",
+      "file": "packages/experimental/memory-pg/src/repos/deletion.ts",
+      "test_file": "packages/experimental/memory-pg/tests/v4-temporal-memscenes-shield.spec.ts",
+      "evidence": [
+        "Real PostgreSQL 17 Migration 005: v4 Temporal Index, Adjacent MemCells, Subject Lookup & Shield lists >100 active facts by normalized subject, marks superseded MemCells idempotently, and supports all 5 MentalModelKinds + centroid + D_closure: AssertionError: expected { Object (title, content, ...) } to deeply equal { Object (title, content, ...) }"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "pg-restore-versioned-cache-source",
+      "status": "killed",
+      "file": "memory-system/infra/restore_with_tombstones.sh",
+      "test_file": "packages/experimental/memory-pg/tests/layer0-passages-trajectories.spec.ts",
+      "evidence": [
+        "Real PostgreSQL 17 Migration 003: Layer 0 Passages & Trajectories purges Layer 0 passages, embeddings & trajectories via D_closure and blocks resurrection in real backup.sh + restore_with_tombstones.sh: AssertionError: expected [ { model_run_id: 'passage-run' } ] to have a length of +0 but got 1"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/initial-mutations.json"
+    },
+    {
+      "id": "sqlite-composite-fact-required-source",
+      "status": "killed",
+      "file": "packages/experimental/memory-embedded/src/storage.ts",
+      "test_file": "packages/experimental/memory-embedded/tests/v4-temporal-memscenes-shield.spec.ts",
+      "evidence": [
+        "purges a synthesized fact when one required fragment is deleted and when a pre-deletion backup is restored: AssertionError: expected [] to deeply equal [ 'fact_24e1247acebef9666731dc12' ]"
+      ],
+      "source_report": "../../.artifacts/orsus-mutations-2026-12-11-9X8LXD/remaining-mutations.json"
+    }
+  ],
+  "backend_counts": {
+    "embedded_sqlite": 16,
+    "postgresql_17": 13
+  },
+  "execution": "Two isolated mutation runs with passing unmutated baselines; follow-up results replace the corresponding diagnostic results."
+}

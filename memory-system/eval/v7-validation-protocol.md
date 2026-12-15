@@ -1,0 +1,84 @@
+# Orsus V7 validation protocol
+
+This protocol compares V7 with the pinned V6 runtime and with V7 controls on the six certified validation selections. Run the published benchmark protocol separately when the dataset, reader or grader differs. Report each track using its own denominator.
+
+## Benchmark reference
+
+| Suite | Published protocol and reference results | Certified validation scope |
+| --- | --- | --- |
+| LoCoMo | The ACL QA protocol is five-category token F1 with separate adversarial handling. The common vendor accuracy track covers categories 1–4 and 1,540 questions, with differing judges. EverMemOS reports 93.05% using three judge models, and Hindsight reports 92.0% on AMB with its Gemini judge. Zep reports 94.7% with GPT‑5.4 as reader and judge. ZeroMemory’s 96.1% used one conversation and 154 questions. [ACL release](https://github.com/snap-research/LoCoMo) · [EverMemOS](https://aclanthology.org/2026.acl-long.2125.pdf) · [Hindsight AMB](https://hindsight.ai/oss/blog/2026/03/23/agent-memory-benchmark) · [Zep](https://www.getzep.com/research/memory-benchmarks/) · [ZeroMemory methods](https://ainative.ax/blog/zeromemory-scores-961-on-locomo-beating-every-published-ai-memory-system) | Two conversations, 20 questions across the five categories. Report category 5 separately even when also scoring a four-category rubric. |
+| LongMemEval-S | Use the released 500 questions and category-specific official grader. ContextStream reported 96.8% with Claude Opus 5.5 and GPT‑4o‑2024‑08‑06, including 96.0% on its registered 249-question holdout. Mastra reported 94.87% with GPT‑5-mini and 84.23% with GPT‑4o. Hindsight’s 94.6% is from AMB, a different reader and grader. [Official scoring code](https://github.com/xiaowu0162/LongMemEval/blob/main/src/evaluation/evaluate_qa.py) · [ContextStream methodology](https://contextstream.io/benchmarks) · [Mastra](https://mastra.ai/research/observational-memory) · [Hindsight AMB](https://hindsight.ai/benchmarks) | Twelve questions. Shared haystack sessions can make question-level intervals optimistic. |
+| LongMemEval-V2 small | The public protocol accepts bounded multimodal context with a fixed reader and reports accuracy plus LAFS Gain for memory-query latency. In the official submission data, AgentRunbook-C v2 Online leads LAFS Gain at 2.823, and OPS-Agentic-Memory-v1 has a higher reported single-point accuracy at 81.37% and 153.64 seconds. [Authors’ protocol and leaderboard](https://xiaowu0162.github.io/longmemeval-v2/) · [Leaderboard data](https://xiaowu0162.github.io/longmemeval-v2/static/data/leaderboard.json) | Six text-only items. The local loader caps trajectories and character length. The report does not compute official LAFS for this slice. |
+| MemoryAgentBench Accurate Retrieval | SH-Doc QA uses a roughly 197K-token history and MH-Doc QA a roughly 421K-token history, with 100 questions each. Use normalized substring exact match against accepted aliases for RULER QA and binary all-required-element recall for EventQA. These are different subsets of Accurate Retrieval. [ICLR paper and appendices](https://arxiv.org/html/2507.05257v4) · [Scoring code](https://github.com/HUST-AI-HYZ/MemoryAgentBench/blob/main/utils/eval_other_utils.py) | Two roughly 65K-token EventQA histories and 20 questions. This slice provides no result for 197K-token SH-Doc QA. |
+| MemoryAgentBench Conflict Resolution | FactConsolidation uses later counterfactual facts, separate single- and multi-hop cells by length, and substring exact match. The camera-ready paper reports o4-mini at 80% for Multi-Hop 6K and 14% for Multi-Hop 32K. Report both cells and their history grouping. [ICLR paper and appendices](https://arxiv.org/html/2507.05257v4) · [Official configurations](https://github.com/HUST-AI-HYZ/MemoryAgentBench/tree/main/configs/data_conf/Conflict_Resolution) | 20 questions in the 64K single- and multi-hop cells. The two cells can share a fact list, so they do not establish independent evidence or accuracy at 6K and 32K. |
+| Orsus Chinese | Use the repository’s executable slots, deletion and abstention checks with a fixed independent strict rubric. No external leaderboard covers this suite. | Four questions, two histories. |
+
+## Comparisons
+
+Run the full V7 arm and the raw retrieval control with the same reader, strict judge, embedding model, reranker, and maximum context budget. The raw arm builds its lexical and dense indexes from passages without a generative writer. It is a local matched baseline motivated by Raw-RAG, whose authors found that raw evidence and the relations needed to use it can survive retrieval even when transformed memory loses details. [Bao et al.](https://arxiv.org/abs/2610.30755)
+
+For the pinned OpenAI reader `gpt-4.1-mini-2025-04-14`, both arms apply a 48,000-token cap to the rendered memory text with `gpt-tokenizer@4.1.2:o200k_base`. Record the encoding, cap, and observed counts for each arm. The reader's system prompt, question and outer message framing remain outside this text cap. Keep provider usage and the embedding and reranking budgets separate. Runs with older or unidentified counters cannot establish a matched encoded-text budget. [OpenAI encoding mapping](https://github.com/openai/tiktoken/blob/main/tiktoken/model.py)
+
+The session-scene, graph propagation, log-in-context, and write-synthesis controls each change one setting from full V7. Different write settings require separate construction. A V6-versus-V7 result measures the version change as a whole. The report pairs identical validation items with matching scoring settings and records reader and judge identities, category coverage, per-history deltas, and a cluster-bootstrap interval when enough source histories can be resolved. The interval conditions on the selected histories and does not estimate variability across model reruns. [Paired resampling guidance](https://aclanthology.org/P18-1128/)
+
+### Opt-in validation controls
+
+Select these controls by ID with `--conditions`. The default frozen plan retains its existing six conditions.
+
+| Condition | Change from full V7 |
+| --- | --- |
+| `V7_no_passages` | Use the retain batch target and maximum for retrievable passages. |
+| `V7_no_observer_context` | Give the observer zero prior-log tokens and zero preceding turns. |
+| `V7_stateless_verifier` | Stop carrying accumulated evidence and gaps between verifier rounds. |
+| `V7_reader_v4` | Use the v4 reader system prompt. [Run the exact-pack control](runner/v7_reader_rescore.py) on a completed isolated Full validation run. The tool verifies that both readers receive identical rendered text, source IDs, and token counts. |
+| `V7_small_context` | Reduce retrieved evidence to 6,000 tokens with the usual observation-log allowance. |
+| `V7_single_fact_seed` | Use one dense fact match when seeding graph entities. |
+| `V7_no_passage_seeds` | Keep passage nodes and assign restart mass only to entity seeds. |
+| `V7_no_synonym_edges` | Set the learned entity-neighbor limit to zero. |
+| `V7_immediate_fold` | Fold any nonempty observation log without waiting for its usual token threshold. |
+
+The V6 rank-seeded graph belongs to the pinned V6 implementation. V7's graph controls operate on the current dense ranking and learned entity edges.
+
+The bridge reports the product's effective learned-neighbor and entity limits. Validation records these defaults, and release freeze verifies the same limits across validation and both final backends. The graph ablation sets only the neighbor limit to zero.
+
+Ranked source overlap, final-context lineage and factual support answer different questions. To measure factual support, blind the arm identities in a preregistered sample, annotate whether the presented text entails each verifiable answer claim, and adjudicate disagreements without using matching source IDs as evidence of entailment. Report supported claims and claims checked, counting contradictions separately from unsupported claims. A gold match and grounded support can disagree. [ALCE citation evaluation](https://arxiv.org/abs/2305.14627) · [Raw-RAG evidence analysis](https://arxiv.org/abs/2610.30755)
+
+Measure cold startup with a fresh process and local model worker. Measure warm query performance against persisted memory at fixed concurrency after a disclosed warmup. Report query p50/p95, answer p50/p95, and construction cost separately. A first query in an isolated scope can follow substantial ingestion and embedding work, and the artifact records it as first-in-scope. Concurrent quality runs can share worker resources and provider limits, so wall time from those runs does not establish cold or warm latency. [MLPerf latency definitions](https://mlcommons.org/benchmarks/client/)
+
+## V7 baseline and V7.1 retest
+
+The certified validation runs dated 2026-12-11 used the pre-repair `pipeline.v7` artifact. The QA summary is `v7-primary-before-repair-summary.json`. Its artifact SHA-256 is `52780f9b42b0725eb97afaf6197bbf8c9f7e079dd5059d161092758f6b1e1c8e`.
+
+| Certified validation suite | Observed V7 outcome |
+|---|---|
+| Chinese (`zh_heldout`, val selection) | Full and Raw each scored 4/4. |
+| LoCoMo | Two construction responses failed with `retain_split_exhausted`. No questions reached scoring. |
+| LongMemEval V2 Small | Two of six Full clusters failed with `reconciliation_plan_invalid`. Four Full clusters reached scoring, and the Raw arm did not start. The suite has no paired score. |
+
+The three runs recorded a combined estimated cost of $0.3810672. The estimate includes reported usage and can omit unreported charges. Accurate Retrieval, Conflict Resolution, LongMemEval-S and the 12 preregistered LoCoMo mechanism controls were not dispatched. The baseline release remained on hold.
+
+Record `pipeline.v7.1` and its artifact digest under fresh run IDs. Before dispatch, exercise bounded extraction failure, the fact reconciliation decision and target checks, replay, and invalidation with keyless fixtures. For the matched certified retest, pin the original selection, reader, strict judge, retrieval models, and context budget. Report construction failures separately and record which histories and arms reached scoring. A raw evidence path through Full still belongs to Full and should be reported with its construction status. The independently constructed Raw arm remains the matched comparison. Do not resume a V7 run with V7.1 receipts or combine their checkpoints into one version's release evidence.
+
+## Validation, freeze, and the final invocation
+
+[The validation report](runner/v7_validation_report.py) loads only explicitly selected completed validation runs and creates a new output file. A declared reference with a different rubric or reader cannot establish the effect of the memory engine.
+
+The V7.4 evaluation bridge advertises `retain_projection_protocol: "retain-projection.v2"` on `GET /health`. Validation manifests store the advertisement as `bridge_retain_projection_protocol` and bind it in the settings hash. A release draft can require that same capability. When required, both Full and Raw validation manifests and both live bridge settings must match it. V1 records retain their transition-based metric. Historical runs without an advertisement retain unknown projection status. Unrecognized protocol values are rejected. Full and exact-pack reader runs pinned to a protocol are incomplete if their required projection receipts are missing. Engine version and artifact digest still identify the runtime.
+
+V2 projection coverage counts the actual visible source observations for each question. Its denominator is `expected_source_count`: live observations in the question’s admitted scopes by the earlier of its permitted observation cutoff and recorded-time cutoff. Each source contributes one grounded, nonassertion, unsupported, unresolved, or unknown disposition. Unanswered evidence questions and answer quality use their own measures.
+
+Validation stores request intent and metering without model request or response text. `--resume` reuses a completed cluster checkpoint or a saved bridge result that matches its successful response receipt. A validation cluster stops on resume if an earlier model submission has no reusable cluster result. The saved costs alone cannot recover a reader or judge response.
+
+Run `v7_reader_rescore.py --source-run <full-validation-run-id>` for the opt-in v4 control. It verifies the original bridge receipt against the issued pack and the original reader result, then seals the source hashes before any new calls. It sends only the pinned reader and strict judge requests and reports their estimated cost separately from the original shared construction and retrieval. Each source run has one control directory. An interrupted control can resume completed clusters with `--resume`. A submitted call in an incomplete cluster blocks further dispatch for that cluster.
+
+The [V7 release runner](runner/v7_release.py) requires full and raw-RAG validation on all 82 questions across the six certified suites. The arms must match question and source-context identity and provide the same verified reader token measurement and cap. Full V7 must meet the suite-specific strict scores and the $0.25 mean construction cost limit per distinct source-history digest. The report includes the maximum and the number of histories above $0.25. Multiple construction charges for the same exact history are summed before the mean. The runner verifies digests of successful release checks, including build, strict coverage, lint, hardcoding, lifecycle, storage mutations, PostgreSQL soak, desktop release, and secret scan. Passing EventQA validation does not establish 197K-token document QA accuracy, and passing the 64K conflict validation does not establish either of the final 6K and 32K results.
+
+The JSON draft names the certified `validation_runs`, the worktree-relative `design_check_report`, the pinned `provider`, `reader_model` and `judge_model`, the local `model_worker_url`, the two active validation `bridge_urls`, and separate `release_bridge_ports` for `pg` and `embedded`. It fixes `seed`, every suite’s `selection_caps` using `clusters` and `questions_per_cluster` with null meaning no cap, optional `comparison_protocols` by suite, and `budget_usd` with `total_estimate_limit`, `bridge_reservation`, and `model_reservation`. The design check report maps each required check to a passing outcome, artifact path and SHA-256. The Python release runner expects PyArrow and uses the checked-out Node bridge and local model worker.
+
+With a complete draft, `v7_release.py start --draft <draft.json> --out <new-freeze.json>` checks prerequisites, freezes the plan, launches missing release bridges on their pinned loopback ports, and begins the authorized invocation. `freeze` stops after sealing the plan and accesses certified validation data and published source digests. `run --freeze <freeze.json>` starts or resumes that specific release. Existing plans and reports remain immutable.
+
+The final invocation verifies content hashes against the published source manifest before loading any final rows. It excludes certified development question IDs, normalized question-text hashes, aliased source IDs, reused sessions and trajectories, and duplicate source text and histories within a benchmark family. It also excludes question and history labels recognized in available prior runs. This archive audit happens only inside the authorized final invocation. The seal records archive digests and counts missing or unrecognized records, since exact fingerprints cannot certify histories absent from the archive, unrelated paraphrases, or upstream model pretraining. Duplicate IDs within a final source selection fail before any model calls.
+
+The runner seals selections and counts across all six suites before model spending, including unavailable tracks and missing cells. It runs full V7 on both backends and the named controls on PostgreSQL with isolated construction. The final report retains model and tokenizer identities, strict and available native scores, per-history paired deltas, cost and query phases. These local tracks do not yield an external leaderboard rank.
+
+The run directory is keyed by the freeze digest and permits one active invocation. Completed request receipts are reused on resume. The runner reserves estimated cost and writes request intent before any bridge or model submission, disables automatic HTTP retry for the frozen route, and stops when a charge estimate exceeds its reservation. If an interruption leaves a request without a receipt or selection without a seal, status is unknown and the same release will refuse to repeat that work. Reservations constrain dispatch estimates. They cannot guarantee a provider invoice total for unreported requests.

@@ -1053,7 +1053,13 @@ def _load_jsonl(path: pathlib.Path, errors: list[str], label: str) -> list[dict[
 # Full CI verification gate
 # ---------------------------------------------------------------------------
 
-def verify_all(repo_root: pathlib.Path, mode: str) -> tuple[bool, dict[str, Any]]:
+def verify_all(
+    repo_root: pathlib.Path,
+    mode: str,
+    *,
+    lifecycle_report: pathlib.Path | None = None,
+    postgres_soak_report: pathlib.Path | None = None,
+) -> tuple[bool, dict[str, Any]]:
     spec_path = repo_root / "memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md"
     fp_path = repo_root / "memory-system/spec/spec_fingerprint.json"
     ledgers_dir = repo_root / "memory-system/ledgers"
@@ -1951,6 +1957,7 @@ def verify_all(repo_root: pathlib.Path, mode: str) -> tuple[bool, dict[str, Any]
             ),
         },
         "6_formal_empirical_evaluation_completion": {
+            "evidence_scope": "Archived empirical results only. These figures do not measure the current release.",
             "axis_c_verdict": (
                 progress_doc.get("three_axis_status", {}).get("C_empirical_task_effectiveness", {}).get("status")
                 if progress_doc
@@ -1982,6 +1989,44 @@ def verify_all(repo_root: pathlib.Path, mode: str) -> tuple[bool, dict[str, Any]
         },
     }
 
+    if lifecycle_report is not None and postgres_soak_report is not None:
+        current_reports: dict[str, Any] = {}
+        for label, path in (("lifecycle", lifecycle_report), ("postgres_soak", postgres_soak_report)):
+            try:
+                content = path.read_bytes()
+                payload = json.loads(content)
+            except (OSError, ValueError) as exc:
+                errors.append(f"[current {label}] cannot read report: {exc}")
+                continue
+            if not isinstance(payload, dict):
+                errors.append(f"[current {label}] expected a JSON report object")
+                continue
+            if label == "lifecycle":
+                passed = (
+                    payload.get("total") == 37
+                    and payload.get("passed") == 37
+                    and payload.get("failed") == 0
+                    and payload.get("deletion_leak_rate") == 0
+                    and payload.get("reader_model") == "gpt-4.1-mini-2025-04-14"
+                    and payload.get("reader_tokenizer") == "o200k_base"
+                )
+            else:
+                targets = payload.get("targets_evaluated")
+                passed = (
+                    payload.get("overall_passed") is True
+                    and isinstance(targets, list)
+                    and len(targets) == 12
+                    and all(isinstance(target, dict) and target.get("met") is True for target in targets)
+                )
+            if not passed:
+                errors.append(f"[current {label}] acceptance criteria were not met")
+            current_reports[label] = {
+                "path": str(path),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "passed": passed,
+            }
+        stats["current_release_engineering_evidence"] = current_reports
+
     ok_all = len(errors) == 0
     return ok_all, {"ok": ok_all, "stats": stats, "errors": errors, "warnings": warnings}
 
@@ -2011,8 +2056,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Verification depth: 'structural' (pre-implementation completeness) or 'full' (100% file/test/run evidence).",
     )
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output for --check.")
+    parser.add_argument("--lifecycle-report", type=pathlib.Path, help="New 37-case live lifecycle evidence for the release.")
+    parser.add_argument("--postgres-soak-report", type=pathlib.Path, help="New 12-target PostgreSQL soak and migration evidence.")
 
     args = parser.parse_args(argv)
+    if args.lifecycle_report is not None or args.postgres_soak_report is not None:
+        if not (args.check and args.mode == "full" and args.lifecycle_report and args.postgres_soak_report):
+            parser.error("Use both report options with --check --mode full")
     repo_root: pathlib.Path = args.repo_root.resolve()
     spec_path = repo_root / "memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md"
     fp_path = repo_root / "memory-system/spec/spec_fingerprint.json"
@@ -2032,7 +2082,10 @@ def main(argv: list[str] | None = None) -> int:
             print(out_str)
 
     if args.check:
-        ok, report = verify_all(repo_root, args.mode)
+        ok, report = verify_all(
+            repo_root, args.mode,
+            lifecycle_report=args.lifecycle_report, postgres_soak_report=args.postgres_soak_report,
+        )
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
