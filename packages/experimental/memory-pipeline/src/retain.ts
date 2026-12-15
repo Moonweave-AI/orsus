@@ -257,6 +257,9 @@ export function workingStateReducer(config: PipelineConfig['retain']): NonNullab
 
 interface RetainSessionHint {
   readonly scopeKey: string
+  readonly tenantId: string
+  readonly namespace: QualifiedNamespace
+  readonly sessionId: string
   reportedThrough: number
 }
 
@@ -275,6 +278,9 @@ export class RetainSessionBuffer {
     const key = this.#sessionKey(tenantId, namespace, sessionId)
     const hint = this.#hints.get(key) ?? {
       scopeKey: JSON.stringify([tenantId, namespace]),
+      tenantId,
+      namespace,
+      sessionId,
       reportedThrough: 0,
     }
     this.#hints.delete(key)
@@ -312,6 +318,30 @@ export class RetainSessionBuffer {
         this.#sessionLocks.delete(key)
       }
     }
+  }
+
+  /**
+   * Record that conversational observations were ingested for a Session so lifecycle flush can target its namespace.
+   * @param tenantId - Owning tenant.
+   * @param namespace - Authorized namespace receiving observations.
+   * @param sessionId - Session identifier.
+   */
+  noteObservedSession(tenantId: string, namespace: QualifiedNamespace, sessionId: string): void {
+    this.#hint(tenantId, namespace, sessionId)
+  }
+
+  /**
+   * List namespaces with observed conversational turns for one Session within a tenant.
+   * @param tenantId - Owning tenant.
+   * @param sessionId - Session identifier.
+   * @returns Deduplicated namespaces observed for that Session.
+   */
+  listObservedNamespacesForSession(tenantId: string, sessionId: string): readonly QualifiedNamespace[] {
+    const out: QualifiedNamespace[] = []
+    for (const hint of this.#hints.values()) {
+      if (hint.tenantId === tenantId && hint.sessionId === sessionId) out.push(hint.namespace)
+    }
+    return out
   }
 
   /**
@@ -627,6 +657,7 @@ export async function ingestObservation(
 
       const accepted = committed.observation
       authorizeNamespace(principal, accepted.namespace, 'write', accepted.tenant_id)
+      deps.buffer.noteObservedSession(accepted.tenant_id, accepted.namespace, accepted.session_id)
       const session = { tenant_id: accepted.tenant_id, namespace: accepted.namespace, session_id: accepted.session_id }
       const directive = accepted.speaker_role === 'user' && accepted.source_kind === 'direct_statement'
         ? accepted.metadata['explicit_instruction']

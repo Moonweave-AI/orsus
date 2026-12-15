@@ -1,0 +1,8 @@
+# Live-recording patch for the memory-flush composition: embedded memory-pipeline
+# with automatic close/idle retain flush lifecycle plus tool-memory.
+
+- insert:
+    - id: memory-flush-fixture
+      name: './memory-flush.fixture.ts'
+    - id: tool-memory
+      name: '@moonweaveai/orsus-experimental-tool-memory'

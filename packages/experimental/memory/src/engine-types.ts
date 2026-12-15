@@ -425,13 +425,14 @@ export interface EngineDoctorComponent {
   readonly detail: string
 }
 
-/** Structured `doctor` readiness report across storage, models, and indexes. */
+/** Structured `doctor` readiness report across storage, models, indexes, and automatic retain flush health. */
 export interface EngineDoctorReport {
   readonly status: 'ready' | 'degraded' | 'not_ready'
   readonly checkedAt: string
   readonly database: EngineDoctorComponent
   readonly models: EngineDoctorComponent
   readonly indexes: EngineDoctorComponent
+  readonly retainFlush?: EngineDoctorComponent | undefined
   readonly remediationAction?: EngineDoctorRemediationAction | undefined
 }
 

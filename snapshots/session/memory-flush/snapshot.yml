@@ -1,0 +1,10 @@
+version: 1
+scenario: memory-flush
+profile: headless
+composition: memory-flush
+recording: authored
+header:
+  class: memory-flush
+  pin: true
+replay:
+  override: true
