@@ -36,21 +36,24 @@ kind: "package-reference"
 - name: '@moonweaveai/orsus-experimental-environment-images'
   config:
     catalogPath: /abs/path/to/packages/experimental/environment-images/images/images.json
-    registry: registry.example.com/team   # serves the catalog references
-    platforms: [linux/arm64]              # the platforms the shipped catalog was built for
+    registry: ghcr.io/moonweave-ai        # or '' for local daemon images, or a private registry
+    platforms: [linux/arm64]              # platforms every catalog image must provide
+    # imageOverrides:                     # optional per-image digest-pinned custom/local builds
+    #   env-gui: ghcr.io/team/orsus/env-gui@sha256:...
 ```
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `catalogPath` | 必填 | `images.json` 的绝对路径。SBOM 文件相对其所在目录读取，并按记录的 SHA-256 校验。 |
-| `registry` | `''` | 拼在目录引用前的镜像仓库前缀，不带结尾斜杠。为空时保持 `orsus/<name>@sha256:...`。随附目录不含仓库，因此部署总要设置它。 |
-| `platforms` | `[linux/arm64]` | 每个目录镜像必须提供的平台；第一个是 `resolve()` 的默认平台。随附目录只覆盖 `linux/arm64`；目录有 `linux/amd64` 后再列出它。 |
+| `registry` | `''` | 拼在目录引用前的可配置 OCI 镜像仓库前缀，不带 URL 协议头、空白字符或首尾斜杠（例如 `ghcr.io/moonweave-ai` 或私有仓库）。为空时保持本地 `orsus/<name>@sha256:...`。代码中不硬编码任何仓库主机。 |
+| `platforms` | `[linux/arm64]` | 每个目录镜像必须提供的平台；第一个是 `resolve()` 的默认平台。随附目录覆盖 `linux/arm64`；有多架构构建报告后再列出 `linux/amd64`，或通过 `imageOverrides` 提供按镜像覆盖。 |
+| `imageOverrides` | `undefined` | 可选的按镜像名称到带摘要引用 `<repository>@sha256:<hex>` 的映射，优先于 `images.json` 用于本地或自定义构建（也支持解析尚未在 `images.json` 中构建的平台）。 |
 | `cache.volumeName` | `cache` | 逻辑卷名；环境服务在创建时追加所有者后缀。 |
 | `cache.mountPath` | `/cache` | 环境内的绝对挂载路径。 |
 | `cache.uvDir`、`cache.pixiDir` | `uv`、`pixi` | 挂载点下分别供 `UV_CACHE_DIR` 与 `PIXI_CACHE_DIR` 使用的不同子目录。 |
 | `documentParsing.serverName` | `docparse` | MCP 客户端插件给文档解析服务器起的名字。证据钩子同时匹配 MCP 服务器身份和 `mcp__<serverName>__parse_document`；名字由 1 到 32 个字母、数字、下划线或连字符组成，其他取值在加载时失败。 |
 
-未知键、相对的 `catalogPath`、带结尾斜杠的仓库前缀、空或重复的平台、格式错误的缓存位置、未固定的目录引用、缺失或被改动的 SBOM，以及缺少已配置平台的镜像，都会在加载时失败，且不注册任何内容。
+智能体计算机交付支持多种可配置来源：使用 `registry: ''` 或 `imageOverrides` 的本地容器运行时镜像、可配置的远程 OCI 镜像仓库（例如 `ghcr.io/moonweave-ai` 或团队私有仓库，始终按摘要固定），并与远程 SSH 提供方（`@moonweaveai/orsus-experimental-environment-ssh`）、云端计算机以及未来云服务器并存。未知键、相对的 `catalogPath`、格式错误的 `registry`（含 URL 协议头、空白或首尾斜杠）、空或重复的平台、未知或未固定的 `imageOverrides`、格式错误的缓存位置、未固定或占位摘要（重复字符、短十六进制循环或递增递减序列）、缺失、被改动或合成占位的（`Tool: orsus-image-catalog`）SBOM，以及缺少已配置平台的镜像，都会在加载时失败，且不注册任何内容。
 
 ### 解析镜像
 
@@ -82,7 +85,7 @@ const spec = await ctx.environments.resolve({
 
 **目录与可复现性。** `buildCatalogEntry` 是配方、Dockerfile 文本、已解析输入与构建报告的纯函数：相同输入得到相同条目与相同 SBOM 清单，构建日期由 `sourceDateEpoch` 推导，从不读取时钟。`recipeDigest` 以键排序的 JSON 对它们以及辅助程序源哈希（`images/` 之外每个已提交文件的 blob id 的摘要）和配方 `contextFiles` 中每个文件的 SHA-256（报告中记录）整体取哈希，因此改动固定项、Dockerfile、父镜像、辅助程序或中继都会改变条目。`images/images.json` 由 `images/reports/` 中已提交的构建报告推导；两者不一致时 `tests/reproducible-build.spec.ts` 失败，`ORSUS_IMAGES_WRITE=1` 会重写该文件。
 
-**构建。** `REGISTRY=<host[:port][/namespace]> [PLATFORMS=linux/arm64] images/build.sh [name...]` 用 `docker buildx` 依次构建 `env-core`、`env-gui`、`env-gpu`。`REGISTRY` 必填且无默认值。每次构建以 `base-pins.json` 的带摘要参数接收基础镜像，以父镜像报告中的 `$REGISTRY/<repository>@<digest>` 接收父镜像，推送镜像，按平台运行 Syft，写入 `images/reports/<name>.json`，最后重新生成 `images/images.json`。`PLATFORMS` 把构建限定在本机可构建的平台；单平台构建推送的是单个镜像清单，因此其索引摘要等于平台摘要。辅助程序在 `env-core` 构建内由 `git archive HEAD`（构建上下文 `repo`）构建，因此 `images/` 之外的已跟踪文件必须已提交。脚本只需 bash、docker buildx、jq 与 syft，可在 macOS 与 Linux 运行。随附的 `images.json` 保存不含仓库的引用（`orsus/<name>@sha256:...`），同样的摘要可用于任何仓库；部署的 `registry` 设置指明存放它们的仓库。
+**构建。** `REGISTRY=<host[:port][/namespace]> [PLATFORMS=linux/arm64] images/build.sh [name...]` 用 `docker buildx` 依次构建 `env-core`、`env-gui`、`env-gpu`。`REGISTRY` 必填且无默认值；可选的 `BUILD_REGISTRY`、`BUILDX_BUILDER`、`SERIAL_PLATFORMS=1` 与 `PRUNE_BUILDKIT_BETWEEN_PLATFORMS=1` 用于资源受限主机与桥接网络构建器。每次构建以 `base-pins.json` 的带摘要参数接收基础镜像，以父镜像报告中的 `$BUILD_REGISTRY/<repository>@<digest>` 接收父镜像，推送镜像，按平台运行 Syft，写入 `images/reports/<name>.json`，最后重新生成 `images/images.json`。`PLATFORMS` 把构建限定在本机可构建的平台；单平台构建推送的是单个镜像清单，因此其索引摘要等于平台摘要。辅助程序在 `env-core` 构建内由 `git archive HEAD`（构建上下文 `repo`，排除 `images/` 与非工作区的 `memory-system/`）构建，因此 `images/` 之外的已跟踪文件必须已提交。脚本只需 bash、docker buildx、jq 与 syft，可在 macOS 与 Linux 运行。在 CI 中，`.github/workflows/environment-images.yml` 在原生 `ubuntu-24.04`（`linux/amd64`）与 `ubuntu-24.04-arm`（`linux/arm64`）上不使用 QEMU 分别构建清单，用 `imagetools create` 合并多架构索引、运行 Syft，并在构建出的 `env-gui` 镜像上执行 `real-container-workstation-e2e.spec.ts`。随附的 `images.json` 保存不含仓库的引用（`orsus/<name>@sha256:...`），同样的摘要可用于任何仓库；部署的 `registry` 设置指明存放它们的仓库。
 
 **缓存。** `cachePlan()` 返回一个卷，以及其挂载路径下的 `UV_CACHE_DIR` 与 `PIXI_CACHE_DIR`。镜像创建归 `agent` 用户所有的 `/cache`，因此新的命名卷可写。该卷的 `scope` 为 `'owner'`：`provision()` 时环境服务在其名称后追加所有者后缀，`environment-docker` 对每个最终名称挂载一个 Engine 卷，因此同一所有者的全部环境共享缓存，不同所有者互不共享。调用方把 `cachePlan().volume` 放进请求；目前没有绑定路径自动添加它。
 

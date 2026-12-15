@@ -8,10 +8,11 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { invalid, notPinned, schemaFailure } from './errors.ts'
-import { checkSbomPath, lazyServiceSchema, SHA256_DIGEST } from './recipe.ts'
+import { assertNonPlaceholderDigest, checkSbomPath, lazyServiceSchema, placeholderDigestReason, SHA256_DIGEST } from './recipe.ts'
 import { IMAGE_NAMES, IMAGE_PLATFORMS, type ImageCatalog, type SbomManifestRow } from './types.ts'
 
 const REF_PATTERN = /^([^\s@]+)@(sha256:[0-9a-f]{64})$/
+const SYNTHETIC_SBOM_MARKER = Buffer.from('Tool: orsus-image-catalog', 'utf8')
 
 // Digest and ref are plain strings here so `parseCatalog` can report an unpinned
 // tag as IMAGE_NOT_PINNED instead of a generic schema failure.
@@ -35,8 +36,9 @@ const catalogSchema = z.strictObject({
  * Validate a parsed `images.json`.
  * @param raw - parsed JSON document.
  * @returns the typed catalog with images ordered by name.
- * @throws EnvironmentError `IMAGE_NOT_PINNED` when an entry reference or platform digest is not `sha256` pinned;
- *   `ENVIRONMENT_INPUT_INVALID` for any other schema failure, a repeated image, or an entry without platforms.
+ * @throws EnvironmentError `IMAGE_NOT_PINNED` when an entry reference or platform digest is not `sha256` pinned
+ *   or matches a placeholder digest pattern; `ENVIRONMENT_INPUT_INVALID` for any other schema failure, a repeated
+ *   image, an entry without platforms, or a placeholder recipe/SBOM hash.
  */
 export function parseCatalog(raw: unknown): ImageCatalog {
   const result = catalogSchema.safeParse(raw)
@@ -45,12 +47,23 @@ export function parseCatalog(raw: unknown): ImageCatalog {
   for (const entry of result.data.images) {
     if (names.has(entry.name)) throw invalid(`image catalog lists ${entry.name} twice`)
     names.add(entry.name)
-    if (!REF_PATTERN.test(entry.ref)) throw notPinned(`image catalog: ${entry.name} reference "${entry.ref}" is not <repository>@sha256:<hex>`)
+    const refDigest = REF_PATTERN.exec(entry.ref)?.[2]
+    if (refDigest === undefined) throw notPinned(`image catalog: ${entry.name} reference "${entry.ref}" is not <repository>@sha256:<hex>`)
+    assertNonPlaceholderDigest(refDigest, `image catalog: ${entry.name} reference`)
+    const recipeReason = placeholderDigestReason(entry.recipeDigest)
+    if (recipeReason !== undefined) {
+      throw invalid(`image catalog: ${entry.name} recipeDigest is a placeholder (${recipeReason})`)
+    }
     const platforms = Object.entries(entry.platforms)
     if (platforms.length === 0) throw invalid(`image catalog: ${entry.name} lists no platform`)
     for (const [platform, build] of platforms) {
       if (!SHA256_DIGEST.test(build.digest)) throw notPinned(`image catalog: ${entry.name} ${platform} digest "${build.digest}" is not sha256:<hex>`)
+      assertNonPlaceholderDigest(build.digest, `image catalog: ${entry.name} ${platform}`)
       if (!/^[0-9a-f]{64}$/.test(build.sbom.sha256)) throw invalid(`image catalog: ${entry.name} ${platform} SBOM hash is not lowercase SHA-256`)
+      const sbomHashReason = placeholderDigestReason(build.sbom.sha256)
+      if (sbomHashReason !== undefined) {
+        throw invalid(`image catalog: ${entry.name} ${platform} SBOM hash is a placeholder (${sbomHashReason})`)
+      }
       checkSbomPath(build.sbom.path, `image catalog ${entry.name} ${platform}`)
     }
   }
@@ -81,8 +94,9 @@ export type CatalogFileReader = (path: string) => Uint8Array
  * @param catalogPath - absolute path of `images.json`; SBOM paths are relative to its directory.
  * @param read - file reader; defaults to the local filesystem.
  * @returns the validated catalog.
- * @throws EnvironmentError `IMAGE_NOT_PINNED` for unpinned references; `ENVIRONMENT_INPUT_INVALID` for
- *   unreadable or malformed JSON, a missing SBOM, or an SBOM whose bytes differ from the recorded hash.
+ * @throws EnvironmentError `IMAGE_NOT_PINNED` for unpinned or placeholder digests; `ENVIRONMENT_INPUT_INVALID` for
+ *   unreadable or malformed JSON, a missing SBOM, an SBOM whose bytes differ from the recorded hash, or a synthetic
+ *   `Tool: orsus-image-catalog` placeholder SBOM.
  */
 export function loadCatalog(catalogPath: string, read: CatalogFileReader = path => readFileSync(path)): ImageCatalog {
   let raw: unknown
@@ -102,6 +116,9 @@ export function loadCatalog(catalogPath: string, read: CatalogFileReader = path 
     }
     if (createHash('sha256').update(bytes).digest('hex') !== row.sha256) {
       throw invalid(`image catalog: SBOM ${row.path} of ${row.image} ${row.platform} does not match its recorded SHA-256`)
+    }
+    if (Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(SYNTHETIC_SBOM_MARKER)) {
+      throw invalid(`image catalog: SBOM ${row.path} of ${row.image} ${row.platform} is a synthetic placeholder (Tool: orsus-image-catalog); regenerate it with Syft`)
     }
   }
   return catalog

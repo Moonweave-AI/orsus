@@ -5,13 +5,6 @@
   },
   "index": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
   "platforms": {
-    "linux/amd64": {
-      "digest": "sha256:2a1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
-      "sbom": {
-        "path": "sbom/env-gui/linux-amd64.spdx.json",
-        "sha256": "1362c5351dd7e193d7d921032a130259811b574685784a2e6fe3ce3343199f18"
-      }
-    },
     "linux/arm64": {
       "digest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "sbom": {

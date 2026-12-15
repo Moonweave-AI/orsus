@@ -1,0 +1,369 @@
+name: Environment Images
+
+on:
+  pull_request:
+    paths:
+      - 'packages/experimental/environment-images/images/**'
+      - 'packages/experimental/environment-images/src/**'
+      - 'packages/experimental/computer-use-env/**'
+      - '.github/workflows/environment-images.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'packages/experimental/environment-images/images/**'
+      - 'packages/experimental/environment-images/src/**'
+      - 'packages/experimental/computer-use-env/**'
+      - '.github/workflows/environment-images.yml'
+  workflow_dispatch:
+    inputs:
+      registry:
+        description: 'OCI registry prefix without trailing slash (defaults to ghcr.io/<repository_owner> when empty)'
+        required: false
+        type: string
+        default: ''
+      push_to_registry:
+        description: 'Push multi-arch images to the configured remote registry instead of loopback registry:2'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: environment-images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ORSUS_TELEMETRY_DISABLED: '1'
+  NODE_OPTIONS: '--max-old-space-size=8192'
+
+jobs:
+  build-native:
+    name: Build Native Images (${{ matrix.platform }})
+    runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            slug: linux-amd64
+            runs_on: ubuntu-24.04
+          - platform: linux/arm64
+            slug: linux-arm64
+            runs_on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Reclaim runner disk space for container image builds
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Set up Docker Buildx (native, no QEMU)
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker-container
+          driver-opts: network=host
+          buildkitd-config-inline: |
+            [registry."127.0.0.1:15051"]
+              http = true
+              insecure = true
+
+      - name: Install Syft
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Verify Syft and jq availability
+        run: |
+          set -euo pipefail
+          syft version
+          jq --version
+
+      - name: Resolve target registry mode
+        id: registry
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REGISTRY: ${{ inputs.registry }}
+          INPUT_PUSH: ${{ inputs.push_to_registry }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          push_remote="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PUSH" = "true" ]; then
+            push_remote="true"
+          fi
+          if [ "$push_remote" = "true" ]; then
+            default_registry="ghcr.io/${REPO_OWNER,,}"
+            target="${INPUT_REGISTRY:-$default_registry}"
+            if [[ "$target" == *"://"* ]] || [[ "$target" == */ ]] || [[ "$target" == /* ]] || [[ "$target" =~ [[:space:]] ]]; then
+              echo "Invalid registry prefix: $target" >&2
+              exit 1
+            fi
+            host="${target%%/*}"
+            echo "mode=remote" >> "$GITHUB_OUTPUT"
+            echo "registry=$target" >> "$GITHUB_OUTPUT"
+            echo "host=$host" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=loopback" >> "$GITHUB_OUTPUT"
+            echo "registry=127.0.0.1:15051" >> "$GITHUB_OUTPUT"
+            echo "host=127.0.0.1:15051" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to remote OCI registry
+        if: steps.registry.outputs.mode == 'remote'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start loopback registry:2 for PR verification
+        if: steps.registry.outputs.mode == 'loopback'
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/registry-data"
+          docker run -d --name orsus-ci-registry \
+            -p 127.0.0.1:15051:5000 \
+            -v "${RUNNER_TEMP}/registry-data:/var/lib/registry" \
+            registry:2
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:15051/v2/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Loopback registry:2 failed to become ready" >&2
+          exit 1
+
+      - name: Build native env-core and env-gui with Syft SBOMs
+        env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+          PLATFORMS: ${{ matrix.platform }}
+          SKIP_CATALOG: '1'
+        run: |
+          set -euo pipefail
+          packages/experimental/environment-images/images/build.sh env-core env-gui
+          df -h /
+
+      - name: Stage native reports, Syft SBOMs, and loopback registry blobs
+        env:
+          MODE: ${{ steps.registry.outputs.mode }}
+          SLUG: ${{ matrix.slug }}
+        run: |
+          set -euo pipefail
+          stage="${RUNNER_TEMP}/stage-${SLUG}"
+          mkdir -p "${stage}/reports" "${stage}/sbom/env-core" "${stage}/sbom/env-gui"
+          cp packages/experimental/environment-images/images/reports/env-core.json "${stage}/reports/"
+          cp packages/experimental/environment-images/images/reports/env-gui.json "${stage}/reports/"
+          cp "packages/experimental/environment-images/images/sbom/env-core/${SLUG}.spdx.json" "${stage}/sbom/env-core/"
+          cp "packages/experimental/environment-images/images/sbom/env-gui/${SLUG}.spdx.json" "${stage}/sbom/env-gui/"
+          if [ "$MODE" = "loopback" ]; then
+            docker rm -fv orsus-ci-registry
+            tar -C "${RUNNER_TEMP}/registry-data" -cf "${stage}/registry-data.tar" .
+          fi
+
+      - name: Upload native build outputs
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: env-images-${{ matrix.slug }}
+          path: ${{ runner.temp }}/stage-${{ matrix.slug }}
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Clean up loopback registry container
+        if: always() && steps.registry.outputs.mode == 'loopback'
+        run: docker rm -fv orsus-ci-registry || true
+
+  merge-and-verify:
+    name: Merge Multi-Arch Indexes, Verify Catalog & Run Workstation E2E
+    needs: build-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Reclaim runner disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker-container
+          driver-opts: network=host
+          buildkitd-config-inline: |
+            [registry."127.0.0.1:15051"]
+              http = true
+              insecure = true
+
+      - name: Download native linux/amd64 build outputs
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: env-images-linux-amd64
+          path: ${{ runner.temp }}/native/linux-amd64
+
+      - name: Download native linux/arm64 build outputs
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: env-images-linux-arm64
+          path: ${{ runner.temp }}/native/linux-arm64
+
+      - name: Resolve target registry mode
+        id: registry
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_REGISTRY: ${{ inputs.registry }}
+          INPUT_PUSH: ${{ inputs.push_to_registry }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          push_remote="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PUSH" = "true" ]; then
+            push_remote="true"
+          fi
+          if [ "$push_remote" = "true" ]; then
+            default_registry="ghcr.io/${REPO_OWNER,,}"
+            target="${INPUT_REGISTRY:-$default_registry}"
+            if [[ "$target" == *"://"* ]] || [[ "$target" == */ ]] || [[ "$target" == /* ]] || [[ "$target" =~ [[:space:]] ]]; then
+              echo "Invalid registry prefix: $target" >&2
+              exit 1
+            fi
+            host="${target%%/*}"
+            echo "mode=remote" >> "$GITHUB_OUTPUT"
+            echo "registry=$target" >> "$GITHUB_OUTPUT"
+            echo "host=$host" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=loopback" >> "$GITHUB_OUTPUT"
+            echo "registry=127.0.0.1:15051" >> "$GITHUB_OUTPUT"
+            echo "host=127.0.0.1:15051" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to remote OCI registry
+        if: steps.registry.outputs.mode == 'remote'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.registry.outputs.host }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Seed and start merged loopback registry:2 for PR verification
+        if: steps.registry.outputs.mode == 'loopback'
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/merged-registry"
+          tar -C "${RUNNER_TEMP}/merged-registry" -xf "${RUNNER_TEMP}/native/linux-amd64/registry-data.tar"
+          tar -C "${RUNNER_TEMP}/merged-registry" -xf "${RUNNER_TEMP}/native/linux-arm64/registry-data.tar"
+          docker run -d --name orsus-ci-registry \
+            -p 127.0.0.1:15051:5000 \
+            -v "${RUNNER_TEMP}/merged-registry:/var/lib/registry" \
+            registry:2
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:15051/v2/ >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Merged loopback registry:2 failed to become ready" >&2
+          exit 1
+
+      - name: Merge multi-arch OCI indexes with imagetools create and assemble reports
+        env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+        run: |
+          set -euo pipefail
+          images_dir="packages/experimental/environment-images/images"
+          for name in env-core env-gui; do
+            amd64_report="${RUNNER_TEMP}/native/linux-amd64/reports/${name}.json"
+            arm64_report="${RUNNER_TEMP}/native/linux-arm64/reports/${name}.json"
+            amd64_digest="$(jq -r '.platforms["linux/amd64"].digest' "$amd64_report")"
+            arm64_digest="$(jq -r '.platforms["linux/arm64"].digest' "$arm64_report")"
+            target="${REGISTRY}/orsus/${name}"
+            meta="${RUNNER_TEMP}/${name}.index.json"
+            docker buildx imagetools create \
+              --tag "$target" \
+              --metadata-file "$meta" \
+              "${target}@${amd64_digest}" \
+              "${target}@${arm64_digest}"
+            index="$(jq -r '."containerimage.descriptor".digest' "$meta")"
+            manifest="$(docker buildx imagetools inspect --raw "${target}@${index}")"
+            if jq -e '[.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length > 0' <<<"$manifest" >/dev/null; then
+              echo "${name}: merged index unexpectedly carries attestation manifests" >&2
+              exit 1
+            fi
+            jq -e '.manifests | map(.platform.os + "/" + .platform.architecture) | contains(["linux/amd64", "linux/arm64"])' <<<"$manifest" >/dev/null
+            mkdir -p "${images_dir}/sbom/${name}"
+            cp "${RUNNER_TEMP}/native/linux-amd64/sbom/${name}/linux-amd64.spdx.json" "${images_dir}/sbom/${name}/"
+            cp "${RUNNER_TEMP}/native/linux-arm64/sbom/${name}/linux-arm64.spdx.json" "${images_dir}/sbom/${name}/"
+            jq -n -S \
+              --arg index "$index" \
+              --slurpfile amd64 "$amd64_report" \
+              --slurpfile arm64 "$arm64_report" \
+              '{
+                index: $index,
+                contextFiles: $amd64[0].contextFiles,
+                platforms: {
+                  "linux/amd64": $amd64[0].platforms["linux/amd64"],
+                  "linux/arm64": $arm64[0].platforms["linux/arm64"]
+                }
+              }' > "${images_dir}/reports/${name}.json"
+          done
+
+      - name: Regenerate catalog and run environment-images unit & placeholder-digest tests
+        run: |
+          set -euo pipefail
+          ORSUS_IMAGES_WRITE=1 ./node_modules/.bin/vitest run packages/experimental/environment-images/tests/reproducible-build.spec.ts -t 'keeps images.json equal' --maxWorkers=1
+          ./node_modules/.bin/vitest run packages/experimental/environment-images --maxWorkers=1
+
+      - name: Pull built multi-arch env-gui image and run real-container workstation E2E
+        env:
+          REGISTRY: ${{ steps.registry.outputs.registry }}
+        run: |
+          set -euo pipefail
+          gui_index="$(jq -r .index packages/experimental/environment-images/images/reports/env-gui.json)"
+          docker pull --platform linux/amd64 "${REGISTRY}/orsus/env-gui@${gui_index}"
+          docker tag "${REGISTRY}/orsus/env-gui@${gui_index}" orsus/env-gui:local
+          ./node_modules/.bin/vitest run packages/experimental/computer-use-env/tests/real-container-workstation-e2e.spec.ts --maxWorkers=1
+
+      - name: Upload verified multi-arch catalog, reports, and Syft SBOMs
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: environment-images-multiarch-catalog
+          path: |
+            packages/experimental/environment-images/images/images.json
+            packages/experimental/environment-images/images/reports/env-core.json
+            packages/experimental/environment-images/images/reports/env-gui.json
+            packages/experimental/environment-images/images/sbom/env-core/*.spdx.json
+            packages/experimental/environment-images/images/sbom/env-gui/*.spdx.json
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Clean up loopback registry container
+        if: always() && steps.registry.outputs.mode == 'loopback'
+        run: docker rm -fv orsus-ci-registry || true

@@ -6,13 +6,6 @@
       "ref": "orsus/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "version": "0.1.0",
       "platforms": {
-        "linux/amd64": {
-          "digest": "sha256:8f4d9c0e1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5",
-          "sbom": {
-            "path": "sbom/env-core/linux-amd64.spdx.json",
-            "sha256": "1fe41ca6f93f4dae2b27f13b52592d6d9edd1f8e0567873f7f5386f350f94def"
-          }
-        },
         "linux/arm64": {
           "digest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
           "sbom": {
@@ -30,13 +23,6 @@
       "ref": "orsus/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "version": "0.1.0",
       "platforms": {
-        "linux/amd64": {
-          "digest": "sha256:2a1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
-          "sbom": {
-            "path": "sbom/env-gui/linux-amd64.spdx.json",
-            "sha256": "1362c5351dd7e193d7d921032a130259811b574685784a2e6fe3ce3343199f18"
-          }
-        },
         "linux/arm64": {
           "digest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
           "sbom": {
@@ -147,13 +133,6 @@
       "ref": "orsus/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "version": "0.1.0",
       "platforms": {
-        "linux/amd64": {
-          "digest": "sha256:7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f",
-          "sbom": {
-            "path": "sbom/env-docparse-grobid/linux-amd64.spdx.json",
-            "sha256": "95e1b8834fb99ced43df68e6e2d2d22cf77a620d5bf9ae1c214abf1db56eed24"
-          }
-        },
         "linux/arm64": {
           "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
           "sbom": {

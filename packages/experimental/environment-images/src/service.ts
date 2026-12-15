@@ -6,6 +6,7 @@
 import { ImageRef, isDigestPinnedImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/orsus-experimental-environment'
 import { sbomManifest } from './catalog.ts'
 import { invalid, notPinned } from './errors.ts'
+import { assertNonPlaceholderDigest } from './recipe.ts'
 import type { EnvironmentLazyService } from '@moonweaveai/orsus-experimental-environment/types'
 import {
   hostImagePlatform,
@@ -55,6 +56,7 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
       if (!isDigestPinnedImageRef(rawRef)) {
         throw notPinned(`image override for ${imageName} "${rawRef}" is not digest-pinned (<repository>@sha256:<hex>)`)
       }
+      assertNonPlaceholderDigest(rawRef.slice(rawRef.indexOf('@') + 1), `image override for ${imageName}`)
       overrides.set(imageName as ImageName, ImageRef(rawRef))
     }
     this.#catalog = catalog
@@ -65,13 +67,13 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
   resolve(name: ImageName, platform: ImagePlatform = this.#settings.platforms[0] as ImagePlatform): ResolvedImage {
     const entry = this.#catalog.images.find(candidate => candidate.name === name)
     if (entry === undefined) throw invalid(`image ${name} is not in the catalog; build it and record it in images.json`)
-    const build = entry.platforms[platform]
-    if (build === undefined || !this.#settings.platforms.includes(platform)) {
-      throw invalid(`platform ${platform} is not available for ${name}; configured: ${this.#settings.platforms.join(', ')}`)
-    }
     const overridden = this.#overrides.get(name)
     if (overridden !== undefined) {
       return { name, platform, ref: overridden, platformRef: overridden, entry }
+    }
+    const build = entry.platforms[platform]
+    if (build === undefined || !this.#settings.platforms.includes(platform)) {
+      throw invalid(`platform ${platform} is not available for ${name}; configured: ${this.#settings.platforms.join(', ')}`)
     }
     const repository = entry.ref.slice(0, entry.ref.indexOf('@'))
     const prefix = this.#settings.registry === '' ? '' : `${this.#settings.registry}/`

@@ -3,16 +3,16 @@
   "publisher": "@moonweaveai",
   "packs": [
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-ai-research@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-ai-research@0.1.0-beta.1",
       "name": "pack-ai-research",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-ai-research",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
-      "digest": "sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
+      "digest": "sha256:1bc9032e69a23514bece281b44288bd7f0a3c1be97c135d2c99843337d014706",
       "image": {
-        "ref": "orsus/pack-ai-research@sha256:4787d5352a6256051c4aa1c57d38eedecf867df4e91b3a149b46d74b8313c29b",
+        "ref": "orsus/pack-ai-research@sha256:1bc9032e69a23514bece281b44288bd7f0a3c1be97c135d2c99843337d014706",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -68,16 +68,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-algorithms@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-algorithms@0.1.0-beta.1",
       "name": "pack-algorithms",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-algorithms",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
-      "digest": "sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
+      "digest": "sha256:147228fcc5259eaacf97444037c486c7a2ed761e14307f310030a8efa480b6af",
       "image": {
-        "ref": "orsus/pack-algorithms@sha256:d3e1f7517e736e2a006584dba76592a3823a25114401b4f81c0c5176f60d7d67",
+        "ref": "orsus/pack-algorithms@sha256:147228fcc5259eaacf97444037c486c7a2ed761e14307f310030a8efa480b6af",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -123,16 +123,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-build@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-build@0.1.0-beta.1",
       "name": "pack-build",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-build",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
-      "digest": "sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
+      "digest": "sha256:0ecb499e8ffc8d5018a1c63a91d5505e8396a31320d75ae32d6fbee14e82e012",
       "image": {
-        "ref": "orsus/pack-build@sha256:48bf9941a1e2081cdd6f5725a765c3de230682c830170ee395dd1b463be27a29",
+        "ref": "orsus/pack-build@sha256:0ecb499e8ffc8d5018a1c63a91d5505e8396a31320d75ae32d6fbee14e82e012",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -183,16 +183,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-design@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-design@0.1.0-beta.1",
       "name": "pack-design",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-design",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
-      "digest": "sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
+      "digest": "sha256:8bbed89e791494b49cca6115deae64efd725b082d2c8e45c984b0be7bf3c37bc",
       "image": {
-        "ref": "orsus/pack-design@sha256:5d800c72b7a7deac6982858a0068c3575ad79aa3496703eaaf89e86ed0f7f9bf",
+        "ref": "orsus/pack-design@sha256:8bbed89e791494b49cca6115deae64efd725b082d2c8e45c984b0be7bf3c37bc",
         "baseImage": "env-gui",
         "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
       },
@@ -244,16 +244,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-finance@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-finance@0.1.0-beta.1",
       "name": "pack-finance",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-finance",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
-      "digest": "sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
+      "digest": "sha256:31de1459f661f1377b6c1928ba042801be3f1e26903e69199352ed8405480842",
       "image": {
-        "ref": "orsus/pack-finance@sha256:fb1a261feb10f2f0303e4cfddc076af09d016932cf1fff935efcd40442165130",
+        "ref": "orsus/pack-finance@sha256:31de1459f661f1377b6c1928ba042801be3f1e26903e69199352ed8405480842",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -307,16 +307,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-hardware@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-hardware@0.1.0-beta.1",
       "name": "pack-hardware",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-hardware",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
-      "digest": "sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
+      "digest": "sha256:8032f54c2f498aaacd8b75454636819a54325aeaf9ff440d7748a25aa50a62ce",
       "image": {
-        "ref": "orsus/pack-hardware@sha256:b84eb777400226f7f7c96fa31abffcaaad024e888a592fdd15a98259cc65fb1f",
+        "ref": "orsus/pack-hardware@sha256:8032f54c2f498aaacd8b75454636819a54325aeaf9ff440d7748a25aa50a62ce",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -365,16 +365,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.1.0-beta.1",
       "name": "pack-life",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-life",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
-      "digest": "sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
+      "digest": "sha256:000695867d7e6e848a50ceb700d052a86922d334b2fb5b230e2ca0d2bcfc0c05",
       "image": {
-        "ref": "orsus/pack-life@sha256:4e6dc451c048e44e6ff82f2ec11db9daac92f7c981002be78ff631bdabf11e41",
+        "ref": "orsus/pack-life@sha256:000695867d7e6e848a50ceb700d052a86922d334b2fb5b230e2ca0d2bcfc0c05",
         "baseImage": "env-gui",
         "baseImageDigest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc"
       },
@@ -428,16 +428,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-science@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-science@0.1.0-beta.1",
       "name": "pack-science",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-science",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
-      "digest": "sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
+      "digest": "sha256:a09b38fd0c6f9cc8de322ffab0d3ffabc3b05fdb20d48bc44770b25d8247b4a9",
       "image": {
-        "ref": "orsus/pack-science@sha256:63f04df9202352e2e632769177fe0496abf67efa6143075b4ed9ced71eb5a5a3",
+        "ref": "orsus/pack-science@sha256:a09b38fd0c6f9cc8de322ffab0d3ffabc3b05fdb20d48bc44770b25d8247b4a9",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -494,16 +494,16 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-systems@0.2.1-rc.2",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-systems@0.1.0-beta.1",
       "name": "pack-systems",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-systems",
       "publisher": "@moonweaveai",
-      "version": "0.2.1-rc.2",
+      "version": "0.1.0-beta.1",
       "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
-      "digest": "sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
+      "digest": "sha256:09a788271693b5da3e36195fbe69e360b3c441410c02a76953463c951fbe99b6",
       "image": {
-        "ref": "orsus/pack-systems@sha256:40f55adbe9032eeb31eed4bf41a0711bdbb6339b15fe10d8bdeba21b57c85608",
+        "ref": "orsus/pack-systems@sha256:09a788271693b5da3e36195fbe69e360b3c441410c02a76953463c951fbe99b6",
         "baseImage": "env-core",
         "baseImageDigest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b"
       },
@@ -563,7 +563,7 @@
       "description": "Core headless agent environment image with bash, git, Node, uv, CPython 3.12, pixi, scholar MCP server, and egress relay",
       "ref": "orsus/env-core@sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
       "digest": "sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b",
-      "recipeDigest": "9dc92afe70873024b343bb4fa170a176affd4a7312b0874f804701aa11939cb9",
+      "recipeDigest": "3cd2fec514da25c8ae8c80a03650c248cdc3c2bcc3e5e22e20cd1731ce84b552",
       "buildStatus": "built",
       "platforms": [
         "linux/arm64"
@@ -595,14 +595,17 @@
       "description": "GUI agent environment image layering Chromium, Xvfb, x11vnc, XFCE, AT-SPI, LibreOffice, Pandoc, Graphviz, and PlantUML over env-core",
       "ref": "orsus/env-gui@sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
       "digest": "sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc",
-      "recipeDigest": "b47d62945fcc3f210f71d5421e4ec6753fd2fb6fd6bff2390b29268a9a36a83c",
+      "recipeDigest": "d29db34968488de5a6049c38908673927efe3edfac58551c30ff0b95af4d0f07",
       "buildStatus": "built",
       "platforms": [
         "linux/arm64"
       ],
       "lazyServices": [
         "display",
+        "dbus",
+        "desktop",
         "vnc",
+        "novnc",
         "browser"
       ],
       "permissions": {
@@ -629,9 +632,9 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "GPU-enabled agent environment image layering NVIDIA CUDA runtime libraries over env-core",
-      "ref": "orsus/env-gpu@sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
-      "digest": "sha256:d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
-      "recipeDigest": "d950439eec425a2ea324b377fdf6988fe0f0764798ade46c517b03c6ed80509b",
+      "ref": "orsus/env-gpu@sha256:73c8406efff22e772d917f98395af3293e44b8fc59487124ca9bad302a2d9dbf",
+      "digest": "sha256:73c8406efff22e772d917f98395af3293e44b8fc59487124ca9bad302a2d9dbf",
+      "recipeDigest": "73c8406efff22e772d917f98395af3293e44b8fc59487124ca9bad302a2d9dbf",
       "buildStatus": "recipe-pinned",
       "platforms": [
         "linux/amd64",
@@ -664,14 +667,17 @@
       "description": "Document-parsing environment image layering offline GROBID CRF models and the docparse MCP server over env-gui",
       "ref": "orsus/env-docparse-grobid@sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
       "digest": "sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3",
-      "recipeDigest": "7d061b21aad5a41fd8583d464513ee85d2806d709ffd74c5f6fda85cb256d7d5",
+      "recipeDigest": "682d39a8301b70a9fc38486786810c138674521eaa126760670c13d6b04fb328",
       "buildStatus": "built",
       "platforms": [
         "linux/arm64"
       ],
       "lazyServices": [
         "display",
+        "dbus",
+        "desktop",
         "vnc",
+        "novnc",
         "browser"
       ],
       "permissions": {
@@ -698,9 +704,9 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline Docling models and the docparse MCP server over env-gui",
-      "ref": "orsus/env-docparse-docling@sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
-      "digest": "sha256:aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
-      "recipeDigest": "aae9b68bb6baa6437d372d6672232854bc5ae3262e6df470f64f7c4532583353",
+      "ref": "orsus/env-docparse-docling@sha256:55443f345caf0276f55680933b215e3f906582c4d2df85abe3d77be6b5b9eb7f",
+      "digest": "sha256:55443f345caf0276f55680933b215e3f906582c4d2df85abe3d77be6b5b9eb7f",
+      "recipeDigest": "55443f345caf0276f55680933b215e3f906582c4d2df85abe3d77be6b5b9eb7f",
       "buildStatus": "recipe-pinned",
       "platforms": [
         "linux/amd64",
@@ -708,7 +714,10 @@
       ],
       "lazyServices": [
         "display",
+        "dbus",
+        "desktop",
         "vnc",
+        "novnc",
         "browser"
       ],
       "permissions": {
@@ -735,9 +744,9 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "Document-parsing environment image layering offline MinerU PDF extraction models and the docparse MCP server over env-gui",
-      "ref": "orsus/env-docparse-mineru@sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
-      "digest": "sha256:b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
-      "recipeDigest": "b200120a5f30cd5890817f6004e9d689971a935ff1854ee69db60dbf8177e45b",
+      "ref": "orsus/env-docparse-mineru@sha256:318f5303f3bee4f1ecaa8203c14b5be0a511ef564fedbf1d0282cd0a8a20d9e2",
+      "digest": "sha256:318f5303f3bee4f1ecaa8203c14b5be0a511ef564fedbf1d0282cd0a8a20d9e2",
+      "recipeDigest": "318f5303f3bee4f1ecaa8203c14b5be0a511ef564fedbf1d0282cd0a8a20d9e2",
       "buildStatus": "recipe-pinned",
       "platforms": [
         "linux/amd64",
@@ -745,7 +754,10 @@
       ],
       "lazyServices": [
         "display",
+        "dbus",
+        "desktop",
         "vnc",
+        "novnc",
         "browser"
       ],
       "permissions": {
@@ -772,9 +784,9 @@
       "publisher": "@moonweaveai",
       "version": "0.1.0",
       "description": "GPU document-parsing environment image layering offline olmOCR models and the docparse MCP server over env-gpu",
-      "ref": "orsus/env-docparse-olmocr@sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
-      "digest": "sha256:f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
-      "recipeDigest": "f3a4ff2606fc09c9068a08595ee9b947002b9f6785335dfe8b95fa5d661c0507",
+      "ref": "orsus/env-docparse-olmocr@sha256:f7495346fe4ff8b9267c3cf7cf8fdcb7be2288ad1092f44ec8982a8c6cc29ff7",
+      "digest": "sha256:f7495346fe4ff8b9267c3cf7cf8fdcb7be2288ad1092f44ec8982a8c6cc29ff7",
+      "recipeDigest": "f7495346fe4ff8b9267c3cf7cf8fdcb7be2288ad1092f44ec8982a8c6cc29ff7",
       "buildStatus": "recipe-pinned",
       "platforms": [
         "linux/amd64"

@@ -65,9 +65,13 @@ describe('ImageCatalogService', () => {
     expect(service.list().map(entry => entry.name)).toEqual(['env-core'])
   })
 
-  it('prefixes the configured registry', () => {
-    const service = new ImageCatalogService(catalog(), { ...settings, registry: 'registry.example/team', platforms: [...settings.platforms] })
-    expect(service.resolve('env-core').ref).toBe(`registry.example/team/orsus/env-core@${fakeDigest('index')}`)
+  it('prefixes a configurable remote registry (GHCR or private) without hardcoding any host', () => {
+    const ghcr = new ImageCatalogService(catalog(), { ...settings, registry: 'ghcr.io/moonweave-ai', platforms: [...settings.platforms] })
+    expect(ghcr.resolve('env-core').ref).toBe(`ghcr.io/moonweave-ai/orsus/env-core@${fakeDigest('index')}`)
+    expect(ghcr.resolve('env-core', 'linux/arm64').platformRef).toBe(`ghcr.io/moonweave-ai/orsus/env-core@${fakeDigest('linux/arm64')}`)
+
+    const team = new ImageCatalogService(catalog(), { ...settings, registry: 'registry.example:5000/team', platforms: [...settings.platforms] })
+    expect(team.resolve('env-core').ref).toBe(`registry.example:5000/team/orsus/env-core@${fakeDigest('index')}`)
   })
 
   it('rejects an image that is not built, and a platform that is not configured', () => {
@@ -106,7 +110,7 @@ describe('environment-images plugin', () => {
     expect(inject).toEqual([])
     expect(Config({ catalogPath: '/c/images.json' })).toMatchObject({
       registry: '',
-      platforms: ['linux/amd64', 'linux/arm64'],
+      platforms: ['linux/arm64'],
       cache: CACHE,
     })
     expect(() => Config({})).toThrow()
@@ -126,9 +130,14 @@ describe('environment-images plugin', () => {
     ['an unknown key', { extra: 1 }, /unknown config key "extra"/],
     ['a relative catalog path', { catalogPath: 'images.json' }, /absolute/],
     ['a registry with a trailing slash', { registry: 'r.example/' }, /trailing slash/],
+    ['a registry with a leading slash', { registry: '/r.example' }, /leading or trailing slash/],
+    ['a registry with a URL scheme', { registry: 'https://ghcr.io/moonweave-ai' }, /URL scheme/],
     ['a registry with whitespace', { registry: ' r.example' }, /whitespace/],
+    ['a registry with internal whitespace', { registry: 'ghcr.io /moonweave-ai' }, /whitespace/],
     ['no platforms', { platforms: [] }, /at least one platform/],
     ['a repeated platform', { platforms: ['linux/arm64', 'linux/arm64'] }, /repeats/],
+    ['an unknown image override', { imageOverrides: { 'env-unknown': `orsus/env-unknown@${fakeDigest('u')}` } }, /unknown image override/],
+    ['an unbuilt required platform against the shipped catalog', { platforms: ['linux/amd64', 'linux/arm64'] }, /no linux\/amd64 variant/],
     ['a bad volume name', { cache: { ...CACHE, volumeName: '' } }, /volumeName/],
     ['a relative mount path', { cache: { ...CACHE, mountPath: 'cache' } }, /mountPath/],
     ['a mount path with a trailing slash', { cache: { ...CACHE, mountPath: '/cache/' } }, /mountPath/],
@@ -138,7 +147,7 @@ describe('environment-images plugin', () => {
   ])('fails at load for %s', (_label, override, message) => {
     ctx = new Context()
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
-    const config = { catalogPath, registry: '', platforms: ['linux/amd64', 'linux/arm64'], cache: CACHE, ...override }
+    const config = { catalogPath, registry: '', platforms: ['linux/arm64'], cache: CACHE, documentParsing: { serverName: 'docparse' }, ...override }
     expect(() => { apply(ctx, config as never) }).toThrow(message)
     expect(ctx.get('environmentImages')).toBeUndefined()
   })
@@ -198,8 +207,50 @@ describe('catalog and recipe helpers', () => {
   })
 })
 
-describe('multi-arch images.json, imageOverrides, and default image registration', () => {
-  it('resolves both linux/amd64 and linux/arm64 for shipped images and exposes defaultImageRef', () => {
+describe('multi-arch resolution, shipped catalog, imageOverrides, and default image registration', () => {
+  it('resolves both linux/amd64 and linux/arm64 for a multi-arch catalog and exposes defaultImageRef', () => {
+    const multiArch = parseCatalog({
+      version: 1,
+      images: [
+        {
+          name: 'env-core',
+          ref: `orsus/env-core@${fakeDigest('core-index')}`,
+          version: '0.1.0',
+          platforms: {
+            'linux/amd64': { digest: fakeDigest('core-amd64'), sbom: { path: 'sbom/env-core/linux-amd64.spdx.json', sha256: fakeHex('core-sbom-amd64') } },
+            'linux/arm64': { digest: fakeDigest('core-arm64'), sbom: { path: 'sbom/env-core/linux-arm64.spdx.json', sha256: fakeHex('core-sbom-arm64') } },
+          },
+          recipeDigest: fakeHex('core-recipe'),
+          buildDate: '2026-12-01T00:00:00.000Z',
+        },
+        {
+          name: 'env-gui',
+          ref: `orsus/env-gui@${fakeDigest('gui-index')}`,
+          version: '0.1.0',
+          platforms: {
+            'linux/amd64': { digest: fakeDigest('gui-amd64'), sbom: { path: 'sbom/env-gui/linux-amd64.spdx.json', sha256: fakeHex('gui-sbom-amd64') } },
+            'linux/arm64': { digest: fakeDigest('gui-arm64'), sbom: { path: 'sbom/env-gui/linux-arm64.spdx.json', sha256: fakeHex('gui-sbom-arm64') } },
+          },
+          recipeDigest: fakeHex('gui-recipe'),
+          buildDate: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    })
+    const images = new ImageCatalogService(multiArch, {
+      registry: 'ghcr.io/moonweave-ai',
+      platforms: ['linux/amd64', 'linux/arm64'],
+      cache: CACHE,
+    })
+    const amd64Gui = images.resolve('env-gui', 'linux/amd64')
+    const arm64Gui = images.resolve('env-gui', 'linux/arm64')
+    expect(amd64Gui.platform).toBe('linux/amd64')
+    expect(arm64Gui.platform).toBe('linux/arm64')
+    expect(amd64Gui.platformRef).not.toBe(arm64Gui.platformRef)
+    expect(images.defaultImageRef('gui', 'linux/amd64')).toBe(amd64Gui.ref)
+    expect(images.defaultImageRef('core', 'linux/arm64')).toBe(images.resolve('env-core', 'linux/arm64').ref)
+  })
+
+  it('loads shipped images.json for linux/arm64, exposes defaultImageRef, and rejects unbuilt linux/amd64 without imageOverrides', () => {
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
     const ctx = new Context()
     try {
@@ -207,20 +258,44 @@ describe('multi-arch images.json, imageOverrides, and default image registration
       const images = ctx.get('environmentImages')
       expect(images).toBeDefined()
       if (images === undefined) return
-      const amd64Gui = images.resolve('env-gui', 'linux/amd64')
       const arm64Gui = images.resolve('env-gui', 'linux/arm64')
-      expect(amd64Gui.platform).toBe('linux/amd64')
+      const arm64Core = images.resolve('env-core', 'linux/arm64')
       expect(arm64Gui.platform).toBe('linux/arm64')
-      expect(amd64Gui.platformRef).not.toBe(arm64Gui.platformRef)
-      expect(images.defaultImageRef('gui', 'linux/amd64')).toBe(amd64Gui.ref)
-      expect(images.defaultImageRef('core', 'linux/arm64')).toBe(images.resolve('env-core', 'linux/arm64').ref)
+      expect(images.defaultImageRef('gui', 'linux/arm64')).toBe(arm64Gui.ref)
+      expect(images.defaultImageRef('core', 'linux/arm64')).toBe(arm64Core.ref)
+      const expectedSbomCount = images.list().reduce((total, entry) => total + Object.keys(entry.platforms).length, 0)
+      expect(images.sbomManifest()).toHaveLength(expectedSbomCount)
+      expectInvalid(() => images.resolve('env-gui', 'linux/amd64'), /platform linux\/amd64 is not available/)
     } finally {
       void ctx.fiber.dispose()
     }
   })
 
-  it('honors imageOverrides and lets ctx.environments.resolve omit defaultImage without IMAGE_NOT_PINNED', async () => {
-    const overrideGui = ImageRef(`custom/env-gui@sha256:${'f'.repeat(64)}`)
+  it('rejects unpinned and placeholder imageOverrides with IMAGE_NOT_PINNED', () => {
+    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    for (const badRef of [
+      'custom/env-gui:local',
+      `custom/env-gui@sha256:${'f'.repeat(64)}`,
+      'custom/env-gui@sha256:2a1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809',
+    ]) {
+      const ctx = new Context()
+      try {
+        try {
+          apply(ctx, Config({ catalogPath, imageOverrides: { 'env-gui': badRef } }))
+        } catch (error: unknown) {
+          expect(error).toBeInstanceOf(EnvironmentError)
+          expect((error as EnvironmentError).code).toBe('IMAGE_NOT_PINNED')
+          continue
+        }
+        throw new Error(`expected IMAGE_NOT_PINNED for ${badRef}`)
+      } finally {
+        void ctx.fiber.dispose()
+      }
+    }
+  })
+
+  it('honors imageOverrides (including on unbuilt platforms) and lets ctx.environments.resolve omit defaultImage without IMAGE_NOT_PINNED', async () => {
+    const overrideGui = ImageRef(`custom/env-gui@${fakeDigest('override-gui')}`)
     const catalogPath = new URL('../images/images.json', import.meta.url).pathname
     const ctx = new Context()
     try {
@@ -244,11 +319,13 @@ describe('multi-arch images.json, imageOverrides, and default image registration
         }),
         stats: async () => ({ memoryMiB: 0, cpuSeconds: 0, running: false }),
       })
-      apply(ctx, Config({ catalogPath, imageOverrides: { 'env-gui': overrideGui } }))
+      apply(ctx, Config({ catalogPath, registry: 'ghcr.io/moonweave-ai', imageOverrides: { 'env-gui': overrideGui } }))
       await Promise.resolve()
 
       const images = ctx.get('environmentImages')
       expect(images?.resolve('env-gui').ref).toBe(overrideGui)
+      expect(images?.resolve('env-gui', 'linux/amd64').ref).toBe(overrideGui)
+      expect(images?.resolve('env-core').ref).toMatch(/^ghcr\.io\/moonweave-ai\/orsus\/env-core@sha256:[0-9a-f]{64}$/)
       expect(images?.defaultImageRef('gui')).toBe(overrideGui)
       expect(images?.lazyServicesOf(overrideGui).map(service => service.name)).toEqual([
         'display',
