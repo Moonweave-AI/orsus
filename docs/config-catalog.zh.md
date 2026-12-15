@@ -3353,6 +3353,51 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-media-comfyui -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-memory-pipeline -->
+<a id="moonweaveaiorsus-experimental-memory-pipeline"></a>
+
+## `@moonweaveai/orsus-experimental-memory-pipeline`
+
+- `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:246`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+
+```ts config-catalog
+/** Serializable Cordis configuration fields validated by {@link Config}. */
+export interface OrsusMemoryEngineSchemaConfig {
+  /** Storage backend (`'embedded'` zero-Docker default via `node:sqlite`, or `'postgres'` for advanced/team PG17). */
+  readonly storageMode?: OrsusMemoryStorageMode
+  /** Custom file path for the embedded SQLite database (defaults to `<ORSUS_HOME>/memory/agent-memory.sqlite`). */
+  readonly path?: string
+  /** Optional SQLite angular index search effort. */
+  readonly angularSearch?: Readonly<Partial<Record<keyof EmbeddedAngularSearchConfig, number>>>
+  /** Optional legacy `memory.sqlite` path to migrate automatically on first boot. */
+  readonly legacySqlitePath?: string
+  /** Connection URL required for the built-in PostgreSQL storage backend. */
+  readonly postgresUrl?: string
+  /** Indexed PostgreSQL candidate search and reranking limits. */
+  readonly postgresDenseSearch?: Readonly<Partial<Record<keyof PgDenseSearchConfig, number>>>
+  /** Tenant identifier (defaults to `'default'`). */
+  readonly tenantId?: string
+  /** Optional per-role `provider/model` overrides chosen strictly from Orsus's configured LLM catalog. */
+  readonly llmRoleOverrides?: Readonly<Partial<Record<keyof EngineLlmRoleOverrides, string>>>
+  /** Optional local model storage directory for compact Tier 1 GGUF assets. */
+  readonly localModelDir?: string
+  /** Operational limits and model settings resolved by the pipeline configuration. */
+  readonly pipeline?: Readonly<Record<string, unknown>>
+  /** Optional inspection feature flags (graph & bitemporal inspection). */
+  readonly experimental?: {
+    /** Enable graph personalized PageRank inspection features. */
+    readonly graphPprEnabled?: boolean
+    /** Enable bitemporal history view inspection features. */
+    readonly bitemporalViewEnabled?: boolean
+  }
+}
+
+/** Storage mode selectable in Orsus Memory Settings. */
+export type OrsusMemoryStorageMode = 'embedded' | 'postgres'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-memory-pipeline -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-memory-sqlite -->
 <a id="moonweaveaiorsus-experimental-memory-sqlite"></a>
 
@@ -9197,7 +9242,6 @@ export interface Config {
 | `@moonweaveai/orsus-experimental-memory-math` | — | [`packages/experimental/memory-math/src/index.ts`](../packages/experimental/memory-math/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory-models` | — | [`packages/experimental/memory-models/src/index.ts`](../packages/experimental/memory-models/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory-pg` | — | [`packages/experimental/memory-pg/src/index.ts`](../packages/experimental/memory-pg/src/index.ts) |
-| `@moonweaveai/orsus-experimental-memory-pipeline` | — | [`packages/experimental/memory-pipeline/src/index.ts`](../packages/experimental/memory-pipeline/src/index.ts) |
 | `@moonweaveai/orsus-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |

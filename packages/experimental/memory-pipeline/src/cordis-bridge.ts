@@ -266,7 +266,9 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly pipeline?: Readonly<Record<string, unknown>>
   /** Optional inspection feature flags (graph & bitemporal inspection). */
   readonly experimental?: {
+    /** Enable graph personalized PageRank inspection features. */
     readonly graphPprEnabled?: boolean
+    /** Enable bitemporal history view inspection features. */
     readonly bitemporalViewEnabled?: boolean
   }
 }
@@ -323,7 +325,7 @@ export const Config: z<OrsusMemoryEngineSchemaConfig> = z.object({
 export const name = 'memory-pipeline'
 
 /** Zero required Cordis service dependencies so offline/unconfigured Orsus installs boot cleanly without APIs. */
-export const inject = [] as const
+export const inject: string[] = []
 
 /**
  * Map an Orsus {@link MemoryScope} onto one of the 6 canonical pipeline namespaces.

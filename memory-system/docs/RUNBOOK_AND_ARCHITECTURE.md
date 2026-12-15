@@ -3,7 +3,7 @@
 - **Product Name**: **Orsus** (`orsus`)
 - **Frozen Specification**: `memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md` (`SHA-256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273`, 30 chapters, 122 display equations, 15 Mermaid diagrams, 130 references)
 - **Workspace Branch**: `s2/integration` (`memory-system/` + `packages/experimental/memory-{math,pg,embedded,models,pipeline}/` + `packages/experimental/{client-ui-knowledge,org-profile,org-system-profile}/`)
-- **Active production pipeline** uses `pipeline.v8`. Ingest commits lexical source spans with the observation. Recall ranks original evidence by default. Compose checks exact sources and exposes only the excerpts that fit the reader budget.
+- **Active production pipeline** uses `pipeline.v9`. Ingest commits lexical source spans with the observation. Recall ranks original evidence by default. Compose checks exact sources and exposes only the excerpts that fit the reader budget.
 - **Desktop default** uses embedded `node:sqlite` and Orsus Model Settings. Storage commits and indexes original text without inference. Product Recall checks for a configured native resolver and makes no generative model call during retrieval. Required derivation stays pending with `LLM_NOT_CONFIGURED` when its model is missing. Configured local embedding and reranking can supplement lexical retrieval. PostgreSQL 17 with ParadeDB remains an optional deployment.
 - **Historical Wave 2 verification profile** used Gemini Flash for structured tasks and independent judging, with local embedding, reranking, and NLI models. Wave 1 and specification reference profiles remain archived with their original settings.
 
